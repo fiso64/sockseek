@@ -102,13 +102,19 @@ jobs:
 
   # Pages keeps the first deploy of a commit. A release usually tags a commit
   # whose push already deployed, so its apt update can be silently dropped.
+  # Failures open an issue: workflow failure emails are off.
   check-apt:
     if: github.event_name == 'release'
     needs: deploy
     runs-on: ubuntu-latest
+    permissions:
+      issues: write
     steps:
       - env:
           PACKAGES: ${{ needs.deploy.outputs.page_url }}apt/dists/stable/main/binary-amd64/Packages
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           version=${GITHUB_REF_NAME#v}
           version=${version/-/\~}
@@ -117,5 +123,7 @@ jobs:
             curl -sfS "$PACKAGES" | grep -qx "Version: $version" && exit 0
             sleep 30
           done
-          echo "::error::The apt repository does not list $version. Pages kept an earlier deploy of this commit. Push a commit to master, then run the Docs workflow from master."
+          message="The apt repository does not list $version after publishing $GITHUB_REF_NAME. Pages kept an earlier deploy of this commit. Push a commit to master, then run the Docs workflow from master."
+          echo "::error::$message"
+          gh issue create --title "apt repository missing $GITHUB_REF_NAME" --body "$message"$'\n\n'"$RUN_URL"
           exit 1
