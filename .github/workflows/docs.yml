@@ -19,7 +19,6 @@ on:
 
 permissions:
   contents: read
-  actions: read # The deploy step looks up its run's Pages artifact.
   pages: write
   id-token: write
 
@@ -30,6 +29,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      artifact: ${{ steps.artifact.outputs.artifact_id }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -85,7 +86,8 @@ jobs:
           gpg --batch --yes --clearsign -o dists/stable/InRelease dists/stable/Release
           gpg --batch --yes -abs -o dists/stable/Release.gpg dists/stable/Release
           gpg --armor --export > sockseek.asc
-      - uses: actions/upload-pages-artifact@v3
+      - id: artifact
+        uses: actions/upload-pages-artifact@v3
         with:
           path: docs/.vitepress/dist
 
@@ -103,11 +105,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          ARTIFACT: ${{ needs.build.outputs.artifact }}
         run: |
-          artifact=$(gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/artifacts?name=github-pages" --jq '.artifacts[0].id')
-          oidc=$(curl -sfS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL" | jq -r .value)
-          deployment=$(gh api "repos/$GH_REPO/pages/deployments" -F artifact_id="$artifact" \
-            -f pages_build_version="$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" -f oidc_token="$oidc")
+          [[ $ARTIFACT =~ ^[0-9]+$ ]] || { echo "The build job reported no Pages artifact ID: '$ARTIFACT'."; exit 1; }
+          oidc=$(curl -sfS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL" | jq -r .value) \
+            || { echo "Requesting the OIDC token failed."; exit 1; }
+          deployment=$(gh api "repos/$GH_REPO/pages/deployments" -F artifact_id="$ARTIFACT" \
+            -f pages_build_version="$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" -f oidc_token="$oidc") \
+            || { echo "Creating the Pages deployment for artifact $ARTIFACT failed."; exit 1; }
           echo "page_url=$(jq -r .page_url <<< "$deployment")" >> "$GITHUB_OUTPUT"
           id=$(jq -r .id <<< "$deployment")
           for _ in {1..120}; do
