@@ -95,5 +95,27 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      # What actions/deploy-pages does, but versioned per run: Pages ignores a
+      # second deploy of the same build version, and deploy-pages always uses
+      # the commit. A release deploy usually repeats its commit's push deploy.
       - id: deployment
-        uses: actions/deploy-pages@v4
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          artifact=$(gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/artifacts?name=github-pages" --jq '.artifacts[0].id')
+          oidc=$(curl -sfS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL" | jq -r .value)
+          deployment=$(gh api "repos/$GH_REPO/pages/deployments" -F artifact_id="$artifact" \
+            -f pages_build_version="$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" -f oidc_token="$oidc")
+          echo "page_url=$(jq -r .page_url <<< "$deployment")" >> "$GITHUB_OUTPUT"
+          id=$(jq -r .id <<< "$deployment")
+          for _ in {1..120}; do
+            status=$(gh api "repos/$GH_REPO/pages/deployments/$id" --jq .status)
+            case $status in
+              succeed) exit 0 ;;
+              deployment_in_progress) ;;
+              deployment_*) echo "Pages deployment ended with status $status."; exit 1 ;;
+            esac
+            sleep 5
+          done
+          echo "Pages deployment timed out with status $status."; exit 1
