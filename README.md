@@ -14,11 +14,11 @@ Sockseek is a self-hosted Soulseek client. Run the daemon to search, download, s
 
 > [!NOTE]
 > This is the 4.0 beta. Its manual is published at [fiso64.github.io/sockseek](https://fiso64.github.io/sockseek/).
-> For the released 3.x version, see the [3.x README](https://github.com/fiso64/sockseek/blob/v3.1.0/README.md). [Coming from 3.x](docs/pages/using-sockseek/coming-from-v3.md) lists what changed.
+> For the released 3.x version, see the [3.x README](https://github.com/fiso64/sockseek/blob/v3.1.0/README.md). [Coming from 3.x](https://fiso64.github.io/sockseek/using-sockseek/coming-from-v3) lists what changed.
 
 ## Getting started
 
-The [getting started guide](docs/pages/index.md) covers both the daemon and the local CLI.
+The [getting started guide](https://fiso64.github.io/sockseek/) covers both the daemon and the local CLI.
 
 The manual for your installed version is also available at `/docs/` on your daemon, with built-in search.
 
@@ -30,7 +30,7 @@ Want a desktop client, or a graphical interface for the download tool? Run this 
 sockseek daemon --no-auth
 ```
 
-The [desktop UI section](docs/pages/index.md#desktop-ui) has the steps. Sockseek will soon be packaged as a proper desktop app.
+The [desktop UI section](https://fiso64.github.io/sockseek/#desktop-ui) has the steps. Sockseek will soon be packaged as a proper desktop app.
 
 ## One-shot CLI downloads
 
@@ -40,7 +40,7 @@ You can run individual or bulk downloads without a running daemon. Configure you
 sockseek "Artist - Album Title" -t
 ```
 
-See [one-shot downloads](docs/pages/using-sockseek/one-shot.md), [configuration](docs/pages/using-sockseek/configuration.md), or the [CLI options](docs/pages/reference/options.md). Run `sockseek --help` for terminal help.
+See [one-shot downloads](https://fiso64.github.io/sockseek/using-sockseek/one-shot), [configuration](https://fiso64.github.io/sockseek/using-sockseek/configuration), or the [CLI options](https://fiso64.github.io/sockseek/reference/options). Run `sockseek --help` for terminal help.
 
 ## Old names
 
