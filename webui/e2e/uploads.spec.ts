@@ -86,21 +86,23 @@ test('cancels queued uploads within a mixed folder without cancelling active fil
   await page.setViewportSize({ width: 320, height: 900 });
   expect(await activeDetail.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
   await page.setViewportSize({ width: 390, height: 900 });
+  const removeCompleted = page.getByRole('button', { name: 'Remove all completed', exact: true });
+  await expect(removeCompleted).toBeDisabled();
   await page.getByRole('button', { name: 'Choose cancel scope. Current: All', exact: true }).click();
   await page.getByRole('menuitemradio', { name: 'Queued', exact: true }).click();
   await page.getByRole('button', { name: 'Cancel queued', exact: true }).click();
   await expect(page.locator('.mutation-status')).toContainText('1 transfer cancelled');
   await expect(queued.getByText('Cancelled', { exact: true })).toBeVisible();
   await expect(active.getByLabel('50% complete', { exact: true }).first()).toBeVisible();
-  const removeCompleted = page.getByRole('button', { name: 'Remove all completed', exact: true });
-  await expect(removeCompleted).toBeDisabled();
+  // A cancelled transfer is finished, so it is removable while the active one keeps running.
+  await expect(removeCompleted).toBeEnabled();
   await daemon.command('release-upload');
   await expect(active.getByRole('button', { name: 'Complete', exact: true })).toBeVisible();
   await removeCompleted.click();
-  await expect(page.locator('.mutation-status')).toContainText('1 transfer removed');
+  await expect(page.locator('.mutation-status')).toContainText('2 transfers removed');
   await expect(page.getByText('Uploaded.txt', { exact: true })).toHaveCount(0);
-  const remaining = page.locator('.folder-item-card').filter({ hasText: 'Queued.txt' });
-  await expect(remaining.getByRole('button', { name: 'Cancelled', exact: true })).toBeVisible();
+  await expect(page.getByText('Queued.txt', { exact: true })).toHaveCount(0);
+  await expect(removeCompleted).toBeDisabled();
 });
 
 test('serves a peer upload through live progress and retained history', async ({ page, daemon }) => {

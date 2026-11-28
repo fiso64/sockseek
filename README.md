@@ -1,6 +1,6 @@
 # Sockseek
 
-Sockseek is a self-hosted Soulseek client. Run the daemon to search, download, share files and chat from the WebUI. Give it an artist and album, a playlist, or a CSV file and it can also rank the available files against your preferences and download the best matches automatically.
+Sockseek is a self-hosted Soulseek client. Run the daemon to search, download, share files and chat from the WebUI. Give it an artist and album, a playlist, or a CSV file and it can also rank the available files against your preferences and download the best matches automatically and in bulk. Also includes a CLI.
 
 ![The WebUI dashboard](docs/pages/screenshots/dashboard.png)
 
@@ -13,7 +13,7 @@ Sockseek is a self-hosted Soulseek client. Run the daemon to search, download, s
 </table>
 
 > [!NOTE]
-> This branch is the 4.0 beta. Its manual is published at [fiso64.github.io/sockseek](https://fiso64.github.io/sockseek/).
+> This is the 4.0 beta. Its manual is published at [fiso64.github.io/sockseek](https://fiso64.github.io/sockseek/).
 > For the released 3.x version, see the [3.x README](https://github.com/fiso64/sockseek/blob/v3.1.0/README.md). [Coming from 3.x](docs/pages/using-sockseek/coming-from-v3.md) lists what changed.
 
 ## Getting started
@@ -42,9 +42,9 @@ sockseek "Artist - Album Title" -t
 
 See [one-shot downloads](docs/pages/using-sockseek/one-shot.md), [configuration](docs/pages/using-sockseek/configuration.md), or the [CLI options](docs/pages/reference/options.md). Run `sockseek --help` for terminal help.
 
-## About the name
+## Old names
 
-This project started as `slsk-batchdl`, which was a mouthful. It became `sldl`, which implies a download utility, and it is now a full Soulseek client. So it is called Sockseek, because I don't know how to name things.
+This project started as `slsk-batchdl`. That was a mouthful, so I renamed it to `sldl`. But that name implied a download utility, and since version 4 made it a full client, it needed a new name again. I chose Sockseek, because I don't know how to name things.
 
 ## Acknowledgments
 
