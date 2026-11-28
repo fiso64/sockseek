@@ -32,7 +32,7 @@ sockseek daemon --no-auth
 
 The [desktop UI section](docs/pages/index.md#desktop-ui) has the steps. Sockseek will soon be packaged as a proper desktop app.
 
-## One-shot downloads
+## One-shot CLI downloads
 
 You can run individual or bulk downloads without a running daemon. Configure your Soulseek credentials and run:
 
