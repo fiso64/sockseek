@@ -9,7 +9,7 @@ on:
   release:
     types: [published]
   push:
-    branches: [v4]
+    branches: [master]
     paths:
       - 'docs/**'
       # Regenerated on every API change; the manual does not include it.
