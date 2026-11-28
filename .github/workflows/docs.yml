@@ -19,6 +19,7 @@ on:
 
 permissions:
   contents: read
+  actions: read # The deploy step looks up its run's Pages artifact.
   pages: write
   id-token: write
 
