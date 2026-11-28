@@ -81,7 +81,8 @@
     const request = highlight;
     if (!request || request === highlighted || (request.tab === 'ranking' && !rankingAvailable)) return;
     if (activeTab !== request.tab) { activeTab = request.tab; return; }
-    if (!flow) return;
+    // The tab switch renders after this runs: wait for the requested tab's flow.
+    if (flow?.dataset.tab !== request.tab) return;
     highlighted = request;
     const targets = request.fields.flatMap(field => [...flow!.querySelectorAll<HTMLElement>(`[data-config-field="${field}"]`)]);
     targets[0]?.scrollIntoView({ block: 'nearest' });
@@ -236,7 +237,7 @@
 {#if resetError}<Notice variant="unavailable">{resetError}</Notice>{/if}
 
 {#if activeTab === 'conditions'}
-  <div class="search-config-flow" bind:this={flow}>
+  <div class="search-config-flow" data-tab="conditions" bind:this={flow}>
     <section class="panel subtle search-config-section">
       <h3>{genericMode ? 'File conditions' : 'Audio quality'}</h3>
       <div data-config-field="formats"><SearchFormatControl
@@ -375,7 +376,7 @@
     </div>
   </div>
 {:else if activeTab === 'ranking'}
-  <div class="search-config-flow" bind:this={flow}>
+  <div class="search-config-flow" data-tab="ranking" bind:this={flow}>
     <section class="panel subtle search-config-section">
       <h3>{genericMode ? 'File ranking' : 'Audio ranking'}</h3>
       <div data-config-field="formats"><SearchFormatControl

@@ -2145,3 +2145,33 @@ test('retrieves selected folders with R and downloads only with Ctrl+Enter', asy
   await expect(page.getByTestId('open-download-job')).toBeVisible();
   expect(commits).toBe(1);
 });
+
+test('highlights a pill\'s setting on its own tab once, not on later reopens', async ({ page, daemon }) => {
+  await daemon.command('staged-conditioned-music-search');
+  await page.goto('/jobs');
+  await page.getByRole('button', { name: /Search result mode:.*Choose mode/ }).click();
+  await page.getByRole('menuitemradio', { name: 'Track Search', exact: true }).click();
+  await page.locator('#global-search-simple').fill('Track');
+  await page.locator('#global-search-simple').press('Enter');
+  await expect(page.locator('.file-item-card')).toHaveCount(2);
+  const filtering = page.getByRole('button', { name: 'Filtering', exact: true });
+  const panel = page.getByRole('region', { name: "This search's settings" });
+  const highlighted = panel.locator('.config-highlight');
+  await filtering.click();
+  await panel.getByRole('button', { name: 'Ranking', exact: true }).click();
+  await panel.getByRole('button', { name: 'FLAC', exact: true }).click();
+  const rankingPill = page.locator('.result-condition-pills .ranking [data-action="edit-condition"]');
+  await expect(rankingPill).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await panel.getByRole('button', { name: 'Filtering', exact: true }).waitFor({ state: 'detached' });
+
+  // The panel opens on Filtering and switches to Ranking; the field highlighted is Ranking's.
+  await rankingPill.click();
+  await expect(highlighted).toHaveAttribute('data-config-field', 'formats');
+  await expect(panel.locator('[data-tab="ranking"] .config-highlight')).toHaveCount(1);
+
+  await page.keyboard.press('Escape');
+  await filtering.click();
+  await expect(panel).toBeVisible();
+  await expect(highlighted).toHaveCount(0);
+});

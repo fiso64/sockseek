@@ -157,13 +157,15 @@
   let configurationError = $state<Error | null>(null);
   let conditionsOpen = $state(false);
   let conditionsHighlight = $state<{ tab: 'conditions' | 'ranking'; fields: readonly string[] }>();
-  /** Opens this search's settings at the given fields, highlighting them. */
-  function editSettings(tab: 'conditions' | 'ranking', fields: readonly string[]): void {
-    if (!conditionsButton || conditionsButton.disabled) return;
-    conditionsAnchor = conditionsButton;
+  /** Opens this search's settings on a tab, highlighting the given fields once. */
+  function openSettings(anchor: HTMLButtonElement, tab: 'conditions' | 'ranking', fields?: readonly string[]): void {
+    conditionsAnchor = anchor;
     conditionsInitialTab = tab;
-    conditionsHighlight = { tab, fields };
+    conditionsHighlight = fields ? { tab, fields } : undefined;
     conditionsOpen = true;
+  }
+  function editSettings(tab: 'conditions' | 'ranking', fields: readonly string[]): void {
+    if (conditionsButton && !conditionsButton.disabled) openSettings(conditionsButton, tab, fields);
   }
   let conditionsButton = $state<HTMLButtonElement>();
   // The search bar's settings can hand off to this search's own.
@@ -177,10 +179,7 @@
     if (request === handledSettingsRequest) return;
     handledSettingsRequest = request;
     untrack(() => {
-      if (!conditionsButton || conditionsButton.disabled) return;
-      conditionsAnchor = conditionsButton;
-      conditionsInitialTab = 'conditions';
-      conditionsOpen = true;
+      if (conditionsButton && !conditionsButton.disabled) openSettings(conditionsButton, 'conditions');
     });
   });
   let conditionsInitialTab = $state<'conditions' | 'ranking'>('conditions');
@@ -1039,7 +1038,7 @@
           </label>
           {@render sortDirection('inline')}
         {/if}
-        <button type="button" bind:this={conditionsButton} class:active={conditionsOpen} class="edit-conditions-button" aria-label="Filtering" title="Filtering" aria-expanded={conditionsOpen} disabled={configurationLoading || !baseline} onclick={(event) => { conditionsAnchor = event.currentTarget; conditionsInitialTab = 'conditions'; conditionsOpen = !conditionsOpen; }}>
+        <button type="button" bind:this={conditionsButton} class:active={conditionsOpen} class="edit-conditions-button" aria-label="Filtering" title="Filtering" aria-expanded={conditionsOpen} disabled={configurationLoading || !baseline} onclick={(event) => { if (conditionsOpen) conditionsOpen = false; else openSettings(event.currentTarget, 'conditions'); }}>
           <Icon name="sliders" />
         </button>
       </ResultFilterControl>
@@ -1177,9 +1176,7 @@
                   <span>Edit your preferences in your config, e.g. set <code>pref-format = flac</code> to prefer FLAC files. <ManualLink topic="rankingAndFiltering">How ranking works</ManualLink></span>
                   <span><button type="button" class="text-link" data-testid="edit-search-preferences" disabled={configurationLoading || !baseline}
                     onclick={async () => {
-                      conditionsAnchor = anchor;
-                      conditionsInitialTab = 'ranking';
-                      conditionsOpen = true;
+                      openSettings(anchor, 'ranking');
                       close();
                       await tick();
                       conditionsPopover?.querySelector<HTMLButtonElement>('[aria-current="page"]')?.focus();
