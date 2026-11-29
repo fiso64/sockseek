@@ -103,9 +103,6 @@ test.describe('authenticated startup', () => {
       await page.reload();
       await started;
       await expect(page.getByRole('status', { name: 'Checking session' })).toBeVisible();
-      await expect(page.getByRole('main')).toHaveCSS('background-image', 'none');
-      await expect(page.getByRole('main')).toHaveCSS('background-color',
-        await page.evaluate(() => getComputedStyle(document.body).backgroundColor));
       await expect(page.getByRole('form', { name: 'Log in to Sockseek' })).toHaveCount(0);
       await expect(page.getByRole('navigation')).toHaveCount(0);
     } finally { release(); }

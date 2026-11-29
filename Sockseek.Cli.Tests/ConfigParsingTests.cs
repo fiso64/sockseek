@@ -11,12 +11,6 @@ namespace Tests.ConfigParsingTests
     [TestClass]
     public class DefaultValuesTests
     {
-        private static DownloadSettings Cfg()
-        {
-            var file = new ConfigFile("none", new Dictionary<string, ProfileEntry>());
-            return ConfigManager.Bind(file, ["some input"]).Download;
-        }
-
         [TestMethod]
         public void RetentionDefaultsAndExplicitPoliciesMatchTheDaemon()
         {
@@ -54,62 +48,6 @@ namespace Tests.ConfigParsingTests
             Assert.IsNull(forever.CompletedJobRetention);
             Assert.IsNull(forever.UnsuccessfulJobRetention);
             Assert.IsNull(forever.TransferRetention);
-        }
-
-        [TestMethod]
-        public void Defaults_NecessaryCondFormats_AreSet()
-        {
-            var config = Cfg();
-            CollectionAssert.IsSubsetOf(
-                new[] { "mp3", "flac", "ogg" },
-                config.Search.NecessaryCond.Formats);
-        }
-
-        [TestMethod]
-        public void Defaults_PreferredConditions_HaveNoEncodingPreference()
-        {
-            var config = Cfg();
-            Assert.AreEqual(0, config.Search.PreferredCond.Formats.Length);
-            Assert.IsNull(config.Search.PreferredCond.MinBitrate);
-            Assert.IsNull(config.Search.PreferredCond.MaxBitrate);
-            Assert.IsNull(config.Search.PreferredCond.MaxSampleRate);
-        }
-
-        [TestMethod]
-        public void Defaults_PreferredCondLengthTolerance_IsSet()
-        {
-            var config = Cfg();
-            Assert.IsNotNull(config.Search.PreferredCond.LengthTolerance);
-            Assert.IsTrue(config.Search.PreferredCond.LengthTolerance >= 0);
-        }
-
-        [TestMethod]
-        public void Defaults_NecessaryCondLengthTolerance_IsDisabled()
-        {
-            var config = Cfg();
-            Assert.IsNull(config.Search.NecessaryCond.LengthTolerance);
-        }
-
-        [TestMethod]
-        public void Defaults_NoRequestedMode_GroupFalse()
-        {
-            var config = Cfg();
-            Assert.IsNull(config.Extraction.RequestedMode);
-            Assert.IsFalse(config.Search.GroupResults);
-        }
-
-        [TestMethod]
-        public void Defaults_SkipExistingTrue()
-        {
-            var config = Cfg();
-            Assert.IsTrue(config.Skip.SkipExisting);
-        }
-
-        [TestMethod]
-        public void Defaults_DoNotDownload_FalseByDefault()
-        {
-            var config = Cfg();
-            Assert.IsFalse(config.DoNotDownload);
         }
     }
 

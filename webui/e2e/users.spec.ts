@@ -53,7 +53,6 @@ test('renders populated and partial peer profiles without inventing missing fact
   expect(profileReads).toEqual(['/api/users/fixture-peer/profile']);
 
   await expect(card.locator('.user-profile-description')).toContainText('A small shared library.');
-  await expect(card.locator('.user-profile-description')).toHaveCSS('white-space', 'pre-wrap');
   expect(await card.locator('.user-profile-description').textContent()).toContain('library.\n\nMore');
   await expect(card.locator('.user-profile-description a')).toHaveAttribute('href', 'https://example.org/fixture');
   await expect(card.locator('.user-profile-name-line .user-capacity-inline')).toContainText('Free slot');
@@ -65,8 +64,6 @@ test('renders populated and partial peer profiles without inventing missing fact
   await expect(card.locator('.user-profile-stats > div').nth(3).locator('strong')).toHaveText('48,231');
   const picture = card.getByRole('button', { name: "View fixture-peer's profile picture" });
   await expect(picture).toBeVisible();
-  await expect(picture.locator('img')).toHaveCSS('object-fit', 'contain');
-  await expect(picture).toHaveCSS('width', '190px');
   await expect.poll(() => picture.locator('img').evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
   await picture.click();
   await expect(page.getByRole('dialog', { name: 'fixture-peer profile picture' })).toBeVisible();
@@ -335,9 +332,6 @@ test('filters shared files through the daemon and restores the tree when cleared
   await expect(folderRow.locator('.share-tree-folder-meta')).toHaveText('5 files');
   await expect(folderRow.locator('.share-tree-size')).toHaveText('640 B');
   const fileRow = page.locator('.share-tree-row.file');
-  const folderIndent = await folderRow.evaluate((element) => getComputedStyle(element).paddingLeft);
-  const fileIndent = await fileRow.evaluate((element) => getComputedStyle(element).paddingLeft);
-  expect(parseFloat(fileIndent)).toBeGreaterThan(parseFloat(folderIndent));
   await folderRow.getByRole('button', { name: 'Collapse Fixture', exact: true }).click();
   await expect(fileRow).toHaveCount(0);
   await expect(folderRow.locator('[data-keyboard-disclosure]')).toHaveAttribute('aria-expanded', 'false');

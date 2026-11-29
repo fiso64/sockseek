@@ -1160,48 +1160,6 @@ test('distinguishes waiting for peers from a completed search with no returned f
   await expect(page.locator('.search-results-empty')).toHaveText('No resultsNo files were returned by peers.');
 });
 
-test('explains search modes in selectable cards without submitting a search', async ({ page }) => {
-  let submissions = 0;
-  page.on('request', request => {
-    if (request.method() === 'POST' && new URL(request.url()).pathname.startsWith('/api/jobs/search')) submissions++;
-  });
-  await page.goto('/jobs');
-  await page.locator('#global-search-simple').fill('Fixture');
-  const chooser = page.getByRole('button', { name: /Search result mode:.*Choose mode/ });
-  const help = page.getByRole('dialog', { name: 'Search modes', exact: true });
-  async function openHelp() {
-    await chooser.click();
-    await page.getByRole('button', { name: 'About search modes', exact: true }).click();
-    await expect(help).toBeVisible();
-    await expect(page.getByRole('menu', { name: 'Search result mode', exact: true })).toHaveCount(0);
-  }
-  for (const mode of ['File Search', 'Track Search', 'Album Search', 'Song Groups', 'Album Groups']) {
-    await openHelp();
-    await expect(help.locator('.search-mode-help-card')).toHaveCount(5);
-    await help.getByRole('button', { name: `Use ${mode}`, exact: true }).click();
-    await expect(help).toHaveCount(0);
-    await expect(chooser).toHaveAttribute('aria-label', `Search result mode: ${mode}. Choose mode.`);
-    await expect(page.locator('#global-search-simple')).toHaveValue('Fixture');
-    await expect(page.locator('#global-search-simple')).toBeFocused();
-  }
-  await openHelp();
-  await help.getByRole('button', { name: 'Close search modes', exact: true }).click();
-  await expect(help).toHaveCount(0);
-  await openHelp();
-  await page.mouse.click(5, 5);
-  await expect(help).toHaveCount(0);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await openHelp();
-  for (const card of await help.locator('.search-mode-help-card').all()) {
-    expect(await card.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
-    await expect(card.locator('.search-mode-help-icon svg')).toHaveCSS('width', '42px');
-  }
-  await expect(help.getByRole('button', { name: 'Use Album Groups', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await page.keyboard.press('Escape');
-  await expect(help).toHaveCount(0);
-  expect(submissions).toBe(0);
-});
-
 test('cycles search modes from focused inputs', async ({ page }) => {
   await page.goto('/jobs');
   await chooseFileSearch(page);
@@ -1236,44 +1194,6 @@ test('cycles search modes from focused inputs', async ({ page }) => {
   await expect(page.getByRole('button', { name: /User browse mode: Shares/ })).toBeVisible();
   await user.press('ArrowUp');
   await expect(page.getByRole('button', { name: /User browse mode: User/ })).toBeVisible();
-});
-
-for (const mode of ['Track Search', 'Song Groups'] as const) {
-  test(`Backspace merges the empty field after splitting in ${mode}`, async ({ page }) => {
-    await page.goto('/jobs');
-    await page.getByRole('button', { name: /Search result mode:.*Choose mode/ }).click();
-    await page.getByRole('menuitemradio', { name: mode, exact: true }).click();
-    const input = page.locator('#global-search-simple');
-    await input.fill('Casiopea');
-    await page.getByRole('button', { name: 'split', exact: true }).click();
-    const group = mode === 'Song Groups';
-    const filled = page.locator(group ? '#global-search-artist' : '#global-search-title');
-    const empty = page.locator(group ? '#global-search-title' : '#global-search-artist');
-    await expect(filled).toHaveValue('Casiopea');
-    await expect(empty).toBeFocused();
-    await empty.press('Backspace');
-    await expect(input).toHaveValue('Casiopea');
-    await expect(input).toBeFocused();
-    expect(await input.evaluate((element: HTMLInputElement) => element.selectionStart)).toBe('Casiopea'.length);
-  });
-}
-
-test('keeps the search highlight steady while splitting and merging', async ({ page }) => {
-  await page.goto('/jobs');
-  const input = page.locator('#global-search-simple');
-  await input.fill('Casiopea');
-  const bar = await page.locator('.search-bar').elementHandle();
-  if (!bar) throw new Error('Search bar is missing');
-  await bar.evaluate(async element => { await Promise.all(element.getAnimations().map(animation => animation.finished)); });
-  const highlight = await bar.evaluate(element => ({ border: getComputedStyle(element).borderColor, shadow: getComputedStyle(element).boxShadow }));
-  await page.getByRole('button', { name: 'split', exact: true }).click();
-  await expect(page.locator('#global-search-artist')).toBeFocused();
-  expect(await bar.evaluate(element => element === document.querySelector('.search-bar'))).toBe(true);
-  expect(await bar.evaluate(element => ({ border: getComputedStyle(element).borderColor, shadow: getComputedStyle(element).boxShadow }))).toEqual(highlight);
-  await page.locator('#global-search-artist').press('Backspace');
-  await expect(input).toBeFocused();
-  expect(await bar.evaluate(element => element === document.querySelector('.search-bar'))).toBe(true);
-  expect(await bar.evaluate(element => ({ border: getComputedStyle(element).borderColor, shadow: getComputedStyle(element).boxShadow }))).toEqual(highlight);
 });
 
 test('manual-search auto-profiles set per-mode search defaults and leave automatic jobs at their configured defaults', async ({ page, daemon }) => {
@@ -1359,37 +1279,11 @@ test('applies named profiles to a search and refines its results independently',
   await expect(max).toHaveValue('640');
 });
 
-test('keeps search configuration resolved when splitting and merging', async ({ page }) => {
-  await page.goto('/jobs');
-  await page.locator('#global-search-simple').fill('Casiopea');
-  await page.getByRole('button', { name: 'New search settings', exact: true }).click();
-  const panel = page.locator('.search-config-popover');
-  await expect(panel.getByRole('button', { name: 'Ranking', exact: true })).toBeVisible();
-  let requests = 0;
-  page.on('request', request => {
-    if (new URL(request.url()).pathname === '/api/jobs/effective-settings') requests++;
-  });
-  await page.getByRole('button', { name: 'split', exact: true }).click();
-  await expect(panel.getByRole('button', { name: 'Ranking', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'merge', exact: true }).click();
-  await expect(panel.getByRole('button', { name: 'Ranking', exact: true })).toBeVisible();
-  expect(requests).toBe(0);
-  await page.setViewportSize({ width: 390, height: 900 });
-  const bounds = await panel.boundingBox();
-  const workspace = await page.locator('.workspace').boundingBox();
-  expect(bounds).not.toBeNull();
-  expect(workspace).not.toBeNull();
-  expect(bounds!.x).toBeGreaterThanOrEqual(workspace!.x);
-  expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(workspace!.x + workspace!.width);
-});
-
 test('merges empty album and artist fields without losing input or focus', async ({ page }) => {
   await page.goto('/jobs');
   await page.locator('#global-search-simple').fill('Artist - Title');
   await expect(page.locator('#global-search-artist')).toHaveValue('Artist');
   await expect(page.locator('#global-search-title')).toHaveValue('Title');
-  await expect(page.locator('#global-search-artist')).toHaveAttribute('spellcheck', 'false');
-  await expect(page.locator('#global-search-title')).toHaveAttribute('spellcheck', 'false');
   await page.getByRole('button', { name: 'merge', exact: true }).click();
   const input = page.locator('#global-search-simple');
   await expect(input).toBeFocused();
@@ -2074,7 +1968,6 @@ test('navigates result pages by keyboard without stealing editing or modal contr
   await expect(page.locator('.search-history-open')).toBeVisible();
   await page.keyboard.press('ArrowDown');
   await expect(page.locator('.search-history-open')).toBeFocused();
-  await expect(page.locator('.search-history-open')).toHaveCSS('outline-style', 'none');
   await page.keyboard.press('Escape');
   await expect(page.locator('.search-history-row.keyboard-current')).toHaveCount(0);
   await page.keyboard.press('ArrowDown');

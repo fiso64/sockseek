@@ -677,6 +677,7 @@ static async Task RunScenarioAsync(string distribution, ScenarioOptions scenario
                     },
                     Uploads = new UploadSettings { Slots = uploadShares ? 1 : 10 },
                     LogLevel = scenario.ApplicationLogs ? LogLevel.Information : LogLevel.None,
+                    LogFilePath = scenario.LogFile,
                 },
                 Profiles = new ProfileCatalog { NamedProfiles = [new SettingsProfile
                 {
@@ -1280,4 +1281,5 @@ static long DirectoryBytes(string path)
         ? Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories).Sum(file => new FileInfo(file).Length)
         : 0;
 
-sealed record ScenarioOptions(bool Uploads, bool Metrics, bool ApplicationLogs);
+/// <param name="LogFile">The daemon's Debug log, kept outside the scenario's temporary directory so a failed test can attach it.</param>
+sealed record ScenarioOptions(bool Uploads, bool Metrics, bool ApplicationLogs, string? LogFile = null);

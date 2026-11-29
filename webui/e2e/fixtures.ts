@@ -3,6 +3,8 @@ import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
+import { existsSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 
 // TODO [TESTS]: Most journeys select controls by visible text, so renaming a label
 // touches dozens of tests. Move actions to stable test IDs.
@@ -134,9 +136,9 @@ function startDaemonWorker() {
 
   return {
     logs: () => [...logs],
-    async start(uploads: boolean, metrics: boolean, applicationLogs: boolean): Promise<string> {
+    async start(uploads: boolean, metrics: boolean, applicationLogs: boolean, logFile: string): Promise<string> {
       logs.length = 0;
-      const ready = await request(JSON.stringify({ Uploads: uploads, Metrics: metrics, ApplicationLogs: applicationLogs }), 'E2E_READY ', 30_000);
+      const ready = await request(JSON.stringify({ Uploads: uploads, Metrics: metrics, ApplicationLogs: applicationLogs, LogFile: logFile }), 'E2E_READY ', 30_000);
       const { url, apiKey } = JSON.parse(ready.slice('E2E_READY '.length)) as { url: string; apiKey: string };
       probeKeys.set(new URL(url).origin, apiKey);
       return url;
@@ -220,8 +222,10 @@ export const test = base.extend<{
     let runningUrl: string | null = null;
     let fixtureFailed = false;
     let startupMs = 0;
+    // The daemon's own Debug log, attached when the test fails.
+    const logFile = testInfo.outputPath('daemon-debug.log');
     try {
-      const url = await daemonWorker.start(uploadShares, collectMetrics, daemonApplicationLogs);
+      const url = await daemonWorker.start(uploadShares, collectMetrics, daemonApplicationLogs, logFile);
       runningUrl = url;
       startupMs = Math.round(performance.now() - fixtureStarted);
       if (testInfo.title.includes('@Load'))
@@ -284,6 +288,9 @@ export const test = base.extend<{
       });
       if (collectMetrics || fixtureFailed || testInfo.status !== testInfo.expectedStatus || stopError)
         await testInfo.attach('daemon.log', { body: daemonWorker.logs().join('\n'), contentType: 'text/plain' });
+      if (fixtureFailed || testInfo.status !== testInfo.expectedStatus || stopError) {
+        if (existsSync(logFile)) await testInfo.attach('daemon-debug.log', { path: logFile, contentType: 'text/plain' });
+      } else await rm(logFile, { force: true });
       // Preserve an existing primary test/setup error, but fail a passing test
       // if its daemon did not fully stop and remove its temporary resources.
       if (stopError && !fixtureFailed && testInfo.status === testInfo.expectedStatus) throw stopError;

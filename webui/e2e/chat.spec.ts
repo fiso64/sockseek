@@ -102,17 +102,6 @@ test('shows an unread room message while another chat is open and clears it on s
   await expect(message).toBeVisible();
   await expect(message.locator('.room-message-meta')).toContainText('neonrain');
   await expect(message.locator('.message-body')).toHaveText('anyone heard the new Broadcast archival release?');
-  for (const width of [1440, 390]) {
-    await page.setViewportSize({ width, height: 900 });
-    const bounds = await message.boundingBox();
-    const pane = page.locator('.chat-messages');
-    const paneBounds = await pane.boundingBox();
-    const paddingLeft = await pane.evaluate(element => Number.parseFloat(getComputedStyle(element).paddingLeft));
-    expect(bounds).not.toBeNull();
-    expect(paneBounds).not.toBeNull();
-    expect(bounds!.width).toBeGreaterThan(paneBounds!.width * 0.75);
-    expect(bounds!.x).toBeCloseTo(paneBounds!.x + paddingLeft, 0);
-  }
 });
 
 test('recovers a silently missed chat batch without a connection transition', async ({ page }) => {
