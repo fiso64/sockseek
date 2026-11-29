@@ -188,6 +188,53 @@ public sealed class UploadCoordinatorTests
     }
 
     [TestMethod]
+    public async Task StalledUpload_FailsAsTimedOutAndKeepsLastProgressTime()
+    {
+        await using var fixture = await CatalogFixture.CreateAsync(("Track.bin", "abcdef"));
+        var protocol = new StallingProtocolInvoker();
+        await using var coordinator = new UploadCoordinator(fixture, protocol,
+            new PeerRestrictionPolicy(new PeerRestrictionSettings()), new UploadScheduler(new UploadSettings { Slots = 1 }),
+            stallTimeout: TimeSpan.FromMilliseconds(200));
+
+        var admission = await coordinator.AdmitAsync("alice", null, @"Public\Track.bin");
+        await protocol.Stalled.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        DateTimeOffset? lastByte = coordinator.GetTransfer(admission.TransferId!.Value)!.LastProgressAtUtc;
+        var failed = await WaitForStateAsync(coordinator, admission.TransferId!.Value, UploadTransferState.Failed);
+
+        Assert.AreEqual(UploadFailureReason.TimedOut, failed.FailureReason);
+        Assert.AreEqual(UploadCancellationSource.None, failed.CancellationSource);
+        Assert.IsNotNull(lastByte);
+        Assert.AreEqual(lastByte, failed.LastProgressAtUtc, "The library's final position report is not progress.");
+    }
+
+    [TestMethod]
+    public async Task UnreachablePeer_IsQueuedAgainOnTheSameFolderCard()
+    {
+        await using var fixture = await CatalogFixture.CreateAsync(("Track.bin", "abcdef"));
+        var protocol = new ReadingProtocolInvoker(0, new Soulseek.ConnectionException("Failed to establish a direct or indirect message connection"))
+        {
+            Failures = 1,
+        };
+        await using var coordinator = new UploadCoordinator(fixture, protocol,
+            new PeerRestrictionPolicy(new PeerRestrictionSettings()), new UploadScheduler(new UploadSettings { Slots = 1 }),
+            connectRetryDelay: TimeSpan.FromMilliseconds(10));
+        var retried = new TaskCompletionSource<UploadTransferSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
+        coordinator.TransferChanged += snapshot =>
+        {
+            if (snapshot.State == UploadTransferState.Completed) retried.TrySetResult(snapshot);
+        };
+
+        var admission = await coordinator.AdmitAsync("alice", null, @"Public\Track.bin");
+        var completed = await retried.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        UploadTransferSnapshot first = coordinator.GetTransfer(admission.TransferId!.Value)!;
+        Assert.AreEqual(UploadTransferState.Failed, first.State);
+        Assert.AreNotEqual(first.TransferId, completed.TransferId);
+        Assert.AreEqual(first.GroupRef, completed.GroupRef);
+        Assert.AreEqual("abcdef", System.Text.Encoding.ASCII.GetString(protocol.Bytes));
+    }
+
+    [TestMethod]
     public async Task ZeroByteFile_CompletesThroughExactEofOffset()
     {
         await using var fixture = await CatalogFixture.CreateAsync(("Empty.bin", ""));
@@ -359,6 +406,9 @@ public sealed class UploadCoordinatorTests
     {
         public byte[] Bytes { get; private set; } = [];
         public string? RemotePath { get; private set; }
+        /// <summary>How many calls throw <c>failure</c> before uploads succeed.</summary>
+        public int Failures { get; init; } = int.MaxValue;
+        private int calls;
 
         public async Task<UploadProtocolOutcome> UploadAsync(
             string username,
@@ -370,7 +420,7 @@ public sealed class UploadCoordinatorTests
             CancellationToken cancellationToken)
         {
             RemotePath = remotePath;
-            if (failure is not null) throw failure;
+            if (failure is not null && Interlocked.Increment(ref calls) <= Failures) throw failure;
             await using Stream stream = await streamFactory(startOffset);
             initializingCompleted();
             progress(startOffset, 0);
@@ -379,6 +429,37 @@ public sealed class UploadCoordinatorTests
             Bytes = output.ToArray();
             // Match the library's final update, not just bytes read this attempt.
             progress(stream.Position, 100);
+            return UploadProtocolOutcome.Completed;
+        }
+    }
+
+    private sealed class StallingProtocolInvoker : IUploadProtocolInvoker
+    {
+        public TaskCompletionSource Stalled { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async Task<UploadProtocolOutcome> UploadAsync(
+            string username,
+            string remotePath,
+            long sizeBytes,
+            Func<long, Task<Stream>> streamFactory,
+            Action initializingCompleted,
+            Action<long, double> progress,
+            CancellationToken cancellationToken)
+        {
+            await using Stream stream = await streamFactory(0);
+            initializingCompleted();
+            progress(0, 0);
+            progress(2, 100);
+            Stalled.TrySetResult();
+            try
+            {
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            }
+            finally
+            {
+                // Soulseek.NET reports the stream position once more as it fails.
+                progress(2, 0);
+            }
             return UploadProtocolOutcome.Completed;
         }
     }

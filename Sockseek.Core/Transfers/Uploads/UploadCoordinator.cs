@@ -193,6 +193,14 @@ public sealed class SoulseekUploadProtocolInvoker(
 public sealed class UploadCoordinator : IAsyncDisposable
 {
     public static readonly TimeSpan AdmissionDeadline = TimeSpan.FromSeconds(5);
+    // Soulseek.NET only notices a peer that stopped reading after its 5-minute
+    // connection timeout. The downloader re-requests a failed file, so a stalled
+    // slot is released sooner.
+    public static readonly TimeSpan DefaultStallTimeout = TimeSpan.FromSeconds(60);
+    // A peer we cannot reach never receives the failure notice that makes it ask
+    // again, so the upload is queued again on its behalf.
+    public static readonly TimeSpan DefaultConnectRetryDelay = TimeSpan.FromMinutes(3);
+    public const int ConnectRetries = 3;
     public const string PeerAlreadyHasFile = "The peer already had the whole file, so nothing was sent.";
 
     private readonly object sync = new();
@@ -201,6 +209,10 @@ public sealed class UploadCoordinator : IAsyncDisposable
     private readonly PeerRestrictionPolicy restrictions;
     private readonly UploadScheduler scheduler;
     private readonly TimeSpan shutdownGrace;
+    private readonly TimeSpan stallTimeout;
+    private readonly TimeSpan connectRetryDelay;
+    private readonly CancellationTokenSource lifetime = new();
+    private readonly Dictionary<(string Username, RemotePathKey Path), CancellationTokenSource> pendingRetries = [];
     private readonly ILogger<UploadCoordinator> logger;
     private readonly Dictionary<Guid, Work> work = [];
     private string? lastAdmittedGroupUsername;
@@ -232,7 +244,9 @@ public sealed class UploadCoordinator : IAsyncDisposable
         PeerRestrictionPolicy restrictions,
         UploadScheduler scheduler,
         TimeSpan? shutdownGrace = null,
-        ILogger<UploadCoordinator>? logger = null)
+        ILogger<UploadCoordinator>? logger = null,
+        TimeSpan? stallTimeout = null,
+        TimeSpan? connectRetryDelay = null)
     {
         this.catalogs = catalogs ?? throw new ArgumentNullException(nameof(catalogs));
         this.protocol = protocol ?? throw new ArgumentNullException(nameof(protocol));
@@ -242,6 +256,8 @@ public sealed class UploadCoordinator : IAsyncDisposable
         this.shutdownGrace = shutdownGrace ?? TimeSpan.FromSeconds(10);
         if (this.shutdownGrace <= TimeSpan.Zero)
             throw new ArgumentOutOfRangeException(nameof(shutdownGrace));
+        this.stallTimeout = stallTimeout ?? DefaultStallTimeout;
+        this.connectRetryDelay = connectRetryDelay ?? DefaultConnectRetryDelay;
     }
 
     public event Action<UploadTransferSnapshot>? TransferChanged;
@@ -257,11 +273,19 @@ public sealed class UploadCoordinator : IAsyncDisposable
     // evidence of available bandwidth. No request or persistent cache per search.
     public int MeasuredUploadSpeed => Volatile.Read(ref measuredUploadSpeed);
 
-    public async ValueTask<UploadCoordinatorAdmission> AdmitAsync(
+    public ValueTask<UploadCoordinatorAdmission> AdmitAsync(
         string username,
         IPEndPoint? endpoint,
         string remotePath,
         CancellationToken cancellationToken = default)
+        => AdmitAsync(username, endpoint, remotePath, retryOf: null, cancellationToken);
+
+    private async ValueTask<UploadCoordinatorAdmission> AdmitAsync(
+        string username,
+        IPEndPoint? endpoint,
+        string remotePath,
+        Work? retryOf,
+        CancellationToken cancellationToken)
     {
         string peerHash = LogIdentity.PeerHash(username ?? "");
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -318,25 +342,41 @@ public sealed class UploadCoordinator : IAsyncDisposable
                 if (stopping)
                     return Rejected(UploadAdmissionRejection.Unavailable, peerHash);
                 request = request with { RequestedAtUtc = DateTimeOffset.UtcNow };
+                // The peer asked again itself: our retry would repeat its request,
+                // possibly after this one has already completed.
+                if (retryOf is null && pendingRetries.Remove((exactUsername, pathKey), out var superseded))
+                    superseded.Cancel();
                 admitted = scheduler.Admit(request);
                 if (admitted.Kind == UploadAdmissionResultKind.Accepted)
                 {
-                    // A folder card represents one adjacent admission run, not
-                    // every request for this path throughout daemon history.
-                    string groupRef = string.Equals(lastAdmittedGroupUsername, exactUsername, StringComparison.Ordinal)
-                        && string.Equals(lastAdmittedGroupPath, directoryPath, StringComparison.Ordinal)
-                        ? lastAdmittedGroupRef!
-                        : "upload-run:" + Guid.NewGuid().ToString("D");
-                    lastAdmittedGroupUsername = exactUsername;
-                    lastAdmittedGroupPath = directoryPath;
-                    lastAdmittedGroupRef = groupRef;
+                    string groupRef;
+                    if (retryOf is not null)
+                    {
+                        // A retry stays on the folder card of the upload it repeats.
+                        groupRef = retryOf.GroupRef;
+                    }
+                    else
+                    {
+                        // A folder card represents one adjacent admission run, not
+                        // every request for this path throughout daemon history.
+                        groupRef = string.Equals(lastAdmittedGroupUsername, exactUsername, StringComparison.Ordinal)
+                            && string.Equals(lastAdmittedGroupPath, directoryPath, StringComparison.Ordinal)
+                            ? lastAdmittedGroupRef!
+                            : "upload-run:" + Guid.NewGuid().ToString("D");
+                        lastAdmittedGroupUsername = exactUsername;
+                        lastAdmittedGroupPath = directoryPath;
+                        lastAdmittedGroupRef = groupRef;
+                    }
                     item = new Work(
                         request,
                         endpoint,
                         resolved.File.ModifiedAtUtc,
                         fileMetadata,
                         groupRef,
-                        directoryPath);
+                        directoryPath)
+                    {
+                        Retry = retryOf is null ? 0 : retryOf.Retry + 1,
+                    };
                     work.Add(request.TransferId, item);
                 }
             }
@@ -592,6 +632,12 @@ public sealed class UploadCoordinator : IAsyncDisposable
         }
         Publish(item);
 
+        // Cancelled when bytes stop moving; armed once the transfer starts.
+        var stall = CancellationTokenSource.CreateLinkedTokenSource(item.Cancellation.Token);
+        lock (sync)
+            item.Stall = stall;
+        bool Stalled() => stall.IsCancellationRequested && !item.Cancellation.IsCancellationRequested;
+        bool retry = false;
         try
         {
             if (restrictions.IsUploadAccessBlocked(item.Request.Username, item.Endpoint))
@@ -609,7 +655,7 @@ public sealed class UploadCoordinator : IAsyncDisposable
                 startOffset => OpenUploadStreamAsync(item, startOffset),
                 () => SetInProgress(item),
                 (bytes, speed) => SetProgress(item, bytes, speed),
-                item.Cancellation.Token).ConfigureAwait(false);
+                stall.Token).ConfigureAwait(false);
 
             bool peerHasFile;
             lock (sync)
@@ -631,6 +677,10 @@ public sealed class UploadCoordinator : IAsyncDisposable
             else if (outcome == UploadProtocolOutcome.Completed)
             {
                 Terminalize(item, UploadTransferState.Completed, UploadFailureReason.None);
+            }
+            else if (Stalled())
+            {
+                TerminalizeStalled(item);
             }
             else if (outcome == UploadProtocolOutcome.Cancelled
                      || item.Cancellation.IsCancellationRequested)
@@ -660,13 +710,19 @@ public sealed class UploadCoordinator : IAsyncDisposable
                 stopping ? UploadTransferState.Interrupted : UploadTransferState.Cancelled,
                 UploadFailureReason.None);
         }
+        catch (Exception) when (Stalled())
+        {
+            TerminalizeStalled(item);
+        }
         catch (Exception exception)
         {
             // Soulseek wraps failures from the stream factory. Classify the
             // original cause and retain its explanation for live/history readers.
             UploadFailureReason reason = UploadFailureReason.InternalFailure;
+            bool offline = false;
             for (Exception? cause = exception; cause is not null; cause = cause.InnerException)
             {
+                offline |= cause is UserOfflineException;
                 if (cause is UploadDomainException domain) { reason = domain.Reason; break; }
                 if (cause is SharedFileOpenException) { reason = UploadFailureReason.Unavailable; break; }
                 if (cause is TimeoutException) reason = UploadFailureReason.TimedOut;
@@ -676,10 +732,24 @@ public sealed class UploadCoordinator : IAsyncDisposable
                         or UserNotFoundException or System.Net.Sockets.SocketException or OperationCanceledException)
                     reason = UploadFailureReason.ConnectionFailed;
             }
+            UploadTransferState failedDuring;
+            lock (sync)
+                failedDuring = item.State;
+            // Only a peer that never answered: one that refused or went offline
+            // does not want the file now.
+            retry = failedDuring == UploadTransferState.Initializing
+                && reason is UploadFailureReason.ConnectionFailed or UploadFailureReason.TimedOut
+                && !offline
+                && item.Retry < ConnectRetries;
             Terminalize(item, UploadTransferState.Failed, reason, exception.GetBaseException().Message, exception);
         }
         finally
         {
+            lock (sync)
+                item.Stall = null;
+            stall.Dispose();
+            if (retry)
+                ScheduleRetry(item);
             UploadSchedulerMutationResult mutation =
                 scheduler.Terminalize(item.Request.TransferId);
             if (mutation.Removed is not null)
@@ -751,8 +821,72 @@ public sealed class UploadCoordinator : IAsyncDisposable
                 return;
             item.State = UploadTransferState.InProgress;
             item.Revision++;
+            // Resuming at the end sends nothing; the library settles that case.
+            if ((item.Attempt?.StartOffset ?? 0) < item.Request.SizeBytes)
+                ArmStallTimer(item);
         }
         Publish(item);
+    }
+
+    // Called under the coordinator lock. Timer changes are throttled: progress
+    // arrives for every written chunk.
+    private void ArmStallTimer(Work item)
+    {
+        if (item.Stall is not { } stall)
+            return;
+        long now = Environment.TickCount64;
+        if (item.StallArmedAt != long.MinValue && now - item.StallArmedAt < 1000)
+            return;
+        item.StallArmedAt = now;
+        stall.CancelAfter(stallTimeout);
+    }
+
+    private void TerminalizeStalled(Work item)
+        => Terminalize(item, UploadTransferState.Failed, UploadFailureReason.TimedOut,
+            $"The peer stopped receiving data for {stallTimeout.TotalSeconds:0} seconds.");
+
+    private void ScheduleRetry(Work item)
+    {
+        var key = (item.Request.Username, item.Request.RemotePathKey);
+        CancellationTokenSource pending;
+        CancellationToken stoppedToken;
+        lock (sync)
+        {
+            if (stopping)
+                return;
+            stoppedToken = lifetime.Token;
+            pending = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+            if (pendingRetries.Remove(key, out var replaced))
+                replaced.Cancel();
+            pendingRetries[key] = pending;
+        }
+        CancellationToken stopped = pending.Token;
+        string peerHash = LogIdentity.PeerHash(item.Request.Username);
+        UploadLogMessages.RetryScheduled(logger, item.Request.TransferId, peerHash,
+            (long)connectRetryDelay.TotalSeconds, item.Retry + 1, ConnectRetries);
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(connectRetryDelay, stopped).ConfigureAwait(false);
+                lock (sync)
+                {
+                    if (!pendingRetries.TryGetValue(key, out var current) || current != pending)
+                        return;
+                    pendingRetries.Remove(key);
+                }
+                // Admission applies current restrictions and shares.
+                await AdmitAsync(item.Request.Username, item.Endpoint, item.Request.RemotePath,
+                    item, stoppedToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (stopped.IsCancellationRequested)
+            {
+            }
+            finally
+            {
+                pending.Dispose();
+            }
+        }, CancellationToken.None);
     }
 
     private void SetProgress(Work item, long bytes, double speed)
@@ -764,9 +898,20 @@ public sealed class UploadCoordinator : IAsyncDisposable
             if (IsTerminal(item.State))
                 return;
             reachedEnd = item.BytesTransferred < item.Request.SizeBytes && bytes >= item.Request.SizeBytes;
+            // The library also reports the start offset, and the position again
+            // when a transfer fails: neither is data sent.
+            if (bytes > Math.Max(item.BytesTransferred, item.Attempt?.StartOffset ?? 0))
+            {
+                item.LastProgressAtUtc = DateTimeOffset.UtcNow;
+                if (bytes >= item.Request.SizeBytes)
+                    // Every byte is written; the peer closing the connection is
+                    // left to the library's own completion handling.
+                    item.Stall?.CancelAfter(Timeout.InfiniteTimeSpan);
+                else
+                    ArmStallTimer(item);
+            }
             item.BytesTransferred = Math.Clamp(bytes, 0, item.Request.SizeBytes);
             item.BytesPerSecond = double.IsFinite(speed) ? Math.Max(0, speed) : 0;
-            item.LastProgressAtUtc = DateTimeOffset.UtcNow;
             if (item.Attempt is not null)
             {
                 item.Attempt.BytesTransferred = Math.Max(0, item.BytesTransferred - item.Attempt.StartOffset);
@@ -962,6 +1107,7 @@ public sealed class UploadCoordinator : IAsyncDisposable
             stopping = true;
             snapshot = work.Values.Where(item => !IsTerminal(item.State)).ToArray();
         }
+        lifetime.Cancel();
 
         foreach (var item in snapshot.Where(
                      item => item.State == UploadTransferState.Queued))
@@ -1030,6 +1176,7 @@ public sealed class UploadCoordinator : IAsyncDisposable
                 PublishQueueChanged();
             InterruptUndispatchedGrants(mutation.Grants);
         }
+        lifetime.Dispose();
     }
 
     private sealed class Work(
@@ -1048,6 +1195,10 @@ public sealed class UploadCoordinator : IAsyncDisposable
         public string GroupDisplayPath { get; } = groupDisplayPath;
         public CancellationTokenSource Cancellation { get; } = new();
         public long LastProgressPublished { get; set; } = long.MinValue;
+        /// <summary>How many times this file was queued again after the peer could not be reached.</summary>
+        public int Retry { get; init; }
+        public CancellationTokenSource? Stall { get; set; }
+        public long StallArmedAt { get; set; } = long.MinValue;
         public void RequestCancellation()
         {
             // Cancellation runs outside the coordinator lock. A terminal
@@ -1096,6 +1247,9 @@ internal static partial class UploadLogMessages
 {
     [LoggerMessage(4318, LogLevel.Debug, "Upload {TransferId}: all file bytes reported; awaiting transfer completion")]
     public static partial void AllBytesReported(ILogger logger, Guid transferId);
+
+    [LoggerMessage(4319, LogLevel.Debug, "Upload {TransferId}: peer hash {PeerHash} could not be reached; queueing it again in {DelaySeconds} s (retry {Retry} of {Retries})")]
+    public static partial void RetryScheduled(ILogger logger, Guid transferId, string peerHash, long delaySeconds, int retry, int retries);
 
     [LoggerMessage(4316, LogLevel.Debug, "Could not report measured upload speed to the Soulseek server")]
     public static partial void SpeedReportFailed(ILogger logger, Exception exception);
