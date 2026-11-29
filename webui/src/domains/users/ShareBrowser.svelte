@@ -119,6 +119,24 @@
     }
     await copySoulseekLink(formatSoulseekLink(username, path, folder));
   }
+  /** Shows a folder as its link does: filtered to its path. Back returns to the filter it replaced. */
+  function viewRowFolder(): void {
+    if (!rowMenu) return;
+    const { path } = rowMenu;
+    rowMenu = undefined;
+    // The entry being left keeps its filter for Back.
+    history.replaceState({ ...history.state, shareFilter: { browseId: source.browseId, text: filterText } }, '');
+    if (!source.local) return; // A peer's folder opens its link; the app handles slsk:// clicks.
+    // The daemon's own shares have no address per folder: the entry carries the filter.
+    history.pushState({ shareFilter: { browseId: source.browseId, text: path } }, '', location.href);
+    filterText = filterQuery = path;
+  }
+  function restoreFilter(): void {
+    const saved = history.state?.shareFilter as { browseId: string; text: string } | undefined;
+    if (saved?.browseId !== source.browseId) return;
+    filterText = saved.text;
+    filterQuery = saved.text.trim();
+  }
   $effect(() => {
     if (!rowMenu) return;
     // Only the open row's button changes, imperatively, instead of every row tracking the menu.
@@ -659,7 +677,7 @@
   function mergeFiles(existing: BrowseFileEntryDto[], incoming: BrowseFileEntryDto[]): BrowseFileEntryDto[] { const values = new Map(existing.map((item) => [String(item.fileId), item])); for (const item of incoming) values.set(String(item.fileId), item); return [...values.values()]; }
 </script>
 
-<svelte:window ononline={refreshViewedOptions} onkeydown={(event) => {
+<svelte:window ononline={refreshViewedOptions} onpopstate={restoreFilter} onkeydown={(event) => {
   if (event.key === 'Escape' && optionsOpen) { event.preventDefault(); optionsOpen = false; }
 }} />
 
@@ -842,6 +860,14 @@
     onclear={clearSelection} onaction={() => void downloadSelection()}/>{/if}
   {#if rowMenu}
     <div class="popover-panel share-row-menu" role="menu" aria-label="Share item actions" use:anchoredMenu={{ anchor: rowMenu.anchor, align: 'end' }}>
+      <!-- Without a filter the folder is already in place in the tree. -->
+      {#if rowMenu.folder && filterText.trim()}
+        {#if source.local}
+          <button type="button" role="menuitem" class="menu-item" data-action="view-share-folder" onclick={viewRowFolder}><Icon name="folder" />View folder</button>
+        {:else}
+          <a role="menuitem" class="menu-item" data-action="view-share-folder" href={formatSoulseekLink(browse.username, rowMenu.path, true)} onclick={viewRowFolder}><Icon name="folder" />View folder</a>
+        {/if}
+      {/if}
       <button type="button" role="menuitem" class="menu-item" data-action="copy-share-link" onclick={() => void copyRowLink()}><Icon name="link" />Copy link</button>
     </div>
   {/if}

@@ -9,6 +9,8 @@ export interface ShareBrowserSource {
   username: string;
   /** The Soulseek name links point to, when it isn't `username`; read when a link is copied. */
   linkUsername?: () => string | null;
+  /** The daemon's own shares: a folder is viewed by filtering to it in place, not by opening its link. */
+  local?: boolean;
   totalFileBytes: number | string;
   directories: (parentId: number | string | null, cursor: string | null, limit: number, signal: AbortSignal) => Promise<Schema<'PageDtoOfBrowseDirectoryEntryDto'>>;
   files: (directoryId: number | string, cursor: string | null, limit: number, signal: AbortSignal) => Promise<Schema<'PageDtoOfBrowseFileEntryDto'>>;
@@ -41,7 +43,7 @@ export function localShareSource(generationId: string, totalBytes: number | stri
     return `?${params}`;
   };
   return {
-    browseId: generationId, username: 'Your shares', totalFileBytes: totalBytes,
+    browseId: generationId, username: 'Your shares', totalFileBytes: totalBytes, local: true,
     // Others browse these shares under the account the daemon is logged in as.
     linkUsername: account,
     directories: (parentId, cursor, limit, signal) => http.get(`${base}/directories${query({ parentId, cursor, limit })}`, signal),

@@ -384,6 +384,20 @@ test('filters shared files through the daemon and restores the tree when cleared
   await expect(page.locator('.share-tree-row.file').filter({ has: page.getByText('Unselected.txt', { exact: true }) }).getByRole('checkbox')).toBeChecked();
   expect(profileReads).toHaveLength(1);
   expect(browseSnapshots).toHaveLength(1);
+  // Viewing a peer's folder from filtered results opens its link: the address and the filter follow it.
+  await filter.fill('Nest');
+  const nestedFolder = tree.locator('.share-tree-row.folder').filter({ has: page.getByText('Nested', { exact: true }) });
+  await nestedFolder.locator('[data-action="share-row-menu"]').click();
+  await page.locator('[data-action="view-share-folder"]').click();
+  await expect(page).toHaveURL(/\/shares\/fixture-peer\/Fixture\/Nested\/?$/);
+  await expect(filter).toHaveValue('Fixture\\Nested');
+  await expect(page.getByText('Nested.txt', { exact: true })).toBeVisible();
+  // Back returns to the filter it replaced, and Forward to the folder.
+  await page.goBack();
+  await expect(filter).toHaveValue('Nest');
+  await expect(page).toHaveURL(/\/shares\/fixture-peer$/);
+  await page.goForward();
+  await expect(filter).toHaveValue('Fixture\\Nested');
 });
 
 test('filters Unicode share names without changing the selected download identity', async ({ page }) => {

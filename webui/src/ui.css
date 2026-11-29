@@ -113,6 +113,7 @@ select.field:hover:not(:disabled) { border-color: var(--border-strong); }
   border-radius: 7px;
   background: transparent;
   color: var(--text);
+  text-decoration: none;
 }
 .menu-item:is(:hover, :focus-visible, :focus-within) {
   background-color: var(--surface-subtle);
