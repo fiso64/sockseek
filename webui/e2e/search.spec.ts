@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures';
+import { test, expect, selectByDragging } from './fixtures';
 import type { Page, Request } from '@playwright/test';
 import { readFile, stat } from 'node:fs/promises';
 import { basename, dirname, join, win32 } from 'node:path';
@@ -2042,13 +2042,16 @@ test('navigates result pages by keyboard without stealing editing or modal contr
   await expect(groups.first()).toHaveClass(/selected/);
   await page.keyboard.press('ArrowDown');
   await expect(groups.first()).toHaveClass(/keyboard-current/);
+  // A group's title is selectable; selecting it does not toggle the group.
+  expect(await selectByDragging(page, groups.first().locator('.group-result-title strong'))).not.toBe('');
+  await expect(groups.first()).toHaveClass(/selected/);
   await page.locator('.search-results-heading h1').click();
   await expect(groups.first()).not.toHaveClass(/keyboard-current/);
   await expect(groups.first()).toHaveClass(/selected/);
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Tab');
   await expect(groups.first().locator('.group-header-select-button')).toBeFocused();
-  // Enter on a native button toggles it; it must not submit the download.
+  // Enter on the header toggle toggles it; it must not submit the download.
   let commits = 0;
   page.on('request', request => { if (new URL(request.url()).pathname.endsWith('/commit')) commits++; });
   await page.keyboard.press('Enter');

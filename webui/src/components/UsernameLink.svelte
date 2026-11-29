@@ -4,6 +4,7 @@
   import type { UserLinkActions } from '../app/navigation';
   import { anchoredMenu } from '../lib/anchored-menu';
   import { copyText } from '../lib/clipboard';
+  import { activateOnKey } from '../lib/text-selection';
 
   interface Props {
     highlight?: RegExp;
@@ -17,7 +18,7 @@
   let open = $state(false);
   let copied = $state(false);
 
-  function toggle(event: MouseEvent): void {
+  function toggle(event: Event): void {
     event.stopPropagation();
     open = !open;
   }
@@ -57,7 +58,8 @@
 </script>
 
 <span class="username-link-control" bind:this={root}>
-  <button type="button" class="username-link" title={title ?? `Actions for ${username}`} aria-label={`Actions for ${username}`} aria-haspopup="menu" aria-expanded={open} onclick={toggle}>{@render matchedText(username, highlight)}</button>
+  <!-- Not a <button>: browsers do not let people select a button's text. -->
+  <span role="button" tabindex="0" class="username-link" title={title ?? `Actions for ${username}`} aria-label={`Actions for ${username}`} aria-haspopup="menu" aria-expanded={open} onclick={toggle} onkeydown={(event) => activateOnKey(event, toggle)}>{@render matchedText(username, highlight)}</span>
   {#if open}
     <div class="popover-panel username-action-menu" role="menu" use:anchoredMenu={{ anchor: root, align: 'start', gap: 5 }}>
       <button class="menu-item" type="button" role="menuitem" onclick={(event) => choose('profile', event)}><Icon name="user" /><span>Profile</span></button>

@@ -158,7 +158,8 @@ export function keyboardList(root: HTMLElement, initial: KeyboardListOptions) {
       startAt(row);
       const target = event.target as Element;
       // Keep explicit selection controls and plain folder disclosures native.
-      if (event.detail === 0 || target.closest('input, [data-range-toggle]') || (!additive && target.closest('button[aria-expanded]'))) {
+      if (event.detail === 0 || target.closest('input, [data-range-toggle]')
+        || (!additive && target.closest('button[aria-expanded], [data-keyboard-disclosure-area]'))) {
         mark(row, event.detail === 0);
         return;
       }

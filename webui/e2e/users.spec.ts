@@ -1,4 +1,4 @@
-import { test, expect, deferInitialDaemonSnapshot } from './fixtures';
+import { test, expect, deferInitialDaemonSnapshot, selectByDragging } from './fixtures';
 import { stat } from 'node:fs/promises';
 import type { Schema } from '../src/api/types';
 
@@ -291,6 +291,15 @@ test('filters shared files through the daemon and restores the tree when cleared
   }
   await expect(tree.locator('.share-tree-name')).toHaveText(['Fixture', 'Selected.txt', 'Unselected.txt', 'Nested', 'Nested.txt', 'Deep']);
   await expect(spinner).toHaveCount(0);
+  await page.getByRole('button', { name: 'Collapse Nested', exact: true }).click();
+  await expect(page.getByText('Nested.txt', { exact: true })).toHaveCount(0);
+  // A folder's name is selectable; selecting it does not toggle the folder, a click does.
+  const nested = tree.locator('.share-tree-row.folder').filter({ has: page.getByText('Nested', { exact: true }) });
+  expect(await selectByDragging(page, nested.locator('.share-tree-name'))).toBe('Nested');
+  await expect(nested.locator('[data-keyboard-disclosure]')).toHaveAttribute('aria-expanded', 'false');
+  await nested.locator('.share-tree-folder-meta').click();
+  await expect(page.getByText('Nested.txt', { exact: true })).toBeVisible();
+  await expect(nested.getByRole('checkbox')).not.toBeChecked();
   await page.getByRole('button', { name: 'Collapse Nested', exact: true }).click();
   await expect(page.getByText('Nested.txt', { exact: true })).toHaveCount(0);
   const filter = page.getByRole('textbox', { name: 'Filter user shares', exact: true });

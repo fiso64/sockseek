@@ -654,10 +654,11 @@
   function resizeComposer(): void {
     const node = composerTextarea;
     if (!node) return;
-    node.style.height = '38px';
+    // Measured, not assumed: an empty box (one row) and one line of text are the
+    // same height whatever the font size. CSS max-height caps the growth.
     node.style.overflowY = 'hidden';
-    if (!node.value) return;
-    node.style.height = `${Math.min(156, Math.max(38, node.scrollHeight + 2))}px`;
+    node.style.height = 'auto';
+    node.style.height = `${node.scrollHeight + node.offsetHeight - node.clientHeight}px`;
     node.style.overflowY = node.scrollHeight > node.clientHeight ? 'auto' : 'hidden';
   }
   function pasteComposerText(event: ClipboardEvent & { currentTarget: HTMLTextAreaElement }): void {

@@ -15,8 +15,9 @@ namespace Sockseek.Persistence.PeerBrowsing;
 /// </summary>
 public sealed class PeerBrowseArtifactStore : IAsyncDisposable
 {
-    internal const int ArtifactFormatVersion = 12;
-    private const string ArtifactExtension = ".browse";
+    internal const int ArtifactFormatVersion = 13;
+    // Versioned, so startup drops artifacts of an earlier format instead of failing to open them.
+    private static readonly string ArtifactExtension = $".v{ArtifactFormatVersion}.browse";
     public static readonly TimeSpan DefaultResourceRetention = TimeSpan.FromHours(24);
     public const long DefaultArtifactByteBudget = 2L * 1024 * 1024 * 1024;
     public const int DefaultResourceCountTarget = 4_096;

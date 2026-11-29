@@ -60,6 +60,8 @@ public sealed class SharingCatalogTests
         Assert.AreEqual(0L, filtered.LockedMatchingFileCount);
         Assert.AreEqual(1, filtered.Items.Count(item => item.Kind == PeerBrowseSearchEntryKind.File));
         Assert.AreEqual(2, filtered.Items.Count(item => item.Kind == PeerBrowseSearchEntryKind.Directory));
+        // A run of whitespace matches one space, in the filter as in names.
+        Assert.AreEqual(1L, tree.Search("café \t track", null, null, null, 100, CancellationToken.None).PublicMatchingFileCount);
 
     }
 

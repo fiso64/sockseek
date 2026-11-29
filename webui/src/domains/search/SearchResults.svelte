@@ -38,6 +38,7 @@
   import { directoryTotals, isGroupSearchMode, searchModeFamily, searchModeLabel } from './model';
   import { progressiveCount } from '../../lib/progressive.svelte';
   import { notify } from '../../lib/notifications.svelte';
+  import { activateOnKey } from '../../lib/text-selection';
   import type { SearchRow, SearchViewState, SearchRangeItem } from './controller';
 
   type OrdinaryRow = Extract<SearchRow, { kind: 'file' | 'directory' }>;
@@ -858,14 +859,22 @@
   {#if row.value.query.artist}<small>{@render matchedText(row.value.query.artist, highlight)}</small>{/if}
 {/snippet}
 
+{#snippet groupHeaderToggle(row: Extract<SearchRow, { kind: 'track-group' | 'album-group' }>, disabled: boolean, label: string, pressed: boolean)}
+  {@const toggle = () => { if (!disabled) ontoggle(row.ref, !pressed); }}
+  <!-- Not a <button>: its title and artist stay selectable text. -->
+  <div role="button" tabindex={disabled ? -1 : 0} class="group-header-select-button group-result-identity" data-range-toggle
+    aria-disabled={disabled || undefined} aria-describedby={libraryMatches.has(row.ref) ? `library-${row.ref}` : undefined}
+    aria-label={label} aria-pressed={pressed} onclick={toggle} onkeydown={(event) => activateOnKey(event, toggle)}>
+    {@render groupIdentity(row)}
+  </div>
+{/snippet}
+
 {#snippet groupGroupCard(row: Extract<SearchRow, { kind: 'track-group' | 'album-group' }>)}
   {#if row.kind === 'track-group'}
     {@const representative = trackRepresentative(row.ref, row.value.representative)}
     <section class:selected={isselected(row.ref)} class="panel group-result-group" data-keyboard-item={row.ref} data-range-disabled={representative.visibility === 'Locked' || undefined} tabindex="-1">
       <header class="group-result-header">
-        <button type="button" class="group-header-select-button group-result-identity" data-range-toggle disabled={selectionReadOnly || representative.visibility === 'Locked'} aria-describedby={libraryMatches.has(row.ref) ? `library-${row.ref}` : undefined} aria-label={`${isselected(row.ref) ? 'Deselect' : 'Select'} ${row.value.query.title ?? 'track'}`} aria-pressed={isselected(row.ref)} onclick={() => ontoggle(row.ref, !isselected(row.ref))}>
-          {@render groupIdentity(row)}
-        </button>
+        {@render groupHeaderToggle(row, selectionReadOnly || representative.visibility === 'Locked', `${isselected(row.ref) ? 'Deselect' : 'Select'} ${row.value.query.title ?? 'track'}`, isselected(row.ref))}
         <div class="group-result-source">{@render groupPeerSummary(representative.peer, highlight)}</div>
         {@render groupOptionControls(row.ref, row.value.optionCount)}
       </header>
@@ -892,9 +901,7 @@
     {@const retrieval = viewState.retrievals.get(directory.ref.ref)}
     <section class:selected={albumFull(row.ref)} class:partial={albumPartial(row.ref)} class="panel group-result-group" data-keyboard-item={row.ref} data-range-disabled={directory.visibility === 'Locked' || undefined} tabindex="-1">
       <header class="group-result-header">
-        <button type="button" class="group-header-select-button group-result-identity" data-range-toggle disabled={selectionReadOnly || directory.visibility === 'Locked'} aria-describedby={libraryMatches.has(row.ref) ? `library-${row.ref}` : undefined} aria-label={`${albumFull(row.ref) ? 'Deselect' : 'Select'} ${row.value.query.album ?? 'album'}`} aria-pressed={albumFull(row.ref)} onclick={() => ontoggle(row.ref, !albumFull(row.ref))}>
-          {@render groupIdentity(row)}
-        </button>
+        {@render groupHeaderToggle(row, selectionReadOnly || directory.visibility === 'Locked', `${albumFull(row.ref) ? 'Deselect' : 'Select'} ${row.value.query.album ?? 'album'}`, albumFull(row.ref))}
         <div class="group-result-source">{@render groupPeerSummary(directory.peer, highlight)}</div>
         {@render groupOptionControls(row.ref, row.value.optionCount)}
       </header>

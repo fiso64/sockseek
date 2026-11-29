@@ -742,14 +742,17 @@
                         event.currentTarget.indeterminate = isFolderPartial(key);
                         void selectFiltered([key], !isSelectionChecked(key), selected, excludedSelection, true);
                       }}/>{/if}
-                    <button type="button" class="share-tree-folder-button" data-keyboard-disclosure aria-label={`${collapsedFiltered.has(String(item.entryId)) ? 'Expand' : 'Collapse'} ${item.name}`} aria-expanded={!collapsedFiltered.has(String(item.entryId))} onclick={() => toggleFilteredDirectory(String(item.entryId))}>
-                      <span class="share-tree-toggle" class:expanded={!collapsedFiltered.has(String(item.entryId))} aria-hidden="true"><svg viewBox="0 0 16 16"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg></span>
+                    <!-- A click on the row toggles it (data-keyboard-disclosure-area keeps it from selecting the row);
+                         its name stays selectable text. The chevron is the keyboard path. -->
+                    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+                    <div class="share-tree-folder-body" data-keyboard-disclosure-area onclick={() => toggleFilteredDirectory(String(item.entryId))}>
+                      <button type="button" class="share-tree-toggle" class:expanded={!collapsedFiltered.has(String(item.entryId))} data-keyboard-disclosure aria-label={`${collapsedFiltered.has(String(item.entryId)) ? 'Expand' : 'Collapse'} ${item.name}`} aria-expanded={!collapsedFiltered.has(String(item.entryId))}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg></button>
                       <span class="share-tree-icon"><Icon name="folder"/></span>
                       <strong class="share-tree-name" title={item.displayPath}>{item.name}</strong>
                       {#if item.visibility === 'mixed'}<span class="share-visibility mixed">Mixed</span>{/if}
                       <span class="share-tree-folder-meta">{formatCount(count)} {item.totalSubtreeFileCount == null ? 'public ' : ''}{count === 1 ? 'file' : 'files'}</span>
                       <span class="share-tree-size">{formatBytes(item.totalSubtreeBytes ?? item.publicSubtreeBytes)}</span>
-                    </button>
+                    </div>
                     <button type="button" class="share-row-more" tabindex="-1" aria-label="More actions" aria-haspopup="menu" data-action="share-row-menu" onclick={openRowMenu}></button>
                   </div>
                 {:else}
@@ -782,12 +785,12 @@
                   {#if row.entry.visibility === 'locked'}<LockedIndicator />{:else if source.download}<input type="checkbox" indeterminate={isFolderPartial(key)}
                     checked={isSelectionChecked(key)} aria-label={`Select ${row.entry.displayPath}`}
                     onchange={(event) => setSelection([key], (event.currentTarget as HTMLInputElement).checked)}/>{/if}
-                  <button type="button" class="share-tree-folder-button" data-keyboard-disclosure
-                    aria-label={`${expanded.has(id) ? 'Collapse' : 'Expand'} ${row.entry.name}`}
-                    aria-expanded={expanded.has(id)} onclick={() => void toggleDirectory(row.entry)}>
-                    <span class:expanded={expanded.has(id)} class="share-tree-toggle" aria-hidden="true">
-                      <svg viewBox="0 0 16 16"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg>
-                    </span>
+                  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+                  <div class="share-tree-folder-body" data-keyboard-disclosure-area onclick={() => void toggleDirectory(row.entry)}>
+                    <button type="button" class:expanded={expanded.has(id)} class="share-tree-toggle" data-keyboard-disclosure
+                      aria-label={`${expanded.has(id) ? 'Collapse' : 'Expand'} ${row.entry.name}`} aria-expanded={expanded.has(id)}>
+                      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg>
+                    </button>
                     <span class="share-tree-icon"><Icon name="folder"/></span>
                     <strong class="share-tree-name" title={row.entry.displayPath}>{row.entry.name}</strong>
                     {#if row.entry.visibility === 'mixed'}
@@ -795,7 +798,7 @@
                     {/if}
                     <span class="share-tree-folder-meta">{formatCount(count)} {row.entry.totalRecursiveFileCount == null ? 'public ' : ''}{count === 1 ? 'file' : 'files'}</span>
                     <span class="share-tree-size">{formatBytes(row.entry.totalRecursiveFileBytes ?? row.entry.recursiveFileBytes)}</span>
-                  </button>
+                  </div>
                   <button type="button" class="share-row-more" tabindex="-1" aria-label="More actions" aria-haspopup="menu" data-action="share-row-menu" onclick={openRowMenu}></button>
                 </div>
               {:else if row.kind === 'page'}

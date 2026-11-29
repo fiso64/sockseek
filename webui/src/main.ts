@@ -1,5 +1,6 @@
 import { mount } from 'svelte';
 import Authentication from './Authentication.svelte';
+import { ignoreClicksThatSelectText } from './lib/text-selection';
 import '@fontsource-variable/inter/wght.css';
 import './themes.css';
 import './ui.css';
@@ -14,4 +15,5 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', syncThemeC
 const target = document.getElementById('app');
 if (!target) throw new Error('Missing #app mount point');
 
+ignoreClicksThatSelectText(window);
 mount(Authentication, { target });

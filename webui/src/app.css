@@ -485,11 +485,12 @@ a.linkified { padding-block: 2px; }
   overflow-x: hidden;
   overflow-wrap: anywhere;
   flex: 1;
-  padding: 9px 10px;
+  /* One line is 38px, the Send button's height: 8px padding, a 20px line and borders. */
+  padding: 8px 10px;
   border-radius: 9px;
   font: inherit;
-  font-size: 0.82rem;
-  line-height: 1.45;
+  font-size: 0.88rem;
+  line-height: 20px;
 }
 .chat-composer textarea::placeholder { overflow: hidden; color: var(--faint); text-overflow: ellipsis; white-space: nowrap; }
 .chat-composer-row > button {
@@ -1644,6 +1645,7 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
 .folder-row-icon.audio { color: var(--accent); }
 .folder-file-progress {
   width: clamp(70px, 6vw, 90px);
+  min-width: 0;
   height: 3px;
 }
 .folder-file-progress.failed > i { background-color: var(--danger); }
@@ -1651,6 +1653,9 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
 .folder-file-progress-group {
   display: inline-flex;
   flex: none;
+  /* The bar shrinks to keep its gap to the state icon in the status column. */
+  min-width: 0;
+  max-width: 100%;
   align-items: center;
   gap: 4px;
   margin-inline-end: auto;
@@ -1674,7 +1679,7 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
-    gap: 2px 6px;
+    gap: 2px 8px;
   }
   .folder-file-progress-group { grid-area: 1 / 1; }
   .folder-file-transfer-strip > .folder-file-state { grid-area: 1 / 2; }
@@ -1846,7 +1851,7 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
     font-size: .7rem;
     text-align: left;
   }
-  .folder-file-transfer-strip { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+  .folder-file-transfer-strip { display: flex; align-items: center; gap: 8px; margin-left: auto; }
   /* Row actions live in the details dialog that a tap on the row opens. */
   .folder-file-action { display: none; }
 }
@@ -2057,10 +2062,9 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
 .share-tree-row.file > .share-tree-name { grid-area: name; }
 .share-tree-row.file > .share-visibility { grid-area: visibility; }
 .share-tree-row.file > .share-tree-size { grid-area: size; }
-.share-tree-folder-button {
+.share-tree-folder-body {
   grid-area: body;
   min-width: 0;
-  width: 100%;
   min-height: 42px;
   align-self: stretch;
   display: grid;
@@ -2069,11 +2073,6 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
   align-items: center;
   gap: 7px;
   padding: 6px 7px 6px 7px;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
   cursor: pointer;
 }
 /* A bare button per row: the dots are a mask, not an icon component, so large
@@ -2102,26 +2101,30 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
 .share-row-more:is(:hover, [aria-expanded="true"]) { color: var(--text); background-color: var(--surface-subtle); }
 .share-row-menu { position: fixed; inset: auto; margin: 0; z-index: 60; min-width: 150px; padding: 5px; border-radius: 9px; }
 .share-row-menu .menu-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px; font-size: 0.76rem; --app-icon-size: 15px; }
-.share-tree-folder-button:disabled { opacity: 1; cursor: default; }
-.share-tree-folder-button > .share-tree-toggle { grid-area: toggle; }
-.share-tree-folder-button > .share-tree-icon { grid-area: icon; }
-.share-tree-folder-button > .share-tree-name { grid-area: name; }
-.share-tree-folder-button > .share-visibility { grid-area: visibility; }
-.share-tree-folder-button > .share-tree-folder-meta { grid-area: meta; }
-.share-tree-folder-button > .share-tree-size { grid-area: size; }
+.share-tree-folder-body > .share-tree-toggle { grid-area: toggle; }
+.share-tree-folder-body > .share-tree-icon { grid-area: icon; }
+.share-tree-folder-body > .share-tree-name { grid-area: name; }
+.share-tree-folder-body > .share-visibility { grid-area: visibility; }
+.share-tree-folder-body > .share-tree-folder-meta { grid-area: meta; }
+.share-tree-folder-body > .share-tree-size { grid-area: size; }
 .share-tree-toggle,
 .share-tree-toggle-spacer { width: 24px; height: 24px; }
 .share-tree-toggle {
   display: grid;
   place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
   color: var(--faint);
+  cursor: pointer;
 }
 .share-tree-toggle svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; transition: transform 120ms ease; }
 .share-tree-toggle.expanded svg { transform: rotate(90deg); }
 .share-tree-icon { --app-icon-size: 17px; display: grid; place-items: center; color: var(--muted); }
 .share-tree-row.folder .share-tree-icon { color: var(--accent); }
 .share-tree-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 450; }
-.share-tree-folder-button > .share-tree-name { font-weight: 520; }
+.share-tree-folder-body > .share-tree-name { font-weight: 520; }
 .share-tree-folder-meta { color: var(--faint); font-size: 0.68rem; white-space: nowrap; }
 .share-tree-size { color: var(--muted); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
@@ -2147,7 +2150,7 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
   }
   /* Like other phone file rows: the whole name, then its size underneath, with a
      shallow indent so deep folders keep most of the width. */
-  .share-tree-folder-button {
+  .share-tree-folder-body {
     grid-template-columns: 22px 18px minmax(0, 1fr) auto;
     grid-template-areas: 'toggle icon name visibility' '. . size size';
     row-gap: 1px;
@@ -2265,15 +2268,7 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
 .username-link {
   display: inline;
   max-width: 100%;
-  padding: 0;
-  border: 0;
   border-radius: 2px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-weight: inherit;
-  line-height: inherit;
-  text-align: inherit;
   cursor: pointer;
   text-decoration-line: underline;
   text-decoration-color: transparent;
@@ -2669,14 +2664,11 @@ body:has(.floating-selection-actions) .app-notifications { bottom: calc(clamp(20
   align-items: center;
   padding: 11px 13px 11px 15px;
 }
-.group-header-select-button {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  text-align: left;
-  cursor: pointer;
-}
+.group-header-select-button { cursor: pointer; }
+.group-header-select-button[aria-disabled="true"] { cursor: default; }
+/* The whole header is the toggle; its text sits above the overlay so it can be selected. */
 .group-header-select-button::after { content: ''; position: absolute; inset: 0; }
+.group-header-select-button > * { position: relative; z-index: 1; }
 .group-header-select-button:focus-visible { outline: none; }
 .group-header-select-button:focus-visible::after { outline: 2px solid var(--accent); outline-offset: -2px; }
 .group-result-header > :not(.group-header-select-button) {

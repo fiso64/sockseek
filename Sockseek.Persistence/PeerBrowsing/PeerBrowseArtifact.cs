@@ -800,28 +800,34 @@ public sealed class PeerBrowseArtifact : IDisposable
     /// former accent-folded <see cref="StringComparison.OrdinalIgnoreCase"/> Contains:
     /// each character becomes its upper case only where ordinal ignore-case treats
     /// the two as equal (it does not, for example, equate long s with s).
+    /// Each run of whitespace becomes one space, so "A B" finds "A  B" and the reverse.
     /// </summary>
     internal static byte[] SearchBytes(string folded)
     {
-        char[] table = OrdinalUpper.Value;
-        string upper = string.Create(folded.Length, (folded, table), static (target, state) =>
+        char[] map = OrdinalUpper.Value;
+        var target = new char[folded.Length];
+        int length = 0;
+        for (int i = 0; i < folded.Length; i++)
         {
-            var (source, map) = state;
-            for (int i = 0; i < source.Length; i++)
+            char character = folded[i];
+            if (char.IsHighSurrogate(character) && i + 1 < folded.Length && char.IsLowSurrogate(folded[i + 1]))
             {
-                if (char.IsHighSurrogate(source[i]) && i + 1 < source.Length && char.IsLowSurrogate(source[i + 1]))
-                {
-                    string pair = source.Substring(i, 2), mapped = pair.ToUpperInvariant();
-                    if (mapped.Length != 2 || !string.Equals(pair, mapped, StringComparison.OrdinalIgnoreCase))
-                        mapped = pair;
-                    target[i] = mapped[0];
-                    target[++i] = mapped[1];
-                }
-                else
-                    target[i] = map[source[i]];
+                string pair = folded.Substring(i, 2), mapped = pair.ToUpperInvariant();
+                if (mapped.Length != 2 || !string.Equals(pair, mapped, StringComparison.OrdinalIgnoreCase))
+                    mapped = pair;
+                target[length++] = mapped[0];
+                target[length++] = mapped[1];
+                i++;
             }
-        });
-        return Encoding.UTF8.GetBytes(upper);
+            else if (char.IsWhiteSpace(character))
+            {
+                if (i == 0 || !char.IsWhiteSpace(folded[i - 1]))
+                    target[length++] = ' ';
+            }
+            else
+                target[length++] = map[character];
+        }
+        return Encoding.UTF8.GetBytes(target, 0, length);
     }
 
     private static readonly Lazy<char[]> OrdinalUpper = new(static () =>

@@ -1,4 +1,4 @@
-import { test, expect, deferInitialDaemonSnapshot, expectFolderLayoutUnchanged } from './fixtures';
+import { test, expect, deferInitialDaemonSnapshot, expectFolderLayoutUnchanged, selectByDragging } from './fixtures';
 import type { Schema } from '../src/api/types';
 
 test('retries unavailable transfer history without presenting it as empty', async ({ page }) => {
@@ -193,6 +193,11 @@ test('cancels a live download and retains its cancelled state after reload', asy
   await expect(card.getByLabel('50% complete', { exact: true }).first()).toBeVisible();
   await expect(card.locator('.folder-transfer-age')).toHaveText(/^(just now|\d+ .+ ago)$/);
   await expect(card.locator('.folder-transfer-age time')).toHaveAttribute('datetime', /T/);
+  // Selecting text opens neither the row's details nor the user menu.
+  expect(await selectByDragging(page, file.locator('.folder-file-path strong'))).toBe('Fixture song.txt');
+  expect(await selectByDragging(page, page.getByRole('button', { name: 'Actions for fixture-peer', exact: true }))).toBe('fixture-peer');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('menu')).toHaveCount(0);
   await page.getByRole('button', { name: 'Actions for fixture-peer', exact: true }).click();
   for (const name of ['Profile', 'Shares', 'Message', 'Copy']) {
     await expect(page.getByRole('menuitem', { name, exact: true })).toBeVisible();
