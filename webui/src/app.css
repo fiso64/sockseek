@@ -962,9 +962,12 @@ a.linkified { padding-block: 2px; }
 .dashboard-ranking-row > span:nth-last-child(-n+2) { text-align: right; }
 .current-transfer-panel, .health-panel { padding: 14px; }
 .summary-metrics { display: flex; flex-wrap: wrap; gap: 12px; padding-top: 12px; }
-.summary-metrics > div { flex: 1 1 max-content; min-width: min-content; display: flex; flex-direction: column; gap: 3px; }
-.summary-metrics span { color: var(--muted); font-size: 0.68rem; }.summary-metrics strong { margin-top: auto; font-size: 1.15rem; font-weight: 600; }
+/* Equal columns: a changing value only moves the others when it truly needs the room. */
+.summary-metrics > div { flex: 1 1 0; min-width: min-content; display: flex; flex-direction: column; gap: 3px; }
+.summary-metrics span { color: var(--muted); font-size: 0.68rem; }.summary-metrics strong { margin-top: auto; font-size: 1.15rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .rate-value { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+/* Room for the widest rate ("99.99 MB/s"), so a changing rate never moves its neighbours. */
+.summary-metrics .rate-value { min-width: calc(21px + 10.5ch); }
 .rate-value > i { width: 14px; flex: 0 0 14px; color: var(--accent); font-size: 1rem; font-style: normal; font-weight: 500; line-height: 1; }
 .rate-value.upload > i { color: var(--success); }
 /* The badge only appears while the connection is down; keep the heading height fixed. */
@@ -1397,10 +1400,13 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
 .redesigned-search-page .file-item-card:not(.transfer-card) .file-result-row { min-height: 52px; padding-block: 10px; }
 .redesigned-search-page .file-item-card:not(.transfer-card) .result-name-line > strong { font-size: 0.9rem; line-height: 1.4; }
 .redesigned-search-page .file-item-card:not(.transfer-card) strong.result-detail { color: var(--muted); font-size: 0.68rem; font-weight: 500; }
-@media (min-width: 981px) {
+/* Complements the two-line rows below 820px, so the two layouts never mix. */
+@container item-card (min-width: 821px) {
   .redesigned-search-page .file-item-card:not(.transfer-card) .file-result-row { display: flex; }
   .redesigned-search-page .file-item-card:not(.transfer-card) .file-result-row > :is(input, .locked-icon) { flex: 0 0 15px; margin-right: 9px; }
-  .redesigned-search-page .file-item-card:not(.transfer-card) .result-path-block { flex: 1 1 auto; }
+  /* Only the path gives way; audio, length and size always stay whole. */
+  .redesigned-search-page .file-item-card:not(.transfer-card) .file-result-row > * { flex-shrink: 0; }
+  .redesigned-search-page .file-item-card:not(.transfer-card) .result-path-block { flex: 1 1 0; }
   .redesigned-search-page .file-item-card:not(.transfer-card) .audio-detail { order: 1; }
   .redesigned-search-page .file-item-card:not(.transfer-card) .item-length-detail { order: 2; }
   .redesigned-search-page .file-item-card:not(.transfer-card) .item-size-detail { order: 3; }

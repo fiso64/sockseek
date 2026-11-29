@@ -695,7 +695,7 @@ public static partial class Utils
         return s.Contains(other, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static bool IsBoundaryChar(char c)
+    internal static bool IsBoundaryChar(char c)
         => c is '-' or '|' or '.' or '\\' or '/' or '_' or '—' or '–' or '―'
             or '(' or ')' or '[' or ']' or '{' or '}' or '<' or '>'
             or '「' or '」' or '【' or '】' or '『' or '』' or '《' or '》'
@@ -760,6 +760,29 @@ public static partial class Utils
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// The boundary rules of ContainsWithBoundary (skipWs: false) and ContainsWithBoundaryIgnoreWs
+    /// (skipWs: true) for a match found some other way. Those two keep their own copies: they are hot.
+    /// </summary>
+    public static bool HasBoundaries(string str, int index, int length, bool skipWs, bool acceptLeftDigit = false)
+    {
+        if (!skipWs)
+            return (index == 0 || char.IsWhiteSpace(str[index - 1]) || IsBoundaryChar(str[index - 1]))
+                && (index + length >= str.Length || char.IsWhiteSpace(str[index + length]) || IsBoundaryChar(str[index + length]));
+
+        int leftIndex = index - 1;
+        while (leftIndex >= 0 && char.IsWhiteSpace(str[leftIndex]))
+            leftIndex--;
+
+        bool hasLeftBoundary = leftIndex < 0 || acceptLeftDigit && leftIndex < index - 1 && char.IsDigit(str[leftIndex]) || IsBoundaryChar(str[leftIndex]);
+
+        int rightIndex = index + length;
+        while (rightIndex < str.Length && char.IsWhiteSpace(str[rightIndex]))
+            rightIndex++;
+
+        return hasLeftBoundary && (rightIndex >= str.Length || IsBoundaryChar(str[rightIndex]));
     }
 
     [GeneratedRegex(@"\[(.*?)\]|\((.*?)\)")]

@@ -649,8 +649,9 @@ Ranking and filtering
     (pref-strict-title, pref-strict-artist, pref-strict-album). Casing and accents are ignored, and
     _ counts as a space, as do characters that can't appear in file names on some systems, like :
     and ?.
-    Artist must be whole words, with a space or punctuation on each side (or the start/end of the
-    text). Joe Yamanaka matches Joe Yamanaka - Best, but not Joe Yamanakas.
+    Artist must appear as the whole name in one piece, with a space or punctuation on each side (or
+    the start/end of the text). Peers return files that contain the search words anywhere in their
+    path. Joe Yamanaka matches Joe Yamanaka - Best, but not Joe Hisaishi - Yamanaka Theme.
     Title and album are stricter: only punctuation (such as -, (, ), [, ], ., ,), a folder
     separator, or the start or end of the text may surround them. A space alone is not enough
     (except after a number such as a track number or year). For Song name and Ashita no Joe:

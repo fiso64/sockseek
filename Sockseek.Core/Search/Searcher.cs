@@ -734,15 +734,40 @@ public partial class Searcher : IDisposable
         if (removeSpecialChars)
         {
             old = str;
-            str = str.ReplaceSpecialChars(" ").Trim().RemoveConsecutiveWs();
+            str = RemoveSpecialCharsKeepingWildcards(str);
             if (str.Length == 0) str = old;
         }
         foreach (var banned in bannedTerms)
         {
             if (banned.All(x => str.Contains(x)))
-                str = str.Replace(banned[0], string.Concat("*", banned[0].AsSpan(1)));
+                str = string.Join(' ', str.Split(' ').Select(word => WildcardBannedWord(word, banned[0])));
         }
         return str.Trim();
+    }
+
+    // "*iley" asks peers for words ending in "iley"; "\*" is a literal asterisk.
+    // Peers ignore searches without a complete word, so those keep no wildcards.
+    private static string RemoveSpecialCharsKeepingWildcards(string str)
+    {
+        var words = str.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(word =>
+        {
+            bool wildcard = word.Length > 1 && word[0] == '*';
+            string cleaned = (wildcard ? word[1..] : word).ReplaceSpecialChars(" ").Trim();
+            return wildcard && cleaned.Length > 0 ? "*" + cleaned : cleaned;
+        });
+        string result = string.Join(' ', words).RemoveConsecutiveWs().Trim();
+        return result.Split(' ').Any(word => word.Length > 0 && word[0] != '*')
+            ? result
+            : str.ReplaceSpecialChars(" ").Trim().RemoveConsecutiveWs();
+    }
+
+    // The server drops searches containing a banned term, even inside a longer word.
+    // Peers only accept '*' at the start of a word, matching words that end with
+    // the rest: "bailey" becomes "*iley", not "b*iley".
+    private static string WildcardBannedWord(string word, string banned)
+    {
+        int index = word.LastIndexOf(banned, StringComparison.Ordinal);
+        return index < 0 ? word : string.Concat("*", word.AsSpan(index + 1));
     }
 
     // copyright is joke
@@ -785,5 +810,11 @@ public partial class Searcher : IDisposable
         ["mood", "4", "eva"],
         ["ghosts", "again"],
         ["purple", "rain"],
+        ["ailey"],
+        ["bryan", "adams"],
+        ["from", "zero"],
+        ["housezzz"],
+        ["look", "outside", "your", "window"],
+        ["paper", "kingdom"],
     ];
 }

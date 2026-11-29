@@ -18,8 +18,8 @@ export interface SearchConfigFieldDefinition {
 }
 
 const artistMatchHelp = [
-  'The artist’s name must appear in the path with a boundary character on each side, like a space or punctuation such as - . , ( ) [ ].',
-  '“Joe Yamanaka” matches “Joe Yamanaka - Best” but not “Joe Yamanakas”. Casing and accents are ignored.',
+  'The artist’s whole name must appear in the path in one piece, with a boundary character on each side, like a space or punctuation such as - . , ( ) [ ].',
+  '“Joe Yamanaka” matches “Joe Yamanaka - Best” but not “Joe Hisaishi - Yamanaka Theme”. Casing and accents are ignored.',
 ] as const;
 
 const titleMatchHelp = [

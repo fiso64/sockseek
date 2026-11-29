@@ -320,7 +320,11 @@ namespace Sockseek.Core.Models;
 
             for (int i = 0; i < str.Length; i++)
             {
-                char c = NormalizeStrictChar(str[i], diacrRemove, removeSlash);
+                // Query names (removeSlash) keep a word-leading '*' as a wildcard; "\*" stays literal.
+                char c = removeSlash && str[i] == '*' && (i == 0 || char.IsWhiteSpace(str[i - 1]))
+                    && i + 1 < str.Length && !char.IsWhiteSpace(str[i + 1])
+                    ? WildcardMarker
+                    : NormalizeStrictChar(str[i], diacrRemove, removeSlash);
 
                 if (!hasOutput && char.IsWhiteSpace(c))
                     continue;
@@ -416,9 +420,48 @@ namespace Sockseek.Core.Models;
         }
 
         internal static bool StrictStringPrepared(string fname, string tname, bool ignoreCase = true, bool boundarySkipWs = true)
-            => tname.Length == 0 || (boundarySkipWs
-                ? fname.ContainsWithBoundaryIgnoreWs(tname, ignoreCase, acceptLeftDigit: true)
-                : fname.ContainsWithBoundary(tname, ignoreCase));
+            => tname.Length == 0
+                || (boundarySkipWs
+                    ? fname.ContainsWithBoundaryIgnoreWs(tname, ignoreCase, acceptLeftDigit: true)
+                    : fname.ContainsWithBoundary(tname, ignoreCase))
+                // A wildcard name never matches above, so ordinary names pay nothing extra.
+                || tname.Contains(WildcardMarker) && ContainsWildcardName(fname, tname, ignoreCase, boundarySkipWs);
+
+        // Stands in for a word-leading '*' in a prepared query name. It matches any run of
+        // non-space characters, so "*iley" accepts "Bailey" and "Riley".
+        internal const char WildcardMarker = '\u0001';
+
+        private static bool ContainsWildcardName(string fname, string tname, bool ignoreCase, bool boundarySkipWs)
+        {
+            var comp = ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            for (int start = 0; start < fname.Length; start++)
+            {
+                // A match only begins at the start, or after whitespace or punctuation.
+                if (start > 0 && !char.IsWhiteSpace(fname[start - 1]) && !Utils.IsBoundaryChar(fname[start - 1]))
+                    continue;
+                if (MatchesFrom(start, start, 0))
+                    return true;
+            }
+            return false;
+
+            bool MatchesFrom(int start, int position, int partStart)
+            {
+                int partEnd = tname.IndexOf(WildcardMarker, partStart);
+                var part = tname.AsSpan(partStart, (partEnd < 0 ? tname.Length : partEnd) - partStart);
+                if (!fname.AsSpan(position).StartsWith(part, comp))
+                    return false;
+                position += part.Length;
+                if (partEnd < 0)
+                    return Utils.HasBoundaries(fname, start, position - start, boundarySkipWs, acceptLeftDigit: boundarySkipWs);
+                for (int next = position; ; next++)
+                {
+                    if (MatchesFrom(start, next, partEnd + 1))
+                        return true;
+                    if (next >= fname.Length || char.IsWhiteSpace(fname[next]))
+                        return false;
+                }
+            }
+        }
 
         // The candidate is prepared once, regardless of the number of alternatives.
         internal static bool StrictStringAny(string fname, string[] alternatives, bool boundarySkipWs = true)

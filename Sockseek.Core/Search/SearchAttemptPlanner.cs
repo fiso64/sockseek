@@ -34,12 +34,12 @@ internal static class SearchAttemptPlanner
                 if (!normalSearch && remaining == 0)
                     break;
 
-                // TODO: Decide how Song and Album Search treat Soulseek's -term exclusion
-                // and *suffix wildcard syntax. Cleaning strips '-' and '*' by default, so a
-                // user cannot use either. With --no-remove-special-chars they reach
-                // SearchQuery.FromText unescaped, so an imported artist or title such as
-                // "Song -Live" silently excludes "live". Syntax the user typed and
-                // punctuation in imported text need to be told apart before this point.
+                // TODO: Decide how Song and Album Search treat Soulseek's -term exclusion.
+                // Cleaning strips '-' by default, so a user cannot use it. With
+                // --no-remove-special-chars it reaches SearchQuery.FromText unescaped, so an
+                // imported artist or title such as "Song -Live" silently excludes "live".
+                // Syntax the user typed and punctuation in imported text need to be told
+                // apart before this point. A word-leading '*' is kept as a wildcard for both.
                 string text = Searcher.CleanSearchString(variant.Text, !search.NoRemoveSpecialChars);
                 if (string.IsNullOrWhiteSpace(text))
                     continue;
