@@ -1,6 +1,6 @@
 # Sockseek
 
-Sockseek is a self-hosted Soulseek client. Run the daemon to search, download, share files and chat from the WebUI. Give it an artist and album, a playlist, or a CSV file and it can also rank the available files against your preferences and download the best matches automatically and in bulk. Also includes a CLI.
+Sockseek is a self-hosted Soulseek client. Run the daemon to search, download, share files and chat from the WebUI or the CLI.
 
 ![The WebUI overview](docs/pages/screenshots/overview.png)
 
@@ -11,6 +11,14 @@ Sockseek is a self-hosted Soulseek client. Run the daemon to search, download, s
     <td><img src="docs/pages/screenshots/shares.png" alt="Browsing a user's shares"></td>
   </tr>
 </table>
+
+## Why Sockseek
+
+- It stays fast with a large library and long transfer lists. Sharing and answering searches costs little CPU, and pages with thousands of rows load without stalling.
+- Search results are ranked by relevance by default, so the album or song you searched for appears above results that only happen to contain the same words. You can tell it what you prefer, like FLAC over MP3. Nothing is hidden by the ranking, and you can sort by speed or size instead.
+- Search has modes for songs, albums and plain files. Group mode combines copies of the same album or song into one entry, so an artist search reads like a discography.
+- Downloads are named and sorted into folders by a format you can define.
+- The same ranking can pick files for you, for bulk downloads from a playlist, CSV or list (if you want).
 
 > [!NOTE]
 > This is the 4.0 beta. Its manual is published at [fiso64.github.io/sockseek](https://fiso64.github.io/sockseek/).
@@ -44,7 +52,7 @@ See [one-shot downloads](https://fiso64.github.io/sockseek/using-sockseek/one-sh
 
 ## Old names
 
-This project started as `slsk-batchdl`. That was a mouthful, so I renamed it to `sldl`. But that name implied a download utility, and since version 4 made it a full client, it needed a new name again. I chose Sockseek, because I don't know how to name things.
+This project started as `slsk-batchdl`. That was a mouthful, so I renamed it to `sldl`. But that name implied a download utility, and since version 4 it's a full client, so it needed a new name again. I chose Sockseek because I don't know how to name things and I'm just a silly little guy.
 
 ## Acknowledgments
 
