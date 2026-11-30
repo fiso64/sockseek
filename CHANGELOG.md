@@ -15,7 +15,7 @@ The docs now live at https://fiso64.github.io/sockseek/.
 - **Browse users.** Browse a peer's shared folders, filter them, and download folders or files from the tree.
 - **Sharing and uploads.** Share folders with `--share`. Limit uploads with `--upload-slots` and `--upload-speed-limit-kib`, and block users or IP addresses with `--upload-blocked-user` and `--upload-blocked-ip`.
 - **Chat.** Private messages and chat rooms, with message history.
-- **Dashboard** with transfer history and statistics.
+- **Overview** with transfer history and statistics.
 - **Sign-in.** WebUI login with `--web-password-hash` or `--web-password-file`, and API keys for the remote CLI with `--remote-api-key`.
 - **Install options.** An apt repository for Debian and Ubuntu, a NixOS module with a binary cache, and a Docker image.
 - WebUI themes with `--web-theme` and `--web-color-scheme`.

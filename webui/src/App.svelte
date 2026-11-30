@@ -16,7 +16,7 @@
   import NewJobComposer from './domains/jobs/NewJobComposer.svelte';
   import TransfersPage from './domains/transfers/TransfersPage.svelte';
   import { TransferTimelineController } from './domains/transfers/controller.svelte';
-  import Dashboard from './domains/dashboard/Dashboard.svelte';
+  import Overview from './domains/overview/Overview.svelte';
   import { userBrowserSession, loadUserBrowserSession, saveUserBrowserUsername, type UserBrowseView } from './domains/users/session';
   import { soulseekLinkPath } from './domains/users/soulseek-link';
   import ConfigurationDialog from './domains/system/ConfigurationDialog.svelte';
@@ -55,7 +55,7 @@
     (id, next, error, complete) => liveClient.observeSearchView(id, next, error, complete));
   let documentVisible = $state(true);
 
-  let activePage = $state<ViewId>('dashboard');
+  let activePage = $state<ViewId>('overview');
   // Searches and download requests are both job views; the navigation names
   // the one being shown.
   let navigationPage = $derived<PageId>(activePage === 'jobs' ? jobsTab : activePage);
@@ -258,13 +258,13 @@
       systemTab = parts[1] === 'shares' || parts[1] === 'management' || parts[1] === 'api' ? parts[1] : 'status';
       return;
     }
-    if (root === 'downloads' || root === 'uploads' || root === 'dashboard') {
+    if (root === 'downloads' || root === 'uploads' || root === 'overview') {
       activePage = root;
       deferCachedPage();
       return;
     }
-    activePage = 'dashboard';
-    setPath('/dashboard', true);
+    activePage = 'overview';
+    setPath('/overview', true);
   }
 
   $effect(() => {
@@ -681,7 +681,7 @@
   }
 
   // Resolve the initial route before mounting a page. Deep links must not
-  // briefly mount Dashboard and issue an analytics request only to abort it.
+  // briefly mount Overview and issue an analytics request only to abort it.
   applyPath(routePathname());
 </script>
 
@@ -786,8 +786,8 @@
     />
     {/key}
     {/if}
-  {:else if activePage === 'dashboard'}
-    <Dashboard liveStatus={liveStatus} terminalTransferCommitRevision={liveState.daemon?.terminalTransferCommitRevision ?? 0} soulseek={liveState.daemon?.soulseekClient} activity={liveState.activitySummary} {userActions} />
+  {:else if activePage === 'overview'}
+    <Overview liveStatus={liveStatus} terminalTransferCommitRevision={liveState.daemon?.terminalTransferCommitRevision ?? 0} soulseek={liveState.daemon?.soulseekClient} activity={liveState.activitySummary} {userActions} />
   {:else if activePage === 'downloads'}
     <TransfersPage
       direction="download"

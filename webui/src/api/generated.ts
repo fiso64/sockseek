@@ -8952,7 +8952,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/dashboard/analytics": {
+    "/api/transfers/analytics": {
         parameters: {
             query?: never;
             header?: never;
@@ -8960,7 +8960,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Gets bounded transfer analytics for a dashboard range.
+         * Gets bounded transfer analytics for a range.
          * @description Ranges are 24h, 7d, 30d, 90d, 1y, or all. Coverage explicitly reports retention and persistence degradation; byte activity is cumulative-attempt accounting, not transfer creation size.
          */
         get: {
@@ -8980,7 +8980,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["DashboardAnalyticsDto"];
+                        "application/json": components["schemas"]["TransferAnalyticsDto"];
                     };
                 };
                 /** @description Bad Request */
@@ -11414,91 +11414,6 @@ export interface components {
             terminalTransferCommitRevision: number | string;
             configuration?: null | components["schemas"]["ConfigurationStatusDto"];
             update?: null | components["schemas"]["AvailableUpdateDto"];
-        };
-        DashboardAnalyticsComparisonDto: {
-            /** Format: date-time */
-            startUtc: string;
-            /** Format: date-time */
-            endUtc: string;
-            coverage: components["schemas"]["DashboardAnalyticsCoverageDto"];
-            summary: components["schemas"]["DashboardAnalyticsSummaryDto"];
-        };
-        DashboardAnalyticsCoverageDto: {
-            state: components["schemas"]["DashboardAnalyticsCoverageState"];
-            /** Format: date-time */
-            completeFromUtc?: null | string;
-            isComplete: boolean;
-            reason?: null | string;
-        };
-        /** @enum {unknown} */
-        DashboardAnalyticsCoverageState: "Available" | "Degraded" | "Unavailable";
-        DashboardAnalyticsDto: {
-            /** Format: int32 */
-            accountingVersion: number | string;
-            range: components["schemas"]["DashboardAnalyticsRangeDto"];
-            bandwidth: components["schemas"]["DashboardBandwidthBucketDto"][];
-            summary: components["schemas"]["DashboardAnalyticsSummaryDto"];
-            downloadPeers: components["schemas"]["DashboardPeerAggregateDto"][];
-            uploadPeers: components["schemas"]["DashboardPeerAggregateDto"][];
-            content: components["schemas"]["DashboardContentAggregateDto"][];
-            errors: components["schemas"]["DashboardErrorAggregateDto"][];
-            comparison?: null | components["schemas"]["DashboardAnalyticsComparisonDto"];
-        };
-        DashboardAnalyticsRangeDto: {
-            range: string;
-            /** Format: date-time */
-            startUtc: string;
-            /** Format: date-time */
-            endUtc: string;
-            /** Format: int32 */
-            bucketSeconds: number | string;
-            coverage: components["schemas"]["DashboardAnalyticsCoverageDto"];
-        };
-        DashboardAnalyticsSummaryDto: {
-            /** Format: int64 */
-            downloadedBytes: number | string;
-            /** Format: int32 */
-            downloadedFiles: number | string;
-            /** Format: int64 */
-            uploadedBytes: number | string;
-            /** Format: int32 */
-            uploadedFiles: number | string;
-            /** Format: int32 */
-            distinctPeers: number | string;
-            /** Format: double */
-            shareRatio?: null | number | string;
-        };
-        DashboardBandwidthBucketDto: {
-            /** Format: date-time */
-            startUtc: string;
-            /** Format: date-time */
-            endUtc: string;
-            /** Format: int64 */
-            downloadBytes: number | string;
-            /** Format: int64 */
-            uploadBytes: number | string;
-        };
-        DashboardContentAggregateDto: {
-            identity: string;
-            displayPath: string;
-            /** Format: int32 */
-            downloadCount: number | string;
-            /** Format: int32 */
-            distinctPeerCount: number | string;
-        };
-        DashboardErrorAggregateDto: {
-            reason: string;
-            /** Format: int32 */
-            count: number | string;
-            /** Format: date-time */
-            lastSeenUtc: string;
-        };
-        DashboardPeerAggregateDto: {
-            username: string;
-            /** Format: int64 */
-            transferredBytes: number | string;
-            /** Format: int32 */
-            successfulFileCount: number | string;
         };
         DeleteCompletedJobsRequestDto: {
             category: components["schemas"]["CompletedJobCategory"];
@@ -15794,6 +15709,59 @@ export interface components {
             /** Format: int32 */
             notFoundCount: number | string;
         };
+        TransferAnalyticsComparisonDto: {
+            /** Format: date-time */
+            startUtc: string;
+            /** Format: date-time */
+            endUtc: string;
+            coverage: components["schemas"]["TransferAnalyticsCoverageDto"];
+            summary: components["schemas"]["TransferAnalyticsSummaryDto"];
+        };
+        TransferAnalyticsCoverageDto: {
+            state: components["schemas"]["TransferAnalyticsCoverageState"];
+            /** Format: date-time */
+            completeFromUtc?: null | string;
+            isComplete: boolean;
+            reason?: null | string;
+        };
+        /** @enum {unknown} */
+        TransferAnalyticsCoverageState: "Available" | "Degraded" | "Unavailable";
+        TransferAnalyticsDto: {
+            /** Format: int32 */
+            accountingVersion: number | string;
+            range: components["schemas"]["TransferAnalyticsRangeDto"];
+            bandwidth: components["schemas"]["TransferBandwidthBucketDto"][];
+            summary: components["schemas"]["TransferAnalyticsSummaryDto"];
+            downloadPeers: components["schemas"]["TransferPeerAggregateDto"][];
+            uploadPeers: components["schemas"]["TransferPeerAggregateDto"][];
+            content: components["schemas"]["TransferContentAggregateDto"][];
+            errors: components["schemas"]["TransferErrorAggregateDto"][];
+            comparison?: null | components["schemas"]["TransferAnalyticsComparisonDto"];
+        };
+        TransferAnalyticsRangeDto: {
+            range: string;
+            /** Format: date-time */
+            startUtc: string;
+            /** Format: date-time */
+            endUtc: string;
+            /** Format: int32 */
+            bucketSeconds: number | string;
+            coverage: components["schemas"]["TransferAnalyticsCoverageDto"];
+        };
+        TransferAnalyticsSummaryDto: {
+            /** Format: int64 */
+            downloadedBytes: number | string;
+            /** Format: int32 */
+            downloadedFiles: number | string;
+            /** Format: int64 */
+            uploadedBytes: number | string;
+            /** Format: int32 */
+            uploadedFiles: number | string;
+            /** Format: int32 */
+            distinctPeers: number | string;
+            /** Format: double */
+            shareRatio?: null | number | string;
+        };
         TransferAttemptHistoryDto: {
             /** Format: uuid */
             attemptId: string;
@@ -15815,6 +15783,16 @@ export interface components {
             /** Format: int64 */
             revision: number | string;
             cancellationSource: components["schemas"]["TransferCancellationSource"];
+        };
+        TransferBandwidthBucketDto: {
+            /** Format: date-time */
+            startUtc: string;
+            /** Format: date-time */
+            endUtc: string;
+            /** Format: int64 */
+            downloadBytes: number | string;
+            /** Format: int64 */
+            uploadBytes: number | string;
         };
         /**
          * @default All
@@ -15846,6 +15824,14 @@ export interface components {
             failedCount: number | string;
             reasons: components["schemas"]["TransferCommandReasonCountDto"][];
         };
+        TransferContentAggregateDto: {
+            identity: string;
+            displayPath: string;
+            /** Format: int32 */
+            downloadCount: number | string;
+            /** Format: int32 */
+            distinctPeerCount: number | string;
+        };
         TransferDeltaDto: {
             /** Format: uuid */
             transferId: string;
@@ -15860,6 +15846,13 @@ export interface components {
             transfer: components["schemas"]["TransferStateDto"];
             queueEstimate?: null | components["schemas"]["TransferQueueEstimateDto"];
             latestAttempt?: null | components["schemas"]["TransferAttemptHistoryDto"];
+        };
+        TransferErrorAggregateDto: {
+            reason: string;
+            /** Format: int32 */
+            count: number | string;
+            /** Format: date-time */
+            lastSeenUtc: string;
         };
         /**
          * @default None
@@ -15942,6 +15935,13 @@ export interface components {
         TransferLookupRequestDto: {
             transferIds: string[];
             direction?: null | string;
+        };
+        TransferPeerAggregateDto: {
+            username: string;
+            /** Format: int64 */
+            transferredBytes: number | string;
+            /** Format: int32 */
+            successfulFileCount: number | string;
         };
         /** @enum {unknown} */
         TransferPhase: "Starting" | "QueuedLocally" | "Requested" | "QueuedRemotely" | "QueuedForPeer" | "Initializing" | "InProgress" | "Finalizing" | "Retrying" | "Ended";

@@ -116,8 +116,8 @@ internal static partial class ServerLogMessages
     [LoggerMessage(4557, LogLevel.Warning, "Private-message blocks were reloaded, but conversation status could not be refreshed; suppressedWarnings={SuppressedCount}")]
     internal static partial void PeerRestrictionStatusRefreshFailed(ILogger logger, Exception exception, long suppressedCount);
 
-    [LoggerMessage(4560, LogLevel.Warning, "Dashboard transfer accounting is unavailable; suppressedWarnings={SuppressedWarnings}")]
-    internal static partial void DashboardAccountingUnavailable(ILogger logger, Exception exception, int suppressedWarnings);
+    [LoggerMessage(4560, LogLevel.Warning, "Transfer analytics accounting is unavailable; suppressedWarnings={SuppressedWarnings}")]
+    internal static partial void TransferAccountingUnavailable(ILogger logger, Exception exception, int suppressedWarnings);
 
     [LoggerMessage(4562, LogLevel.Error, "Bulk transfer cancellation failed for transfer {TransferId}")]
     internal static partial void BulkTransferCancellationFailed(ILogger logger, Exception exception, Guid transferId);

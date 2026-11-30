@@ -5,40 +5,40 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Sockseek.Server.Persistence;
 
-public sealed class DashboardAnalyticsFacade
+public sealed class TransferAnalyticsFacade
 {
     private const int TopCount = 10;
     private readonly PersistenceCoordinator persistence;
     private readonly TimeProvider clock;
-    private readonly ILogger<DashboardAnalyticsFacade> logger;
+    private readonly ILogger<TransferAnalyticsFacade> logger;
     private readonly object warningGate = new();
     private DateTimeOffset? lastWarningAtUtc;
     private int suppressedWarnings;
 
-    public DashboardAnalyticsFacade(
+    public TransferAnalyticsFacade(
         PersistenceCoordinator persistence,
-        ILogger<DashboardAnalyticsFacade>? logger = null)
+        ILogger<TransferAnalyticsFacade>? logger = null)
         : this(persistence, TimeProvider.System, logger)
     {
     }
 
-    internal DashboardAnalyticsFacade(
+    internal TransferAnalyticsFacade(
         PersistenceCoordinator persistence,
         TimeProvider clock,
-        ILogger<DashboardAnalyticsFacade>? logger = null)
+        ILogger<TransferAnalyticsFacade>? logger = null)
     {
         this.persistence = persistence;
         this.clock = clock;
-        this.logger = logger ?? NullLogger<DashboardAnalyticsFacade>.Instance;
+        this.logger = logger ?? NullLogger<TransferAnalyticsFacade>.Instance;
     }
 
-    public async Task<DashboardAnalyticsDto> GetAsync(
+    public async Task<TransferAnalyticsDto> GetAsync(
         string? requestedRange,
         CancellationToken cancellationToken = default)
     {
         string range = NormalizeRange(requestedRange);
         // Accounting writes into five-minute buckets. Include the current
-        // partial bucket so an open dashboard can show newly completed work.
+        // partial bucket so an open Overview page can show newly completed work.
         DateTimeOffset end = Ceiling(clock.GetUtcNow(), TimeSpan.FromMinutes(5));
         try
         {
@@ -61,15 +61,15 @@ public sealed class DashboardAnalyticsFacade
                 return queries;
             }, cancellationToken, includeEarliestActivity: range == "all").ConfigureAwait(false);
             var definition = DefineRange(range, end, snapshot.Coverage.RetainedFromUtc);
-            DashboardAnalyticsCoverageDto coverage = Coverage(
+            TransferAnalyticsCoverageDto coverage = Coverage(
                 definition.StartUtc,
                 snapshot.Coverage.CompleteFromUtc);
-            if (coverage.State == DashboardAnalyticsCoverageState.Unavailable)
+            if (coverage.State == TransferAnalyticsCoverageState.Unavailable)
                 return Empty(definition, coverage);
 
             PersistedTransferAnalytics selected = snapshot.Ranges[0];
 
-            DashboardAnalyticsComparisonDto? comparison = null;
+            TransferAnalyticsComparisonDto? comparison = null;
             if (definition.ComparisonStartUtc is { } comparisonStart
                 && definition.ComparisonEndUtc is { } comparisonEnd)
             {
@@ -82,15 +82,15 @@ public sealed class DashboardAnalyticsFacade
                     Summary(comparisonData));
             }
 
-            return new DashboardAnalyticsDto(
+            return new TransferAnalyticsDto(
                 1,
-                new DashboardAnalyticsRangeDto(
+                new TransferAnalyticsRangeDto(
                     definition.Range,
                     definition.StartUtc,
                     definition.EndUtc,
                     checked((int)definition.BucketWidth.TotalSeconds),
                     coverage),
-                selected.Buckets.Select(bucket => new DashboardBandwidthBucketDto(
+                selected.Buckets.Select(bucket => new TransferBandwidthBucketDto(
                     bucket.StartUtc,
                     bucket.EndUtc,
                     bucket.DownloadBytes,
@@ -98,12 +98,12 @@ public sealed class DashboardAnalyticsFacade
                 Summary(selected),
                 Peers(selected, "Download"),
                 Peers(selected, "Upload"),
-                selected.Content.Select(item => new DashboardContentAggregateDto(
+                selected.Content.Select(item => new TransferContentAggregateDto(
                     item.Identity,
                     item.DisplayPath,
                     item.DownloadCount,
                     item.DistinctPeerCount)).ToArray(),
-                selected.Errors.Select(item => new DashboardErrorAggregateDto(
+                selected.Errors.Select(item => new TransferErrorAggregateDto(
                     item.Reason,
                     item.Count,
                     item.LastSeenUtc)).ToArray(),
@@ -119,8 +119,8 @@ public sealed class DashboardAnalyticsFacade
             RangeDefinition definition = DefineRange(range, end, retainedFrom: null);
             return Empty(
                 definition,
-                new DashboardAnalyticsCoverageDto(
-                    DashboardAnalyticsCoverageState.Unavailable,
+                new TransferAnalyticsCoverageDto(
+                    TransferAnalyticsCoverageState.Unavailable,
                     null,
                     false,
                     "Transfer accounting could not be read from persistence."));
@@ -138,7 +138,7 @@ public sealed class DashboardAnalyticsFacade
                 suppressedWarnings++;
                 return;
             }
-            ServerLogMessages.DashboardAccountingUnavailable(
+            ServerLogMessages.TransferAccountingUnavailable(
                 logger,
                 exception,
                 suppressedWarnings);
@@ -147,7 +147,7 @@ public sealed class DashboardAnalyticsFacade
         }
     }
 
-    private DashboardAnalyticsCoverageDto Coverage(
+    private TransferAnalyticsCoverageDto Coverage(
         DateTimeOffset start,
         DateTimeOffset? completeFrom)
     {
@@ -155,7 +155,7 @@ public sealed class DashboardAnalyticsFacade
         if (completeFrom is null || health == PersistenceHealthState.Unhealthy)
         {
             return new(
-                DashboardAnalyticsCoverageState.Unavailable,
+                TransferAnalyticsCoverageState.Unavailable,
                 completeFrom,
                 false,
                 health == PersistenceHealthState.Unhealthy
@@ -164,8 +164,8 @@ public sealed class DashboardAnalyticsFacade
         }
         return new(
             health == PersistenceHealthState.Degraded
-                ? DashboardAnalyticsCoverageState.Degraded
-                : DashboardAnalyticsCoverageState.Available,
+                ? TransferAnalyticsCoverageState.Degraded
+                : TransferAnalyticsCoverageState.Available,
             completeFrom,
             start >= completeFrom,
             start >= completeFrom
@@ -173,7 +173,7 @@ public sealed class DashboardAnalyticsFacade
                 : "The requested range begins before retained accounting coverage.");
     }
 
-    private static DashboardAnalyticsSummaryDto Summary(PersistedTransferAnalytics data)
+    private static TransferAnalyticsSummaryDto Summary(PersistedTransferAnalytics data)
         => new(
             data.DownloadBytes,
             data.DownloadedFiles,
@@ -184,22 +184,22 @@ public sealed class DashboardAnalyticsFacade
                 ? null
                 : (double)data.UploadBytes / data.DownloadBytes);
 
-    private static IReadOnlyList<DashboardPeerAggregateDto> Peers(
+    private static IReadOnlyList<TransferPeerAggregateDto> Peers(
         PersistedTransferAnalytics data,
         string direction)
         => data.Peers.Where(peer => peer.Direction == direction)
-            .Select(peer => new DashboardPeerAggregateDto(
+            .Select(peer => new TransferPeerAggregateDto(
                 peer.Username,
                 peer.Bytes,
                 peer.SuccessfulFiles))
             .ToArray();
 
-    private static DashboardAnalyticsDto Empty(
+    private static TransferAnalyticsDto Empty(
         RangeDefinition definition,
-        DashboardAnalyticsCoverageDto coverage)
+        TransferAnalyticsCoverageDto coverage)
         => new(
             1,
-            new DashboardAnalyticsRangeDto(
+            new TransferAnalyticsRangeDto(
                 definition.Range,
                 definition.StartUtc,
                 definition.EndUtc,

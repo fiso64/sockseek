@@ -287,7 +287,7 @@ public static class ServerHost
         builder.Services.AddSingleton(sp => sp.GetRequiredService<EngineSupervisor>().Submissions);
         builder.Services.AddSingleton<JobReadService>();
         builder.Services.AddSingleton<TransferReadService>();
-        builder.Services.AddSingleton<DashboardAnalyticsFacade>();
+        builder.Services.AddSingleton<TransferAnalyticsFacade>();
         builder.Services.AddSingleton<LiveTransferCursorCodec>();
         builder.Services.AddSingleton<PeerBrowseCursorCodec>();
         builder.Services.AddSingleton<JobPreviewCursorCodec>();

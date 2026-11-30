@@ -1,7 +1,7 @@
 import type { AppIconName } from './icons';
 
 export const navigationItems = [
-  { id: 'dashboard', label: 'Dashboard', icon: 'dashboard', placement: 'primary' },
+  { id: 'overview', label: 'Overview', icon: 'overview', placement: 'primary' },
   { id: 'searches', label: 'Searches', icon: 'search', placement: 'primary' },
   { id: 'downloads', label: 'Downloads', icon: 'download', placement: 'primary' },
   { id: 'uploads', label: 'Uploads', icon: 'upload', placement: 'primary' },

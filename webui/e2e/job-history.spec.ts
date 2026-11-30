@@ -97,7 +97,7 @@ test('keeps loaded Jobs rows visible when a later observation fails', async ({ p
   await expect(row).toBeVisible();
 
   unavailable = true;
-  await page.getByRole('button', { name: 'Dashboard', exact: true }).click();
+  await page.getByRole('button', { name: 'Overview', exact: true }).click();
   await page.getByRole('button', { name: 'Downloads', exact: true }).click();
   const alert = page.getByRole('alert').filter({ hasText: 'Jobs unavailable' });
   await expect(alert).toBeVisible();

@@ -71,7 +71,7 @@
 <!-- Phones show the search bar only where searching happens. -->
 <div class="app-shell" class:search-context={activePage === 'searches' || activePage === 'users' || activePage === 'shares'}>
   <aside class="sidebar">
-    <button type="button" class="brand" aria-label="sockseek dashboard" onclick={() => onnavigate('dashboard')}>
+    <button type="button" class="brand" aria-label="sockseek overview" onclick={() => onnavigate('overview')}>
       <img class="brand-mark" src="sockseek-logo.svg" alt="" />
       <span class="brand-copy"><strong>sockseek</strong></span>
     </button>

@@ -2,7 +2,7 @@
 
 Sockseek is a self-hosted Soulseek client. Run the daemon to search, download, share files and chat from the WebUI. Give it an artist and album, a playlist, or a CSV file and it can also rank the available files against your preferences and download the best matches automatically and in bulk. Also includes a CLI.
 
-![The WebUI dashboard](docs/pages/screenshots/dashboard.png)
+![The WebUI overview](docs/pages/screenshots/overview.png)
 
 <table>
   <tr>

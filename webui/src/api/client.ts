@@ -2,7 +2,7 @@ import { DaemonApiError, DaemonHttpClient, queryString } from './http';
 import type { Schema } from './types';
 import type {
   CommitSearchViewSelectionResponseDto,
-  DashboardAnalyticsDto,
+  TransferAnalyticsDto,
   EffectiveSettingsRequest,
   SearchViewRequest,
   TrackSearchRequest,
@@ -285,8 +285,8 @@ export class DaemonApiClient {
     return this.http.post('/transfers/remove', request, signal);
   }
 
-  getDashboardAnalytics(range: '24h' | '7d' | '30d' | '90d' | '1y' | 'all', signal?: AbortSignal): Promise<DashboardAnalyticsDto> {
-    return this.http.get(`/dashboard/analytics${queryString({ range })}`, signal);
+  getTransferAnalytics(range: '24h' | '7d' | '30d' | '90d' | '1y' | 'all', signal?: AbortSignal): Promise<TransferAnalyticsDto> {
+    return this.http.get(`/transfers/analytics${queryString({ range })}`, signal);
   }
 
   getUserProfile(username: string, refresh = false, signal?: AbortSignal): Promise<UserProfileDto> {

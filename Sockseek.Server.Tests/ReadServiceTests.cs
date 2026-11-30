@@ -259,30 +259,30 @@ public sealed class ReadServiceTests
     }
 
     [TestMethod]
-    public async Task DashboardAnalytics_WhenPersistenceIsDisabled_IsExplicitlyUnavailable()
+    public async Task TransferAnalytics_WhenPersistenceIsDisabled_IsExplicitlyUnavailable()
     {
         var persistence = new PersistenceCoordinator(Options.Create(new ServerOptions
         {
             Persistence = new ServerPersistenceOptions { Enabled = false },
         }));
-        var facade = new DashboardAnalyticsFacade(persistence);
+        var facade = new TransferAnalyticsFacade(persistence);
 
-        DashboardAnalyticsDto result = await facade.GetAsync("24h");
+        TransferAnalyticsDto result = await facade.GetAsync("24h");
 
         Assert.AreEqual(1, result.AccountingVersion);
         Assert.AreEqual(
-            DashboardAnalyticsCoverageState.Unavailable,
+            TransferAnalyticsCoverageState.Unavailable,
             result.Range.Coverage.State);
         Assert.IsFalse(result.Range.Coverage.IsComplete);
         Assert.AreEqual(0, result.Bandwidth.Count);
     }
 
     [TestMethod]
-    public async Task DashboardAnalytics_UsesFixedBoundedBucketsAndIndependentComparisonCoverage()
+    public async Task TransferAnalytics_UsesFixedBoundedBucketsAndIndependentComparisonCoverage()
     {
         string dataDirectory = Path.Combine(
             Path.GetTempPath(),
-            "sockseek-dashboard-analytics",
+            "sockseek-transfer-analytics",
             Guid.NewGuid().ToString("N"));
         var persistence = new PersistenceCoordinator(Options.Create(new ServerOptions
         {
@@ -316,12 +316,12 @@ public sealed class ReadServiceTests
                 command.Parameters.AddWithValue("$coverage", new DateTimeOffset(bucketTicks, TimeSpan.Zero).AddMinutes(1).ToUnixTimeMilliseconds());
                 await command.ExecuteNonQueryAsync();
             }
-            var facade = new DashboardAnalyticsFacade(
+            var facade = new TransferAnalyticsFacade(
                 persistence,
                 new FixedClock(new DateTimeOffset(bucketTicks, TimeSpan.Zero).AddMinutes(11)));
 
-            DashboardAnalyticsDto day = await facade.GetAsync("24h");
-            DashboardAnalyticsDto all = await facade.GetAsync("all");
+            TransferAnalyticsDto day = await facade.GetAsync("24h");
+            TransferAnalyticsDto all = await facade.GetAsync("all");
 
             Assert.AreEqual(48, day.Bandwidth.Count);
             Assert.AreEqual(128, day.Summary.DownloadedBytes,

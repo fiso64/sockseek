@@ -9335,12 +9335,12 @@
         ]
       }
     },
-    "/api/dashboard/analytics": {
+    "/api/transfers/analytics": {
       "get": {
         "tags": [
-          "Dashboard"
+          "Transfers"
         ],
-        "summary": "Gets bounded transfer analytics for a dashboard range.",
+        "summary": "Gets bounded transfer analytics for a range.",
         "description": "Ranges are 24h, 7d, 30d, 90d, 1y, or all. Coverage explicitly reports retention and persistence degradation; byte activity is cumulative-attempt accounting, not transfer creation size.",
         "parameters": [
           {
@@ -9357,7 +9357,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DashboardAnalyticsDto"
+                  "$ref": "#/components/schemas/TransferAnalyticsDto"
                 }
               }
             }
@@ -14396,352 +14396,6 @@
                 "$ref": "#/components/schemas/AvailableUpdateDto"
               }
             ]
-          }
-        }
-      },
-      "DashboardAnalyticsComparisonDto": {
-        "required": [
-          "startUtc",
-          "endUtc",
-          "coverage",
-          "summary"
-        ],
-        "type": "object",
-        "properties": {
-          "startUtc": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "endUtc": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "coverage": {
-            "$ref": "#/components/schemas/DashboardAnalyticsCoverageDto"
-          },
-          "summary": {
-            "$ref": "#/components/schemas/DashboardAnalyticsSummaryDto"
-          }
-        }
-      },
-      "DashboardAnalyticsCoverageDto": {
-        "required": [
-          "state",
-          "isComplete"
-        ],
-        "type": "object",
-        "properties": {
-          "state": {
-            "$ref": "#/components/schemas/DashboardAnalyticsCoverageState"
-          },
-          "completeFromUtc": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
-          },
-          "isComplete": {
-            "type": "boolean"
-          },
-          "reason": {
-            "type": [
-              "null",
-              "string"
-            ]
-          }
-        }
-      },
-      "DashboardAnalyticsCoverageState": {
-        "enum": [
-          "Available",
-          "Degraded",
-          "Unavailable"
-        ]
-      },
-      "DashboardAnalyticsDto": {
-        "required": [
-          "accountingVersion",
-          "range",
-          "bandwidth",
-          "summary",
-          "downloadPeers",
-          "uploadPeers",
-          "content",
-          "errors"
-        ],
-        "type": "object",
-        "properties": {
-          "accountingVersion": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
-          "range": {
-            "$ref": "#/components/schemas/DashboardAnalyticsRangeDto"
-          },
-          "bandwidth": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/DashboardBandwidthBucketDto"
-            }
-          },
-          "summary": {
-            "$ref": "#/components/schemas/DashboardAnalyticsSummaryDto"
-          },
-          "downloadPeers": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/DashboardPeerAggregateDto"
-            }
-          },
-          "uploadPeers": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/DashboardPeerAggregateDto"
-            }
-          },
-          "content": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/DashboardContentAggregateDto"
-            }
-          },
-          "errors": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/DashboardErrorAggregateDto"
-            }
-          },
-          "comparison": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/DashboardAnalyticsComparisonDto"
-              }
-            ]
-          }
-        }
-      },
-      "DashboardAnalyticsRangeDto": {
-        "required": [
-          "range",
-          "startUtc",
-          "endUtc",
-          "bucketSeconds",
-          "coverage"
-        ],
-        "type": "object",
-        "properties": {
-          "range": {
-            "type": "string"
-          },
-          "startUtc": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "endUtc": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "bucketSeconds": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
-          "coverage": {
-            "$ref": "#/components/schemas/DashboardAnalyticsCoverageDto"
-          }
-        }
-      },
-      "DashboardAnalyticsSummaryDto": {
-        "required": [
-          "downloadedBytes",
-          "downloadedFiles",
-          "uploadedBytes",
-          "uploadedFiles",
-          "distinctPeers"
-        ],
-        "type": "object",
-        "properties": {
-          "downloadedBytes": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int64"
-          },
-          "downloadedFiles": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
-          "uploadedBytes": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int64"
-          },
-          "uploadedFiles": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
-          "distinctPeers": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
-          "shareRatio": {
-            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
-            "type": [
-              "null",
-              "number",
-              "string"
-            ],
-            "format": "double"
-          }
-        }
-      },
-      "DashboardBandwidthBucketDto": {
-        "required": [
-          "startUtc",
-          "endUtc",
-          "downloadBytes",
-          "uploadBytes"
-        ],
-        "type": "object",
-        "properties": {
-          "startUtc": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "endUtc": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "downloadBytes": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int64"
-          },
-          "uploadBytes": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int64"
-          }
-        }
-      },
-      "DashboardContentAggregateDto": {
-        "required": [
-          "identity",
-          "displayPath",
-          "downloadCount",
-          "distinctPeerCount"
-        ],
-        "type": "object",
-        "properties": {
-          "identity": {
-            "type": "string"
-          },
-          "displayPath": {
-            "type": "string"
-          },
-          "downloadCount": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
-          "distinctPeerCount": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          }
-        }
-      },
-      "DashboardErrorAggregateDto": {
-        "required": [
-          "reason",
-          "count",
-          "lastSeenUtc"
-        ],
-        "type": "object",
-        "properties": {
-          "reason": {
-            "type": "string"
-          },
-          "count": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
-          "lastSeenUtc": {
-            "type": "string",
-            "format": "date-time"
-          }
-        }
-      },
-      "DashboardPeerAggregateDto": {
-        "required": [
-          "username",
-          "transferredBytes",
-          "successfulFileCount"
-        ],
-        "type": "object",
-        "properties": {
-          "username": {
-            "type": "string"
-          },
-          "transferredBytes": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int64"
-          },
-          "successfulFileCount": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
           }
         }
       },
@@ -33363,6 +33017,230 @@
           }
         }
       },
+      "TransferAnalyticsComparisonDto": {
+        "required": [
+          "startUtc",
+          "endUtc",
+          "coverage",
+          "summary"
+        ],
+        "type": "object",
+        "properties": {
+          "startUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/TransferAnalyticsCoverageDto"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/TransferAnalyticsSummaryDto"
+          }
+        }
+      },
+      "TransferAnalyticsCoverageDto": {
+        "required": [
+          "state",
+          "isComplete"
+        ],
+        "type": "object",
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/TransferAnalyticsCoverageState"
+          },
+          "completeFromUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "isComplete": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "TransferAnalyticsCoverageState": {
+        "enum": [
+          "Available",
+          "Degraded",
+          "Unavailable"
+        ]
+      },
+      "TransferAnalyticsDto": {
+        "required": [
+          "accountingVersion",
+          "range",
+          "bandwidth",
+          "summary",
+          "downloadPeers",
+          "uploadPeers",
+          "content",
+          "errors"
+        ],
+        "type": "object",
+        "properties": {
+          "accountingVersion": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "range": {
+            "$ref": "#/components/schemas/TransferAnalyticsRangeDto"
+          },
+          "bandwidth": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TransferBandwidthBucketDto"
+            }
+          },
+          "summary": {
+            "$ref": "#/components/schemas/TransferAnalyticsSummaryDto"
+          },
+          "downloadPeers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TransferPeerAggregateDto"
+            }
+          },
+          "uploadPeers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TransferPeerAggregateDto"
+            }
+          },
+          "content": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TransferContentAggregateDto"
+            }
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TransferErrorAggregateDto"
+            }
+          },
+          "comparison": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TransferAnalyticsComparisonDto"
+              }
+            ]
+          }
+        }
+      },
+      "TransferAnalyticsRangeDto": {
+        "required": [
+          "range",
+          "startUtc",
+          "endUtc",
+          "bucketSeconds",
+          "coverage"
+        ],
+        "type": "object",
+        "properties": {
+          "range": {
+            "type": "string"
+          },
+          "startUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "bucketSeconds": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/TransferAnalyticsCoverageDto"
+          }
+        }
+      },
+      "TransferAnalyticsSummaryDto": {
+        "required": [
+          "downloadedBytes",
+          "downloadedFiles",
+          "uploadedBytes",
+          "uploadedFiles",
+          "distinctPeers"
+        ],
+        "type": "object",
+        "properties": {
+          "downloadedBytes": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "downloadedFiles": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "uploadedBytes": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "uploadedFiles": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "distinctPeers": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "shareRatio": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          }
+        }
+      },
       "TransferAttemptHistoryDto": {
         "required": [
           "attemptId",
@@ -33447,6 +33325,41 @@
           },
           "cancellationSource": {
             "$ref": "#/components/schemas/TransferCancellationSource"
+          }
+        }
+      },
+      "TransferBandwidthBucketDto": {
+        "required": [
+          "startUtc",
+          "endUtc",
+          "downloadBytes",
+          "uploadBytes"
+        ],
+        "type": "object",
+        "properties": {
+          "startUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "downloadBytes": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "uploadBytes": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
           }
         }
       },
@@ -33554,6 +33467,39 @@
           }
         }
       },
+      "TransferContentAggregateDto": {
+        "required": [
+          "identity",
+          "displayPath",
+          "downloadCount",
+          "distinctPeerCount"
+        ],
+        "type": "object",
+        "properties": {
+          "identity": {
+            "type": "string"
+          },
+          "displayPath": {
+            "type": "string"
+          },
+          "downloadCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "distinctPeerCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "TransferDeltaDto": {
         "required": [
           "transferId",
@@ -33643,6 +33589,31 @@
                 "$ref": "#/components/schemas/TransferAttemptHistoryDto"
               }
             ]
+          }
+        }
+      },
+      "TransferErrorAggregateDto": {
+        "required": [
+          "reason",
+          "count",
+          "lastSeenUtc"
+        ],
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "lastSeenUtc": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -34008,6 +33979,35 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "TransferPeerAggregateDto": {
+        "required": [
+          "username",
+          "transferredBytes",
+          "successfulFileCount"
+        ],
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "transferredBytes": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "successfulFileCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -35257,9 +35257,6 @@
     },
     {
       "name": "Chat Rooms"
-    },
-    {
-      "name": "Dashboard"
     },
     {
       "name": "Follow-up Jobs"

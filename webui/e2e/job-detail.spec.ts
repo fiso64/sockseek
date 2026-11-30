@@ -145,7 +145,7 @@ test('removes a terminal user root from detail, preserving rejected actions and 
   await expect(page).toHaveURL(childRoute);
   await expect(page.locator('.job-content-section .job-source-summary')).toContainText('From: fixture-peer');
   await page.getByRole('button', { name: 'Back to Deletion detail fixture', exact: true }).click();
-  await navigation.getByRole('button', { name: 'Dashboard', exact: true }).click();
+  await navigation.getByRole('button', { name: 'Overview', exact: true }).click();
   await navigation.getByRole('button', { name: 'Downloads', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/jobs/${root.jobId}$`));
   await expect(page.locator('.automatic-job-detail h1')).toHaveText('Deletion detail fixture');
@@ -210,12 +210,12 @@ test('does not navigate away from a new page when an earlier detail deletion fin
   const deletiond = page.waitForResponse((reply) => new URL(reply.url()).pathname === deletionPath && reply.request().method() === 'DELETE' && reply.ok());
   await page.getByTestId('delete-submission').click();
   await admission;
-  await page.getByRole('button', { name: 'Dashboard', exact: true }).click();
-  await expect(page).toHaveURL(/\/dashboard$/);
+  await page.getByRole('button', { name: 'Overview', exact: true }).click();
+  await expect(page).toHaveURL(/\/overview$/);
   release();
   const receipt = await (await deletiond).json() as Schema<'DeleteSubmissionResponseDto'>;
   expect(receipt.affectedSubmissionCount).toBe(1);
-  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page).toHaveURL(/\/overview$/);
   await page.getByRole('button', { name: 'Downloads', exact: true }).click();
   await expect(page.locator('.search-history-row').filter({ hasText: 'Background deletion fixture' })).toHaveCount(0);
 });
@@ -291,7 +291,7 @@ test('reconciles an open job when a recovery snapshot misses its entire live wor
       if (forwarded.length) route.send(forwarded.join('\u001e') + '\u001e');
     });
   });
-  await page.goto('/dashboard');
+  await page.goto('/overview');
   await expect(page.getByLabel('Connection status').locator('strong')).toContainText('Connected');
   expect(snapshots).toBe(1);
   dropState = true;
@@ -464,7 +464,7 @@ test('shows the accepted remote-directory files and keeps them after completion'
       if (reload) await page.reload();
       else {
         const navigation = page.getByRole('navigation', { name: 'Primary navigation' });
-        await navigation.getByRole('button', { name: 'Dashboard', exact: true }).click();
+        await navigation.getByRole('button', { name: 'Overview', exact: true }).click();
         await navigation.getByRole('button', { name: 'Downloads', exact: true }).click();
       }
       await started;

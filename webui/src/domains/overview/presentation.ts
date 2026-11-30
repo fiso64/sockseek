@@ -1,10 +1,10 @@
-import type { DashboardAnalyticsDto } from '../../api/types';
+import type { TransferAnalyticsDto } from '../../api/types';
 
-export function availableDashboardSummary(data: DashboardAnalyticsDto | null) {
+export function availableOverviewSummary(data: TransferAnalyticsDto | null) {
   return data?.range.coverage.state === 'Unavailable' ? null : data?.summary ?? null;
 }
 
-export function dashboardChartLabel(timestamp: string, range: string, locale?: string): string {
+export function overviewChartLabel(timestamp: string, range: string, locale?: string): string {
   const date = new Date(timestamp);
   if (range === '24h') return new Intl.DateTimeFormat(locale, {
     hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
@@ -16,7 +16,7 @@ export function dashboardChartLabel(timestamp: string, range: string, locale?: s
   }).format(date);
 }
 
-export function dashboardChartLabels(
+export function overviewChartLabels(
   buckets: ReadonlyArray<{ startUtc: string }>,
   range: string,
   rangeEndUtc: string,
@@ -29,7 +29,7 @@ export function dashboardChartLabels(
   const indexes = Array.from({ length: count }, (_, index) =>
     Math.round(index * (buckets.length - 1) / Math.max(1, count - 1)));
   const dates = indexes.map(index => new Date(buckets[index]!.startUtc));
-  const labels = dates.map(date => dashboardChartLabel(date.toISOString(), range, locale));
+  const labels = dates.map(date => overviewChartLabel(date.toISOString(), range, locale));
   if (range === '90d') {
     const month = new Intl.DateTimeFormat(locale, { month: 'short' });
     for (let index = 0; index < dates.length; index += 1) {
@@ -43,7 +43,7 @@ export function dashboardChartLabels(
     const spanDays = (dates.at(-1)!.getTime() - dates[0]!.getTime()) / 86_400_000;
     if (spanDays < 90) {
       for (let index = 0; index < dates.length; index += 1)
-        labels[index] = dashboardChartLabel(dates[index]!.toISOString(), '30d', locale);
+        labels[index] = overviewChartLabel(dates[index]!.toISOString(), '30d', locale);
     } else if (spanDays < 365) {
       const month = new Intl.DateTimeFormat(locale, { month: 'short' });
       for (let index = 0; index < dates.length; index += 1)
@@ -75,14 +75,14 @@ export function dashboardChartLabels(
 }
 
 /** Match the prototype's decimal transfer-rate units and precision. */
-export function dashboardTransferRate(bytesPerSecond: number): string {
+export function overviewTransferRate(bytesPerSecond: number): string {
   if (bytesPerSecond <= 0) return '0 B/s';
   if (bytesPerSecond >= 1_000_000) return `${(bytesPerSecond / 1_000_000).toFixed(2)} MB/s`;
   return `${Math.round(bytesPerSecond / 1_000)} KB/s`;
 }
 
 /** One byte scale for both directions, with three evenly spaced intervals. */
-export function dashboardByteAxis(
+export function overviewByteAxis(
   downloads: readonly number[], uploads: readonly number[],
 ): { maxBytes: number; labels: readonly number[] } {
   let observed = 0;
@@ -93,7 +93,7 @@ export function dashboardByteAxis(
   return { maxBytes: step * 3, labels: [step * 3, step * 2, step, 0] };
 }
 
-export function shareRatioDelta(data: DashboardAnalyticsDto | null): string {
+export function shareRatioDelta(data: TransferAnalyticsDto | null): string {
   const current = data?.summary.shareRatio;
   const previous = data?.comparison?.summary.shareRatio;
   if (current == null || previous == null || !data?.comparison?.coverage.isComplete || !data.range.coverage.isComplete) return '—';

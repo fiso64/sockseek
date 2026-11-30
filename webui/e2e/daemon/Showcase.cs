@@ -131,7 +131,7 @@ static class Showcase
     private static readonly string[] Downloaders = ["fernwood", "tapeloop", "orchard_owl", "dovetail", "slowcar", "brightwater"];
 
     /// <summary>
-    /// A month of past activity for the dashboard: evening download sessions from
+    /// A month of past activity for the overview: evening download sessions from
     /// the showcase peers, uploads to people browsing the operator's library, and
     /// a few failed attempts. Written directly, as the daemon would have recorded it.
     /// </summary>

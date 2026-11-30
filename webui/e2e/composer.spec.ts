@@ -93,7 +93,7 @@ test('Ctrl+Enter opens New Job with the current query and edited search conditio
   });
   for (const mode of ['File Search', 'Album Search', 'Track Search']) {
     const format = mode === 'File Search' ? 'PDF' : 'FLAC';
-    const origin = mode === 'Album Search' ? '/dashboard' : '/system';
+    const origin = mode === 'Album Search' ? '/overview' : '/system';
     await page.goto(origin);
     await page.getByRole('button', { name: /Search result mode:.*Choose mode/ }).click();
     await page.getByRole('menuitemradio', { name: mode, exact: true }).click();
@@ -108,7 +108,7 @@ test('Ctrl+Enter opens New Job with the current query and edited search conditio
     await expect(dialog).toBeVisible();
     await expect(dialog.getByPlaceholder('Artist…', { exact: true })).toBeFocused();
     await expect(page).toHaveURL(new RegExp(`${origin}$`));
-    await expect(page.locator(mode === 'Album Search' ? '.dashboard-page' : '.system-page')).toBeVisible();
+    await expect(page.locator(mode === 'Album Search' ? '.overview-page' : '.system-page')).toBeVisible();
     await expect(dialog.getByPlaceholder(mode === 'Album Search' ? 'Album title…' : 'Song title…')).toHaveValue(mode === 'Album Search' ? 'Fixture album' : 'Fixture song');
     await expect(dialog.getByPlaceholder('Artist…', { exact: true })).toHaveValue(mode === 'Album Search' ? 'Fixture artist' : '');
     await dialog.locator('#new-job-options-filtering').click();

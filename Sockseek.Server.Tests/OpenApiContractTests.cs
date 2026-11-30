@@ -234,7 +234,7 @@ public class OpenApiContractTests
         StringAssert.Contains(json, nameof(UploadRuntimeStateDto));
         StringAssert.Contains(json, nameof(LiveTransferPageDto));
         StringAssert.Contains(json, nameof(TransferDetailDto));
-        StringAssert.Contains(json, nameof(DashboardAnalyticsDto));
+        StringAssert.Contains(json, nameof(TransferAnalyticsDto));
         StringAssert.Contains(json, nameof(ChatMessageDto));
         StringAssert.Contains(json, nameof(ConversationPageDto));
         StringAssert.Contains(json, nameof(ChatRoomDetailDto));
@@ -490,7 +490,7 @@ public class OpenApiContractTests
             .TryGetProperty("/api/transfers/remove", out _));
         Assert.IsTrue(document.RootElement
             .GetProperty("paths")
-            .TryGetProperty("/api/dashboard/analytics", out _));
+            .TryGetProperty("/api/transfers/analytics", out _));
         Assert.IsTrue(document.RootElement
             .GetProperty("paths")
             .TryGetProperty("/api/chat/conversations", out _));

@@ -6,7 +6,7 @@ Sockseek can run for a single download on your computer or stay connected as a d
 
 The daemon is a full Soulseek client and includes a WebUI. You can search in the browser, queue downloads, share a library, and receive messages.
 
-![The WebUI dashboard](./screenshots/dashboard.png)
+![The WebUI overview](./screenshots/overview.png)
 
 Choose your install option:
 

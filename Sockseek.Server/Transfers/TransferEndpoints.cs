@@ -41,17 +41,17 @@ internal static class TransferEndpoints
             .Produces<TransferTimelinePageDto>()
             .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest);
 
-        app.MapGet("/api/dashboard/analytics", async (
+        app.MapGet("/api/transfers/analytics", async (
             string? range,
-            DashboardAnalyticsFacade analytics,
+            TransferAnalyticsFacade analytics,
             CancellationToken cancellationToken) =>
         {
             return Results.Ok(await analytics.GetAsync(range, cancellationToken));
         })
-            .WithTags("Dashboard")
-            .WithSummary("Gets bounded transfer analytics for a dashboard range.")
+            .WithTags("Transfers")
+            .WithSummary("Gets bounded transfer analytics for a range.")
             .WithDescription("Ranges are 24h, 7d, 30d, 90d, 1y, or all. Coverage explicitly reports retention and persistence degradation; byte activity is cumulative-attempt accounting, not transfer creation size.")
-            .Produces<DashboardAnalyticsDto>()
+            .Produces<TransferAnalyticsDto>()
             .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest);
 
         app.MapGet("/api/transfers/live", (

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
-  import type { DashboardAnalyticsDto } from '../../api/types';
+  import type { TransferAnalyticsDto } from '../../api/types';
   import type { LiveActivitySummary } from '../../api/state.svelte';
   import type { LiveConnectionStatus } from '../../api/live';
   import type { UserLinkActions } from '../../app/navigation';
@@ -9,7 +9,7 @@
   import UsernameLink from '../../components/UsernameLink.svelte';
   import Icon from '../../components/Icon.svelte';
   import LoadingIndicator from '../../components/LoadingIndicator.svelte';
-  import { availableDashboardSummary, dashboardByteAxis, dashboardChartLabels, dashboardTransferRate, shareRatioDelta } from './presentation';
+  import { availableOverviewSummary, overviewByteAxis, overviewChartLabels, overviewTransferRate, shareRatioDelta } from './presentation';
 
   const rangeIds = ['24h', '7d', '30d', '90d', '1y', 'all'] as const;
   type RangeId = (typeof rangeIds)[number];
@@ -31,14 +31,14 @@
   const chartId = $props.id();
   let range = $state<RangeId>('30d');
   let rankingTab = $state<'transfers' | 'content' | 'errors'>('transfers');
-  let data = $state<DashboardAnalyticsDto | null>(null);
+  let data = $state<TransferAnalyticsDto | null>(null);
   let loading = $state(true);
   let error = $state<Error | null>(null);
   let apiLatencyMs = $state<number | null>(null);
   let retryRevision = $state(0);
   let refreshRevision = $state(0);
   let fetchedRange: RangeId | null = null;
-  let summary = $derived(availableDashboardSummary(data));
+  let summary = $derived(availableOverviewSummary(data));
   let hadLiveConnection = false;
   let wasConnected = false;
 
@@ -68,7 +68,7 @@
     loading = true;
     error = null;
     const startedAt = performance.now();
-    void daemonApi.getDashboardAnalytics(selected, request.signal).then((value) => {
+    void daemonApi.getTransferAnalytics(selected, request.signal).then((value) => {
       if (!request.signal.aborted && selected === range) {
         data = value;
         fetchedRange = selected;
@@ -87,7 +87,7 @@
 
   let downloadBytes = $derived(data?.bandwidth.map((bucket) => Number(bucket.downloadBytes)) ?? []);
   let uploadBytes = $derived(data?.bandwidth.map((bucket) => Number(bucket.uploadBytes)) ?? []);
-  let activityAxis = $derived(dashboardByteAxis(downloadBytes, uploadBytes));
+  let activityAxis = $derived(overviewByteAxis(downloadBytes, uploadBytes));
   let hasDownloadHistory = $derived(downloadBytes.some((value) => value > 0) || Number(summary?.downloadedFiles ?? 0) > 0);
   let hasUploadHistory = $derived(uploadBytes.some((value) => value > 0) || Number(summary?.uploadedFiles ?? 0) > 0);
   let hasHistory = $derived(hasDownloadHistory || hasUploadHistory);
@@ -123,7 +123,7 @@
 
   let downloadPath = $derived(chartPath(downloadBytes));
   let uploadPath = $derived(chartPath(uploadBytes));
-  let labels = $derived(data ? dashboardChartLabels(data.bandwidth, range, data.range.endUtc, Number(data.range.bucketSeconds)) : []);
+  let labels = $derived(data ? overviewChartLabels(data.bandwidth, range, data.range.endUtc, Number(data.range.bucketSeconds)) : []);
   let hoveredIndex = $state<number | null>(null);
   let tooltipWidth = $state(0);
   let hoveredBucket = $derived(hoveredIndex == null ? null : data?.bandwidth[hoveredIndex]);
@@ -160,12 +160,12 @@
   }
 </script>
 
-<section class="page dashboard-page">
-  <div class="dashboard-heading">
-    <div class="page-heading dashboard-title">
-      <h1>Dashboard</h1>
+<section class="page overview-page">
+  <div class="overview-heading">
+    <div class="page-heading overview-title">
+      <h1>Overview</h1>
     </div>
-    <div class="dashboard-range-control" aria-label="Dashboard history range">
+    <div class="overview-range-control" aria-label="Overview history range">
       <span class="page-loading">{#if loading}<LoadingIndicator compact label="Loading analytics" />{/if}</span>
       <div class="segmented-control range-buttons">
         {#each rangeIds as id}
@@ -179,7 +179,7 @@
     <div class={`resource-state-notice ${liveStatus === 'offline' ? 'offline' : 'unavailable'}`} class:blocking={!data} role="alert">
       <span class="resource-state-dot"></span>
       <span class="resource-state-copy">
-        <strong>{liveStatus === 'offline' ? 'Daemon unavailable' : 'Dashboard analytics unavailable'}</strong>
+        <strong>{liveStatus === 'offline' ? 'Daemon unavailable' : 'Overview analytics unavailable'}</strong>
         <small>{liveStatus === 'offline' ? 'This can’t be loaded while the daemon is offline.' : error.message}</small>
       </span>
       {#if liveStatus !== 'offline'}
@@ -188,31 +188,31 @@
     </div>
   {/if}
 
-  <div class="panel dashboard-metrics">
-    <article class="dashboard-metric-card">
+  <div class="panel overview-metrics">
+    <article class="overview-metric-card">
       <div class="metric-label download"><Icon name="download" /> Downloaded</div>
       <strong>{formatBytes(summary?.downloadedBytes)}</strong>
       <small>{formatFiles(summary?.downloadedFiles)}</small>
     </article>
-    <article class="dashboard-metric-card">
+    <article class="overview-metric-card">
       <div class="metric-label upload"><Icon name="upload" /> Uploaded</div>
       <strong>{formatBytes(summary?.uploadedBytes)}</strong>
       <small>{formatFiles(summary?.uploadedFiles)}</small>
     </article>
-    <article class="dashboard-metric-card">
+    <article class="overview-metric-card">
       <div class="metric-label"><Icon name="refresh" /> Share ratio</div>
       <strong>{summary?.shareRatio == null ? '—' : Number(summary.shareRatio).toFixed(2)}</strong>
       <small>{ratioContext()}</small>
     </article>
-    <article class="dashboard-metric-card">
+    <article class="overview-metric-card">
       <div class="metric-label"><Icon name="user" /> Distinct peers</div>
       <strong>{formatCount(summary?.distinctPeers)}</strong>
       <small>across transfers</small>
     </article>
   </div>
 
-  <section class="panel dashboard-panel activity-panel" data-bucket-seconds={data?.range.bucketSeconds}>
-    <div class="dashboard-panel-heading">
+  <section class="panel overview-panel activity-panel" data-bucket-seconds={data?.range.bucketSeconds}>
+    <div class="overview-panel-heading">
       <h2>Transfer activity</h2>
       <span class="panel-context">{rangeContext[range]}</span>
     </div>
@@ -275,27 +275,27 @@
     </div>
   </section>
 
-  <div class="dashboard-lower-area">
-    <section class="panel dashboard-panel ranking-panel">
-      <div class="ranking-tabs" role="tablist" aria-label="Dashboard ranking">
+  <div class="overview-lower-area">
+    <section class="panel overview-panel ranking-panel">
+      <div class="ranking-tabs" role="tablist" aria-label="Overview ranking">
         <button type="button" class:active={rankingTab === 'transfers'} onclick={() => (rankingTab = 'transfers')}>Transfers</button>
         <button type="button" class:active={rankingTab === 'content'} onclick={() => (rankingTab = 'content')}>Content</button>
         <button type="button" class:active={rankingTab === 'errors'} onclick={() => (rankingTab = 'errors')}>Errors</button>
         <span>{rangeContext[range]}</span>
       </div>
       {#if rankingTab === 'transfers'}
-        <div class="dashboard-peer-rankings">
+        <div class="overview-peer-rankings">
           {#each ['downloads', 'uploads'] as direction}
             {@const rows = direction === 'downloads' ? data?.downloadPeers ?? [] : data?.uploadPeers ?? []}
-            <div class="dashboard-ranking-table peers-table" aria-label={direction === 'downloads' ? 'Downloads' : 'Uploads'}>
-              <h3 class="dashboard-peer-heading"><Icon name={direction === 'downloads' ? 'download' : 'upload'}/>{direction === 'downloads' ? 'Downloads' : 'Uploads'}</h3>
-              <div class="dashboard-ranking-row heading">
+            <div class="overview-ranking-table peers-table" aria-label={direction === 'downloads' ? 'Downloads' : 'Uploads'}>
+              <h3 class="overview-peer-heading"><Icon name={direction === 'downloads' ? 'download' : 'upload'}/>{direction === 'downloads' ? 'Downloads' : 'Uploads'}</h3>
+              <div class="overview-ranking-row heading">
                 <span>#</span><span>User</span><span>{direction === 'downloads' ? 'Downloaded' : 'Uploaded'}</span><span>Files</span>
               </div>
               {#each rows as peer, index}
-                <div class="dashboard-ranking-row">
+                <div class="overview-ranking-row">
                   <span>{index + 1}</span>
-                  <span class="dashboard-peer-name"><UsernameLink username={peer.username} actions={userActions}/></span>
+                  <span class="overview-peer-name"><UsernameLink username={peer.username} actions={userActions}/></span>
                   <span>{formatBytes(peer.transferredBytes)}</span>
                   <span>{formatCount(peer.successfulFileCount)}</span>
                 </div>
@@ -304,12 +304,12 @@
           {/each}
         </div>
       {:else if rankingTab === 'content'}
-        <div class="dashboard-ranking-table content-table">
-          <div class="dashboard-ranking-row heading">
+        <div class="overview-ranking-table content-table">
+          <div class="overview-ranking-row heading">
             <span>#</span><span>Folder</span><span>Peers</span><span>Uploads</span>
           </div>
           {#each data?.content ?? [] as item, index}
-            <div class="dashboard-ranking-row">
+            <div class="overview-ranking-row">
               <span>{index + 1}</span>
               <span title={item.displayPath}>{item.displayPath}</span>
               <span>{formatCount(item.distinctPeerCount)}</span>
@@ -318,12 +318,12 @@
           {/each}
         </div>
       {:else}
-        <div class="dashboard-ranking-table errors-table">
-          <div class="dashboard-ranking-row heading">
+        <div class="overview-ranking-table errors-table">
+          <div class="overview-ranking-row heading">
             <span>#</span><span>Error</span><span>Count</span><span>Last seen</span>
           </div>
           {#each data?.errors ?? [] as item, index}
-            <div class="dashboard-ranking-row">
+            <div class="overview-ranking-row">
               <span>{index + 1}</span>
               <span title={item.reason}>{humanizeStateValue(item.reason)}</span>
               <span>{formatCount(item.count)}</span>
@@ -334,34 +334,34 @@
       {/if}
     </section>
 
-    <div class="dashboard-bottom-grid">
-      <section class="panel dashboard-panel current-transfer-panel">
-        <div class="dashboard-panel-heading compact"><h2>Transfer rates</h2></div>
+    <div class="overview-bottom-grid">
+      <section class="panel overview-panel current-transfer-panel">
+        <div class="overview-panel-heading compact"><h2>Transfer rates</h2></div>
         <div class="summary-metrics">
           <div>
             <span>Download</span>
-            <strong class="rate-value download"><i aria-hidden="true">↓</i>{dashboardTransferRate(activity.downloadRate)}</strong>
+            <strong class="rate-value download"><i aria-hidden="true">↓</i>{overviewTransferRate(activity.downloadRate)}</strong>
           </div>
           <div>
             <span>Upload</span>
-            <strong class="rate-value upload"><i aria-hidden="true">↑</i>{dashboardTransferRate(activity.uploadRate)}</strong>
+            <strong class="rate-value upload"><i aria-hidden="true">↑</i>{overviewTransferRate(activity.uploadRate)}</strong>
           </div>
-          <div data-testid="dashboard-active-downloads">
+          <div data-testid="overview-active-downloads">
             <span>Active downloads</span>
             <strong>{formatCount(activity.downloads)}</strong>
           </div>
-          <div data-testid="dashboard-active-uploads">
+          <div data-testid="overview-active-uploads">
             <span>Active uploads</span>
             <strong>{formatCount(activity.uploads)}</strong>
           </div>
-          <div data-testid="dashboard-running-jobs">
+          <div data-testid="overview-running-jobs">
             <span>Running / Pending jobs</span>
             <strong>{formatCount(activity.runningJobCount)} / {formatCount(activity.pendingJobCount)}</strong>
           </div>
         </div>
       </section>
-      <section class="panel dashboard-panel health-panel">
-        <div class="dashboard-panel-heading compact">
+      <section class="panel overview-panel health-panel">
+        <div class="overview-panel-heading compact">
           <h2>Daemon health</h2>
           {#if !daemonReachable}
             <span class:offline={!connectionPending} class="badge health-badge"><i></i>{connectionPending ? humanizeStateValue(liveStatus) : 'Offline'}</span>

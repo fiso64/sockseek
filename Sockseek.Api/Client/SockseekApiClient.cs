@@ -657,11 +657,11 @@ public sealed class SockseekApiClient
         => PostRequiredAsync<TransferTimelinePageDto, TransferLookupRequestDto>(
             "api/transfers/lookup", request, ct);
 
-    public Task<DashboardAnalyticsDto> GetDashboardAnalyticsAsync(
+    public Task<TransferAnalyticsDto> GetTransferAnalyticsAsync(
         string range = "24h",
         CancellationToken ct = default)
-        => GetRequiredAsync<DashboardAnalyticsDto>(
-            "api/dashboard/analytics?range=" + Uri.EscapeDataString(range),
+        => GetRequiredAsync<TransferAnalyticsDto>(
+            "api/transfers/analytics?range=" + Uri.EscapeDataString(range),
             ct);
 
     public Task<TransferDetailDto?> GetTransferAsync(

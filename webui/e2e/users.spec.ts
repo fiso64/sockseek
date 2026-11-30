@@ -135,7 +135,7 @@ test('restores each user tab after reloading elsewhere without fetching peer sha
   await expect(page.locator('.user-profile-card h2')).toHaveText('Profile Peer');
   await page.goto('/shares/fixture-peer');
   await expect(page.getByText('Selected.txt', { exact: true })).toBeVisible();
-  await navigation.getByRole('button', { name: 'Dashboard', exact: true }).click();
+  await navigation.getByRole('button', { name: 'Overview', exact: true }).click();
   await page.reload();
   await navigation.getByRole('button', { name: 'Users', exact: true }).click();
   await expect(page).toHaveURL(/\/users\/Profile%20Peer$/);
@@ -336,7 +336,7 @@ test('filters shared files through the daemon and restores the tree when cleared
   await expect(fileRow).toHaveCount(0);
   await expect(folderRow.locator('[data-keyboard-disclosure]')).toHaveAttribute('aria-expanded', 'false');
   const previousQueries = [...filterQueries];
-  await navigation.getByRole('button', { name: 'Dashboard', exact: true }).click();
+  await navigation.getByRole('button', { name: 'Overview', exact: true }).click();
   await navigation.getByRole('button', { name: 'Shares', exact: true }).click();
   await expect(filter).toHaveValue('Unselected');
   await expect(folderRow.locator('[data-keyboard-disclosure]')).toHaveAttribute('aria-expanded', 'false');

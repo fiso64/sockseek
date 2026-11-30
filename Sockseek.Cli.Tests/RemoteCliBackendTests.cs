@@ -152,7 +152,7 @@ public class RemoteCliBackendTests
     }
 
     [TestMethod]
-    public async Task SockseekApiClient_DashboardAnalytics_ReadsCoverageAndEscapesRange()
+    public async Task SockseekApiClient_TransferAnalytics_ReadsCoverageAndEscapesRange()
     {
         var response = new HttpResponseMessage(HttpStatusCode.OK)
         {
@@ -191,7 +191,7 @@ public class RemoteCliBackendTests
         using var http = new HttpClient(handler) { BaseAddress = new Uri("http://127.0.0.1:5030/") };
         var client = new SockseekApiClient(http);
 
-        DashboardAnalyticsDto result = await client.GetDashboardAnalyticsAsync("24h");
+        TransferAnalyticsDto result = await client.GetTransferAnalyticsAsync("24h");
 
         Assert.AreEqual(1, result.AccountingVersion);
         Assert.IsTrue(result.Range.Coverage.IsComplete);

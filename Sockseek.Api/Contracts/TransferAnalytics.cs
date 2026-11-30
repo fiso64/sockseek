@@ -2,50 +2,50 @@ using System.Text.Json.Serialization;
 
 namespace Sockseek.Api;
 
-[JsonConverter(typeof(JsonStringEnumConverter<DashboardAnalyticsCoverageState>))]
-public enum DashboardAnalyticsCoverageState
+[JsonConverter(typeof(JsonStringEnumConverter<TransferAnalyticsCoverageState>))]
+public enum TransferAnalyticsCoverageState
 {
     Available,
     Degraded,
     Unavailable,
 }
 
-public sealed record DashboardAnalyticsCoverageDto(
-    DashboardAnalyticsCoverageState State,
+public sealed record TransferAnalyticsCoverageDto(
+    TransferAnalyticsCoverageState State,
     DateTimeOffset? CompleteFromUtc,
     bool IsComplete,
     string? Reason = null);
 
-public sealed record DashboardAnalyticsRangeDto(
+public sealed record TransferAnalyticsRangeDto(
     string Range,
     DateTimeOffset StartUtc,
     DateTimeOffset EndUtc,
     int BucketSeconds,
-    DashboardAnalyticsCoverageDto Coverage);
+    TransferAnalyticsCoverageDto Coverage);
 
-public sealed record DashboardBandwidthBucketDto(
+public sealed record TransferBandwidthBucketDto(
     DateTimeOffset StartUtc,
     DateTimeOffset EndUtc,
     long DownloadBytes,
     long UploadBytes);
 
-public sealed record DashboardPeerAggregateDto(
+public sealed record TransferPeerAggregateDto(
     string Username,
     long TransferredBytes,
     int SuccessfulFileCount);
 
-public sealed record DashboardContentAggregateDto(
+public sealed record TransferContentAggregateDto(
     string Identity,
     string DisplayPath,
     int DownloadCount,
     int DistinctPeerCount);
 
-public sealed record DashboardErrorAggregateDto(
+public sealed record TransferErrorAggregateDto(
     string Reason,
     int Count,
     DateTimeOffset LastSeenUtc);
 
-public sealed record DashboardAnalyticsSummaryDto(
+public sealed record TransferAnalyticsSummaryDto(
     long DownloadedBytes,
     int DownloadedFiles,
     long UploadedBytes,
@@ -53,11 +53,11 @@ public sealed record DashboardAnalyticsSummaryDto(
     int DistinctPeers,
     double? ShareRatio);
 
-public sealed record DashboardAnalyticsComparisonDto(
+public sealed record TransferAnalyticsComparisonDto(
     DateTimeOffset StartUtc,
     DateTimeOffset EndUtc,
-    DashboardAnalyticsCoverageDto Coverage,
-    DashboardAnalyticsSummaryDto Summary);
+    TransferAnalyticsCoverageDto Coverage,
+    TransferAnalyticsSummaryDto Summary);
 
 /// <summary>
 /// Bounded analytics document. Accounting version 1 defines bytes as positive
@@ -65,13 +65,13 @@ public sealed record DashboardAnalyticsComparisonDto(
 /// peers as exact usernames with byte activity, content as successful uploads
 /// grouped by shared-directory identity, and errors as failed attempts.
 /// </summary>
-public sealed record DashboardAnalyticsDto(
+public sealed record TransferAnalyticsDto(
     int AccountingVersion,
-    DashboardAnalyticsRangeDto Range,
-    IReadOnlyList<DashboardBandwidthBucketDto> Bandwidth,
-    DashboardAnalyticsSummaryDto Summary,
-    IReadOnlyList<DashboardPeerAggregateDto> DownloadPeers,
-    IReadOnlyList<DashboardPeerAggregateDto> UploadPeers,
-    IReadOnlyList<DashboardContentAggregateDto> Content,
-    IReadOnlyList<DashboardErrorAggregateDto> Errors,
-    DashboardAnalyticsComparisonDto? Comparison);
+    TransferAnalyticsRangeDto Range,
+    IReadOnlyList<TransferBandwidthBucketDto> Bandwidth,
+    TransferAnalyticsSummaryDto Summary,
+    IReadOnlyList<TransferPeerAggregateDto> DownloadPeers,
+    IReadOnlyList<TransferPeerAggregateDto> UploadPeers,
+    IReadOnlyList<TransferContentAggregateDto> Content,
+    IReadOnlyList<TransferErrorAggregateDto> Errors,
+    TransferAnalyticsComparisonDto? Comparison);

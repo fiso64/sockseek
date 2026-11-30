@@ -23,7 +23,7 @@ test('documentation screenshots', async ({ page, daemon }) => {
   await daemon.command('showcase');
   await daemon.command('webui-settings:flat:dark:album:relevance');
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/dashboard');
+  await page.goto('/overview');
   await page.locator('#global-search-simple').fill('Lake Vesper Static Bloom');
   await page.locator('#global-search-simple').press('Enter');
   await expect(page.getByText('mossgarden', { exact: true }).first()).toBeVisible({ timeout: 30_000 });
@@ -44,7 +44,7 @@ test('documentation screenshots', async ({ page, daemon }) => {
   await expect(page.getByText('03 - Glass Harbour.flac')).toBeVisible();
   await capture(page, 'shares');
 
-  await page.goto('/dashboard');
+  await page.goto('/overview');
   await expect(page.getByRole('img', { name: /Bytes transferred per interval/ })).toBeVisible();
-  await capture(page, 'dashboard');
+  await capture(page, 'overview');
 });

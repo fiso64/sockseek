@@ -31,7 +31,7 @@ test('keeps initial loading separate from unavailable jobs, transfers and daemon
       await expect(page.getByRole('alert')).toHaveCount(0);
       expect(await page.evaluate(() => (window as unknown as { initialFailureNotices: string[] }).initialFailureNotices)).toEqual([]);
     }
-    await page.goto('/dashboard');
+    await page.goto('/overview');
     await expect(page.locator('.health-badge')).toHaveText('Connecting');
     await expect(page.locator('.health-badge')).not.toHaveClass(/offline/);
     await page.goto('/system');
@@ -56,7 +56,7 @@ test('keeps navigation and drafts usable while a deferred page loads', async ({ 
     await route.continue();
   });
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible();
   expect(chunkRequests).toBe(0);
   const draft = page.locator('#global-search-simple');
   await draft.fill('Keep this unfinished search');
@@ -67,15 +67,15 @@ test('keeps navigation and drafts usable while a deferred page loads', async ({ 
     await expect(page).toHaveURL(/\/chat$/);
     await expect(draft).toHaveValue('Keep this unfinished search');
     await expect(page.getByRole('status', { name: 'Loading view' })).toBeVisible();
-    await navigation.getByRole('button', { name: 'Dashboard', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible();
+    await navigation.getByRole('button', { name: 'Overview', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible();
   } finally { release(); }
   // Leaving while loading must not start Chat reads.
   // Reopening uses the same request; later visits use the cached component synchronously.
   expect(chatReads).toBe(0);
   await navigation.getByRole('button', { name: 'Chat', exact: true }).click();
   await expect(page.getByRole('complementary', { name: 'Chat destinations' })).toBeVisible();
-  await navigation.getByRole('button', { name: 'Dashboard', exact: true }).click();
+  await navigation.getByRole('button', { name: 'Overview', exact: true }).click();
   await navigation.getByRole('button', { name: 'Chat', exact: true }).click();
   await expect(page.getByRole('complementary', { name: 'Chat destinations' })).toBeVisible();
   expect(chunkRequests).toBe(1);

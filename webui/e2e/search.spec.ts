@@ -11,7 +11,7 @@ for (const mode of [
   { label: 'Album Groups', endpoint: '/api/jobs/search/albums', field: 'albumQuery', title: 'album' },
 ] as const) {
   test(`${mode.label} keeps the artist meaning when switching input layouts`, async ({ page }) => {
-    await page.goto('/dashboard');
+    await page.goto('/overview');
     await page.getByRole('button', { name: /Search result mode:.*Choose mode/ }).click();
     await page.getByRole('menuitemradio', { name: mode.label, exact: true }).click();
     const input = page.locator('#global-search-simple');
@@ -1590,8 +1590,8 @@ test('retains a downloaded result and recovers after raw-search retention', asyn
   await expect(page.locator('.search-results-summary')).toBeVisible();
   await expect(page.locator('.search-results-summary .search-status-badge')).toHaveCount(0);
   await page.getByRole('navigation', { name: 'Primary navigation' })
-    .getByRole('button', { name: 'Dashboard' }).click();
-  await expect(page.locator('.dashboard-metric-card').first()).toContainText('128 B');
+    .getByRole('button', { name: 'Overview' }).click();
+  await expect(page.locator('.overview-metric-card').first()).toContainText('128 B');
 });
 test('retrieves complete folder contents with retry while preserving selection', async ({ page, daemon }) => {
   await daemon.command('directory-selection-search');
@@ -1853,8 +1853,8 @@ test('paints the Jobs tab before remounting cached search results and cancels on
   await page.locator('#global-search-simple').press('Enter');
   await expect(page.locator('.folder-item-card')).toHaveCount(1);
   const navigation = page.getByRole('navigation', { name: 'Primary navigation' });
-  await navigation.getByRole('button', { name: 'Dashboard', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible();
+  await navigation.getByRole('button', { name: 'Overview', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible();
 
   await page.evaluate(() => {
     const originalRequest = window.requestAnimationFrame;
@@ -1882,9 +1882,9 @@ test('paints the Jobs tab before remounting cached search results and cancels on
     await expect(page.locator('.folder-item-card')).toHaveCount(0);
     await advance();
     await expect(page.locator('.folder-item-card')).toHaveCount(0);
-    await clickNav('Dashboard');
+    await clickNav('Overview');
     await advance();
-    await expect(page.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible();
     await expect(page.locator('.folder-item-card')).toHaveCount(0);
     await clickNav('Searches');
     await advance();
@@ -1909,7 +1909,7 @@ test('navigates result pages by keyboard without stealing editing or modal contr
   const input = page.locator('#global-search-simple');
   await input.fill('2');
   await input.press('ArrowDown');
-  await expect(page.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible();
   await input.blur();
   await page.keyboard.press('2');
   await expect(page.getByRole('heading', { name: 'Searches', exact: true })).toBeVisible();

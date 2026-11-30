@@ -50,7 +50,7 @@ test('keeps private-chat presence live without loading the full profile', async 
   }
   // Phones: navigation is a bottom tab bar, and chat shows the list or one conversation.
   await page.setViewportSize({ width: 390, height: 844 });
-  const tab = await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button', { name: 'Dashboard' }).boundingBox();
+  const tab = await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button', { name: 'Overview' }).boundingBox();
   expect(tab!.y + tab!.height).toBeGreaterThan(844 - 60);
   // Shares folds into the Users tab on phones.
   await expect(page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button', { name: 'Shares', exact: true })).toHaveCount(0);

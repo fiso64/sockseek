@@ -23,7 +23,7 @@ test('measures common UI requests and a 10k-file search @Load', async ({ page, d
     }
   }));
   const requestPhases = new WeakMap<object, string>();
-  let phase = 'dashboard';
+  let phase = 'overview';
   page.on('request', request => requestPhases.set(request, phase));
   page.on('requestfinished', request => {
     const url = new URL(request.url());
@@ -32,15 +32,15 @@ test('measures common UI requests and a 10k-file search @Load', async ({ page, d
       elapsedMs: Math.round(request.timing().responseEnd) });
   });
 
-  const dashboardStart = performance.now();
-  await page.goto('/dashboard');
-  await expect(page.locator('.dashboard-metric-card').first()).toBeVisible();
-  await expect(page.locator('.dashboard-metric-card').first().locator('strong')).toHaveText('0 B');
-  const dashboardMs = performance.now() - dashboardStart;
+  const overviewStart = performance.now();
+  await page.goto('/overview');
+  await expect(page.locator('.overview-metric-card').first()).toBeVisible();
+  await expect(page.locator('.overview-metric-card').first().locator('strong')).toHaveText('0 B');
+  const overviewMs = performance.now() - overviewStart;
   // Diagnostic API calls are separate from browser UI request counts. Compare
   // first-use costs with repeated reads, rather than calling cold JIT time SQL.
   const warmReadSamples: Record<string, number[]> = {};
-  for (const path of ['/api/dashboard/analytics?range=24h', '/api/daemon/snapshot']) {
+  for (const path of ['/api/transfers/analytics?range=24h', '/api/daemon/snapshot']) {
     warmReadSamples[path] = [];
     for (let sample = 0; sample < 3; sample++) {
 
@@ -57,7 +57,7 @@ test('measures common UI requests and a 10k-file search @Load', async ({ page, d
   await expect(page.locator('.resource-state-notice.empty.blocking')).toBeVisible();
   expect(jobListObservations).toBe(1);
   expect(requests.filter(item => item.path.startsWith('/api/jobs?') || item.path === '/api/jobs/snapshot')).toHaveLength(0);
-  expect(requests.filter(item => item.method === 'GET' && item.path.startsWith('/api/dashboard/analytics?'))).toHaveLength(1);
+  expect(requests.filter(item => item.method === 'GET' && item.path.startsWith('/api/transfers/analytics?'))).toHaveLength(1);
   const jobsMs = performance.now() - jobsStart;
 
   await daemon.command('large-search');
@@ -272,7 +272,7 @@ test('measures common UI requests and a 10k-file search @Load', async ({ page, d
   expect(cancellation.ok()).toBe(true);
   await daemon.command('release-download');
 
-  console.log('PERF_AUDIT ' + JSON.stringify({ dashboardMs: Math.round(dashboardMs), jobsMs: Math.round(jobsMs), warmReadSamples,
+  console.log('PERF_AUDIT ' + JSON.stringify({ overviewMs: Math.round(overviewMs), jobsMs: Math.round(jobsMs), warmReadSamples,
     searchMs: Math.round(searchMs), firstResultMs: Math.round(firstResultMs),
     rawRowsAtFirstResult: firstResultPersistence.rowsWritten,
     bufferedRawAtFirstResult: firstResultPersistence.bufferedSearchResultCount,

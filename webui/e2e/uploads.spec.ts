@@ -189,10 +189,10 @@ test('keeps two completed uploads in one retained folder and Content ranking', a
   expect(retained.ok()).toBeTruthy();
   expect((await retained.json()).items).toHaveLength(2);
 
-  await page.goto('/dashboard');
-  await expect(page.locator('.dashboard-metric-card').nth(1).locator('strong')).toHaveText('256 B');
+  await page.goto('/overview');
+  await expect(page.locator('.overview-metric-card').nth(1).locator('strong')).toHaveText('256 B');
   await page.locator('.ranking-panel').getByRole('button', { name: 'Content', exact: true }).click();
-  const content = page.locator('.content-table .dashboard-ranking-row').nth(1);
+  const content = page.locator('.content-table .overview-ranking-row').nth(1);
   await expect(content).toContainText('Public');
   await expect(content).toContainText('2');
 });
