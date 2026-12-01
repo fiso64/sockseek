@@ -94,10 +94,12 @@ internal static class JobInfoPrinter
             if (p.Fallback?.Title != null) Field("Source title", p.Fallback.Title);
             if (p.Fallback?.Reference != null) Field("Source reference", p.Fallback.Reference);
         }
-        if (!fallback && p.ResolvedUsername != null)
-            Field("From", p.ResolvedUsername, ConsoleColor.DarkCyan);
-        if (!fallback && p.ResolvedFilename != null)
-            Field("Remote path", PeerIdentityValidator.ToDisplayText(p.ResolvedFilename));
+        var resolved = fallback ? null : p.Resolved?.Target;
+        if (resolved != null)
+        {
+            Field("From", resolved.Username, ConsoleColor.DarkCyan);
+            Field("Remote path", PeerIdentityValidator.ToDisplayText(resolved.Filename));
+        }
         if (p.File.DownloadPath != null)
             Field("Saved to", p.File.DownloadPath);
 
@@ -108,12 +110,12 @@ internal static class JobInfoPrinter
             var pct = p.File.ProgressPercent is double pv ? $" ({pv:F0}%)" : "";
             Field("Transfer", $"{xfer} of {total}{pct}");
         }
-        else if (!fallback && p.ResolvedSize > 0)
+        else if (resolved?.Size is > 0 and var size)
         {
-            Field("Size", FormatBytes(p.ResolvedSize.Value));
+            Field("Size", FormatBytes(size));
         }
 
-        var attrs = fallback ? null : FormatAttributes(p.ResolvedAttributes, p.ResolvedSampleRate, null);
+        var attrs = resolved == null ? null : FormatAttributes(resolved.Attributes, resolved.SampleRate, null);
         if (attrs != null) Field("Attributes", attrs);
 
         if (p.CandidateCount is int c && c > 0)
@@ -205,8 +207,6 @@ internal static class JobInfoPrinter
         Field("Folder", PeerIdentityValidator.ToDisplayText(p.FolderPath));
         Field("New files", $"{p.NewFilesFoundCount} found");
         Field("Outcome", p.RetrievalOutcome.ToString());
-        if (p.RetrievalCancelled)
-            Field("Cancelled", "yes", ConsoleColor.Yellow);
     }
 
     private static void PrintRemoteFile(RemoteFileJobPayloadDto p)

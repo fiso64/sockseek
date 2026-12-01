@@ -190,7 +190,6 @@ public sealed class PeerBrowseArtifactStoreTests
         await store.EvictAsync();
 
         Assert.AreEqual(PeerBrowseState.Running, (await store.GetAsync(resource.BrowseId))!.State);
-        Assert.AreEqual(1, (await store.ListAsync("local", null, null, null, null, 10)).Items.Count);
 
         await store.MarkCancelledAsync(resource.BrowseId);
         clock.Advance(TimeSpan.FromMinutes(1) - TimeSpan.FromTicks(1));
@@ -757,26 +756,6 @@ public sealed class PeerBrowseArtifactStoreTests
         DirectoryTransferPlan plan = resolution.Plans.Single();
         Assert.AreEqual("Sub\n", plan.DisplayRoot);
         Assert.AreEqual("Root\\Mu\0sic\\Sub\n\\song\u001B.mp3", plan.Entries.Single().Target.Filename);
-    }
-
-    [TestMethod]
-    public async Task ResourcePages_UseCreatedTimeAndBrowseIdContinuation()
-    {
-        await using var directory = new TemporaryDirectory();
-        var clock = new ManualTimeProvider(new DateTimeOffset(2026, 8, 12, 10, 0, 0, TimeSpan.Zero));
-        await using var store = new PeerBrowseArtifactStore(directory.Path, clock);
-        var expected = new List<Guid>();
-        for (int index = 0; index < 3; index++)
-            expected.Add((await store.CreateQueuedAsync("local", "Peer")).BrowseId);
-        expected.Sort();
-
-        PeerBrowseResourcePage page1 = await store.ListAsync("local", "Peer", null, null, null, 2);
-        PeerBrowseResourcePage page2 = await store.ListAsync(
-            "local", "Peer", null, page1.NextCreatedAt, page1.NextBrowseId, 2);
-
-        CollectionAssert.AreEqual(expected.Take(2).ToArray(), page1.Items.Select(x => x.BrowseId).ToArray());
-        CollectionAssert.AreEqual(expected.Skip(2).ToArray(), page2.Items.Select(x => x.BrowseId).ToArray());
-        Assert.IsNull(page2.NextBrowseId);
     }
 
     [TestMethod]

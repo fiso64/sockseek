@@ -349,10 +349,10 @@ internal static partial class Program
             var workflowId = Guid.NewGuid();
             var coordinator = new InteractiveCliCoordinator(backend, cliSettings, cts.Token);
             var submission = await coordinator.StartAsync(
-                new SubmitExtractJobRequestDto(
+                new ExtractJobDraftDto(
                     rootSettings.Extraction.Input,
-                    rootSettings.Extraction.InputType.ToInputName(),
-                    Options: new SubmissionOptionsDto(workflowId)),
+                    rootSettings.Extraction.InputType.ToInputName()),
+                new SubmissionOptionsDto(workflowId),
                 cts.Token);
             interactiveCoordinatorTask = coordinator.RunUntilCompleteAsync(submission.Display.WorkflowId, cts.Token);
             _ = interactiveCoordinatorTask
@@ -360,11 +360,11 @@ internal static partial class Program
         }
         else
         {
-            await backend.SubmitExtractJobAsync(
-                new SubmitExtractJobRequestDto(
+            await backend.SubmitJobAsync(
+                new ExtractJobDraftDto(
                     rootSettings.Extraction.Input,
                     rootSettings.Extraction.InputType.ToInputName()),
-                cts.Token);
+                ct: cts.Token);
             engine.CompleteEnqueue();
         }
 
@@ -461,8 +461,8 @@ internal static partial class Program
         CancellationTokenSource cts)
     {
         var workflowId = Guid.NewGuid();
-        var extractRequest = BuildRemoteExtractRequest(invocation, rootSettings, cliSettings, workflowId);
-        if (string.IsNullOrWhiteSpace(extractRequest.Input) && extractRequest.Options?.ProfileNames is not { Count: > 0 })
+        var (extractJob, extractOptions) = BuildRemoteExtractRequest(invocation, rootSettings, cliSettings, workflowId);
+        if (string.IsNullOrWhiteSpace(extractJob.Input) && extractOptions.ProfileNames is not { Count: > 0 })
         {
             Write(output, LogLevel.Error, "Remote mode requires an input.");
             return CliExitCode.UsageError;
@@ -472,8 +472,8 @@ internal static partial class Program
         {
             using var http = remoteSettings.CreateHttpClient();
             var api = new SockseekApiClient(http);
-            extractRequest = await RemoteCliBackend.PrepareSubmissionInputAsync(extractRequest, cts.Token);
-            var detached = await api.SubmitExtractJobAsync(extractRequest, cts.Token);
+            extractJob = await RemoteCliBackend.PrepareSubmissionInputAsync(extractJob, cts.Token);
+            var detached = await api.SubmitJobAsync(extractJob, extractOptions, cts.Token);
             if (cliSettings.ProgressJson)
                 new JsonStreamProgressReporter(Console.Out).ReportWorkflowSubmitted(detached.Display.WorkflowId);
             else
@@ -508,11 +508,11 @@ internal static partial class Program
             if (cliSettings.InteractiveMode)
             {
                 interactiveCoordinator = new InteractiveCliCoordinator(backend, cliSettings, cts.Token);
-                submission = await interactiveCoordinator.StartAsync(extractRequest, cts.Token);
+                submission = await interactiveCoordinator.StartAsync(extractJob, extractOptions, cts.Token);
             }
             else
             {
-                submission = await backend.SubmitExtractJobAsync(extractRequest, cts.Token);
+                submission = await backend.SubmitJobAsync(extractJob, extractOptions, cts.Token);
             }
 
             using var consoleControls = StartConsoleControls(
@@ -629,8 +629,8 @@ internal static partial class Program
 
             if (!string.IsNullOrWhiteSpace(rootSettings.Extraction.Input))
             {
-                var request = BuildRemoteExtractRequest(invocation, rootSettings, cliSettings);
-                await backend.SubmitExtractJobAsync(request, cts.Token);
+                var (job, options) = BuildRemoteExtractRequest(invocation, rootSettings, cliSettings);
+                await backend.SubmitJobAsync(job, options, cts.Token);
             }
             await backend.AwaitLiveAsync(Task.Delay(Timeout.InfiniteTimeSpan, cts.Token));
             return CliExitCode.Success;
@@ -1056,7 +1056,7 @@ internal static partial class Program
 
             SongJobPayloadDto song
                 => effectiveSettings.PrintResults
-                    ? await ToSongResultsJobAsync(backend, detail.Summary.JobId, song, ct)
+                    ? await ToSongResultsJobAsync(backend, detail.Summary, song, ct)
                     : ToSongJob(song, detail.Summary),
 
             AlbumJobPayloadDto album
@@ -1142,8 +1142,7 @@ internal static partial class Program
         SearchJobPayloadDto search,
         CancellationToken ct)
     {
-        if (search.DefaultProjection == SearchDefaultProjectionKind.Album
-            && search.AlbumQuery != null)
+        if (search.AlbumQuery != null)
         {
             var folders = await backend.GetFolderResultsAsync(
                 searchJobId,
@@ -1174,13 +1173,13 @@ internal static partial class Program
 
     private static async Task<Job?> ToSongResultsJobAsync(
         ICliBackend backend,
-        Guid songJobId,
+        JobSummaryDto summary,
         SongJobPayloadDto song,
         CancellationToken ct)
     {
-        var files = await backend.GetFileResultsAsync(songJobId,
+        var files = await backend.GetFileResultsAsync(summary.JobId,
             new FileSearchProjectionRequestDto(IncludeFullResults: true), ct);
-        var job = ToSongJob(song);
+        var job = ToSongJob(song, summary);
         job.Candidates = files?.Items.Select(CliSearchProjectionMapper.ToCore).ToList();
         return job;
     }
@@ -1243,8 +1242,7 @@ internal static partial class Program
     private static SearchJob ToSearchJob(SearchJobPayloadDto search, JobSummaryDto summary)
     {
         SearchJob job;
-        if (search.DefaultProjection == SearchDefaultProjectionKind.Album
-            && search.AlbumQuery != null)
+        if (search.AlbumQuery != null)
         {
             job = new SearchJob(JobRequestMapper.ToCore(search.AlbumQuery));
         }
@@ -1342,7 +1340,7 @@ internal static partial class Program
             .OrderBy(candidate => candidate.Summary.Display.DisplayId)
             .ToList();
 
-    internal static SubmitExtractJobRequestDto BuildRemoteExtractRequest(
+    internal static (ExtractJobDraftDto Job, SubmissionOptionsDto Options) BuildRemoteExtractRequest(
         ParsedInvocation invocation, DownloadSettings rootSettings, CliSettings cliSettings, Guid? workflowId = null)
     {
         var profiles = SplitProfileNames(invocation.ProfileName);
@@ -1368,7 +1366,7 @@ internal static partial class Program
             }
         }
 
-        return new(input, inputType, Options: new SubmissionOptionsDto(
+        return (new ExtractJobDraftDto(input, inputType), new SubmissionOptionsDto(
             WorkflowId: workflowId,
             ProfileNames: profiles,
             ProfileContext: new Dictionary<string, bool>
@@ -1479,9 +1477,6 @@ internal static partial class Program
         }
     }
 
-    private static SongJob ToSongJob(SongJobPayloadDto song)
-        => ToSongJob(song, null);
-
     private static SongJob ToSongJob(SongJobPayloadDto song, JobSummaryDto? summary)
     {
         var job = new SongJob(JobRequestMapper.ToCore(song.Query))
@@ -1492,8 +1487,6 @@ internal static partial class Program
             DownloadSource = ToSongDownloadSource(song.DownloadSource),
         };
 
-        ApplyJobOutcome(job, song.LifecycleState, song.ActivityPhase, song.TerminalOutcome, song.SkipReason, song.FailureReason, song.FailureMessage, song.CancellationSource);
-
         if (summary != null)
         {
             ApplyJobOutcome(job, summary.Lifecycle.LifecycleState, summary.Lifecycle.ActivityPhase, summary.Lifecycle.TerminalOutcome, summary.Lifecycle.SkipReason, summary.Lifecycle.FailureReason, summary.Lifecycle.FailureMessage, summary.Lifecycle.CancellationSource);
@@ -1503,23 +1496,22 @@ internal static partial class Program
         {
             job.ExactTarget = JobRequestMapper.ToPeerFileTarget(song.ExactTarget);
         }
-        else if (!string.IsNullOrWhiteSpace(song.ResolvedUsername)
-            && !string.IsNullOrWhiteSpace(song.ResolvedFilename))
+        else if (song.Resolved is { Target: var target, Peer: var peer })
         {
             job.ResolvedTarget = CliSearchProjectionMapper.ToCore(new FileCandidateDto(
-                new FileCandidateRefDto(song.ResolvedUsername, song.ResolvedFilename),
-                song.ResolvedUsername,
-                song.ResolvedFilename,
-                new PeerInfoDto(song.ResolvedUsername, song.ResolvedHasFreeUploadSlot, song.ResolvedUploadSpeed),
+                new FileCandidateRefDto(target.Username, target.Filename),
+                target.Username,
+                target.Filename,
+                new PeerInfoDto(target.Username, peer.HasFreeUploadSlot, peer.UploadSpeed),
                 new FileMetadataDto(
-                    Utils.GetFileNameSlsk(song.ResolvedFilename),
-                    song.ResolvedSize ?? 0,
-                    song.ResolvedExtension,
+                    Utils.GetFileNameSlsk(target.Filename),
+                    target.Size ?? 0,
+                    target.Extension,
                     null,
                     null,
                     null,
                     null,
-                    song.ResolvedAttributes)));
+                    target.Attributes)));
         }
 
         return job;
@@ -1544,9 +1536,8 @@ internal static partial class Program
         => new(JobRequestMapper.ToCore(group.Query))
         {
             Songs = children
-                .Select(child => child.Payload)
-                .OfType<SongJobPayloadDto>()
-                .Select(ToSongJob)
+                .Where(child => child.Payload is SongJobPayloadDto)
+                .Select(child => ToSongJob((SongJobPayloadDto)child.Payload!, child.Summary))
                 .ToList(),
         };
 

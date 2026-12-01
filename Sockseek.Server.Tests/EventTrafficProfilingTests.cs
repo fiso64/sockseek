@@ -137,10 +137,10 @@ public class EventTrafficProfilingTests
             string csvPath = Path.Combine(inputDir, "playlist.csv");
             File.WriteAllLines(csvPath, BuildCsvLines(jobCount));
 
-            var root = await supervisor.Submissions.SubmitExtractJobAsync(
-                new SubmitExtractJobRequestDto(
+            var root = await supervisor.Submissions.SubmitJobAsync(
+                new ExtractJobDraftDto(
                     csvPath,
-                    InputType: "CSV"),
+                    InputType: "CSV"), null,
                 CancellationToken.None);
 
             await WaitForWorkflowJobCountAsync(supervisor, root.Display.WorkflowId, jobCount + 2);
@@ -215,10 +215,10 @@ public class EventTrafficProfilingTests
             string csvPath = Path.Combine(inputDir, "playlist.csv");
             BuildMatchingTrackLibrary(musicRoot, csvPath, jobCount);
 
-            var root = await supervisor.Submissions.SubmitExtractJobAsync(
-                new SubmitExtractJobRequestDto(
+            var root = await supervisor.Submissions.SubmitJobAsync(
+                new ExtractJobDraftDto(
                     csvPath,
-                    InputType: "CSV"),
+                    InputType: "CSV"), null,
                 CancellationToken.None);
 
             await WaitForWorkflowJobCountAsync(supervisor, root.Display.WorkflowId, jobCount + 2);
@@ -286,10 +286,10 @@ public class EventTrafficProfilingTests
             string csvPath = Path.Combine(inputDir, "playlist.csv");
             File.WriteAllLines(csvPath, BuildCsvLines(jobCount));
 
-            var root = await supervisor.Submissions.SubmitExtractJobAsync(
-                new SubmitExtractJobRequestDto(
+            var root = await supervisor.Submissions.SubmitJobAsync(
+                new ExtractJobDraftDto(
                     csvPath,
-                    InputType: "CSV"),
+                    InputType: "CSV"), null,
                 CancellationToken.None);
 
             await WaitForWorkflowJobCountAsync(supervisor, root.Display.WorkflowId, jobCount + 2);
@@ -378,8 +378,7 @@ public class EventTrafficProfilingTests
     {
         using var signal = new TestSignal()
             .Subscribe<JobSummaryDto>(handler => supervisor.StateStore.JobUpserted += handler, handler => supervisor.StateStore.JobUpserted -= handler)
-            .Subscribe<WorkflowSummaryDto>(handler => supervisor.StateStore.WorkflowUpserted += handler, handler => supervisor.StateStore.WorkflowUpserted -= handler)
-            .Subscribe<SearchStateDto>(handler => supervisor.StateStore.SearchUpdated += handler, handler => supervisor.StateStore.SearchUpdated -= handler);
+            .Subscribe<WorkflowSummaryDto>(handler => supervisor.StateStore.WorkflowUpserted += handler, handler => supervisor.StateStore.WorkflowUpserted -= handler);
         await signal.WaitUntilAsync(() =>
         {
             var workflow = supervisor.StateStore.GetWorkflowSummary(workflowId);
@@ -391,8 +390,7 @@ public class EventTrafficProfilingTests
     {
         using var signal = new TestSignal()
             .Subscribe<JobSummaryDto>(handler => supervisor.StateStore.JobUpserted += handler, handler => supervisor.StateStore.JobUpserted -= handler)
-            .Subscribe<WorkflowSummaryDto>(handler => supervisor.StateStore.WorkflowUpserted += handler, handler => supervisor.StateStore.WorkflowUpserted -= handler)
-            .Subscribe<SearchStateDto>(handler => supervisor.StateStore.SearchUpdated += handler, handler => supervisor.StateStore.SearchUpdated -= handler);
+            .Subscribe<WorkflowSummaryDto>(handler => supervisor.StateStore.WorkflowUpserted += handler, handler => supervisor.StateStore.WorkflowUpserted -= handler);
         await signal.WaitUntilAsync(() => supervisor.StateStore.GetWorkflowSummary(workflowId)?.ActiveJobCount == 0,
             "Workflow did not become inactive.", 60_000);
     }
@@ -541,12 +539,10 @@ public class EventTrafficProfilingTests
                     logicalChanges.Add(("state", "daemon.replaced"));
                 logicalChanges.AddRange(batch.State.Workflows.Select(_ => ("state", "workflow.replaced")));
                 logicalChanges.AddRange(batch.State.Jobs.Select(_ => ("state", "job.delta")));
-                logicalChanges.AddRange(batch.State.Searches.Select(_ => ("state", "search.replaced")));
                 logicalChanges.AddRange(batch.State.Transfers.Select(delta =>
                     ("state", delta.Added != null ? "transfer.added" : "transfer.delta")));
                 logicalChanges.AddRange(batch.State.RemovedWorkflowIds.Select(_ => ("state", "workflow.removed")));
                 logicalChanges.AddRange(batch.State.RemovedJobIds.Select(_ => ("state", "job.removed")));
-                logicalChanges.AddRange(batch.State.RemovedSearchJobIds.Select(_ => ("state", "search.removed")));
                 logicalChanges.AddRange(batch.State.RemovedTransferIds.Select(_ => ("state", "transfer.removed")));
                 logicalChanges.AddRange(batch.Activity.Select(activity => ("activity", activity.Type)));
             }

@@ -42,8 +42,8 @@ it('keeps mixed selection defaults unset until explicitly changed', () => {
     ytDlpArgumentConfigured: false, bandcampHtmlFileConfigured: false, soundCloudTokenConfigured: false,
   });
   const defaults = searchDownloadOptionDefaults({ revision: 3, variants: [
-    { appliedProfiles: [], jobKind: 'remote-directory', settings: settings(true) },
-    { appliedProfiles: [], jobKind: 'remote-file', settings: settings(false) },
+    { appliedProfiles: [], jobKind: 'RemoteDirectory', settings: settings(true) },
+    { appliedProfiles: [], jobKind: 'RemoteFile', settings: settings(false) },
   ] });
   expect(defaults.mixedFields.has('skipExisting')).toBe(true);
   expect(defaults.capabilities.albumFolderEnrichment).toBe(false);
@@ -64,7 +64,7 @@ it('applies the album folder option to directories even beside exact files', () 
     ytDlpArgumentConfigured: false, bandcampHtmlFileConfigured: false, soundCloudTokenConfigured: false,
   };
   const response: Schema<'ResolveSearchViewSelectionSettingsResponseDto'> = {
-    revision: 3, variants: [{ appliedProfiles: [], jobKind: 'album', settings }],
+    revision: 3, variants: [{ appliedProfiles: [], jobKind: 'Album', settings }],
   };
   expect(searchDownloadOptionDefaults(response).capabilities.albumFolderEnrichment).toBe(true);
   const fileSettings: Schema<'EffectiveDownloadSettingsDto'> = {
@@ -72,7 +72,7 @@ it('applies the album folder option to directories even beside exact files', () 
     values: { ...settings.values, search: { noBrowseFolder: true } },
   };
   const mixed = searchDownloadOptionDefaults({ ...response, variants: [
-    { appliedProfiles: [], jobKind: 'song', settings: fileSettings },
+    { appliedProfiles: [], jobKind: 'Song', settings: fileSettings },
     ...response.variants,
   ] });
   expect(mixed.capabilities.albumFolderEnrichment).toBe(true);
@@ -92,8 +92,8 @@ it('does not submit blank display values for untouched mixed text defaults', () 
     ytDlpArgumentConfigured: false, bandcampHtmlFileConfigured: false, soundCloudTokenConfigured: false,
   });
   const defaults = searchDownloadOptionDefaults({ revision: 3, variants: [
-    { appliedProfiles: [], jobKind: 'remote-directory', settings: settings('/one') },
-    { appliedProfiles: [], jobKind: 'remote-file', settings: settings('/two') },
+    { appliedProfiles: [], jobKind: 'RemoteDirectory', settings: settings('/one') },
+    { appliedProfiles: [], jobKind: 'RemoteFile', settings: settings('/two') },
   ] });
   expect(defaults.values.outputParentDir).toBe('');
   expect(buildSearchSelectionDownloadPatch(defaults.values, defaults, new Set())).toEqual({});

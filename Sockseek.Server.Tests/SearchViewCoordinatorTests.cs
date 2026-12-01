@@ -44,7 +44,7 @@ public sealed class SearchViewCoordinatorTests
             try
             {
                 source = await app.Services.GetRequiredService<JobSubmissions>()
-                    .SubmitSearchJobAsync(new("Track"), CancellationToken.None);
+                    .SubmitJobAsync(new SearchJobDraftDto("Track"), null, CancellationToken.None);
                 Assert.AreEqual(source.JobId, await committed.Task.WaitAsync(TimeSpan.FromSeconds(5)));
             }
             finally { persistence.SearchSourceChanged -= Committed; }
@@ -128,7 +128,7 @@ public sealed class SearchViewCoordinatorTests
             supervisor.EngineCreated += _ => engineCreated.TrySetResult();
             run = supervisor.RunAsync(cancellation.Token);
             await engineCreated.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            var source = await supervisor.Submissions.SubmitSearchJobAsync(new("Track"), CancellationToken.None);
+            var source = await supervisor.Submissions.SubmitJobAsync(new SearchJobDraftDto("Track"), null, CancellationToken.None);
             var receive = await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
             var view = (await views.CreateAsync(source.JobId, new(SearchViewProjectionKind.Files,
                 new SongQueryDto(Title: "Track"), IncludeFullResults: true, FilterText: "match"), CancellationToken.None))!;
@@ -279,7 +279,7 @@ public sealed class SearchViewCoordinatorTests
             var persistence = app.Services.GetRequiredService<PersistenceCoordinator>();
             var views = app.Services.GetRequiredService<SearchViewCoordinator>();
             var source = await app.Services.GetRequiredService<JobSubmissions>()
-                .SubmitSearchJobAsync(new("Track"), CancellationToken.None);
+                .SubmitJobAsync(new SearchJobDraftDto("Track"), null, CancellationToken.None);
             var created = (await views.CreateAsync(source.JobId, new(SearchViewProjectionKind.Files,
                 new SongQueryDto(Title: "Track"), IncludeFullResults: true), CancellationToken.None))!;
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
@@ -351,7 +351,7 @@ public sealed class SearchViewCoordinatorTests
             await views.StartAsync(CancellationToken.None);
             run = supervisor.RunAsync(cancellation.Token);
             await engineCreated.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            var source = await supervisor.Submissions.SubmitSearchJobAsync(new("Track"), CancellationToken.None);
+            var source = await supervisor.Submissions.SubmitJobAsync(new SearchJobDraftDto("Track"), null, CancellationToken.None);
             var receive = await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
             var definition = new CreateSearchViewRequestDto(SearchViewProjectionKind.Files, IncludeFullResults: true);
             var view = (await views.CreateAsync(source.JobId, definition, CancellationToken.None))!;
@@ -483,7 +483,7 @@ public sealed class SearchViewCoordinatorTests
             await app.StartAsync();
             using var http = await global::Tests.TestServerHost.CreateHttpClientAsync(app);
             var api = new SockseekApiClient(http);
-            var source = await api.SubmitSearchJobAsync(new SubmitSearchJobRequestDto("Track"));
+            var source = await api.SubmitJobAsync(new SearchJobDraftDto("Track"));
             var views = app.Services.GetRequiredService<SearchViewCoordinator>();
             var created = await api.CreateSearchViewAsync(source.JobId, new CreateSearchViewRequestDto(
                 directories ? SearchViewProjectionKind.GenericDirectories : SearchViewProjectionKind.Files,
@@ -565,7 +565,7 @@ public sealed class SearchViewCoordinatorTests
             await views.StartAsync(CancellationToken.None);
             run = supervisor.RunAsync(cancellation.Token);
             var engine = await engineCreated.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            var source = await supervisor.Submissions.SubmitSearchJobAsync(new("Artist"), CancellationToken.None);
+            var source = await supervisor.Submissions.SubmitJobAsync(new SearchJobDraftDto("Artist"), null, CancellationToken.None);
             Action<SearchResponse> receive = await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
             receive(Response("Péér A", [File(@"Artist\Album\01 - Artist - Track.flac")]));
             engine.GetPeerFailureCounts(source.Display.WorkflowId)["Péér B"] = 2;
@@ -694,7 +694,7 @@ public sealed class SearchViewCoordinatorTests
             supervisor.EngineCreated += engine => engineCreated.TrySetResult(engine);
             run = supervisor.RunAsync(cancellation.Token);
             DownloadEngine engine = await engineCreated.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            JobSummaryDto source = await supervisor.Submissions.SubmitSearchJobAsync(new("Artist"), CancellationToken.None);
+            JobSummaryDto source = await supervisor.Submissions.SubmitJobAsync(new SearchJobDraftDto("Artist"), null, CancellationToken.None);
             Action<SearchResponse> receive = await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
             persistence.Health!.CommitCompleted += HoldCommit;
             Interlocked.Exchange(ref holdNextCommit, 1);
@@ -712,19 +712,6 @@ public sealed class SearchViewCoordinatorTests
             Assert.AreEqual(2, persistence.GetRetiringSearchSource(source.JobId)!.PeerFailureCounts["Exact Péér"],
                 "The read handoff preserves this workflow's last counters after engine disposal.");
             Assert.AreEqual(0, engine.GetPeerFailureCounts(source.Display.WorkflowId).Count);
-
-            var history = new JobReadService(supervisor.StateStore, supervisor, persistence);
-            CombinedSearchRawPage firstRaw = (await history.GetRawSearchResultsAsync(source.JobId, 0, 1)
-                .WaitAsync(TimeSpan.FromSeconds(5)))!;
-            Assert.AreEqual(1, firstRaw.Items.Count);
-            Assert.AreEqual(1L, firstRaw.NextSequence);
-            Assert.AreEqual(SearchResultVisibility.Public, firstRaw.Items[0].Visibility);
-            CombinedSearchRawPage lastRaw = (await history.GetRawSearchResultsAsync(source.JobId, firstRaw.NextSequence!.Value, 1)
-                .WaitAsync(TimeSpan.FromSeconds(5)))!;
-            Assert.AreEqual(1, lastRaw.Items.Count);
-            Assert.IsNull(lastRaw.NextSequence);
-            Assert.AreEqual(SearchResultVisibility.Locked, lastRaw.Items[0].Visibility);
-            Assert.IsFalse(releaseWriter.Task.IsCompleted, "Raw paging must use the same read handoff as Search Views.");
 
             var pendingViews = new Dictionary<SearchViewProjectionKind, Task<SearchViewSummaryDto?>>();
             foreach (SearchViewProjectionKind kind in Enum.GetValues<SearchViewProjectionKind>())
@@ -751,15 +738,6 @@ public sealed class SearchViewCoordinatorTests
             releaseWriter.TrySetResult();
             await persistence.WaitForJobHandoffAsync(source.JobId, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5));
             Assert.IsNull(persistence.GetRetiringSearchSource(source.JobId), "Acknowledgement releases the in-memory read inputs.");
-            CombinedSearchRawPage durableRaw = (await history.GetRawSearchResultsAsync(source.JobId, 0, 500))!;
-            Assert.AreEqual(2, durableRaw.Items.Count);
-            Assert.IsNull(durableRaw.NextSequence);
-            foreach (var (before, after) in new[] { firstRaw.Items[0], lastRaw.Items[0] }.Zip(durableRaw.Items))
-            {
-                Assert.AreEqual(before with { ObservedAtUtc = null }, after with { ObservedAtUtc = null });
-                Assert.AreEqual(before.ObservedAtUtc?.ToUnixTimeMilliseconds(), after.ObservedAtUtc?.ToUnixTimeMilliseconds(),
-                    "Storage timestamps have millisecond precision.");
-            }
             foreach (var (kind, rows) in beforeDrain)
             {
                 SearchViewSummaryDto view = (await views.CreateAsync(source.JobId,
@@ -806,8 +784,8 @@ public sealed class SearchViewCoordinatorTests
             {
                 var supervisor = app.Services.GetRequiredService<EngineSupervisor>();
                 var views = app.Services.GetRequiredService<SearchViewCoordinator>();
-                JobSummaryDto source = await supervisor.Submissions.SubmitAlbumSearchJobAsync(
-                    new(new AlbumQueryDto(Artist: "Artist")), CancellationToken.None);
+                JobSummaryDto source = await supervisor.Submissions.SubmitJobAsync(
+                    new AlbumSearchJobDraftDto(new AlbumQueryDto(Artist: "Artist")), null, CancellationToken.None);
                 Action<SearchResponse> receive = await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
                 SearchViewSummaryDto view = (await views.CreateAsync(source.JobId,
                     new(SearchViewProjectionKind.AlbumGroups,
@@ -823,7 +801,7 @@ public sealed class SearchViewCoordinatorTests
                 Assert.AreEqual(2, groups.Count);
                 SearchViewAlbumGroupDto alpha = groups.Single(group => group.Query.Album == "Album Alpha");
                 SearchViewAlbumGroupDto beta = groups.Single(group => group.Query.Album == "Album Beta");
-                Assert.AreEqual(SearchViewDirectoryVisibility.Mixed, alpha.Representative.Visibility);
+                Assert.AreEqual(ShareVisibility.Mixed, alpha.Representative.Visibility);
                 var children = (views.GetDirectoryFiles(view.ViewId, alpha.Representative.Ref.Ref, view.Revision, null, 10, CancellationToken.None))!.Items;
                 Assert.AreEqual(3, children.Count);
                 string Ref(string path) => children.Single(child => child.File.RemoteFilename == path).Ref;
@@ -919,8 +897,8 @@ public sealed class SearchViewCoordinatorTests
             await persistence.StartAsync(CancellationToken.None);
             await views.StartAsync(CancellationToken.None);
             // Admission and planning need no running engine or network search.
-            JobSummaryDto source = await supervisor.Submissions.SubmitTrackSearchJobAsync(
-                new(new SongQueryDto(Artist: "Artist", Title: "Track")), CancellationToken.None);
+            JobSummaryDto source = await supervisor.Submissions.SubmitJobAsync(
+                new TrackSearchJobDraftDto(new SongQueryDto(Artist: "Artist", Title: "Track")), null, CancellationToken.None);
             var repository = views.Cache;
             bool commit = operation.StartsWith("commit", StringComparison.Ordinal);
             bool latePrune = operation == "commit-late";
@@ -1041,8 +1019,8 @@ public sealed class SearchViewCoordinatorTests
             await persistence.StartAsync(CancellationToken.None);
             await views.StartAsync(CancellationToken.None);
             // Do not run the engine: keep admission -> registration deterministic.
-            JobSummaryDto accepted = await supervisor.Submissions.SubmitTrackSearchJobAsync(
-                new SubmitTrackSearchJobRequestDto(new SongQueryDto(Artist: "Fixture"), GroupResults: true),
+            JobSummaryDto accepted = await supervisor.Submissions.SubmitJobAsync(
+                new TrackSearchJobDraftDto(new SongQueryDto(Artist: "Fixture"), GroupResults: true), null,
                 CancellationToken.None);
             Assert.IsNotNull(supervisor.StateStore.GetJobSummary(accepted.JobId),
                 "Durable acceptance must not leave the returned job absent from immediate reads.");
@@ -1115,7 +1093,7 @@ public sealed class SearchViewCoordinatorTests
             {
                 var supervisor = app.Services.GetRequiredService<EngineSupervisor>();
                 var views = app.Services.GetRequiredService<SearchViewCoordinator>();
-                JobSummaryDto job = await supervisor.Submissions.SubmitSearchJobAsync(new("Folder"), CancellationToken.None);
+                JobSummaryDto job = await supervisor.Submissions.SubmitJobAsync(new SearchJobDraftDto("Folder"), null, CancellationToken.None);
                 Action<SearchResponse> receive = await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
                 SearchViewSummaryDto original = (await views.CreateAsync(job.JobId, new(), CancellationToken.None))!;
                 long revision = await PublishAsync(views, original.ViewId, () => receive(Response("peer", [File(@"Folder\Root.txt")])));
@@ -1179,8 +1157,8 @@ public sealed class SearchViewCoordinatorTests
                 [], Options(directory, client.Client), "http://127.0.0.1:0");
             await app.StartAsync();
             EngineSupervisor supervisor = app.Services.GetRequiredService<EngineSupervisor>();
-            JobSummaryDto job = await supervisor.Submissions.SubmitSearchJobAsync(
-                new SubmitSearchJobRequestDto("Track"), CancellationToken.None);
+            JobSummaryDto job = await supervisor.Submissions.SubmitJobAsync(
+                new SearchJobDraftDto("Track"), null, CancellationToken.None);
             jobId = job.JobId;
             Action<SearchResponse> receive = await searchStarted.Task.WaitAsync(
                 TimeSpan.FromSeconds(5));
@@ -1233,7 +1211,7 @@ public sealed class SearchViewCoordinatorTests
             Assert.AreEqual(2L, summary.Counters.PublicFileCount);
             Assert.AreEqual(1L, summary.Counters.ProjectedFileCount);
             Assert.AreEqual(1L, summary.Counters.PreferredFileCount);
-            SearchViewFilePageDto page = (views.GetFiles(view.ViewId, revision, null, 10, cancellationToken: CancellationToken.None))!;
+            SearchViewPageDto<SearchViewFileDto> page = (views.GetFiles(view.ViewId, revision, null, 10, cancellationToken: CancellationToken.None))!;
             Assert.AreEqual(1, page.Items.Count);
             Assert.AreEqual(@"Music\Track.flac", page.Items[0].RemoteFilename);
             Assert.AreEqual(SearchPreferenceTier.Preferred, page.Items[0].PreferenceTier);
@@ -1298,7 +1276,7 @@ public sealed class SearchViewCoordinatorTests
                 (Guid id, long historicalRevision) = await historicalPublished.Task
                     .WaitAsync(TimeSpan.FromSeconds(5));
                 Assert.AreEqual(historical.ViewId, id);
-                SearchViewFilePageDto historicalPage = (historicalViews.GetFiles(historical.ViewId, historicalRevision, null, 10, cancellationToken: CancellationToken.None))!;
+                SearchViewPageDto<SearchViewFileDto> historicalPage = (historicalViews.GetFiles(historical.ViewId, historicalRevision, null, 10, cancellationToken: CancellationToken.None))!;
                 Assert.AreEqual(1, historicalPage.Items.Count);
                 Assert.AreEqual(@"Music\Track.mp3", historicalPage.Items[0].RemoteFilename);
             }
@@ -1356,13 +1334,13 @@ public sealed class SearchViewCoordinatorTests
             var supervisor = app.Services.GetRequiredService<EngineSupervisor>();
             JobSummaryDto source = kind switch
             {
-                SearchViewProjectionKind.GenericDirectories => await supervisor.Submissions.SubmitSearchJobAsync(
-                    new SubmitSearchJobRequestDto("Track"), CancellationToken.None),
+                SearchViewProjectionKind.GenericDirectories => await supervisor.Submissions.SubmitJobAsync(
+                    new SearchJobDraftDto("Track"), null, CancellationToken.None),
                 SearchViewProjectionKind.Files or SearchViewProjectionKind.TrackGroups =>
-                    await supervisor.Submissions.SubmitTrackSearchJobAsync(new SubmitTrackSearchJobRequestDto(
-                        new SongQueryDto(Artist: "Artist", Title: "Track")), CancellationToken.None),
-                _ => await supervisor.Submissions.SubmitAlbumSearchJobAsync(new SubmitAlbumSearchJobRequestDto(
-                    new AlbumQueryDto(Artist: "Artist", Album: "Album")), CancellationToken.None),
+                    await supervisor.Submissions.SubmitJobAsync(new TrackSearchJobDraftDto(
+                        new SongQueryDto(Artist: "Artist", Title: "Track")), null, CancellationToken.None),
+                _ => await supervisor.Submissions.SubmitJobAsync(new AlbumSearchJobDraftDto(
+                    new AlbumQueryDto(Artist: "Artist", Album: "Album")), null, CancellationToken.None),
             };
             Action<SearchResponse> receive = await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
             var views = app.Services.GetRequiredService<SearchViewCoordinator>();
@@ -1706,9 +1684,9 @@ public sealed class SearchViewCoordinatorTests
                 await app.StartAsync();
                 EngineSupervisor supervisor = app.Services.GetRequiredService<EngineSupervisor>();
 
-                JobSummaryDto track = await supervisor.Submissions.SubmitTrackSearchJobAsync(
-                    new SubmitTrackSearchJobRequestDto(
-                        new SongQueryDto(Title: "Track"), GroupResults: true),
+                JobSummaryDto track = await supervisor.Submissions.SubmitJobAsync(
+                    new TrackSearchJobDraftDto(
+                        new SongQueryDto(Title: "Track"), GroupResults: true), null,
                     CancellationToken.None);
                 trackId = track.JobId;
                 await searchStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
@@ -1742,7 +1720,7 @@ public sealed class SearchViewCoordinatorTests
                     .GetJobAsync(trackId))!;
                 if (retained.Payload is not SearchJobPayloadDto payload)
                     throw new AssertFailedException("Restarted search has no retained search payload.");
-                Assert.IsTrue(payload.GroupResults);
+                Assert.AreEqual(true, retained.Summary.Display.SearchGroupResults);
                 SearchViewCoordinator views = restarted.Services.GetRequiredService<SearchViewCoordinator>();
                 Assert.AreEqual(SearchViewProjectionKind.TrackGroups,
                     (await views.CreateAsync(trackId, new CreateSearchViewRequestDto(), CancellationToken.None))!.Kind);
@@ -1786,8 +1764,8 @@ public sealed class SearchViewCoordinatorTests
             await persistence.StartAsync(CancellationToken.None);
             await views.StartAsync(CancellationToken.None);
 
-            JobSummaryDto direct = await supervisor.Submissions.SubmitSearchJobAsync(
-                new SubmitSearchJobRequestDto("still accepted"),
+            JobSummaryDto direct = await supervisor.Submissions.SubmitJobAsync(
+                new SearchJobDraftDto("still accepted"), null,
                 CancellationToken.None);
             var view = await views.CreateAsync(direct.JobId,
                 new CreateSearchViewRequestDto(SearchViewProjectionKind.Files), CancellationToken.None);
@@ -1836,8 +1814,8 @@ public sealed class SearchViewCoordinatorTests
             {
                 EngineSupervisor supervisor = first.Services.GetRequiredService<EngineSupervisor>();
                 await first.StartAsync();
-                JobSummaryDto job = await supervisor.Submissions.SubmitSearchJobAsync(
-                    new SubmitSearchJobRequestDto("Restart Track"),
+                JobSummaryDto job = await supervisor.Submissions.SubmitJobAsync(
+                    new SearchJobDraftDto("Restart Track"), null,
                     CancellationToken.None);
                 Action<SearchResponse> receive = await searchStarted.Task.WaitAsync(
                     TimeSpan.FromSeconds(5));
@@ -1888,7 +1866,7 @@ public sealed class SearchViewCoordinatorTests
                         : SearchViewRetentionState.Incomplete, summary.RetentionState);
                     Assert.AreEqual(1L, summary.Counters.PublicFileCount);
                     Assert.AreEqual(1L, summary.Counters.ProjectedFileCount);
-                    SearchViewDirectoryPageDto recoveredDirectories = (views.GetDirectories(fresh.ViewId, summary.Revision, null, 10, cancellationToken: CancellationToken.None))!;
+                    SearchViewPageDto<SearchViewDirectoryDto> recoveredDirectories = (views.GetDirectories(fresh.ViewId, summary.Revision, null, 10, cancellationToken: CancellationToken.None))!;
                     Assert.AreEqual(1, recoveredDirectories.Items.Count);
                     Assert.AreEqual(@"Music", recoveredDirectories.Items[0].Ref.FolderPath);
                 }
@@ -1953,8 +1931,8 @@ public sealed class SearchViewCoordinatorTests
         {
             await app.StartAsync();
             EngineSupervisor supervisor = app.Services.GetRequiredService<EngineSupervisor>();
-            JobSummaryDto job = await supervisor.Submissions.SubmitSearchJobAsync(
-                new SubmitSearchJobRequestDto("Track"),
+            JobSummaryDto job = await supervisor.Submissions.SubmitJobAsync(
+                new SearchJobDraftDto("Track"), null,
                 CancellationToken.None);
             Action<SearchResponse> receive = await searchStarted.Task.WaitAsync(
                 TimeSpan.FromSeconds(5));
@@ -1988,13 +1966,13 @@ public sealed class SearchViewCoordinatorTests
             Assert.IsFalse(first.IsComplete);
             Assert.AreEqual(1L, first.Counters.PublicFileCount);
             Assert.AreEqual(1L, first.Counters.ProjectedFileCount);
-            SearchViewFilePageDto firstPage = (views.GetFiles(view.ViewId, firstRevision, cursor: null, limit: 10, cancellationToken: CancellationToken.None))!;
+            SearchViewPageDto<SearchViewFileDto> firstPage = (views.GetFiles(view.ViewId, firstRevision, cursor: null, limit: 10, cancellationToken: CancellationToken.None))!;
             Assert.AreEqual(1, firstPage.Items.Count);
             Assert.AreEqual("first", firstPage.Items[0].Peer.Username);
             Assert.AreEqual(ResultRejection.None, firstPage.Items[0].NecessaryRejection);
             SearchViewSummaryDto firstDirectorySummary = (views.Get(directoryView.ViewId, CancellationToken.None))!;
             Assert.AreEqual(1L, firstDirectorySummary.Counters.TopLevelItemCount);
-            SearchViewDirectoryPageDto firstDirectories = (views.GetDirectories(directoryView.ViewId, firstDirectorySummary.Revision, null, 10, cancellationToken: CancellationToken.None))!;
+            SearchViewPageDto<SearchViewDirectoryDto> firstDirectories = (views.GetDirectories(directoryView.ViewId, firstDirectorySummary.Revision, null, 10, cancellationToken: CancellationToken.None))!;
             Assert.AreEqual(1, firstDirectories.Items.Count);
             Assert.AreEqual(@"Music", firstDirectories.Items[0].Ref.FolderPath);
             Assert.AreEqual(1, firstDirectories.Items[0].InitialFiles?.Items.Count);
@@ -2261,7 +2239,7 @@ public sealed class SearchViewCoordinatorTests
                 directoryView.ViewId, onlyDirectoryRequest, CancellationToken.None))!;
             Assert.AreEqual(1L, onlyDirectoryReceipt.SubmittedCount);
             var publicDirectoryRefs = (views.GetDirectories(directoryView.ViewId, secondDirectorySummary.Revision, null, 10, cancellationToken: CancellationToken.None))!.Items
-                .Where(item => item.Visibility != SearchViewDirectoryVisibility.Locked)
+                .Where(item => item.Visibility != ShareVisibility.Locked)
                 .Select(item => item.Ref.Ref).ToArray();
             Assert.AreEqual(2, publicDirectoryRefs.Length);
             var incompatibleOptions = (await views.Selections.CommitSelectionAsync(
@@ -2496,8 +2474,8 @@ public sealed class SearchViewCoordinatorTests
                 "http://127.0.0.1:0");
             await app.StartAsync();
             EngineSupervisor supervisor = app.Services.GetRequiredService<EngineSupervisor>();
-            JobSummaryDto job = await supervisor.Submissions.SubmitSearchJobAsync(
-                new SubmitSearchJobRequestDto("Folder"), CancellationToken.None);
+            JobSummaryDto job = await supervisor.Submissions.SubmitJobAsync(
+                new SearchJobDraftDto("Folder"), null, CancellationToken.None);
             Action<SearchResponse> receive = await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
             SearchViewCoordinator views = app.Services.GetRequiredService<SearchViewCoordinator>();
             SearchViewSummaryDto view = (await views.CreateAsync(job.JobId,

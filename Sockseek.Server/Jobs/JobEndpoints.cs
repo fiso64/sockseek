@@ -27,27 +27,6 @@ internal static class JobEndpoints
             .WithSummary("Lists configured download profiles.")
             .Produces<IReadOnlyList<ProfileSummaryDto>>();
 
-        app.MapGet("/api/submissions", async (
-            JobReadService jobs,
-            HttpContext httpContext,
-            string? cursor,
-            int? limit,
-            CancellationToken cancellationToken) =>
-        {
-            var page = await jobs.GetSubmissionsAsync(
-                cursor,
-                limit ?? ServerProtocol.DefaultPageSize,
-                cancellationToken);
-            if (page.NextCursor != null)
-                httpContext.Response.Headers["X-Next-Cursor"] = page.NextCursor;
-            return Results.Ok(page.Items);
-        })
-            .WithTags("Submissions")
-            .WithSummary("Lists durable accepted submissions newest first.")
-            .WithDescription("Traverse runtime jobs with /api/jobs?submissionId= rather than embedding them here.")
-            .Produces<IReadOnlyList<SubmissionSummaryDto>>()
-            .Produces(StatusCodes.Status503ServiceUnavailable);
-
         app.MapGet("/api/submissions/{submissionId:guid}", async (
             Guid submissionId,
             JobReadService jobs,
@@ -161,75 +140,48 @@ internal static class JobEndpoints
             }
             catch (InvalidOperationException ex)
             {
-                return Results.Conflict(new ApiErrorDto(ex.Message, "DirectoryNotRetryable"));
+                return Results.Conflict(new ApiErrorDto(ex.Message, "directory-not-retryable"));
             }
         }).WithTags("Jobs").WithSummary("Retries missing members of one retained peer selection.")
             .Produces<JobSummaryDto>().Produces(StatusCodes.Status404NotFound).Produces<ApiErrorDto>(StatusCodes.Status409Conflict);
 
         app.MapGet("/api/jobs", async (
             JobReadService jobs,
-            HttpContext httpContext,
             JobLifecycleState? lifecycleState,
             JobTerminalOutcome? terminalOutcome,
-            JobSkipReason? skipReason,
-            string? kind,
+            ServerJobKind? kind,
             Guid? workflowId,
             Guid? parentJobId,
             Guid? submissionId,
-            string? role,
             bool? includeAll,
             bool? newestFirst,
             bool? excludeExtractResults,
-            [Microsoft.AspNetCore.Mvc.FromQuery] string[]? excludeKinds,
+            [Microsoft.AspNetCore.Mvc.FromQuery] ServerJobKind[]? excludeKinds,
             string? cursor,
             int? limit,
             CancellationToken cancellationToken) =>
         {
-            ServerJobKind? parsedKind = null;
-            if (kind != null)
-            {
-                if (!ServerProtocolEnumExtensions.TryParseJobKind(kind, out var value))
-                    throw new ArgumentException($"Unknown job kind '{kind}'.", nameof(kind));
-                parsedKind = value;
-            }
-            var parsedExcludeKinds = excludeKinds?.Select(kind =>
-                ServerProtocolEnumExtensions.TryParseJobKind(kind, out var value) ? value
-                    : throw new ArgumentException($"Unknown job kind '{kind}'.", nameof(excludeKinds))).ToArray();
-            ServerJobRole? parsedRole = null;
-            if (role != null)
-            {
-                if (!ServerProtocolEnumExtensions.TryParseJobRole(role, out var value))
-                    throw new ArgumentException($"Unknown job role '{role}'.", nameof(role));
-                parsedRole = value;
-            }
             var page = await jobs.GetJobsAsync(
                 new JobQuery(
                     lifecycleState,
                     terminalOutcome,
-                    parsedKind,
+                    kind,
                     workflowId,
                     includeAll ?? false,
-                    skipReason,
                     parentJobId,
                     submissionId,
-                    parsedRole,
                         newestFirst ?? false,
                     excludeExtractResults ?? false,
-                    parsedExcludeKinds),
+                    excludeKinds),
                 cursor,
                 limit ?? ServerProtocol.DefaultNestedPageSize,
                 cancellationToken);
-            httpContext.Response.Headers[ServerProtocol.ReadEpochHeader] = page.ReadPosition.Epoch.ToString("D");
-            httpContext.Response.Headers[ServerProtocol.ReadSequenceHeader] =
-                page.ReadPosition.Sequence.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            if (page.NextCursor != null)
-                httpContext.Response.Headers["X-Next-Cursor"] = page.NextCursor;
-            return Results.Ok(page.Items);
+            return Results.Ok(new PageDto<JobSummaryDto>(page.Items, page.NextCursor));
         })
             .WithTags("Jobs")
             .WithSummary("Lists known jobs.")
-            .WithDescription("Default results contain execution roots in ascending display order. Set newestFirst=true for newest-first moving-keyset pages; cursors are bound to that direction. Set parentJobId for direct children, submissionId or role for submission semantics, or includeAll=true for a flat workflow list. Set excludeExtractResults=true to page extraction sources without also counting their generated results.")
-            .Produces<IReadOnlyList<JobSummaryDto>>();
+            .WithDescription("Default results contain execution roots in ascending display order. Set newestFirst=true for newest-first moving-keyset pages; cursors are bound to that direction. Set parentJobId for direct children, submissionId for one submission's jobs, or includeAll=true for a flat workflow list. Set excludeExtractResults=true to page extraction sources without also counting their generated results.")
+            .Produces<PageDto<JobSummaryDto>>();
 
         app.MapPost("/api/jobs/snapshot", async (
             JobListScopeDto scope, JobReadService jobs, ServerEventBroadcaster events, CancellationToken cancellationToken) =>
@@ -285,117 +237,76 @@ internal static class JobEndpoints
             .Produces<JobDetailDto>()
             .Produces(StatusCodes.Status404NotFound);
 
-        app.MapGet("/api/jobs/{jobId:guid}/raw", async (
-            Guid jobId,
-            long afterSequence,
-            int? limit,
-            JobReadService jobs,
-            HttpContext httpContext,
-            CancellationToken cancellationToken) =>
+        app.MapPost("/api/jobs/{jobId:guid}/downloads", async (
+            Guid jobId, JobResultSelectionDto request, EngineSupervisor supervisor, CancellationToken ct) =>
         {
-            var page = await jobs.GetRawSearchResultsAsync(jobId, afterSequence, limit ?? ServerProtocol.DefaultPageSize, cancellationToken);
-            if (page?.NextSequence != null)
-                httpContext.Response.Headers["X-Next-Sequence"] = page.NextSequence.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            return page != null
-                ? Results.Ok(page.Items)
-                : Results.NotFound(new ApiErrorDto(
-                    "Raw search results are unavailable for this job.",
-                    "SearchResultsUnavailable"));
+            var summaries = await supervisor.StartDownloadsAsync(jobId, request, ct);
+            return summaries != null ? Results.Accepted($"/api/jobs/{jobId}", summaries) : Results.NotFound();
         })
-            .WithTags("Search Results")
-            .WithSummary("Gets raw search responses for a search job.")
-            .WithDescription("Use afterSequence to fetch responses after the last seen sequence. HTTP 404 with code SearchResultsUnavailable means the job has no available raw result history.")
-            .Produces<IReadOnlyList<SearchRawResultDto>>()
+            .WithTags("Jobs")
+            .WithSummary("Starts new downloads from files or a folder among a job's results.")
+            .WithDescription("The new jobs join the source job's workflow and take their settings from the request options. To answer a job that is awaiting a selection, post to its selection instead.")
+            .Produces<IReadOnlyList<JobSummaryDto>>(StatusCodes.Status202Accepted)
+            .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest)
             .Produces<ApiErrorDto>(StatusCodes.Status404NotFound);
 
-        app.MapPost("/api/jobs/{jobId:guid}/retrieve-folder", async (
-            Guid jobId,
-            RetrieveFolderRequestDto request,
-            EngineSupervisor supervisor,
-            CancellationToken ct) =>
+        app.MapPost("/api/jobs/{jobId:guid}/selection", async (
+            Guid jobId, JobResultSelectionDto request, EngineSupervisor supervisor, CancellationToken ct) =>
         {
-            var summary = await supervisor.StartRetrieveFolderAsync(jobId, request, ct);
-            return summary != null
-                ? Results.Accepted($"/api/jobs/{summary.JobId}", summary)
-                : Results.NotFound();
+            try
+            {
+                var summaries = await supervisor.ResumeSelectionAsync(jobId, request, ct);
+                return summaries != null ? Results.Accepted($"/api/jobs/{jobId}", summaries) : Results.NotFound();
+            }
+            catch (SelectionNotAcceptedException exception)
+            {
+                return Results.Conflict(new ApiErrorDto(exception.Message, "selection-not-accepted"));
+            }
         })
-            .WithTags("Follow-up Jobs")
-            .WithSummary("Starts a folder retrieval job for a selected album result folder.")
-            .WithDescription("Retrieves the full remote folder contents for a selected folder result. Search responses can omit child items that did not match the original query.")
-            .Produces<JobSummaryDto>(StatusCodes.Status202Accepted)
-            .Produces(StatusCodes.Status404NotFound)
-            .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest);
-
-        app.MapPost("/api/jobs/{jobId:guid}/downloads/files", async (
-            Guid jobId,
-            StartFileDownloadsRequestDto request,
-            EngineSupervisor supervisor,
-            CancellationToken ct) =>
-        {
-            var summaries = await supervisor.StartFileDownloadsAsync(jobId, request, ct);
-            return summaries != null
-                ? Results.Accepted($"/api/jobs/{jobId}", summaries)
-                : Results.NotFound();
-        })
-            .WithTags("Follow-up Jobs")
-            .WithSummary("Starts one or more file download jobs from selected search result files.")
-            .WithDescription("The source search job identifies where the candidate refs came from. Per-download settings belong in the request options, not in the original search job.")
+            .WithTags("Jobs")
+            .WithSummary("Answers a job that is awaiting a selection with the chosen files or folder.")
+            .WithDescription("A job submitted with DownloadBehavior.Manual waits at AwaitingSelection. The same job resumes with this choice; a song takes one file, a song group several, an album or album group one folder.")
             .Produces<IReadOnlyList<JobSummaryDto>>(StatusCodes.Status202Accepted)
-            .Produces(StatusCodes.Status404NotFound)
-            .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest);
+            .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest)
+            .Produces<ApiErrorDto>(StatusCodes.Status404NotFound)
+            .Produces<ApiErrorDto>(StatusCodes.Status409Conflict);
 
-        app.MapPost("/api/jobs/{jobId:guid}/downloads/folder", async (
-            Guid jobId,
-            StartFolderDownloadRequestDto request,
-            EngineSupervisor supervisor,
-            CancellationToken ct) =>
-        {
-            var summary = await supervisor.StartFolderDownloadAsync(jobId, request, ct);
-            return summary != null
-                ? Results.Accepted($"/api/jobs/{summary.JobId}", summary)
-                : Results.NotFound();
-        })
-            .WithTags("Follow-up Jobs")
-            .WithSummary("Starts an album/folder download job from a selected folder result.")
-            .WithDescription("The source search job identifies where the folder ref came from. Per-download settings belong in the request options, not in the original search job.")
-            .Produces<JobSummaryDto>(StatusCodes.Status202Accepted)
-            .Produces(StatusCodes.Status404NotFound)
-            .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest);
-
-        app.MapPost("/api/jobs/{jobId:guid}/manual/complete", async (Guid jobId, EngineSupervisor supervisor) =>
+        app.MapPost("/api/jobs/{jobId:guid}/selection/complete", async (Guid jobId, EngineSupervisor supervisor) =>
         {
             return await supervisor.CompleteManualSelectionAsync(jobId)
                 ? Results.Accepted($"/api/jobs/{jobId}")
                 : Results.NotFound();
         })
             .WithTags("Jobs")
-            .WithSummary("Completes a manual-selection job without starting additional downloads.")
-            .WithDescription("Use this when a DownloadBehavior.Manual job reached AwaitingSelection and the caller wants to close the manual step without resuming the job.")
+            .WithSummary("Ends a job's awaited selection without choosing anything more.")
             .Produces(StatusCodes.Status202Accepted)
-            .Produces(StatusCodes.Status404NotFound);
+            .Produces<ApiErrorDto>(StatusCodes.Status404NotFound);
 
-        app.MapPost("/api/jobs/{jobId:guid}/manual/skip", async (Guid jobId, EngineSupervisor supervisor) =>
+        app.MapPost("/api/jobs/{jobId:guid}/selection/skip", async (Guid jobId, EngineSupervisor supervisor) =>
         {
             return await supervisor.SkipManualSelectionAsync(jobId)
                 ? Results.Accepted($"/api/jobs/{jobId}")
                 : Results.NotFound();
         })
             .WithTags("Jobs")
-            .WithSummary("Skips a manual-selection job without starting additional downloads.")
-            .WithDescription("Use this when a DownloadBehavior.Manual job reached AwaitingSelection and the caller wants to record an explicit user skip.")
+            .WithSummary("Skips a job that is awaiting a selection, recording that the user chose to.")
             .Produces(StatusCodes.Status202Accepted)
-            .Produces(StatusCodes.Status404NotFound);
+            .Produces<ApiErrorDto>(StatusCodes.Status404NotFound);
 
-        app.MapPost("/api/jobs/{jobId:guid}/cancel", (Guid jobId, EngineSupervisor supervisor) =>
+        app.MapPost("/api/jobs/{jobId:guid}/cancel", async (
+            Guid jobId, EngineSupervisor supervisor, JobReadService jobs, CancellationToken ct) =>
         {
-            return supervisor.CancelJob(jobId)
-                ? Results.Accepted($"/api/jobs/{jobId}")
-                : Results.NotFound();
+            if (supervisor.CancelJob(jobId)) return Results.Accepted($"/api/jobs/{jobId}");
+            return (await jobs.LookupJobsAsync(new JobLookupRequestDto([jobId]), ct)).Count == 0
+                ? Results.NotFound()
+                : Results.Conflict(new ApiErrorDto("The job is not cancellable.", "job-not-cancellable"));
         })
             .WithTags("Jobs")
-            .WithSummary("Cancels a job when cancellation is available.")
+            .WithSummary("Cancels a job.")
+            .WithDescription("A job that exists but has finished, or cannot be cancelled yet, answers 409; its canCancel field says so beforehand.")
             .Produces(StatusCodes.Status202Accepted)
-            .Produces(StatusCodes.Status404NotFound);
+            .Produces<ApiErrorDto>(StatusCodes.Status404NotFound)
+            .Produces<ApiErrorDto>(StatusCodes.Status409Conflict);
 
         app.MapPost("/api/jobs/cancel-all", (EngineSupervisor supervisor) =>
         {
@@ -409,18 +320,6 @@ internal static class JobEndpoints
             .WithDescription("The daemon remains running and can accept later submissions.")
             .Produces<CancelJobsResponseDto>(StatusCodes.Status202Accepted);
 
-        app.MapPost("/api/workflows/{workflowId:guid}/jobs/display/{displayId:int}/cancel", (Guid workflowId, int displayId, EngineSupervisor supervisor) =>
-        {
-            return supervisor.CancelJobByDisplayId(workflowId, displayId)
-                ? Results.Accepted($"/api/workflows/{workflowId}")
-                : Results.NotFound();
-        })
-            .WithTags("Workflows")
-            .WithSummary("Cancels a workflow job by display id.")
-            .WithDescription("Convenience endpoint for CLI-style cancellation prompts. Normal GUI clients should prefer AvailableActions on known job ids.")
-            .Produces(StatusCodes.Status202Accepted)
-            .Produces(StatusCodes.Status404NotFound);
-
         app.MapPost("/api/jobs/{jobId:guid}/next-candidate", (Guid jobId, EngineSupervisor supervisor) =>
         {
             return supervisor.TryNextCandidate(jobId)
@@ -432,26 +331,45 @@ internal static class JobEndpoints
             .Produces(StatusCodes.Status202Accepted)
             .Produces(StatusCodes.Status404NotFound);
 
-        app.MapPost("/api/workflows/{workflowId:guid}/jobs/display/{displayId:int}/next-candidate", (Guid workflowId, int displayId, EngineSupervisor supervisor) =>
+        app.MapPost("/api/jobs", async (JobRequestDto request, JobSubmissions submissions,
+            SubmissionCommitCoordinator commits, CancellationToken ct) =>
         {
-            return supervisor.TryNextCandidateByDisplayId(workflowId, displayId)
-                ? Results.Accepted($"/api/workflows/{workflowId}")
-                : Results.NotFound();
+            try
+            {
+                if (request?.Job is null) throw new ArgumentException("A job is required.");
+                JobSummaryDto summary;
+                if (request.IdempotencyKey is { } key)
+                {
+                    string fingerprint = SubmissionFingerprint.Create("job", request with
+                        { IdempotencyKey = null, Options = SubmissionFingerprint.Options(request.Options) });
+                    summary = await commits.ExecuteAsync(key, fingerprint, operation =>
+                        submissions.SubmitJobAsync(request.Job, request.Options, operation, (key, fingerprint)), ct);
+                }
+                else summary = await submissions.SubmitJobAsync(request.Job, request.Options, ct);
+                return Results.Accepted($"/api/jobs/{summary.JobId}", summary);
+            }
+            catch (IdempotencyConflictException)
+            {
+                return Results.Conflict(new ApiErrorDto(
+                    "The idempotency key was already used for a different request.", "idempotency-conflict"));
+            }
+            catch (InputArtifactUnavailableException ex)
+            {
+                return Results.Json(
+                    new ApiErrorDto(ex.Message, "artifact-unavailable"),
+                    statusCode: StatusCodes.Status503ServiceUnavailable);
+            }
         })
-            .WithTags("Workflows")
-            .WithSummary("Tries the next candidate for an active job download by display id.")
-            .Produces(StatusCodes.Status202Accepted)
-            .Produces(StatusCodes.Status404NotFound);
-
-        app.MapPost("/api/jobs/extract", async (SubmitExtractJobRequestDto request, JobSubmissions submissions, CancellationToken ct) =>
-            await SubmitJobAsync(() => submissions.SubmitExtractJobAsync(request, ct)))
-            .WithTags("Job Submission")
-            .WithSummary("Submits an input extraction job.")
+            .WithTags("Jobs")
+            .WithSummary("Submits a job.")
+            .WithDescription("The draft's kind selects what runs: an import, a search, a download, a list of further drafts, or an exact peer file or directory. Download kinds accept DownloadBehavior.Manual to pause at AwaitingSelection. To review an import before it runs, create a job preview from the same request.")
             .Produces<JobSummaryDto>(StatusCodes.Status202Accepted)
-            .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest);
+            .Produces<ApiErrorDto>(StatusCodes.Status409Conflict)
+            .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest)
+            .Produces<ApiErrorDto>(StatusCodes.Status503ServiceUnavailable);
 
         app.MapPost("/api/jobs/effective-settings", async (
-            ResolveEffectiveSettingsRequestDto request,
+            JobRequestDto request,
             JobSubmissions submissions,
             JobPreviewCoordinator previews,
             CancellationToken ct) =>
@@ -476,86 +394,6 @@ internal static class JobEndpoints
             .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest)
             .Produces<ApiErrorDto>(StatusCodes.Status503ServiceUnavailable);
 
-        app.MapPost("/api/jobs/search", async (SubmitSearchJobRequestDto request, JobSubmissions submissions, CancellationToken ct) =>
-            await SubmitJobAsync(() => submissions.SubmitSearchJobAsync(request, ct)))
-            .WithTags("Job Submission")
-            .WithSummary("Submits a generic Soulseek search job.")
-            .WithDescription("Search jobs are discovery-oriented. They store raw Soulseek results; use projection endpoints to view those results as files, album folders, or group candidates, then use follow-up download endpoints for selected refs.")
-            .Produces<JobSummaryDto>(StatusCodes.Status202Accepted)
-            .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest);
-
-        app.MapPost("/api/jobs/search/tracks", async (SubmitTrackSearchJobRequestDto request, JobSubmissions submissions, CancellationToken ct) =>
-            await SubmitJobAsync(() => submissions.SubmitTrackSearchJobAsync(request, ct)))
-            .WithTags("Job Submission")
-            .WithSummary("Submits a track search job.")
-            .WithDescription("Track search jobs are suitable for exploratory pick-then-download UIs: inspect projected file candidates from the result endpoints, then start follow-up downloads from selected refs.")
-            .Produces<JobSummaryDto>(StatusCodes.Status202Accepted)
-            .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest);
-
-        app.MapPost("/api/jobs/search/albums", async (SubmitAlbumSearchJobRequestDto request, JobSubmissions submissions, CancellationToken ct) =>
-            await SubmitJobAsync(() => submissions.SubmitAlbumSearchJobAsync(request, ct)))
-            .WithTags("Job Submission")
-            .WithSummary("Submits an album search job.")
-            .WithDescription("Album search jobs are suitable for exploratory pick-then-download clients: create an immutable Search View, page its directory projection, then commit revision-bound refs.")
-            .Produces<JobSummaryDto>(StatusCodes.Status202Accepted)
-            .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest);
-
-        app.MapPost("/api/jobs/downloads/song", async (SubmitSongJobRequestDto request, JobSubmissions submissions, CancellationToken ct) =>
-            await SubmitJobAsync(() => submissions.SubmitSongJobAsync(request, ct)))
-            .WithTags("Job Submission")
-            .WithSummary("Submits a single-file download job.")
-            .WithDescription("Use DownloadBehavior.Automatic for normal transfer jobs. Use DownloadBehavior.Manual when the job should pause at AwaitingSelection for caller approval/selection before resuming the same job.")
-            .Produces<JobSummaryDto>(StatusCodes.Status202Accepted)
-            .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest);
-
-        app.MapPost("/api/jobs/downloads/album", async (SubmitAlbumJobRequestDto request, JobSubmissions submissions, CancellationToken ct) =>
-            await SubmitJobAsync(() => submissions.SubmitAlbumJobAsync(request, ct)))
-            .WithTags("Job Submission")
-            .WithSummary("Submits an album/folder download job.")
-            .WithDescription("Use DownloadBehavior.Automatic for normal transfer jobs. Use DownloadBehavior.Manual when the job should pause at AwaitingSelection for caller approval/selection before resuming the same job.")
-            .Produces<JobSummaryDto>(StatusCodes.Status202Accepted)
-            .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest);
-
-        app.MapPost("/api/jobs/groups/tracks", async (SubmitSongGroupsJobRequestDto request, JobSubmissions submissions, CancellationToken ct) =>
-            await SubmitJobAsync(() => submissions.SubmitSongGroupsJobAsync(request, ct)))
-            .WithTags("Job Submission")
-            .WithSummary("Submits a grouped track search job.")
-            .WithDescription("Grouped-song jobs can download automatically or, with DownloadBehavior.Manual, pause after candidate grouping so the caller can choose which child downloads to resume.")
-            .Produces<JobSummaryDto>(StatusCodes.Status202Accepted)
-            .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest);
-
-        app.MapPost("/api/jobs/groups/albums", async (SubmitAlbumGroupsJobRequestDto request, JobSubmissions submissions, CancellationToken ct) =>
-            await SubmitJobAsync(() => submissions.SubmitAlbumGroupsJobAsync(request, ct)))
-            .WithTags("Job Submission")
-            .WithSummary("Submits a grouped album search job.")
-            .WithDescription("Grouped album jobs can download automatically or, with DownloadBehavior.Manual, pause after bucket projection so the caller can choose which child downloads to resume.")
-            .Produces<JobSummaryDto>(StatusCodes.Status202Accepted)
-            .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest);
-
-        app.MapPost("/api/jobs/lists", async (SubmitJobListRequestDto request, JobSubmissions submissions, CancellationToken ct) =>
-            await SubmitJobAsync(() => submissions.SubmitJobListAsync(request, ct)))
-            .WithTags("Job Submission")
-            .WithSummary("Submits a job list from draft child jobs.")
-            .WithDescription("Job drafts are submission payloads only. Submitted children appear as normal runtime jobs in subsequent job/workflow snapshots.")
-            .Produces<JobSummaryDto>(StatusCodes.Status202Accepted)
-            .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest);
-
-        app.MapGet("/api/workflows", async (
-            string? cursor,
-            int? limit,
-            JobReadService jobs,
-            HttpContext httpContext,
-            CancellationToken cancellationToken) =>
-        {
-            var page = await jobs.GetWorkflowsAsync(cursor, limit ?? ServerProtocol.DefaultPageSize, cancellationToken);
-            if (page.NextCursor != null)
-                httpContext.Response.Headers["X-Next-Cursor"] = page.NextCursor;
-            return Results.Ok(page.Items);
-        })
-            .WithTags("Workflows")
-            .WithSummary("Lists known workflows.")
-            .Produces<IReadOnlyList<WorkflowSummaryDto>>();
-
         app.MapGet("/api/workflows/{workflowId:guid}", async (
             Guid workflowId, JobReadService jobs, CancellationToken cancellationToken) =>
         {
@@ -572,19 +410,12 @@ internal static class JobEndpoints
         {
             int cancelled = supervisor.CancelWorkflow(workflowId);
             return cancelled > 0
-                ? Results.Accepted($"/api/workflows/{workflowId}", new CancelWorkflowResponseDto(cancelled))
+                ? Results.Accepted($"/api/workflows/{workflowId}", new CancelJobsResponseDto(cancelled))
                 : Results.NotFound();
         })
             .WithTags("Workflows")
             .WithSummary("Cancels cancellable jobs in a workflow.")
-            .Produces<CancelWorkflowResponseDto>(StatusCodes.Status202Accepted)
+            .Produces<CancelJobsResponseDto>(StatusCodes.Status202Accepted)
             .Produces(StatusCodes.Status404NotFound);
     }
-
-    private static async Task<IResult> SubmitJobAsync(Func<Task<JobSummaryDto>> submit)
-    {
-        var summary = await submit();
-        return Results.Accepted($"/api/jobs/{summary.JobId}", summary);
-    }
-
 }

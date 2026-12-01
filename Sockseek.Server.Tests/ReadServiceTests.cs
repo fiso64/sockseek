@@ -45,7 +45,7 @@ public sealed class ReadServiceTests
             new(TransferCommandDirection.Download, IncludeGroupSummaries: true), events, deadline.Token).GetAsyncEnumerator();
         Assert.IsTrue(await updates.MoveNextAsync());
         Assert.AreEqual(TransferPhase.InProgress, updates.Current.Items.Single().Status.Phase);
-        Assert.AreEqual(TransferRetainedCoverageState.Unavailable, updates.Current.GroupSummaries!.RetainedCoverage.State);
+        Assert.AreEqual(TransferCoverageState.Unavailable, updates.Current.GroupSummaries!.RetainedCoverage.State);
         var jobs = new JobReadService(state, supervisor, persistence);
         await using var jobUpdates = jobs.ObserveJobsAsync(transfer.JobId!.Value,
             [transfer.JobId!.Value], events, deadline.Token).GetAsyncEnumerator();
@@ -164,12 +164,12 @@ public sealed class ReadServiceTests
                 "A bad job record must not hide independently committed retained transfers.");
             Assert.AreEqual(transferId, page.Items.Single().TransferId,
                 "A bad job record must not hide an independently committed healthy transfer.");
-            Assert.AreEqual(TransferRetainedCoverageState.Degraded, page.RetainedCoverage.State);
+            Assert.AreEqual(TransferCoverageState.Degraded, page.RetainedCoverage.State);
             Assert.AreEqual(PersistenceHealthState.Degraded, persistence.HealthSnapshot!.State);
             var groups = await facade.GetTransferGroupSummariesAsync([
                 new(TransferCommandDirection.Download, "healthy-peer", "healthy-folder"),
             ]);
-            Assert.AreEqual(TransferRetainedCoverageState.Degraded, groups.RetainedCoverage.State);
+            Assert.AreEqual(TransferCoverageState.Degraded, groups.RetainedCoverage.State);
             Assert.AreEqual(1L, groups.Items.Single().FileCount);
             Assert.AreEqual(100L, groups.Items.Single().TransferredBytes);
         }
@@ -271,7 +271,7 @@ public sealed class ReadServiceTests
 
         Assert.AreEqual(1, result.AccountingVersion);
         Assert.AreEqual(
-            TransferAnalyticsCoverageState.Unavailable,
+            TransferCoverageState.Unavailable,
             result.Range.Coverage.State);
         Assert.IsFalse(result.Range.Coverage.IsComplete);
         Assert.AreEqual(0, result.Bandwidth.Count);
@@ -385,26 +385,25 @@ public sealed class ReadServiceTests
         Assert.AreEqual(page.ReadPosition.Epoch, afterCommit.ReadPosition!.Epoch);
         Assert.AreEqual(page.ReadPosition.Sequence + 1, afterCommit.ReadPosition.Sequence);
         Assert.IsTrue(page.ReadPosition.Sequence < afterCommit.ReadPosition.Sequence);
-        Assert.AreEqual(TransferRetainedCoverageState.Unavailable, page.RetainedCoverage.State);
+        Assert.AreEqual(TransferCoverageState.Unavailable, page.RetainedCoverage.State);
         Assert.AreEqual("PersistenceDisabled", page.RetainedCoverage.Reason);
         TransferStateDto row = page.Items.Single();
         Assert.AreEqual(transferId, row.TransferId);
         Assert.AreEqual(requested, row.CreatedAtUtc);
         Assert.AreEqual("Live.flac", row.File?.Name);
         Assert.AreEqual(@"Share", row.Identity.GroupRef);
-        var lookup = await facade.LookupTransfersAsync(new([transferId, transferId, Guid.NewGuid()]));
-        Assert.AreEqual(TransferRetainedCoverageState.Unavailable, lookup.RetainedCoverage.State);
+        var lookup = await facade.GetTransfersAsync(new(Limit: 3, TransferIds: new HashSet<Guid> { transferId, Guid.NewGuid() }));
+        Assert.AreEqual(TransferCoverageState.Unavailable, lookup.RetainedCoverage.State);
         Assert.AreEqual(transferId, lookup.Items.Single().TransferId);
         Assert.IsNull(lookup.NextCursor);
         var attempts = await facade.GetTransferAttemptsAsync(transferId, 0, 100);
         Assert.IsNotNull(attempts);
         Assert.AreEqual(transferId, attempts.Items.Single().TransferId);
         Assert.AreEqual("Started", attempts.Items[0].State);
-        Assert.AreEqual(0, (await facade.LookupTransfersAsync(new([], "Upload"))).Items.Count);
         var groupTotals = await facade.GetTransferGroupSummariesAsync([
             new TransferGroupKeyDto(TransferCommandDirection.Upload, "peer", @"Share"),
         ]);
-        Assert.AreEqual(TransferRetainedCoverageState.Unavailable, groupTotals.RetainedCoverage.State);
+        Assert.AreEqual(TransferCoverageState.Unavailable, groupTotals.RetainedCoverage.State);
         Assert.AreEqual(0, groupTotals.Items.Count);
     }
 
@@ -540,7 +539,7 @@ public sealed class ReadServiceTests
             var response = await facade.GetTransferGroupSummariesAsync([
                 new TransferGroupKeyDto(TransferCommandDirection.Upload, "peer", groupRef),
             ]);
-            Assert.AreEqual(TransferRetainedCoverageState.Available, response.RetainedCoverage.State);
+            Assert.AreEqual(TransferCoverageState.Available, response.RetainedCoverage.State);
             var group = response.Items.Single();
             Assert.AreEqual(2, group.FileCount);
             Assert.AreEqual(300, group.KnownTotalBytes);
@@ -550,13 +549,13 @@ public sealed class ReadServiceTests
             Assert.AreEqual(0, group.UnknownActiveTotalCount);
             Assert.AreEqual(1, group.QueuedCount);
             Assert.AreEqual(1, group.InProgressCount);
-            var lookup = await facade.LookupTransfersAsync(new([persistedId, persistedId, Guid.NewGuid()], "upload"));
+            var lookup = await facade.GetTransfersAsync(new(Limit: 3, Direction: "Upload", TransferIds: new HashSet<Guid> { persistedId, Guid.NewGuid() }));
             Assert.AreEqual(persistedId, lookup.Items.Single().TransferId);
             Assert.AreEqual(60L, lookup.Items.Single().Progress.BytesTransferred, "The lookup must use the canonical live overlay.");
             Assert.IsNull(lookup.NextCursor);
-            var queuedLookup = await facade.LookupTransfersAsync(new([liveOnlyId], "Upload"));
+            var queuedLookup = await facade.GetTransfersAsync(new(Limit: 1, Direction: "Upload", TransferIds: new HashSet<Guid> { liveOnlyId }));
             Assert.AreEqual(liveOnlyId, queuedLookup.Items.Single().TransferId, "Queued uploads need no full queue scan.");
-            Assert.AreEqual(0, (await facade.LookupTransfersAsync(new([persistedId, liveOnlyId], "Download"))).Items.Count);
+            Assert.AreEqual(0, (await facade.GetTransfersAsync(new(Limit: 2, Direction: "Download", TransferIds: new HashSet<Guid> { persistedId, liveOnlyId }))).Items.Count);
             var firstPage = await facade.GetTransfersAsync(new(Limit: 1, Direction: "Upload", Username: "peer", GroupRef: groupRef));
             Assert.AreEqual(1, firstPage.Items.Count);
             Assert.IsNotNull(firstPage.NextCursor);
@@ -623,8 +622,8 @@ public sealed class ReadServiceTests
                 new(TransferCommandDirection.Upload, Limit: 1, Username: "peer", GroupRef: groupRef,
                     IncludeGroupSummaries: true), events, deadline.Token);
             Assert.AreEqual(1, readable.Items.Count);
-            Assert.AreEqual(TransferRetainedCoverageState.Available, readable.RetainedCoverage.State);
-            Assert.AreEqual(TransferRetainedCoverageState.Unavailable, readable.GroupSummaries!.RetainedCoverage.State);
+            Assert.AreEqual(TransferCoverageState.Available, readable.RetainedCoverage.State);
+            Assert.AreEqual(TransferCoverageState.Unavailable, readable.GroupSummaries!.RetainedCoverage.State);
             Assert.AreEqual(0, readable.GroupSummaries.Items.Count);
         }
         finally
@@ -656,7 +655,7 @@ public sealed class ReadServiceTests
             limit: 2,
             retainedHasMore: false,
             queueHasMore: false,
-            new TransferRetainedCoverageDto(TransferRetainedCoverageState.Available));
+            new TransferRetainedCoverageDto(TransferCoverageState.Available));
 
         CollectionAssert.AreEqual(
             new[] { queued, overlap },
@@ -676,7 +675,7 @@ public sealed class ReadServiceTests
         var captured = retained with { Status = retained.Status with { Phase = TransferPhase.InProgress }, Revision = 7 };
         var page = TransferReadService.ComposeTransferTimeline(
             [retained], [captured], [], 10, false, false,
-            new TransferRetainedCoverageDto(TransferRetainedCoverageState.Available));
+            new TransferRetainedCoverageDto(TransferCoverageState.Available));
         Assert.AreEqual(retained, page.Items.Single());
     }
 
@@ -1264,7 +1263,7 @@ public sealed class ReadServiceTests
         => new(id, 1,
             new(null, null, "Upload", "SoulseekPeer", "peer", @"Share\File.bin", null),
             new(phase, null, 0, false, TransferTerminalOutcome.None, Api.TransferFailureReason.None,
-                TransferCancellationSource.None, []),
+                TransferCancellationSource.None),
             new(0, 100, null), new(createdAtUtc, null), CreatedAtUtc: createdAtUtc);
 
     private static Task WaitForPersistedCountAsync(

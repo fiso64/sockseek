@@ -11,8 +11,8 @@ internal static class SearchViewEndpoints
         app.MapPost("/api/jobs/{jobId:guid}/search-views", CreateViewAsync)
             .MapErrors(Failure)
             .WithTags("Search Views")
-            .WithSummary("Creates a revisioned projection over a live or retained search.")
-            .WithDescription("Returns revision zero immediately. Poll the latest summary revision while the search is running, then page its typed collections from one immutable revision.")
+            .WithSummary("Opens a view of a search's results.")
+            .WithDescription("kind chooses how results are arranged: Files is every file as a flat list, the directory and group kinds arrange them by folder or by track and album. Left out, the view opens the way the web UI shows this search. The view starts empty and fills as the search runs; page reads return its latest revision unless one is named, and each page says whether that revision is complete.")
             .Produces<SearchViewSummaryDto>(StatusCodes.Status202Accepted)
             .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest)
             .Produces<ApiErrorDto>(StatusCodes.Status404NotFound)
@@ -53,7 +53,7 @@ internal static class SearchViewEndpoints
             .WithTags("Search Views")
             .WithSummary("Pages file rows from one immutable search-view revision.")
             .WithDescription("sortOrder reorders the existing projected rows; omitting it uses the view default. Keep the same sortOrder value (or omission) when continuing a cursor. Cursors bind the view, revision and requested order; counters describe the same revision as the rows.")
-            .Produces<SearchViewFilePageDto>()
+            .Produces<SearchViewPageDto<SearchViewFileDto>>()
             .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest)
             .Produces<ApiErrorDto>(StatusCodes.Status404NotFound)
             .Produces<ApiErrorDto>(StatusCodes.Status503ServiceUnavailable);
@@ -63,7 +63,7 @@ internal static class SearchViewEndpoints
             .WithTags("Search Views")
             .WithSummary("Pages exact peer-directory summaries from one immutable revision.")
             .WithDescription("sortOrder reorders existing directory summaries; omitting it uses the view default. Keep the same sortOrder value (or omission) when continuing a cursor. Membership, counters and child-file ordering retain their revision semantics.")
-            .Produces<SearchViewDirectoryPageDto>()
+            .Produces<SearchViewPageDto<SearchViewDirectoryDto>>()
             .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest)
             .Produces<ApiErrorDto>(StatusCodes.Status404NotFound)
             .Produces<ApiErrorDto>(StatusCodes.Status503ServiceUnavailable);
@@ -95,17 +95,17 @@ internal static class SearchViewEndpoints
             .MapErrors(Failure)
             .WithTags("Search Views")
             .WithSummary("Pages track group summaries from one immutable revision.")
-            .Produces<SearchViewTrackGroupPageDto>()
+            .Produces<SearchViewPageDto<SearchViewTrackGroupDto>>()
             .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest)
             .Produces<ApiErrorDto>(StatusCodes.Status404NotFound)
             .Produces<ApiErrorDto>(StatusCodes.Status503ServiceUnavailable);
 
         app.MapGet(
-                "/api/search-views/{viewId:guid}/track-groups/{groupRef}/alternatives",
+                "/api/search-views/{viewId:guid}/track-groups/{groupRef}/options",
                 GetTrackGroupOptions)
             .MapErrors(Failure)
             .WithTags("Search Views")
-            .WithSummary("Pages one track group's ordered alternatives.")
+            .WithSummary("Pages one track group's ordered options.")
             .WithDescription("Filter by peer or path, or use previousTo or nextTo with an exact option ref to read one unfiltered neighbor and its one-based position.")
             .Produces<SearchViewTrackGroupOptionPageDto>()
             .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest)
@@ -116,17 +116,17 @@ internal static class SearchViewEndpoints
             .MapErrors(Failure)
             .WithTags("Search Views")
             .WithSummary("Pages album group summaries from one immutable revision.")
-            .Produces<SearchViewAlbumGroupPageDto>()
+            .Produces<SearchViewPageDto<SearchViewAlbumGroupDto>>()
             .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest)
             .Produces<ApiErrorDto>(StatusCodes.Status404NotFound)
             .Produces<ApiErrorDto>(StatusCodes.Status503ServiceUnavailable);
 
         app.MapGet(
-                "/api/search-views/{viewId:guid}/album-groups/{groupRef}/alternatives",
+                "/api/search-views/{viewId:guid}/album-groups/{groupRef}/options",
                 GetAlbumGroupOptions)
             .MapErrors(Failure)
             .WithTags("Search Views")
-            .WithSummary("Pages one album group's directory alternatives.")
+            .WithSummary("Pages one album group's directory options.")
             .WithDescription("Filter by peer or path, or use previousTo or nextTo with an exact option ref to read one unfiltered neighbor and its one-based position.")
             .Produces<SearchViewAlbumGroupOptionPageDto>()
             .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest)
@@ -266,14 +266,15 @@ internal static class SearchViewEndpoints
 
     private static async Task<IResult> GetDirectories(
         Guid viewId,
-        long revision,
+        long? revision,
         SearchViewCoordinator coordinator,
         CancellationToken cancellationToken,
         string? cursor,
         int? limit,
         SearchViewSortOrder? sortOrder)
     {
-        SearchViewDirectoryPageDto? page = coordinator.GetDirectories(viewId, revision, cursor, limit ?? ServerProtocol.DefaultNestedPageSize, sortOrder, cancellationToken: cancellationToken);
+        if (Latest(coordinator, viewId, revision, cancellationToken) is not { } at) return NotFound();
+        SearchViewPageDto<SearchViewDirectoryDto>? page = coordinator.GetDirectories(viewId, at, cursor, limit ?? ServerProtocol.DefaultNestedPageSize, sortOrder, cancellationToken: cancellationToken);
         return page == null
             ? NotFound("The search view directory revision was not found.")
             : Results.Ok(page);
@@ -282,13 +283,14 @@ internal static class SearchViewEndpoints
     private static async Task<IResult> GetDirectoryFiles(
         Guid viewId,
         string directoryRef,
-        long revision,
+        long? revision,
         SearchViewCoordinator coordinator,
         CancellationToken cancellationToken,
         string? cursor,
         int? limit)
     {
-        SearchViewDirectoryFilePageDto? page = coordinator.GetDirectoryFiles(viewId, directoryRef, revision, cursor, limit ?? ServerProtocol.DefaultPageSize, cancellationToken);
+        if (Latest(coordinator, viewId, revision, cancellationToken) is not { } at) return NotFound();
+        SearchViewDirectoryFilePageDto? page = coordinator.GetDirectoryFiles(viewId, directoryRef, at, cursor, limit ?? ServerProtocol.DefaultPageSize, cancellationToken);
         return page == null
             ? NotFound("The search view directory revision was not found.")
             : Results.Ok(page);
@@ -311,13 +313,14 @@ internal static class SearchViewEndpoints
 
     private static async Task<IResult> GetTrackGroups(
         Guid viewId,
-        long revision,
+        long? revision,
         SearchViewCoordinator coordinator,
         CancellationToken cancellationToken,
         string? cursor,
         int? limit)
     {
-        SearchViewTrackGroupPageDto? page = coordinator.GetTrackGroups(viewId, revision, cursor, limit ?? ServerProtocol.DefaultPageSize, cancellationToken);
+        if (Latest(coordinator, viewId, revision, cancellationToken) is not { } at) return NotFound();
+        SearchViewPageDto<SearchViewTrackGroupDto>? page = coordinator.GetTrackGroups(viewId, at, cursor, limit ?? ServerProtocol.DefaultPageSize, cancellationToken);
         return page == null
             ? NotFound("The track-group revision was not found.")
             : Results.Ok(page);
@@ -326,7 +329,7 @@ internal static class SearchViewEndpoints
     private static async Task<IResult> GetTrackGroupOptions(
         Guid viewId,
         string groupRef,
-        long revision,
+        long? revision,
         SearchViewCoordinator coordinator,
         CancellationToken cancellationToken,
         string? cursor,
@@ -335,7 +338,8 @@ internal static class SearchViewEndpoints
         string? previousTo,
         string? nextTo)
     {
-        SearchViewTrackGroupOptionPageDto? page = coordinator.GetTrackGroupOptions(viewId, groupRef, revision, cursor, limit ?? ServerProtocol.DefaultPageSize, cancellationToken, new(filterText, previousTo, nextTo));
+        if (Latest(coordinator, viewId, revision, cancellationToken) is not { } at) return NotFound();
+        SearchViewTrackGroupOptionPageDto? page = coordinator.GetTrackGroupOptions(viewId, groupRef, at, cursor, limit ?? ServerProtocol.DefaultPageSize, cancellationToken, new(filterText, previousTo, nextTo));
         return page == null
             ? NotFound("The track group revision was not found.")
             : Results.Ok(page);
@@ -343,13 +347,14 @@ internal static class SearchViewEndpoints
 
     private static async Task<IResult> GetAlbumGroups(
         Guid viewId,
-        long revision,
+        long? revision,
         SearchViewCoordinator coordinator,
         CancellationToken cancellationToken,
         string? cursor,
         int? limit)
     {
-        SearchViewAlbumGroupPageDto? page = coordinator.GetAlbumGroups(viewId, revision, cursor, limit ?? ServerProtocol.DefaultNestedPageSize, cancellationToken);
+        if (Latest(coordinator, viewId, revision, cancellationToken) is not { } at) return NotFound();
+        SearchViewPageDto<SearchViewAlbumGroupDto>? page = coordinator.GetAlbumGroups(viewId, at, cursor, limit ?? ServerProtocol.DefaultNestedPageSize, cancellationToken);
         return page == null
             ? NotFound("The album-group revision was not found.")
             : Results.Ok(page);
@@ -358,7 +363,7 @@ internal static class SearchViewEndpoints
     private static IResult GetAlbumGroupOptions(
         Guid viewId,
         string groupRef,
-        long revision,
+        long? revision,
         SearchViewCoordinator coordinator,
         CancellationToken cancellationToken,
         string? cursor,
@@ -367,11 +372,17 @@ internal static class SearchViewEndpoints
         string? previousTo,
         string? nextTo)
     {
-        SearchViewAlbumGroupOptionPageDto? page = coordinator.GetAlbumGroupOptions(viewId, groupRef, revision, cursor, limit ?? ServerProtocol.DefaultNestedPageSize, cancellationToken, new(filterText, previousTo, nextTo));
+        if (Latest(coordinator, viewId, revision, cancellationToken) is not { } at) return NotFound();
+        SearchViewAlbumGroupOptionPageDto? page = coordinator.GetAlbumGroupOptions(viewId, groupRef, at, cursor, limit ?? ServerProtocol.DefaultNestedPageSize, cancellationToken, new(filterText, previousTo, nextTo));
         return page == null
             ? NotFound("The album group revision was not found.")
             : Results.Ok(page);
     }
+
+    // Page reads default to the view's latest revision; a cursor only continues
+    // the revision it came from, so later pages name that revision.
+    private static long? Latest(SearchViewCoordinator coordinator, Guid viewId, long? revision, CancellationToken ct)
+        => revision ?? coordinator.Get(viewId, ct)?.Revision;
 
     private static IResult Get(
         Guid viewId,
@@ -393,14 +404,15 @@ internal static class SearchViewEndpoints
 
     private static IResult GetFiles(
         Guid viewId,
-        long revision,
+        long? revision,
         SearchViewCoordinator coordinator,
         CancellationToken cancellationToken,
         string? cursor,
         int? limit,
         SearchViewSortOrder? sortOrder)
     {
-        SearchViewFilePageDto? page = coordinator.GetFiles(viewId, revision, cursor, limit ?? ServerProtocol.DefaultPageSize, sortOrder, cancellationToken: cancellationToken);
+        if (Latest(coordinator, viewId, revision, cancellationToken) is not { } at) return NotFound();
+        SearchViewPageDto<SearchViewFileDto>? page = coordinator.GetFiles(viewId, at, cursor, limit ?? ServerProtocol.DefaultPageSize, sortOrder, cancellationToken: cancellationToken);
         return page == null ? NotFound("The search view revision was not found.") : Results.Ok(page);
     }
 

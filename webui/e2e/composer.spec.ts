@@ -64,7 +64,7 @@ test('uses filtering and output settings for a direct Start download', async ({ 
     && new URL(candidate.url()).pathname === '/api/job-previews');
   await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeEnabled();
   await page.getByLabel('Name format', { exact: true }).press('Control+Enter');
-  const started = (await request).postDataJSON() as Schema<'CreateJobPreviewRequestDto'>;
+  const started = (await request).postDataJSON() as Schema<'JobRequestDto'>;
   expect(started.options?.profileNames).toEqual(['download-options']);
   expect(started.options?.downloadSettings?.skip).toBeUndefined();
   expect(started.options?.downloadSettings?.search?.necessaryCond?.formats?.replace).toEqual(['flac']);
@@ -89,7 +89,7 @@ test('uses filtering and output settings for a direct Start download', async ({ 
 test('Ctrl+Enter opens New Job with the current query and edited search conditions', async ({ page }) => {
   let searches = 0;
   page.on('request', request => {
-    if (request.method() === 'POST' && new URL(request.url()).pathname.startsWith('/api/jobs/search')) searches++;
+    if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/jobs') searches++;
   });
   for (const mode of ['File Search', 'Album Search', 'Track Search']) {
     const format = mode === 'File Search' ? 'PDF' : 'FLAC';
@@ -120,8 +120,8 @@ test('Ctrl+Enter opens New Job with the current query and edited search conditio
     const request = page.waitForRequest(candidate => candidate.method() === 'POST'
       && new URL(candidate.url()).pathname === '/api/job-previews');
     await dialog.getByRole('button', { name: 'Review', exact: true }).click();
-    const preview = (await request).postDataJSON() as Schema<'CreateJobPreviewRequestDto'>;
-    expect(preview.job.kind).toBe(mode === 'Album Search' ? 'album' : 'song');
+    const preview = (await request).postDataJSON() as Schema<'JobRequestDto'>;
+    expect(preview.job.kind).toBe(mode === 'Album Search' ? 'Album' : 'Song');
     expect(preview.options?.downloadSettings?.search?.necessaryCond?.formats?.replace)
       .toEqual(mode === 'Track Search' ? ['flac', 'mp3'] : [format.toLowerCase()]);
     await dialog.getByRole('button', { name: 'Close new job', exact: true }).click();
@@ -152,7 +152,7 @@ test('Ctrl+Enter opens New Job with the current query and edited search conditio
   await pending;
   await expect(start).toBeEnabled();
   await expect(dialog.getByTestId('new-job-options-reset')).toBeEnabled();
-  const plans: Schema<'CreateJobPreviewRequestDto'>[] = [];
+  const plans: Schema<'JobRequestDto'>[] = [];
   page.on('request', request => {
     if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/job-previews') plans.push(request.postDataJSON());
   });
@@ -167,7 +167,7 @@ test('Ctrl+Enter opens New Job with the current query and edited search conditio
   await expect(page.locator('.automatic-job-detail h1')).toContainText('Fixture song');
   await page.unroute('**/api/jobs/effective-settings', holdSettings);
   expect(plans).toHaveLength(1);
-  expect(plans[0]!.job.kind === 'song' && plans[0]!.job.songQuery.artist).toBe('Latest artist');
+  expect(plans[0]!.job.kind === 'Song' && plans[0]!.job.songQuery.artist).toBe('Latest artist');
   expect(jobReads.filter(path => path === '/api/jobs' || path === '/api/jobs/snapshot')).toEqual([]);
   // Browser Back returns to the page beneath the composer, with no intermediate list.
   await page.goBack();
@@ -202,8 +202,8 @@ test('keeps Review reachable with edited Album settings on narrow screens', asyn
   const request = page.waitForRequest(candidate => candidate.method() === 'POST'
     && new URL(candidate.url()).pathname === '/api/job-previews');
   await dialog.getByRole('button', { name: 'Review', exact: true }).click();
-  const reviewed = (await request).postDataJSON() as Schema<'CreateJobPreviewRequestDto'>;
-  expect(reviewed.job.kind).toBe('album');
+  const reviewed = (await request).postDataJSON() as Schema<'JobRequestDto'>;
+  expect(reviewed.job.kind).toBe('Album');
   expect(reviewed.options?.downloadSettings?.output?.nameFormat).toBe('fixture/{album}');
   await expect(dialog.locator('.new-job-preview')).toBeVisible();
 });
@@ -267,7 +267,7 @@ test('edits source settings before upload and rebases them when the artifact arr
   const request = page.waitForRequest(candidate => candidate.method() === 'POST'
     && new URL(candidate.url()).pathname === '/api/job-previews');
   await page.getByRole('button', { name: 'Review', exact: true }).click();
-  const reviewed = (await request).postDataJSON() as Schema<'CreateJobPreviewRequestDto'>;
+  const reviewed = (await request).postDataJSON() as Schema<'JobRequestDto'>;
   expect(reviewed.options?.downloadSettings?.search?.necessaryCond?.strictTitle).toBe(true);
   await expect(page.locator('.new-job-start-button')).toBeEnabled();
 });
@@ -409,7 +409,7 @@ test('uploads and reviews a CSV with custom column mapping', async ({ page, daem
   await page.getByRole('button', { name: 'Review', exact: true }).click();
   const firstCreation = await firstCreated;
   const original = await firstCreation.json() as Schema<'CreateJobPreviewResponseDto'>;
-  const originalRequest = firstCreation.request().postDataJSON() as Schema<'CreateJobPreviewRequestDto'>;
+  const originalRequest = firstCreation.request().postDataJSON() as Schema<'JobRequestDto'>;
   expect(originalRequest.options?.profileNames).toEqual(['download-options']);
   expect(originalRequest.options?.downloadSettings?.extraction).toEqual({ offset: 0 });
   await expect(page.locator('.new-job-start-button')).toBeEnabled();
@@ -453,7 +453,7 @@ test('uploads and reviews a CSV with custom column mapping', async ({ page, daem
   await expect(page.getByRole('alert')).toContainText('expired');
   const noJobs = await page.request.get('/api/jobs?includeAll=true');
   expect(noJobs.ok()).toBeTruthy();
-  expect(await noJobs.json()).toEqual([]);
+  expect((await noJobs.json() as Schema<'PageDtoOfJobSummaryDto'>).items).toEqual([]);
   await expect(page.locator('.new-job-start-button')).toBeDisabled();
   await page.setViewportSize({ width: 390, height: 900 });
   const rebuild = page.getByRole('button', { name: 'Review again', exact: true });
@@ -508,7 +508,7 @@ test('uploads and reviews a CSV with custom column mapping', async ({ page, daem
   await expect(page.locator('[data-testid="job-row"]')).not.toContainText('Second CSV Song');
   const jobsResponse = await page.request.get(`/api/jobs?submissionId=${receipt.submissionId}&includeAll=true`);
   expect(jobsResponse.ok()).toBeTruthy();
-  const jobs = await jobsResponse.json() as Schema<'JobSummaryDto'>[];
+  const jobs = (await jobsResponse.json() as Schema<'PageDtoOfJobSummaryDto'>).items;
   expect(jobs.some(job => job.display.queryText?.includes('Fixture CSV Song') || job.display.itemName?.includes('Fixture CSV Song'))).toBe(true);
   expect(jobs.some(job => job.display.queryText?.includes('Second CSV Song') || job.display.itemName?.includes('Second CSV Song'))).toBe(false);
 });
@@ -568,12 +568,12 @@ test('reviews and starts daemon CSV and list paths without uploading', async ({ 
     await page.locator('.new-job-review-button').click();
     const response = await planned;
     expect(response.ok()).toBeTruthy();
-    expect(response.request().postDataJSON().job).toEqual({ kind: 'extract', input: path, inputType: choice });
+    expect(response.request().postDataJSON().job).toEqual({ kind: 'Extract', input: path, inputType: choice });
     await expect(page.locator('.job-preview-row').filter({ hasText: 'Fixture Song' }).last()).toBeVisible();
     await expect(page.locator('.new-job-start-button')).toBeEnabled();
-    const nodes = await (await firstPage).json() as Schema<'JobPreviewNodeDto'>[];
+    const nodes = (await (await firstPage).json() as Schema<'PageDtoOfJobPreviewNodeDto'>).items;
     expect(nodes.map(node => node.kind)).toEqual(choice === 'csv'
-      ? ['song'] : ['song', 'album', 'remote-directory', 'remote-file', 'extract']);
+      ? ['Song'] : ['Song', 'Album', 'RemoteDirectory', 'RemoteFile', 'Extract']);
     if (choice === 'list') {
       // The nested CSV stays a collection even though it contains only one song.
       expect(nodes[4]!.isSelectable).toBe(false);

@@ -143,7 +143,7 @@ public class RemoteCliBackendTests
         Assert.AreEqual("next-transfer-page", page.NextCursor);
         Assert.AreEqual(0, page.Items.Count);
         Assert.AreEqual(
-            TransferRetainedCoverageState.Unavailable,
+            TransferCoverageState.Unavailable,
             page.RetainedCoverage.State);
         StringAssert.Contains(handler.RequestUri!.Query, "username=peer%20name");
         StringAssert.Contains(handler.RequestUri.Query, "cursor=previous-page");
@@ -215,8 +215,6 @@ public class RemoteCliBackendTests
         Assert.AreEqual(JobTerminalOutcome.Failed, jobs.Single(job => job.Display.DisplayId == 201).Lifecycle.TerminalOutcome);
         Assert.AreEqual(2, handler.RequestCount);
         StringAssert.Contains(handler.SecondRequestUri!.Query, "cursor=second-page");
-        var page = await client.GetJobsPageAsync(new JobQuery(null, null, null, workflowId, IncludeAll: true));
-        Assert.AreEqual(new StateStreamPositionDto(workflowId, 9_007_199_254_740_993), page.ReadPosition);
     }
 
     [TestMethod]
@@ -275,8 +273,8 @@ public class RemoteCliBackendTests
             backend.StateUpdated += update => seenUpdates.Add(update);
             await backend.StartAsync();
 
-            var searchSummary = await backend.SubmitTrackSearchJobAsync(
-                new SubmitTrackSearchJobRequestDto(
+            var searchSummary = await backend.SubmitJobAsync(
+                new TrackSearchJobDraftDto(
                     new SongQueryDto("Artist", "Track One", "", "", -1, false)));
 
             await WaitForJobStateAsync(backend, searchSummary.JobId, ExpectedJobStatus.Succeeded);
@@ -285,11 +283,11 @@ public class RemoteCliBackendTests
             Assert.IsNotNull(projection);
             Assert.AreEqual(1, projection.Items.Count);
 
-            var downloadSummary = await backend.StartFileDownloadsAsync(
+            var downloadSummary = await backend.StartDownloadsAsync(
                 searchSummary.JobId,
-                new StartFileDownloadsRequestDto(
-                    [projection.Items[0].Ref],
-                    new SubmissionOptionsDto(OutputParentDir: outputDir)));
+                new JobResultSelectionDto(
+                    Files: [projection.Items[0].Ref],
+                    Options: new SubmissionOptionsDto(OutputParentDir: outputDir)));
 
             Assert.IsNotNull(downloadSummary);
             Assert.AreEqual(1, downloadSummary.Count);
@@ -310,7 +308,6 @@ public class RemoteCliBackendTests
                 () => Task.FromResult(seenUpdates.Any(update => update.ChangedTransfers.Any())),
                 "Timed out waiting for typed transfer state.");
             Assert.IsTrue(seenUpdates.Any(update => update.ChangedJobs.Any(job => job.JobId == searchSummary.JobId)));
-            Assert.IsTrue(seenUpdates.Any(update => update.State.Searches.Any(search => search.JobId == searchSummary.JobId)));
             Assert.IsTrue(seenUpdates.Any(update => update.ChangedTransfers.Any(
                 transfer => transfer.Identity.JobId == downloadedSummary.JobId)));
         }
@@ -364,7 +361,7 @@ public class RemoteCliBackendTests
             await using var backend = new RemoteCliBackend(await global::Tests.TestServerHost.CreateHttpClientAsync(app));
             await backend.StartAsync();
 
-            var searchSummary = await backend.SubmitSearchJobAsync(new SubmitSearchJobRequestDto("Artist Album"));
+            var searchSummary = await backend.SubmitJobAsync(new SearchJobDraftDto("Artist Album"));
             await WaitForJobStateAsync(backend, searchSummary.JobId, ExpectedJobStatus.Succeeded);
 
             var files = await backend.GetFileResultsAsync(
@@ -401,9 +398,9 @@ public class RemoteCliBackendTests
             Assert.IsNotNull(reread);
             Assert.AreEqual(2, reread.Items[0].Files!.Count);
 
-            var downloadSummary = await backend.StartFolderDownloadAsync(
+            var downloadSummary = (await backend.StartDownloadsAsync(
                 searchSummary.JobId,
-                new StartFolderDownloadRequestDto(folders.Items[0].Ref, AlbumQuery: albumQuery));
+                new JobResultSelectionDto(Folder: folders.Items[0].Ref, AlbumQuery: albumQuery)))?.SingleOrDefault();
             Assert.IsNotNull(downloadSummary);
             Assert.AreEqual(searchSummary.JobId, downloadSummary.Relationships.SourceJobId);
 
@@ -470,8 +467,8 @@ public class RemoteCliBackendTests
                 : ["Artist Album", "-a", "--no-browse-folder"];
             var invocation = ConfigManager.ParseInvocation(args);
             var (_, download, cli, _, _) = ConfigManager.BindAll(new ConfigFile("none", []), invocation);
-            var summary = await backend.SubmitExtractJobAsync(
-                Sockseek.Cli.Program.BuildRemoteExtractRequest(invocation, download, cli));
+            var summary = await backend.SubmitJobAsync(
+                Sockseek.Cli.Program.BuildRemoteExtractRequest(invocation, download, cli).Job, Sockseek.Cli.Program.BuildRemoteExtractRequest(invocation, download, cli).Options);
 
             await WaitForWorkflowStateAsync(backend, summary.Display.WorkflowId, ServerWorkflowState.Completed);
 
@@ -608,14 +605,13 @@ public class RemoteCliBackendTests
                 pollInterval: TimeSpan.FromMilliseconds(10));
 
             var summary = await coordinator.StartAsync(
-                new SubmitExtractJobRequestDto(
+                new ExtractJobDraftDto(
                     inputPath,
-                    "List",
-                    Options: new SubmissionOptionsDto(
+                    "List"), new SubmissionOptionsDto(
                         WorkflowId: workflowId,
                         OutputParentDir: outputDir,
                         ProfileContext: new Dictionary<string, bool> { ["interactive"] = true },
-                        DownloadSettings: DownloadSettingsPatchDtoMapper.FromCore(ConfigManager.CreateCliDownloadSettingsPatch([inputPath, "--input-type", "list", "--no-browse-folder"])))),
+                        DownloadSettings: DownloadSettingsPatchDtoMapper.FromCore(ConfigManager.CreateCliDownloadSettingsPatch([inputPath, "--input-type", "list", "--no-browse-folder"]))),
                 CancellationToken.None);
 
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
@@ -709,12 +705,11 @@ public class RemoteCliBackendTests
                 pollInterval: TimeSpan.FromMilliseconds(10));
 
             var summary = await coordinator.StartAsync(
-                new SubmitExtractJobRequestDto(
+                new ExtractJobDraftDto(
                     inputPath,
-                    "List",
-                    Options: new SubmissionOptionsDto(
+                    "List"), new SubmissionOptionsDto(
                         OutputParentDir: outputDir,
-                        DownloadSettings: DownloadSettingsPatchDtoMapper.FromCore(ConfigManager.CreateCliDownloadSettingsPatch([inputPath, "--input-type", "list", "--no-browse-folder"])))),
+                        DownloadSettings: DownloadSettingsPatchDtoMapper.FromCore(ConfigManager.CreateCliDownloadSettingsPatch([inputPath, "--input-type", "list", "--no-browse-folder"]))),
                 CancellationToken.None);
 
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
@@ -804,13 +799,12 @@ public class RemoteCliBackendTests
                 pollInterval: TimeSpan.FromMilliseconds(10));
 
             var summary = await coordinator.StartAsync(
-                new SubmitExtractJobRequestDto(
+                new ExtractJobDraftDto(
                     "ELO",
-                    "String",
-                    Options: new SubmissionOptionsDto(
+                    "String"), new SubmissionOptionsDto(
                         OutputParentDir: outputDir,
                         ProfileContext: new Dictionary<string, bool> { ["interactive"] = true },
-                        DownloadSettings: DownloadSettingsPatchDtoMapper.FromCore(ConfigManager.CreateCliDownloadSettingsPatch(["ELO", "--album", "--group", "--min-group-shares", "1", "--no-browse-folder"])))),
+                        DownloadSettings: DownloadSettingsPatchDtoMapper.FromCore(ConfigManager.CreateCliDownloadSettingsPatch(["ELO", "--album", "--group", "--min-group-shares", "1", "--no-browse-folder"]))),
                 CancellationToken.None);
 
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
@@ -889,8 +883,8 @@ public class RemoteCliBackendTests
             await using var backend = new RemoteCliBackend(await global::Tests.TestServerHost.CreateHttpClientAsync(app));
             await backend.StartAsync();
 
-            var searchSummary = await backend.SubmitAlbumSearchJobAsync(
-            new SubmitAlbumSearchJobRequestDto(
+            var searchSummary = await backend.SubmitJobAsync(
+            new AlbumSearchJobDraftDto(
                 new AlbumQueryDto("Artist", "Album", "", "", false)));
 
             await WaitForJobStateAsync(backend, searchSummary.JobId, ExpectedJobStatus.Succeeded);
@@ -906,9 +900,9 @@ public class RemoteCliBackendTests
             Assert.AreEqual("Complete", projection.PersistenceState);
             Assert.AreEqual(1, projection.Items.Count);
 
-            var downloadSummary = await backend.StartFolderDownloadAsync(
+            var downloadSummary = (await backend.StartDownloadsAsync(
                 searchSummary.JobId,
-                new StartFolderDownloadRequestDto(projection.Items[0].Ref));
+                new JobResultSelectionDto(Folder: projection.Items[0].Ref)))?.SingleOrDefault();
 
             Assert.IsNotNull(downloadSummary);
 
@@ -916,7 +910,7 @@ public class RemoteCliBackendTests
                 backend,
                 async ct =>
                 {
-                    return (await GetChildSongPayloadsAsync(backend, downloadSummary.JobId, ct))
+                    return (await GetChildSongsAsync(backend, downloadSummary.JobId, ct))
                         .Any(file => ProjectState(file) == ExpectedJobStatus.Downloading) == true;
                 },
                 "Timed out waiting for remote album file downloads to start.");
@@ -1105,13 +1099,12 @@ public class RemoteCliBackendTests
             if (mode == "song") args.Add("--song");
             if (mode is "album" or "album-groups") args.Add("--album");
             if (mode is "song-groups" or "album-groups") args.Add("--group");
-            var summary = await backend.SubmitExtractJobAsync(
-                new SubmitExtractJobRequestDto(
+            var summary = await backend.SubmitJobAsync(
+                new ExtractJobDraftDto(
                     query,
-                    "String",
-                    Options: new SubmissionOptionsDto(
+                    "String"), new SubmissionOptionsDto(
                         OutputParentDir: outputDir,
-                        DownloadSettings: DownloadSettingsPatchDtoMapper.FromCore(ConfigManager.CreateCliDownloadSettingsPatch(args.ToArray())))));
+                        DownloadSettings: DownloadSettingsPatchDtoMapper.FromCore(ConfigManager.CreateCliDownloadSettingsPatch(args.ToArray()))));
 
             await WaitForWorkflowStateAsync(backend, summary.Display.WorkflowId, ServerWorkflowState.Completed);
 
@@ -1230,14 +1223,13 @@ public class RemoteCliBackendTests
                 }
             };
 
-            var summary = await backend.SubmitExtractJobAsync(
-                new SubmitExtractJobRequestDto(
+            var summary = await backend.SubmitJobAsync(
+                new ExtractJobDraftDto(
                     inputPath,
-                    "List",
-                    Options: new SubmissionOptionsDto(
+                    "List"), new SubmissionOptionsDto(
                         WorkflowId: summaryWorkflowId,
                         OutputParentDir: outputDir,
-                        DownloadSettings: DownloadSettingsPatchDtoMapper.FromCore(ConfigManager.CreateCliDownloadSettingsPatch([inputPath, "--input-type", "list", "--print", "jobs"])))));
+                        DownloadSettings: DownloadSettingsPatchDtoMapper.FromCore(ConfigManager.CreateCliDownloadSettingsPatch([inputPath, "--input-type", "list", "--print", "jobs"]))));
 
             await WaitForWorkflowStateAsync(backend, summary.Display.WorkflowId, ServerWorkflowState.Completed);
             Guid[] expectedJobIds = await terminalJobs.Task.WaitAsync(TimeSpan.FromSeconds(5));
@@ -1299,11 +1291,10 @@ public class RemoteCliBackendTests
             await backend.StartAsync();
             using var output = new StringWriter();
 
-            var summary = await backend.SubmitExtractJobAsync(
-                new SubmitExtractJobRequestDto(inputPath, InputType.CSV.ToString(),
-                    Options: new SubmissionOptionsDto(
+            var summary = await backend.SubmitJobAsync(
+                new ExtractJobDraftDto(inputPath, InputType.CSV.ToString()), new SubmissionOptionsDto(
                         DownloadSettings: DownloadSettingsPatchDtoMapper.FromCore(ConfigManager.CreateCliDownloadSettingsPatch(
-                            [inputPath, "--input-type", "csv", "--print", "jobs-full"])))));
+                            [inputPath, "--input-type", "csv", "--print", "jobs-full"]))));
             await WaitForWorkflowStateAsync(backend, summary.Display.WorkflowId, ServerWorkflowState.Completed);
             await Sockseek.Cli.Program.PrintRemoteRequestedOutputAsync(backend, summary.Display.WorkflowId,
                 new DownloadSettings { PrintOption = PrintOption.Jobs | PrintOption.Full },
@@ -1362,14 +1353,12 @@ public class RemoteCliBackendTests
             var firstWorkflowId = Guid.NewGuid();
             var secondWorkflowId = Guid.NewGuid();
             var manual = new DownloadBehaviorPolicyDto(Album: DownloadBehavior.Manual);
-            var first = await monitor.SubmitAlbumJobAsync(new SubmitAlbumJobRequestDto(
+            var first = await monitor.SubmitJobAsync(new AlbumJobDraftDto(
                 new AlbumQueryDto("Artist", "Album", "", "", false),
-                new SubmissionOptionsDto(firstWorkflowId),
-                manual));
-            var second = await monitor.SubmitAlbumJobAsync(new SubmitAlbumJobRequestDto(
+                DownloadBehavior: manual), new SubmissionOptionsDto(firstWorkflowId));
+            var second = await monitor.SubmitJobAsync(new AlbumJobDraftDto(
                 new AlbumQueryDto("Artist", "Album", "", "", false),
-                new SubmissionOptionsDto(secondWorkflowId),
-                manual));
+                DownloadBehavior: manual), new SubmissionOptionsDto(secondWorkflowId));
 
             await WaitForConditionAsync(
                 monitor,
@@ -1464,10 +1453,9 @@ public class RemoteCliBackendTests
             try
             {
                 var workflowId = Guid.NewGuid();
-                var submitted = await monitor.SubmitAlbumJobAsync(new SubmitAlbumJobRequestDto(
+                var submitted = await monitor.SubmitJobAsync(new AlbumJobDraftDto(
                     new AlbumQueryDto("Artist", "Album", "", "", false),
-                    new SubmissionOptionsDto(workflowId),
-                    new DownloadBehaviorPolicyDto(Album: DownloadBehavior.Manual)));
+                    DownloadBehavior: new DownloadBehaviorPolicyDto(Album: DownloadBehavior.Manual)), new SubmissionOptionsDto(workflowId));
 
                 await WaitForConditionAsync(
                     monitor,
@@ -1789,8 +1777,8 @@ public class RemoteCliBackendTests
             await using var backend = new RemoteCliBackend(await global::Tests.TestServerHost.CreateHttpClientAsync(app));
             await backend.StartAsync();
 
-            var summary = await backend.SubmitJobListAsync(
-                new SubmitJobListRequestDto(
+            var summary = await backend.SubmitJobAsync(
+                new JobListJobDraftDto(
                     "batch",
                     [
                         new TrackSearchJobDraftDto(
@@ -1845,9 +1833,8 @@ public class RemoteCliBackendTests
                     observed.Add(job);
             };
 
-            var first = await backend.SubmitTrackSearchJobAsync(new SubmitTrackSearchJobRequestDto(
-                new SongQueryDto("Artist", "Track", "", "", -1, false),
-                Options: new SubmissionOptionsDto(workflowId)));
+            var first = await backend.SubmitJobAsync(new TrackSearchJobDraftDto(
+                new SongQueryDto("Artist", "Track", "", "", -1, false)), new SubmissionOptionsDto(workflowId));
             await WaitForConditionAsync(
                 backend,
                 () => Task.FromResult(
@@ -1856,9 +1843,8 @@ public class RemoteCliBackendTests
                     && backend.ClientStore.GetWorkflowJobs(workflowId).Count == 0),
                 "The first workflow generation did not retire from live state.");
 
-            var successor = await backend.SubmitTrackSearchJobAsync(new SubmitTrackSearchJobRequestDto(
-                new SongQueryDto("Artist", "Track", "", "", -1, false),
-                Options: new SubmissionOptionsDto(workflowId)));
+            var successor = await backend.SubmitJobAsync(new TrackSearchJobDraftDto(
+                new SongQueryDto("Artist", "Track", "", "", -1, false)), new SubmissionOptionsDto(workflowId));
             await WaitForConditionAsync(
                 backend,
                 () => Task.FromResult(observed.Any(job => job.JobId == successor.JobId
@@ -1907,7 +1893,7 @@ public class RemoteCliBackendTests
                 backend,
                 async ct =>
                 {
-                    return (await GetChildSongPayloadsAsync(backend, albumJobId, ct))
+                    return (await GetChildSongsAsync(backend, albumJobId, ct))
                         .Any(file => ProjectState(file) == ExpectedJobStatus.Downloading) == true;
                 },
                 "Timed out waiting for remote album file downloads to start.");
@@ -1915,13 +1901,6 @@ public class RemoteCliBackendTests
 
     private static ExpectedJobStatus ProjectState(JobSummaryDto summary)
         => ProjectState(summary.Lifecycle.LifecycleState, summary.Lifecycle.ActivityPhase, summary.Lifecycle.TerminalOutcome, summary.Lifecycle.SkipReason);
-
-    private static ExpectedJobStatus ProjectState(SongJobPayloadDto song)
-        => ProjectState(
-            song.LifecycleState ?? JobLifecycleState.Pending,
-            song.ActivityPhase ?? JobActivityPhase.None,
-            song.TerminalOutcome ?? JobTerminalOutcome.None,
-            song.SkipReason ?? JobSkipReason.None);
 
     private static ExpectedJobStatus ProjectState(
         JobLifecycleState lifecycle,
@@ -1950,28 +1929,17 @@ public class RemoteCliBackendTests
             },
         };
 
-    private static async Task<List<SongJobPayloadDto>> GetChildSongPayloadsAsync(
+    private static Task<IReadOnlyList<JobSummaryDto>> GetChildSongsAsync(
         ICliBackend backend,
         Guid parentJobId,
         CancellationToken cancellationToken = default)
-    {
-        var payloads = new List<SongJobPayloadDto>();
-        var children = await backend.GetJobsAsync(
-            new JobQuery(null, null, null, null, IncludeAll: true, ParentJobId: parentJobId),
+        => backend.GetJobsAsync(
+            new JobQuery(null, null, ServerJobKind.Song, null, IncludeAll: true, ParentJobId: parentJobId),
             cancellationToken);
-        foreach (var child in children)
-        {
-            var detail = await backend.GetJobDetailAsync(child.JobId, cancellationToken);
-            if (detail?.Payload is SongJobPayloadDto song)
-                payloads.Add(song);
-        }
-
-        return payloads;
-    }
 
     private static async Task<JobSummaryDto> StartAlbumSearchAsync(ICliBackend backend, string artist, string album)
-        => await backend.SubmitAlbumSearchJobAsync(
-            new SubmitAlbumSearchJobRequestDto(
+        => await backend.SubmitJobAsync(
+            new AlbumSearchJobDraftDto(
                 new AlbumQueryDto(artist, album, "", "", false)));
 
     private static MockSoulseekClient CreateBlockedDownloadClient(string musicRoot)
@@ -1988,9 +1956,9 @@ public class RemoteCliBackendTests
         Assert.IsNotNull(projection);
         Assert.IsTrue(projection.Items.Count > 0);
 
-        var summary = await backend.StartFolderDownloadAsync(
+        var summary = (await backend.StartDownloadsAsync(
             searchJobId,
-            new StartFolderDownloadRequestDto(projection.Items[0].Ref));
+            new JobResultSelectionDto(Folder: projection.Items[0].Ref)))?.SingleOrDefault();
         Assert.IsNotNull(summary);
         return summary;
     }
@@ -2147,13 +2115,11 @@ public class RemoteCliBackendTests
                     .ToArray();
             var response = new HttpResponseMessage(HttpStatusCode.OK)
             {
-                Content = System.Net.Http.Json.JsonContent.Create(jobs),
+                Content = System.Net.Http.Json.JsonContent.Create(
+                    new PageDto<JobSummaryDto>(jobs, secondPage ? null : "second-page"),
+                    options: SockseekApiJson.CreateSerializerOptions()),
                 RequestMessage = request,
             };
-            if (!secondPage)
-                response.Headers.Add("X-Next-Cursor", "second-page");
-            response.Headers.Add(ServerProtocol.ReadEpochHeader, workflowId.ToString("D"));
-            response.Headers.Add(ServerProtocol.ReadSequenceHeader, "9007199254740993");
             return Task.FromResult(response);
         }
 

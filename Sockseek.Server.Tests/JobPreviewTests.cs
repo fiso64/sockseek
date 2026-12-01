@@ -134,8 +134,8 @@ public sealed class JobPreviewTests
                         NecessaryCond: new(Formats: new(Replace: [format]))));
                     var created = await previews.CreateAsync(new(new JobListJobDraftDto("Replay batch",
                     [
-                        new GenericSearchJobDraftDto("identical query", WithFormat("txt")),
-                        new GenericSearchJobDraftDto("identical query", WithFormat("flac")),
+                        new SearchJobDraftDto("identical query", WithFormat("txt")),
+                        new SearchJobDraftDto("identical query", WithFormat("flac")),
                     ])), CancellationToken.None);
                     Assert.AreEqual(created.Preview.PreviewId,
                         await planned.Task.WaitAsync(TimeSpan.FromSeconds(5)));
@@ -216,7 +216,7 @@ public sealed class JobPreviewTests
                     TaskCreationOptions.RunContinuationsAsynchronously);
                 first.PreviewCompleted += id => completed.TrySetResult(id);
                 CreateJobPreviewResponseDto created = await first.CreateAsync(
-                    new CreateJobPreviewRequestDto(
+                    new JobRequestDto(
                         new SongJobDraftDto(
                             new SongQueryDto("Restart Artist", "Restart Title"))),
                     CancellationToken.None);
@@ -241,7 +241,7 @@ public sealed class JobPreviewTests
                 var completed = new TaskCompletionSource<Guid>(TaskCreationOptions.RunContinuationsAsynchronously);
                 restarted.PreviewCompleted += id => completed.TrySetResult(id);
                 CreateJobPreviewResponseDto fresh = await restarted.CreateAsync(
-                    new CreateJobPreviewRequestDto(new SongJobDraftDto(new SongQueryDto("New", "Session"))),
+                    new JobRequestDto(new SongJobDraftDto(new SongQueryDto("New", "Session"))),
                     CancellationToken.None);
                 Assert.AreEqual(fresh.Preview.PreviewId, await completed.Task.WaitAsync(TimeSpan.FromSeconds(5)));
                 Assert.AreEqual(JobPreviewState.Ready,
@@ -290,7 +290,7 @@ public sealed class JobPreviewTests
             Task<JobPreviewSummaryDto?> waiting = coordinator.GetAsync(pending.Id, observer.Token, waitForCompletion: true);
             Assert.IsFalse(waiting.IsCompleted);
             CreateJobPreviewResponseDto created = await coordinator.CreateAsync(
-                new CreateJobPreviewRequestDto(new JobListJobDraftDto(
+                new JobRequestDto(new JobListJobDraftDto(
                     "mixed",
                     [
                         new ExtractJobDraftDto(
@@ -375,10 +375,10 @@ public sealed class JobPreviewTests
                 Assert.AreEqual("browser-name.csv", artifact.OriginalName);
 
                 var supervisor = app.Services.GetRequiredService<EngineSupervisor>();
-                JobSummaryDto direct = await supervisor.Submissions.SubmitExtractJobAsync(
-                    new SubmitExtractJobRequestDto(
+                JobSummaryDto direct = await supervisor.Submissions.SubmitJobAsync(
+                    new ExtractJobDraftDto(
                         Input: "browser-path-is-not-used",
-                        ArtifactId: artifact.ArtifactId),
+                        ArtifactId: artifact.ArtifactId), null,
                     CancellationToken.None);
                 var persistence = app.Services.GetRequiredService<Persistence.PersistenceCoordinator>();
                 var directRetained = await persistence.Submissions!.GetSubmissionAsync(
@@ -400,7 +400,7 @@ public sealed class JobPreviewTests
                 try
                 {
                     created = await previews.CreateAsync(
-                        new CreateJobPreviewRequestDto(
+                        new JobRequestDto(
                             new ExtractJobDraftDto(
                                 Input: "browser-path-is-not-used",
                                 ArtifactId: artifact.ArtifactId,
@@ -502,7 +502,7 @@ public sealed class JobPreviewTests
                 try
                 {
                     created = await coordinator.CreateAsync(
-                        new CreateJobPreviewRequestDto(
+                        new JobRequestDto(
                             new ExtractJobDraftDto(input, InputType.CSV.ToString())),
                         CancellationToken.None);
                     Assert.AreEqual(JobPreviewState.Planning, created.Preview.State);
@@ -521,7 +521,7 @@ public sealed class JobPreviewTests
                 Assert.IsTrue(preview.State is JobPreviewState.Ready or JobPreviewState.PartiallyReady);
                 Assert.AreEqual(2, preview.SelectableNodeCount);
 
-                CursorPage<JobPreviewNodeDto> listPage = (await coordinator.GetNodesAsync(
+                PageDto<JobPreviewNodeDto> listPage = (await coordinator.GetNodesAsync(
                     preview.PreviewId,
                     "0",
                     null,
@@ -529,7 +529,7 @@ public sealed class JobPreviewTests
                     CancellationToken.None))!;
                 Assert.AreEqual("Mixed jobs", listPage.Items.Single().SourceDetail);
 
-                CursorPage<JobPreviewNodeDto> resultPage = (await coordinator.GetNodesAsync(
+                PageDto<JobPreviewNodeDto> resultPage = (await coordinator.GetNodesAsync(
                     preview.PreviewId,
                     "0/result",
                     null,
@@ -655,14 +655,14 @@ public sealed class JobPreviewTests
             await coordinator.StartAsync(CancellationToken.None);
             await Assert.ThrowsExactlyAsync<JobPreviewUnavailableException>(() =>
                 coordinator.CreateAsync(
-                    new CreateJobPreviewRequestDto(
+                    new JobRequestDto(
                         new ExtractJobDraftDto("Artist - Title", InputType.String.ToString())),
                     CancellationToken.None));
 
-            JobSummaryDto direct = await supervisor.Submissions.SubmitExtractJobAsync(
-                new SubmitExtractJobRequestDto(
+            JobSummaryDto direct = await supervisor.Submissions.SubmitJobAsync(
+                new ExtractJobDraftDto(
                     "Artist - Title",
-                    InputType.String.ToString()),
+                    InputType.String.ToString()), null,
                 CancellationToken.None);
             Assert.AreEqual(ServerJobKind.Extract, direct.Display.Kind);
             Assert.IsNotNull(direct.Display.SubmissionId);

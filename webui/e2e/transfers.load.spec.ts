@@ -2,7 +2,7 @@ import { performance } from 'node:perf_hooks';
 import { EventEmitter, once } from 'node:events';
 import { readdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { test, expect, measureApi, expectFolderLayoutUnchanged } from './fixtures';
+import { test, expect, measureApi, expectFolderLayoutUnchanged, jobRequest } from './fixtures';
 import type { Schema } from '../src/api/types';
 
 test.use({ trace: 'off', daemonLogMetrics: true });
@@ -155,11 +155,11 @@ test('pages a 100k-transfer retained timeline and preserves expanded folders thr
   // must not discard the already-expanded group prefix or its exact totals.
   const arrivalStarted = performance.now();
   const retainedArrival = completedRow('Fixture\\New arrival.txt');
-  const accepted = await measureApi(daemon.url, '/api/jobs/lists', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
-    name: 'Unrelated live arrival', jobs: [{ kind: 'remote-file', target: {
+  const accepted = await measureApi(daemon.url, '/api/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(jobRequest('JobList', {
+    name: 'Unrelated live arrival', jobs: [{ kind: 'RemoteFile', target: {
       username: 'fixture-peer', filename: 'Fixture\\New arrival.txt', size: 128, extension: '.txt',
     } }],
-  } satisfies Schema<'SubmitJobListRequestDto'>) });
+  })) });
   expect(accepted.status, accepted.body).toBe(202);
   await waitForDomMark('arrival');
   await expect(page.locator('.folder-item-card').filter({ hasText: 'New arrival.txt' })
@@ -277,11 +277,11 @@ test('pages a 100k-transfer retained timeline and preserves expanded folders thr
     const filename = `Burst ${index}.txt`;
     const remotePath = `Fixture\\${filename}`;
     const retained = completedRow(remotePath);
-    const response = await measureApi(daemon.url, '/api/jobs/lists', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
-      name: filename, jobs: [{ kind: 'remote-file', target: {
+    const response = await measureApi(daemon.url, '/api/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(jobRequest('JobList', {
+      name: filename, jobs: [{ kind: 'RemoteFile', target: {
         username: 'fixture-peer', filename: remotePath, size: 128, extension: '.txt',
       } }],
-    } satisfies Schema<'SubmitJobListRequestDto'>) });
+    })) });
     expect(response.status, response.body).toBe(202);
     const acceptanceMs = response.elapsedMs;
     const { row: completed, receivedAt } = await retained;
@@ -322,27 +322,7 @@ test('pages a 100k-transfer retained timeline and preserves expanded folders thr
   expect(burstRequests.filter(item => item.method === 'GET')).toHaveLength(0);
   expect(burstRequests.filter(item => item.path.endsWith('/group-summaries'))).toHaveLength(0);
   expect(burstRequests.filter(item => item.path.endsWith('/lookup'))).toHaveLength(0);
-  // Look up a thousand identities at once: the folder's older half.
-  const folderKey = summary[0]!.key;
-  const olderHalf = await measureApi(daemon.url, `/api/transfers?direction=download&limit=2000&username=${encodeURIComponent(folderKey.username!)}&groupRef=${encodeURIComponent(folderKey.groupRef)}`, { method: 'GET' });
-  expect(olderHalf.ok, olderHalf.body).toBe(true);
-  const bulkLookupIds = new Set((JSON.parse(olderHalf.body) as Schema<'TransferTimelinePageDto'>).items.slice(1000).map(item => item.transferId));
-  expect(bulkLookupIds.size).toBe(1000);
-
-  const bulkResponse = await measureApi(daemon.url, '/api/transfers/lookup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
-    transferIds: [...bulkLookupIds], direction: 'Download',
-  } satisfies Schema<'TransferLookupRequestDto'>) });
-  const bulkLookupApiMs = bulkResponse.elapsedMs;
-  expect(bulkResponse.ok, bulkResponse.body).toBe(true);
-  const bulk = JSON.parse(bulkResponse.body) as Schema<'TransferTimelinePageDto'>;
-  expect(new Set(bulk.items.map(item => item.transferId))).toEqual(bulkLookupIds);
-  expect(bulk.items).toHaveLength(1000);
-  expect(bulk.nextCursor ?? null).toBeNull();
-  expect(bulk.retainedCoverage.state).toBe('Available');
-  expect(bulk.items.every(item => item.status.terminalOutcome === 'Succeeded'
-    && Number(item.progress.totalBytes) === 5_000_000 && Number(item.progress.bytesTransferred) === 5_000_000)).toBe(true);
-  expect(bulkLookupApiMs, 'A batch lookup must use the requested identities instead of scanning or paging the timeline.').toBeLessThan(100);
-  console.log('PERF_TRANSFERS ' + JSON.stringify({ initialUiMs, moreUiMs, arrivalUiMs, domUiMs, interleavedPaging, burstUiMs, burstObservedMs, burstRequests, burstPhases, burstRenderer, bulkLookupApiMs, requests, summaryRequests,
+  console.log('PERF_TRANSFERS ' + JSON.stringify({ initialUiMs, moreUiMs, arrivalUiMs, domUiMs, interleavedPaging, burstUiMs, burstObservedMs, burstRequests, burstPhases, burstRenderer, requests, summaryRequests,
     daemonMetrics: daemon.logs().filter(line => line.startsWith('E2E_METRIC')) }));
 });
 
@@ -410,13 +390,13 @@ for (const requestedRows of [500, 1000]) test(`downloads 50 folders of 200 tiny 
       return { target: { username: 'fixture-peer', filename: `Fixture\\${folderName}\\${filename}`,
         size: 128, extension: '.bin' }, relativeDirectoryComponents: [] };
     });
-    return { kind: 'remote-directory', plan: {
+    return { kind: 'RemoteDirectory', plan: {
       displayRoot: folderName, entries, totalKnownBytes: filesPerFolder * 128,
     } } satisfies Schema<'JobDraftDto'>;
   });
-  const accepted = await page.request.post('/api/jobs/lists', { data: {
+  const accepted = await page.request.post('/api/jobs', { data: jobRequest('JobList', {
     name: null, jobs, options: { outputParentDir: outputDirectory },
-  } satisfies Schema<'SubmitJobListRequestDto'> });
+  }) });
   expect(accepted.status(), await accepted.text()).toBe(202);
   const root = await accepted.json() as Schema<'JobSummaryDto'>;
   await daemon.command('wait-download-started');

@@ -25,14 +25,6 @@ internal static class UserBrowseEndpoints
             .Produces<ApiErrorDto>(StatusCodes.Status404NotFound)
             .Produces<ApiErrorDto>(StatusCodes.Status503ServiceUnavailable);
 
-        app.MapGet("/api/user-browses", ListAsync)
-            .WithTags("User Browsing")
-            .WithSummary("Lists recent remote-user browse resources.")
-            .Produces<PageDto<UserBrowseDto>>()
-            .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest)
-            .Produces<ApiErrorDto>(StatusCodes.Status404NotFound)
-            .Produces<ApiErrorDto>(StatusCodes.Status503ServiceUnavailable);
-
         app.MapGet("/api/user-browses/{browseId:guid}", GetAsync)
             .WithTags("User Browsing")
             .WithSummary("Gets one remote-user browse resource.")
@@ -148,50 +140,6 @@ internal static class UserBrowseEndpoints
         catch (Exception exception)
         {
             return StartFailure(exception);
-        }
-    }
-
-    private static async Task<IResult> ListAsync(
-        string? username,
-        string? state,
-        string? cursor,
-        int? limit,
-        DaemonRuntime runtime,
-        PeerBrowseCursorCodec cursors,
-        CancellationToken cancellationToken)
-    {
-        PeerBrowseService? service = runtime.PeerBrowses;
-        if (service is null)
-            return Unavailable();
-        try
-        {
-            int pageSize = PageSize(limit, ServerProtocol.DefaultPageSize);
-            UserBrowseState? dtoState = ParseState(state);
-            PeerBrowseState? coreState = dtoState is null ? null : ToCore(dtoState.Value);
-            PeerBrowseResourceCursor? after = cursor is null
-                ? null
-                : cursors.DecodeResources(cursor, username, dtoState);
-            PeerBrowseResourcePage page = await service.ListAsync(
-                username,
-                coreState,
-                after?.CreatedAt,
-                after?.BrowseId,
-                pageSize,
-                cancellationToken).ConfigureAwait(false);
-            string? nextCursor = page.NextBrowseId is { } nextBrowseId
-                ? cursors.EncodeResources(username, dtoState, page.NextCreatedAt!.Value, nextBrowseId)
-                : null;
-            return Results.Ok(new PageDto<UserBrowseDto>(page.Items.Select(UserBrowseDtoMapper.ToDto).ToArray(), nextCursor));
-        }
-        catch (ArgumentException exception)
-        {
-            return exception.ParamName == "cursor"
-                ? InvalidCursor()
-                : InvalidRequest(exception.Message);
-        }
-        catch (InvalidOperationException)
-        {
-            return Unavailable();
         }
     }
 
@@ -435,11 +383,11 @@ internal static class UserBrowseEndpoints
         CancellationToken cancellationToken)
     {
         ValidateShareOptions(request.Options);
-        if (request.RequestId == Guid.Empty)
-            throw new PeerBrowseSelectionException("RequestId cannot be empty.");
+        if (request.IdempotencyKey == Guid.Empty)
+            throw new PeerBrowseSelectionException("IdempotencyKey cannot be empty.");
         string fingerprint = Fingerprint(browseId, request);
         StartUserShareDownloadsResponseDto response = await commits.ExecuteAsync(
-            request.RequestId,
+            request.IdempotencyKey,
             fingerprint,
             async operationToken =>
             {
@@ -453,7 +401,7 @@ internal static class UserBrowseEndpoints
                         request.ExcludedDirectoryIds).ConfigureAwait(false);
                 return await submissions.SubmitUserShareDownloadsAsync(
                     resource.Username, resolution, request.Options,
-                    request.RequestId, fingerprint, operationToken).ConfigureAwait(false);
+                    request.IdempotencyKey, fingerprint, operationToken).ConfigureAwait(false);
             },
             cancellationToken).ConfigureAwait(false);
         return Results.Ok(response);
@@ -465,7 +413,7 @@ internal static class UserBrowseEndpoints
             BrowseId = browseId,
             Request = request with
             {
-                RequestId = Guid.Empty,
+                IdempotencyKey = Guid.Empty,
                 Options = SubmissionFingerprint.Options(request.Options),
                 ExcludedFileIds = request.ExcludedFileIds?.Distinct().Order().ToArray() ?? [],
                 ExcludedDirectoryIds = request.ExcludedDirectoryIds?.Distinct().Order().ToArray() ?? [],
@@ -535,7 +483,7 @@ internal static class UserBrowseEndpoints
             KeyNotFoundException => Expired(),
             IdempotencyConflictException => Results.Conflict(
                 new ApiErrorDto(
-                    "RequestId was already used for a different submission.",
+                    "IdempotencyKey was already used for a different submission.",
                     "idempotency-conflict")),
             UnsupportedNameFormatVariableException => Results.BadRequest(
                 new ApiErrorDto(exception.Message, "invalid-name-format-variable")),

@@ -5,9 +5,8 @@ export type Schema<Name extends keyof components['schemas']> = components['schem
 // The full-results diagnostic belongs to the CLI. Browser searches use the daemon's filtered default.
 type FilteredRequest<T> = T extends { includeFullResults: boolean } ? Omit<T, 'includeFullResults'> : T;
 export type SearchViewRequest = FilteredRequest<Schema<'CreateSearchViewRequestDto'>>;
-export type TrackSearchRequest = FilteredRequest<Schema<'SubmitTrackSearchJobRequestDto'>>;
 export type JobDraft = FilteredRequest<Schema<'JobDraftDto'>>;
-export type EffectiveSettingsRequest = Omit<Schema<'ResolveEffectiveSettingsRequestDto'>, 'job'> & { job: JobDraft };
+export type JobRequest = Omit<Schema<'JobRequestDto'>, 'job'> & { job: JobDraft };
 
 export type ApiErrorDto = Schema<'ApiErrorDto'>;
 export type ServerInfoDto = Schema<'ServerInfoDto'>;
@@ -15,7 +14,6 @@ export type StateSnapshotDto = Schema<'StateSnapshotDto'>;
 export type StateUpdateBatchDto = Schema<'StateUpdateBatchDto'>;
 export type DaemonStateDto = Schema<'DaemonStateDto'>;
 export type WorkflowStateDto = Schema<'WorkflowStateDto'>;
-export type SearchStateDto = Schema<'SearchStateDto'>;
 export type TransferStateDto = Schema<'TransferStateDto'>;
 export type TransferTimelinePageDto = Schema<'TransferTimelinePageDto'>;
 export type TransferCommandReceiptDto = Schema<'TransferCommandReceiptDto'>;
@@ -34,13 +32,13 @@ export type ChatMessageDto = Schema<'ChatMessageDto'>;
 export type JobSummaryDto = Schema<'JobSummaryDto'>;
 export type SearchViewSummaryDto = Schema<'SearchViewSummaryDto'>;
 export type SearchViewUpdateDto = Schema<'SearchViewUpdateDto'>;
-export type SearchViewFilePageDto = Schema<'SearchViewFilePageDto'>;
-export type SearchViewDirectoryPageDto = Schema<'SearchViewDirectoryPageDto'>;
-export type SearchViewTrackGroupPageDto = Schema<'SearchViewTrackGroupPageDto'>;
-export type SearchViewAlbumGroupPageDto = Schema<'SearchViewAlbumGroupPageDto'>;
+export type SearchViewFilePageDto = Schema<'SearchViewPageDtoOfSearchViewFileDto'>;
+export type SearchViewDirectoryPageDto = Schema<'SearchViewPageDtoOfSearchViewDirectoryDto'>;
+export type SearchViewTrackGroupPageDto = Schema<'SearchViewPageDtoOfSearchViewTrackGroupDto'>;
+export type SearchViewAlbumGroupPageDto = Schema<'SearchViewPageDtoOfSearchViewAlbumGroupDto'>;
 export type CommitSearchViewSelectionResponseDto = Schema<'CommitSearchViewSelectionResponseDto'>;
 
-export type WireInteger = number | string;
+export type WireInteger = number;
 
 export function wireInteger(value: WireInteger | null | undefined): bigint {
   return BigInt(value ?? 0);

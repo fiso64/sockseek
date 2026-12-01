@@ -2,7 +2,7 @@ import type { Schema } from '../../api/types';
 
 export function audioAttributes(file?: Partial<Pick<Schema<'FileMetadataDto'>, 'bitRate' | 'sampleRate' | 'bitDepth' | 'length'>> | null): AudioAttributes | undefined {
   if (!file) return undefined;
-  const optionalNumber = (value: number | string | null | undefined): number | undefined => {
+  const optionalNumber = (value: number | null | undefined): number | undefined => {
     if (value == null) return undefined;
     const parsed = Number(value);
     return Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined;

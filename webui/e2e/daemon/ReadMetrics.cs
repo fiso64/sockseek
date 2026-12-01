@@ -202,7 +202,7 @@ sealed class ReadMetrics : IObserver<DiagnosticListener>, IObserver<KeyValuePair
             return;
         }
         bool readRequest = context.Request.Method == "GET"
-            || context.Request.Method == "POST" && (path is "/api/jobs/lookup" or "/api/transfers/lookup" or "/api/transfers/timeline" or "/api/transfers/group-summaries"
+            || context.Request.Method == "POST" && (path is "/api/jobs/lookup" or "/api/transfers/timeline"
                 || path.StartsWith("/api/search-views/", StringComparison.Ordinal)
                     && (path.EndsWith("/selection-counts", StringComparison.Ordinal)
                         || path.EndsWith("/selection-settings", StringComparison.Ordinal)

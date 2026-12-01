@@ -21,7 +21,7 @@ import { DaemonStateReducer, type ReplicatedDaemonState, type DaemonStateChanges
 export { DaemonStateReducer } from './state.svelte';
 export type { ReplicatedDaemonState } from './state.svelte';
 
-const expectedLiveProtocolVersion = 23 satisfies Schema<'LiveProtocolContractVersion'>;
+const expectedLiveProtocolVersion = 24 satisfies Schema<'LiveProtocolContractVersion'>;
 const stateUpdateBatchMessage = 'stateUpdateBatch' satisfies Schema<'LiveServerMessage'>;
 const subscribeAllMethod = 'SubscribeAll' satisfies Schema<'LiveClientInvocation'>;
 const subscribeChatMethod = 'SubscribeChat' satisfies Schema<'LiveClientInvocation'>;
@@ -41,7 +41,7 @@ export class ChatStateReducer {
   snapshot(): ChatTargetSnapshotDto | null { return this.target ? { ...this.target, messages: [...this.target.messages] } : null; }
 
   applySnapshot(snapshot: StateSnapshotDto): ChatTargetSnapshotDto {
-    if (snapshot.scope.kind !== 'chatConversation' && snapshot.scope.kind !== 'chatRoom') throw new Error('Expected a chat-scoped live snapshot.');
+    if (snapshot.scope.kind !== 'ChatConversation' && snapshot.scope.kind !== 'ChatRoom') throw new Error('Expected a chat-scoped live snapshot.');
     if (!snapshot.chatTarget) throw new Error('The chat snapshot did not contain its target.');
     this.target = snapshot.chatTarget;
     this.epoch = snapshot.position.epoch;
@@ -50,7 +50,7 @@ export class ChatStateReducer {
   }
 
   applyBatch(batch: StateUpdateBatchDto, observe?: (messages: ChatTargetSnapshotDto['messages']) => void): BatchApplyStatus {
-    if (batch.scope.kind !== 'chatConversation' && batch.scope.kind !== 'chatRoom') throw new Error('Expected a chat-scoped live batch.');
+    if (batch.scope.kind !== 'ChatConversation' && batch.scope.kind !== 'ChatRoom') throw new Error('Expected a chat-scoped live batch.');
     if (!this.target || this.epoch !== batch.epoch) return 'recovery-required';
     if (!newer(batch.sequence, this.sequence)) return 'stale';
     if (wireInteger(batch.previousSequence) > wireInteger(this.sequence)) return 'recovery-required';
@@ -88,7 +88,7 @@ export class UserBrowseStateReducer {
   snapshot(): UserBrowseDto | null { return this.browse ? { ...this.browse } : null; }
 
   applySnapshot(snapshot: StateSnapshotDto): UserBrowseDto {
-    if (snapshot.scope.kind !== 'userBrowse' || !snapshot.userBrowse
+    if (snapshot.scope.kind !== 'UserBrowse' || !snapshot.userBrowse
       || snapshot.scope.userBrowseId !== snapshot.userBrowse.browseId) {
       throw new Error('Expected a browse-scoped snapshot with its matching resource.');
     }
@@ -99,7 +99,7 @@ export class UserBrowseStateReducer {
   }
 
   applyBatch(batch: StateUpdateBatchDto): BatchApplyStatus {
-    if (batch.scope.kind !== 'userBrowse') throw new Error('Expected a browse-scoped live batch.');
+    if (batch.scope.kind !== 'UserBrowse') throw new Error('Expected a browse-scoped live batch.');
     if (!this.browse || this.epoch !== batch.epoch) return 'recovery-required';
     if (batch.scope.userBrowseId !== this.browse.browseId
       || batch.state.userBrowse && batch.state.userBrowse.browseId !== this.browse.browseId) {
@@ -381,7 +381,7 @@ export class DaemonLiveClient {
     const connection = this.connection;
     if (!connection || connection.state !== HubConnectionState.Connected) throw new Error('The daemon live connection is not ready.');
     const scope: Schema<'StateStreamScopeDto'> = {
-      kind: kind === 'conversation' ? 'chatConversation' : 'chatRoom',
+      kind: kind === 'conversation' ? 'ChatConversation' : 'ChatRoom',
       chatTargetId: targetId,
     };
     const key = scopedStreamKey(scope);
@@ -405,7 +405,7 @@ export class DaemonLiveClient {
     onError: (error: Error) => void): Promise<() => Promise<void>> {
     const connection = this.connection;
     if (!connection || connection.state !== HubConnectionState.Connected) throw new Error('The daemon live connection is not ready.');
-    const scope: Schema<'StateStreamScopeDto'> = { kind: 'userBrowse', userBrowseId: browseId };
+    const scope: Schema<'StateStreamScopeDto'> = { kind: 'UserBrowse', userBrowseId: browseId };
     const key = scopedStreamKey(scope);
     let session = this.scopedSessions.get(key);
     if (session && session.kind !== 'browse') throw new Error('Expected a browse stream.');
@@ -479,7 +479,7 @@ export class DaemonLiveClient {
   }
 
   private receive(batch: StateUpdateBatchDto): void {
-    if (batch.scope.kind === 'chatConversation' || batch.scope.kind === 'chatRoom' || batch.scope.kind === 'userBrowse') {
+    if (batch.scope.kind === 'ChatConversation' || batch.scope.kind === 'ChatRoom' || batch.scope.kind === 'UserBrowse') {
       const session = this.scopedSessions.get(scopedStreamKey(batch.scope));
       if (!session) return;
       if (session.buffering) {
@@ -496,7 +496,7 @@ export class DaemonLiveClient {
       if (status === 'recovery-required') void this.recoverScope(session).catch(error => this.emitScopeError(session, error));
       return;
     }
-    if (batch.scope.kind !== 'daemon') return;
+    if (batch.scope.kind !== 'Daemon') return;
     if (this.buffering) {
       this.buffered.push(batch);
       return;
@@ -517,7 +517,7 @@ export class DaemonLiveClient {
     const recovery = (async () => {
       const snapshot = session.kind === 'browse'
         ? await this.api.getUserBrowseSnapshot(session.scope.userBrowseId!)
-        : session.scope.kind === 'chatConversation'
+        : session.scope.kind === 'ChatConversation'
           ? await this.api.getConversationSnapshot(session.scope.chatTargetId!)
           : await this.api.getRoomSnapshot(session.scope.chatTargetId!);
       if (this.stopped || lifecycleId !== this.lifecycleId) return;

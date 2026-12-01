@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.IO.Compression;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.ResponseCompression;
@@ -72,8 +73,12 @@ public static class ServerHost
         builder.Services.Configure<JsonOptions>(jsonOptions =>
         {
             jsonOptions.SerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
+            // Numbers are numbers: the published schema says "integer", not "integer or string".
+            jsonOptions.SerializerOptions.NumberHandling = JsonNumberHandling.Strict;
             SockseekApiJson.ConfigureSerializerOptions(jsonOptions.SerializerOptions);
         });
+        // A request that cannot be bound says which parameter or JSON path is wrong.
+        builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = true);
         // Search View pages can contain many repeated directory/file fields.
         // Compress public JSON on the wire without changing the paged contract.
         builder.Services.AddResponseCompression(compression =>
@@ -100,40 +105,6 @@ public static class ServerHost
         builder.Services.AddOpenApi(options =>
         {
             options.AddAuthenticationContract();
-            options.AddOperationTransformer(async (operation, context, cancellationToken) =>
-            {
-                if (context.Description.RelativePath == "api/jobs"
-                    && context.Description.HttpMethod == "GET")
-                {
-                    // Minimal API string binding permits public hyphenated enum
-                    // spellings; keep the generated query contract enum-typed.
-                    (string Name, Type Type)[] filters =
-                    [
-                        ("kind", typeof(ServerJobKind)),
-                        ("role", typeof(ServerJobRole)),
-                    ];
-                    foreach (var (name, type) in filters)
-                    {
-                        if (operation.Parameters?.FirstOrDefault(parameter => parameter.Name == name) is OpenApiParameter parameter)
-                            parameter.Schema = await context.GetOrCreateSchemaAsync(type, null, cancellationToken);
-                    }
-                    if (operation.Responses?.TryGetValue("200", out var response) == true
-                        && response is OpenApiResponse jobResponse)
-                    {
-                        jobResponse.Headers ??= new Dictionary<string, IOpenApiHeader>();
-                        jobResponse.Headers[ServerProtocol.ReadEpochHeader] = new OpenApiHeader
-                        {
-                            Description = "Daemon epoch captured before reading live and retained jobs.",
-                            Schema = new OpenApiSchema { Type = JsonSchemaType.String, Format = "uuid" },
-                        };
-                        jobResponse.Headers[ServerProtocol.ReadSequenceHeader] = new OpenApiHeader
-                        {
-                            Description = "Daemon sequence at that read position, encoded as a decimal Int64 string.",
-                            Schema = new OpenApiSchema { Type = JsonSchemaType.String, Pattern = "^[0-9]+$" },
-                        };
-                    }
-                }
-            });
             // With this generator version, reference extraction collapses these
             // nested target/plan schemas to empty components despite populated
             // serializer metadata. Inline their uses and emit explicit canonical
@@ -168,20 +139,6 @@ public static class ServerHost
                     {
                         AnyOf = [attributes, new OpenApiSchema { Type = JsonSchemaType.Null }],
                     };
-                }
-                if ((context.JsonTypeInfo.Type == typeof(TransferStatusFieldsDto)
-                     || context.JsonTypeInfo.Type == typeof(JobLifecycleFieldsDto))
-                    && schema.Properties is { } statusProperties)
-                {
-                    // Repeated inline delta generation otherwise loses action
-                    // items on some transports. Derive them from the same DTO.
-                    var actions = await context.GetOrCreateSchemaAsync(
-                        typeof(IReadOnlyList<ResourceActionDto>), null, cancellationToken);
-                    statusProperties["availableActions"] = context.JsonTypeInfo.Type == typeof(JobLifecycleFieldsDto)
-                        ? actions : new OpenApiSchema
-                        {
-                            AnyOf = [actions, new OpenApiSchema { Type = JsonSchemaType.Null }],
-                        };
                 }
                 if (context.JsonTypeInfo.Type == typeof(StateDeltaDto))
                 {
@@ -288,7 +245,6 @@ public static class ServerHost
         builder.Services.AddSingleton<JobReadService>();
         builder.Services.AddSingleton<TransferReadService>();
         builder.Services.AddSingleton<TransferAnalyticsFacade>();
-        builder.Services.AddSingleton<LiveTransferCursorCodec>();
         builder.Services.AddSingleton<PeerBrowseCursorCodec>();
         builder.Services.AddSingleton<JobPreviewCursorCodec>();
         builder.Services.AddSingleton<SubmissionCommitCoordinator>();
@@ -324,20 +280,41 @@ public static class ServerHost
             try
             {
                 await next(context);
+                // Every API error carries the same body, including a plain "not found"
+                // and a request the framework could not bind.
+                ApiErrorDto? bare = context.Response.StatusCode switch
+                {
+                    StatusCodes.Status404NotFound => new("Not found.", "not-found"),
+                    StatusCodes.Status400BadRequest => new("The request is not valid.", "invalid-request"),
+                    _ => null,
+                };
+                if (bare != null && !context.Response.HasStarted && context.Request.Path.StartsWithSegments("/api"))
+                    await context.Response.WriteAsJsonAsync(bare, context.RequestAborted);
             }
             catch (PersistenceHandoffException exception)
             {
                 context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
                 await context.Response.WriteAsJsonAsync(
-                    new ApiErrorDto(exception.Message, "HistoryUnavailable"),
+                    new ApiErrorDto(exception.Message, "history-unavailable"),
                     context.RequestAborted);
             }
             // The API's shared error contract, so endpoints only handle what is
             // particular to them: a feature that is switched off, and bad input.
             catch (NotSupportedException exception) when (!context.Response.HasStarted)
             {
-                await Results.Problem(exception.Message, statusCode: StatusCodes.Status503ServiceUnavailable)
-                    .ExecuteAsync(context);
+                context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+                await context.Response.WriteAsJsonAsync(
+                    new ApiErrorDto(exception.Message, "feature-unavailable"), context.RequestAborted);
+            }
+            catch (BadHttpRequestException exception) when (!context.Response.HasStarted)
+            {
+                string message = exception.InnerException is JsonException { Path: { Length: > 0 } path }
+                    ? $"The request body is not valid at '{path}'."
+                    : exception.Message;
+                app.Logger.LogDebug(exception, "Rejected a request with status {StatusCode}", exception.StatusCode);
+                context.Response.StatusCode = exception.StatusCode;
+                await context.Response.WriteAsJsonAsync(
+                    new ApiErrorDto(message, "invalid-request"), context.RequestAborted);
             }
             catch (Exception exception) when (ApiErrors.IsInvalidRequest(exception) && !context.Response.HasStarted)
             {

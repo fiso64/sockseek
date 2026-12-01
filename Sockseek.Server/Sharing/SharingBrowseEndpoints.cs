@@ -33,7 +33,7 @@ internal static class SharingBrowseEndpoints
             ReadAsync(runtime, generationId, tree =>
             {
                 if (tree.DirectoryEntry(directoryId) is null)
-                    return Results.NotFound(new ApiErrorDto("Folder not found.", "DirectoryNotFound"));
+                    return Results.NotFound(new ApiErrorDto("Folder not found.", "directory-not-found"));
                 long? after = cursor is null ? null : cursors.DecodeRows(cursor,
                     PeerBrowseCursorKind.Files, generationId, directoryId, false, null);
                 var previous = after is null ? null : tree.FileEntry(after.Value);
@@ -79,13 +79,13 @@ internal static class SharingBrowseEndpoints
         Func<PeerBrowseArtifact, IResult> read, CancellationToken ct)
     {
         if (runtime.Sharing is not { } sharing)
-            return Results.Json(new ApiErrorDto("Sharing is unavailable.", "SharingUnavailable"), statusCode: 503);
+            return Results.Json(new ApiErrorDto("Sharing is unavailable.", "sharing-unavailable"), statusCode: 503);
         var tree = await sharing.GetBrowserAsync(generation, ct).ConfigureAwait(false);
         if (tree is null)
-            return Results.Conflict(new ApiErrorDto("Shares have changed. Refresh the share browser.", "ShareCatalogChanged"));
+            return Results.Conflict(new ApiErrorDto("Shares have changed. Refresh the share browser.", "share-catalog-changed"));
         try { return read(tree); }
         catch (ArgumentException ex) { return ApiErrors.BadRequest(ex); }
         // A newer catalog generation replaced this browser while the request was reading.
-        catch (ObjectDisposedException) { return Results.Conflict(new ApiErrorDto("Shares have changed. Refresh the share browser.", "ShareCatalogChanged")); }
+        catch (ObjectDisposedException) { return Results.Conflict(new ApiErrorDto("Shares have changed. Refresh the share browser.", "share-catalog-changed")); }
     }
 }

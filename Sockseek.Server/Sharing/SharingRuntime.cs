@@ -376,15 +376,7 @@ public sealed class SharingRuntime : IAsyncDisposable
                     error.RelativePath,
                     error.Message))
                 .ToArray() ?? [],
-            cancellable
-                ?
-                [
-                    new ResourceActionDto(
-                        ServerResourceActionKind.Cancel,
-                        "POST",
-                        $"/api/sharing/scans/{scanId:D}/cancel"),
-                ]
-                : []);
+            cancellable);
 
         lock (stateSync)
         {

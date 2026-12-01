@@ -79,22 +79,22 @@ public sealed class HistoricalSongPayloadTests
         var candidate = new FileCandidateSnapshot("Peer Name", @"Music\Mix CASE.flac",
             new("Peer Name", false, 1_000_000), 128, null, 24, 48000, null, "flac", [new("BitDepth", 24)]);
         var selected = Read(song with { CandidateCount = 3, ResolvedTarget = candidate });
-        Assert.AreEqual("Peer Name", selected.ResolvedUsername);
-        Assert.AreEqual(@"Music\Mix CASE.flac", selected.ResolvedFilename);
+        Assert.AreEqual("Peer Name", selected.Resolved?.Target.Username);
+        Assert.AreEqual(@"Music\Mix CASE.flac", selected.Resolved?.Target.Filename);
         Assert.AreEqual(3, selected.CandidateCount);
-        Assert.AreEqual(false, selected.ResolvedHasFreeUploadSlot);
-        Assert.AreEqual(1_000_000, selected.ResolvedUploadSpeed);
-        Assert.AreEqual(128L, selected.ResolvedSize);
-        Assert.AreEqual(24, selected.ResolvedAttributes!.Single().Value);
+        Assert.AreEqual(false, selected.Resolved?.Peer.HasFreeUploadSlot);
+        Assert.AreEqual(1_000_000, selected.Resolved?.Peer.UploadSpeed);
+        Assert.AreEqual(128L, selected.Resolved?.Target.Size);
+        Assert.AreEqual(24, selected.Resolved?.Target.Attributes!.Single().Value);
 
         var printJob = RetainedJobFixture.Create("Song", song) with { PrintOption = (int)(PrintOption.Results | PrintOption.Full) };
         Assert.AreEqual(ServerPrintOption.Results | ServerPrintOption.Full, HistoricalJobDtoMapper.ToSummary(printJob).Display.PrintOption);
         Assert.AreEqual(PrintOption.Results | PrintOption.Full, HistoricalJobDtoMapper.ReadSnapshot(printJob).PrintOption);
 
         var unresolved = Read(song);
-        Assert.IsNull(unresolved.ResolvedUsername);
-        Assert.IsNull(unresolved.ResolvedHasFreeUploadSlot);
-        Assert.IsNull(unresolved.ResolvedSize);
+        Assert.IsNull(unresolved.Resolved?.Target.Username);
+        Assert.IsNull(unresolved.Resolved?.Peer.HasFreeUploadSlot);
+        Assert.IsNull(unresolved.Resolved?.Target.Size);
         Assert.IsNull(unresolved.CandidateCount);
         Assert.IsNull(unresolved.LastAttemptedFile);
 
@@ -104,7 +104,7 @@ public sealed class HistoricalSongPayloadTests
             LastAttemptedCandidate = candidate with { Username = " Peer CASE ", Extension = ".flac",
                 BitRate = 320, Peer = new(" Peer CASE ", false, 1000) },
         });
-        Assert.IsNull(attempted.ResolvedUsername);
+        Assert.IsNull(attempted.Resolved?.Target.Username);
         Assert.IsNull(attempted.ExactTarget);
         Assert.IsNotNull(attempted.LastAttemptedFile);
         Assert.AreEqual(" Peer CASE ", attempted.LastAttemptedFile.Target.Username);

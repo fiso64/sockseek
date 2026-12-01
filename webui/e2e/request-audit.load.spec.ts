@@ -3,7 +3,7 @@ import { request as httpRequest } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { readdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { test, expect, fixtureApiHeaders, measureApi } from './fixtures';
+import { test, expect, fixtureApiHeaders, measureApi, jobRequest } from './fixtures';
 import type { Schema } from '../src/api/types';
 import type { Request } from '@playwright/test';
 
@@ -239,7 +239,7 @@ test('measures common UI requests and a 10k-file search @Load', async ({ page, d
   expect(selectedPage.items).toHaveLength(50);
   const viewPath = new URL(pageUrl!, daemon.url).pathname;
   const viewId = viewPath.split('/')[3];
-  const revision = new URL(pageUrl!, daemon.url).searchParams.get('revision');
+  const revision = Number(new URL(pageUrl!, daemon.url).searchParams.get('revision'));
   expect(viewId).toBeTruthy();
   expect(revision).toBeTruthy();
 
@@ -260,7 +260,7 @@ test('measures common UI requests and a 10k-file search @Load', async ({ page, d
     const rootsResponse = await page.request.get(
       `/api/jobs?submissionId=${commit.submissionId}&includeAll=false&limit=100`);
     expect(rootsResponse.ok(), await rootsResponse.text()).toBe(true);
-    const roots = await rootsResponse.json() as { jobId: string }[];
+    const roots = (await rootsResponse.json() as Schema<'PageDtoOfJobSummaryDto'>).items;
     acceptedRoot = roots[0];
     return roots.length;
   }, { timeout: 10_000, intervals: [200, 500] }).toBe(1);
@@ -291,7 +291,7 @@ test('pages 2 named tracks and 1001 supplemental images without child-detail req
   await daemon.command('large-album-art-search');
   await daemon.command('hold-art-download');
   const reads: { path: string; milliseconds: number }[] = [];
-  const files: { after: string | null; count: number; total: number; revision: number | string; milliseconds: number }[] = [];
+  const files: { after: string | null; count: number; total: number; revision: number; milliseconds: number }[] = [];
   const destination = testInfo.outputPath('organized-album');
   let validateFinalPaths = false;
   let documentGeneration = 0;
@@ -341,11 +341,11 @@ test('pages 2 named tracks and 1001 supplemental images without child-detail req
   };
   page.on('requestfinished', observeFinished);
 
-  const response = await measureApi(daemon.url, '/api/jobs/downloads/album', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+  const response = await measureApi(daemon.url, '/api/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(jobRequest('Album', {
     albumQuery: { album: 'Fixture Album', artistMaybeWrong: false },
     options: { outputParentDir: destination, downloadSettings: { search: { noBrowseFolder: true },
-      output: { albumArtOption: 1, nameFormat: 'Organized/{foldername}/{filename}' } } },
-  } satisfies Schema<'SubmitAlbumJobRequestDto'>) });
+      output: { albumArtOption: 'Most', nameFormat: 'Organized/{foldername}/{filename}' } } },
+  })) });
   expect(response.status, response.body).toBe(202);
   const acceptedMs = response.elapsedMs;
   const job = JSON.parse(response.body) as Schema<'JobSummaryDto'>;
@@ -431,11 +431,11 @@ test('opens a 1k-file directory and verifies paged downloads and retained outcom
       milliseconds: Math.round(request.timing().responseEnd) });
   });
   const started = performance.now();
-  const accepted = await measureApi(daemon.url, '/api/jobs/lists', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
-    name: 'Large directory plan', jobs: [{ kind: 'remote-directory', plan: {
+  const accepted = await measureApi(daemon.url, '/api/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(jobRequest('JobList', {
+    name: 'Large directory plan', jobs: [{ kind: 'RemoteDirectory', plan: {
       displayRoot: 'Large directory', entries, totalKnownBytes: count * 128,
     } }],
-  } satisfies Schema<'SubmitJobListRequestDto'>) });
+  })) });
   expect(accepted.status, accepted.body).toBe(202);
   const acceptedMs = accepted.elapsedMs;
   const root = JSON.parse(accepted.body) as Schema<'JobSummaryDto'>;
@@ -533,10 +533,10 @@ test('opens a 1k-file directory and verifies paged downloads and retained outcom
     && item.progress.bytesTransferred === 128 && item.status.attemptCount === 1 && targets.has(item.identity.remotePath!))).toBe(true);
   for (const transfer of [timeline.items[0]!, timeline.items.at(-1)!]) {
 
-    const path = `/api/transfers/${transfer.transferId}/attempts?afterAttemptNumber=0&limit=500`;
+    const path = `/api/transfers/${transfer.transferId}/attempts?limit=500`;
     const response = await measureApi(daemon.url, path);
     expect(response.ok, response.body).toBe(true);
-    const attempts = JSON.parse(response.body) as Schema<'TransferAttemptHistoryDto'>[];
+    const attempts = (JSON.parse(response.body) as Schema<'PageDtoOfTransferAttemptHistoryDto'>).items;
     samples.push({ path, milliseconds: response.elapsedMs });
     expect(attempts).toHaveLength(1);
     expect(attempts[0]).toMatchObject({ transferId: transfer.transferId, attemptNumber: 1,
@@ -544,8 +544,8 @@ test('opens a 1k-file directory and verifies paged downloads and retained outcom
     expect(attempts[0]!.completedAtUtc).toBeTruthy();
   }
   expect(completed.summary.lifecycle.terminalOutcome).toBe('Succeeded');
-  expect(completed.payload?.kind).toBe('remote-directory');
-  if (completed.payload?.kind !== 'remote-directory') throw new Error('Expected a completed directory.');
+  expect(completed.payload?.kind).toBe('RemoteDirectory');
+  if (completed.payload?.kind !== 'RemoteDirectory') throw new Error('Expected a completed directory.');
   expect(Number(completed.payload.directory.successfulFileCount)).toBe(count);
   expect(Number(completed.payload.directory.bytesTransferred)).toBe(count * 128);
   const output = completed.payload.directory.downloadPath!;

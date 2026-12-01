@@ -13,22 +13,6 @@ public sealed partial class TransferReadService(EngineStateStore live, DaemonRun
     PersistenceCoordinator persistence, ILogger<TransferReadService>? logger = null)
 {
     private readonly RepeatedWarningGate groupReadWarnings = new();
-    public Task<TransferTimelinePageDto> LookupTransfersAsync(
-        TransferLookupRequestDto request,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(request.TransferIds);
-        string? direction = null;
-        if (request.Direction is { } value)
-        {
-            if (!Enum.TryParse<TransferCommandDirection>(value, ignoreCase: true, out var parsed) || !Enum.IsDefined(parsed))
-                throw new ArgumentException("Transfer direction must be Download or Upload.");
-            direction = parsed.ToString();
-        }
-        var ids = request.TransferIds.ToHashSet();
-        return GetTransfersAsync(new(Limit: Math.Max(1, ids.Count), Direction: direction, TransferIds: ids), cancellationToken);
-    }
-
     public async Task<TransferTimelinePageDto> GetTransfersAsync(
         TransferQuery query, CancellationToken cancellationToken = default)
     {
@@ -67,7 +51,7 @@ public sealed partial class TransferReadService(EngineStateStore live, DaemonRun
         var candidates = current.Values.Select(row => new LiveTransferCandidate(
             row.TransferId, row.Revision, row.RequestedAtUtc?.ToUnixTimeMilliseconds() ?? 0,
             MatchesTransferFilter(row, membershipQuery))).ToArray();
-        if (persistence.TransferHistory is not null && retainedCoverage.State != TransferRetainedCoverageState.Unavailable)
+        if (persistence.TransferHistory is not null && retainedCoverage.State != TransferCoverageState.Unavailable)
         {
             var retained = await persistence.TransferHistory.GetTransfersAsync(
                 query with { LiveCandidates = candidates, LiveHasMore = queueHasMore }, cancellationToken).ConfigureAwait(false);
@@ -118,7 +102,7 @@ public sealed partial class TransferReadService(EngineStateStore live, DaemonRun
                 ServerLogMessages.TransferGroupReadFailed(logger ?? NullLogger<TransferReadService>.Instance,
                     ex, activity?.TraceId.ToString() ?? Guid.NewGuid().ToString("N"), groups.Count,
                     (long)System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds, suppressed);
-            return new([], new(TransferRetainedCoverageState.Unavailable,
+            return new([], new(TransferCoverageState.Unavailable,
                 "Transfer folder totals could not be read."));
         }
     }
@@ -130,7 +114,7 @@ public sealed partial class TransferReadService(EngineStateStore live, DaemonRun
         ArgumentNullException.ThrowIfNull(groups);
         var readPosition = live.GetTransferReadPosition();
         var coverage = RetainedTransferCoverage();
-        if (coverage.State == TransferRetainedCoverageState.Unavailable
+        if (coverage.State == TransferCoverageState.Unavailable
             || persistence.TransferHistory is null)
             return new([], coverage, readPosition);
 
@@ -294,7 +278,7 @@ public sealed partial class TransferReadService(EngineStateStore live, DaemonRun
             result.RejectedCount,
             FailedCount: 0,
             result.Reasons.OrderBy(pair => pair.Key, StringComparer.Ordinal)
-                .Select(pair => new TransferCommandReasonCountDto(pair.Key, pair.Value))
+                .Select(pair => new ReasonCountDto(pair.Key, pair.Value))
                 .ToArray());
     }
 
@@ -319,18 +303,18 @@ public sealed partial class TransferReadService(EngineStateStore live, DaemonRun
     private TransferRetainedCoverageDto RetainedTransferCoverage()
     {
         if (!persistence.IsEnabled)
-            return new(TransferRetainedCoverageState.Unavailable, "PersistenceDisabled");
+            return new(TransferCoverageState.Unavailable, "PersistenceDisabled");
         if (!persistence.IsStarted || persistence.TransferHistory == null)
-            return new(TransferRetainedCoverageState.Unavailable, "PersistenceUnavailable");
+            return new(TransferCoverageState.Unavailable, "PersistenceUnavailable");
         return persistence.HealthSnapshot?.State switch
         {
             PersistenceHealthState.Degraded => new(
-                TransferRetainedCoverageState.Degraded,
+                TransferCoverageState.Degraded,
                 "PersistenceDegraded"),
             PersistenceHealthState.Unhealthy => new(
-                TransferRetainedCoverageState.Unavailable,
+                TransferCoverageState.Unavailable,
                 "PersistenceUnhealthy"),
-            _ => new(TransferRetainedCoverageState.Available),
+            _ => new(TransferCoverageState.Available),
         };
     }
 

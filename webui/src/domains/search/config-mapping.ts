@@ -10,7 +10,7 @@ const clearBound = {
   minSampleRate: 'clearMinSampleRate', maxSampleRate: 'clearMaxSampleRate',
   minBitDepth: 'clearMinBitDepth', maxBitDepth: 'clearMaxBitDepth',
 } as const;
-const integer = (value: number | string | null | undefined) => value == null ? null : Number(value);
+const integer = (value: number | null | undefined) => value == null ? null : Number(value);
 // A single comma separates names and a doubled comma belongs to the name.
 const parseUsernames = (text: string) => (text.match(/(?:[^,]|,,)+/g) ?? [])
   .map(name => name.trim().replaceAll(',,', ',')).filter(Boolean);

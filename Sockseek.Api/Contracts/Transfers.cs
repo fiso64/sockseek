@@ -2,8 +2,149 @@ using System.Text.Json.Serialization;
 
 namespace Sockseek.Api;
 
-[JsonConverter(typeof(JsonStringEnumConverter<TransferRetainedCoverageState>))]
-public enum TransferRetainedCoverageState
+/// <summary>
+/// Stable source and ownership metadata for a transfer. PeerUploadSpeed is
+/// Soulseek-advertised bytes per second, distinct from measured transfer speed.
+/// </summary>
+public sealed record TransferIdentityFieldsDto(
+    Guid? JobId,
+    Guid? WorkflowId,
+    string Direction,
+    string Source,
+    string? Username,
+    string? RemotePath,
+    string? CandidateKey,
+    string? GroupRef = null,
+    string? GroupDisplayPath = null,
+    // Search-response evidence for this exact transfer candidate, not the
+    // transfer's measured throughput. Absent for target-only transfers.
+    int? PeerUploadSpeed = null,
+    bool? PeerHasFreeUploadSlot = null,
+    string? GroupRelativePath = null,
+    TransferGroupKind GroupKind = TransferGroupKind.Directory,
+    FallbackSourceDto? Fallback = null);
+
+/// <summary>
+/// Where one transfer is in its lifecycle. An ended transfer describes its
+/// result through <see cref="TransferTerminalOutcome"/>.
+/// </summary>
+[JsonConverter(typeof(JsonStringEnumConverter<TransferPhase>))]
+public enum TransferPhase
+{
+    /// <summary>Accepted by the daemon; the transport has not reported a state yet.</summary>
+    Starting,
+    /// <summary>Waiting for a local slot. For uploads, the daemon's own upload queue.</summary>
+    QueuedLocally,
+    Requested,
+    /// <summary>Waiting in the remote peer's upload queue.</summary>
+    QueuedRemotely,
+    /// <summary>
+    /// The peer cannot serve the file now (offline, unreachable or over its
+    /// queue limit). The download is kept and asked for again later.
+    /// </summary>
+    QueuedForPeer,
+    Initializing,
+    InProgress,
+    /// <summary>The bytes arrived; the output is being verified and placed.</summary>
+    Finalizing,
+    /// <summary>An attempt failed and the transfer has not ended.</summary>
+    Retrying,
+    Ended,
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<TransferTerminalOutcome>))]
+public enum TransferTerminalOutcome
+{
+    None,
+    Succeeded,
+    Cancelled,
+    Failed,
+    Interrupted,
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<TransferFailureReason>))]
+public enum TransferFailureReason
+{
+    None,
+    FileUnavailable,
+    FileNoLongerShared,
+    FileChanged,
+    InvalidOffset,
+    Denied,
+    PeerDisconnected,
+    ConnectionFailed,
+    TransferTimedOut,
+    InternalError,
+    Unknown,
+    LocalStorageError,
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<TransferCancellationSource>))]
+public enum TransferCancellationSource
+{
+    None,
+    User,
+    /// <summary>The owning job stopped the transfer; the user did not cancel it.</summary>
+    OwningJob,
+    Peer,
+    DaemonShutdown,
+    CatalogInvalidation,
+}
+
+/// <summary>A cohesive replacement for the current transfer state.</summary>
+public sealed record TransferStatusFieldsDto(
+    TransferPhase Phase,
+    string? LocalPath,
+    int AttemptCount,
+    bool IsTerminal,
+    TransferTerminalOutcome TerminalOutcome = TransferTerminalOutcome.None,
+    TransferFailureReason FailureReason = TransferFailureReason.None,
+    TransferCancellationSource CancellationSource = TransferCancellationSource.None,
+    bool CanCancel = false,
+    bool CanRetry = false,
+    DateTimeOffset? CompletedAtUtc = null,
+    string? FailureMessage = null,
+    DateTimeOffset? RemovedAtUtc = null,
+    // A download's place in the peer's upload queue, as the peer last reported
+    // it. Present only while the phase is QueuedRemotely and the peer answered.
+    int? QueuePosition = null);
+
+public sealed record TransferSchedulingFieldsDto(
+    DateTimeOffset RequestedAtUtc,
+    DateTimeOffset? StartedAtUtc);
+
+/// <summary>A cohesive replacement for transfer byte progress.</summary>
+public sealed record TransferProgressFieldsDto(
+    long BytesTransferred,
+    long TotalBytes,
+    long? BytesPerSecond = null,
+    DateTimeOffset? LastProgressAtUtc = null);
+
+/// <summary>A complete transfer row across current state and retained history, keyed by TransferId.</summary>
+public sealed record TransferStateDto(
+    Guid TransferId,
+    long Revision,
+    TransferIdentityFieldsDto Identity,
+    TransferStatusFieldsDto Status,
+    TransferProgressFieldsDto Progress,
+    TransferSchedulingFieldsDto? Scheduling = null,
+    FileMetadataDto? File = null,
+    DateTimeOffset CreatedAtUtc = default);
+
+/// <summary>
+/// A new transfer uses Added. Existing transfers replace only the supplied state and
+/// progress components. Revision is the resulting entity revision.
+/// </summary>
+public sealed record TransferDeltaDto(
+    Guid TransferId,
+    long Revision,
+    TransferStateDto? Added = null,
+    TransferStatusFieldsDto? Status = null,
+    TransferProgressFieldsDto? Progress = null,
+    TransferSchedulingFieldsDto? Scheduling = null);
+
+[JsonConverter(typeof(JsonStringEnumConverter<TransferCoverageState>))]
+public enum TransferCoverageState
 {
     Available,
     Degraded,
@@ -11,14 +152,10 @@ public enum TransferRetainedCoverageState
 }
 
 public sealed record TransferRetainedCoverageDto(
-    TransferRetainedCoverageState State,
+    TransferCoverageState State,
     string? Reason = null);
 
 /// <summary>Looks up current visible timeline rows by exact transfer ID.</summary>
-public sealed record TransferLookupRequestDto(
-    IReadOnlyList<Guid> TransferIds,
-    string? Direction = null);
-
 [JsonConverter(typeof(JsonStringEnumConverter<TransferGroupKind>))]
 public enum TransferGroupKind { Directory, Files }
 
@@ -27,9 +164,6 @@ public sealed record TransferGroupKeyDto(
     TransferCommandDirection Direction,
     string? Username,
     string GroupRef);
-
-public sealed record TransferGroupSummariesRequestDto(
-    IReadOnlyList<TransferGroupKeyDto> Groups);
 
 /// <summary>
 /// Moving aggregate over all visible members of one transfer presentation group.
@@ -88,8 +222,6 @@ public sealed record BulkCancelTransfersRequestDto(
     string? Username = null,
     string? GroupRef = null);
 
-public sealed record TransferCommandReasonCountDto(string Reason, int Count);
-
 /// <summary>
 /// Fixed-size result for a command resolved against a target snapshot. A no-op
 /// means the requested state was already true when that target was processed.
@@ -100,7 +232,7 @@ public sealed record TransferCommandReceiptDto(
     int NoOpCount,
     int RejectedCount,
     int FailedCount,
-    IReadOnlyList<TransferCommandReasonCountDto> Reasons);
+    IReadOnlyList<ReasonCountDto> Reasons);
 
 /// <summary>
 /// Removes terminal transfers from ordinary listings; retained statistics are preserved. Username and GroupRef are exact,
@@ -190,3 +322,16 @@ public sealed record TransferAttemptHistoryDto(
     string? FailureMessage,
     long Revision,
     TransferCancellationSource CancellationSource);
+
+public sealed record TransferQueueEstimateDto(
+    int? AheadCount,
+    long QueueRevision);
+
+/// <summary>
+/// One current transfer record, including retained metadata after runtime retirement.
+/// Complete attempt history is available from the paged transfer-attempts resource.
+/// </summary>
+public sealed record TransferDetailDto(
+    TransferStateDto Transfer,
+    TransferQueueEstimateDto? QueueEstimate,
+    TransferAttemptHistoryDto? LatestAttempt);

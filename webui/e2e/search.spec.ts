@@ -1,4 +1,4 @@
-import { test, expect, selectByDragging } from './fixtures';
+import { test, expect, selectByDragging, jobRequest } from './fixtures';
 import type { Page, Request } from '@playwright/test';
 import { readFile, stat } from 'node:fs/promises';
 import { basename, dirname, join, win32 } from 'node:path';
@@ -7,8 +7,8 @@ import { performance } from 'node:perf_hooks';
 import type { Schema } from '../src/api/types';
 
 for (const mode of [
-  { label: 'Song Groups', endpoint: '/api/jobs/search/tracks', field: 'songQuery', title: 'title' },
-  { label: 'Album Groups', endpoint: '/api/jobs/search/albums', field: 'albumQuery', title: 'album' },
+  { label: 'Song Groups', field: 'songQuery', title: 'title' },
+  { label: 'Album Groups', field: 'albumQuery', title: 'album' },
 ] as const) {
   test(`${mode.label} keeps the artist meaning when switching input layouts`, async ({ page }) => {
     await page.goto('/overview');
@@ -27,9 +27,9 @@ for (const mode of [
     await page.locator('#global-search-title').fill('');
     await page.getByRole('button', { name: 'merge', exact: true }).click();
     await expect(input).toHaveValue('Casiopea');
-    const request = page.waitForRequest(req => new URL(req.url()).pathname === mode.endpoint && req.method() === 'POST');
+    const request = page.waitForRequest(req => new URL(req.url()).pathname === '/api/jobs' && req.method() === 'POST');
     await input.press('Enter');
-    expect((await request).postDataJSON()[mode.field]).toMatchObject({ artist: 'Casiopea', [mode.title]: null });
+    expect((await request).postDataJSON().job[mode.field]).toMatchObject({ artist: 'Casiopea', [mode.title]: null });
   });
 }
 
@@ -79,7 +79,7 @@ async function sortWithoutCreatingView(page: Page, value: string, order: Schema<
       const summaryResponse = await page.request.get(`/api/search-views/${view.viewId}`);
       const summary = await summaryResponse.json() as Schema<'SearchViewSummaryDto'>;
       const pageResponse = await page.request.get(`/api/search-views/${view.viewId}/directories?revision=${summary.revision}&limit=100`);
-      const directories = await pageResponse.json() as Schema<'SearchViewDirectoryPageDto'>;
+      const directories = await pageResponse.json() as Schema<'SearchViewPageDtoOfSearchViewDirectoryDto'>;
       const bare = directories.items.find(item => item.ref.folderPath === '')!;
       const retrieval = await page.request.post(`/api/search-views/${view.viewId}/directories/retrieve`, { data: {
         revision: summary.revision, directory: bare.ref, idempotencyKey: randomUUID(),
@@ -112,7 +112,7 @@ async function sortWithoutCreatingView(page: Page, value: string, order: Schema<
     await expect(page).not.toHaveURL(/submission=/);
     await page.goBack();
     const sourceRow = page.locator('.job-related-section').getByTestId('job-row');
-    await expect(sourceRow).toHaveAttribute('data-job-kind', 'search');
+    await expect(sourceRow).toHaveAttribute('data-job-kind', 'Search');
     await expect(sourceRow.getByTestId('job-stats')).toContainText('file');
     await expect(page.locator('.job-detail-meta').getByRole('button', { name: 'Open source job', exact: true })).toHaveCount(0);
     const downloadJobUrl = page.url();
@@ -158,8 +158,8 @@ async function sortWithoutCreatingView(page: Page, value: string, order: Schema<
 
       const jobsResponse = await page.request.get(`/api/jobs?submissionId=${receipt.submissionId}&includeAll=true&limit=100`);
       expect(jobsResponse.ok()).toBe(true);
-      const jobs = await jobsResponse.json() as Schema<'JobSummaryDto'>[];
-      const directory = jobs.find(job => job.display.kind === 'remote-directory')!;
+      const jobs = (await jobsResponse.json() as Schema<'PageDtoOfJobSummaryDto'>).items;
+      const directory = jobs.find(job => job.display.kind === 'RemoteDirectory')!;
       expect(directory.display.itemName).toBe('Selected files');
       await page.goto(`/jobs/${directory.jobId}`);
       await expect(page.locator('.folder-transfer-path')).toHaveText('Selected files');
@@ -356,7 +356,7 @@ test('keeps previous results usable while a refinement loads and explicitly reco
     const replacement = page.waitForResponse(response => response.ok()
       && new URL(response.url()).pathname.endsWith('/directories'));
     await unavailable.getByRole('button', { name: 'Retry' }).click();
-    const result = await (await replacement).json() as Schema<'SearchViewDirectoryPageDto'>;
+    const result = await (await replacement).json() as Schema<'SearchViewPageDtoOfSearchViewDirectoryDto'>;
     expect(Number(result.revision.counters.publicFileCount)).toBe(2);
     expect(Number(result.revision.counters.projectedFileCount)).toBe(1);
     await expect(unavailable).toHaveCount(0);
@@ -394,7 +394,7 @@ test('applies projection-only sort and live track conditions through an all-exce
   await daemon.command('staged-conditioned-music-search');
   let trackSubmissions = 0;
   page.on('request', request => {
-    if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/jobs/search/tracks')
+    if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/jobs')
       trackSubmissions++;
   });
   await page.getByRole('button', { name: /Search result mode:.*Choose mode/ }).click();
@@ -445,7 +445,7 @@ test('applies projection-only sort and live track conditions through an all-exce
   const summary = await summaryResponse.json() as Schema<'SearchViewSummaryDto'>;
   const fullResponse = await page.request.get(`/api/search-views/${refinedView.viewId}/files?revision=${summary.revision}&limit=100`);
   expect(fullResponse.ok(), await fullResponse.text()).toBe(true);
-  const full = await fullResponse.json() as Schema<'SearchViewFilePageDto'>;
+  const full = await fullResponse.json() as Schema<'SearchViewPageDtoOfSearchViewFileDto'>;
   expect(full.items).toHaveLength(1);
   expect(full.items.some(file => file.remoteFilename.endsWith('.mp3'))).toBe(false);
   expect(full.items.find(file => file.remoteFilename.endsWith('.flac'))?.necessaryRejection).toBe('None');
@@ -525,7 +525,7 @@ test.describe('live album conditions', () => {
     await daemon.command('staged-conditioned-music-search');
     let searches = 0;
     page.on('request', request => {
-      if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/jobs/search/albums') searches++;
+      if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/jobs') searches++;
     });
     await page.goto('/jobs');
     await page.locator('#global-search-simple').fill('Album');
@@ -720,7 +720,7 @@ test('keeps a grouped track choice and all-except plan through live group reorde
   await expect(alpha.getByText('In library', { exact: true })).toBeVisible();
   await expect(beta.getByText('In library', { exact: true })).toHaveCount(0);
   const alternatives = page.waitForResponse(response => response.ok()
-    && new URL(response.url()).pathname.endsWith('/alternatives'));
+    && new URL(response.url()).pathname.endsWith('/options'));
   await alpha.locator('.group-options-button').click();
   const optionsPage = await (await alternatives).json() as Schema<'SearchViewTrackGroupOptionPageDto'>;
   const chosen = optionsPage.items.find(item => item.peer.username === 'second-peer')!;
@@ -737,7 +737,7 @@ test('keeps a grouped track choice and all-except plan through live group reorde
   await expect(filter).toBeFocused();
   let release!: () => void;
   const pending = new Promise<void>(resolve => { release = resolve; });
-  await page.route('**/alternatives?*', async route => {
+  await page.route('**/options?*', async route => {
     await pending;
     await route.continue();
   }, { times: 1 });
@@ -812,14 +812,14 @@ test('keeps a grouped track choice and all-except plan through live group reorde
   const jobsResponse = await page.request.get(
     `/api/jobs?submissionId=${receipt.submissionId}&includeAll=true&limit=100`);
   expect(jobsResponse.ok(), await jobsResponse.text()).toBe(true);
-  const songs = (await jobsResponse.json() as Schema<'JobSummaryDto'>[]).filter(job => job.display.kind === 'song');
+  const songs = (await jobsResponse.json() as Schema<'PageDtoOfJobSummaryDto'>).items.filter(job => job.display.kind === 'Song');
   expect(songs).toHaveLength(2);
   for (const song of songs) {
     const detailResponse = await page.request.get(`/api/jobs/${song.jobId}`);
     expect(detailResponse.ok(), await detailResponse.text()).toBe(true);
     const detail = await detailResponse.json() as Schema<'JobDetailDto'>;
-    expect(detail.payload?.kind).toBe('song');
-    if (detail.payload?.kind !== 'song') throw new Error('Expected a selected song download.');
+    expect(detail.payload?.kind).toBe('Song');
+    if (detail.payload?.kind !== 'Song') throw new Error('Expected a selected song download.');
     expect(Number(detail.payload.candidateCount)).toBe(1);
   }
 });
@@ -828,7 +828,7 @@ test('downloads only checked public files from a mixed chosen group album folder
   await page.clock.install();
   const searchSubmissions: string[] = [];
   page.on('request', request => {
-    if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/jobs/search/albums')
+    if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/jobs')
       searchSubmissions.push(request.url());
   });
   await daemon.command('local-group-library');
@@ -1000,7 +1000,7 @@ test('pages album alternative files without hiding the card picker', async ({ pa
   await expect(page.locator('.group-options-button')).toContainText('101 / 101');
   await expect(dialog).toHaveCount(0);
   await expect(page.locator('.group-result-group')).toContainText('25 - Track.flac');
-  const neighbor = page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/alternatives'));
+  const neighbor = page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/options'));
   await page.getByRole('button', { name: 'Previous option' }).click();
   const neighborPage = await (await neighbor).json() as Schema<'SearchViewAlbumGroupOptionPageDto'>;
   expect(neighborPage.items).toHaveLength(1);
@@ -1082,10 +1082,10 @@ test('preserves an independent global draft when opening a retained search', asy
   await expect(page.locator('#global-search-title')).toHaveValue('');
   await expect(page.getByRole('button', { name: /Search result mode: Album Groups/ })).toBeVisible();
   const accepted = page.waitForResponse(response => response.ok()
-    && response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/jobs/search/albums');
+    && response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/jobs');
   await page.locator('#global-search-artist').press('Enter');
   const response = await accepted;
-  expect(response.request().postDataJSON().albumQuery).toMatchObject({ artist: 'Fixture', album: null, searchHint: null });
+  expect(response.request().postDataJSON().job.albumQuery).toMatchObject({ artist: 'Fixture', album: null, searchHint: null });
   const job = await response.json() as Schema<'JobSummaryDto'>;
   const title = job.display.itemName ?? job.display.queryText!;
   expect(title).toBe('Fixture');
@@ -1253,7 +1253,7 @@ test('applies named profiles to a search and refines its results independently',
   await toggleProfile();
   await expect(min).toHaveValue('256');
   await min.fill('128');
-  const submitted = page.waitForRequest(req => new URL(req.url()).pathname === '/api/jobs/search/tracks');
+  const submitted = page.waitForRequest(req => new URL(req.url()).pathname === '/api/jobs');
   await query.press('Enter');
   expect((await submitted).postDataJSON().options).toMatchObject({
     profileNames: ['track-quality'], downloadSettings: { search: { necessaryCond: { minBitrate: 128, maxBitrate: 640 } } },
@@ -1355,8 +1355,8 @@ test('cancels the active search and deletes it from the result header', async ({
 });
 
 test('does not expose the previous search while browser history opens another job', async ({ page }) => {
-  const first = await page.request.post('/api/jobs/search', { data: { queryText: 'Fixture' } });
-  const second = await page.request.post('/api/jobs/search', { data: { queryText: 'Different' } });
+  const first = await page.request.post('/api/jobs', { data: jobRequest('Search', { queryText: 'Fixture' }) });
+  const second = await page.request.post('/api/jobs', { data: jobRequest('Search', { queryText: 'Different' }) });
   expect(first.status()).toBe(202);
   expect(second.status()).toBe(202);
   const firstJob = await first.json() as Schema<'JobSummaryDto'>;
@@ -1389,15 +1389,15 @@ test('searches again from one conditioned child, including after a whole-submiss
   await daemon.command('staged-conditioned-music-search');
   await daemon.command('next-search-batch');
   await daemon.command('finish-search');
-  const response = await page.request.post('/api/jobs/lists', { data: {
+  const response = await page.request.post('/api/jobs', { data: jobRequest('JobList', {
     name: 'Search replay batch',
     jobs: [
-      { kind: 'search-track', songQuery: { title: 'Track' }, includeFullResults: true, downloadSettings: {
+      { kind: 'TrackSearch', songQuery: { title: 'Track', artistMaybeWrong: false }, includeFullResults: true, groupResults: false, downloadSettings: {
         search: { necessaryCond: { minBitrate: 192 } },
       } },
-      { kind: 'search-generic', queryText: 'Sibling' },
+      { kind: 'Search', queryText: 'Sibling' },
     ],
-  } });
+  }) });
   expect(response.status(), await response.text()).toBe(202);
   const original = await response.json() as Schema<'JobSummaryDto'>;
   let root = original;
@@ -1448,7 +1448,7 @@ test('searches again from one conditioned child, including after a whole-submiss
     const replayedJobs = await page.request.get(
       `/api/jobs?submissionId=${replayed.summary.display.submissionId}&includeAll=true`);
     if (!replayedJobs.ok()) throw new Error(`Replayed jobs query ${replayedJobs.status()}: ${await replayedJobs.text()}`);
-    expect((await replayedJobs.json() as unknown[])).toHaveLength(1);
+    expect((await replayedJobs.json() as Schema<'PageDtoOfJobSummaryDto'>).items).toHaveLength(1);
   }
 });
 
@@ -1569,7 +1569,7 @@ test('retains a downloaded result and recovers after raw-search retention', asyn
   const retainedResponse = await page.request.get(
     `/api/search-views/${cached.viewId}/directories?revision=${cachedSummary.revision}&limit=100`);
   expect(retainedResponse.ok(), await retainedResponse.text()).toBe(true);
-  const retained = await retainedResponse.json() as Schema<'SearchViewDirectoryPageDto'>;
+  const retained = await retainedResponse.json() as Schema<'SearchViewPageDtoOfSearchViewDirectoryDto'>;
   expect(retained.items).toHaveLength(1);
   expect(retained.revision.retentionState).toBe('Complete');
   await expect(file).toBeVisible();
@@ -1658,10 +1658,10 @@ test('retrieves complete folder contents with retry while preserving selection',
   await page.goto('/jobs');
   await expect(page.locator('.search-history-row')).toHaveCount(1);
   await expect(page.locator('.search-history-row')).not.toContainText('Retrieve Folder');
-  const ordinary = await page.request.get('/api/jobs?excludeKinds=retrieve-folder');
-  expect(await ordinary.json()).toHaveLength(1);
+  const ordinary = await page.request.get('/api/jobs?excludeKinds=RetrieveFolder');
+  expect((await ordinary.json() as Schema<'PageDtoOfJobSummaryDto'>).items).toHaveLength(1);
   const all = await page.request.get('/api/jobs');
-  expect((await all.json()).some((job: Schema<'JobSummaryDto'>) => job.jobId === retrieval.jobId)).toBe(true);
+  expect((await all.json() as Schema<'PageDtoOfJobSummaryDto'>).items.some(job => job.jobId === retrieval.jobId)).toBe(true);
   await page.goto(`/jobs/${retrieval.jobId}`);
   const info = page.getByTestId('job-info-card');
   const facts = info.locator('dl');
@@ -1685,7 +1685,7 @@ test('downloads a File Search subfolder with a path rule that follows live arriv
   page.on('request', request => {
     if (request.method() === 'POST'
       && /\/directories\/retrieve$/.test(new URL(request.url()).pathname)) retrievalRequests += 1;
-    if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/jobs/search') searchRequests++;
+    if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/jobs') searchRequests++;
     if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/selection-counts'))
       countRevisions.push(Number(request.postDataJSON().revision));
   });
@@ -1773,10 +1773,10 @@ test('downloads a File Search subfolder with a path rule that follows live arriv
   expect(Number(liveSummary.counters.topLevelItemCount)).toBe(1);
   // Projection counters describe search hits; retrieved totals include the
   // extra folder contents. Both facts stay authoritative and distinct.
-  async function directoryAt(revision: number | string) {
+  async function directoryAt(revision: number) {
     const response = await page.request.get(`/api/search-views/${restoredView.viewId}/directories?revision=${revision}&limit=100`);
     expect(response.ok()).toBe(true);
-    const pageValue = await response.json() as Schema<'SearchViewDirectoryPageDto'>;
+    const pageValue = await response.json() as Schema<'SearchViewPageDtoOfSearchViewDirectoryDto'>;
     expect(pageValue.items).toHaveLength(1);
     return pageValue.items[0]!;
   }
@@ -1839,11 +1839,11 @@ test('downloads a File Search subfolder with a path rule that follows live arriv
 
 test('paints the Jobs tab before remounting cached search results and cancels on navigation', async ({ page, daemon }) => {
   await daemon.command('directory-selection-search');
-  const download = await page.request.post('/api/jobs/lists', { data: {
-    name: 'Previous download', jobs: [{ kind: 'remote-file', target: {
+  const download = await page.request.post('/api/jobs', { data: jobRequest('JobList', {
+    name: 'Previous download', jobs: [{ kind: 'RemoteFile', target: {
       username: 'fixture-peer', filename: 'Fixture\\Selected.txt', size: 128, extension: '.txt',
     } }],
-  } satisfies Schema<'SubmitJobListRequestDto'> });
+  }) });
   expect(download.status()).toBe(202);
   const job = await download.json() as Schema<'JobSummaryDto'>;
   await page.goto(`/jobs/${job.jobId}`);

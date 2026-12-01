@@ -316,7 +316,7 @@ public sealed class SearchViewCoordinator : IHostedService, IAsyncDisposable
             EffectiveSettingsMapper.ToSearchSettings(settings), baseline);
     }
 
-    public SearchViewFilePageDto? GetFiles(Guid viewId, long revision, string? cursor, int limit, SearchViewSortOrder? sortOrder = null, CancellationToken cancellationToken = default)
+    public SearchViewPageDto<SearchViewFileDto>? GetFiles(Guid viewId, long revision, string? cursor, int limit, SearchViewSortOrder? sortOrder = null, CancellationToken cancellationToken = default)
     {
         var snapshot = Cache.GetSnapshot(viewId, revision, cancellationToken);
         if (snapshot is null) return null;
@@ -331,7 +331,7 @@ public sealed class SearchViewCoordinator : IHostedService, IAsyncDisposable
             paging.Encode(page.NextPosition));
     }
 
-    public SearchViewDirectoryPageDto? GetDirectories(Guid viewId, long revision, string? cursor, int limit, SearchViewSortOrder? sortOrder = null, CancellationToken cancellationToken = default)
+    public SearchViewPageDto<SearchViewDirectoryDto>? GetDirectories(Guid viewId, long revision, string? cursor, int limit, SearchViewSortOrder? sortOrder = null, CancellationToken cancellationToken = default)
     {
         var snapshot = Cache.GetSnapshot(viewId, revision, cancellationToken);
         if (snapshot is null) return null;
@@ -370,7 +370,7 @@ public sealed class SearchViewCoordinator : IHostedService, IAsyncDisposable
             ToDto(page.DirectorySummary) with { HasFilteredFiles = snapshot.HasFilteredFiles(page.DirectorySummary) });
     }
 
-    public SearchViewTrackGroupPageDto? GetTrackGroups(Guid viewId, long revision, string? cursor, int limit, CancellationToken cancellationToken)
+    public SearchViewPageDto<SearchViewTrackGroupDto>? GetTrackGroups(Guid viewId, long revision, string? cursor, int limit, CancellationToken cancellationToken)
     {
         var snapshot = Cache.GetSnapshot(viewId, revision, cancellationToken);
         if (snapshot is null) return null;
@@ -402,7 +402,7 @@ public sealed class SearchViewCoordinator : IHostedService, IAsyncDisposable
             page.Positions);
     }
 
-    public SearchViewAlbumGroupPageDto? GetAlbumGroups(Guid viewId, long revision, string? cursor, int limit, CancellationToken cancellationToken)
+    public SearchViewPageDto<SearchViewAlbumGroupDto>? GetAlbumGroups(Guid viewId, long revision, string? cursor, int limit, CancellationToken cancellationToken)
     {
         var snapshot = Cache.GetSnapshot(viewId, revision, cancellationToken);
         if (snapshot is null) return null;
@@ -1249,12 +1249,12 @@ public sealed class SearchViewCoordinator : IHostedService, IAsyncDisposable
     private static SearchViewDirectoryDto ToDto(SearchViewDirectory row)
     {
         SearchViewFileDto best = ToDto(row.BestChild);
-        SearchViewDirectoryVisibility visibility = row switch
+        ShareVisibility visibility = row switch
         {
             { PublicMatchingFileCount: > 0, LockedMatchingFileCount: > 0 }
-                => SearchViewDirectoryVisibility.Mixed,
-            { PublicMatchingFileCount: > 0 } => SearchViewDirectoryVisibility.Public,
-            _ => SearchViewDirectoryVisibility.Locked,
+                => ShareVisibility.Mixed,
+            { PublicMatchingFileCount: > 0 } => ShareVisibility.Public,
+            _ => ShareVisibility.Locked,
         };
         return new(
             new PeerDirectoryRefDto(row.Ref, row.Username, row.FolderPath),

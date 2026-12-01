@@ -12,11 +12,10 @@ describe('wire audio metadata presentation', () => {
     expect(invalid.length).toBe(-2_147_483_648);
   });
 
-  it('preserves partial attributes, integer strings, and a real zero duration', () => {
-    expect(audioAttributes({ bitRate: 320, sampleRate: '44100', length: 0 })).toEqual({
+  it('preserves partial attributes and a real zero duration', () => {
+    expect(audioAttributes({ bitRate: 320, sampleRate: 44100, length: 0 })).toEqual({
       bitrateKbps: 320, sampleRateHz: 44100, bitDepth: undefined, lengthSeconds: 0,
     });
-    expect(formatLength(audioAttributes({ length: '125' })?.lengthSeconds)).toBe('2:05');
-    expect(audioAttributes({ length: 'not-a-number' })).toBeUndefined();
+    expect(formatLength(audioAttributes({ length: 125 })?.lengthSeconds)).toBe('2:05');
   });
 });

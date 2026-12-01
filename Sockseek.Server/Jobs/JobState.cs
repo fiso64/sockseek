@@ -9,11 +9,10 @@ using Sockseek.Server.Persistence;
 namespace Sockseek.Server;
 
 internal readonly record struct JobStateUpdate(
-    IReadOnlyList<JobReadState> Jobs, IReadOnlyList<WorkflowSummaryDto> Workflows,
-    IReadOnlyList<SearchStateDto> Searches, DateTimeOffset OccurredAt)
+    IReadOnlyList<JobReadState> Jobs, IReadOnlyList<WorkflowSummaryDto> Workflows, DateTimeOffset OccurredAt)
 {
-    public static JobStateUpdate Empty => new([], [], [], default);
-    public bool IsEmpty => Jobs.Count == 0 && Workflows.Count == 0 && Searches.Count == 0;
+    public static JobStateUpdate Empty => new([], [], default);
+    public bool IsEmpty => Jobs.Count == 0 && Workflows.Count == 0;
 }
 
 internal sealed record JobPageCapture(
@@ -32,7 +31,6 @@ internal sealed class JobState
     internal event Action? ListChanged;
     internal IEnumerable<JobReadState> Published => PublishedJobs;
     internal IEnumerable<WorkflowStateDto> PublishedWorkflows => projectedWorkflows.Values;
-    internal IEnumerable<SearchStateDto> Searches => searchStates.Values;
     internal bool HasWorkflow(Guid id) => workflows.ContainsKey(id);
     internal WorkflowStateDto? PublishedWorkflow(Guid id) => projectedWorkflows.GetValueOrDefault(id);
     internal JobReadState? PublishedJob(Guid id) => records.GetValueOrDefault(id)?.Published;
@@ -65,7 +63,6 @@ internal sealed class JobState
     private readonly Dictionary<Guid, Guid> extractJobIdsByResult = [];
     private readonly Dictionary<Guid, Guid> sourceJobIds = [];
     private readonly HashSet<Guid> executionCompletedJobs = [];
-    private readonly Dictionary<Guid, SearchStateDto> searchStates = [];
 
     private readonly Dictionary<Guid, WorkflowStateDto> projectedWorkflows = [];
 
@@ -100,16 +97,6 @@ internal sealed class JobState
         var current = new WorkflowStateDto(previous.Revision + 1, summary);
         projectedWorkflows[summary.WorkflowId] = current;
         return current;
-    }
-
-    internal bool ProjectSearch(SearchStateDto search)
-    {
-        var current = searchStates.GetValueOrDefault(search.JobId);
-        bool changed = current is null || search.Revision > current.Revision
-            || search.ResultCount != current.ResultCount || search.IsComplete != current.IsComplete;
-        if (search.IsComplete) searchStates.Remove(search.JobId);
-        else searchStates[search.JobId] = search;
-        return changed;
     }
 
     internal JobReadState? UpdateFileProgress(JobReferenceSnapshot reference, FileDownloadStateSnapshot file,
@@ -158,7 +145,7 @@ internal sealed class JobState
                 summaries.Add(directoryProjections.TryGetValue(id, out var directory)
                     ? UpdateDirectorySummary(id, directory) : UpdateJobRecord(job));
         changedContainerSummaries.Clear();
-        return new(summaries, [], [], containerSummaryChangedAt);
+        return new(summaries, [], containerSummaryChangedAt);
     }
 
     internal JobStateUpdate MarkActiveJobsInfrastructureFailed(string reason, string? detail = null)
@@ -198,14 +185,14 @@ internal sealed class JobState
             .Distinct()
             .Select(BuildWorkflowSummary)
             .ToList();
-        return new(changedJobs, changedWorkflows, [], DateTimeOffset.UtcNow);
+        return new(changedJobs, changedWorkflows, DateTimeOffset.UtcNow);
     }
 
     internal JobStateUpdate SetSourceJob(Guid jobId, Guid sourceJobId)
     {
         sourceJobIds[jobId] = sourceJobId;
         return jobs.TryGetValue(jobId, out var job)
-            ? new([UpdateJobRecord(job)], [], [], DateTimeOffset.UtcNow) : JobStateUpdate.Empty;
+            ? new([UpdateJobRecord(job)], [], DateTimeOffset.UtcNow) : JobStateUpdate.Empty;
     }
 
     internal JobStateUpdate Apply(CoreChange change) => change switch
@@ -227,15 +214,14 @@ internal sealed class JobState
     {
         var job = StoreJob(change.Job);
         MarkContainingSummariesChanged(job.Id, change.OccurredAtUtc);
-        return new([UpdateJobRecord(job)], [BuildWorkflowSummary(job.WorkflowId)], [], change.OccurredAtUtc);
+        return new([UpdateJobRecord(job)], [BuildWorkflowSummary(job.WorkflowId)], change.OccurredAtUtc);
     }
 
-    internal (HashSet<Guid> Jobs, Guid[] Searches) Retire(Guid workflowId, IReadOnlyCollection<Guid> retiredJobIds)
+    internal HashSet<Guid> Retire(Guid workflowId, IReadOnlyCollection<Guid> retiredJobIds)
     {
         var jobIds = retiredJobIds.Where(id => records.TryGetValue(id, out var record)
             && record.Current.WorkflowId == workflowId).ToHashSet();
-        if (jobIds.Count == 0) return (jobIds, []);
-        var searchJobIds = searchStates.Keys.Where(jobIds.Contains).ToArray();
+        if (jobIds.Count == 0) return jobIds;
         foreach (Guid id in jobIds.Select(id => records[id].Current.SubmissionId).OfType<Guid>().Distinct())
             MarkSubmissionRetained(id);
         // Preserve final membership before removing any child index.
@@ -249,7 +235,7 @@ internal sealed class JobState
             RemoveJobState(jobId);
         }
         if (!workflows.ContainsKey(workflowId)) projectedWorkflows.Remove(workflowId);
-        return (jobIds, searchJobIds);
+        return jobIds;
     }
 
     public bool IsJobAvailable(Guid jobId)
@@ -488,7 +474,6 @@ internal sealed class JobState
                 executionCompletedJobs.Count,
                 0,
                 0,
-                searchStates.Count,
                 records.Values.Count(entry => entry.Published is not null),
                 projectedWorkflows.Count,
                 0,
@@ -511,11 +496,6 @@ internal sealed class JobState
             && left.CompletedJobCount == right.CompletedJobCount
             && left.RootJobCount == right.RootJobCount;
 
-    private SearchStateDto? ToSearchState(JobSnapshot job)
-        => job.Payload is SearchJobSnapshotPayload search
-            ? new SearchStateDto(job.Id, job.WorkflowId, search.Revision, search.ResultCount, search.IsComplete)
-            : null;
-
     private WorkflowSummaryDto ToSummary(WorkflowStateRecord workflow)
         => workflow.ToSummary(records, executingRoots.ContainsKey(workflow.WorkflowId));
 
@@ -531,7 +511,7 @@ internal sealed class JobState
 
         if (workflows.TryGetValue(change.WorkflowId, out var workflow) && workflow.ActiveJobCount == 0
             && (change.Started ? count == 0 : count == 1))
-            return new([], [ToSummary(workflow)], [], change.OccurredAtUtc);
+            return new([], [ToSummary(workflow)], change.OccurredAtUtc);
         return JobStateUpdate.Empty;
     }
 
@@ -579,9 +559,7 @@ internal sealed class JobState
         && (query.ExcludeKinds is null || !query.ExcludeKinds.Contains(record.Kind))
         && (query.LifecycleState is null || record.LifecycleState == query.LifecycleState)
         && (query.TerminalOutcome is null || record.TerminalOutcome == query.TerminalOutcome)
-        && (query.SkipReason is null || record.SkipReason == query.SkipReason)
         && (query.SubmissionId is null || record.SubmissionId == query.SubmissionId)
-        && (query.Role is null || record.Role == query.Role)
         && (query.ParentJobId is null || record.ParentJobId == query.ParentJobId)
         && (query.ParentJobId.HasValue || query.IncludeAll || IsDefaultRoot(record));
 
@@ -1289,7 +1267,7 @@ internal sealed class JobState
 
             string title = itemNameTitle
                 ?? firstRecord.QueryText
-                ?? firstRecord.Kind.ToWireString();
+                ?? firstRecord.Kind.ToString();
 
             var state = executing || ActiveJobCount > 0 ? ServerWorkflowState.Active
                 : FailedJobCount > 0 ? ServerWorkflowState.Failed
@@ -1326,7 +1304,6 @@ internal sealed class JobState
             RemoveSubmissionMember(removed.Current.SubmissionId, jobId);
         }
         executionCompletedJobs.Remove(jobId);
-        searchStates.Remove(jobId);
         parentJobIds.Remove(jobId);
         if (resultJobIds.Remove(jobId, out Guid resultJobId))
             extractJobIdsByResult.Remove(resultJobId);
@@ -1408,7 +1385,7 @@ internal sealed class JobState
                 summaries.Add(UpdateJobRecord(jobs[groupId]));
         }
         var workflowSummary = BuildWorkflowSummary(job.WorkflowId);
-        return new(summaries, [workflowSummary], [], occurredAtUtc);
+        return new(summaries, [workflowSummary], occurredAtUtc);
     }
 
     private JobStateUpdate OnJobResultCreated(JobResultCreatedChange change)
@@ -1455,7 +1432,7 @@ internal sealed class JobState
             workflowSummary = BuildWorkflowSummary(change.ExtractJob.WorkflowId);
 
         changedJobs = changedJobs.DistinctBy(summary => summary.JobId).ToList();
-        return new(changedJobs, workflowSummary != null ? [workflowSummary] : [], [], change.OccurredAtUtc);
+        return new(changedJobs, workflowSummary != null ? [workflowSummary] : [], change.OccurredAtUtc);
     }
 
     private JobStateUpdate OnJobChanged(JobSnapshotHeader snapshot, CoreChange change)
@@ -1470,9 +1447,7 @@ internal sealed class JobState
             ? PersistenceMutationPriority.Structural : PersistenceMutationPriority.Ordinary);
         MarkContainingSummariesChanged(job.Id, change.OccurredAtUtc);
         var summary = UpdateJobRecord(job);
-        var search = ToSearchState(job);
-        return new([summary], lifecycleChanged ? [BuildWorkflowSummary(job.WorkflowId)] : [],
-            search is null ? [] : [search], change.OccurredAtUtc);
+        return new([summary], lifecycleChanged ? [BuildWorkflowSummary(job.WorkflowId)] : [], change.OccurredAtUtc);
     }
 
     private JobStateUpdate OnJobExecutionCompleted(JobExecutionCompletedChange change)
@@ -1482,7 +1457,7 @@ internal sealed class JobState
         executionCompletedJobs.Add(change.Job.Id);
         var summary = UpdateJobRecord(job);
         var workflowSummary = BuildWorkflowSummary(change.Job.WorkflowId);
-        return new([summary], [workflowSummary], [], change.OccurredAtUtc);
+        return new([summary], [workflowSummary], change.OccurredAtUtc);
     }
 
 }

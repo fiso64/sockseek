@@ -64,7 +64,7 @@ public sealed class TransferAnalyticsFacade
             TransferAnalyticsCoverageDto coverage = Coverage(
                 definition.StartUtc,
                 snapshot.Coverage.CompleteFromUtc);
-            if (coverage.State == TransferAnalyticsCoverageState.Unavailable)
+            if (coverage.State == TransferCoverageState.Unavailable)
                 return Empty(definition, coverage);
 
             PersistedTransferAnalytics selected = snapshot.Ranges[0];
@@ -120,7 +120,7 @@ public sealed class TransferAnalyticsFacade
             return Empty(
                 definition,
                 new TransferAnalyticsCoverageDto(
-                    TransferAnalyticsCoverageState.Unavailable,
+                    TransferCoverageState.Unavailable,
                     null,
                     false,
                     "Transfer accounting could not be read from persistence."));
@@ -155,7 +155,7 @@ public sealed class TransferAnalyticsFacade
         if (completeFrom is null || health == PersistenceHealthState.Unhealthy)
         {
             return new(
-                TransferAnalyticsCoverageState.Unavailable,
+                TransferCoverageState.Unavailable,
                 completeFrom,
                 false,
                 health == PersistenceHealthState.Unhealthy
@@ -164,8 +164,8 @@ public sealed class TransferAnalyticsFacade
         }
         return new(
             health == PersistenceHealthState.Degraded
-                ? TransferAnalyticsCoverageState.Degraded
-                : TransferAnalyticsCoverageState.Available,
+                ? TransferCoverageState.Degraded
+                : TransferCoverageState.Available,
             completeFrom,
             start >= completeFrom,
             start >= completeFrom

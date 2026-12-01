@@ -2,7 +2,7 @@ import { nestedPageSize } from '../api-defaults';
 import { readFile, readdir, rm } from 'node:fs/promises';
 import { performance } from 'node:perf_hooks';
 import type { Page } from '@playwright/test';
-import { test, expect, measureApi } from './fixtures';
+import { test, expect, measureApi, jobRequest } from './fixtures';
 import type { Schema } from '../src/api/types';
 
 test.use({ trace: 'off', daemonLogMetrics: true });
@@ -25,7 +25,7 @@ test('retains 100-candidate Song and group fallback without leaking peer penalti
   const expectedPeers = Array.from({ length: 100 }, (_, index) => `Péér ${String(index).padStart(3, '0')}`);
   const expectedPath = (index: number) => `共有\\Option ${String(index).padStart(3, '0')}\\Artist - Song.mp3`;
   const measurements: { mode: string; acceptanceMs: number; fallbackUiMs: number;
-    detailMs: number; timelineMs: number; attemptsMs: number[]; rawApiMs: number[];
+    detailMs: number; timelineMs: number; attemptsMs: number[];
     browserDetailReads: number; childPageReads: number }[] = [];
   const workflowIds = new Set<string>();
 
@@ -34,14 +34,14 @@ test('retains 100-candidate Song and group fallback without leaking peer penalti
     const output = testInfo.outputPath(`${mode}-output`);
     await daemon.command('hold-download');
     const started = performance.now();
-    const response = await measureApi(daemon.url, group ? '/api/jobs/groups/tracks' : '/api/jobs/downloads/song', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+    const response = await measureApi(daemon.url, '/api/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(jobRequest(group ? 'SongGroups' : 'Song', {
         songQuery: { title: 'Song', artist: 'Artist', artistMaybeWrong: false },
         options: { outputParentDir: output, downloadSettings: {
           search: { minGroupShares: 1 },
           skip: { skipExisting: false },
           transfer: { maxDownloadRetries: 100, unknownErrorRetries: 0 },
         } },
-      } satisfies Schema<'SubmitSongJobRequestDto'>) });
+      })) });
     const acceptanceMs = response.elapsedMs;
     expect(response.status, response.body).toBe(202);
     const root = JSON.parse(response.body) as Schema<'JobSummaryDto'>;
@@ -74,7 +74,7 @@ test('retains 100-candidate Song and group fallback without leaking peer penalti
     const activeResponse = await page.request.get(`/api/jobs/${songId}`);
     expect(activeResponse.ok(), await activeResponse.text()).toBe(true);
     const active = await activeResponse.json() as Schema<'JobDetailDto'>;
-    expect(active.payload).toMatchObject({ kind: 'song', candidateCount: 100 });
+    expect(active.payload).toMatchObject({ kind: 'Song', candidateCount: 100 });
     expect(active.summary.lifecycle.lifecycleState).not.toBe('Terminal');
     const activeTransfersResponse = await page.request.get('/api/transfers?direction=download&limit=500');
     expect(activeTransfersResponse.ok(), await activeTransfersResponse.text()).toBe(true);
@@ -85,28 +85,6 @@ test('retains 100-candidate Song and group fallback without leaking peer penalti
     expect(activeTransfers.find(item => item.identity.username === 'Péér 099')).toMatchObject({
       progress: { bytesTransferred: 512, totalBytes: 1_024 },
     });
-
-    const rawApiMs: number[] = [];
-    async function readRawSource(retained = false) {
-      const response = await measureApi(daemon.url, `/api/jobs/${root.jobId}/raw?afterSequence=0&limit=500`);
-      if (retained && response.status === 404) {
-        expect(JSON.parse(response.body).code).toBe('SearchResultsUnavailable');
-        expect.soft(response.ok, `${mode} retained raw results: ${response.body}`).toBe(true);
-        return;
-      }
-      expect(response.ok, response.body).toBe(true);
-      const rows = JSON.parse(response.body) as Schema<'SearchRawResultDto'>[];
-      rawApiMs.push(response.elapsedMs);
-      expect(rows).toHaveLength(100);
-      expect(response.headers.get('x-next-sequence')).toBeNull();
-      expect(rows.map(row => row.username)).toEqual(expectedPeers);
-      expect(rows.map(row => row.filename)).toEqual(expectedPeers.map((_, index) => expectedPath(index)));
-      expect(rows.every(row => row.visibility === 'Public' && row.size === 1_024
-        && row.bitRate === 320 && row.length === 180)).toBe(true);
-      // The durable store records instants at millisecond precision.
-      return rows.map(row => ({ ...row, observedAtUtc: row.observedAtUtc ? Date.parse(row.observedAtUtc) : null }));
-    }
-    const liveRaw = await readRawSource();
 
     await daemon.command('report-fallback-downloads');
     const report = daemon.logs().reverse().find(line => line.startsWith('E2E_FALLBACK_DOWNLOADS '))!;
@@ -130,21 +108,19 @@ test('retains 100-candidate Song and group fallback without leaking peer penalti
     const retained = JSON.parse(retainedResponse.body) as Schema<'JobDetailDto'>;
     const detailMs = retainedResponse.elapsedMs;
     expect(retained.summary.lifecycle).toMatchObject({ lifecycleState: 'Terminal', terminalOutcome: 'Succeeded' });
-    expect(retained.payload).toMatchObject({ kind: 'song', candidateCount: 100,
+    expect(retained.payload).toMatchObject({ kind: 'Song', candidateCount: 100,
       resolvedUsername: 'Péér 099', resolvedFilename: expectedPath(99), resolvedSize: 1_024 });
-    const retainedRaw = await readRawSource(true);
-    if (retainedRaw) expect(retainedRaw).toEqual(liveRaw);
 
     if (group) {
       const groupResponse = await page.request.get(`/api/jobs/${root.jobId}`);
       expect(groupResponse.ok(), await groupResponse.text()).toBe(true);
       expect((await groupResponse.json() as Schema<'JobDetailDto'>).payload).toMatchObject({
-        kind: 'song-groups', songCount: 1, completedSongCount: 1, succeededSongCount: 1, failedSongCount: 0,
+        kind: 'SongGroups', songCount: 1, completedSongCount: 1, succeededSongCount: 1, failedSongCount: 0,
       });
       await page.goto(`/jobs/${root.jobId}`);
       await expect(page.getByTestId('job-info-card')).toHaveCount(0);
       await expect(page.locator('[data-testid="job-row"]')).toHaveCount(1);
-      await expect(page.getByTestId('job-row')).toHaveAttribute('data-job-kind', 'song');
+      await expect(page.getByTestId('job-row')).toHaveAttribute('data-job-kind', 'Song');
       await expect(page.locator('[data-testid="job-row"] .search-status-badge')).toHaveText('Complete');
     }
 
@@ -170,9 +146,9 @@ test('retains 100-candidate Song and group fallback without leaking peer penalti
     for (let index = 0; index < 100; index++) {
       const transfer = transfers.find(item => item.identity.username === expectedPeers[index])!;
 
-      const attemptsResponse = await measureApi(daemon.url, `/api/transfers/${transfer.transferId}/attempts?afterAttemptNumber=0&limit=500`);
+      const attemptsResponse = await measureApi(daemon.url, `/api/transfers/${transfer.transferId}/attempts?limit=500`);
       expect(attemptsResponse.ok, attemptsResponse.body).toBe(true);
-      const attempts = JSON.parse(attemptsResponse.body) as Schema<'TransferAttemptHistoryDto'>[];
+      const attempts = (JSON.parse(attemptsResponse.body) as Schema<'PageDtoOfTransferAttemptHistoryDto'>).items;
       attemptsMs.push(attemptsResponse.elapsedMs);
       expect(attempts).toHaveLength(1);
       expect(attempts[0]).toMatchObject({ transferId: transfer.transferId, attemptNumber: 1,
@@ -189,10 +165,10 @@ test('retains 100-candidate Song and group fallback without leaking peer penalti
     expect(new Set(browserDetailReads)).toEqual(new Set([root.jobId, songId].map(id => `/api/jobs/${id}`)));
     if (group) {
       expect(childPages.length).toBeGreaterThan(0);
-      expect(childPages.every(query => query.get('kind') === 'song' && query.get('limit') === String(nestedPageSize))).toBe(true);
+      expect(childPages.every(query => query.get('kind') === 'Song' && query.get('limit') === String(nestedPageSize))).toBe(true);
     } else expect(childPages).toHaveLength(0);
     page.off('request', onRequest);
-    measurements.push({ mode, acceptanceMs, fallbackUiMs, detailMs, timelineMs, attemptsMs, rawApiMs,
+    measurements.push({ mode, acceptanceMs, fallbackUiMs, detailMs, timelineMs, attemptsMs,
       browserDetailReads: browserDetailReads.length, childPageReads: childPages.length });
     const screenshot = testInfo.outputPath(`${mode}-retained.png`);
     await page.screenshot({ path: screenshot, animations: 'disabled' });
@@ -205,6 +181,5 @@ test('retains 100-candidate Song and group fallback without leaking peer penalti
     expect(measurement.detailMs, `${measurement.mode} retained detail`).toBeLessThan(100);
     expect(measurement.timelineMs, `${measurement.mode} retained timeline`).toBeLessThan(100);
     expect(Math.max(...measurement.attemptsMs), `${measurement.mode} durable attempts`).toBeLessThan(100);
-    expect(Math.max(...measurement.rawApiMs), `${measurement.mode} live/retained raw source`).toBeLessThan(100);
   }
 });

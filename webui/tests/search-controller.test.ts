@@ -103,7 +103,7 @@ describe('Search View request isolation', () => {
           : mode === 'album' ? 'AlbumDirectories' : mode === 'song-groups' ? 'TrackGroups' : 'AlbumGroups',
         counters: { ...summary('search').counters, topLevelItemCount: revision + 1, selectableOptionCount: revision + 1 } });
       class Api extends DaemonApiClient {
-        override async getSearchViewFiles(_id: string, revision: number | string) {
+        override async getSearchViewFiles(_id: string, revision: number) {
           return { revision: view(Number(revision)), items: [], nextCursor: null };
         }
         override getSearchViewDirectories = this.getSearchViewFiles;
@@ -214,9 +214,9 @@ describe('Search View request isolation', () => {
     const blockedPage = deferred<SearchViewFilePageDto>();
     const pageStarted = deferred<void>();
     const displayed = deferred<void>();
-    const revisions: (number | string)[] = [];
+    const revisions: (number)[] = [];
     class Api extends DaemonApiClient {
-      override async getSearchViewFiles(id: string, revision: number | string) {
+      override async getSearchViewFiles(id: string, revision: number) {
         revisions.push(revision);
         if (revision === 2) { pageStarted.resolve(); return blockedPage.promise; }
         return page(id, Number(revision));
@@ -258,14 +258,14 @@ describe('Search View request isolation', () => {
   it('cancels hidden read demand and ignores its late response without disturbing the resumed read', async () => {
     const oldUpdate = deferred<SearchViewUpdateDto>();
     const resumedUpdate = deferred<SearchViewUpdateDto>();
-    const revisions: (number | string)[] = [];
+    const revisions: (number)[] = [];
     const signals: (AbortSignal | undefined)[] = [];
     class Api extends DaemonApiClient {
-      override async getSearchViewFiles(id: string, revision: number | string) {
+      override async getSearchViewFiles(id: string, revision: number) {
         revisions.push(revision);
         return page(id, Number(revision));
       }
-      override getSearchViewUpdate(_id: string, _revision: number | string, signal?: AbortSignal) {
+      override getSearchViewUpdate(_id: string, _revision: number, signal?: AbortSignal) {
         signals.push(signal);
         return signals.length === 1 ? oldUpdate.promise : resumedUpdate.promise;
       }
@@ -349,10 +349,10 @@ describe('Search View request isolation', () => {
 
   it.each(['track', 'generic', 'album', 'song-groups', 'album-groups'] as const)(
     'opens finished %s searches only at a complete projection', async mode => {
-      const reads: (number | string)[] = [];
-      const ready: (number | string)[] = [];
+      const reads: (number)[] = [];
+      const ready: (number)[] = [];
       class Api extends DaemonApiClient {
-        override async getSearchViewFiles(id: string, revision: number | string) {
+        override async getSearchViewFiles(id: string, revision: number) {
           reads.push(revision);
           return { revision: summary(id, Number(revision)), items: [], nextCursor: null };
         }
@@ -380,14 +380,14 @@ describe('Search View request isolation', () => {
     const pending = deferred<SearchViewUpdateDto>();
     let signal: AbortSignal | undefined;
     let fail = true;
-    const reads: (number | string)[] = [];
+    const reads: (number)[] = [];
     class Api extends DaemonApiClient {
-      override async getSearchViewUpdate(_id: string, _revision: number | string, requestSignal?: AbortSignal) {
+      override async getSearchViewUpdate(_id: string, _revision: number, requestSignal?: AbortSignal) {
         if (fail) throw new Error('Catch-up unavailable');
         signal = requestSignal;
         return pending.promise;
       }
-      override async getSearchViewFiles(id: string, revision: number | string) {
+      override async getSearchViewFiles(id: string, revision: number) {
         reads.push(revision);
         return page(id, Number(revision));
       }
@@ -415,13 +415,13 @@ describe('Search View request isolation', () => {
 
   it('long-polls historical catch-up immediately between revisions without the polling interval', async () => {
     vi.useFakeTimers();
-    const updates: { revision: number | string; wait: boolean | undefined }[] = [];
+    const updates: { revision: number; wait: boolean | undefined }[] = [];
     class Api extends DaemonApiClient {
-      override async getSearchViewUpdate(id: string, revision: number | string, _signal?: AbortSignal, wait?: boolean) {
+      override async getSearchViewUpdate(id: string, revision: number, _signal?: AbortSignal, wait?: boolean) {
         updates.push({ revision, wait });
         return { summary: { ...summary(id, Number(revision) + 1), isComplete: Number(revision) === 2 }, hasNewRevision: true };
       }
-      override async getSearchViewFiles(id: string, revision: number | string) { return page(id, Number(revision)); }
+      override async getSearchViewFiles(id: string, revision: number) { return page(id, Number(revision)); }
     }
     const controller = new SearchViewController(new Api(), 60_000);
     try {
@@ -449,12 +449,12 @@ describe('Search View request isolation', () => {
     class Api extends DaemonApiClient {
       override async createSearchView() { return created; }
       override async commitSearchView(): Promise<never> { commits++; throw new Error('Unpublished commit'); }
-      override getSearchViewUpdate(_id: string, revision: number | string) {
+      override getSearchViewUpdate(_id: string, revision: number) {
         if (Number(revision) === 0) return Promise.resolve({ summary: partial, hasNewRevision: true });
         requested.resolve();
         return update.promise;
       }
-      override async getSearchViewDirectories(id: string, revision: number | string) {
+      override async getSearchViewDirectories(id: string, revision: number) {
         reads.push(`${id}:${revision}`);
         return { revision: { ...summary(id, Number(revision)), kind: 'GenericDirectories' as const },
           items: id === 'source' ? [directorySummary('folder')] : [], nextCursor: null };
@@ -624,7 +624,7 @@ describe('Search View request isolation', () => {
 
   it.each(['track', 'generic'] as const)('keeps the displayed %s view coherent until its replacement page is ready', async mode => {
     const requested = deferred<void>();
-    const replacement = deferred<SearchViewFilePageDto | Schema<'SearchViewDirectoryPageDto'>>();
+    const replacement = deferred<SearchViewFilePageDto | Schema<'SearchViewPageDtoOfSearchViewDirectoryDto'>>();
     const folder = directorySummary('stable-folder');
     const kind = mode === 'generic' ? 'GenericDirectories' : 'Files';
     const view = (id: string) => ({ ...summary(id), kind } as SearchViewSummaryDto);
@@ -640,8 +640,8 @@ describe('Search View request isolation', () => {
       }
       override async getSearchViewDirectories(id: string) {
         pageReads++;
-        if (id === 'replacement') { requested.resolve(); return await replacement.promise as Schema<'SearchViewDirectoryPageDto'>; }
-        return result(id) as Schema<'SearchViewDirectoryPageDto'>;
+        if (id === 'replacement') { requested.resolve(); return await replacement.promise as Schema<'SearchViewPageDtoOfSearchViewDirectoryDto'>; }
+        return result(id) as Schema<'SearchViewPageDtoOfSearchViewDirectoryDto'>;
       }
       override async countSearchViewSelection(_id: string, request: Schema<'CountSearchViewSelectionRequestDto'>) {
         return { revision: request.revision, publicFileCount: 1, lockedFileCount: 0, selectedItemCount: 1 };
@@ -1035,7 +1035,7 @@ describe('Search View request isolation', () => {
       override async getSearchViewDirectories(id: string) {
         return { revision: summary(id), items: [directory], nextCursor: null };
       }
-      override async getSearchViewDirectoryFiles(id: string, _ref: string, _revision: number | string,
+      override async getSearchViewDirectoryFiles(id: string, _ref: string, _revision: number,
         cursor?: string | null) {
         fetchedCursor = cursor;
         return { revision: summary(id), directory: directory.ref, directorySummary: directory,
@@ -1060,21 +1060,21 @@ describe('Search View request isolation', () => {
       ...directory.bestChild, ref, remoteFilename: `Music/${ref}.txt`,
     } });
     let revision = 1;
-    const reads: { revision: number | string; cursor: string | null | undefined; limit: number | undefined }[] = [];
+    const reads: { revision: number; cursor: string | null | undefined; limit: number | undefined }[] = [];
     class Api extends DaemonApiClient {
-      override async getSearchViewDirectories(id: string, requested: number | string) {
+      override async getSearchViewDirectories(id: string, requested: number) {
         const current = { ...directory, initialFiles: {
           items: [child(Number(requested) === 1 ? 'first' : 'arrived')], nextCursor: `preview-${requested}`,
         } };
         return { revision: summary(id, Number(requested)), items: [current], nextCursor: null };
       }
-      override async getSearchViewDirectoryFiles(id: string, _ref: string, requested: number | string,
+      override async getSearchViewDirectoryFiles(id: string, _ref: string, requested: number,
         cursor?: string | null, limit?: number) {
         reads.push({ revision: requested, cursor, limit });
         return { revision: summary(id, Number(requested)), directory: directory.ref,
           directorySummary: directory, items: [child(Number(requested) === 1 ? 'second' : 'first')], nextCursor: null };
       }
-      override async getSearchViewUpdate(id: string, requested: number | string) {
+      override async getSearchViewUpdate(id: string, requested: number) {
         return { summary: summary(id, revision), hasNewRevision: Number(requested) !== revision };
       }
     }
@@ -1104,14 +1104,14 @@ describe('Search View request isolation', () => {
     let revision = 1;
     let fail = true;
     const oldPage = deferred<Schema<'SearchViewDirectoryFilePageDto'>>();
-    const reads: { revision: number | string; cursor: string | null | undefined; limit: number | undefined }[] = [];
+    const reads: { revision: number; cursor: string | null | undefined; limit: number | undefined }[] = [];
     class Api extends DaemonApiClient {
-      override async getSearchViewDirectories(id: string, requested: number | string) {
+      override async getSearchViewDirectories(id: string, requested: number) {
         return { revision: summary(id, Number(requested)), items: [folder, other].map(directory => ({
           ...directory, initialFiles: { items: [child(`${directory.ref.ref}-${requested}`)], nextCursor: `preview-${requested}` },
         })), nextCursor: null };
       }
-      override getSearchViewDirectoryFiles(id: string, _ref: string, requested: number | string,
+      override getSearchViewDirectoryFiles(id: string, _ref: string, requested: number,
         cursor?: string | null, limit?: number) {
         reads.push({ revision: requested, cursor, limit });
         if (Number(requested) === 1) return oldPage.promise;
@@ -1119,7 +1119,7 @@ describe('Search View request isolation', () => {
         return Promise.resolve({ revision: summary(id, Number(requested)), directory: folder.ref,
           directorySummary: folder, items: [child(`continued-${requested}`)], nextCursor: null });
       }
-      override async getSearchViewUpdate(id: string, requested: number | string) {
+      override async getSearchViewUpdate(id: string, requested: number) {
         return { summary: summary(id, revision), hasNewRevision: Number(requested) !== revision };
       }
     }
@@ -1170,17 +1170,17 @@ describe('Search View request isolation', () => {
     let revision = 1;
     let fileReads = 0;
     class Api extends DaemonApiClient {
-      override async getSearchViewDirectories(id: string, requested: number | string) {
+      override async getSearchViewDirectories(id: string, requested: number) {
         return { revision: summary(id, Number(requested)), items: [{ ...folder,
           initialFiles: { items: [child(`preview-${requested}`)], nextCursor: `cursor-${requested}` } }], nextCursor: null };
       }
-      override getSearchViewDirectoryFiles(id: string, _ref: string, requested: number | string) {
+      override getSearchViewDirectoryFiles(id: string, _ref: string, requested: number) {
         fileReads += 1;
         if (Number(requested) === 2) { filesStarted.resolve(); return nextFiles.promise; }
         return Promise.resolve({ revision: summary(id), directory: folder.ref, directorySummary: folder,
           items: [child('continued-1')], nextCursor: null });
       }
-      override async getSearchViewUpdate(id: string, requested: number | string) {
+      override async getSearchViewUpdate(id: string, requested: number) {
         return { summary: summary(id, revision), hasNewRevision: Number(requested) !== revision };
       }
       override countSearchViewSelection(_id: string, request: Schema<'CountSearchViewSelectionRequestDto'>) {
@@ -1189,7 +1189,7 @@ describe('Search View request isolation', () => {
       }
     }
     const controller = new SearchViewController(new Api(), 60_000);
-    const observed: { revision: number | string | undefined; selectedRevision: number | string | null }[] = [];
+    const observed: { revision: number | undefined; selectedRevision: number | null }[] = [];
     const unsubscribe = controller.subscribe(state => {
       observed.push({ revision: state.summary?.revision, selectedRevision: state.selectionRevision });
       if (state.summary?.revision === 1 && state.selectionCounts) countDisplayed.resolve();
@@ -1223,14 +1223,14 @@ describe('Search View request isolation', () => {
   it.each(['representative', 'alternative'])('restores continued files for a chosen group album %s without duplicate reads', async chosen => {
     let revision = 1;
     let rejectChoiceCheck = false;
-    const directory = (ref: string, requested: number | string): Schema<'SearchViewDirectoryDto'> => {
+    const directory = (ref: string, requested: number): Schema<'SearchViewDirectoryDto'> => {
       const value = directorySummary(ref, ref);
       return { ...value, initialFiles: { items: [{ ref: `${ref}-${requested}`, relativePath: 'first.txt',
         file: { ...value.bestChild, ref: `${ref}-${requested}` } }], nextCursor: `${ref}-preview-${requested}` } };
     };
-    const reads: { ref: string; revision: number | string }[] = [];
+    const reads: { ref: string; revision: number }[] = [];
     class Api extends DaemonApiClient {
-      override async getSearchViewAlbumGroups(id: string, requested: number | string) {
+      override async getSearchViewAlbumGroups(id: string, requested: number) {
         return { revision: summary(id, Number(requested)), items: [{ ref: 'group',
           query: { artist: 'Artist', album: 'Album', artistMaybeWrong: false }, shareCount: 2,
           selectableOptionCount: 2, optionCount: 2, representative: directory('representative', requested) }], nextCursor: null };
@@ -1239,14 +1239,14 @@ describe('Search View request isolation', () => {
         return { revision: summary(id), groupRef: 'group',
           items: [directory('representative', 1), directory('alternative', 1)], nextCursor: null };
       }
-      override async getSearchViewDirectoryFiles(id: string, ref: string, requested: number | string) {
+      override async getSearchViewDirectoryFiles(id: string, ref: string, requested: number) {
         reads.push({ ref, revision: requested });
         const value = directory(ref, requested);
         return { revision: summary(id, Number(requested)), directory: value.ref,
           directorySummary: value, items: [{ ref: `${ref}-continued-${requested}`, relativePath: 'second.txt',
             file: { ...value.bestChild, ref: `${ref}-continued-${requested}` } }], nextCursor: null };
       }
-      override async getSearchViewUpdate(id: string, requested: number | string) {
+      override async getSearchViewUpdate(id: string, requested: number) {
         return { summary: summary(id, revision), hasNewRevision: Number(requested) !== revision };
       }
       override async resolveSearchViewChosenOptions(id: string, request: Schema<'ResolveSearchViewChosenOptionsRequestDto'>) {
@@ -1328,7 +1328,7 @@ describe('Search View request isolation', () => {
         return { revision: summary(id), items: [{ ref: 'group', query: { artist: 'Artist', album: 'Album',
           artistMaybeWrong: false }, shareCount: 2, selectableOptionCount: 2, optionCount: 2, representative: first }], nextCursor: null };
       }
-      override async getSearchViewAlbumGroupOptions(id: string, _ref: string, _revision: number | string, query: GroupOptionQuery = {}) {
+      override async getSearchViewAlbumGroupOptions(id: string, _ref: string, _revision: number, query: GroupOptionQuery = {}) {
         if (query.previousTo || query.nextTo) return { revision: summary(id), groupRef: 'group',
           items: [query.previousTo ? first : second], nextCursor: null };
         return { revision: summary(id), groupRef: 'group', items: [first, second], nextCursor: null };
@@ -1383,13 +1383,13 @@ describe('Search View request isolation', () => {
     view.kind = 'TrackGroups';
     view.counters.topLevelItemCount = 1;
     class Api extends DaemonApiClient {
-      override async getSearchViewTrackGroups(id: string, revision: number | string) {
+      override async getSearchViewTrackGroups(id: string, revision: number) {
         return { revision: summary(id, Number(revision)), items: Number(revision) === 3 ? [] : [{
           ref: 'group', query: { artist: 'Artist', title: 'Title', artistMaybeWrong: false },
           shareCount: 2, selectableOptionCount: 2, optionCount: 2, representative: first,
         }], nextCursor: null };
       }
-      override getSearchViewTrackGroupOptions(id: string, _group: string, revision: number | string, { cursor }: GroupOptionQuery = {}) {
+      override getSearchViewTrackGroupOptions(id: string, _group: string, revision: number, { cursor }: GroupOptionQuery = {}) {
         if (Number(revision) === 1 && cursor) return olderPage.promise;
         return Promise.resolve({ revision: summary(id, Number(revision)), groupRef: 'group',
           items: Number(revision) === 1 ? [first] : [second],
@@ -1441,7 +1441,7 @@ describe('Search View request isolation', () => {
         return { revision: summary(id), items: [{ ref: 'group', query: { artist: 'Artist', title: 'Title',
           artistMaybeWrong: false }, shareCount: 2, selectableOptionCount: 1, optionCount: 2, representative: first }], nextCursor: null };
       }
-      override async getSearchViewTrackGroupOptions(id: string, _group: string, _revision: number | string, { cursor, previousTo, nextTo }: GroupOptionQuery = {}) {
+      override async getSearchViewTrackGroupOptions(id: string, _group: string, _revision: number, { cursor, previousTo, nextTo }: GroupOptionQuery = {}) {
         if (nextTo === first.ref) return { revision: summary(id), groupRef: 'group', items: [second], positions: [2], nextCursor: null };
         if (previousTo === second.ref) return { revision: summary(id), groupRef: 'group', items: [first], positions: [1], nextCursor: null };
         return { revision: summary(id), groupRef: 'group', items: cursor ? [second] : [first], nextCursor: cursor ? null : 'next' };
@@ -1500,13 +1500,13 @@ describe('Search View request isolation', () => {
     view.kind = 'TrackGroups';
     view.counters.topLevelItemCount = 1;
     class Api extends DaemonApiClient {
-      override async getSearchViewTrackGroups(id: string, revision: number | string) {
+      override async getSearchViewTrackGroups(id: string, revision: number) {
         return { revision: summary(id, Number(revision)), items: [{
           ref: 'group', query: { artist: 'Artist', title: 'Title', artistMaybeWrong: false },
           shareCount: 2, selectableOptionCount: 2, optionCount: 2, representative: first,
         }], nextCursor: null };
       }
-      override async getSearchViewTrackGroupOptions(id: string, _group: string, revision: number | string) {
+      override async getSearchViewTrackGroupOptions(id: string, _group: string, revision: number) {
         return { revision: summary(id, Number(revision)), groupRef: 'group',
           items: Number(revision) === 1 ? [first, second] : [first], nextCursor: null };
       }
@@ -1568,7 +1568,7 @@ describe('Search View request isolation', () => {
     view.kind = 'TrackGroups';
     view.counters.topLevelItemCount = 1;
     class Api extends DaemonApiClient {
-      override async getSearchViewTrackGroups(id: string, revision: number | string) {
+      override async getSearchViewTrackGroups(id: string, revision: number) {
         return { revision: summary(id, Number(revision)), items: [{
           ref: 'group', query: { artist: 'Artist', title: 'Title', artistMaybeWrong: false },
           shareCount: 1, selectableOptionCount: 1, optionCount: 1, representative: option,
@@ -1611,7 +1611,7 @@ describe('Search View request isolation', () => {
     view.kind = 'TrackGroups';
     view.counters.topLevelItemCount = 1;
     class Api extends DaemonApiClient {
-      override async getSearchViewTrackGroups(id: string, revision: number | string) {
+      override async getSearchViewTrackGroups(id: string, revision: number) {
         return { revision: summary(id, Number(revision)), items: Number(revision) === 1 ? [{
           ref: 'group', query: { artist: 'Artist', title: 'Title', artistMaybeWrong: false },
           shareCount: 1, selectableOptionCount: 1, optionCount: 1, representative: option,
@@ -1665,7 +1665,7 @@ describe('Search View request isolation', () => {
     let failFirst = true;
     class Api extends DaemonApiClient {
       override async getSearchViewDirectories(id: string) { return { revision: summary(id), items: directories, nextCursor: null }; }
-      override async retrieveSearchViewDirectory(_id: string, _revision: number | string, directory: Schema<'PeerDirectoryRefDto'>) { return jobSummary({ jobId: directory.ref }); }
+      override async retrieveSearchViewDirectory(_id: string, _revision: number, directory: Schema<'PeerDirectoryRefDto'>) { return jobSummary({ jobId: directory.ref }); }
       override async getJob(id: string): Promise<Schema<'JobDetailDto'>> {
         if (id === 'first' && failFirst) throw new Error('First status unavailable');
         return { summary: jobSummary({ jobId: id, lifecycle: { lifecycleState: 'Terminal', terminalOutcome: 'Succeeded' } }), payload: null, childCount: 0, sourceJobAvailable: false };
@@ -1728,7 +1728,7 @@ describe('Search View request isolation', () => {
     let revision = 1;
     let firstAttempts = 0;
     class Api extends DaemonApiClient {
-      override async getSearchViewDirectories(id: string, requestedRevision: number | string) {
+      override async getSearchViewDirectories(id: string, requestedRevision: number) {
         return { revision: summary(id, Number(requestedRevision)), items: directories, nextCursor: null };
       }
       override async retrieveSearchViewDirectory(...args: Parameters<DaemonApiClient['retrieveSearchViewDirectory']>) {
@@ -1744,7 +1744,7 @@ describe('Search View request isolation', () => {
         return { summary: jobSummary({ jobId: id, lifecycle: { lifecycleState: id === 'second-job' ? 'Terminal' : 'Running', terminalOutcome: id === 'second-job' ? 'Succeeded' : 'None' } }),
           payload: null, childCount: 0, sourceJobAvailable: false } as Schema<'JobDetailDto'>;
       }
-      override async getSearchViewUpdate(id: string, requestedRevision: number | string) {
+      override async getSearchViewUpdate(id: string, requestedRevision: number) {
         return { summary: summary(id, revision), hasNewRevision: Number(requestedRevision) !== revision };
       }
       override async getSearchViewDirectoryFiles(id: string, ref: string) {
@@ -1859,14 +1859,14 @@ describe('Search View request isolation', () => {
       result.counters.topLevelItemCount = value;
       return result;
     };
-    const counted: Array<number | string> = [];
+    const counted: Array<number> = [];
     class Api extends DaemonApiClient {
-      override async getSearchViewDirectories(id: string, requested: number | string) {
+      override async getSearchViewDirectories(id: string, requested: number) {
         // The chosen album stays first; later revisions only add other folders.
         return { revision: view(id, Number(requested)), nextCursor: null, items: [directorySummary('album'),
           ...Array.from({ length: Number(requested) - 1 }, (_, index) => directorySummary(`other-${index}`))] };
       }
-      override async getSearchViewUpdate(id: string, requested: number | string) {
+      override async getSearchViewUpdate(id: string, requested: number) {
         return { summary: view(id, revision), hasNewRevision: Number(requested) !== revision };
       }
       override async countSearchViewSelection(_id: string, request: Schema<'CountSearchViewSelectionRequestDto'>) {
@@ -1908,7 +1908,7 @@ describe('Search View request isolation', () => {
     const second = deferred<Schema<'CountSearchViewSelectionResponseDto'>>();
     const requests: Schema<'CountSearchViewSelectionRequestDto'>[] = [];
     class Api extends DaemonApiClient {
-      override async getSearchViewFiles(id: string, revision: number | string) { return page(id, Number(revision)); }
+      override async getSearchViewFiles(id: string, revision: number) { return page(id, Number(revision)); }
       override async getSearchViewUpdate(id: string) { return { summary: summary(id, 2), hasNewRevision: true }; }
       override countSearchViewSelection(_id: string, request: Schema<'CountSearchViewSelectionRequestDto'>) {
         requests.push(request);
@@ -1947,7 +1947,7 @@ describe('Search View request isolation', () => {
       return result;
     };
     class Api extends DaemonApiClient {
-      override async getSearchViewDirectories(id: string, revision: number | string) {
+      override async getSearchViewDirectories(id: string, revision: number) {
         return { revision: view(id, Number(revision)),
           items: selection === 'off-page' ? [directorySummary('other-folder')]
             : [directorySummary('folder'), directorySummary('other-folder')], nextCursor: null };
@@ -1993,11 +1993,11 @@ describe('Search View request isolation', () => {
     merged.kind = 'GenericDirectories';
     merged.isComplete = false;
     merged.counters.topLevelItemCount = 1;
-    const counted: Array<number | string> = [];
-    const resolved: Array<number | string> = [];
+    const counted: Array<number> = [];
+    const resolved: Array<number> = [];
     const committed: Parameters<DaemonApiClient['commitSearchView']>[] = [];
     class Api extends DaemonApiClient {
-      override async getSearchViewDirectories(_id: string, revision: number | string) {
+      override async getSearchViewDirectories(_id: string, revision: number) {
         return { revision: Number(revision) === 1 ? first : merged,
           items: Number(revision) === 1
             ? [directorySummary('child-b', 'A\\B'), directorySummary('child-c', 'A\\C')]
@@ -2106,7 +2106,7 @@ describe('Search View request isolation', () => {
     const pending = deferred<SearchViewFilePageDto>();
     let nextCalls = 0;
     class Api extends DaemonApiClient {
-      override async getSearchViewFiles(id: string, _revision: number | string, cursor?: string | null) {
+      override async getSearchViewFiles(id: string, _revision: number, cursor?: string | null) {
         if (cursor) { nextCalls++; return pending.promise; }
         return page(id, 1, 'next');
       }
@@ -2131,7 +2131,7 @@ describe('Search View request isolation', () => {
     const statusStarted = deferred<void>();
     let nextCalls = 0;
     class Api extends DaemonApiClient {
-      override async getSearchViewFiles(id: string, revision: number | string, cursor?: string | null) {
+      override async getSearchViewFiles(id: string, revision: number, cursor?: string | null) {
         if (cursor) { nextCalls++; return page(id, Number(revision)); }
         return page(id, Number(revision), 'next');
       }
@@ -2169,7 +2169,7 @@ describe('Search View request isolation', () => {
     let continuationReads = 0;
     let oldSignal: AbortSignal | undefined;
     const source = { ...summary('source'), kind };
-    const read = (id: string, _revision: number | string, cursor?: string | null, _limit?: number, signal?: AbortSignal): Promise<EmptyPage> => {
+    const read = (id: string, _revision: number, cursor?: string | null, _limit?: number, signal?: AbortSignal): Promise<EmptyPage> => {
       if (id === 'replacement') return Promise.reject(new Error('Replacement unavailable'));
       if (!cursor) return Promise.resolve({ revision: source, items: [], nextCursor: 'next' });
       continuationReads++;
@@ -2214,7 +2214,7 @@ describe('Search View request isolation', () => {
     let failNext = true;
     let failSummary = true;
     class Api extends DaemonApiClient {
-      override async getSearchViewFiles(id: string, _revision: number | string, cursor?: string | null) {
+      override async getSearchViewFiles(id: string, _revision: number, cursor?: string | null) {
         if (cursor && failNext) throw new Error('Next page unavailable');
         return page(id, 1, cursor ? null : 'next');
       }
@@ -2268,7 +2268,7 @@ describe('Search View request isolation', () => {
   it('retries the identical commit after a live revision changes', async () => {
     const requests: Parameters<DaemonApiClient['commitSearchView']>[] = [];
     class Api extends DaemonApiClient {
-      override async getSearchViewFiles(id: string, revision: number | string) { return page(id, Number(revision)); }
+      override async getSearchViewFiles(id: string, revision: number) { return page(id, Number(revision)); }
       override async getSearchViewUpdate(id: string) {
         return { summary: summary(id, 2), hasNewRevision: true };
       }
@@ -2300,7 +2300,7 @@ describe('Search View request isolation', () => {
     const pending = deferred<Schema<'SearchViewDirectoryFilePageDto'>>();
     let calls = 0;
     class Api extends DaemonApiClient {
-      override async getSearchViewFiles(id: string, revision: number | string) { return page(id, Number(revision)); }
+      override async getSearchViewFiles(id: string, revision: number) { return page(id, Number(revision)); }
       override getSearchViewDirectoryFiles() { calls += 1; return pending.promise; }
       override async getSearchViewUpdate(id: string) {
         return { summary: summary(id, 2), hasNewRevision: true };
@@ -2343,7 +2343,7 @@ describe('Search View request isolation', () => {
     let updateReads = 0;
     class Api extends DaemonApiClient {
       override async getSearchViewFiles(id: string) { return page(id); }
-      override getSearchViewUpdate(_id: string, _revision: number | string, signal?: AbortSignal) {
+      override getSearchViewUpdate(_id: string, _revision: number, signal?: AbortSignal) {
         updateSignal = signal;
         updateReads += 1;
         return pending.promise;
@@ -2369,7 +2369,7 @@ describe('Search View request isolation', () => {
     let oldSignal: AbortSignal | undefined;
     let continuationReads = 0;
     class Api extends DaemonApiClient {
-      override getSearchViewFiles(id: string, revision: number | string, cursor?: string | null, _limit?: number, _sort?: Schema<'SearchViewSortOrder'>, signal?: AbortSignal) {
+      override getSearchViewFiles(id: string, revision: number, cursor?: string | null, _limit?: number, _sort?: Schema<'SearchViewSortOrder'>, signal?: AbortSignal) {
         if (!cursor) return Promise.resolve(page(id, Number(revision), 'next'));
         continuationReads++;
         if (Number(revision) === 1) { oldSignal = signal; return pending.promise; }
@@ -2410,13 +2410,13 @@ describe('Search View read ordering', () => {
     let creates = 0, counts = 0;
     class Api extends DaemonApiClient {
       override async createSearchView(): Promise<SearchViewSummaryDto> { creates++; throw new Error('A sort must be a read'); }
-      override async getSearchViewFiles(id: string, revision: number | string, _cursor?: string | null,
+      override async getSearchViewFiles(id: string, revision: number, _cursor?: string | null,
         _limit?: number, order?: Schema<'SearchViewSortOrder'>) {
         orders.push(order);
         const items = [left.bestChild, right.bestChild];
         return { revision: summary(id, Number(revision)), items: order === 'Relevance' ? items : items.reverse(), nextCursor: null };
       }
-      override async getSearchViewDirectories(id: string, revision: number | string, _cursor?: string | null,
+      override async getSearchViewDirectories(id: string, revision: number, _cursor?: string | null,
         _limit?: number, order?: Schema<'SearchViewSortOrder'>) {
         orders.push(order);
         return { revision: summary(id, Number(revision)), items: order === 'Relevance' ? [left, right] : [right, left], nextCursor: null };
@@ -2485,7 +2485,7 @@ describe('Search View read ordering', () => {
     let oldSignal: AbortSignal | undefined;
     const reads: (string | undefined)[] = [];
     class Api extends DaemonApiClient {
-      override getSearchViewFiles(id: string, revision: number | string, _cursor?: string | null,
+      override getSearchViewFiles(id: string, revision: number, _cursor?: string | null,
         _limit?: number, order?: Schema<'SearchViewSortOrder'>, signal?: AbortSignal) {
         reads.push(order);
         if (order === 'UploadSpeed') { oldSignal = signal; return older.promise; }
@@ -2513,7 +2513,7 @@ describe('Search View read ordering', () => {
   it('keeps the displayed order on failure and retries without another View', async () => {
     let failing = true;
     class Api extends DaemonApiClient {
-      override async getSearchViewFiles(id: string, revision: number | string, _cursor?: string | null,
+      override async getSearchViewFiles(id: string, revision: number, _cursor?: string | null,
         _limit?: number, order?: Schema<'SearchViewSortOrder'>) {
         if (order === 'UploadSpeed' && failing) throw new Error('Page temporarily unavailable');
         return page(id, Number(revision));

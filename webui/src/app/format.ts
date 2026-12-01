@@ -34,16 +34,15 @@ export function soulseekStatusLabel(
 
 const countFormatter = new Intl.NumberFormat();
 
-export function formatCount(value: number | string | null | undefined): string {
-  if (typeof value === 'string' && /^-?\d+$/.test(value)) return countFormatter.format(BigInt(value));
+export function formatCount(value: number | null | undefined): string {
   return countFormatter.format(Number(value ?? 0));
 }
 
-export function formatCountWithNoun(value: number | string | null | undefined, singular: string, plural = `${singular}s`): string {
-  return `${formatCount(value)} ${value === 1 || value === '1' ? singular : plural}`;
+export function formatCountWithNoun(value: number | null | undefined, singular: string, plural = `${singular}s`): string {
+  return `${formatCount(value)} ${value === 1 ? singular : plural}`;
 }
 
-export function formatBytes(value: number | string | null | undefined): string {
+export function formatBytes(value: number | null | undefined): string {
   const bytes = Number(value ?? 0);
   if (bytes >= 1_000_000_000_000) return `${(bytes / 1_000_000_000_000).toFixed(2)} TB`;
   if (bytes >= 1_000_000_000) return `${(bytes / 1_000_000_000).toFixed(2)} GB`;
@@ -52,7 +51,7 @@ export function formatBytes(value: number | string | null | undefined): string {
   return `${bytes} B`;
 }
 
-export function formatSpeed(value: number | string | null | undefined): string | null {
+export function formatSpeed(value: number | null | undefined): string | null {
   if (value === null || value === undefined) return null;
   let speed = Number(value);
   if (!Number.isFinite(speed) || speed <= 0) return null;

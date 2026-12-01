@@ -29,7 +29,6 @@ public sealed class UserBrowseLiveStateTests
         Assert.AreEqual(queued, snapshot.UserBrowse);
         Assert.AreEqual(0, snapshot.Workflows.Count);
         Assert.AreEqual(0, snapshot.Jobs.Count);
-        Assert.AreEqual(0, snapshot.Searches.Count);
         Assert.AreEqual(0, snapshot.Transfers.Count);
         Assert.AreEqual(queued, snapshotUpdate.ChangedUserBrowse);
         Assert.AreEqual(running, deltaUpdate.ChangedUserBrowse);
@@ -78,7 +77,7 @@ public sealed class UserBrowseLiveStateTests
             PeerBrowsePhase.Receiving, 1, null, 0, 0, 0,
             DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, null, expiresAt, null, 1);
 
-        Assert.IsNull(UserBrowseDtoMapper.ToDto(resource).ExpiresAt);
+        Assert.IsNull(UserBrowseDtoMapper.ToDto(resource).ExpiresAtUtc);
         Assert.AreEqual(
             expiresAt,
             UserBrowseDtoMapper.ToDto(resource with
@@ -86,7 +85,7 @@ public sealed class UserBrowseLiveStateTests
                 State = PeerBrowseState.Complete,
                 Phase = PeerBrowsePhase.Ready,
                 CompletedAt = DateTimeOffset.UtcNow,
-            }).ExpiresAt);
+            }).ExpiresAtUtc);
     }
 
     [TestMethod]

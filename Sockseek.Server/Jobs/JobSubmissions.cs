@@ -34,7 +34,9 @@ public sealed partial class JobSubmissions
     private Configuration configuration;
     private readonly PersistenceCoordinator? persistence;
     private readonly EngineStateStore StateStore;
-    private readonly DaemonRuntime runtime;
+    private readonly DaemonRuntime? runtime;
+    // A one-shot run logs in as it goes; a daemon must be able to log in before it accepts work.
+    private readonly bool requiresLoginConfiguration = true;
     private readonly Action<Job, JobSnapshot, DownloadSettings, Guid?, bool> enqueue;
     private readonly InputArtifactCoordinator? inputArtifacts;
     private readonly ILogger<JobSubmissions> logger;
@@ -64,6 +66,24 @@ public sealed partial class JobSubmissions
         SettingsNormalizer.NormalizeDownloadPaths(defaultDownloadSettings, pathContext);
         var profiles = options.Profiles ?? ProfileCatalog.Empty;
         configuration = new(profiles, CreateJobSettingsResolver(options, profiles, pathContext));
+    }
+
+    /// <summary>
+    /// Accepts jobs for an engine the caller runs itself, with the settings it
+    /// already resolved from its own configuration: the local CLI.
+    /// </summary>
+    internal JobSubmissions(ServerOptions options, EngineSettings engineSettings, EngineStateStore stateStore,
+        Action<Job, JobSnapshot, DownloadSettings, Guid?, bool> enqueue, DownloadSettings defaultDownloadSettings,
+        SubmissionOptionsJobSettingsResolver resolver, ILoggerFactory loggerFactory)
+    {
+        this.options = options;
+        this.engineSettings = engineSettings;
+        StateStore = stateStore;
+        this.enqueue = enqueue;
+        logger = loggerFactory.CreateLogger<JobSubmissions>();
+        this.defaultDownloadSettings = SettingsCloner.Clone(defaultDownloadSettings);
+        configuration = new(options.Profiles ?? ProfileCatalog.Empty, resolver);
+        requiresLoginConfiguration = false;
     }
 
     public void ReloadProfiles(ProfileCatalog profiles)
@@ -119,86 +139,114 @@ public sealed partial class JobSubmissions
             .OrderBy(profile => profile.Name)
             .ToList();
 
-    public async Task<JobSummaryDto> SubmitExtractJobAsync(
-        SubmitExtractJobRequestDto request,
-        CancellationToken ct)
+    /// <summary>
+    /// The one way a job is submitted directly: a draft and the settings to
+    /// run it with. Previews and saved plans are accepted the same way later on.
+    /// </summary>
+    /// <param name="commit">A caller's idempotency key and request fingerprint; the key becomes the submission id.</param>
+    public async Task<JobSummaryDto> SubmitJobAsync(
+        JobDraftDto job, SubmissionOptionsDto? options = null, CancellationToken ct = default,
+        (Guid Key, string? Fingerprint)? commit = null)
     {
+        ArgumentNullException.ThrowIfNull(job);
         var resolver = SettingsResolver;
-        if (request.InputText is not null)
+        if (job is not ExtractJobDraftDto extract)
+            return await SubmitDraftAsync(job, options, resolver, ct, commit: commit).ConfigureAwait(false);
+        if (extract.InputText is not null)
+            return await SubmitInputTextAsync(extract, options, resolver, ct, commit).ConfigureAwait(false);
+        if (extract.ArtifactId is not null)
+            return await SubmitArtifactAsync(extract, extract.ArtifactId, options, resolver, ct, commit).ConfigureAwait(false);
+        return await SubmitDraftAsync(ResolveExtractInput(extract, options, resolver),
+            options, resolver, ct, commit: commit).ConfigureAwait(false);
+    }
+
+    private Task<JobSummaryDto> SubmitDraftAsync(
+        JobDraftDto draft,
+        SubmissionOptionsDto? options,
+        SubmissionOptionsJobSettingsResolver resolver,
+        CancellationToken ct,
+        Action<Job>? prepare = null,
+        string? artifactId = null,
+        (Guid Key, string? Fingerprint)? commit = null)
+    {
+        if (draft is JobListJobDraftDto { Jobs.Count: 0 })
+            throw new ArgumentException("job-list must contain at least one child job");
+        Job job = JobRequestMapper.CreateJob(draft);
+        prepare?.Invoke(job);
+        JobRequestMapper.ApplyDraftDownloadSettings(job, draft,
+            (item, patch) => resolver.SetJobOptions(item.Id, new SubmissionOptionsDto(DownloadSettings: patch)));
+        return SubmitJobAsync(job, options, ct, static (summary, _) => summary,
+            (draft as JobListJobDraftDto)?.Jobs, commit?.Key, (job as ExtractJob)?.PlannedSourceRevision, artifactId,
+            commit?.Fingerprint, resolver, draft.DownloadSettings);
+    }
+
+    // An uploaded or inline source is read once at acceptance and never written back.
+    private static SubmissionOptionsDto WithoutSourceMutation(SubmissionOptionsDto? options)
+        => (options ?? new SubmissionOptionsDto()) with
         {
-            if (request.ArtifactId is not null)
-                throw new ArgumentException("Supply either input text or an artifact, not both.");
-            if (!string.Equals(request.InputType, "CSV", StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(request.InputType, "List", StringComparison.OrdinalIgnoreCase))
-                throw new ArgumentException("Input text requires CSV or List input type.");
-            // The shared file extractors consume this transport spool during planning.
-            // Accepted plans own the extracted entries; execution never needs the spool.
-            string path = Path.Combine(Path.GetTempPath(), "sockseek-input-" + Guid.NewGuid().ToString("N"));
-            try
-            {
-                await File.WriteAllTextAsync(path, request.InputText, ct).ConfigureAwait(false);
-                var immutable = new DownloadSettingsPatchDto(Extraction: new ExtractionSettingsPatchDto(RemoveTracksFromSource: false));
-                var inputOptions = (request.Options ?? new SubmissionOptionsDto()) with
-                {
-                    DownloadSettings = DownloadSettingsPatchDtoMapper.Combine(request.Options?.DownloadSettings, immutable),
-                };
-                string? name = Path.GetFileName(request.Input?.Replace('\\', '/'));
-                var job = JobRequestMapper.CreateExtractJob(request with
-                    { Input = string.IsNullOrWhiteSpace(name) ? Path.GetFileName(path) : name });
-                job.ReadFromUpload(path);
-                return await SubmitJobAsync(job, inputOptions, ct, resolver: resolver).ConfigureAwait(false);
-            }
-            finally { File.Delete(path); }
-        }
-        if (request.ArtifactId == null)
+            DownloadSettings = DownloadSettingsPatchDtoMapper.Combine(options?.DownloadSettings,
+                new DownloadSettingsPatchDto(Extraction: new ExtractionSettingsPatchDto(RemoveTracksFromSource: false))),
+        };
+
+    private async Task<JobSummaryDto> SubmitInputTextAsync(
+        ExtractJobDraftDto draft,
+        SubmissionOptionsDto? options,
+        SubmissionOptionsJobSettingsResolver resolver,
+        CancellationToken ct,
+        (Guid Key, string? Fingerprint)? commit)
+    {
+        if (draft.ArtifactId is not null)
+            throw new ArgumentException("Supply either input text or an artifact, not both.");
+        if (!string.Equals(draft.InputType, "CSV", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(draft.InputType, "List", StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("Input text requires CSV or List input type.");
+        // The shared file extractors consume this transport spool during planning.
+        // Accepted plans own the extracted entries; execution never needs the spool.
+        string path = Path.Combine(Path.GetTempPath(), "sockseek-input-" + Guid.NewGuid().ToString("N"));
+        try
         {
-            var resolved = ResolveExtractInput(new ExtractJobDraftDto(request.Input, request.InputType), request.Options, resolver);
-            request = request with { Input = resolved.Input, InputType = resolved.InputType };
-            return await SubmitJobAsync(
-                JobRequestMapper.CreateExtractJob(request),
-                request.Options,
-                ct, resolver: resolver).ConfigureAwait(false);
+            await File.WriteAllTextAsync(path, draft.InputText, ct).ConfigureAwait(false);
+            string? name = Path.GetFileName(draft.Input?.Replace('\\', '/'));
+            return await SubmitDraftAsync(
+                draft with { Input = string.IsNullOrWhiteSpace(name) ? Path.GetFileName(path) : name, InputText = null },
+                WithoutSourceMutation(options), resolver, ct,
+                job => ((ExtractJob)job).ReadFromUpload(path), commit: commit).ConfigureAwait(false);
         }
+        finally { File.Delete(path); }
+    }
+
+    private async Task<JobSummaryDto> SubmitArtifactAsync(
+        ExtractJobDraftDto draft,
+        string artifactId,
+        SubmissionOptionsDto? options,
+        SubmissionOptionsJobSettingsResolver resolver,
+        CancellationToken ct,
+        (Guid Key, string? Fingerprint)? commit)
+    {
         if (inputArtifacts == null)
             throw new InputArtifactUnavailableException(
                 "Input artifacts are unavailable; ordinary inputs remain available.");
 
-        Guid submissionId = Guid.NewGuid();
+        Guid submissionId = commit?.Key ?? Guid.NewGuid();
         IReadOnlyDictionary<string, ResolvedInputArtifact> inputs =
-            await inputArtifacts.RetainAsync([request.ArtifactId], submissionId, ct)
-                .ConfigureAwait(false);
+            await inputArtifacts.RetainAsync([artifactId], submissionId, ct).ConfigureAwait(false);
         try
         {
-            var lease = inputs[request.ArtifactId];
-            string inputType = request.InputType
-                ?? (string.Equals(
-                        Path.GetExtension(lease.Artifact.OriginalName),
-                        ".csv",
-                        StringComparison.OrdinalIgnoreCase)
+            var lease = inputs[artifactId];
+            string inputType = draft.InputType
+                ?? (string.Equals(Path.GetExtension(lease.Artifact.OriginalName), ".csv", StringComparison.OrdinalIgnoreCase)
                     ? InputType.CSV.ToString()
                     : InputType.List.ToString());
-            var job = JobRequestMapper.CreateExtractJob(request with
-            {
-                Input = lease.InputName,
-                InputType = inputType,
-            });
-            job.ReadFromUpload(lease.Path);
-            job.PlannedSourceRevision = InputArtifactCoordinator.Revision(lease);
-            var immutablePatch = new DownloadSettingsPatchDto(
-                Extraction: new ExtractionSettingsPatchDto(RemoveTracksFromSource: false));
-            SubmissionOptionsDto options = (request.Options ?? new SubmissionOptionsDto()) with
-            {
-                DownloadSettings = DownloadSettingsPatchDtoMapper.Combine(
-                    request.Options?.DownloadSettings,
-                    immutablePatch),
-            };
-            return await SubmitJobAsync(
-                job,
-                options,
-                ct,
-                submissionId: submissionId,
-                sourceRevision: job.PlannedSourceRevision,
-                artifactId: request.ArtifactId, resolver: resolver).ConfigureAwait(false);
+            return await SubmitDraftAsync(
+                draft with { Input = lease.InputName, InputType = inputType },
+                WithoutSourceMutation(options), resolver, ct,
+                job =>
+                {
+                    var extract = (ExtractJob)job;
+                    extract.ReadFromUpload(lease.Path);
+                    extract.PlannedSourceRevision = InputArtifactCoordinator.Revision(lease);
+                },
+                artifactId, (submissionId, commit?.Fingerprint)).ConfigureAwait(false);
         }
         finally
         {
@@ -206,48 +254,13 @@ public sealed partial class JobSubmissions
             // and rerun no longer need the upload; failed admission releases it too.
             try
             {
-                await inputArtifacts.ReleaseAsync(submissionId, CancellationToken.None)
-                    .ConfigureAwait(false);
+                await inputArtifacts.ReleaseAsync(submissionId, CancellationToken.None).ConfigureAwait(false);
             }
             catch (Exception exception)
             {
                 ServerLogMessages.SubmissionArtifactReleaseFailed(logger, exception, submissionId);
             }
         }
-    }
-
-    public Task<JobSummaryDto> SubmitSearchJobAsync(SubmitSearchJobRequestDto request, CancellationToken ct)
-        => SubmitJobAsync(JobRequestMapper.CreateSearchJob(request), request.Options, ct);
-
-    public Task<JobSummaryDto> SubmitTrackSearchJobAsync(SubmitTrackSearchJobRequestDto request, CancellationToken ct)
-        => SubmitJobAsync(JobRequestMapper.CreateTrackSearchJob(request), request.Options, ct);
-
-    public Task<JobSummaryDto> SubmitAlbumSearchJobAsync(SubmitAlbumSearchJobRequestDto request, CancellationToken ct)
-        => SubmitJobAsync(JobRequestMapper.CreateAlbumSearchJob(request), request.Options, ct);
-
-    public Task<JobSummaryDto> SubmitSongJobAsync(SubmitSongJobRequestDto request, CancellationToken ct)
-        => SubmitJobAsync(JobRequestMapper.CreateSongJob(request), request.Options, ct);
-
-    public Task<JobSummaryDto> SubmitAlbumJobAsync(SubmitAlbumJobRequestDto request, CancellationToken ct)
-        => SubmitJobAsync(JobRequestMapper.CreateAlbumJob(request), request.Options, ct);
-
-    public Task<JobSummaryDto> SubmitSongGroupsJobAsync(SubmitSongGroupsJobRequestDto request, CancellationToken ct)
-        => SubmitJobAsync(JobRequestMapper.CreateSongGroupsJob(request), request.Options, ct);
-
-    public Task<JobSummaryDto> SubmitAlbumGroupsJobAsync(SubmitAlbumGroupsJobRequestDto request, CancellationToken ct)
-        => SubmitJobAsync(JobRequestMapper.CreateAlbumGroupsJob(request), request.Options, ct);
-
-    public Task<JobSummaryDto> SubmitJobListAsync(SubmitJobListRequestDto request, CancellationToken ct)
-    {
-        var resolver = SettingsResolver;
-        var job = JobRequestMapper.CreateJobList(request);
-        JobRequestMapper.ApplyDraftDownloadSettings(
-            job,
-            request.Jobs,
-            (item, patch) => resolver.SetJobOptions(
-                item.Id,
-                new SubmissionOptionsDto(DownloadSettings: patch)));
-        return SubmitJobAsync(job, request.Options, ct, request.Jobs, resolver: resolver);
     }
 
     public Task<StartUserShareDownloadsResponseDto> SubmitUserShareDownloadsAsync(
@@ -304,7 +317,7 @@ public sealed partial class JobSubmissions
 
     private void EnsureShareSubmissionConnection()
     {
-        if (runtime.SoulseekSession?.IsConnectedAndLoggedIn != true)
+        if (runtime?.SoulseekSession?.IsConnectedAndLoggedIn != true)
             throw new InvalidOperationException("Soulseek is not connected.");
     }
 
@@ -318,7 +331,7 @@ public sealed partial class JobSubmissions
     }
 
     public ResolveEffectiveSettingsResponseDto ResolveEffectiveSettings(
-        ResolveEffectiveSettingsRequestDto request)
+        JobRequestDto request)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(request.Job);
@@ -392,18 +405,6 @@ public sealed partial class JobSubmissions
         return containsRemoteTransfer;
     }
 
-    private Task<JobSummaryDto> SubmitJobAsync(
-        Job job,
-        SubmissionOptionsDto? options,
-        CancellationToken ct,
-        IReadOnlyList<JobDraftDto>? childDrafts = null,
-        Guid? submissionId = null,
-        SubmissionSourceRevision? sourceRevision = null,
-        string? artifactId = null,
-        SubmissionOptionsJobSettingsResolver? resolver = null)
-        => SubmitJobAsync(job, options, ct, static (summary, _) => summary,
-            childDrafts, submissionId, sourceRevision, artifactId, resolver: resolver);
-
     private async Task<TReceipt> SubmitJobAsync<TReceipt>(
         Job job,
         SubmissionOptionsDto? options,
@@ -414,7 +415,8 @@ public sealed partial class JobSubmissions
         SubmissionSourceRevision? sourceRevision = null,
         string? artifactId = null,
         string? commitFingerprint = null,
-        SubmissionOptionsJobSettingsResolver? resolver = null)
+        SubmissionOptionsJobSettingsResolver? resolver = null,
+        DownloadSettingsPatchDto? draftSettings = null)
     {
         resolver ??= SettingsResolver;
         using var activity = SubmissionActivities.StartActivity("submission.accept");
@@ -424,7 +426,8 @@ public sealed partial class JobSubmissions
         job.AssignWorkflow(options?.WorkflowId ?? job.WorkflowId);
         resolver.SetWorkflowOptions(job.WorkflowId, options);
 
-        var settings = ResolveRootSettings(job, resolver, options?.DownloadSettings, childDrafts);
+        var settings = ResolveRootSettings(job, resolver,
+            DownloadSettingsPatchDtoMapper.Combine(options?.DownloadSettings, draftSettings), childDrafts);
         activity?.AddEvent(new("prepared"));
         return await AcceptRootAsync(job, settings, resolver, planned: null, createReceipt, ct, activity,
             submissionId, sourceRevision, artifactId, commitFingerprint: commitFingerprint).ConfigureAwait(false);
@@ -535,7 +538,7 @@ public sealed partial class JobSubmissions
     {
         var settings = resolver.Resolve(defaultDownloadSettings, root);
         ValidateExplicitRemoteTransferOverrides(root, explicitPatch, settings, resolver, childDrafts);
-        if (!CanAcceptLoginRequiredJobs() && ContainsLoginRequiredJob(root, settings, resolver))
+        if (requiresLoginConfiguration && !CanAcceptLoginRequiredJobs() && ContainsLoginRequiredJob(root, settings, resolver))
             throw new ArgumentException("This server is not configured for Soulseek login. Configure username/password, enable random login, or use a non-login submission.");
         return settings;
     }

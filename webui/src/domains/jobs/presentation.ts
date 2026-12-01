@@ -8,15 +8,15 @@ export interface PresentedJob {
 }
 
 export function completedExtract(job: JobSummaryDto): boolean {
-  return job.display.kind === 'extract' && job.lifecycle.lifecycleState === 'Terminal'
+  return job.display.kind === 'Extract' && job.lifecycle.lifecycleState === 'Terminal'
     && job.lifecycle.terminalOutcome === 'Succeeded' && Boolean(job.relationships.resultJobId);
 }
 
 /** CLI result printing runs discovery without selecting a download target. */
 export function showsSearchResults(job: JobSummaryDto): boolean {
   // ServerPrintOption.Results | Link | Json, matching DownloadSettings.PrintResults.
-  return job.display.kind === 'search' || Boolean((job.display.printOption ?? 0) & (2 | 8 | 16))
-    && ['song', 'album', 'song-groups', 'album-groups'].includes(job.display.kind ?? '');
+  return job.display.kind === 'Search' || Boolean((job.display.printOption ?? 0) & (2 | 8 | 16))
+    && ['Song', 'Album', 'SongGroups', 'AlbumGroups'].includes(job.display.kind ?? '');
 }
 
 /** Presentation only: extraction and its executable result remain distinct jobs. */
@@ -40,12 +40,12 @@ export function presentJob(root: JobSummaryDto, jobs: ReadonlyMap<string, JobSum
 /** Hide implementation siblings even before extraction finishes; never hide unrelated follow-ups. */
 export function presentedJobs(rows: readonly JobSummaryDto[], jobs: ReadonlyMap<string, JobSummaryDto>): PresentedJob[] {
   const results = new Set<string>();
-  for (const job of jobs.values()) if (job.display.kind === 'extract' && job.relationships.resultJobId) {
+  for (const job of jobs.values()) if (job.display.kind === 'Extract' && job.relationships.resultJobId) {
     const result = jobs.get(job.relationships.resultJobId);
     if (!job.display.workflowId || !result?.display.workflowId || result.display.workflowId === job.display.workflowId) results.add(job.relationships.resultJobId);
   }
   return rows.filter((job) => !results.has(job.jobId!)
-    && !(job.relationships.sourceJobId && jobs.get(job.relationships.sourceJobId)?.display.kind === 'extract'
+    && !(job.relationships.sourceJobId && jobs.get(job.relationships.sourceJobId)?.display.kind === 'Extract'
       && (!job.display.workflowId || !jobs.get(job.relationships.sourceJobId)?.display.workflowId
         || job.display.workflowId === jobs.get(job.relationships.sourceJobId)?.display.workflowId)))
     .map((job) => presentJob(job, jobs));

@@ -104,7 +104,7 @@ test('pages and filters a 100k-file peer share without browser fan-out @Load @Pe
   expect(requests.filter(item => item.path.includes('/directories?'))).toHaveLength(1);
   expect(requests.filter(item => item.path.includes('/files?'))).toHaveLength(1);
   // A file outside the viewport must still be identifiable and selectable by keyboard.
-  const lastFile = first.items.filter(item => item.kind === 'file').at(-1)!;
+  const lastFile = first.items.filter(item => item.kind === 'File').at(-1)!;
   const checkbox = page.getByRole('checkbox', { name: lastFile.name });
   await expect(checkbox).toHaveCount(1);
   await checkbox.focus();
@@ -156,7 +156,7 @@ test('pages and filters a 100k-file peer share without browser fan-out @Load @Pe
   expect(warmSelectiveApiMs, 'One matching file must stay a fast bounded read.').toBeLessThan(100);
   expect(Number(warmPage.publicMatchingFileCount)).toBe(1);
   expect(Number(warmPage.publicMatchingBytes)).toBe(128);
-  expect(Number(warmPage.items.find(item => item.kind === 'directory')?.publicSubtreeFileCount)).toBe(100_000);
+  expect(Number(warmPage.items.find(item => item.kind === 'Directory')?.publicSubtreeFileCount)).toBe(100_000);
   await expect(page.locator('.shares-filter-count.inside')).toHaveText('1 matching file');
   await expect(page.locator('.share-tree-row.file .share-tree-name')).toHaveText(['Track 000001.flac']);
   const warmSelectiveMs = Math.round(performance.now() - warmStart);

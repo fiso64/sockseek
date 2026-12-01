@@ -195,7 +195,7 @@ public sealed class UploadPersistenceTests
         await using var updates = queries.ObserveTransferTimelineAsync(
             new(TransferCommandDirection.Upload), broadcaster, cancellation.Token).GetAsyncEnumerator();
         Assert.IsTrue(await updates.MoveNextAsync());
-        Assert.AreEqual(TransferRetainedCoverageState.Unavailable, updates.Current.RetainedCoverage.State);
+        Assert.AreEqual(TransferCoverageState.Unavailable, updates.Current.RetainedCoverage.State);
         await using var downloads = queries.ObserveTransferTimelineAsync(
             new(TransferCommandDirection.Download), broadcaster, cancellation.Token).GetAsyncEnumerator();
         Assert.IsTrue(await downloads.MoveNextAsync());
@@ -374,7 +374,7 @@ public sealed class UploadPersistenceTests
                 Assert.IsNull(cancelled.Attempt);
                 Assert.AreEqual(UploadTransferState.InProgress, uploads.Snapshot().Single(row => row.TransferId == active.TransferId).State);
                 Assert.AreEqual("QueuedLocally", (await persistence.TransferHistory!.GetTransferAsync(queuedId))!.Transfer.State);
-                var exact = await queries.LookupTransfersAsync(new([queuedId], "Upload"));
+                var exact = await queries.GetTransfersAsync(new(Limit: 1, Direction: "Upload", TransferIds: new HashSet<Guid> { queuedId }));
                 var groups = await queries.GetTransferGroupSummariesAsync([
                     new(TransferCommandDirection.Upload, "Peer", cancelled.GroupRef!),
                 ]);

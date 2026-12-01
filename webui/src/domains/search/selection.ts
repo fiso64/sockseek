@@ -12,7 +12,7 @@ export interface SearchSelectionState {
   readonly staleChoices: ReadonlySet<string>;
   readonly albumFileSelections: ReadonlyMap<string, { optionRef: string; mode: 'Only' | 'AllExcept'; refs: ReadonlySet<string> }>;
   readonly selectedAll: boolean;
-  readonly selectionRevision: number | string | null;
+  readonly selectionRevision: number | null;
   readonly selectionNeedsReview: boolean;
   readonly selectionTopLevelCount: number | null;
   readonly selectionRefs: ReadonlySet<string>;
@@ -399,7 +399,7 @@ export class SearchSelection {
       && !this.state.staleChoices.has(groupRef);
   }
 
-  input(revision: number | string = this.state.selectionRevision ?? this.summary!.revision): Schema<'CountSearchViewSelectionRequestDto'> {
+  input(revision: number = this.state.selectionRevision ?? this.summary!.revision): Schema<'CountSearchViewSelectionRequestDto'> {
     const albumFileSelections = Object.fromEntries([...this.state.albumFileSelections]
       .filter(([ref]) => this.selectedRef(ref))
       .map(([ref, selection]) => [ref, { mode: selection.mode, refs: [...selection.refs] }]));

@@ -23,5 +23,5 @@ internal static class ApiErrors
     public static IResult BadRequest(Exception exception)
         => Results.BadRequest(new ApiErrorDto(exception.Message,
             exception is UnsupportedNameFormatVariableException
-                ? "invalid-name-format-variable" : "InvalidRequest"));
+                ? "invalid-name-format-variable" : "invalid-request"));
 }

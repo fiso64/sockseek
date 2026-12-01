@@ -10,7 +10,7 @@ const row = (id: string, groupRef: string | null = null) => ({
     revision: 1,
     createdAtUtc: `2026-10-26T00:00:0${id}Z`,
     identity: { source: 'SoulseekPeer', direction: 'Download', username: 'Peer', groupRef: groupRef },
-    status: { attemptCount: 0, isTerminal: false, terminalOutcome: 'None', phase: 'QueuedLocally', availableActions: [] },
+    status: { attemptCount: 0, isTerminal: false, terminalOutcome: 'None', phase: 'QueuedLocally' },
     progress: { totalBytes: -1, bytesTransferred: 0 }
   }) as Schema<'TransferTimelineUpdateDto'>['items'][number];
 const totals = (groupRef: string, fileCount = 200) => ({
@@ -160,7 +160,7 @@ it('patches the canonical row without rebuilding membership and preserves it acr
   const live = {
     transferId: '2', revision: 1, createdAtUtc: row('2').createdAtUtc,
     identity: { direction: 'Download', source: 'RemoteFile' },
-    status: { phase: 'InProgress', isTerminal: false, attemptCount: 1, terminalOutcome: 'None', failureReason: 'None', cancellationSource: 'None' },
+    status: { canCancel: false, canRetry: false, phase: 'InProgress', isTerminal: false, attemptCount: 1, terminalOutcome: 'None', failureReason: 'None', cancellationSource: 'None' },
     progress: { bytesTransferred: 10, totalBytes: 100 },
   } satisfies Schema<'TransferStateDto'>;
   f.update({ windowTransferIds: ['2', '1'], changes: [{ transferId: '2', revision: 1, added: live }] });
@@ -211,7 +211,7 @@ it('renders complete HTTP snapshot rows through the same keyed reader as observa
   const f = fixture();
   const live = {
     transferId: '2', revision: 2, createdAtUtc: row('2').createdAtUtc, identity: { direction: 'Download', source: 'RemoteFile' },
-    status: { phase: 'InProgress', isTerminal: false, attemptCount: 1, terminalOutcome: 'None', failureReason: 'None', cancellationSource: 'None' },
+    status: { canCancel: false, canRetry: false, phase: 'InProgress', isTerminal: false, attemptCount: 1, terminalOutcome: 'None', failureReason: 'None', cancellationSource: 'None' },
     progress: { bytesTransferred: 50, totalBytes: 100 },
   } satisfies Schema<'TransferStateDto'>;
   f.getTransferTimeline.mockResolvedValueOnce({ items: [live], windowTransferIds: ['2'], removedTransferIds: [],
@@ -230,7 +230,7 @@ it('keeps the visible upload observation intact when a hidden download refresh f
   f.controller.observe('upload');
   const live = {
     transferId: '7', revision: 1, createdAtUtc: row('7').createdAtUtc, identity: { direction: 'Upload', source: 'RemoteFile' },
-    status: { phase: 'InProgress', isTerminal: false, attemptCount: 1, terminalOutcome: 'None', failureReason: 'None', cancellationSource: 'None' },
+    status: { canCancel: false, canRetry: false, phase: 'InProgress', isTerminal: false, attemptCount: 1, terminalOutcome: 'None', failureReason: 'None', cancellationSource: 'None' },
     progress: { bytesTransferred: 50, totalBytes: 100 },
   } satisfies Schema<'TransferStateDto'>;
   f.update({ windowTransferIds: ['7'], items: [{ ...live, revision: 2 }] });

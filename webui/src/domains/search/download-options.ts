@@ -26,7 +26,7 @@ export function searchDownloadOptionDefaults(
     options: downloadOptionsFromResolved(variant.settings),
   }));
   const defaults = variants.map(variant => variant.options);
-  const albumDirectory = variants.find(variant => variant.kind === 'album');
+  const albumDirectory = variants.find(variant => variant.kind === 'Album');
   const baseline = { ...defaults[0]! };
   if (albumDirectory) baseline.loadFullAlbumFolder = albumDirectory.options.loadFullAlbumFolder;
   const mixedFields = new Set<keyof DownloadOptions>();

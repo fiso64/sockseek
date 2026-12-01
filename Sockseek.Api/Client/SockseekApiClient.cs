@@ -16,10 +16,6 @@ internal sealed class ServerOriginHandler(Uri origin, HttpMessageHandler inner) 
     }
 }
 
-public sealed record CursorPage<T>(
-    IReadOnlyList<T> Items, string? NextCursor, StateStreamPositionDto? ReadPosition = null);
-public sealed record SequencePage<T>(IReadOnlyList<T> Items, long? NextSequence);
-public sealed record AttemptPage<T>(IReadOnlyList<T> Items, int? NextAttemptNumber);
 
 /// <summary>
 /// Owns a streamed picture response. Reading the body is explicit; disposing
@@ -48,12 +44,9 @@ public sealed record TransferHistoryFilter(
     Guid? JobId = null,
     Guid? WorkflowId = null,
     string? Direction = null,
-    string? Source = null,
     string? Phase = null,
     string? TerminalOutcome = null,
     string? Username = null,
-    DateTimeOffset? FromUtc = null,
-    DateTimeOffset? ToUtc = null,
     bool IncludeRemoved = false,
     string? GroupRef = null);
 
@@ -170,39 +163,16 @@ public sealed class SockseekApiClient
         Guid roomId, CancellationToken ct = default)
         => GetRequiredAsync<StateSnapshotDto>($"api/chat/rooms/{roomId}/snapshot", ct);
 
-    public async Task<JobSummaryDto> SubmitExtractJobAsync(SubmitExtractJobRequestDto request, CancellationToken ct = default)
-        => await PostJobAsync("api/jobs/extract", request, ct);
+    /// <summary>Submits a job. The draft's kind selects what runs.</summary>
+    public Task<JobSummaryDto> SubmitJobAsync(JobRequestDto request, CancellationToken ct = default)
+        => PostJobAsync("api/jobs", request, ct);
 
-    /// <summary>Submits a generic search job. Use projection methods to view the same raw results as files, folders, group tracks, or group albums.</summary>
-    public async Task<JobSummaryDto> SubmitSearchJobAsync(SubmitSearchJobRequestDto request, CancellationToken ct = default)
-        => await PostJobAsync("api/jobs/search", request, ct);
-
-    /// <summary>Submits a typed track search job. The default file result endpoint can infer its projection from the stored track query.</summary>
-    public async Task<JobSummaryDto> SubmitTrackSearchJobAsync(SubmitTrackSearchJobRequestDto request, CancellationToken ct = default)
-        => await PostJobAsync("api/jobs/search/tracks", request, ct);
-
-    /// <summary>Submits a typed album search job. The default folder result endpoint can infer its projection from the stored album query.</summary>
-    public async Task<JobSummaryDto> SubmitAlbumSearchJobAsync(SubmitAlbumSearchJobRequestDto request, CancellationToken ct = default)
-        => await PostJobAsync("api/jobs/search/albums", request, ct);
-
-    public async Task<JobSummaryDto> SubmitSongJobAsync(SubmitSongJobRequestDto request, CancellationToken ct = default)
-        => await PostJobAsync("api/jobs/downloads/song", request, ct);
-
-    public async Task<JobSummaryDto> SubmitAlbumJobAsync(SubmitAlbumJobRequestDto request, CancellationToken ct = default)
-        => await PostJobAsync("api/jobs/downloads/album", request, ct);
-
-    public async Task<JobSummaryDto> SubmitSongGroupsJobAsync(SubmitSongGroupsJobRequestDto request, CancellationToken ct = default)
-        => await PostJobAsync("api/jobs/groups/tracks", request, ct);
-
-    public async Task<JobSummaryDto> SubmitAlbumGroupsJobAsync(SubmitAlbumGroupsJobRequestDto request, CancellationToken ct = default)
-        => await PostJobAsync("api/jobs/groups/albums", request, ct);
-
-    public async Task<JobSummaryDto> SubmitJobListAsync(SubmitJobListRequestDto request, CancellationToken ct = default)
-        => await PostJobAsync("api/jobs/lists", request, ct);
+    public Task<JobSummaryDto> SubmitJobAsync(JobDraftDto job, SubmissionOptionsDto? options = null, CancellationToken ct = default)
+        => SubmitJobAsync(new JobRequestDto(job, options), ct);
 
     /// <summary>Resolves UI-safe effective settings without creating a workflow or runtime job.</summary>
     public async Task<ResolveEffectiveSettingsResponseDto> ResolveEffectiveSettingsAsync(
-        ResolveEffectiveSettingsRequestDto request,
+        JobRequestDto request,
         CancellationToken ct = default)
     {
         using var response = await http.PostAsJsonAsync(
@@ -217,9 +187,9 @@ public sealed class SockseekApiClient
     }
 
     public Task<CreateJobPreviewResponseDto> CreateJobPreviewAsync(
-        CreateJobPreviewRequestDto request,
+        JobRequestDto request,
         CancellationToken ct = default)
-        => PostRequiredAsync<CreateJobPreviewResponseDto, CreateJobPreviewRequestDto>(
+        => PostRequiredAsync<CreateJobPreviewResponseDto, JobRequestDto>(
             "api/job-previews",
             request,
             ct);
@@ -246,13 +216,6 @@ public sealed class SockseekApiClient
         return await ReadRequiredAsync<InputArtifactDto>(response, ct);
     }
 
-    public Task<InputArtifactDto?> GetInputArtifactAsync(
-        string artifactId,
-        CancellationToken ct = default)
-        => GetOptionalAsync<InputArtifactDto>(
-            $"api/input-artifacts/{Uri.EscapeDataString(artifactId)}",
-            ct);
-
     public Task<JobPreviewSummaryDto?> GetJobPreviewAsync(
         Guid previewId,
         CancellationToken ct = default,
@@ -260,7 +223,7 @@ public sealed class SockseekApiClient
         => GetOptionalAsync<JobPreviewSummaryDto>(
             $"api/job-previews/{previewId}" + (waitForCompletion ? "?waitForCompletion=true" : ""), ct);
 
-    public async Task<CursorPage<JobPreviewNodeDto>?> GetJobPreviewNodesPageAsync(
+    public async Task<PageDto<JobPreviewNodeDto>?> GetJobPreviewNodesPageAsync(
         Guid previewId,
         string? parentRef = null,
         string? cursor = null,
@@ -270,13 +233,7 @@ public sealed class SockseekApiClient
         string url = $"api/job-previews/{previewId}/nodes?limit={limit.ToString(System.Globalization.CultureInfo.InvariantCulture)}"
             + QueryPart("parentRef", parentRef)
             + QueryPart("cursor", cursor);
-        using var response = await http.GetAsync(url, ct);
-        if (response.StatusCode == HttpStatusCode.NotFound)
-            return null;
-        await EnsureSuccessAsync(response, ct);
-        return new CursorPage<JobPreviewNodeDto>(
-            await ReadRequiredAsync<IReadOnlyList<JobPreviewNodeDto>>(response, ct),
-            Header(response, "X-Next-Cursor"));
+        return await GetOptionalAsync<PageDto<JobPreviewNodeDto>>(url, ct);
     }
 
     public Task<CommitJobPreviewResponseDto> CommitJobPreviewAsync(
@@ -317,14 +274,14 @@ public sealed class SockseekApiClient
         => GetOptionalAsync<SearchViewDefinitionDto>(
             $"api/search-views/{viewId}/definition", ct);
 
-    public Task<SearchViewFilePageDto?> GetSearchViewFilesAsync(
+    public Task<SearchViewPageDto<SearchViewFileDto>?> GetSearchViewFilesAsync(
         Guid viewId,
         long revision,
         string? cursor = null,
         int limit = ServerProtocol.DefaultPageSize,
         SearchViewSortOrder? sortOrder = null,
         CancellationToken ct = default)
-        => GetOptionalAsync<SearchViewFilePageDto>(
+        => GetOptionalAsync<SearchViewPageDto<SearchViewFileDto>>(
             $"api/search-views/{viewId}/files"
             + $"?revision={revision.ToString(System.Globalization.CultureInfo.InvariantCulture)}"
             + $"&limit={limit.ToString(System.Globalization.CultureInfo.InvariantCulture)}"
@@ -332,14 +289,14 @@ public sealed class SockseekApiClient
             + QueryPart("sortOrder", sortOrder?.ToString()),
             ct);
 
-    public Task<SearchViewDirectoryPageDto?> GetSearchViewDirectoriesAsync(
+    public Task<SearchViewPageDto<SearchViewDirectoryDto>?> GetSearchViewDirectoriesAsync(
         Guid viewId,
         long revision,
         string? cursor = null,
         int limit = ServerProtocol.DefaultNestedPageSize,
         SearchViewSortOrder? sortOrder = null,
         CancellationToken ct = default)
-        => GetOptionalAsync<SearchViewDirectoryPageDto>(
+        => GetOptionalAsync<SearchViewPageDto<SearchViewDirectoryDto>>(
             $"api/search-views/{viewId}/directories"
             + $"?revision={revision.ToString(System.Globalization.CultureInfo.InvariantCulture)}"
             + $"&limit={limit.ToString(System.Globalization.CultureInfo.InvariantCulture)}"
@@ -370,13 +327,13 @@ public sealed class SockseekApiClient
             request,
             ct);
 
-    public Task<SearchViewTrackGroupPageDto?> GetSearchViewTrackGroupsAsync(
+    public Task<SearchViewPageDto<SearchViewTrackGroupDto>?> GetSearchViewTrackGroupsAsync(
         Guid viewId,
         long revision,
         string? cursor = null,
         int limit = ServerProtocol.DefaultPageSize,
         CancellationToken ct = default)
-        => GetOptionalAsync<SearchViewTrackGroupPageDto>(
+        => GetOptionalAsync<SearchViewPageDto<SearchViewTrackGroupDto>>(
             $"api/search-views/{viewId}/track-groups"
             + $"?revision={revision.ToString(System.Globalization.CultureInfo.InvariantCulture)}"
             + $"&limit={limit.ToString(System.Globalization.CultureInfo.InvariantCulture)}"
@@ -392,19 +349,19 @@ public sealed class SockseekApiClient
         CancellationToken ct = default,
         SearchViewGroupOptionQuery? query = null)
         => GetOptionalAsync<SearchViewTrackGroupOptionPageDto>(
-            $"api/search-views/{viewId}/track-groups/{Uri.EscapeDataString(groupRef)}/alternatives"
+            $"api/search-views/{viewId}/track-groups/{Uri.EscapeDataString(groupRef)}/options"
             + $"?revision={revision.ToString(System.Globalization.CultureInfo.InvariantCulture)}"
             + $"&limit={limit.ToString(System.Globalization.CultureInfo.InvariantCulture)}"
             + QueryPart("cursor", cursor) + OptionQueryParts(query),
             ct);
 
-    public Task<SearchViewAlbumGroupPageDto?> GetSearchViewAlbumGroupsAsync(
+    public Task<SearchViewPageDto<SearchViewAlbumGroupDto>?> GetSearchViewAlbumGroupsAsync(
         Guid viewId,
         long revision,
         string? cursor = null,
         int limit = ServerProtocol.DefaultNestedPageSize,
         CancellationToken ct = default)
-        => GetOptionalAsync<SearchViewAlbumGroupPageDto>(
+        => GetOptionalAsync<SearchViewPageDto<SearchViewAlbumGroupDto>>(
             $"api/search-views/{viewId}/album-groups"
             + $"?revision={revision.ToString(System.Globalization.CultureInfo.InvariantCulture)}"
             + $"&limit={limit.ToString(System.Globalization.CultureInfo.InvariantCulture)}"
@@ -420,7 +377,7 @@ public sealed class SockseekApiClient
         CancellationToken ct = default,
         SearchViewGroupOptionQuery? query = null)
         => GetOptionalAsync<SearchViewAlbumGroupOptionPageDto>(
-            $"api/search-views/{viewId}/album-groups/{Uri.EscapeDataString(groupRef)}/alternatives"
+            $"api/search-views/{viewId}/album-groups/{Uri.EscapeDataString(groupRef)}/options"
             + $"?revision={revision.ToString(System.Globalization.CultureInfo.InvariantCulture)}"
             + $"&limit={limit.ToString(System.Globalization.CultureInfo.InvariantCulture)}"
             + QueryPart("cursor", cursor) + OptionQueryParts(query),
@@ -497,7 +454,7 @@ public sealed class SockseekApiClient
         return jobs;
     }
 
-    public async Task<CursorPage<JobSummaryDto>> GetJobsPageAsync(
+    public async Task<PageDto<JobSummaryDto>> GetJobsPageAsync(
         JobQuery query,
         string? cursor = null,
         int limit = ServerProtocol.DefaultNestedPageSize,
@@ -507,19 +464,17 @@ public sealed class SockseekApiClient
             + $"?includeAll={query.IncludeAll.ToString().ToLowerInvariant()}"
             + QueryPart("lifecycleState", query.LifecycleState?.ToString())
             + QueryPart("terminalOutcome", query.TerminalOutcome?.ToString())
-            + QueryPart("skipReason", query.SkipReason?.ToString())
-            + QueryPart("kind", query.Kind?.ToWireString())
-            + string.Concat(query.ExcludeKinds?.Select(kind => QueryPart("excludeKinds", kind.ToWireString())) ?? [])
+            + QueryPart("kind", query.Kind?.ToString())
+            + string.Concat(query.ExcludeKinds?.Select(kind => QueryPart("excludeKinds", kind.ToString())) ?? [])
             + QueryPart("workflowId", query.WorkflowId?.ToString())
             + QueryPart("parentJobId", query.ParentJobId?.ToString())
             + QueryPart("submissionId", query.SubmissionId?.ToString())
-            + QueryPart("role", query.Role?.ToWireString())
             + QueryPart("newestFirst", query.NewestFirst.ToString().ToLowerInvariant())
             + QueryPart("excludeExtractResults", query.ExcludeExtractResults.ToString().ToLowerInvariant())
             + QueryPart("cursor", cursor)
             + QueryPart("limit", limit.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
-        return await GetCursorPageAsync<JobSummaryDto>(url, ct);
+        return await GetRequiredAsync<PageDto<JobSummaryDto>>(url, ct);
     }
 
     public async Task<JobListUpdateDto> GetJobListSnapshotAsync(JobListScopeDto scope, CancellationToken ct = default)
@@ -564,15 +519,6 @@ public sealed class SockseekApiClient
     public Task<WorkflowDetailDto?> GetWorkflowAsync(Guid workflowId, CancellationToken ct = default)
         => GetOptionalAsync<WorkflowDetailDto>($"api/workflows/{workflowId}", ct);
 
-    public async Task<CursorPage<SubmissionSummaryDto>> GetSubmissionsPageAsync(
-        string? cursor = null,
-        int limit = ServerProtocol.DefaultPageSize,
-        CancellationToken ct = default)
-        => await GetCursorPageAsync<SubmissionSummaryDto>(
-            $"api/submissions?limit={limit.ToString(System.Globalization.CultureInfo.InvariantCulture)}"
-            + QueryPart("cursor", cursor),
-            ct);
-
     public Task<SubmissionDetailDto?> GetSubmissionAsync(
         Guid submissionId,
         CancellationToken ct = default)
@@ -598,31 +544,6 @@ public sealed class SockseekApiClient
         return await ReadRequiredAsync<JobSummaryDto>(response, ct);
     }
 
-    public async Task<CursorPage<WorkflowSummaryDto>> GetWorkflowsPageAsync(
-        string? cursor = null,
-        int limit = ServerProtocol.DefaultPageSize,
-        CancellationToken ct = default)
-        => await GetCursorPageAsync<WorkflowSummaryDto>(
-            "api/workflows?limit=" + limit.ToString(System.Globalization.CultureInfo.InvariantCulture)
-            + QueryPart("cursor", cursor),
-            ct);
-
-    public async Task<SequencePage<SearchRawResultDto>?> GetRawSearchResultsPageAsync(
-        Guid jobId,
-        long afterSequence = 0,
-        int limit = ServerProtocol.DefaultPageSize,
-        CancellationToken ct = default)
-    {
-        using var response = await http.GetAsync(
-            $"api/jobs/{jobId}/raw?afterSequence={afterSequence}&limit={limit}", ct);
-        if (response.StatusCode == HttpStatusCode.NotFound)
-            return null;
-        await EnsureSuccessAsync(response, ct);
-        return new SequencePage<SearchRawResultDto>(
-            await ReadRequiredAsync<IReadOnlyList<SearchRawResultDto>>(response, ct),
-            HeaderLong(response, "X-Next-Sequence"));
-    }
-
     public async Task<TransferTimelinePageDto> GetTransfersPageAsync(
         TransferHistoryFilter? query = null,
         string? cursor = null,
@@ -634,13 +555,10 @@ public sealed class SockseekApiClient
             + QueryPart("jobId", query.JobId?.ToString())
             + QueryPart("workflowId", query.WorkflowId?.ToString())
             + QueryPart("direction", query.Direction)
-            + QueryPart("source", query.Source)
             + QueryPart("phase", query.Phase)
             + QueryPart("terminalOutcome", query.TerminalOutcome)
             + QueryPart("username", query.Username)
             + QueryPart("groupRef", query.GroupRef)
-            + QueryPart("fromUtc", query.FromUtc?.ToString("O"))
-            + QueryPart("toUtc", query.ToUtc?.ToString("O"))
             + QueryPart("includeRemoved", query.IncludeRemoved.ToString().ToLowerInvariant())
             + QueryPart("cursor", cursor);
         return await GetRequiredAsync<TransferTimelinePageDto>(url, ct);
@@ -650,12 +568,6 @@ public sealed class SockseekApiClient
         TransferTimelineScopeDto scope, CancellationToken ct = default)
         => PostRequiredAsync<TransferTimelineUpdateDto, TransferTimelineScopeDto>(
             "api/transfers/timeline", scope, ct);
-
-    public Task<TransferTimelinePageDto> LookupTransfersAsync(
-        TransferLookupRequestDto request,
-        CancellationToken ct = default)
-        => PostRequiredAsync<TransferTimelinePageDto, TransferLookupRequestDto>(
-            "api/transfers/lookup", request, ct);
 
     public Task<TransferAnalyticsDto> GetTransferAnalyticsAsync(
         string range = "24h",
@@ -675,14 +587,6 @@ public sealed class SockseekApiClient
         CancellationToken ct = default)
         => PostRequiredAsync<TransferCommandReceiptDto, BulkCancelTransfersRequestDto>(
             "api/transfers/cancel",
-            request,
-            ct);
-
-    public Task<TransferGroupSummariesResponseDto> GetTransferGroupSummariesAsync(
-        TransferGroupSummariesRequestDto request,
-        CancellationToken ct = default)
-        => PostRequiredAsync<TransferGroupSummariesResponseDto, TransferGroupSummariesRequestDto>(
-            "api/transfers/group-summaries",
             request,
             ct);
 
@@ -728,11 +632,6 @@ public sealed class SockseekApiClient
             "api/sharing/scans",
             ct);
 
-    public Task<ShareScanStateDto?> GetShareScanAsync(
-        Guid scanId,
-        CancellationToken ct = default)
-        => GetOptionalAsync<ShareScanStateDto>($"api/sharing/scans/{scanId}", ct);
-
     public async Task<ShareScanStateDto> CancelShareScanAsync(
         Guid scanId,
         CancellationToken ct = default)
@@ -757,37 +656,13 @@ public sealed class SockseekApiClient
             $"api/transfers/{transferId}/cancel",
             ct);
 
-    public async Task<LiveTransferPageDto> LoadLiveTransferPageAsync(
-        LiveTransferFilter? filter = null,
+    public Task<PageDto<TransferAttemptHistoryDto>?> GetTransferAttemptsPageAsync(
+        Guid transferId,
         string? cursor = null,
         int limit = ServerProtocol.DefaultPageSize,
         CancellationToken ct = default)
-    {
-        filter ??= new LiveTransferFilter();
-        string url = "api/transfers/live?limit="
-            + limit.ToString(System.Globalization.CultureInfo.InvariantCulture)
-            + QueryPart("direction", filter.Direction)
-            + QueryPart("state", filter.State)
-            + QueryPart("username", filter.Username)
-            + QueryPart("cursor", cursor);
-        return await GetRequiredAsync<LiveTransferPageDto>(url, ct);
-    }
-
-    public async Task<AttemptPage<TransferAttemptHistoryDto>?> GetTransferAttemptsPageAsync(
-        Guid transferId,
-        int afterAttemptNumber = 0,
-        int limit = ServerProtocol.DefaultPageSize,
-        CancellationToken ct = default)
-    {
-        using var response = await http.GetAsync(
-            $"api/transfers/{transferId}/attempts?afterAttemptNumber={afterAttemptNumber}&limit={limit}", ct);
-        if (response.StatusCode == HttpStatusCode.NotFound)
-            return null;
-        await EnsureSuccessAsync(response, ct);
-        return new AttemptPage<TransferAttemptHistoryDto>(
-            await ReadRequiredAsync<IReadOnlyList<TransferAttemptHistoryDto>>(response, ct),
-            HeaderInt(response, "X-Next-Attempt-Number"));
-    }
+        => GetOptionalAsync<PageDto<TransferAttemptHistoryDto>>(
+            $"api/transfers/{transferId}/attempts?limit={limit}" + QueryPart("cursor", cursor), ct);
 
     public async Task<PersistenceIntegrityResultDto> CheckPersistenceIntegrityAsync(CancellationToken ct = default)
         => await PostWithoutBodyAsync<PersistenceIntegrityResultDto>("api/persistence/integrity", ct);
@@ -804,55 +679,45 @@ public sealed class SockseekApiClient
     public async Task<PersistenceRetentionResultDto> RunPersistenceRetentionAsync(CancellationToken ct = default)
         => await PostWithoutBodyAsync<PersistenceRetentionResultDto>("api/persistence/retention", ct);
 
-    public async Task<JobSummaryDto?> StartRetrieveFolderAsync(Guid searchJobId, RetrieveFolderRequestDto request, CancellationToken ct = default)
-        => await PostOptionalSummaryAsync($"api/jobs/{searchJobId}/retrieve-folder", request, ct);
+    /// <summary>Starts new downloads from files or a folder among a job's results.</summary>
+    public Task<IReadOnlyList<JobSummaryDto>?> StartDownloadsAsync(Guid sourceJobId, JobResultSelectionDto request, CancellationToken ct = default)
+        => PostOptionalAsync<IReadOnlyList<JobSummaryDto>, JobResultSelectionDto>($"api/jobs/{sourceJobId}/downloads", request, ct);
 
-    public async Task<RetrieveFolderJobPayloadDto?> RetrieveFolderAndWaitAsync(Guid searchJobId, RetrieveFolderRequestDto request, CancellationToken ct = default)
+    /// <summary>
+    /// Answers a job that is awaiting a selection; the same job continues.
+    /// Null when the job is unknown or is not taking an answer.
+    /// </summary>
+    public async Task<IReadOnlyList<JobSummaryDto>?> ResumeSelectionAsync(Guid jobId, JobResultSelectionDto request, CancellationToken ct = default)
     {
-        var summary = await StartRetrieveFolderAsync(searchJobId, request, ct);
-        if (summary == null)
-            return null;
-
-        while (true)
+        try
         {
-            ct.ThrowIfCancellationRequested();
-            var detail = await GetJobDetailAsync(summary.JobId, ct);
-            if (detail == null || IsActiveLifecycle(detail.Summary.Lifecycle.LifecycleState))
-            {
-                await Task.Delay(100, ct);
-                continue;
-            }
-
-            return detail.Payload as RetrieveFolderJobPayloadDto;
+            return await PostOptionalAsync<IReadOnlyList<JobSummaryDto>, JobResultSelectionDto>($"api/jobs/{jobId}/selection", request, ct);
+        }
+        catch (SockseekApiRequestException exception) when (exception.StatusCode == HttpStatusCode.Conflict)
+        {
+            return null;
         }
     }
 
-    public async Task<IReadOnlyList<JobSummaryDto>?> StartFileDownloadsAsync(Guid searchJobId, StartFileDownloadsRequestDto request, CancellationToken ct = default)
-        => await PostOptionalAsync<IReadOnlyList<JobSummaryDto>, StartFileDownloadsRequestDto>($"api/jobs/{searchJobId}/downloads/files", request, ct);
-
-    public async Task<JobSummaryDto?> StartFolderDownloadAsync(Guid searchJobId, StartFolderDownloadRequestDto request, CancellationToken ct = default)
-        => await PostOptionalSummaryAsync($"api/jobs/{searchJobId}/downloads/folder", request, ct);
-
     public Task<bool> CompleteManualSelectionAsync(Guid jobId, CancellationToken ct = default)
-        => PostIfFoundAsync($"api/jobs/{jobId}/manual/complete", ct);
+        => PostIfFoundAsync($"api/jobs/{jobId}/selection/complete", ct);
 
     public Task<bool> SkipManualSelectionAsync(Guid jobId, CancellationToken ct = default)
-        => PostIfFoundAsync($"api/jobs/{jobId}/manual/skip", ct);
+        => PostIfFoundAsync($"api/jobs/{jobId}/selection/skip", ct);
 
     public Task<bool> CancelJobAsync(Guid jobId, CancellationToken ct = default)
         => PostIfFoundAsync($"api/jobs/{jobId}/cancel", ct);
 
     public async Task<bool> CancelJobByDisplayIdAsync(int displayId, Guid? workflowId = null, CancellationToken ct = default)
-    {
-        if (workflowId is Guid id)
-        {
-            return await PostIfFoundAsync(
-                $"api/workflows/{id}/jobs/display/{displayId}/cancel", ct);
-        }
+        => await FindJobIdByDisplayIdAsync(displayId, workflowId, ct) is Guid jobId && await CancelJobAsync(jobId, ct);
 
+    // Display IDs are what people type; every action is addressed by job ID.
+    private async Task<Guid?> FindJobIdByDisplayIdAsync(int displayId, Guid? workflowId, CancellationToken ct)
+    {
+        if (workflowId is Guid)
+            return (await GetJobDetailByDisplayIdAsync(displayId, workflowId, ct))?.Summary.JobId;
         var jobs = await GetJobsAsync(new JobQuery(null, null, null, null, IncludeAll: true), ct);
-        var match = jobs.FirstOrDefault(job => job.Display.DisplayId == displayId);
-        return match != null && await CancelJobAsync(match.JobId, ct);
+        return jobs.FirstOrDefault(job => job.Display.DisplayId == displayId)?.JobId;
     }
 
     public async Task<int> CancelAllJobsAsync(CancellationToken ct = default)
@@ -870,7 +735,7 @@ public sealed class SockseekApiClient
             return 0;
 
         await EnsureSuccessAsync(response, ct);
-        var result = await ReadRequiredAsync<CancelWorkflowResponseDto>(response, ct);
+        var result = await ReadRequiredAsync<CancelJobsResponseDto>(response, ct);
         return result.Cancelled;
     }
 
@@ -929,20 +794,6 @@ public sealed class SockseekApiClient
             $"api/users/{Uri.EscapeDataString(username)}/browses",
             new StartUserBrowseRequestDto(refresh),
             ct);
-
-    public async Task<PageDto<UserBrowseDto>> GetUserBrowsesAsync(
-        string? username = null,
-        UserBrowseState? state = null,
-        string? cursor = null,
-        int limit = ServerProtocol.DefaultPageSize,
-        CancellationToken ct = default)
-    {
-        string url = $"api/user-browses?limit={limit}"
-            + QueryPart("username", username)
-            + QueryPart("state", state is null ? null : UserBrowseStateWire(state.Value))
-            + QueryPart("cursor", cursor);
-        return await GetRequiredAsync<PageDto<UserBrowseDto>>(url, ct);
-    }
 
     public Task<UserBrowseDto> GetUserBrowseAsync(
         Guid browseId,
@@ -1024,7 +875,7 @@ public sealed class SockseekApiClient
             request,
             ct);
 
-    public async Task<ConversationPageDto> GetConversationsAsync(
+    public async Task<PageDto<ConversationSummaryDto>> GetConversationsAsync(
         bool? unread = null,
         string? cursor = null,
         int limit = ServerProtocol.DefaultPageSize,
@@ -1033,7 +884,7 @@ public sealed class SockseekApiClient
         string url = "api/chat/conversations?limit=" + limit.ToString(System.Globalization.CultureInfo.InvariantCulture)
             + QueryPart("unread", unread?.ToString().ToLowerInvariant())
             + QueryPart("cursor", cursor);
-        return await GetRequiredAsync<ConversationPageDto>(url, ct);
+        return await GetRequiredAsync<PageDto<ConversationSummaryDto>>(url, ct);
     }
 
     public Task<ConversationSummaryDto?> GetConversationAsync(
@@ -1056,9 +907,9 @@ public sealed class SockseekApiClient
         => PostRequiredAsync<ChatMessageDto, SendChatMessageRequestDto>(
             $"api/chat/conversations/{conversationId}/messages", request, ct);
 
-    public Task<ChatMessagePageDto> GetConversationMessagesAsync(
+    public Task<PageDto<ChatMessageDto>> GetConversationMessagesAsync(
         Guid conversationId, string? cursor = null, int limit = ServerProtocol.DefaultPageSize, CancellationToken ct = default)
-        => GetRequiredAsync<ChatMessagePageDto>(
+        => GetRequiredAsync<PageDto<ChatMessageDto>>(
             $"api/chat/conversations/{conversationId}/messages?limit={limit}"
             + QueryPart("cursor", cursor), ct);
 
@@ -1084,7 +935,7 @@ public sealed class SockseekApiClient
         return await GetRequiredAsync<AvailableRoomPageDto>(url, ct);
     }
 
-    public async Task<ChatRoomPageDto> GetRoomsAsync(
+    public async Task<PageDto<ChatRoomSummaryDto>> GetRoomsAsync(
         string? state = null,
         string? cursor = null,
         int limit = ServerProtocol.DefaultPageSize,
@@ -1093,7 +944,7 @@ public sealed class SockseekApiClient
         string url = $"api/chat/rooms?limit={limit}"
             + QueryPart("state", state)
             + QueryPart("cursor", cursor);
-        return await GetRequiredAsync<ChatRoomPageDto>(url, ct);
+        return await GetRequiredAsync<PageDto<ChatRoomSummaryDto>>(url, ct);
     }
 
     public Task<ChatRoomSummaryDto> JoinRoomAsync(
@@ -1107,9 +958,9 @@ public sealed class SockseekApiClient
     public Task<ChatRoomSummaryDto> LeaveRoomAsync(Guid roomId, CancellationToken ct = default)
         => DeleteRequiredAsync<ChatRoomSummaryDto>($"api/chat/rooms/{roomId}", ct);
 
-    public Task<ChatMessagePageDto> GetRoomMessagesAsync(
+    public Task<PageDto<ChatMessageDto>> GetRoomMessagesAsync(
         Guid roomId, string? cursor = null, int limit = ServerProtocol.DefaultPageSize, CancellationToken ct = default)
-        => GetRequiredAsync<ChatMessagePageDto>(
+        => GetRequiredAsync<PageDto<ChatMessageDto>>(
             $"api/chat/rooms/{roomId}/messages?limit={limit}" + QueryPart("cursor", cursor), ct);
 
     public Task<ChatMessageDto> SendRoomMessageAsync(
@@ -1143,7 +994,7 @@ public sealed class SockseekApiClient
     public Task DeleteRoomHistoryAsync(Guid roomId, CancellationToken ct = default)
         => DeleteRequiredAsync($"api/chat/rooms/{roomId}/history", ct);
 
-    public async Task<NotificationPageDto> GetNotificationsAsync(
+    public async Task<PageDto<UserNotificationDto>> GetNotificationsAsync(
         bool? unread = null,
         UserNotificationKind? kind = null,
         string? cursor = null,
@@ -1154,7 +1005,7 @@ public sealed class SockseekApiClient
             + QueryPart("unread", unread?.ToString().ToLowerInvariant())
             + QueryPart("kind", kind?.ToString())
             + QueryPart("cursor", cursor);
-        return await GetRequiredAsync<NotificationPageDto>(url, ct);
+        return await GetRequiredAsync<PageDto<UserNotificationDto>>(url, ct);
     }
 
     public Task<UserNotificationDto?> GetNotificationAsync(Guid id, CancellationToken ct = default)
@@ -1172,17 +1023,7 @@ public sealed class SockseekApiClient
         => PostIfFoundAsync($"api/jobs/{jobId}/next-candidate", ct);
 
     public async Task<bool> TryNextCandidateByDisplayIdAsync(int displayId, Guid? workflowId = null, CancellationToken ct = default)
-    {
-        if (workflowId is Guid id)
-        {
-            return await PostIfFoundAsync(
-                $"api/workflows/{id}/jobs/display/{displayId}/next-candidate", ct);
-        }
-
-        var jobs = await GetJobsAsync(new JobQuery(null, null, null, null, IncludeAll: true), ct);
-        var match = jobs.FirstOrDefault(job => job.Display.DisplayId == displayId);
-        return match != null && await TryNextCandidateAsync(match.JobId, ct);
-    }
+        => await FindJobIdByDisplayIdAsync(displayId, workflowId, ct) is Guid jobId && await TryNextCandidateAsync(jobId, ct);
 
     private Task<JobSummaryDto> PostJobAsync<TRequest>(string url, TRequest request, CancellationToken ct)
         => PostRequiredAsync<JobSummaryDto, TRequest>(url, request, ct);
@@ -1232,7 +1073,7 @@ public sealed class SockseekApiClient
     private async Task<bool> PostIfFoundAsync(string url, CancellationToken ct)
     {
         using var response = await http.PostAsync(url, content: null, ct);
-        if (response.StatusCode == HttpStatusCode.NotFound)
+        if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Conflict)
             return false;
         await EnsureSuccessAsync(response, ct);
         return true;
@@ -1249,20 +1090,6 @@ public sealed class SockseekApiClient
         using var response = await http.DeleteAsync(url, ct);
         await EnsureSuccessAsync(response, ct);
         return await ReadRequiredAsync<T>(response, ct);
-    }
-
-    private async Task<CursorPage<T>> GetCursorPageAsync<T>(string url, CancellationToken ct)
-    {
-        using var response = await http.GetAsync(url, ct);
-        await EnsureSuccessAsync(response, ct);
-        return new CursorPage<T>(
-            await ReadRequiredAsync<IReadOnlyList<T>>(response, ct),
-            Header(response, "X-Next-Cursor"),
-            Header(response, ServerProtocol.ReadEpochHeader) is { } epoch
-                && Header(response, ServerProtocol.ReadSequenceHeader) is { } sequence
-                ? new StateStreamPositionDto(Guid.Parse(epoch), long.Parse(sequence,
-                    System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture))
-                : null);
     }
 
     private async Task<T> ReadRequiredAsync<T>(HttpResponseMessage response, CancellationToken ct)
@@ -1302,15 +1129,6 @@ public sealed class SockseekApiClient
 
     private static string QueryPart(string name, string? value)
         => string.IsNullOrEmpty(value) ? "" : $"&{Uri.EscapeDataString(name)}={Uri.EscapeDataString(value)}";
-
-    private static string? Header(HttpResponseMessage response, string name)
-        => response.Headers.TryGetValues(name, out var values) ? values.FirstOrDefault() : null;
-
-    private static long? HeaderLong(HttpResponseMessage response, string name)
-        => long.TryParse(Header(response, name), out long value) ? value : null;
-
-    private static int? HeaderInt(HttpResponseMessage response, string name)
-        => int.TryParse(Header(response, name), out int value) ? value : null;
 
     private static bool IsActiveLifecycle(JobLifecycleState state)
         => state != JobLifecycleState.Terminal;

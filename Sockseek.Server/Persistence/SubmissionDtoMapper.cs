@@ -45,5 +45,5 @@ internal static class SubmissionDtoMapper
             result.RejectedSubmissionCount,
             result.RejectionReason == null
                 ? []
-                : [new SubmissionReasonCountDto(result.RejectionReason, result.RejectedSubmissionCount)]);
+                : [new ReasonCountDto(result.RejectionReason, result.RejectedSubmissionCount)]);
 }

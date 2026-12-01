@@ -94,7 +94,7 @@ test('renders populated and partial peer profiles without inventing missing fact
   await input.press('Enter');
   const info = await (await infoResponse).json();
   expect(info).not.toHaveProperty('hasFreeUploadSlot');
-  expect(info.statistics.state).toBe('available');
+  expect(info.statistics.state).toBe('Available');
   await expect(card.locator('.slot-state')).toHaveText('Slot unknown');
   await expect(card.locator('.user-capacity-inline strong')).toHaveText(['—', '—']);
   await expect(card.locator('.user-profile-stats strong')).toHaveText(['0', '0', '—', '0']);
@@ -116,7 +116,7 @@ test('renders populated and partial peer profiles without inventing missing fact
   await page.goto('/users/statistics-unavailable-peer');
   const statistics = await (await statisticsResponse).json();
   expect(statistics).not.toHaveProperty('sharedFileCount');
-  expect(statistics.info.state).toBe('available');
+  expect(statistics.info.state).toBe('Available');
   await expect(card.locator('.slot-state')).toHaveText('No free slot');
   await expect(card.locator('.user-capacity-inline strong')).toHaveText(['0', '0']);
   await expect(card.locator('.user-profile-stats strong')).toHaveText(['—', '—', '—', '—']);

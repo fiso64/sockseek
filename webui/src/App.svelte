@@ -179,7 +179,7 @@
       : liveState.jobs.get(searchState.job.jobId) ?? null
     : null);
   let activeSearchJob = $derived(activeLiveJob ?? searchState.job);
-  let activeSearchAction = $derived(activeSearchJob?.lifecycle.availableActions?.some((action) => action.kind === 'cancel')
+  let activeSearchAction = $derived(activeSearchJob?.lifecycle.canCancel
     ? 'cancel' as const
     : activeSearchJob && canDeleteSubmission(activeSearchJob) ? 'delete' as const : null);
   let canRerunSearch = $derived(canReplaySearch(activeSearchJob));
@@ -524,7 +524,7 @@
       }
       return;
     }
-    jobsTab = job.display.kind === 'search' ? 'searches' : 'downloads';
+    jobsTab = job.display.kind === 'Search' ? 'searches' : 'downloads';
     if (!showsSearchResults(job)) {
       openAutomaticJob(job.jobId, detail, replace);
       return;

@@ -162,7 +162,7 @@ public class CliEndToEndTests
 
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             var submission = await coordinator.StartAsync(
-                new SubmitExtractJobRequestDto(rootSettings.Extraction.Input!, rootSettings.Extraction.InputType.ToString(), Options: new SubmissionOptionsDto(workflowId)),
+                new ExtractJobDraftDto(rootSettings.Extraction.Input!, rootSettings.Extraction.InputType.ToString()), new SubmissionOptionsDto(workflowId),
                 cts.Token);
             await RunInteractiveAsync(app, coordinator, submission.Display.WorkflowId, cts);
 
@@ -225,7 +225,7 @@ public class CliEndToEndTests
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             var workflowId = Guid.NewGuid();
             var submission = await coordinator.StartAsync(
-                new SubmitExtractJobRequestDto(listPath, InputType.List.ToString(), Options: new SubmissionOptionsDto(workflowId)),
+                new ExtractJobDraftDto(listPath, InputType.List.ToString()), new SubmissionOptionsDto(workflowId),
                 cts.Token);
             await RunInteractiveAsync(app, coordinator, submission.Display.WorkflowId, cts);
 
@@ -339,7 +339,7 @@ public class CliEndToEndTests
 
             var workflowId = Guid.NewGuid();
             var submission = await coordinator.StartAsync(
-                new SubmitExtractJobRequestDto(listPath, InputType.List.ToString(), Options: new SubmissionOptionsDto(workflowId)),
+                new ExtractJobDraftDto(listPath, InputType.List.ToString()), new SubmissionOptionsDto(workflowId),
                 cts.Token);
             await RunInteractiveAsync(app, coordinator, submission.Display.WorkflowId, cts);
 
@@ -421,7 +421,7 @@ public class CliEndToEndTests
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             var workflowId = Guid.NewGuid();
             var submission = await coordinator.StartAsync(
-                new SubmitExtractJobRequestDto(rootSettings.Extraction.Input!, rootSettings.Extraction.InputType.ToString(), Options: new SubmissionOptionsDto(workflowId)),
+                new ExtractJobDraftDto(rootSettings.Extraction.Input!, rootSettings.Extraction.InputType.ToString()), new SubmissionOptionsDto(workflowId),
                 cts.Token);
             await RunInteractiveAsync(app, coordinator, submission.Display.WorkflowId, cts);
 
@@ -520,7 +520,7 @@ public class CliEndToEndTests
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             var workflowId = Guid.NewGuid();
             var submission = await coordinator.StartAsync(
-                new SubmitExtractJobRequestDto(rootSettings.Extraction.Input!, rootSettings.Extraction.InputType.ToString(), Options: new SubmissionOptionsDto(workflowId)),
+                new ExtractJobDraftDto(rootSettings.Extraction.Input!, rootSettings.Extraction.InputType.ToString()), new SubmissionOptionsDto(workflowId),
                 cts.Token);
             await RunInteractiveAsync(app, coordinator, submission.Display.WorkflowId, cts);
 
@@ -612,7 +612,7 @@ public class CliEndToEndTests
 
             var workflowId = Guid.NewGuid();
             var submission = await coordinator.StartAsync(
-                new SubmitExtractJobRequestDto(rootSettings.Extraction.Input!, rootSettings.Extraction.InputType.ToString(), Options: new SubmissionOptionsDto(workflowId)),
+                new ExtractJobDraftDto(rootSettings.Extraction.Input!, rootSettings.Extraction.InputType.ToString()), new SubmissionOptionsDto(workflowId),
                 CancellationToken.None);
             await RunInteractiveAsync(app, coordinator, submission.Display.WorkflowId, cts);
 
@@ -703,8 +703,8 @@ public class CliEndToEndTests
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
             var workflowId = Guid.NewGuid();
             var submission = await coordinator.StartAsync(
-                new SubmitExtractJobRequestDto(csvPath, InputType.None.ToString(), Options: new SubmissionOptionsDto(workflowId,
-                    DownloadSettings: new DownloadSettingsPatchDto(Skip: new SkipSettingsPatchDto(SkipExisting: true)))),
+                new ExtractJobDraftDto(csvPath, InputType.None.ToString()), new SubmissionOptionsDto(workflowId,
+                    DownloadSettings: new DownloadSettingsPatchDto(Skip: new SkipSettingsPatchDto(SkipExisting: true))),
                 cts.Token);
             await RunInteractiveAsync(app, coordinator, submission.Display.WorkflowId, cts);
 

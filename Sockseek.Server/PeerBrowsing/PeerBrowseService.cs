@@ -193,28 +193,6 @@ public sealed class PeerBrowseService : IPeerDirectorySource, IAsyncDisposable
         return resource;
     }
 
-    public async Task<PeerBrowseResourcePage> ListAsync(
-        string? username,
-        PeerBrowseState? state,
-        DateTimeOffset? afterCreatedAt,
-        Guid? afterBrowseId,
-        int limit,
-        CancellationToken cancellationToken = default)
-    {
-        if (limit < 1)
-            throw new ArgumentOutOfRangeException(nameof(limit), "Page size must be positive.");
-        if (username is not null)
-            username = PeerUsername.Validate(username);
-        return await store.ListAsync(
-            CurrentLocalAccount(),
-            username,
-            state,
-            afterCreatedAt,
-            afterBrowseId,
-            limit,
-            cancellationToken).ConfigureAwait(false);
-    }
-
     public async Task<PeerBrowseDirectoryEntry?> ReadDirectoryEntryAsync(
         Guid browseId,
         long directoryId,

@@ -1,4 +1,4 @@
-import { test, expect, deferInitialDaemonSnapshot, expectFolderLayoutUnchanged } from './fixtures';
+import { test, expect, deferInitialDaemonSnapshot, expectFolderLayoutUnchanged, jobRequest } from './fixtures';
 import type { Schema } from '../src/api/types';
 
 test.use({ uploadShares: true });
@@ -50,11 +50,11 @@ test('cancels queued uploads within a mixed folder without cancelling active fil
   // Its retirement must not refetch upload history or folder totals.
   const beforeDownload = { historyReads, summaryReads };
   await daemon.command('hold-download');
-  const background = await page.request.post('/api/jobs/lists', { data: {
-    name: 'Background download', jobs: [{ kind: 'remote-file', target: {
+  const background = await page.request.post('/api/jobs', { data: jobRequest('JobList', {
+    name: 'Background download', jobs: [{ kind: 'RemoteFile', target: {
       username: 'fixture-peer', filename: 'Fixture\\Background.txt', size: 128, extension: '.txt',
     } }],
-  } satisfies Schema<'SubmitJobListRequestDto'> });
+  }) });
   expect(background.status()).toBe(202);
   backgroundJobId = (await background.json() as Schema<'JobSummaryDto'>).jobId;
   await daemon.command('wait-download-started');

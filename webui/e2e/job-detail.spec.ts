@@ -1,5 +1,5 @@
 import { jobSummary } from '../tests/job-fixture';
-import { test, expect } from './fixtures';
+import { test, expect, jobRequest } from './fixtures';
 import type { Schema } from '../src/api/types';
 import type { Page, WebSocketRoute } from '@playwright/test';
 import { stat } from 'node:fs/promises';
@@ -7,9 +7,9 @@ import { basename, join } from 'node:path';
 
 test('opens a CLI print-results run as searchable results on navigation and reload', async ({ page, daemon }) => {
   await daemon.command('music-search');
-  const response = await page.request.post('/api/jobs/downloads/song', { data: {
+  const response = await page.request.post('/api/jobs', { data: jobRequest('Song', {
     songQuery: { title: 'Fixture song', artistMaybeWrong: false }, options: { downloadSettings: { printOption: 6 } },
-  } satisfies Schema<'SubmitSongJobRequestDto'> });
+  }) });
   expect(response.status()).toBe(202);
   const job = await response.json() as Schema<'JobSummaryDto'>;
   await page.goto(`/jobs/${job.jobId}`);
@@ -23,11 +23,11 @@ test('opens a CLI print-results run as searchable results on navigation and relo
 
 test('explains a job whose results were all rejected and searches for it again under the same conditions', async ({ page, daemon }, testInfo) => {
   await daemon.command('album-art-search');
-  const response = await page.request.post('/api/jobs/downloads/album', { data: {
+  const response = await page.request.post('/api/jobs', { data: jobRequest('Album', {
     albumQuery: { album: 'Fixture Album', artistMaybeWrong: false },
     options: { outputParentDir: testInfo.outputPath('rejected'), downloadSettings: {
       search: { noBrowseFolder: true, necessaryCond: { formats: { replace: ['xyz'] } } } } },
-  } });
+  }) });
   expect(response.status(), await response.text()).toBe(202);
   const job = await response.json() as Schema<'JobSummaryDto'>;
   await daemon.command(`wait-job-complete:${job.jobId}`);
@@ -56,11 +56,11 @@ for (const mode of ['song', 'album'] as const) {
       output: { writeIndex: true }, search: { noBrowseFolder: true },
     } };
     const data = mode === 'song'
-      ? { songQuery: { title: 'Fixture song', artistMaybeWrong: false }, options }
-      : { albumQuery: { album: 'Fixture Album', artistMaybeWrong: false }, options };
+      ? jobRequest('Song', { songQuery: { title: 'Fixture song', artistMaybeWrong: false }, options })
+      : jobRequest('Album', { albumQuery: { album: 'Fixture Album', artistMaybeWrong: false }, options });
     let firstPath: string | null | undefined;
     for (let run = 0; run < 2; run++) {
-      const response = run === 0 ? await page.request.post(`/api/jobs/downloads/${mode}`, { data })
+      const response = run === 0 ? await page.request.post('/api/jobs', { data })
         : await Promise.all([
             page.waitForResponse(response => response.url().endsWith('/rerun') && response.request().method() === 'POST'),
             page.getByTestId('run-again').click(),
@@ -69,8 +69,8 @@ for (const mode of ['song', 'album'] as const) {
       const job = await response.json() as Schema<'JobSummaryDto'>;
       await daemon.command(`wait-job-complete:${job.jobId}`);
       const detail = await (await page.request.get(`/api/jobs/${job.jobId}`)).json() as Schema<'JobDetailDto'>;
-      const output = detail.payload?.kind === 'song' ? detail.payload.file
-        : detail.payload?.kind === 'album' ? detail.payload.directory : undefined;
+      const output = detail.payload?.kind === 'Song' ? detail.payload.file
+        : detail.payload?.kind === 'Album' ? detail.payload.directory : undefined;
       expect(output).toBeDefined();
       if (run === 0) {
         expect(detail.summary.lifecycle.terminalOutcome).toBe('Succeeded');
@@ -115,11 +115,11 @@ function observeUnfilteredChildReads(page: Page): string[] {
 }
 
 test('removes a terminal user root from detail, preserving rejected actions and deleting accepted work', async ({ page }) => {
-  const response = await page.request.post('/api/jobs/lists', { data: {
-    name: 'Deletion detail fixture', jobs: [{ kind: 'remote-file', target: {
+  const response = await page.request.post('/api/jobs', { data: jobRequest('JobList', {
+    name: 'Deletion detail fixture', jobs: [{ kind: 'RemoteFile', target: {
       username: 'fixture-peer', filename: 'Fixture\\Fixture song.txt', size: 128, extension: '.txt',
     } }],
-  } satisfies Schema<'SubmitJobListRequestDto'> });
+  }) });
   expect(response.status()).toBe(202);
   const root = await response.json() as Schema<'JobSummaryDto'>;
   expect(root.display.submissionId).toBeTruthy();
@@ -194,11 +194,11 @@ test('removes a terminal user root from detail, preserving rejected actions and 
 });
 
 test('does not navigate away from a new page when an earlier detail deletion finishes', async ({ page }) => {
-  const response = await page.request.post('/api/jobs/lists', { data: {
-    name: 'Background deletion fixture', jobs: [{ kind: 'remote-file', target: {
+  const response = await page.request.post('/api/jobs', { data: jobRequest('JobList', {
+    name: 'Background deletion fixture', jobs: [{ kind: 'RemoteFile', target: {
       username: 'fixture-peer', filename: 'Fixture\\Fixture song.txt', size: 128, extension: '.txt',
     } }],
-  } satisfies Schema<'SubmitJobListRequestDto'> });
+  }) });
   expect(response.status(), await response.text()).toBe(202);
   const root = await response.json() as Schema<'JobSummaryDto'>;
   await page.goto(`/jobs/${root.jobId}`);
@@ -222,11 +222,11 @@ test('does not navigate away from a new page when an earlier detail deletion fin
 
 test('retains a child-page failure through active and terminal detail and recovers on retry', async ({ page, daemon }) => {
   await daemon.command('hold-download');
-  const response = await page.request.post('/api/jobs/lists', { data: {
-    name: 'Retry fixture', jobs: [{ kind: 'remote-file', target: {
+  const response = await page.request.post('/api/jobs', { data: jobRequest('JobList', {
+    name: 'Retry fixture', jobs: [{ kind: 'RemoteFile', target: {
       username: 'fixture-peer', filename: 'Fixture\\Fixture song.txt', size: 128, extension: '.txt',
     } }],
-  } satisfies Schema<'SubmitJobListRequestDto'> });
+  }) });
   expect(response.status()).toBe(202);
   const root = await response.json() as Schema<'JobSummaryDto'>;
   let interrupted = true;
@@ -284,7 +284,7 @@ test('reconciles an open job when a recovery snapshot misses its entire live wor
       for (const frame of String(message).split('\u001e').filter(Boolean)) {
         const value = JSON.parse(frame) as { target?: string; arguments?: Schema<'StateUpdateBatchDto'>[] };
         const batch = value.target?.toLowerCase() === 'stateupdatebatch' ? value.arguments?.[0] : undefined;
-        if (dropState && batch?.scope.kind === 'daemon') {
+        if (dropState && batch?.scope.kind === 'Daemon') {
           if (target && batch.state.removedJobIds.includes(target.jobId!)) complete();
         } else forwarded.push(frame);
       }
@@ -296,11 +296,11 @@ test('reconciles an open job when a recovery snapshot misses its entire live wor
   expect(snapshots).toBe(1);
   dropState = true;
   await daemon.command('hold-download');
-  const accepted = await page.request.post('/api/jobs/lists', { data: {
-    name: 'Missed workflow', jobs: [{ kind: 'remote-file', target: {
+  const accepted = await page.request.post('/api/jobs', { data: jobRequest('JobList', {
+    name: 'Missed workflow', jobs: [{ kind: 'RemoteFile', target: {
       username: 'fixture-peer', filename: 'Fixture\\Missed-workflow.txt', size: 128, extension: '.txt',
     } }],
-  } satisfies Schema<'SubmitJobListRequestDto'> });
+  }) });
   expect(accepted.status()).toBe(202);
   target = await accepted.json() as Schema<'JobSummaryDto'>;
   await daemon.command('wait-download-started');
@@ -330,11 +330,11 @@ test('reconciles an open job when a recovery snapshot misses its entire live wor
     await completed;
     dropState = false;
     await daemon.command('hold-download');
-    const next = await page.request.post('/api/jobs/lists', { data: {
-      name: 'After missed workflow', jobs: [{ kind: 'remote-file', target: {
+    const next = await page.request.post('/api/jobs', { data: jobRequest('JobList', {
+      name: 'After missed workflow', jobs: [{ kind: 'RemoteFile', target: {
         username: 'fixture-peer', filename: 'Fixture\\After-gap.txt', size: 128, extension: '.txt',
       } }],
-    } satisfies Schema<'SubmitJobListRequestDto'> });
+    }) });
     expect(next.status()).toBe(202);
     // This badge arrives only after the gap-triggered snapshot is applied.
     await expect(page.getByRole('button', { name: /^Downloads/ })
@@ -380,14 +380,14 @@ test('shows the accepted remote-directory files and keeps them after completion'
   const childReads = observeUnfilteredChildReads(page);
   await daemon.command('hold-download');
   await daemon.command('hold-art-download');
-  const response = await page.request.post('/api/jobs/lists', { data: {
-    name: 'Directory detail fixture', jobs: [{ kind: 'remote-directory', plan: {
+  const response = await page.request.post('/api/jobs', { data: jobRequest('JobList', {
+    name: 'Directory detail fixture', jobs: [{ kind: 'RemoteDirectory', plan: {
       displayRoot: 'Fixture', totalKnownBytes: 256, entries: [
         { target: { username: 'fixture-peer', filename: 'Fixture\\Selected.txt', size: 128, extension: '.txt' }, relativeDirectoryComponents: [] },
         { target: { username: 'fixture-peer', filename: 'Fixture\\Nested\\Nested.jpg', size: 128, extension: '.jpg' }, relativeDirectoryComponents: ['Nested'] },
       ],
     } }],
-  } satisfies Schema<'SubmitJobListRequestDto'> });
+  }) });
   expect(response.status()).toBe(202);
   const root = await response.json() as Schema<'JobSummaryDto'>;
   await page.goto(`/jobs/${root.jobId}`);
@@ -431,7 +431,7 @@ test('shows the accepted remote-directory files and keeps them after completion'
     const rootRefreshed = page.waitForResponse(async response => {
       if (!response.ok() || new URL(response.url()).pathname !== `/api/jobs/${jobId}`) return false;
       const value = await response.json() as Schema<'JobDetailDto'>;
-      return value.payload?.kind === 'remote-directory' && Number(value.payload.directory.terminalFileCount) === 1;
+      return value.payload?.kind === 'RemoteDirectory' && Number(value.payload.directory.terminalFileCount) === 1;
     });
     await daemon.command('release-download');
     await rootRefreshed;
@@ -530,14 +530,14 @@ test('shows the accepted remote-directory files and keeps them after completion'
 
 test('isolates a directory file failure and retains both independent outcomes', async ({ page, daemon }) => {
   await daemon.command('hold-download');
-  const response = await page.request.post('/api/jobs/lists', { data: {
-    name: 'Partial directory fixture', jobs: [{ kind: 'remote-directory', plan: {
+  const response = await page.request.post('/api/jobs', { data: jobRequest('JobList', {
+    name: 'Partial directory fixture', jobs: [{ kind: 'RemoteDirectory', plan: {
       displayRoot: 'Fixture', totalKnownBytes: 256, entries: [
         { target: { username: 'fixture-peer', filename: 'Fixture\\Fails.txt', size: 128, extension: '.txt' }, relativeDirectoryComponents: [] },
         { target: { username: 'fixture-peer', filename: 'Fixture\\Selected.txt', size: 128, extension: '.txt' }, relativeDirectoryComponents: [] },
       ],
     } }],
-  } satisfies Schema<'SubmitJobListRequestDto'> });
+  }) });
   expect(response.status(), await response.text()).toBe(202);
   const root = await response.json() as Schema<'JobSummaryDto'>;
   await page.goto(`/jobs/${root.jobId}`);
@@ -566,14 +566,14 @@ test('retains named album outputs and pages appended artwork through missing his
   await daemon.command('album-art-search');
   await daemon.command('hold-art-download');
   const destination = testInfo.outputPath('organized-album');
-  const response = await page.request.post('/api/jobs/downloads/album', { data: {
+  const response = await page.request.post('/api/jobs', { data: jobRequest('Album', {
     albumQuery: { album: 'Fixture Album', artistMaybeWrong: false },
     options: { outputParentDir: destination, downloadSettings: {
       search: { noBrowseFolder: true }, output: {
-        albumArtOption: 1, nameFormat: 'Organized/{foldername}/{filename}', // Most (numeric wire enum)
+        albumArtOption: 'Most', nameFormat: 'Organized/{foldername}/{filename}',
       },
     } },
-  } satisfies Schema<'SubmitAlbumJobRequestDto'> });
+  }) });
   expect(response.status(), await response.text()).toBe(202);
   const job = await response.json() as Schema<'JobSummaryDto'>;
   await page.goto(`/jobs/${job.jobId}`);
@@ -599,8 +599,8 @@ test('retains named album outputs and pages appended artwork through missing his
   const artResponse = await page.request.get(`/api/jobs/${artId}`);
   expect(artResponse.ok()).toBeTruthy();
   const artDetail = await artResponse.json() as Schema<'JobDetailDto'>;
-  expect(artDetail.payload?.kind).toBe('song');
-  if (artDetail.payload?.kind === 'song') expect(artDetail.payload.resolvedUsername).toBe('second-peer');
+  expect(artDetail.payload?.kind).toBe('Song');
+  if (artDetail.payload?.kind === 'Song') expect(artDetail.payload.resolved?.target.username).toBe('second-peer');
 
   let pageState: 'missing' | 'failed' | 'ready' = 'missing';
   // Hide the missing row on both read paths. The scoped owner can otherwise
@@ -687,9 +687,9 @@ test('retains named album outputs and pages appended artwork through missing his
 test('shows fallback stages and retained output without a fictitious peer or stale progress', async ({ page }) => {
   const jobId = '00000000-0000-4000-8000-000000000099';
   const detail: Schema<'JobDetailDto'> = {
-    summary: jobSummary({ jobId, display: { kind: 'song', itemName: 'Artist - Song' },
+    summary: jobSummary({ jobId, display: { kind: 'Song', itemName: 'Artist - Song' },
       lifecycle: { lifecycleState: 'Running', activityPhase: 'SearchingFallback' } }),
-    payload: { kind: 'song', query: { artistMaybeWrong: false }, candidateCount: 1,
+    payload: { kind: 'Song', query: { artistMaybeWrong: false }, candidateCount: 1,
       fallback: { provider: 'Fixture provider', title: 'Source recording', reference: 'source-id' },
       lastAttemptedFile: { peer: { username: 'Previous peer' }, target: { username: 'Previous peer', filename: 'old.flac', size: 128 } },
       file: { reused: false, downloadPath: null, bytesTransferred: 64, fileSize: 128, progressPercent: 50 } },
@@ -710,7 +710,7 @@ test('shows fallback stages and retained output without a fictitious peer or sta
   detail.summary.lifecycle.lifecycleState = 'Terminal';
   detail.summary.lifecycle.terminalOutcome = 'Succeeded';
   detail.summary.lifecycle.activityPhase = 'None';
-  if (detail.payload?.kind !== 'song') throw new Error('Expected song fixture');
+  if (detail.payload?.kind !== 'Song') throw new Error('Expected song fixture');
   detail.payload.downloadSource = 'Fallback';
   detail.payload.file = { reused: false, downloadPath: '/music/actual.opus', bytesTransferred: 512,
     fileSize: 512, progressPercent: 100 };

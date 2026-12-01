@@ -56,7 +56,7 @@ internal static class UserCommands
         }
 
         Console.WriteLine($"{Safe(profile.Username)}: {Presence(presence.State)}");
-        Console.WriteLine($"Profile checked {profile.ObservedAt.ToLocalTime():g}");
+        Console.WriteLine($"Profile checked {profile.ObservedAtUtc.ToLocalTime():g}");
         if (!string.IsNullOrWhiteSpace(profile.Description))
         {
             Console.WriteLine();

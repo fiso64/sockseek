@@ -24,22 +24,20 @@ public sealed record StateDelta(
     DaemonStateDto? Daemon,
     IReadOnlyList<WorkflowStateDto> Workflows,
     IReadOnlyList<JobChange> Jobs,
-    IReadOnlyList<SearchStateDto> Searches,
     IReadOnlyList<TransferChange> Transfers,
     IReadOnlyList<Guid> RemovedWorkflowIds,
     IReadOnlyList<Guid> RemovedJobIds,
-    IReadOnlyList<Guid> RemovedSearchJobIds,
     IReadOnlyList<Guid> RemovedTransferIds,
     IReadOnlyList<UserNotificationDto>? Notifications = null,
     IReadOnlyList<ChatTargetDeltaDto>? ChatTargets = null,
     UserBrowseDto? UserBrowse = null,
     LiveActivitySummaryDto? ActivitySummary = null)
 {
-    public static StateDelta Empty { get; } = new(null, [], [], [], [], [], [], [], []);
+    public static StateDelta Empty { get; } = new(null, [], [], [], [], [], []);
 
     public bool IsEmpty => Daemon is null && Workflows.Count == 0 && Jobs.Count == 0
-        && Searches.Count == 0 && Transfers.Count == 0 && RemovedWorkflowIds.Count == 0
-        && RemovedJobIds.Count == 0 && RemovedSearchJobIds.Count == 0 && RemovedTransferIds.Count == 0
+        && Transfers.Count == 0 && RemovedWorkflowIds.Count == 0
+        && RemovedJobIds.Count == 0 && RemovedTransferIds.Count == 0
         && Notifications is null or { Count: 0 } && ChatTargets is null or { Count: 0 }
         && UserBrowse is null && ActivitySummary is null;
 
@@ -47,8 +45,8 @@ public sealed record StateDelta(
     {
         JobDeltaDto[] jobs = Jobs.Count == 0 ? [] : new JobDeltaDto[Jobs.Count];
         for (int index = 0; index < jobs.Length; index++) jobs[index] = Jobs[index].ToDto();
-        return new(Daemon, Workflows, jobs, Searches, Transfers.Select(transfer => transfer.ToDto()).ToArray(),
-            RemovedWorkflowIds, RemovedJobIds, RemovedSearchJobIds, RemovedTransferIds,
+        return new(Daemon, Workflows, jobs, Transfers.Select(transfer => transfer.ToDto()).ToArray(),
+            RemovedWorkflowIds, RemovedJobIds, RemovedTransferIds,
             Notifications, ChatTargets, UserBrowse, ActivitySummary);
     }
 }
@@ -111,7 +109,7 @@ public sealed class JobReadState
             {
                 Stats = stats,
                 Revision = Revision,
-                Lifecycle = canCancel ? facts.Lifecycle with { AvailableActions = ServerSnapshotMapper.BuildJobActions(JobId, true) } : facts.Lifecycle,
+                Lifecycle = canCancel ? facts.Lifecycle with { CanCancel = true } : facts.Lifecycle,
             } : facts;
             return Interlocked.CompareExchange(ref summary, projected, null) ?? projected;
         }
@@ -148,8 +146,7 @@ public sealed class JobReadState
             : left.AppliedProfiles.SequenceEqual(right.AppliedProfiles) && left with { AppliedProfiles = right.AppliedProfiles } == right;
 
     private static bool SameLifecycle(JobLifecycleFieldsDto left, JobLifecycleFieldsDto right)
-        => ReferenceEquals(left.AvailableActions, right.AvailableActions) ? left == right
-            : left.AvailableActions.SequenceEqual(right.AvailableActions) && left with { AvailableActions = right.AvailableActions } == right;
+        => left == right;
 }
 
 /// <summary>

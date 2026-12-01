@@ -118,21 +118,21 @@
   });
 
   function previewNodeTitle(node: Schema<'JobPreviewNodeDto'>): string {
-    if (node.kind === 'song' && node.songQuery) {
+    if (node.kind === 'Song' && node.songQuery) {
       const title = [node.songQuery.artist, node.songQuery.title].filter(Boolean).join(' — ');
       if (title) return title;
     }
-    if (node.kind === 'album' && node.albumQuery) {
+    if (node.kind === 'Album' && node.albumQuery) {
       const title = [node.albumQuery.artist, node.albumQuery.album].filter(Boolean).join(' — ');
       if (title) return title;
     }
     const title = node.queryText ?? node.itemName;
-    if (node.kind === 'extract' && title && (node.inputType === 'CSV' || node.inputType === 'List')) return basename(title);
+    if (node.kind === 'Extract' && title && (node.inputType === 'CSV' || node.inputType === 'List')) return basename(title);
     return title ?? previewNodeType(node);
   }
 
   function previewNodeType(node: Schema<'JobPreviewNodeDto'>): string {
-    if (node.kind !== 'extract') return jobKindLabel(node.kind);
+    if (node.kind !== 'Extract') return jobKindLabel(node.kind);
     switch (node.inputType) {
       case 'String': return 'Text';
       case 'soulseek-link': return 'Soulseek link';
@@ -324,7 +324,7 @@
       const settings = mergeSettingsPatch(carriedSettings, edits);
       error = null;
       const request = buildJobPreviewRequest(draft, { ...downloadPatch, profileNames: [...profileNames], downloadSettings: settings });
-      if (request.job.kind === 'song' && conditionSession) {
+      if (request.job.kind === 'Song' && conditionSession) {
         request.job.songQuery.length = searchExpectedLength(conditionSession.values.track.expectedLength) ?? null;
       }
       // A rebuilt source can contain different songs at the same positions.
@@ -455,7 +455,7 @@
           <span class="job-preview-icon"><Icon name={jobKindIcon(node.kind)} /></span>
           <span class="job-preview-name">
             <strong class="job-preview-title" title={previewNodeTitle(node)}>{previewNodeTitle(node)}</strong>
-            {#if (node.kind === 'song' || node.kind === 'album') && node.queryText != null}
+            {#if (node.kind === 'Song' || node.kind === 'Album') && node.queryText != null}
               <small>{node.queryText ? `Searches for ${node.queryText}` : 'Search text is empty after cleanup'}</small>
             {/if}
           </span>

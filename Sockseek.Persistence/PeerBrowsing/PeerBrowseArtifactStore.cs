@@ -499,50 +499,6 @@ public sealed class PeerBrowseArtifactStore : IAsyncDisposable
         }
     }
 
-    public async Task<PeerBrowseResourcePage> ListAsync(
-        string localAccount,
-        string? username,
-        PeerBrowseState? state,
-        DateTimeOffset? afterCreatedAt,
-        Guid? afterBrowseId,
-        int limit,
-        CancellationToken cancellationToken = default)
-    {
-        ValidateResourcePage(afterCreatedAt, afterBrowseId, limit);
-        await InitializeAsync(cancellationToken).ConfigureAwait(false);
-        await using SqliteConnection connection = await OpenRegistryAsync(SqliteOpenMode.ReadOnly, cancellationToken).ConfigureAwait(false);
-        await using var command = connection.CreateCommand();
-        command.CommandText = ResourceSelect
-            + " WHERE local_account = $local_account"
-            + " AND (state IN ($queued_state, $running_state) OR expires_at_utc > $now)"
-            + " AND ($username IS NULL OR username = $username)"
-            + " AND ($state IS NULL OR state = $state)"
-            + " AND ($after_created IS NULL OR created_at_utc < $after_created"
-            + "      OR (created_at_utc = $after_created AND browse_id > $after_browse_id))"
-            + " ORDER BY created_at_utc DESC, browse_id LIMIT $limit;";
-        Add(command, "$local_account", localAccount);
-        Add(command, "$queued_state", (int)PeerBrowseState.Queued);
-        Add(command, "$running_state", (int)PeerBrowseState.Running);
-        Add(command, "$now", Format(timeProvider.GetUtcNow()));
-        Add(command, "$username", username);
-        Add(command, "$state", state is null ? null : (int)state.Value);
-        Add(command, "$after_created", afterCreatedAt is null ? null : Format(afterCreatedAt.Value));
-        Add(command, "$after_browse_id", afterBrowseId?.ToString("D"));
-        Add(command, "$limit", (long)limit + 1);
-        var items = new List<PeerBrowseResource>();
-        await using SqliteDataReader reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-            items.Add(ReadResource(reader));
-        bool hasMore = items.Count > limit;
-        if (hasMore)
-            items.RemoveAt(items.Count - 1);
-        PeerBrowseResource? last = hasMore ? items[^1] : null;
-        return new PeerBrowseResourcePage(
-            items,
-            last?.CreatedAt,
-            last?.BrowseId);
-    }
-
     public Task EvictAsync(CancellationToken cancellationToken = default)
         => EvictCoreAsync(preserveBrowseId: null, cancellationToken);
 

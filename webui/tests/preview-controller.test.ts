@@ -7,7 +7,7 @@ import { PreviewController, type PreviewState } from '../src/domains/jobs/previe
 function summary(id: string): Schema<'JobPreviewSummaryDto'> {
   return { previewId: id, revision: 1, state: 'Ready', createdAtUtc: '', expiresAtUtc: '', nodeCount: 0, readyNodeCount: 0, failedNodeCount: 0, selectableNodeCount: 0 };
 }
-const request: Schema<'CreateJobPreviewRequestDto'> = { job: { kind: 'extract', input: 'source' } };
+const request: Schema<'JobRequestDto'> = { job: { kind: 'Extract', input: 'source' } };
 
 afterEach(() => vi.useRealTimers());
 
@@ -16,8 +16,8 @@ it('shows partial readiness as soon as the planning request completes and retain
   let polls = 0;
   let pages = 0;
   const failed: Schema<'JobPreviewNodeDto'> = {
-    ref: 'failed', parentRef: null, role: 'user-root', isReady: false, isSelectable: false,
-    kind: 'extract', itemName: 'Source', queryText: null, directChildCount: 0,
+    ref: 'failed', parentRef: null, role: 'UserRoot', isReady: false, isSelectable: false,
+    kind: 'Extract', itemName: 'Source', queryText: null, directChildCount: 0,
     selectableSubtreeCount: 0, appliedProfiles: [], failureCode: 'extraction-failed', failureMessage: 'Source unavailable',
   };
   class Api extends DaemonApiClient {
@@ -165,12 +165,12 @@ it('keeps transient page failures retryable and handles a missing preview once f
 it('opens a small review and only the first structural page of a large review', async () => {
   const reads: Array<string | null | undefined> = [];
   const node = (ref: string, parentRef: string | null, directChildCount: number): Schema<'JobPreviewNodeDto'> => ({
-    ref, parentRef, directChildCount, role: 'user-root', isReady: true, isSelectable: true,
-    kind: 'song', itemName: ref, queryText: null, selectableSubtreeCount: 1, appliedProfiles: [],
+    ref, parentRef, directChildCount, role: 'UserRoot', isReady: true, isSelectable: true,
+    kind: 'Song', itemName: ref, queryText: null, selectableSubtreeCount: 1, appliedProfiles: [],
   });
   class Api extends DaemonApiClient {
-    override async createJobPreview(body: Schema<'CreateJobPreviewRequestDto'>) {
-      return { preview: { ...summary(body.job.kind ?? 'unknown'), nodeCount: body.job.kind === 'song' ? 4 : 25 } };
+    override async createJobPreview(body: Schema<'JobRequestDto'>) {
+      return { preview: { ...summary(body.job.kind ?? 'unknown'), nodeCount: body.job.kind === 'Song' ? 4 : 25 } };
     }
     override async getJobPreviewNodes(id: string, parent?: string | null) {
       reads.push(parent);
@@ -184,7 +184,7 @@ it('opens a small review and only the first structural page of a large review', 
   const controller = new PreviewController(new Api());
   let latest: PreviewState | undefined;
   controller.subscribe((state) => { latest = state; });
-  await controller.create({ job: { kind: 'song', songQuery: { artist: null, title: 'Song', album: null, uri: null, length: null, artistMaybeWrong: false } } });
+  await controller.create({ job: { kind: 'Song', songQuery: { artist: null, title: 'Song', album: null, uri: null, length: null, artistMaybeWrong: false } } });
   expect(reads).toEqual([null, 'root', 'list']);
   expect(latest?.branches.get('list')?.items[0]?.ref).toBe('song');
   await controller.create(request);

@@ -34,9 +34,7 @@ public class DaemonClientStoreTests
                 [],
                 [new JobDeltaDto(jobId, 2, Lifecycle: terminal,
                     Stats: new JobSummaryStatsDto(CandidateCount: null))],
-                [],
                 [new TransferDeltaDto(transferId, 1, Added: transfer)],
-                [],
                 [],
                 [],
                 [])));
@@ -203,7 +201,6 @@ public class DaemonClientStoreTests
                 new WorkflowStateDto(1, Workflow(secondWorkflow, secondJob.JobId)),
             ],
             [firstJob, secondJob],
-            [],
             [firstTransfer, secondTransfer]));
 
         Assert.AreEqual(2, store.GetJobsGroupedByWorkflow().Count);
@@ -282,7 +279,6 @@ public class DaemonClientStoreTests
             null,
             [new WorkflowStateDto(1, Workflow(workflowId, job.JobId))],
             [job],
-            [],
             [transfer]));
         var terminal = transfer with
         {
@@ -327,7 +323,6 @@ public class DaemonClientStoreTests
             null,
             jobs.Count == 0 ? [] : [new WorkflowStateDto(1, Workflow(workflowId, jobs[0].JobId))],
             jobs,
-            [],
             []);
 
     private static StateUpdateBatchDto Batch(

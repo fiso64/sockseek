@@ -10,7 +10,7 @@ afterEach(() => {
 });
 
 const session = () => ({ authenticationEnabled: true, authenticated: true, username: 'admin',
-  expiresAt: new Date(Date.now() + 60_000).toISOString(), antiforgeryToken: 'csrf' });
+  expiresAtUtc: new Date(Date.now() + 60_000).toISOString(), antiforgeryToken: 'csrf' });
 const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
 
 it('does not restore a session from a bootstrap response that arrives after logout', async () => {

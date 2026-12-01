@@ -253,10 +253,6 @@ public sealed class UserBrowseApiTests
                 return workflowJobs.Count(job => job.Display.Kind == ServerJobKind.RemoteDirectory) == 2;
             });
 
-            PageDto<UserBrowseDto> resources = await api.GetUserBrowsesAsync(
-                username: "local", state: UserBrowseState.Complete, limit: 1);
-            Assert.AreEqual(complete.BrowseId, resources.Items.Single().BrowseId);
-
             UserBrowseDto refreshed = await api.StartUserBrowseAsync("local", refresh: true);
             refreshed = await WaitForCompleteAsync(api, refreshed.BrowseId);
             Assert.AreNotEqual(complete.BrowseId, refreshed.BrowseId);

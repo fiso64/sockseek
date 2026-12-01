@@ -7,18 +7,17 @@ it('uses one avatar-initial rule in profiles and conversations', () => {
   expect(userInitials('...')).toBe('?');
 });
 
-it('formats string-encoded integer counts without losing wire precision', () => {
-  expect(formatCount('9007199254740993')).toBe(9007199254740993n.toLocaleString());
-  expect(formatCount('9223372036854775807')).toBe(9223372036854775807n.toLocaleString());
+it('formats integer counts', () => {
+  expect(formatCount(9007199254740991)).toBe(9007199254740991n.toLocaleString());
   expect(formatCount(1234)).toBe((1234).toLocaleString());
-  expect(formatCount('0')).toBe('0');
+  expect(formatCount(0)).toBe('0');
 });
 
 it('keeps exact large count labels and singular grammar', () => {
-  expect(formatCountWithNoun('1', 'file')).toBe('1 file');
+  expect(formatCountWithNoun(1, 'file')).toBe('1 file');
   expect(formatCountWithNoun(1, 'directory', 'directories')).toBe('1 directory');
-  expect(formatCountWithNoun('2', 'directory', 'directories')).toBe('2 directories');
-  expect(formatCountWithNoun('9007199254740993', 'peer')).toBe(`${9007199254740993n.toLocaleString()} peers`);
+  expect(formatCountWithNoun(2, 'directory', 'directories')).toBe('2 directories');
+  expect(formatCountWithNoun(9007199254740991, 'peer')).toBe(`${9007199254740991n.toLocaleString()} peers`);
 });
 
 it('formats observed transfer speed with the prototype precision', () => {

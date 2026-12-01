@@ -67,7 +67,7 @@
     ondownload: (options?: Schema<'SubmissionOptionsDto'>) => Promise<{ receipt: Schema<'CommitSearchViewSelectionResponseDto'> } | { error: Error } | null>;
     onlibrarymatches: (id: string, request: Schema<'SearchViewLibraryMatchesRequestDto'>, signal: AbortSignal) => Promise<string[]>;
     onresolvesettings: (options?: Schema<'SubmissionOptionsDto'>) => Promise<Schema<'ResolveSearchViewSelectionSettingsResponseDto'>>;
-    oncheckrevision: (viewId: string, revision: number | string, signal: AbortSignal) => Promise<Schema<'SearchViewRevisionLifetimeDto'>>;
+    oncheckrevision: (viewId: string, revision: number, signal: AbortSignal) => Promise<Schema<'SearchViewRevisionLifetimeDto'>>;
     onloaddefinition: (viewId: string) => Promise<Schema<'SearchViewDefinitionDto'>>;
     onrefine: (request: SearchViewRequest, resetSelection?: boolean) => Promise<boolean>;
     onsort: (order: Schema<'SearchViewSortOrder'>) => Promise<boolean>;
@@ -835,7 +835,7 @@
   </div>
 {/snippet}
 
-{#snippet groupOptionControls(ref: string, count: number | string)}
+{#snippet groupOptionControls(ref: string, count: number)}
   {@const step = viewState.optionSteps.get(ref)}
   {@const revision = `${viewState.summary?.viewId}:${String(viewState.summary?.revision)}`}
   {@const choice = choiceIsCurrent(ref) ? viewState.chosenOptions.get(ref) : undefined}

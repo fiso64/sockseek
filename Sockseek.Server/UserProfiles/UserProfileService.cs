@@ -157,7 +157,7 @@ public sealed class UserProfileService : IAsyncDisposable
                 UserProfileLogMessages.ReusedCached(
                     logger,
                     peerHash,
-                    (long)(utcNow() - existing.Profile.ObservedAt).TotalMilliseconds);
+                    (long)(utcNow() - existing.Profile.ObservedAtUtc).TotalMilliseconds);
                 return existing;
             }
             else

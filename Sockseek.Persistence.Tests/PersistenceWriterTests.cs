@@ -527,7 +527,6 @@ public sealed class PersistenceWriterTests
             var selected = await reader.GetJobsByIdsAsync([jobId, Guid.NewGuid(), jobId]);
             Assert.AreEqual(listed, selected.Single(),
                 "Explicit IDs deduplicate and ignore missing rows without changing retained facts.");
-            Assert.AreEqual(1, (await reader.GetWorkflowsAsync()).Items.Count);
             Assert.IsNotNull(await reader.GetWorkflowAsync(job.WorkflowId));
             Assert.IsNull(await reader.GetDirectoryManifestAsync(jobId, null, -1, 1));
         }
@@ -2419,7 +2418,6 @@ public sealed class PersistenceWriterTests
             new JobHistoryQuery(Cursor: newest.NextCursor, Limit: 2)));
         await Assert.ThrowsExactlyAsync<ArgumentException>(() => reader.GetJobsAsync(
             new JobHistoryQuery(Cursor: first.NextCursor, Limit: 2, NewestFirst: true)));
-        await Assert.ThrowsExactlyAsync<ArgumentException>(() => reader.GetWorkflowsAsync(newest.NextCursor));
         await Assert.ThrowsExactlyAsync<ArgumentException>(() => reader.GetJobsAsync(new JobHistoryQuery(Cursor: "bad", Limit: 2)));
         await Assert.ThrowsExactlyAsync<ArgumentException>(() => reader.GetJobsAsync(new JobHistoryQuery(
             Cursor: first.NextCursor + new string(' ', 128), Limit: 2)));
@@ -2427,50 +2425,8 @@ public sealed class PersistenceWriterTests
         CollectionAssert.AreEqual(ids, (await reader.GetJobsAsync(new JobHistoryQuery(Limit: int.MaxValue)))
             .Items.Select(job => job.Id).ToArray());
 
-        // Give the last workflow a second job. Deleting its former first job
-        // between pages must not move the workflow behind an already-issued
-        // cursor.
-        await using (var context = await database.Factory.CreateDbContextAsync())
-        {
-            context.Jobs.Add(new JobEntity
-            {
-                Id = Guid.Parse("00000000-0000-0000-0000-000000000004"),
-                WorkflowId = workflowIds[2],
-                LastRuntimeId = runtime.RuntimeId,
-                LastSequence = 4,
-                DisplayId = 4,
-                Kind = "Song",
-                LifecycleState = "Terminal",
-                ActivityPhase = "None",
-                TerminalOutcome = "Succeeded",
-                SkipReason = "None",
-                CancellationSource = "None",
-                FailureReason = "None",
-                CreatedAtUtc = 100,
-                UpdatedAtUtc = 200,
-                CompletedAtUtc = 200,
-                Revision = 2,
-                PayloadSchemaVersion = 1,
-            });
-            await context.SaveChangesAsync();
-        }
-
-        var workflowPage1 = await reader.GetWorkflowsAsync(limit: 2);
-        await using (var context = await database.Factory.CreateDbContextAsync())
-        {
-            await context.Jobs
-                .Where(job => job.Id == ids[2])
-                .ExecuteDeleteAsync();
-        }
-        var workflowPage2 = await reader.GetWorkflowsAsync(workflowPage1.NextCursor, limit: 2);
-        CollectionAssert.AreEqual(workflowIds.Take(2).ToArray(), workflowPage1.Items.Select(item => item.WorkflowId).ToArray());
-        CollectionAssert.AreEqual(workflowIds.Skip(2).ToArray(), workflowPage2.Items.Select(item => item.WorkflowId).ToArray());
-        Assert.IsNull(workflowPage2.NextCursor);
         Assert.AreEqual(ids[1], (await reader.GetJobByDisplayIdAsync(workflowIds[1], 2))?.Id);
         Assert.AreEqual(1, (await reader.GetWorkflowAsync(workflowIds[0]))?.RootJobCount);
-        await Assert.ThrowsExactlyAsync<ArgumentException>(() => reader.GetWorkflowsAsync("bad", 2));
-        await Assert.ThrowsExactlyAsync<ArgumentException>(() => reader.GetWorkflowsAsync(
-            workflowPage1.NextCursor + new string(' ', 128), 2));
         await runtimeSession.StopAsync();
     }
 

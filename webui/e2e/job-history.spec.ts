@@ -1,5 +1,5 @@
 import { nestedPageSize } from '../api-defaults';
-import { test, expect, deferInitialDaemonSnapshot } from './fixtures';
+import { test, expect, deferInitialDaemonSnapshot, jobRequest } from './fixtures';
 import type { Schema } from '../src/api/types';
 
 test('separates search and download tabs with narrow rows, retained jobs and browser navigation', async ({ page, daemon }) => {
@@ -12,13 +12,13 @@ test('separates search and download tabs with narrow rows, retained jobs and bro
     await page.setViewportSize({ width: 390, height: 900 });
     await page.goto('/jobs');
     await expect(page.getByRole('status', { name: 'Loading jobs', exact: true })).toBeVisible();
-    const list = await page.request.post('/api/jobs/lists', { data: {
-      name: 'Fixture album download', jobs: [{ kind: 'remote-file', target: {
+    const list = await page.request.post('/api/jobs', { data: jobRequest('JobList', {
+      name: 'Fixture album download', jobs: [{ kind: 'RemoteFile', target: {
         username: 'fixture-peer', filename: 'Fixture\\Fixture song.txt', size: 128, extension: '.txt',
       } }],
-    } satisfies Schema<'SubmitJobListRequestDto'> });
+    }) });
     expect(list.status()).toBe(202);
-    const search = await page.request.post('/api/jobs/search', { data: { queryText: 'Fixture' } });
+    const search = await page.request.post('/api/jobs', { data: jobRequest('Search', { queryText: 'Fixture' }) });
     expect(search.status()).toBe(202);
 
     // Both workflows retire before connection hydration. The list scope must
@@ -26,7 +26,7 @@ test('separates search and download tabs with narrow rows, retained jobs and bro
     await expect.poll(async () => {
       const response = await page.request.get('/api/jobs?includeAll=false&newestFirst=true&limit=100');
       expect(response.ok()).toBeTruthy();
-      const jobs = await response.json() as Schema<'JobSummaryDto'>[];
+      const jobs = (await response.json() as Schema<'PageDtoOfJobSummaryDto'>).items;
       if (jobs.length !== 2 || jobs.some(job => job.lifecycle.lifecycleState !== 'Terminal')) return false;
       const snapshot = await page.request.get('/api/daemon/snapshot');
       expect(snapshot.ok()).toBeTruthy();
@@ -86,11 +86,11 @@ test('keeps loaded Jobs rows visible when a later observation fails', async ({ p
       }
     });
   });
-  const response = await page.request.post('/api/jobs/lists', { data: {
-    name: 'Cached root', jobs: [{ kind: 'remote-file', target: {
+  const response = await page.request.post('/api/jobs', { data: jobRequest('JobList', {
+    name: 'Cached root', jobs: [{ kind: 'RemoteFile', target: {
       username: 'fixture-peer', filename: 'Fixture\\Cached.txt', size: 128, extension: '.txt',
     } }],
-  } satisfies Schema<'SubmitJobListRequestDto'> });
+  }) });
   expect(response.status()).toBe(202);
   await page.goto('/jobs?tab=downloads');
   const row = page.locator('.search-history-row').filter({ hasText: 'Cached root' });
@@ -120,25 +120,26 @@ test('renders full Jobs scopes and child pages without redundant detail reads', 
   // This result exists only in history: completion must not depend on a live event.
   await daemon.command('wait-job-complete:53000000-0000-0000-0000-000000000001');
   await daemon.command('hold-download');
-  const response = await page.request.post('/api/jobs/lists', { data: {
+  const response = await page.request.post('/api/jobs', { data: jobRequest('JobList', {
     name: parentName(total), jobs: Array.from({ length: total }, (_, child) => ({
-      kind: 'remote-file', target: {
+      kind: 'RemoteFile', target: {
         username: 'fixture-peer', filename: `Fixture\\Paging-${child}.txt`, size: 128, extension: '.txt',
       },
     })),
-  } satisfies Schema<'SubmitJobListRequestDto'> });
+  }) });
   expect(response.status()).toBe(202);
   const latest = await response.json() as Schema<'JobSummaryDto'>;
   const newestPage = await page.request.get('/api/jobs?includeAll=false&newestFirst=true&limit=3');
   expect(newestPage.status()).toBe(200);
-  const newestRows = await newestPage.json() as Schema<'JobSummaryDto'>[];
+  const newest = await newestPage.json() as Schema<'PageDtoOfJobSummaryDto'>;
+  const newestRows = newest.items;
   expect(newestRows.map((job) => job.display.itemName)).toEqual([parentName(total), parentName(nestedPageSize), parentName(nestedPageSize)]);
-  const newestCursor = newestPage.headers()['x-next-cursor'];
+  const newestCursor = newest.nextCursor;
   expect(newestCursor).toBeTruthy();
   const wrongDirection = await page.request.get(`/api/jobs?includeAll=false&limit=3&cursor=${encodeURIComponent(newestCursor!)}`);
   expect(wrongDirection.status()).toBe(400);
   const olderPage = await page.request.get(`/api/jobs?includeAll=false&newestFirst=true&limit=3&cursor=${encodeURIComponent(newestCursor!)}`);
-  expect((await olderPage.json() as Schema<'JobSummaryDto'>[]).map((job) => job.display.itemName))
+  expect((await olderPage.json() as Schema<'PageDtoOfJobSummaryDto'>).items.map((job) => job.display.itemName))
     .toEqual([parentName(nestedPageSize - 1), parentName(nestedPageSize - 1), parentName(nestedPageSize - 2)]);
   // Root lists and a job's children are both live list scopes.
   const observedLimits: number[] = [];
@@ -239,11 +240,11 @@ test('keeps completed Jobs through a delayed list snapshot and reconnect', async
     });
   });
   await daemon.command('hold-download');
-  const response = await page.request.post('/api/jobs/lists', { data: {
-    name: 'Delayed list fixture', jobs: [{ kind: 'remote-file', target: {
+  const response = await page.request.post('/api/jobs', { data: jobRequest('JobList', {
+    name: 'Delayed list fixture', jobs: [{ kind: 'RemoteFile', target: {
       username: 'fixture-peer', filename: 'Fixture\\Delayed.txt', size: 128, extension: '.txt',
     } }],
-  } satisfies Schema<'SubmitJobListRequestDto'> });
+  }) });
   expect(response.status()).toBe(202);
   const root = await response.json() as Schema<'JobSummaryDto'>;
   await daemon.command('wait-download-started');

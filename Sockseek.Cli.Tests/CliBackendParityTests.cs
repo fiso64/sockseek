@@ -38,10 +38,10 @@ public class CliBackendParityTests
                         terminalJobs[job.JobId] = job;
                 }
                 ctx.Backend.StateUpdated += CaptureTerminal;
-                var summary = await ctx.Backend.SubmitTrackSearchJobAsync(
-                    new SubmitTrackSearchJobRequestDto(
+                var summary = await ctx.Backend.SubmitJobAsync(
+                    new TrackSearchJobDraftDto(
                         new SongQueryDto("Artist", "Track One", "", "", -1, false),
-                        GroupResults: true),
+                        GroupResults: true), null,
                     ctx.Token);
                 Assert.AreEqual(SearchDefaultProjectionKind.Track, summary.Display.SearchDefaultProjection, ctx.Name);
                 Assert.AreEqual(true, summary.Display.SearchGroupResults, ctx.Name);
@@ -97,9 +97,9 @@ public class CliBackendParityTests
                 ctx.Backend.StateUpdated += CaptureTerminal;
                 try
                 {
-                    var summary = await ctx.Backend.SubmitTrackSearchJobAsync(
-                        new SubmitTrackSearchJobRequestDto(
-                            new SongQueryDto("Artist", "Track One", "", "", -1, false)),
+                    var summary = await ctx.Backend.SubmitJobAsync(
+                        new TrackSearchJobDraftDto(
+                            new SongQueryDto("Artist", "Track One", "", "", -1, false)), null,
                         ctx.Token);
                     JobSummaryDto? observedTerminal = await BackendTestWaiter.UntilAsync(
                         ctx.Backend,
@@ -177,7 +177,7 @@ public class CliBackendParityTests
             return (client, new DownloadGate());
         }, async ctx =>
         {
-            var source = await ctx.Backend.SubmitSearchJobAsync(new SubmitSearchJobRequestDto("Artist Album"), ctx.Token);
+            var source = await ctx.Backend.SubmitJobAsync(new SearchJobDraftDto("Artist Album"), null, ctx.Token);
             await WaitForJobStateAsync(ctx.Backend, source.JobId, ExpectedJobStatus.Succeeded);
             void AssertFiles(IEnumerable<FileCandidateDto> values)
             {
@@ -223,10 +223,10 @@ public class CliBackendParityTests
             printSettings.PrintOption = PrintOption.Results | PrintOption.Full;
             Task<JobSummaryDto> Submit(string mode, SubmissionOptionsDto options) => mode switch
             {
-                "song" => ctx.Backend.SubmitSongJobAsync(new SubmitSongJobRequestDto(query, options), ctx.Token),
-                "album" => ctx.Backend.SubmitAlbumJobAsync(new SubmitAlbumJobRequestDto(albumQuery, options), ctx.Token),
-                "song-groups" => ctx.Backend.SubmitSongGroupsJobAsync(new SubmitSongGroupsJobRequestDto(query, options), ctx.Token),
-                _ => ctx.Backend.SubmitAlbumGroupsJobAsync(new SubmitAlbumGroupsJobRequestDto(albumQuery, options), ctx.Token),
+                "song" => ctx.Backend.SubmitJobAsync(new SongJobDraftDto(query), options, ctx.Token),
+                "album" => ctx.Backend.SubmitJobAsync(new AlbumJobDraftDto(albumQuery), options, ctx.Token),
+                "song-groups" => ctx.Backend.SubmitJobAsync(new SongGroupsJobDraftDto(query), options, ctx.Token),
+                _ => ctx.Backend.SubmitJobAsync(new AlbumGroupsJobDraftDto(albumQuery), options, ctx.Token),
             };
             string[] modes = ["song", "album", "song-groups", "album-groups"];
             var outputs = new List<string>();
@@ -288,8 +288,8 @@ public class CliBackendParityTests
                         Search: new SearchSettingsPatchDto(
                             Relax: true,
                             MinGroupShares: 1)));
-                JobSummaryDto search = await ctx.Backend.SubmitSearchJobAsync(
-                    new SubmitSearchJobRequestDto("Artist Album", options),
+                JobSummaryDto search = await ctx.Backend.SubmitJobAsync(
+                    new SearchJobDraftDto("Artist Album"), options,
                     ctx.Token);
                 await WaitForJobStateAsync(
                     ctx.Backend,
@@ -354,8 +354,8 @@ public class CliBackendParityTests
                 var flacOnly = new SubmissionOptionsDto(DownloadSettings: new DownloadSettingsPatchDto(
                     Search: new SearchSettingsPatchDto(NecessaryCond: new FileConditionsPatchDto(
                         Formats: new CollectionPatchDto<string>(Replace: ["flac"])))));
-                var filteredSearch = await ctx.Backend.SubmitSearchJobAsync(
-                    new SubmitSearchJobRequestDto("Artist Album", flacOnly), ctx.Token);
+                var filteredSearch = await ctx.Backend.SubmitJobAsync(
+                    new SearchJobDraftDto("Artist Album"), flacOnly, ctx.Token);
                 await WaitForJobStateAsync(ctx.Backend, filteredSearch.JobId, ExpectedJobStatus.Succeeded);
                 var matching = await ctx.Backend.GetFileResultsAsync(filteredSearch.JobId, ctx.Token);
                 Assert.IsNotNull(matching, ctx.Name);
@@ -373,8 +373,8 @@ public class CliBackendParityTests
                 // Full-results is a projection request, not inherited matching
                 // policy. In particular false must also override a source that
                 // was originally submitted for full diagnostic presentation.
-                var fullSearch = await ctx.Backend.SubmitTrackSearchJobAsync(new SubmitTrackSearchJobRequestDto(
-                    new SongQueryDto(Artist: "Artist"), IncludeFullResults: true, Options: flacOnly), ctx.Token);
+                var fullSearch = await ctx.Backend.SubmitJobAsync(new TrackSearchJobDraftDto(
+                    new SongQueryDto(Artist: "Artist"), IncludeFullResults: true), flacOnly, ctx.Token);
                 await WaitForJobStateAsync(ctx.Backend, fullSearch.JobId, ExpectedJobStatus.Succeeded);
                 var matchingAgain = await ctx.Backend.GetFileResultsAsync(fullSearch.JobId, ctx.Token);
                 Assert.IsNotNull(matchingAgain, ctx.Name);
@@ -443,17 +443,17 @@ public class CliBackendParityTests
             {
                 if (!group)
                 {
-                    var automatic = await ctx.Backend.SubmitSongJobAsync(
-                        new SubmitSongJobRequestDto(new SongQueryDto("Artist", "First", "", "", -1, false)), ctx.Token);
+                    var automatic = await ctx.Backend.SubmitJobAsync(
+                        new SongJobDraftDto(new SongQueryDto("Artist", "First", "", "", -1, false)), null, ctx.Token);
                     await WaitForJobStateAsync(ctx.Backend, automatic.JobId, ExpectedJobStatus.Succeeded);
                     await WaitForWorkflowStateAsync(ctx.Backend, automatic.Display.WorkflowId, ServerWorkflowState.Completed);
                     CollectionAssert.AreEqual(new[] { "Album/Artist - First.mp3" }, ctx.DownloadedRelativePaths(), ctx.Name);
                 }
                 var query = new SongQueryDto("Artist", "", "", "", -1, false);
                 var summary = group
-                    ? await ctx.Backend.SubmitSongGroupsJobAsync(new SubmitSongGroupsJobRequestDto(query), ctx.Token)
-                    : await ctx.Backend.SubmitSongJobAsync(new SubmitSongJobRequestDto(query,
-                        DownloadBehavior: new DownloadBehaviorPolicyDto(Song: DownloadBehavior.Manual)), ctx.Token);
+                    ? await ctx.Backend.SubmitJobAsync(new SongGroupsJobDraftDto(query), null, ctx.Token)
+                    : await ctx.Backend.SubmitJobAsync(new SongJobDraftDto(query,
+                        DownloadBehavior: new DownloadBehaviorPolicyDto(Song: DownloadBehavior.Manual)), null, ctx.Token);
 
                 string? selectedFilename = null;
                 if (!group)
@@ -466,9 +466,9 @@ public class CliBackendParityTests
                     var chosen = candidates.Items[^1];
                     selectedFilename = chosen.Filename.Split('\\', '/')[^1];
                     long started = System.Diagnostics.Stopwatch.GetTimestamp();
-                    var selected = await ctx.Backend.StartFileDownloadsAsync(summary.JobId,
-                        new StartFileDownloadsRequestDto([chosen.Ref],
-                            new SubmissionOptionsDto(DownloadSettings: new DownloadSettingsPatchDto(
+                    var selected = await ctx.Backend.ResumeSelectionAsync(summary.JobId,
+                        new JobResultSelectionDto(Files: [chosen.Ref],
+                            Options: new SubmissionOptionsDto(DownloadSettings: new DownloadSettingsPatchDto(
                                 Output: new OutputSettingsPatchDto(
                                     ParentDir: Path.Combine(ctx.OutputDir, "song-output"),
                                     NameFormat: "picked/{filename}")))), ctx.Token);
@@ -505,10 +505,10 @@ public class CliBackendParityTests
             },
             scenario: async ctx =>
             {
-                var summary = await ctx.Backend.SubmitAlbumJobAsync(
-                    new SubmitAlbumJobRequestDto(
+                var summary = await ctx.Backend.SubmitJobAsync(
+                    new AlbumJobDraftDto(
                         new AlbumQueryDto("Artist", "Album", "", "", false),
-                        DownloadBehavior: new DownloadBehaviorPolicyDto(Album: DownloadBehavior.Manual)),
+                        DownloadBehavior: new DownloadBehaviorPolicyDto(Album: DownloadBehavior.Manual)), null,
                     ctx.Token);
 
                 await WaitForJobStateAsync(ctx.Backend, summary.JobId, ExpectedJobStatus.AwaitingSelection);
@@ -518,15 +518,15 @@ public class CliBackendParityTests
                 Assert.AreEqual(1, folders.Items.Count, ctx.Name);
                 Assert.AreEqual(2, folders.Items[0].Files?.Count, ctx.Name);
 
-                var download = await ctx.Backend.StartFolderDownloadAsync(
+                var download = (await ctx.Backend.ResumeSelectionAsync(
                     summary.JobId,
-                    new StartFolderDownloadRequestDto(folders.Items[0].Ref,
+                    new JobResultSelectionDto(Folder: folders.Items[0].Ref,
                         Options: new SubmissionOptionsDto(DownloadSettings: new DownloadSettingsPatchDto(
                             Output: new OutputSettingsPatchDto(
                                 ParentDir: Path.Combine(ctx.OutputDir, "selected-output"),
                                 NameFormat: "{foldername}/chosen/{filename}"),
                             Search: new SearchSettingsPatchDto(NoBrowseFolder: false)))),
-                    ctx.Token);
+                    ctx.Token))?.SingleOrDefault();
                 Assert.IsNotNull(download, ctx.Name);
                 Assert.AreEqual(summary.JobId, download.JobId, ctx.Name);
 
@@ -565,10 +565,10 @@ public class CliBackendParityTests
             },
             scenario: async ctx =>
             {
-                var summary = await ctx.Backend.SubmitAlbumGroupsJobAsync(
-                    new SubmitAlbumGroupsJobRequestDto(
+                var summary = await ctx.Backend.SubmitJobAsync(
+                    new AlbumGroupsJobDraftDto(
                         new AlbumQueryDto("Artist", "", "", "", false),
-                        DownloadBehavior: new DownloadBehaviorPolicyDto(AlbumGroups: DownloadBehavior.Manual)),
+                        DownloadBehavior: new DownloadBehaviorPolicyDto(AlbumGroups: DownloadBehavior.Manual)), null,
                     ctx.Token);
 
                 await WaitForJobStateAsync(ctx.Backend, summary.JobId, ExpectedJobStatus.AwaitingSelection);
@@ -589,10 +589,10 @@ public class CliBackendParityTests
                     if (exactSelection) exactPlans++;
 
                     long selectionStarted = System.Diagnostics.Stopwatch.GetTimestamp();
-                    var download = await ctx.Backend.StartFolderDownloadAsync(
+                    var download = (await ctx.Backend.ResumeSelectionAsync(
                         summary.JobId,
-                        new StartFolderDownloadRequestDto(
-                            bucket.Folders[0].Ref,
+                        new JobResultSelectionDto(
+                            Folder: bucket.Folders[0].Ref,
                             Options: exactSelection
                                 ? new SubmissionOptionsDto(DownloadSettings: new DownloadSettingsPatchDto(
                                     Output: new OutputSettingsPatchDto(
@@ -601,13 +601,13 @@ public class CliBackendParityTests
                                     Search: new SearchSettingsPatchDto(NoBrowseFolder: false)))
                                 : null,
                             AlbumQuery: bucket.Query,
-                            Selection: exactSelection
+                            FolderSelection: exactSelection
                                 ? new AlbumFolderDownloadSelectionDto(
                                     Files: [bucket.Folders[0].Files!.Single(file =>
                                         file.Filename.EndsWith("Third.mp3", StringComparison.Ordinal)).Ref],
                                     ExactFiles: true, SkipTrackCountVerification: true)
                                 : null),
-                        ctx.Token);
+                        ctx.Token))?.SingleOrDefault();
                     Console.WriteLine($"CLI album selection {ctx.Name}: exact={exactSelection}, "
                         + $"acceptance-ms={System.Diagnostics.Stopwatch.GetElapsedTime(selectionStarted).TotalMilliseconds:F1}.");
                     Assert.IsNotNull(download, ctx.Name);
@@ -634,13 +634,13 @@ public class CliBackendParityTests
                         // A further choice without new options must reuse the
                         // child's prepared settings, not reset Config to the
                         // group while retaining an incompatible context.
-                        var repeated = await ctx.Backend.StartFolderDownloadAsync(summary.JobId,
-                            new StartFolderDownloadRequestDto(bucket.Folders[0].Ref,
+                        var repeated = (await ctx.Backend.ResumeSelectionAsync(summary.JobId,
+                            new JobResultSelectionDto(Folder: bucket.Folders[0].Ref,
                                 AlbumQuery: bucket.Query,
-                                Selection: new AlbumFolderDownloadSelectionDto(
+                                FolderSelection: new AlbumFolderDownloadSelectionDto(
                                     Files: [bucket.Folders[0].Files!.Single(file =>
                                         file.Filename.EndsWith("Third.mp3", StringComparison.Ordinal)).Ref],
-                                    ExactFiles: true, SkipTrackCountVerification: true)), ctx.Token);
+                                    ExactFiles: true, SkipTrackCountVerification: true)), ctx.Token))?.SingleOrDefault();
                         Assert.IsNotNull(repeated, ctx.Name);
                         Assert.AreEqual(download.JobId, repeated.JobId, ctx.Name);
                         var repeatedDetail = await BackendTestWaiter.UntilAsync(ctx.Backend,
@@ -707,8 +707,8 @@ public class CliBackendParityTests
             scenario: async ctx =>
             {
                 var albumQuery = new AlbumQueryDto("Artist", "Album", "", "", false);
-                var search = await ctx.Backend.SubmitAlbumSearchJobAsync(
-                    new SubmitAlbumSearchJobRequestDto(albumQuery),
+                var search = await ctx.Backend.SubmitJobAsync(
+                    new AlbumSearchJobDraftDto(albumQuery), null,
                     ctx.Token);
 
                 await WaitForJobStateAsync(ctx.Backend, search.JobId, ExpectedJobStatus.Succeeded);
@@ -721,9 +721,9 @@ public class CliBackendParityTests
                 Assert.AreEqual(1, folders.Items.Count, ctx.Name);
                 Assert.AreEqual(3, folders.Items[0].Files?.Count, ctx.Name);
 
-                var download = await ctx.Backend.StartFolderDownloadAsync(
+                var download = (await ctx.Backend.StartDownloadsAsync(
                     search.JobId,
-                    new StartFolderDownloadRequestDto(folders.Items[0].Ref,
+                    new JobResultSelectionDto(Folder: folders.Items[0].Ref,
                         Options: exactSelectionWithOutputOverride
                             ? new SubmissionOptionsDto(DownloadSettings: new DownloadSettingsPatchDto(
                                 Output: new OutputSettingsPatchDto(
@@ -732,13 +732,13 @@ public class CliBackendParityTests
                                 Search: generalMode ? null : new SearchSettingsPatchDto(NoBrowseFolder: false)))
                             : null,
                         AlbumQuery: albumQuery,
-                        Selection: exactSelectionWithOutputOverride
+                        FolderSelection: exactSelectionWithOutputOverride
                             ? new AlbumFolderDownloadSelectionDto(
                                 Files: [folders.Items[0].Files!.Single(file => file.Filename.EndsWith("Track Two.mp3", StringComparison.Ordinal)).Ref],
                                 ExactFiles: true, SkipTrackCountVerification: true)
                             : null,
                         RequestedMode: generalMode ? ExtractionMode.General : null),
-                    ctx.Token);
+                    ctx.Token))?.SingleOrDefault();
                 Assert.IsNotNull(download, ctx.Name);
                 Assert.AreEqual(search.JobId, download.Relationships.SourceJobId, ctx.Name);
                 Assert.AreEqual(generalMode ? ServerJobKind.RemoteDirectory : ServerJobKind.Album, download.Display.Kind, ctx.Name);
@@ -772,9 +772,9 @@ public class CliBackendParityTests
                     // Reuse completed search results for a separate nonmusic
                     // file selection; General must preserve the exact target.
                     var notes = folders.Items[0].Files!.Single(file => file.Filename.EndsWith("notes.txt", StringComparison.Ordinal));
-                    var selected = await ctx.Backend.StartFileDownloadsAsync(search.JobId,
-                        new StartFileDownloadsRequestDto([notes.Ref],
-                            new SubmissionOptionsDto(DownloadSettings: new DownloadSettingsPatchDto(
+                    var selected = await ctx.Backend.StartDownloadsAsync(search.JobId,
+                        new JobResultSelectionDto(Files: [notes.Ref],
+                            Options: new SubmissionOptionsDto(DownloadSettings: new DownloadSettingsPatchDto(
                                 Output: new OutputSettingsPatchDto(
                                     ParentDir: Path.Combine(ctx.OutputDir, "file-output"),
                                     NameFormat: "loose/{filename}"))),
@@ -827,8 +827,8 @@ public class CliBackendParityTests
             },
             scenario: async ctx =>
             {
-                var summary = await ctx.Backend.SubmitSongJobAsync(
-                    new SubmitSongJobRequestDto(new SongQueryDto("Artist", "Track", "", "", -1, false)),
+                var summary = await ctx.Backend.SubmitJobAsync(
+                    new SongJobDraftDto(new SongQueryDto("Artist", "Track", "", "", -1, false)), null,
                     ctx.Token);
 
                 await ctx.Gate!.WaitForStartedAsync();
@@ -838,7 +838,7 @@ public class CliBackendParityTests
                     "Active Song must publish the actual attempted source.");
                 var activePayload = Assert.IsInstanceOfType<SongJobPayloadDto>(activeDetail!.Payload);
                 Assert.AreEqual(ctx.Gate.BlockedUsername, activePayload.LastAttemptedFile!.Target.Username, ctx.Name);
-                Assert.IsNull(activePayload.ResolvedUsername, ctx.Name);
+                Assert.IsNull(activePayload.Resolved?.Target.Username, ctx.Name);
                 Assert.IsNull(activePayload.ExactTarget, ctx.Name);
                 if (cancel)
                     Assert.IsTrue(await ctx.Backend.CancelJobAsync(summary.JobId, ctx.Token), ctx.Name);
@@ -861,7 +861,7 @@ public class CliBackendParityTests
                 Assert.IsNotNull(payload.LastAttemptedFile, ctx.Name);
                 if (cancel)
                 {
-                    Assert.IsNull(payload.ResolvedUsername, ctx.Name);
+                    Assert.IsNull(payload.Resolved?.Target.Username, ctx.Name);
                     Assert.IsNull(payload.ExactTarget, ctx.Name);
                     Assert.AreEqual(activePayload.LastAttemptedFile.Target.Username, payload.LastAttemptedFile.Target.Username, ctx.Name);
                     Assert.AreEqual(activePayload.LastAttemptedFile.Target.Filename, payload.LastAttemptedFile.Target.Filename, ctx.Name);
@@ -870,8 +870,8 @@ public class CliBackendParityTests
                 }
                 else
                 {
-                    Assert.AreNotEqual(ctx.Gate.BlockedUsername, payload.ResolvedUsername, ctx.Name);
-                    Assert.AreEqual(payload.ResolvedUsername, payload.LastAttemptedFile.Target.Username, ctx.Name);
+                    Assert.AreNotEqual(ctx.Gate.BlockedUsername, payload.Resolved?.Target.Username, ctx.Name);
+                    Assert.AreEqual(payload.Resolved?.Target.Username, payload.LastAttemptedFile.Target.Username, ctx.Name);
                 }
             });
     }
@@ -895,12 +895,12 @@ public class CliBackendParityTests
             },
             scenario: async ctx =>
             {
-                var summary = await ctx.Backend.SubmitJobListAsync(
-                    new SubmitJobListRequestDto(
+                var summary = await ctx.Backend.SubmitJobAsync(
+                    new JobListJobDraftDto(
                         "try-next-parent",
                         [
                             new SongJobDraftDto(new SongQueryDto("Artist", "Track", "", "", -1, false)),
-                        ]),
+                        ]), null,
                     ctx.Token);
 
                 await ctx.Gate!.WaitForStartedAsync();
@@ -913,7 +913,7 @@ public class CliBackendParityTests
                 var song = jobs.Single(job => job.Display.Kind == ServerJobKind.Song);
                 var detail = await ctx.Backend.GetJobDetailAsync(song.JobId, ctx.Token);
                 var payload = Assert.IsInstanceOfType<SongJobPayloadDto>(detail?.Payload);
-                Assert.AreNotEqual(ctx.Gate.BlockedUsername, payload.ResolvedUsername, ctx.Name);
+                Assert.AreNotEqual(ctx.Gate.BlockedUsername, payload.Resolved?.Target.Username, ctx.Name);
             });
     }
 
@@ -940,8 +940,8 @@ public class CliBackendParityTests
                     }
                 };
 
-                var summary = await ctx.Backend.SubmitAlbumJobAsync(
-                    new SubmitAlbumJobRequestDto(new AlbumQueryDto("Artist", "Album", "", "", false)),
+                var summary = await ctx.Backend.SubmitJobAsync(
+                    new AlbumJobDraftDto(new AlbumQueryDto("Artist", "Album", "", "", false)), null,
                     ctx.Token);
 
                 await WaitForWorkflowStateAsync(ctx.Backend, summary.Display.WorkflowId, ServerWorkflowState.Completed);
@@ -1022,15 +1022,15 @@ public class CliBackendParityTests
         {
             JobSummaryDto source, child;
             string selectedUsername;
-            Func<Task> chooseAlternative;
+            Func<Task<IReadOnlyList<JobSummaryDto>?>> chooseAlternative;
             if (albumMode)
             {
                 var query = new AlbumQueryDto("Artist", "Album", "", "", false);
                 source = group
-                    ? await ctx.Backend.SubmitAlbumGroupsJobAsync(new SubmitAlbumGroupsJobRequestDto(query,
-                        DownloadBehavior: new DownloadBehaviorPolicyDto(AlbumGroups: DownloadBehavior.Manual)), ctx.Token)
-                    : await ctx.Backend.SubmitAlbumJobAsync(new SubmitAlbumJobRequestDto(query,
-                        DownloadBehavior: new DownloadBehaviorPolicyDto(Album: DownloadBehavior.Manual)), ctx.Token);
+                    ? await ctx.Backend.SubmitJobAsync(new AlbumGroupsJobDraftDto(query,
+                        DownloadBehavior: new DownloadBehaviorPolicyDto(AlbumGroups: DownloadBehavior.Manual)), null, ctx.Token)
+                    : await ctx.Backend.SubmitJobAsync(new AlbumJobDraftDto(query,
+                        DownloadBehavior: new DownloadBehaviorPolicyDto(Album: DownloadBehavior.Manual)), null, ctx.Token);
                 await WaitForJobStateAsync(ctx.Backend, source.JobId, ExpectedJobStatus.AwaitingSelection);
                 IReadOnlyList<AlbumFolderDto> folders;
                 if (group)
@@ -1048,20 +1048,20 @@ public class CliBackendParityTests
                 }
                 Assert.AreEqual(2, folders.Count, ctx.Name);
                 var folder = folders[^1];
-                child = (await ctx.Backend.StartFolderDownloadAsync(source.JobId,
-                    new StartFolderDownloadRequestDto(folder.Ref, AlbumQuery: query), ctx.Token))!;
+                child = ((await ctx.Backend.ResumeSelectionAsync(source.JobId,
+                    new JobResultSelectionDto(Folder: folder.Ref, AlbumQuery: query), ctx.Token))?.SingleOrDefault())!;
                 selectedUsername = folder.Username;
-                chooseAlternative = async () => { await ctx.Backend.StartFolderDownloadAsync(source.JobId,
-                    new StartFolderDownloadRequestDto(folders[0].Ref, AlbumQuery: query), ctx.Token); };
+                chooseAlternative = () => ctx.Backend.ResumeSelectionAsync(source.JobId,
+                    new JobResultSelectionDto(Folder: folders[0].Ref, AlbumQuery: query), ctx.Token);
             }
             else
             {
                 var query = new SongQueryDto("Artist", "Track", "", "", -1, false);
                 source = group
-                    ? await ctx.Backend.SubmitSongGroupsJobAsync(new SubmitSongGroupsJobRequestDto(query,
-                        DownloadBehavior: new DownloadBehaviorPolicyDto(SongGroups: DownloadBehavior.Manual)), ctx.Token)
-                    : await ctx.Backend.SubmitSongJobAsync(new SubmitSongJobRequestDto(query,
-                        DownloadBehavior: new DownloadBehaviorPolicyDto(Song: DownloadBehavior.Manual)), ctx.Token);
+                    ? await ctx.Backend.SubmitJobAsync(new SongGroupsJobDraftDto(query,
+                        DownloadBehavior: new DownloadBehaviorPolicyDto(SongGroups: DownloadBehavior.Manual)), null, ctx.Token)
+                    : await ctx.Backend.SubmitJobAsync(new SongJobDraftDto(query,
+                        DownloadBehavior: new DownloadBehaviorPolicyDto(Song: DownloadBehavior.Manual)), null, ctx.Token);
                 await WaitForJobStateAsync(ctx.Backend, source.JobId, ExpectedJobStatus.AwaitingSelection);
                 IReadOnlyList<FileCandidateDto> candidates;
                 if (group)
@@ -1079,25 +1079,18 @@ public class CliBackendParityTests
                 }
                 Assert.AreEqual(2, candidates.Count, ctx.Name);
                 var candidate = candidates[^1];
-                child = (await ctx.Backend.StartFileDownloadsAsync(source.JobId,
-                    new StartFileDownloadsRequestDto([candidate.Ref]), ctx.Token))!.Single();
+                child = (await ctx.Backend.ResumeSelectionAsync(source.JobId,
+                    new JobResultSelectionDto(Files: [candidate.Ref]), ctx.Token))!.Single();
                 selectedUsername = candidate.Username;
-                chooseAlternative = async () => { await ctx.Backend.StartFileDownloadsAsync(source.JobId,
-                    new StartFileDownloadsRequestDto([candidates[0].Ref]), ctx.Token); };
+                chooseAlternative = () => ctx.Backend.ResumeSelectionAsync(source.JobId,
+                    new JobResultSelectionDto(Files: [candidates[0].Ref]), ctx.Token);
             }
             Assert.IsNotNull(child, ctx.Name);
             if (!group) Assert.AreEqual(source.JobId, child.JobId, ctx.Name);
             await ctx.Gate!.WaitForStartedAsync();
             Assert.AreEqual(selectedUsername, ctx.Gate.BlockedUsername, ctx.Name);
-            async Task AssertRejected()
-            {
-                if (ctx.Name == "remote")
-                {
-                    var error = await Assert.ThrowsAsync<SockseekApiRequestException>(chooseAlternative);
-                    Assert.AreEqual(System.Net.HttpStatusCode.BadRequest, error.StatusCode);
-                }
-                else await Assert.ThrowsAsync<ArgumentException>(chooseAlternative);
-            }
+            // A job that no longer takes an answer declines it; nothing starts.
+            async Task AssertRejected() => Assert.IsNull(await chooseAlternative(), ctx.Name);
             if (group) await AssertRejected();
             if (cancel)
             {
@@ -1148,12 +1141,12 @@ public class CliBackendParityTests
             return (client, gate);
         }, async ctx =>
         {
-            var picker = await ctx.Backend.SubmitSongJobAsync(new SubmitSongJobRequestDto(
+            var picker = await ctx.Backend.SubmitJobAsync(new SongJobDraftDto(
                 new SongQueryDto("Artist", "First", "", "", -1, false),
-                DownloadBehavior: new DownloadBehaviorPolicyDto(Song: DownloadBehavior.Manual)), ctx.Token);
+                DownloadBehavior: new DownloadBehaviorPolicyDto(Song: DownloadBehavior.Manual)), null, ctx.Token);
             await WaitForJobStateAsync(ctx.Backend, picker.JobId, ExpectedJobStatus.AwaitingSelection);
-            var unrelated = await ctx.Backend.SubmitSongJobAsync(new SubmitSongJobRequestDto(
-                new SongQueryDto("Artist", "Second", "", "", -1, false)), ctx.Token);
+            var unrelated = await ctx.Backend.SubmitJobAsync(new SongJobDraftDto(
+                new SongQueryDto("Artist", "Second", "", "", -1, false)), null, ctx.Token);
             await ctx.Gate!.WaitForStartedAsync();
             long started = System.Diagnostics.Stopwatch.GetTimestamp();
             Assert.IsTrue(await ctx.Backend.CancelJobAsync(picker.JobId, ctx.Token), ctx.Name);
@@ -1228,11 +1221,10 @@ public class CliBackendParityTests
     private static async Task AssertManualGroupSongSelectionAsync(ParityBackendContext ctx)
     {
         string[] before = ctx.DownloadedRelativePaths();
-        var source = await ctx.Backend.SubmitSongGroupsJobAsync(new SubmitSongGroupsJobRequestDto(
+        var source = await ctx.Backend.SubmitJobAsync(new SongGroupsJobDraftDto(
             new SongQueryDto("Artist", "", "", "", -1, false),
-            Options: new SubmissionOptionsDto(DownloadSettings: new DownloadSettingsPatchDto(
-                Skip: new SkipSettingsPatchDto(SkipExisting: true))),
-            DownloadBehavior: new DownloadBehaviorPolicyDto(SongGroups: DownloadBehavior.Manual)), ctx.Token);
+            DownloadBehavior: new DownloadBehaviorPolicyDto(SongGroups: DownloadBehavior.Manual)), new SubmissionOptionsDto(DownloadSettings: new DownloadSettingsPatchDto(
+                Skip: new SkipSettingsPatchDto(SkipExisting: true))), ctx.Token);
         await WaitForJobStateAsync(ctx.Backend, source.JobId, ExpectedJobStatus.AwaitingSelection);
         var groups = await ctx.Backend.GetTrackGroupResultsAsync(source.JobId,
             new TrackGroupProjectionRequestDto(IncludeCandidates: true), ctx.Token);
@@ -1245,8 +1237,8 @@ public class CliBackendParityTests
         string filename = Path.GetFileName(Utils.GetAsPathSlsk(candidate.Filename));
         string output = Path.Combine(ctx.OutputDir, "manual-group");
         long started = System.Diagnostics.Stopwatch.GetTimestamp();
-        var selected = await ctx.Backend.StartFileDownloadsAsync(source.JobId,
-            new StartFileDownloadsRequestDto([candidate.Ref], new SubmissionOptionsDto(
+        var selected = await ctx.Backend.ResumeSelectionAsync(source.JobId,
+            new JobResultSelectionDto(Files: [candidate.Ref], Options: new SubmissionOptionsDto(
                 ProfileNames: ["song-layout"], DownloadSettings: new DownloadSettingsPatchDto(
                     Output: new OutputSettingsPatchDto(ParentDir: output)))), ctx.Token);
         Console.WriteLine($"CLI group song selection {ctx.Name}: acceptance-ms={System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:F1}.");
@@ -1259,8 +1251,8 @@ public class CliBackendParityTests
         await WaitForJobStateAsync(ctx.Backend, child.JobId, ExpectedJobStatus.Succeeded);
         var childDetail = await ctx.Backend.GetJobDetailAsync(child.JobId, ctx.Token);
         var song = Assert.IsInstanceOfType<SongJobPayloadDto>(childDetail?.Payload);
-        Assert.AreEqual(candidate.Filename, song.ResolvedFilename, ctx.Name);
-        Assert.AreEqual(candidate.Username, song.ResolvedUsername, ctx.Name);
+        Assert.AreEqual(candidate.Filename, song.Resolved?.Target.Filename, ctx.Name);
+        Assert.AreEqual(candidate.Username, song.Resolved?.Target.Username, ctx.Name);
         var remainingGroups = await ctx.Backend.GetTrackGroupResultsAsync(source.JobId,
             new TrackGroupProjectionRequestDto(IncludeCandidates: true), ctx.Token);
         Assert.IsNotNull(remainingGroups, ctx.Name);
@@ -1269,8 +1261,8 @@ public class CliBackendParityTests
             $"{ctx.Name}: executing a choice must preserve the open group's discovery alternatives.");
         var siblingGroup = remainingGroups.Items.Single(group => group.Query.Title != chosenGroup.Query.Title);
         var siblingCandidate = siblingGroup.Candidates![0];
-        var siblingSelection = await ctx.Backend.StartFileDownloadsAsync(source.JobId,
-            new StartFileDownloadsRequestDto([siblingCandidate.Ref]), ctx.Token);
+        var siblingSelection = await ctx.Backend.ResumeSelectionAsync(source.JobId,
+            new JobResultSelectionDto(Files: [siblingCandidate.Ref]), ctx.Token);
         Assert.IsNotNull(siblingSelection, ctx.Name);
         var sibling = siblingSelection.Single();
         await WaitForJobStateAsync(ctx.Backend, sibling.JobId, ExpectedJobStatus.AlreadyExists);
@@ -1305,9 +1297,9 @@ public class CliBackendParityTests
 
         async Task<(JobSummaryDto Job, IReadOnlyList<FileCandidateDto> Candidates)> AwaitChoice(int? expectedCount)
         {
-            var job = await ctx.Backend.SubmitSongJobAsync(new SubmitSongJobRequestDto(
+            var job = await ctx.Backend.SubmitJobAsync(new SongJobDraftDto(
                 new SongQueryDto("PeerDrop", "", "", "", -1, false),
-                DownloadBehavior: new DownloadBehaviorPolicyDto(Song: DownloadBehavior.Manual)), ctx.Token);
+                DownloadBehavior: new DownloadBehaviorPolicyDto(Song: DownloadBehavior.Manual)), null, ctx.Token);
             await WaitForJobStateAsync(ctx.Backend, job.JobId, ExpectedJobStatus.AwaitingSelection);
             var candidates = await ctx.Backend.GetFileResultsAsync(job.JobId, ctx.Token);
             Assert.IsNotNull(candidates, ctx.Name);
@@ -1323,8 +1315,8 @@ public class CliBackendParityTests
         // first-ranked alternative remains; an explicit choice cannot fall back.
         File.Delete(Path.Combine(ctx.MusicRoot, "PeerDrop", chosenName));
         long started = System.Diagnostics.Stopwatch.GetTimestamp();
-        var selected = await ctx.Backend.StartFileDownloadsAsync(missing.Job.JobId,
-            new StartFileDownloadsRequestDto([chosen.Ref], options), ctx.Token);
+        var selected = await ctx.Backend.ResumeSelectionAsync(missing.Job.JobId,
+            new JobResultSelectionDto(Files: [chosen.Ref], Options: options), ctx.Token);
         Console.WriteLine($"CLI manual song {ctx.Name}: selection=failing, ms={System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:F1}.");
         Assert.IsNotNull(selected, ctx.Name);
         Assert.AreEqual(missing.Job.JobId, selected.Single().JobId, ctx.Name);
@@ -1336,8 +1328,8 @@ public class CliBackendParityTests
         Assert.IsNotNull(failed, ctx.Name);
         Assert.IsInstanceOfType<SongJobPayloadDto>(failed.Payload);
         var failedSong = (SongJobPayloadDto)failed.Payload!;
-        Assert.AreEqual(chosen.Filename, failedSong.ResolvedFilename, ctx.Name);
-        Assert.AreEqual(chosen.Username, failedSong.ResolvedUsername, ctx.Name);
+        Assert.AreEqual(chosen.Filename, failedSong.Resolved?.Target.Filename, ctx.Name);
+        Assert.AreEqual(chosen.Username, failedSong.Resolved?.Target.Username, ctx.Name);
         Assert.AreEqual(0L, failedSong.File.BytesTransferred, ctx.Name);
         CollectionAssert.AreEqual(before, ctx.DownloadedRelativePaths(), ctx.Name);
 
@@ -1348,8 +1340,8 @@ public class CliBackendParityTests
         Assert.AreNotEqual(chosen.Ref, remaining.Ref, ctx.Name);
         string remainingName = Path.GetFileName(Utils.GetAsPathSlsk(remaining.Filename));
         started = System.Diagnostics.Stopwatch.GetTimestamp();
-        selected = await ctx.Backend.StartFileDownloadsAsync(survivor.Job.JobId,
-            new StartFileDownloadsRequestDto([remaining.Ref], options), ctx.Token);
+        selected = await ctx.Backend.ResumeSelectionAsync(survivor.Job.JobId,
+            new JobResultSelectionDto(Files: [remaining.Ref], Options: options), ctx.Token);
         Console.WriteLine($"CLI manual song {ctx.Name}: selection=healthy, ms={System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:F1}.");
         Assert.IsNotNull(selected, ctx.Name);
         Assert.AreEqual(survivor.Job.JobId, selected.Single().JobId, ctx.Name);
@@ -1362,8 +1354,8 @@ public class CliBackendParityTests
             .OrderBy(path => path, StringComparer.Ordinal).ToArray(), ctx.DownloadedRelativePaths(), ctx.Name);
 
         // Selection-specific profiles/paths cannot become the daemon/CLI defaults.
-        var unchanged = await ctx.Backend.SubmitSongJobAsync(new SubmitSongJobRequestDto(
-            new SongQueryDto("Artist", "First", "", "", -1, false)), ctx.Token);
+        var unchanged = await ctx.Backend.SubmitJobAsync(new SongJobDraftDto(
+            new SongQueryDto("Artist", "First", "", "", -1, false)), null, ctx.Token);
         await WaitForWorkflowStateAsync(ctx.Backend, unchanged.Display.WorkflowId, ServerWorkflowState.Completed);
         started = System.Diagnostics.Stopwatch.GetTimestamp();
         var unchangedDetail = await ctx.Backend.GetJobDetailAsync(unchanged.JobId, ctx.Token);
@@ -1395,8 +1387,8 @@ public class CliBackendParityTests
         var query = new AlbumQueryDto("Artist", group ? "" : "Album", "", "", false);
         long started = System.Diagnostics.Stopwatch.GetTimestamp();
         JobSummaryDto submitted = group
-            ? await ctx.Backend.SubmitAlbumGroupsJobAsync(new SubmitAlbumGroupsJobRequestDto(query, options), ctx.Token)
-            : await ctx.Backend.SubmitAlbumJobAsync(new SubmitAlbumJobRequestDto(query, options), ctx.Token);
+            ? await ctx.Backend.SubmitJobAsync(new AlbumGroupsJobDraftDto(query), options, ctx.Token)
+            : await ctx.Backend.SubmitJobAsync(new AlbumJobDraftDto(query), options, ctx.Token);
         Console.WriteLine($"CLI automatic album {ctx.Name}: group={group}, "
             + $"acceptance-ms={System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:F1}.");
         Assert.IsNull(submitted.Relationships.SourceJobId, ctx.Name);
@@ -1475,14 +1467,13 @@ public class CliBackendParityTests
     }
 
     private static Task<JobSummaryDto> SubmitManualListAlbumWorkflowAsync(ParityBackendContext ctx, string listPath)
-        => ctx.Backend.SubmitExtractJobAsync(
-            new SubmitExtractJobRequestDto(
+        => ctx.Backend.SubmitJobAsync(
+            new ExtractJobDraftDto(
                 listPath,
                 InputType: "List",
-                Options: new SubmissionOptionsDto(),
                 ResultDownloadBehavior: new DownloadBehaviorPolicyDto(
                     Album: DownloadBehavior.Manual,
-                    AlbumGroups: DownloadBehavior.Manual)),
+                    AlbumGroups: DownloadBehavior.Manual)), new SubmissionOptionsDto(),
             ctx.Token);
 
     private static SubmissionOptionsJobSettingsResolver CreateLocalResolver(

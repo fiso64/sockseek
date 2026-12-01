@@ -97,7 +97,7 @@ public sealed class ChatRooms : IDisposable
             cache.Truncated);
     }
 
-    public async Task<ChatRoomPageDto> GetRoomSummariesAsync(
+    public async Task<PageDto<ChatRoomSummaryDto>> GetRoomSummariesAsync(
         string? stateFilter,
         string? cursor,
         int limit,
@@ -116,7 +116,7 @@ public sealed class ChatRooms : IDisposable
             cursor,
             limit,
             cancellationToken).ConfigureAwait(false);
-        return new ChatRoomPageDto(
+        return new PageDto<ChatRoomSummaryDto>(
             page.Items.Select(room => mapped.GetValueOrDefault(room.RoomId) ?? MapRoom(room)).ToArray(),
             page.NextCursor);
     }

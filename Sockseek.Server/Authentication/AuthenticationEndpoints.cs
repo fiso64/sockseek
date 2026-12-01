@@ -31,7 +31,7 @@ internal static class AuthenticationEndpoints
             context.Response.Headers.CacheControl = "no-store";
             if (!owner.KeyStoreAvailable) return KeyStoreUnavailable();
             try { return Results.Ok(await owner.CreateKeyAsync(request.Name ?? "", ct)); }
-            catch (ArgumentException ex) { return Results.BadRequest(new ApiErrorDto(ex.Message, "InvalidKeyName")); }
+            catch (ArgumentException ex) { return Results.BadRequest(new ApiErrorDto(ex.Message, "invalid-key-name")); }
         }).Produces<CreatedApiKeyDto>().Produces<ApiErrorDto>(400).Produces<ApiErrorDto>(503);
         group.MapDelete("/keys/{id:guid}", async (Guid id, OperatorAuthentication owner, CancellationToken ct) =>
         {
@@ -60,7 +60,7 @@ internal static class AuthenticationEndpoints
             || request.Password.Length is 0 or > 4096 || !owner.VerifyPassword(request.Username, request.Password))
         {
             ServerLogMessages.LoginRejected(logger, context.Connection.RemoteIpAddress);
-            return Results.Json(new ApiErrorDto("Invalid username or password.", "InvalidCredentials"), statusCode: 401);
+            return Results.Json(new ApiErrorDto("Invalid username or password.", "invalid-credentials"), statusCode: 401);
         }
         // Do not renew an existing session handle: copied cookies must never become valid again.
         // To start another fixed lifetime, log out first (a separate request).
@@ -78,5 +78,5 @@ internal static class AuthenticationEndpoints
     }
 
     private static IResult KeyStoreUnavailable() => Results.Json(new ApiErrorDto(
-        "API-key management requires available daemon persistence.", "KeyStoreUnavailable"), statusCode: 503);
+        "API-key management requires available daemon persistence.", "key-store-unavailable"), statusCode: 503);
 }

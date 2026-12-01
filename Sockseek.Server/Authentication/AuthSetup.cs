@@ -82,8 +82,8 @@ internal static class AuthSetup
                 cookie.SlidingExpiration = false;
                 cookie.SessionStore = owner;
                 cookie.TimeProvider = clock;
-                cookie.Events.OnRedirectToLogin = context => Reject(context.HttpContext, 401, "AuthenticationRequired");
-                cookie.Events.OnRedirectToAccessDenied = context => Reject(context.HttpContext, 403, "AccessDenied");
+                cookie.Events.OnRedirectToLogin = context => Reject(context.HttpContext, 401, "authentication-required");
+                cookie.Events.OnRedirectToAccessDenied = context => Reject(context.HttpContext, 403, "access-denied");
             });
         services.AddAuthorizationBuilder().SetFallbackPolicy(
             new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
@@ -115,7 +115,7 @@ internal static class AuthSetup
         services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-            options.OnRejected = (context, _) => new ValueTask(Reject(context.HttpContext, 429, "LoginRateLimited"));
+            options.OnRejected = (context, _) => new ValueTask(Reject(context.HttpContext, 429, "login-rate-limited"));
             options.AddPolicy("Login", _ => RateLimitPartition.GetTokenBucketLimiter("operator", _ => new()
             {
                 TokenLimit = 10, TokensPerPeriod = 5, ReplenishmentPeriod = TimeSpan.FromMinutes(1),
@@ -136,7 +136,7 @@ internal static class AuthSetup
             var options = context.RequestServices.GetRequiredService<IOptions<ServerOptions>>().Value.Authentication;
             if (options.Enabled && !options.AllowHttp && !context.Request.IsHttps)
             {
-                await Reject(context, 400, "HttpsRequired");
+                await Reject(context, 400, "https-required");
                 return;
             }
             // This also protects WebSocket upgrades; CORS does not apply to WebSockets.
@@ -146,12 +146,12 @@ internal static class AuthSetup
                 || !Uri.TryCreate($"{context.Request.Scheme}://{context.Request.Host}", UriKind.Absolute, out var server)
                 || uri.Scheme != server.Scheme || uri.IdnHost != server.IdnHost || uri.Port != server.Port))
             {
-                await Reject(context, 403, "OriginRejected");
+                await Reject(context, 403, "origin-rejected");
                 return;
             }
             if (context.Request.Headers["Sec-Fetch-Site"] == "cross-site")
             {
-                await Reject(context, 403, "OriginRejected");
+                await Reject(context, 403, "origin-rejected");
                 return;
             }
             bool safeMethod = HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method)
@@ -166,7 +166,7 @@ internal static class AuthSetup
                 try { await context.RequestServices.GetRequiredService<IAntiforgery>().ValidateRequestAsync(context); }
                 catch (AntiforgeryValidationException)
                 {
-                    await Reject(context, 400, "AntiforgeryRejected");
+                    await Reject(context, 400, "antiforgery-rejected");
                     return;
                 }
             }
@@ -181,10 +181,10 @@ internal static class AuthSetup
         context.Response.StatusCode = status;
         return context.Response.WriteAsJsonAsync(new ApiErrorDto(code switch
         {
-            "HttpsRequired" => "HTTPS is required. Configure a TLS endpoint or trusted reverse proxy.",
-            "AuthenticationRequired" => "Authentication is required.",
-            "AntiforgeryRejected" => "The browser security token is missing or invalid. Refresh and retry.",
-            "LoginRateLimited" => "Too many login attempts. Try again shortly.",
+            "https-required" => "HTTPS is required. Configure a TLS endpoint or trusted reverse proxy.",
+            "authentication-required" => "Authentication is required.",
+            "antiforgery-rejected" => "The browser security token is missing or invalid. Refresh and retry.",
+            "login-rate-limited" => "Too many login attempts. Try again shortly.",
             _ => "Access denied.",
         }, code));
     }
@@ -207,9 +207,9 @@ internal sealed class ApiKeyAuthenticationHandler(
     }
 
     protected override Task HandleChallengeAsync(AuthenticationProperties properties)
-        => AuthSetup.Reject(Context, 401, "AuthenticationRequired");
+        => AuthSetup.Reject(Context, 401, "authentication-required");
     protected override Task HandleForbiddenAsync(AuthenticationProperties properties)
-        => AuthSetup.Reject(Context, 403, "AccessDenied");
+        => AuthSetup.Reject(Context, 403, "access-denied");
 }
 
 internal sealed class AuthenticationHubFilter(OperatorAuthentication owner) : IHubFilter

@@ -3,7 +3,7 @@ import { performance } from 'node:perf_hooks';
 import { rm, stat } from 'node:fs/promises';
 import { sep } from 'node:path';
 import type { Page, Request } from '@playwright/test';
-import { test, expect, measureApi, expectFolderLayoutUnchanged } from './fixtures';
+import { test, expect, measureApi, expectFolderLayoutUnchanged, jobRequest } from './fixtures';
 import type { Schema } from '../src/api/types';
 
 test.use({ daemonLogMetrics: true, daemonAssertFastReads: true, trace: 'off' });
@@ -101,7 +101,7 @@ for (const mode of modes) {
       const url = new URL(request.url());
       if (url.pathname.endsWith('/updates')) updateReads.push(request.timing().responseEnd);
       if (url.pathname.endsWith(`/${mode.page}`)) pageRevisions.push(url.searchParams.get('revision') ?? 'missing');
-      if (url.pathname.endsWith('/alternatives')) optionRequests.push(url.pathname + url.search);
+      if (url.pathname.endsWith('/options')) optionRequests.push(url.pathname + url.search);
     });
     const createdResponse = page.waitForResponse(response => response.request().method() === 'POST'
       && /\/api\/jobs\/[^/]+\/search-views$/.test(new URL(response.url()).pathname));
@@ -109,7 +109,7 @@ for (const mode of modes) {
     // Include create for the valid case where projection already finished.
     const completedResponse = waitForCompleteView(page);
     const trackRequest = mode.label === 'Song Groups' ? page.waitForRequest(request => request.method() === 'POST'
-      && new URL(request.url()).pathname === '/api/jobs/search/tracks') : null;
+      && new URL(request.url()).pathname === '/api/jobs') : null;
     await page.locator('#global-search-simple').fill('Fixture');
     let submitInput = page.locator('#global-search-simple');
     if (mode.label === 'Song Groups') {
@@ -131,7 +131,8 @@ for (const mode of modes) {
     const initial = await created.json() as Schema<'SearchViewSummaryDto'>;
     expect(initial.kind).toBe(mode.kind);
     if (trackRequest) {
-      const submitted = (await trackRequest).postDataJSON() as Schema<'SubmitTrackSearchJobRequestDto'>;
+      const submitted = ((await trackRequest).postDataJSON() as Schema<'JobRequestDto'>).job;
+      if (submitted.kind !== 'TrackSearch') throw new Error('Expected a track search.');
       expect(submitted.songQuery.artist).toBe('Fixture Artist');
       expect(submitted.songQuery.title ?? '').toBe('');
     }
@@ -176,7 +177,7 @@ for (const mode of modes) {
       console.log('PERF_MODE_JOB_READ ' + JSON.stringify({ mode: mode.label, path, elapsedMs }));
       expect(response.ok, `${response.status}: ${response.body}`).toBe(true);
       if (path.includes('?')) {
-        const list = JSON.parse(response.body) as Schema<'JobSummaryDto'>[];
+        const list = (JSON.parse(response.body) as Schema<'PageDtoOfJobSummaryDto'>).items;
         expect(list.some(job => job.jobId === initial.sourceJobId)).toBe(true);
       } else {
         const detail = JSON.parse(response.body) as Schema<'JobDetailDto'>;
@@ -309,7 +310,7 @@ for (const mode of modes) {
         completedDetailApiMs, slowestDetailApiMs, reads }));
       expect(slowestDetailApiMs, 'Live and terminal plan detail must remain responsive during downloads and persistence.')
         .toBeLessThan(100);
-      if (detail!.payload?.kind !== 'remote-directory' && detail!.payload?.kind !== 'album')
+      if (detail!.payload?.kind !== 'RemoteDirectory' && detail!.payload?.kind !== 'Album')
         throw new Error('Expected the accepted directory job.');
       const directory = detail!.payload.directory;
       const totalKnownBytes = expectedFiles.reduce((sum, file) => sum + file.size, 0);
@@ -361,7 +362,7 @@ for (const mode of modes) {
       const optionsStart = performance.now();
       const optionsResponse = page.waitForResponse(response => response.ok()
         && response.request().method() === 'GET'
-        && new URL(response.url()).pathname.endsWith('/alternatives'));
+        && new URL(response.url()).pathname.endsWith('/options'));
       await page.locator('.group-options-button').first().click();
       const response = await optionsResponse;
       const optionPage = await response.json() as {
@@ -381,7 +382,7 @@ for (const mode of modes) {
         const moreStart = performance.now();
         const moreResponse = page.waitForResponse(next => next.ok()
           && next.request().method() === 'GET'
-          && new URL(next.url()).pathname.endsWith('/alternatives'));
+          && new URL(next.url()).pathname.endsWith('/options'));
         await page.getByRole('button', { name: 'Load more', exact: true }).click();
         const next = await moreResponse;
         const nextPage = await next.json() as typeof optionPage;
@@ -449,14 +450,14 @@ for (const mode of modes) {
           await daemon.command('wait-download-started');
           const jobsResponse = await page.request.get(`/api/jobs?submissionId=${receipt.submissionId}&includeAll=true&limit=100`);
           expect(jobsResponse.ok(), await jobsResponse.text()).toBe(true);
-          const albums = (await jobsResponse.json() as Schema<'JobSummaryDto'>[]).filter(job => job.display.kind === 'album');
+          const albums = (await jobsResponse.json() as Schema<'PageDtoOfJobSummaryDto'>).items.filter(job => job.display.kind === 'Album');
           expect(albums).toHaveLength(1);
           albumId = albums[0]!.jobId!;
         } finally {
           await daemon.command('release-download');
         }
         const completed = await verifyDirectoryPlan(albumId, expected.map(expectedFile), outputDirectory);
-        if (completed.detail.payload?.kind !== 'album') throw new Error('Expected the flexible album job.');
+        if (completed.detail.payload?.kind !== 'Album') throw new Error('Expected the flexible album job.');
         // Execution removes a rejected folder from its mutable candidate list;
         // the public runtime count is not the immutable accepted specification.
         expect(completed.detail.payload.resultCount).toBe(99);
@@ -486,14 +487,14 @@ for (const mode of modes) {
           await daemon.command('wait-download-started');
           const jobsResponse = await page.request.get(`/api/jobs?submissionId=${root.display.submissionId}&includeAll=true&limit=100`);
           expect(jobsResponse.ok(), await jobsResponse.text()).toBe(true);
-          const albums = (await jobsResponse.json() as Schema<'JobSummaryDto'>[]).filter(job => job.display.kind === 'album');
+          const albums = (await jobsResponse.json() as Schema<'PageDtoOfJobSummaryDto'>).items.filter(job => job.display.kind === 'Album');
           expect(albums).toHaveLength(1);
           replayAlbumId = albums[0]!.jobId!;
         } finally {
           await daemon.command('release-download');
         }
         const replayed = await verifyDirectoryPlan(replayAlbumId, firstFiles.map(expectedFile), outputDirectory);
-        if (replayed.detail.payload?.kind !== 'album') throw new Error('Expected the replayed album job.');
+        if (replayed.detail.payload?.kind !== 'Album') throw new Error('Expected the replayed album job.');
         expect(replayed.detail.payload.resultCount).toBe(100);
         expect(replayed.detail.payload.resolvedFolderUsername).toBe(first.username);
         flexiblePlan = { commitApiMs: flexibleCommitApiMs, manifestApiMs: completed.manifestApiMs,
@@ -513,14 +514,14 @@ for (const mode of modes) {
     } else if (mode.kind === 'Files') {
       const response = await page.request.get(`/api/search-views/${initial.viewId}/files?revision=${final!.revision}&limit=1`);
       expect(response.ok(), await response.text()).toBe(true);
-      const firstFile = (await response.json() as Schema<'SearchViewFilePageDto'>).items[0]!;
+      const firstFile = (await response.json() as Schema<'SearchViewPageDtoOfSearchViewFileDto'>).items[0]!;
       await page.locator('.file-item-card').first().getByRole('checkbox').check();
       planCommitMs = await downloadOneFile({ username: firstFile.peer.username,
         remotePath: firstFile.remoteFilename, size: Number(firstFile.file.size) });
     } else {
       const response = await page.request.get(`/api/search-views/${initial.viewId}/directories?revision=${final!.revision}&limit=1`);
       expect(response.ok(), await response.text()).toBe(true);
-      const firstDirectory = (await response.json() as Schema<'SearchViewDirectoryPageDto'>).items[0]!;
+      const firstDirectory = (await response.json() as Schema<'SearchViewPageDtoOfSearchViewDirectoryDto'>).items[0]!;
       const childrenResponse = await page.request.get(`/api/search-views/${initial.viewId}/directories/${firstDirectory.ref.ref}/files?revision=${final!.revision}&limit=1`);
       expect(childrenResponse.ok(), await childrenResponse.text()).toBe(true);
       const firstFile = (await childrenResponse.json() as Schema<'SearchViewDirectoryFilePageDto'>).items[0]!.file;
@@ -557,8 +558,8 @@ for (const mode of modes) {
         await daemon.command('wait-download-started');
         const response = await page.request.get(`/api/jobs?submissionId=${commit.receipt.submissionId}&includeAll=true&limit=100`);
         expect(response.ok(), await response.text()).toBe(true);
-        const jobs = await response.json() as Schema<'JobSummaryDto'>[];
-        const directories = jobs.filter(job => job.display.kind === (mode.kind === 'AlbumDirectories' ? 'album' : 'remote-directory'));
+        const jobs = (await response.json() as Schema<'PageDtoOfJobSummaryDto'>).items;
+        const directories = jobs.filter(job => job.display.kind === (mode.kind === 'AlbumDirectories' ? 'Album' : 'RemoteDirectory'));
         expect(directories).toHaveLength(1);
         directoryId = directories[0]!.jobId!;
         await page.goto(`/jobs/${directoryId}`);
@@ -594,7 +595,7 @@ for (const mode of modes) {
       const current = await reopened;
       const rootResponse = await page.request.get(`/api/search-views/${current.viewId}/directories?revision=${current.revision}&limit=1`);
       expect(rootResponse.ok(), await rootResponse.text()).toBe(true);
-      const root = (await rootResponse.json() as Schema<'SearchViewDirectoryPageDto'>).items[0]!;
+      const root = (await rootResponse.json() as Schema<'SearchViewPageDtoOfSearchViewDirectoryDto'>).items[0]!;
       fullFolderPeer = root.ref.username;
       const fullExpected: ExpectedFile[] = [
         ...Array.from({ length: 10 }, (_, track) => ({ username: root.ref.username,
@@ -646,10 +647,10 @@ for (const mode of modes) {
           // do not require a redundant child-page fetch from the browser.
           const filesLoaded = page.waitForResponse(async response => response.request().method() === 'GET'
             && new URL(response.url()).pathname === `/api/search-views/${current.viewId}/directories`
-            && response.ok() && (await response.json() as Schema<'SearchViewDirectoryPageDto'>).items
+            && response.ok() && (await response.json() as Schema<'SearchViewPageDtoOfSearchViewDirectoryDto'>).items
               .some(item => item.ref.ref === root.ref.ref && item.retrievalState === 'Complete'));
           await daemon.command('release-directory-browse');
-          const loaded = (await (await filesLoaded).json() as Schema<'SearchViewDirectoryPageDto'>).items
+          const loaded = (await (await filesLoaded).json() as Schema<'SearchViewPageDtoOfSearchViewDirectoryDto'>).items
             .find(item => item.ref.ref === root.ref.ref)!;
           await expect(page.locator('.folder-item-card').first().locator('.folder-file-row')).toHaveCount(11, { timeout: 30_000 });
           await expect(page.locator('.folder-item-card').first().getByLabel('Full folder loaded', { exact: true })).toBeVisible();
@@ -673,8 +674,8 @@ for (const mode of modes) {
         expect(fullCommit.body.options?.downloadSettings?.search?.noBrowseFolder).not.toBe(true);
         const response = await page.request.get(`/api/jobs?submissionId=${fullCommit.receipt.submissionId}&includeAll=true&limit=100`);
         expect(response.ok(), await response.text()).toBe(true);
-        const directories = (await response.json() as Schema<'JobSummaryDto'>[])
-          .filter(job => job.display.kind === (mode.kind === 'AlbumDirectories' ? 'album' : 'remote-directory'));
+        const directories = (await response.json() as Schema<'PageDtoOfJobSummaryDto'>).items
+          .filter(job => job.display.kind === (mode.kind === 'AlbumDirectories' ? 'Album' : 'RemoteDirectory'));
         expect(directories).toHaveLength(1);
         fullDirectoryId = directories[0]!.jobId!;
         if (mode.kind === 'AlbumDirectories') {
@@ -763,9 +764,9 @@ for (const mode of modes) {
       let submitApiMs: number;
       let heldRootApiMs: number;
       try {
-        const response = await measureApi(daemon.url, group ? '/api/jobs/groups/albums' : '/api/jobs/downloads/album', {
+        const response = await measureApi(daemon.url, '/api/jobs', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
+          body: JSON.stringify(jobRequest(group ? 'AlbumGroups' : 'Album', {
             albumQuery: { artist: 'Fixture Artist', album: group ? null : 'Fixture Album-00', artistMaybeWrong: false },
             options: { outputParentDir: outputDirectory, downloadSettings: {
               search: { noBrowseFolder: false, necessaryCond: { strictAlbum: true,
@@ -775,7 +776,7 @@ for (const mode of modes) {
                 bannedUsers: { replace: fullFolderPeer ? [fullFolderPeer] : [] },
               } },
             } },
-          } satisfies Schema<'SubmitAlbumJobRequestDto'>),
+          })),
         });
         submitApiMs = response.elapsedMs;
         expect(response.status, response.body).toBe(202);
@@ -787,7 +788,7 @@ for (const mode of modes) {
           writers: daemon.logs().filter(line => line.startsWith('E2E_METRIC writer-phases '))
             .map(line => JSON.parse(line.slice('E2E_METRIC writer-phases '.length))).slice(-20),
         }));
-        expect(root.display.kind).toBe(group ? 'album-groups' : 'album');
+        expect(root.display.kind).toBe(group ? 'AlbumGroups' : 'Album');
         await page.goto(`/jobs/${root.jobId}`);
         await expect(page.locator('.automatic-job-detail h1')).toBeVisible();
         const heldResponse = await measureApi(daemon.url, `/api/jobs/${root.jobId}`);
@@ -797,7 +798,7 @@ for (const mode of modes) {
         if (group) {
           await expect(page.getByRole('heading', { name: 'Generated albums', exact: true })).toBeVisible();
           await expect(page.locator('[data-testid="job-row"]')).toHaveCount(10);
-          await expect(page.locator('[data-testid="job-row"][data-job-kind="album"]')).toHaveCount(10);
+          await expect(page.locator('[data-testid="job-row"][data-job-kind="Album"]')).toHaveCount(10);
           await expect(page.getByRole('button', { name: 'Load more', exact: true })).toHaveCount(0);
         } else {
           await expect(page.locator('.folder-item-card .folder-file-row')).toHaveCount(11, { timeout: 30_000 });
@@ -824,11 +825,11 @@ for (const mode of modes) {
       const jobsResponse = await measureApi(daemon.url, `/api/jobs?submissionId=${root.display.submissionId}&includeAll=true&limit=200`);
       const jobsApiMs = jobsResponse.elapsedMs;
       expect(jobsResponse.ok, jobsResponse.body).toBe(true);
-      const jobs = JSON.parse(jobsResponse.body) as Schema<'JobSummaryDto'>[];
+      const jobs = (JSON.parse(jobsResponse.body) as Schema<'PageDtoOfJobSummaryDto'>).items;
       expect(jobsApiMs, 'The small automatic workflow must have a fast job-summary read.').toBeLessThan(100);
-      const albums = jobs.filter(job => job.display.kind === 'album');
+      const albums = jobs.filter(job => job.display.kind === 'Album');
       expect(albums).toHaveLength(group ? 10 : 1);
-      if (group) expect(completedRoot.payload).toMatchObject({ kind: 'album-groups', resultCount: 10,
+      if (group) expect(completedRoot.payload).toMatchObject({ kind: 'AlbumGroups', resultCount: 10,
         completedAlbumCount: 10, succeededAlbumCount: 10, failedAlbumCount: 0 });
       const folders: string[] = [];
       const peers = new Set<string>();
@@ -841,7 +842,7 @@ for (const mode of modes) {
         const detailResponse = await page.request.get(`/api/jobs/${album.jobId}`);
         expect(detailResponse.ok(), await detailResponse.text()).toBe(true);
         const detail = await detailResponse.json() as Schema<'JobDetailDto'>;
-        if (detail.payload?.kind !== 'album') throw new Error('Expected an automatic Album child.');
+        if (detail.payload?.kind !== 'Album') throw new Error('Expected an automatic Album child.');
         const username = detail.payload.resolvedFolderUsername!;
         const folder = detail.payload.resolvedFolderPath!;
         expect(username).toMatch(/^fixture-peer-\d{3}$/);
@@ -1079,7 +1080,7 @@ for (const mode of modes) {
     expect(new Set(rootRequests.map(request => request.path)).size,
       'A visible page is fetched once per View revision.').toBe(rootRequests.length);
     expect(requests.filter(request => request.method === 'POST'
-      && /^\/api\/jobs\/search(?:\/tracks|\/albums)?$/.test(new URL(request.path, daemon.url).pathname))).toHaveLength(1);
+      && new URL(request.path, daemon.url).pathname === '/api/jobs')).toHaveLength(1);
     expect(definitions.size).toBe(5);
     const delivered = daemon.logs().find(line => line.startsWith('E2E_METRIC paced-search '));
     expect(delivered).toMatch(/searches=1 peers=100 receive-ms=\d+ cpu-ms=\d+/);
@@ -1137,8 +1138,8 @@ for (const { mode, shape } of [
     const expectedRoots = manyOptions ? 1 : singlePeer || manyGroups ? 10_000 : mode.kind.endsWith('Groups') ? mode.expectedRoots : mode.expectedRoots * 10;
     const pageSize = mode.pageSize;
     const displayed = Math.min(expectedRoots, pageSize);
-    type ResultPage = Schema<'SearchViewFilePageDto'> | Schema<'SearchViewDirectoryPageDto'>
-      | Schema<'SearchViewTrackGroupPageDto'> | Schema<'SearchViewAlbumGroupPageDto'>;
+    type ResultPage = Schema<'SearchViewPageDtoOfSearchViewFileDto'> | Schema<'SearchViewPageDtoOfSearchViewDirectoryDto'>
+      | Schema<'SearchViewPageDtoOfSearchViewTrackGroupDto'> | Schema<'SearchViewPageDtoOfSearchViewAlbumGroupDto'>;
     const rootPath = (url: URL) => new RegExp(`/api/search-views/[^/]+/${mode.page}$`).test(url.pathname);
     const dataRequests: string[] = [];
     page.on('request', request => {
@@ -1216,7 +1217,7 @@ for (const { mode, shape } of [
       expect(response.ok, response.body).toBe(true);
     }
     if (manyOptions) {
-      const alternatives = `/api/search-views/${final.viewId}/album-groups/${ref(first.items[0]!)}/alternatives`;
+      const alternatives = `/api/search-views/${final.viewId}/album-groups/${ref(first.items[0]!)}/options`;
       const alternativeRequests: string[] = [];
       const recordAlternative = (request: Request) => {
         const url = new URL(request.url());
@@ -1310,7 +1311,7 @@ for (const { mode, shape } of [
         const url = new URL(request.url());
         if (request.method() === 'POST' && url.pathname.endsWith('/search-views'))
           filterCreates.push(request.postData() ?? '');
-        if (request.method() === 'POST' && url.pathname === '/api/jobs/search/tracks')
+        if (request.method() === 'POST' && url.pathname === '/api/jobs')
           repeatedSearches.push(url.pathname);
         if (request.method() === 'GET' && url.pathname.endsWith('/track-groups'))
           filterRequests.push(url.pathname + url.search);
@@ -1318,7 +1319,7 @@ for (const { mode, shape } of [
       page.on('request', recordFilter);
       const filteredPage = page.waitForResponse(async response => {
         if (!response.ok() || !new URL(response.url()).pathname.endsWith('/track-groups')) return false;
-        const body = await response.json() as Schema<'SearchViewTrackGroupPageDto'>;
+        const body = await response.json() as Schema<'SearchViewPageDtoOfSearchViewTrackGroupDto'>;
         return body.revision.viewId !== final.viewId && body.revision.isComplete;
       });
       const filteredDisplay = await page.evaluateHandle(() => {
@@ -1360,7 +1361,7 @@ for (const { mode, shape } of [
         } };
       });
       await page.getByRole('textbox', { name: 'Filter search results', exact: true }).fill('9999');
-      const filtered = await (await filteredPage).json() as Schema<'SearchViewTrackGroupPageDto'>;
+      const filtered = await (await filteredPage).json() as Schema<'SearchViewPageDtoOfSearchViewTrackGroupDto'>;
       expect(filtered.items).toHaveLength(1);
       expect(filtered.revision.counters).toMatchObject({ publicFileCount: 100_000,
         projectedFileCount: 10, projectedPublicFileCount: 10, topLevelItemCount: 1, observedPeerCount: 10 });
@@ -1381,7 +1382,7 @@ for (const { mode, shape } of [
       expect(filterCreates).toHaveLength(1);
       expect(repeatedSearches).toHaveLength(0);
       expect(new Set(filterRequests).size).toBe(filterRequests.length);
-      const alternatives = `/api/search-views/${filtered.revision.viewId}/track-groups/${filtered.items[0]!.ref}/alternatives?revision=${filtered.revision.revision}&limit=500`;
+      const alternatives = `/api/search-views/${filtered.revision.viewId}/track-groups/${filtered.items[0]!.ref}/options?revision=${filtered.revision.revision}&limit=500`;
       const options = await measureApi(daemon.url, alternatives);
       expect(options.ok, options.body).toBe(true);
       expect((JSON.parse(options.body) as Schema<'SearchViewTrackGroupOptionPageDto'>).items).toHaveLength(10);
@@ -1402,7 +1403,7 @@ test('projects 100k File Search hits from 20 peers with 25 folders of 200 files 
   await page.getByRole('button', { name: /Search result mode:.*Choose mode/ }).click();
   await page.getByRole('menuitemradio', { name: 'File Search', exact: true }).click();
   const reads: { path: string; milliseconds: number }[] = [];
-  const pages: Schema<'SearchViewDirectoryPageDto'>[] = [];
+  const pages: Schema<'SearchViewPageDtoOfSearchViewDirectoryDto'>[] = [];
   const captures: Promise<void>[] = [];
   const captureErrors: unknown[] = [];
   page.on('requestfinished', request => {
@@ -1416,12 +1417,12 @@ test('projects 100k File Search hits from 20 peers with 25 folders of 200 files 
   const display = await observeSearchDisplay(page, '.folder-item-card', directoryPageSize);
   const initialPage = page.waitForResponse(async response => {
     if (!response.ok() || !/\/api\/search-views\/[^/]+\/directories$/.test(new URL(response.url()).pathname)) return false;
-    const body = await response.json() as Schema<'SearchViewDirectoryPageDto'>;
+    const body = await response.json() as Schema<'SearchViewPageDtoOfSearchViewDirectoryDto'>;
     return Number(body.revision.counters.publicFileCount) === 1_000;
   });
   await page.locator('#global-search-simple').fill('Fixture');
   await page.locator('#global-search-simple').press('Enter');
-  expect((await (await initialPage).json() as Schema<'SearchViewDirectoryPageDto'>).revision.isComplete).toBe(false);
+  expect((await (await initialPage).json() as Schema<'SearchViewPageDtoOfSearchViewDirectoryDto'>).revision.isComplete).toBe(false);
   await expect(page.locator('.folder-item-card')).toHaveCount(5);
   await expect(page.locator('.folder-file-row')).toHaveCount(5 * visibleFilesPerFolder);
   await expect(page.locator('.search-results-summary')).toContainText('Searching');
@@ -1467,8 +1468,8 @@ test('keeps an unread projection at its prefix through a 100k-result burst @Load
   test.setTimeout(60_000);
   await daemon.command('staged-large-directory-search');
   await page.goto('/jobs');
-  const submitted = await page.request.post('/api/jobs/search', {
-    data: { queryText: 'Fixture' } satisfies Schema<'SubmitSearchJobRequestDto'>,
+  const submitted = await page.request.post('/api/jobs', {
+    data: jobRequest('Search', { queryText: 'Fixture' }),
   });
   expect(submitted.ok()).toBe(true);
   const source = await submitted.json() as Schema<'JobSummaryDto'>;
@@ -1525,11 +1526,11 @@ test('reorders one 100k-file Track View without projection writes and downloads 
   await page.locator('#global-search-simple').fill('Fixture');
   const completedPage = page.waitForResponse(async response => {
     if (!response.ok() || !/\/api\/search-views\/[^/]+\/files$/.test(new URL(response.url()).pathname)) return false;
-    const body = await response.json() as Schema<'SearchViewFilePageDto'>;
+    const body = await response.json() as Schema<'SearchViewPageDtoOfSearchViewFileDto'>;
     return body.revision.isComplete && Number(body.revision.counters.publicFileCount) === 100_000;
   }, { timeout: 90_000 });
   await page.locator('#global-search-simple').press('Enter');
-  const complete = await (await completedPage).json() as Schema<'SearchViewFilePageDto'>;
+  const complete = await (await completedPage).json() as Schema<'SearchViewPageDtoOfSearchViewFileDto'>;
   const chosen = complete.items[0]!;
   const name = (path: string) => path.split(/[\\/]/).at(-1)!;
   await expect(page.locator('.file-item-card').first().getByRole('checkbox'))
@@ -1553,7 +1554,7 @@ test('reorders one 100k-file Track View without projection writes and downloads 
     else await page.getByLabel('Sort', { exact: true }).selectOption(value);
     const result = await response;
     expect(result.ok(), await result.text()).toBe(true);
-    const body = await result.json() as Schema<'SearchViewFilePageDto'>;
+    const body = await result.json() as Schema<'SearchViewPageDtoOfSearchViewFileDto'>;
     expect(body.revision).toEqual(complete.revision);
     expect(body.items).toHaveLength(filePageSize);
     expect(viewCreates).toBe(1);
@@ -1609,7 +1610,7 @@ test('pages a 100k-file search folder and downloads one continued child @Load', 
   await page.locator('#global-search-simple').fill('Fixture');
   const childRequests: Request[] = [];
   const countRequests: Request[] = [];
-  const rootPages: { observedAtMs: number; page: Schema<'SearchViewDirectoryPageDto'> }[] = [];
+  const rootPages: { observedAtMs: number; page: Schema<'SearchViewPageDtoOfSearchViewDirectoryDto'> }[] = [];
   const captured: Promise<void>[] = [];
   const captureErrors: unknown[] = [];
   const observeFinished = (request: Request) => {
@@ -1639,7 +1640,7 @@ test('pages a 100k-file search folder and downloads one continued child @Load', 
   console.log('PERF_LARGE_DIRECTORY_PHASE ' + JSON.stringify({ phase: 'search-start', utcMs: Date.now() }));
   const directoryPageAt = (files: number) => page.waitForResponse(async response => {
     if (!response.ok() || !/\/api\/search-views\/[^/]+\/directories$/.test(new URL(response.url()).pathname)) return false;
-    const body = await response.json() as Schema<'SearchViewDirectoryPageDto'>;
+    const body = await response.json() as Schema<'SearchViewPageDtoOfSearchViewDirectoryDto'>;
     return Number(body.revision.counters.publicFileCount) === files;
   });
   const [created, initialPage] = await Promise.all([
@@ -1649,7 +1650,7 @@ test('pages a 100k-file search folder and downloads one continued child @Load', 
     page.locator('#global-search-simple').press('Enter'),
   ]);
   expect(created.status(), await created.text()).toBe(202);
-  const initialSummary = (await initialPage.json() as Schema<'SearchViewDirectoryPageDto'>).revision;
+  const initialSummary = (await initialPage.json() as Schema<'SearchViewPageDtoOfSearchViewDirectoryDto'>).revision;
   expect(initialSummary.isComplete).toBe(false);
   await expect(page.locator('.search-results-summary')).toContainText('Searching');
   const folder = page.locator('.folder-item-card');
@@ -1716,11 +1717,11 @@ test('pages a 100k-file search folder and downloads one continued child @Load', 
   const completed = waitForCompleteView(page);
   const activeBacklog = page.waitForResponse(async response => {
     if (!response.ok() || !/\/api\/search-views\/[^/]+\/directories$/.test(new URL(response.url()).pathname)) return false;
-    const body = await response.json() as Schema<'SearchViewDirectoryPageDto'>;
+    const body = await response.json() as Schema<'SearchViewPageDtoOfSearchViewDirectoryDto'>;
     return Number(body.revision.counters.publicFileCount) > 2000;
   });
   await daemon.command('finish-search');
-  const backlog = (await (await activeBacklog).json() as Schema<'SearchViewDirectoryPageDto'>).revision;
+  const backlog = (await (await activeBacklog).json() as Schema<'SearchViewPageDtoOfSearchViewDirectoryDto'>).revision;
   await expect(page.getByRole('button', { name: 'Download 1', exact: true })).toBeEnabled();
   const committed = page.waitForResponse(result => result.request().method() === 'POST'
     && new URL(result.url()).pathname.endsWith('/commit'));
@@ -1789,22 +1790,9 @@ test('pages a 100k-file search folder and downloads one continued child @Load', 
   expect(Number(transfer.progress.bytesTransferred)).toBe(128);
   expect(transfer.status.localPath!.startsWith(output + sep)).toBe(true);
   expect((await stat(transfer.status.localPath!)).size).toBe(128);
-  // View completion must not mask a missing retained source tail. This is one
-  // test-only history read, independent of the UI's projected folder requests.
-
-  const sourceJobId = (await created.json() as Schema<'SearchViewSummaryDto'>).sourceJobId;
-  const rawTailResponse = await measureApi(daemon.url, `/api/jobs/${sourceJobId}/raw?afterSequence=99999&limit=1`);
-  expect(rawTailResponse.ok, rawTailResponse.body).toBe(true);
-  const rawTail = JSON.parse(rawTailResponse.body) as Schema<'SearchRawResultDto'>[];
-  const rawTailApiMs = rawTailResponse.elapsedMs;
-  expect(rawTail.map(row => Number(row.sequence))).toEqual([100000]);
-  expect(rawTail[0]).toMatchObject({ username: chosen.peer.username,
-    filename: 'Fixture\\Album-000\\track-000-099999.txt', size: 128 });
-  expect(rawTailApiMs, 'One retained raw result must remain a bounded read at 100k inputs.').toBeLessThan(100);
   await daemon.command('report-peer-browses');
   expect(daemon.logs().some(line => line === 'E2E_METRIC peer-browses count=0')).toBe(true);
   console.log('PERF_LARGE_DIRECTORY ' + JSON.stringify({ discoveryObservedMs, remainingDiscoveryObservedMs,
-    rawTailApiMs,
     viewCreateApiMs: Math.round(created.request().timing().responseEnd),
     firstResultDomMs: displayTiming.firstResultDomMs, completeDomMs: displayTiming.completeDomMs,
     continuedApiMs, continuedUiMs,

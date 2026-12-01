@@ -114,13 +114,13 @@ public sealed class AuthenticationTests
                 new LoginRequestDto("admin", Password))).StatusCode);
             session = await browser.GetFromJsonAsync<SessionDto>("/api/auth/session");
             Assert.IsTrue(session!.Authenticated);
-            Assert.IsNotNull(session.ExpiresAt);
+            Assert.IsNotNull(session.ExpiresAtUtc);
             browser.DefaultRequestHeaders.Remove("X-CSRF-Token");
             browser.DefaultRequestHeaders.Add("X-CSRF-Token", session.AntiforgeryToken);
             Assert.AreEqual(HttpStatusCode.OK, (await browser.GetAsync("/api/server/info")).StatusCode);
-            var originalExpiry = session.ExpiresAt;
+            var originalExpiry = session.ExpiresAtUtc;
             await browser.PostAsJsonAsync("/api/auth/login", new LoginRequestDto("admin", Password));
-            Assert.AreEqual(originalExpiry, (await browser.GetFromJsonAsync<SessionDto>("/api/auth/session"))!.ExpiresAt,
+            Assert.AreEqual(originalExpiry, (await browser.GetFromJsonAsync<SessionDto>("/api/auth/session"))!.ExpiresAtUtc,
                 "Logging in again must not extend an active fixed session.");
 
             browser.DefaultRequestHeaders.Add("Origin", "https://untrusted.example");

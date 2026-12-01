@@ -48,7 +48,6 @@ public sealed record DaemonClientStateView(
     DaemonStateDto? Daemon,
     IReadOnlyList<WorkflowSummaryDto> Workflows,
     IReadOnlyList<JobSummaryDto> Jobs,
-    IReadOnlyList<SearchStateDto> Searches,
     IReadOnlyList<TransferStateDto> Transfers,
     LiveActivitySummaryDto? ActivitySummary);
 
@@ -61,7 +60,6 @@ public sealed class DaemonClientStore
     private readonly Lock gate = new();
     private readonly Dictionary<Guid, WorkflowStateDto> liveWorkflows = [];
     private readonly Dictionary<Guid, JobSummaryDto> liveJobs = [];
-    private readonly Dictionary<Guid, SearchStateDto> liveSearches = [];
     private readonly Dictionary<Guid, TransferStateDto> liveTransfers = [];
     private readonly Dictionary<Guid, UserNotificationDto> liveNotifications = [];
     private readonly Dictionary<StateStreamScopeDto, ChatTargetSnapshotDto> liveChatTargets = [];
@@ -248,9 +246,6 @@ public sealed class DaemonClientStore
                     .OrderBy(job => job.Display.DisplayId)
                     .ThenBy(job => job.JobId)
                     .ToList(),
-                liveSearches.Values
-                    .OrderBy(search => search.JobId)
-                    .ToList(),
                 liveTransfers.Values
                     .OrderBy(transfer => transfer.TransferId)
                     .ToList(), activitySummary);
@@ -349,12 +344,6 @@ public sealed class DaemonClientStore
                 .ToList();
     }
 
-    public SearchStateDto? GetSearchState(Guid jobId)
-    {
-        lock (gate)
-            return liveSearches.GetValueOrDefault(jobId);
-    }
-
     private DaemonClientUpdate RequireRecovery(
         StateUpdateBatchDto batch,
         DaemonClientRecoveryReason reason)
@@ -377,7 +366,6 @@ public sealed class DaemonClientStore
         {
             liveWorkflows.Clear();
             liveJobs.Clear();
-            liveSearches.Clear();
             liveTransfers.Clear();
             // Notification rows are an opportunistic live tail, not part of
             // the daemon snapshot. Clear them across recovery so retained or
@@ -391,7 +379,6 @@ public sealed class DaemonClientStore
             var workflowId = snapshot.Scope.WorkflowId!.Value;
             liveWorkflows.Remove(workflowId);
             RemoveWhere(liveJobs, pair => pair.Value.Display.WorkflowId == workflowId);
-            RemoveWhere(liveSearches, pair => pair.Value.WorkflowId == workflowId);
             RemoveWhere(liveTransfers, pair => pair.Value.Identity.WorkflowId == workflowId);
         }
         else if (snapshot.Scope.Kind is StateStreamScopeKind.ChatConversation or StateStreamScopeKind.ChatRoom)
@@ -411,8 +398,6 @@ public sealed class DaemonClientStore
             liveWorkflows[workflow.Summary.WorkflowId] = workflow;
         foreach (var job in snapshot.Jobs)
             liveJobs[job.JobId] = job;
-        foreach (var search in snapshot.Searches)
-            liveSearches[search.JobId] = search;
         foreach (var transfer in snapshot.Transfers)
             liveTransfers[transfer.TransferId] = transfer;
     }
@@ -435,14 +420,6 @@ public sealed class DaemonClientStore
 
         foreach (var delta in state.Jobs)
             ApplyJob(delta);
-        foreach (var search in state.Searches)
-        {
-            if (!liveSearches.TryGetValue(search.JobId, out var current)
-                || search.Revision > current.Revision)
-            {
-                liveSearches[search.JobId] = search;
-            }
-        }
         foreach (var delta in state.Transfers)
             ApplyTransfer(delta);
         foreach (var notification in state.Notifications ?? [])
@@ -484,19 +461,15 @@ public sealed class DaemonClientStore
 
         foreach (var id in state.RemovedTransferIds)
             liveTransfers.Remove(id);
-        foreach (var id in state.RemovedSearchJobIds)
-            liveSearches.Remove(id);
         foreach (var id in state.RemovedJobIds)
         {
             liveJobs.Remove(id);
-            liveSearches.Remove(id);
             RemoveWhere(liveTransfers, pair => pair.Value.Identity.JobId == id);
         }
         foreach (var id in state.RemovedWorkflowIds)
         {
             liveWorkflows.Remove(id);
             RemoveWhere(liveJobs, pair => pair.Value.Display.WorkflowId == id);
-            RemoveWhere(liveSearches, pair => pair.Value.WorkflowId == id);
             RemoveWhere(liveTransfers, pair => pair.Value.Identity.WorkflowId == id);
         }
 
@@ -609,7 +582,6 @@ public sealed class DaemonClientStore
                 || snapshot.UserBrowse != null
                 || snapshot.Workflows.Any(workflow => workflow.Summary.WorkflowId != workflowId)
                 || snapshot.Jobs.Any(job => job.Display.WorkflowId != workflowId)
-                || snapshot.Searches.Any(search => search.WorkflowId != workflowId)
                 || snapshot.Transfers.Any(transfer => transfer.Identity.WorkflowId != workflowId))
             {
                 throw new ArgumentException("A workflow snapshot may contain only its requested workflow and no daemon row.");
@@ -626,7 +598,6 @@ public sealed class DaemonClientStore
                 || snapshot.UserBrowse != null
                 || snapshot.Workflows.Count != 0
                 || snapshot.Jobs.Count != 0
-                || snapshot.Searches.Count != 0
                 || snapshot.Transfers.Count != 0
                 || snapshot.ChatTarget is not { } target
                 || target.TargetId != snapshot.Scope.ChatTargetId
@@ -652,7 +623,6 @@ public sealed class DaemonClientStore
             if (snapshot.Daemon != null
                 || snapshot.Workflows.Count != 0
                 || snapshot.Jobs.Count != 0
-                || snapshot.Searches.Count != 0
                 || snapshot.Transfers.Count != 0
                 || snapshot.ChatTarget != null
                 || snapshot.UserBrowse is not { } browse
@@ -672,11 +642,9 @@ public sealed class DaemonClientStore
         => state.Daemon != null
             || state.Workflows.Count != 0
             || state.Jobs.Count != 0
-            || state.Searches.Count != 0
             || state.Transfers.Count != 0
             || state.RemovedWorkflowIds.Count != 0
             || state.RemovedJobIds.Count != 0
-            || state.RemovedSearchJobIds.Count != 0
             || state.RemovedTransferIds.Count != 0
             || state.Notifications is { Count: > 0 };
 

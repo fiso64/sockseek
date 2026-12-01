@@ -370,7 +370,7 @@ public sealed class JobActivityLogFormatter
             ServerJobKind.JobList => "Job List",
             ServerJobKind.AlbumGroups => "Album Groups",
             ServerJobKind.SongGroups => "Song Groups",
-            _ => $"{char.ToUpperInvariant(kind.ToWireString()[0])}{kind.ToWireString()[1..]}Job",
+            _ => $"{kind}Job",
         };
 
     private static LogLevel ParseLogLevel(string level)

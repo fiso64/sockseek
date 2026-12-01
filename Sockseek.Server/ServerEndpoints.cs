@@ -22,7 +22,7 @@ internal static class ServerEndpoints
                 Results.Ok(stateStore.GetDaemonSnapshot(detail ?? DaemonStateDetail.Full)))
             .WithTags("Live State")
             .WithSummary("Gets the bounded daemon replication snapshot and stream position.")
-            .WithDescription("Contains active workflows and the jobs, searches, and transfers needed to render them. Retained terminal history remains paginated.")
+            .WithDescription("Contains active workflows and the jobs and transfers needed to render them. Retained terminal history remains paginated.")
             .Produces<StateSnapshotDto>();
 
         app.MapPost("/api/persistence/integrity", async (
@@ -43,7 +43,7 @@ internal static class ServerEndpoints
             try { return Results.Ok(await coordinator.BackupAsync(request.BackupPath, cancellationToken)); }
             catch (PersistenceDatabaseUnavailableException ex)
             {
-                return Results.Json(new ApiErrorDto(ex.Message, "HistoryUnavailable"), statusCode: 503);
+                return Results.Json(new ApiErrorDto(ex.Message, "history-unavailable"), statusCode: 503);
             }
         })
             .WithTags("Persistence")

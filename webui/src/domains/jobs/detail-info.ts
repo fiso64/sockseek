@@ -20,7 +20,7 @@ export interface JobDetailInfo {
 export function jobDetailInfo(job: JobSummaryDto, payload: Schema<'JobPayloadDto'> | null | undefined,
   hasContent: boolean): JobDetailInfo | null {
   const terminal = job.lifecycle.lifecycleState === 'Terminal';
-  const collection = ['job-list', 'song-groups', 'album-groups'].includes(job.display.kind ?? '');
+  const collection = ['JobList', 'SongGroups', 'AlbumGroups'].includes(job.display.kind ?? '');
   const stats = job.stats;
   const countsKnown = stats?.completedMemberCount != null && stats.failedMemberCount != null
     && stats.skippedMemberCount != null;
@@ -46,32 +46,32 @@ export function jobDetailInfo(job: JobSummaryDto, payload: Schema<'JobPayloadDto
   }
 
   if (job.lifecycle.terminalOutcome === 'Skipped' && terminal) {
-    const output = payload?.kind === 'song' ? payload.file : payload?.kind === 'album' ? payload.directory : null;
+    const output = payload?.kind === 'Song' ? payload.file : payload?.kind === 'Album' ? payload.directory : null;
     info.message = jobSkipExplanation(job, output?.existingFileSource);
     if (output?.downloadPath) info.facts.push({ label: 'Existing path', value: output.downloadPath });
   }
-  if (payload?.kind === 'extract') {
+  if (payload?.kind === 'Extract') {
     info.facts.push({ label: 'Input', value: payload.input });
     if (!info.message && terminal && !payload.resultJobId) info.message = 'The source did not produce any jobs.';
-  } else if (payload?.kind === 'retrieve-folder') {
+  } else if (payload?.kind === 'RetrieveFolder') {
     info.facts.push({ label: 'From', value: payload.username, peer: true }, { label: 'Folder', value: payload.folderPath });
     if (terminal) {
       info.counts = [formatCountWithNoun(payload.newFilesFoundCount, 'new file')];
-      if (!info.message && payload.retrievalOutcome !== 'completed' && payload.retrievalOutcome !== 'none') info.message = humanizeStateValue(payload.retrievalOutcome);
+      if (!info.message && payload.retrievalOutcome !== 'Completed' && payload.retrievalOutcome !== 'None') info.message = humanizeStateValue(payload.retrievalOutcome);
     }
-  } else if (payload?.kind === 'generic' && payload.text !== job.display.itemName && payload.text !== info.message) {
+  } else if (payload?.kind === 'Generic' && payload.text !== job.display.itemName && payload.text !== info.message) {
     info.facts.push({ label: 'Detail', value: payload.text });
   }
 
   if (!terminal && !hasContent) {
     if (!collection) info.counts = automaticJobCountStats(job);
   } else if (terminal && !hasContent && !info.message && !collection && job.lifecycle.terminalOutcome !== 'Skipped') {
-    if (payload?.kind === 'song') info.message = 'This job has no downloaded file to show.';
-    if (payload?.kind === 'album') info.message = 'This job has no downloaded folder to show.';
+    if (payload?.kind === 'Song') info.message = 'This job has no downloaded file to show.';
+    if (payload?.kind === 'Album') info.message = 'This job has no downloaded folder to show.';
   }
   // An empty successful collection is useful information, not a missing result.
   if (collection && terminal && Number(stats?.memberCount) === 0 && stats?.memberCount != null && !info.message)
-    info.message = `No ${job.display.kind === 'song-groups' ? 'songs' : job.display.kind === 'album-groups' ? 'albums' : 'jobs'} were produced.`;
+    info.message = `No ${job.display.kind === 'SongGroups' ? 'songs' : job.display.kind === 'AlbumGroups' ? 'albums' : 'jobs'} were produced.`;
   // The label already conveys the state; diagnostics remain in its modal.
   if (info.message === jobStatusLabel(job)) info.message = '';
   return info.message || info.facts.length || info.counts.length || info.rejections.length || info.note || (!terminal && !hasContent) ? info : null;

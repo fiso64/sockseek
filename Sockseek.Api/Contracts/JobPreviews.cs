@@ -2,6 +2,14 @@ using System.Text.Json.Serialization;
 
 namespace Sockseek.Api;
 
+public sealed record InputArtifactDto(
+    string ArtifactId,
+    string Sha256,
+    long Length,
+    DateTimeOffset CreatedAtUtc,
+    DateTimeOffset ExpiresAtUtc,
+    string? OriginalName = null);
+
 [JsonConverter(typeof(JsonStringEnumConverter<JobPreviewState>))]
 public enum JobPreviewState
 {
@@ -13,10 +21,6 @@ public enum JobPreviewState
     Committed,
     Expired,
 }
-
-public sealed record CreateJobPreviewRequestDto(
-    JobDraftDto Job,
-    SubmissionOptionsDto? Options = null);
 
 public sealed record JobPreviewSummaryDto(
     Guid PreviewId,
@@ -77,5 +81,5 @@ public sealed record CommitJobPreviewResponseDto(
     int SubmittedCount,
     int SkippedCount,
     int RejectedCount,
-    IReadOnlyList<SubmissionReasonCountDto> RejectionReasons,
+    IReadOnlyList<ReasonCountDto> RejectionReasons,
     Guid? RootJobId = null);

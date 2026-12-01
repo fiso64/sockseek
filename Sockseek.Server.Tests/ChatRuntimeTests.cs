@@ -426,7 +426,7 @@ public sealed class ChatRuntimeTests
         ChatRoomSummaryDto joined = await chat.Rooms.JoinRoomAsync(
             "joined", remember: false, CancellationToken.None);
 
-        ChatRoomPageDto page = await chat.Rooms.GetRoomSummariesAsync(
+        PageDto<ChatRoomSummaryDto> page = await chat.Rooms.GetRoomSummariesAsync(
             "joined", null, 1, CancellationToken.None);
 
         Assert.AreEqual(joined.RoomId, page.Items.Single().RoomId);

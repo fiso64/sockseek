@@ -67,8 +67,8 @@ public sealed class PersistenceDaemonTests
                 if (fullClient.Store.GetJobs().Count(job => job.Relationships.ParentJobId != null) == 2) fullChildren.TrySetResult();
             };
             await fullClient.StartDaemonAsync();
-            var root = await supervisor.Submissions.SubmitJobListAsync(new SubmitJobListRequestDto("held metadata",
-                [new GenericSearchJobDraftDto("held one"), new GenericSearchJobDraftDto("held two")]), CancellationToken.None);
+            var root = await supervisor.Submissions.SubmitJobAsync(new JobListJobDraftDto("held metadata",
+                [new SearchJobDraftDto("held one"), new SearchJobDraftDto("held two")]), null, CancellationToken.None);
             var expectedStats = new JobSummaryStatsDto(MemberCount: 2, CompletedMemberCount: 2, FailedMemberCount: 0, SkippedMemberCount: 0);
             workflowId = root.Display.WorkflowId;
             await searchesStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
@@ -136,14 +136,11 @@ public sealed class PersistenceDaemonTests
                     .WaitAsync(TimeSpan.FromSeconds(5));
                 Assert.AreEqual(3, global.Items.Count);
                 Assert.IsNotNull(await queries.GetWorkflowAsync(workflowId).WaitAsync(TimeSpan.FromSeconds(5)));
-                Assert.AreEqual(1, (await queries.GetWorkflowsAsync(null, 100).WaitAsync(TimeSpan.FromSeconds(5))).Items.Count);
                 Assert.IsNotNull(await queries.GetJobByDisplayIdAsync(workflowId, root.Display.DisplayId).WaitAsync(TimeSpan.FromSeconds(5)));
                 var submission = await queries.GetSubmissionAsync(root.Display.SubmissionId!.Value).WaitAsync(TimeSpan.FromSeconds(5));
                 Assert.IsNotNull(submission);
                 Assert.AreEqual(3, submission.Summary.TotalJobCount);
                 Assert.AreEqual(0, submission.Summary.ActiveJobCount);
-                Assert.AreEqual(3, (await queries.GetSubmissionsAsync(null, 100).WaitAsync(TimeSpan.FromSeconds(5)))
-                    .Items.Single(item => item.SubmissionId == root.Display.SubmissionId).TotalJobCount);
                 Assert.IsFalse(removed.Task.IsCompleted,
                     $"Read ownership must last until acknowledgement; metadata={metadata.Status}, error={metadata.Exception?.GetBaseException().Message}.");
                 held.Rollback();
@@ -206,8 +203,8 @@ public sealed class PersistenceDaemonTests
                 if (change is WorkflowRetiredChange retirement) Retirement(retirement.WorkflowId).TrySetResult();
             };
             var persistence = app.Services.GetRequiredService<PersistenceCoordinator>();
-            var original = await supervisor.Submissions.SubmitSearchJobAsync(
-                new SubmitSearchJobRequestDto("independent accepted intent"), CancellationToken.None);
+            var original = await supervisor.Submissions.SubmitJobAsync(
+                new SearchJobDraftDto("independent accepted intent"), null, CancellationToken.None);
             await Retirement(original.Display.WorkflowId).Task.WaitAsync(TimeSpan.FromSeconds(5));
             await persistence.WaitForWorkflowHandoffAsync(original.Display.WorkflowId, CancellationToken.None);
             string? originalIntent = await persistence.Submissions!.GetSpecificationJsonAsync(original.Display.SubmissionId!.Value);
@@ -230,8 +227,8 @@ public sealed class PersistenceDaemonTests
                     BEGIN SELECT RAISE(FAIL, 'isolated search completion fault'); END;
                     """;
                 await command.ExecuteNonQueryAsync();
-                var other = await supervisor.Submissions.SubmitSearchJobAsync(
-                    new SubmitSearchJobRequestDto("lost search history"), CancellationToken.None);
+                var other = await supervisor.Submissions.SubmitJobAsync(
+                    new SearchJobDraftDto("lost search history"), null, CancellationToken.None);
                 lostSearchId = other.JobId;
                 await Retirement(other.Display.WorkflowId).Task.WaitAsync(TimeSpan.FromSeconds(5));
                 await Assert.ThrowsExactlyAsync<PersistenceHandoffException>(() =>
@@ -624,11 +621,11 @@ public sealed class PersistenceDaemonTests
                     awaitingSelection.TrySetResult(job);
             }
             supervisor.StateStore.JobUpserted += OnManualJob;
-            var manual = await supervisor.Submissions.SubmitSongJobAsync(
-                new SubmitSongJobRequestDto(
+            var manual = await supervisor.Submissions.SubmitJobAsync(
+                new SongJobDraftDto(
                     new SongQueryDto("Artist", "Manual Track"),
                     DownloadBehavior: new DownloadBehaviorPolicyDto(
-                        Song: DownloadBehavior.Manual)),
+                        Song: DownloadBehavior.Manual)), null,
                 CancellationToken.None);
             await awaitingSelection.Task.WaitAsync(TimeSpan.FromSeconds(5));
             supervisor.StateStore.JobUpserted -= OnManualJob;
@@ -649,12 +646,11 @@ public sealed class PersistenceDaemonTests
             }
             supervisor.StateStore.JobUpserted += OnFirstJob;
 
-            var submitted = await supervisor.Submissions.SubmitSearchJobAsync(
-                new SubmitSearchJobRequestDto(
-                    "durable submission",
-                    new SubmissionOptionsDto(
+            var submitted = await supervisor.Submissions.SubmitJobAsync(
+                new SearchJobDraftDto(
+                    "durable submission"), new SubmissionOptionsDto(
                         DownloadSettings: new DownloadSettingsPatchDto(
-                            Search: new SearchSettingsPatchDto(NoBrowseFolder: true)))),
+                            Search: new SearchSettingsPatchDto(NoBrowseFolder: true))),
                 CancellationToken.None);
             await firstTerminal.Task.WaitAsync(TimeSpan.FromSeconds(5));
             supervisor.StateStore.JobUpserted -= OnFirstJob;
@@ -664,8 +660,7 @@ public sealed class PersistenceDaemonTests
             Assert.IsNotNull(submitted.Display.CreatedAtUtc);
             Guid originalSubmissionId = submitted.Display.SubmissionId.Value;
 
-            var page = await facade.GetSubmissionsAsync(null, 100);
-            var retained = page.Items.Single(item => item.SubmissionId == originalSubmissionId);
+            var retained = (await facade.GetSubmissionAsync(originalSubmissionId))!.Summary;
             var persistenceStatus = supervisor.GetStatus().Persistence!;
             Assert.AreEqual("Healthy", persistenceStatus.State, persistenceStatus.LastFailure);
             Assert.AreEqual(1, retained.TotalJobCount);
@@ -720,8 +715,8 @@ public sealed class PersistenceDaemonTests
                     hierarchyTerminal.TrySetResult(true);
             }
             supervisor.StateStore.JobUpserted += OnHierarchyJob;
-            JobSummaryDto hierarchy = await supervisor.Submissions.SubmitJobListAsync(
-                new SubmitJobListRequestDto(
+            JobSummaryDto hierarchy = await supervisor.Submissions.SubmitJobAsync(
+                new JobListJobDraftDto(
                     "deletion hierarchy",
                     [
                         new JobListJobDraftDto(
@@ -730,7 +725,7 @@ public sealed class PersistenceDaemonTests
                                 new TrackSearchJobDraftDto(
                                     new SongQueryDto("Missing", "Deleted Child")),
                             ]),
-                    ]),
+                    ]), null,
                 CancellationToken.None);
             await hierarchyTerminal.Task.WaitAsync(TimeSpan.FromSeconds(5));
             supervisor.StateStore.JobUpserted -= OnHierarchyJob;
@@ -831,8 +826,8 @@ public sealed class PersistenceDaemonTests
                     var supervisor = first.Services.GetRequiredService<EngineSupervisor>();
                     var persistence = first.Services.GetRequiredService<PersistenceCoordinator>();
                     var views = first.Services.GetRequiredService<SearchViewCoordinator>();
-                    var search = await supervisor.Submissions.SubmitTrackSearchJobAsync(
-                        new SubmitTrackSearchJobRequestDto(new SongQueryDto("Artist", "Track One")),
+                    var search = await supervisor.Submissions.SubmitJobAsync(
+                        new TrackSearchJobDraftDto(new SongQueryDto("Artist", "Track One")), null,
                         CancellationToken.None);
                     await WaitForTerminalSuccessAsync(persistence, search.JobId);
                     Assert.IsNull(supervisor.GetRuntimeJob<Sockseek.Core.Jobs.Job>(search.JobId));
@@ -840,7 +835,7 @@ public sealed class PersistenceDaemonTests
                         views,
                         search.JobId,
                         new CreateSearchViewRequestDto(SearchViewProjectionKind.Files));
-                    SearchViewFilePageDto results = (views.GetFiles(fileView.ViewId, fileView.Revision, null, 10, cancellationToken: CancellationToken.None))!;
+                    SearchViewPageDto<SearchViewFileDto> results = (views.GetFiles(fileView.ViewId, fileView.Revision, null, 10, cancellationToken: CancellationToken.None))!;
                     Assert.AreEqual(1, results.Items.Count);
 
                     sourceJobId = search.JobId;
@@ -857,14 +852,14 @@ public sealed class PersistenceDaemonTests
                         views,
                         search.JobId,
                         new CreateSearchViewRequestDto(SearchViewProjectionKind.TrackGroups));
-                    SearchViewTrackGroupPageDto trackGroups = (views.GetTrackGroups(trackGroupView.ViewId, trackGroupView.Revision, null, 10, CancellationToken.None))!;
+                    SearchViewPageDto<SearchViewTrackGroupDto> trackGroups = (views.GetTrackGroups(trackGroupView.ViewId, trackGroupView.Revision, null, 10, CancellationToken.None))!;
                     Assert.AreEqual(1, trackGroups.Items.Count);
                     trackGroupViewId = trackGroupView.ViewId;
                     trackGroupViewRevision = trackGroupView.Revision;
                     expectedTrackGroup = trackGroups.Items[0];
 
-                    var albumSearch = await supervisor.Submissions.SubmitAlbumSearchJobAsync(
-                        new SubmitAlbumSearchJobRequestDto(new AlbumQueryDto("Artist", "Album")),
+                    var albumSearch = await supervisor.Submissions.SubmitJobAsync(
+                        new AlbumSearchJobDraftDto(new AlbumQueryDto("Artist", "Album")), null,
                         CancellationToken.None);
                     await WaitForTerminalSuccessAsync(persistence, albumSearch.JobId);
                     Assert.IsNull(supervisor.GetRuntimeJob<Sockseek.Core.Jobs.Job>(albumSearch.JobId));
@@ -874,7 +869,7 @@ public sealed class PersistenceDaemonTests
                         views,
                         albumSearch.JobId,
                         new CreateSearchViewRequestDto(SearchViewProjectionKind.AlbumDirectories));
-                    SearchViewDirectoryPageDto folders = (views.GetDirectories(directoryView.ViewId, directoryView.Revision, null, 10, cancellationToken: CancellationToken.None))!;
+                    SearchViewPageDto<SearchViewDirectoryDto> folders = (views.GetDirectories(directoryView.ViewId, directoryView.Revision, null, 10, cancellationToken: CancellationToken.None))!;
                     Assert.AreEqual(1, folders.Items.Count);
                     directoryViewId = directoryView.ViewId;
                     directoryViewRevision = directoryView.Revision;
@@ -883,7 +878,7 @@ public sealed class PersistenceDaemonTests
                         views,
                         albumSearch.JobId,
                         new CreateSearchViewRequestDto(SearchViewProjectionKind.AlbumGroups));
-                    SearchViewAlbumGroupPageDto albumGroups = (views.GetAlbumGroups(albumGroupView.ViewId, albumGroupView.Revision, null, 10, CancellationToken.None))!;
+                    SearchViewPageDto<SearchViewAlbumGroupDto> albumGroups = (views.GetAlbumGroups(albumGroupView.ViewId, albumGroupView.Revision, null, 10, CancellationToken.None))!;
                     Assert.AreEqual(1, albumGroups.Items.Count);
                     albumGroupViewId = albumGroupView.ViewId;
                     albumGroupViewRevision = albumGroupView.Revision;
@@ -919,7 +914,7 @@ public sealed class PersistenceDaemonTests
                     (directoryViewId, directoryViewRevision) = await Rebuild(albumSearchJobId, SearchViewProjectionKind.AlbumDirectories);
                     (albumGroupViewId, albumGroupViewRevision) = await Rebuild(albumSearchJobId, SearchViewProjectionKind.AlbumGroups);
 
-                    SearchViewFilePageDto historicalProjection = (views.GetFiles(fileViewId, fileViewRevision, null, 10, cancellationToken: CancellationToken.None))!;
+                    SearchViewPageDto<SearchViewFileDto> historicalProjection = (views.GetFiles(fileViewId, fileViewRevision, null, 10, cancellationToken: CancellationToken.None))!;
                     Assert.AreEqual(1, historicalProjection.Items.Count);
                     Assert.AreEqual(expectedCandidate.Ref, historicalProjection.Items[0].Ref);
                     Assert.AreEqual(expectedCandidate.File.Size, historicalProjection.Items[0].File.Size);
@@ -928,9 +923,8 @@ public sealed class PersistenceDaemonTests
                     Assert.AreEqual(expectedCandidate.File.Length, historicalProjection.Items[0].File.Length);
 
                     var facade = second.Services.GetRequiredService<JobReadService>();
-                    var workflowPage = await facade.GetWorkflowsAsync(null, 100);
-                    Assert.IsTrue(workflowPage.Items.Any(workflow => workflow.WorkflowId == workflowId));
-                    Assert.IsTrue(workflowPage.Items.Any(workflow => workflow.WorkflowId == albumWorkflowId));
+                    Assert.IsNotNull(await facade.GetWorkflowAsync(workflowId));
+                    Assert.IsNotNull(await facade.GetWorkflowAsync(albumWorkflowId));
                     var historicalWorkflow = await facade.GetWorkflowAsync(workflowId);
                     Assert.IsNotNull(historicalWorkflow);
                     Assert.AreEqual(1, historicalWorkflow.Summary.RootJobCount);
@@ -950,7 +944,7 @@ public sealed class PersistenceDaemonTests
                     Assert.IsFalse(await supervisor.CompleteManualSelectionAsync(sourceJobId));
                     Assert.IsFalse(await supervisor.SkipManualSelectionAsync(sourceJobId));
 
-                    SearchViewTrackGroupPageDto historicalTracks = (views.GetTrackGroups(trackGroupViewId, trackGroupViewRevision, null, 10, CancellationToken.None))!;
+                    SearchViewPageDto<SearchViewTrackGroupDto> historicalTracks = (views.GetTrackGroups(trackGroupViewId, trackGroupViewRevision, null, 10, CancellationToken.None))!;
                     Assert.AreEqual(1, historicalTracks.Items.Count);
                     Assert.AreEqual(expectedTrackGroup.Query, historicalTracks.Items[0].Query);
                     Assert.AreEqual(
@@ -1014,14 +1008,14 @@ public sealed class PersistenceDaemonTests
                     Assert.AreEqual(0L, hiddenChoiceReceipt.SubmittedCount);
                     Assert.AreEqual("missing-ref", hiddenChoiceReceipt.RejectionReasons.Single().Reason);
 
-                    SearchViewDirectoryPageDto historicalFolders = (views.GetDirectories(directoryViewId, directoryViewRevision, null, 10, cancellationToken: CancellationToken.None))!;
+                    SearchViewPageDto<SearchViewDirectoryDto> historicalFolders = (views.GetDirectories(directoryViewId, directoryViewRevision, null, 10, cancellationToken: CancellationToken.None))!;
                     Assert.AreEqual(1, historicalFolders.Items.Count);
                     Assert.AreEqual(expectedFolder.Ref, historicalFolders.Items[0].Ref);
                     SearchViewDirectoryFilePageDto historicalChildren = (views.GetDirectoryFiles(directoryViewId, expectedFolder.Ref.Ref, directoryViewRevision, null, 10, CancellationToken.None))!;
                     Assert.AreEqual(1, historicalChildren.Items.Count);
                     Assert.AreEqual(expectedFolder.BestChild.Ref, historicalChildren.Items[0].Ref);
 
-                    SearchViewAlbumGroupPageDto historicalAlbums = (views.GetAlbumGroups(albumGroupViewId, albumGroupViewRevision, null, 10, CancellationToken.None))!;
+                    SearchViewPageDto<SearchViewAlbumGroupDto> historicalAlbums = (views.GetAlbumGroups(albumGroupViewId, albumGroupViewRevision, null, 10, CancellationToken.None))!;
                     Assert.AreEqual(1, historicalAlbums.Items.Count);
                     Assert.AreEqual(expectedAlbumGroup.Query, historicalAlbums.Items[0].Query);
                     Assert.AreEqual(1, historicalAlbums.Items[0].Representative.InitialFiles?.Items.Count);
@@ -1113,12 +1107,12 @@ public sealed class PersistenceDaemonTests
                         second.Services.GetRequiredService<PersistenceCoordinator>(),
                         retrieved.JobId);
 
-                    var albumDownload = await supervisor.StartFolderDownloadAsync(
+                    var albumDownload = (await supervisor.StartDownloadsAsync(
                         albumSearchJobId,
-                        new StartFolderDownloadRequestDto(new AlbumFolderRefDto(
+                        new JobResultSelectionDto(Folder: new AlbumFolderRefDto(
                             expectedFolder.Ref.Username,
                             expectedFolder.Ref.FolderPath)),
-                        CancellationToken.None);
+                        CancellationToken.None))?.SingleOrDefault();
                     Assert.IsNotNull(albumDownload);
                     Assert.AreEqual(albumSearchJobId, albumDownload.Relationships.SourceJobId);
                     Assert.AreEqual(albumWorkflowId, albumDownload.Display.WorkflowId);
@@ -1127,9 +1121,9 @@ public sealed class PersistenceDaemonTests
                         second.Services.GetRequiredService<PersistenceCoordinator>(),
                         albumDownload.JobId);
 
-                    var downloads = await supervisor.StartFileDownloadsAsync(
+                    var downloads = await supervisor.StartDownloadsAsync(
                         sourceJobId,
-                        new StartFileDownloadsRequestDto([candidate], new SubmissionOptionsDto(
+                        new JobResultSelectionDto(Files: [candidate], Options: new SubmissionOptionsDto(
                             DownloadSettings: new DownloadSettingsPatchDto(Skip: new SkipSettingsPatchDto(SkipExisting: false)))),
                         CancellationToken.None);
 

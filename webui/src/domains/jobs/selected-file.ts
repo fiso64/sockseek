@@ -60,11 +60,11 @@ export function selectedJobFile(payload: Schema<'JobPayloadDto'> | null | undefi
   file: Schema<'FileDownloadStateDto'>;
   peer?: Schema<'PeerInfoDto'>;
 } | null {
-  if (live?.identity.source === 'Fallback' || payload?.kind === 'song' &&
+  if (live?.identity.source === 'Fallback' || payload?.kind === 'Song' &&
     (payload.downloadSource === 'Fallback' || payload.fallback != null)) {
-    const source = live?.identity.fallback ?? (payload?.kind === 'song' ? payload.fallback : null);
-    const file = payload?.kind === 'song' ? payload.file : null;
-    const complete = payload?.kind === 'song' && payload.downloadSource === 'Fallback';
+    const source = live?.identity.fallback ?? (payload?.kind === 'Song' ? payload.fallback : null);
+    const file = payload?.kind === 'Song' ? payload.file : null;
+    const complete = payload?.kind === 'Song' && payload.downloadSource === 'Fallback';
     return {
       path: (complete ? file?.downloadPath : null) ?? source?.title ?? source?.reference ?? 'Fallback download',
       sourceName: source?.provider ?? 'Fallback',
@@ -82,7 +82,7 @@ function selectedPeerFile(payload: Schema<'JobPayloadDto'> | null | undefined, l
   file: Schema<'FileDownloadStateDto'>;
   peer?: Schema<'PeerInfoDto'>;
 } | null {
-  if (payload?.kind === 'remote-file') {
+  if (payload?.kind === 'RemoteFile') {
     const sameTarget = live?.identity.username === payload.target.username
       && live.identity.remotePath === payload.target.filename;
     const observedSize = sameTarget
@@ -93,7 +93,7 @@ function selectedPeerFile(payload: Schema<'JobPayloadDto'> | null | undefined, l
       file: payload.file,
     };
   }
-  if (payload && payload.kind !== 'song') return null;
+  if (payload && payload.kind !== 'Song') return null;
   // The caller scopes live data by job ID. The active attempt is authoritative
   // even when the retained job snapshot has not captured its selected target.
   if (live?.identity.username && live.identity.remotePath) return {
@@ -114,30 +114,15 @@ function selectedPeerFile(payload: Schema<'JobPayloadDto'> | null | undefined, l
     },
   };
   if (!payload) return null;
-  if (!payload.resolvedUsername || !payload.resolvedFilename) {
-    if (payload.exactTarget) return { target: payload.exactTarget, file: payload.file };
-    return payload.lastAttemptedFile ? {
-      target: payload.lastAttemptedFile.target, peer: payload.lastAttemptedFile.peer, file: payload.file,
-    } : null;
-  }
-  const attribute = (type: string) => payload.resolvedAttributes?.find((value) => value.type === type)?.value ?? null;
-  return {
-    target: {
-      username: payload.resolvedUsername,
-      filename: payload.resolvedFilename,
-      size: payload.resolvedSize ?? null,
-      extension: payload.resolvedExtension ?? null,
-      bitRate: attribute('BitRate'),
-      bitDepth: attribute('BitDepth'),
-      sampleRate: payload.resolvedSampleRate ?? attribute('SampleRate'),
-      length: attribute('Length'),
-      attributes: payload.resolvedAttributes ?? null,
-    },
-    file: payload.file,
-  };
+  const chosen = payload.resolved ?? null;
+  if (chosen) return { target: chosen.target, peer: chosen.peer, file: payload.file };
+  if (payload.exactTarget) return { target: payload.exactTarget, file: payload.file };
+  return payload.lastAttemptedFile ? {
+    target: payload.lastAttemptedFile.target, peer: payload.lastAttemptedFile.peer, file: payload.file,
+  } : null;
 }
 
-function knownSize(value: number | string | null | undefined): number | string | null {
+function knownSize(value: number | null | undefined): number | null {
   if (value == null) return null;
   const parsed = Number(value);
   return Number.isFinite(parsed) && parsed >= 0 ? value : null;

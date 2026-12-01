@@ -19,7 +19,7 @@ export function inheritedSelection(
   return selectedByDefault;
 }
 
-export interface SelectionSize { count: number; bytes: number | string; }
+export interface SelectionSize { count: number; bytes: number; }
 
 /** Count rule transitions, not expanded files. Nested exclusions are not
  * subtracted twice, and explicit re-inclusions add only their own subtree.

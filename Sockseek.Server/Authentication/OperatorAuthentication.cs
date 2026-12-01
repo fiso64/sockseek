@@ -87,7 +87,7 @@ public sealed class OperatorAuthentication(
         RequireStore();
         lock (gate)
             return credentials.Values.Where(x => x.Key is not null)
-                .Select(x => ToDto(x.Key!)).OrderBy(x => x.CreatedAt).ToArray();
+                .Select(x => ToDto(x.Key!)).OrderBy(x => x.CreatedAtUtc).ToArray();
     }
 
     public async Task<CreatedApiKeyDto> CreateKeyAsync(string name, CancellationToken ct)

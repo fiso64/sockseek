@@ -26,13 +26,13 @@ class BrowserSession {
     this.data = next;
     if (this.requests.signal.aborted && next.authenticated) this.requests = new AbortController();
     clearTimeout(this.expiration);
-    if (next.authenticated && next.expiresAt) this.scheduleExpiration(next.expiresAt);
+    if (next.authenticated && next.expiresAtUtc) this.scheduleExpiration(next.expiresAtUtc);
   }
 
-  private scheduleExpiration(expiresAt: string): void {
-    const remaining = Date.parse(expiresAt) - Date.now();
+  private scheduleExpiration(expiresAtUtc: string): void {
+    const remaining = Date.parse(expiresAtUtc) - Date.now();
     if (remaining <= 0) { this.invalidate(); return; }
-    this.expiration = setTimeout(() => this.scheduleExpiration(expiresAt), Math.min(remaining, 2_147_483_647));
+    this.expiration = setTimeout(() => this.scheduleExpiration(expiresAtUtc), Math.min(remaining, 2_147_483_647));
   }
 
   async login(username: string, password: string): Promise<void> {
@@ -56,7 +56,7 @@ class BrowserSession {
     this.requests.abort();
     clearTimeout(this.expiration);
     this.notice = notice;
-    if (this.data) this.data = { ...this.data, authenticated: false, username: null, expiresAt: null };
+    if (this.data) this.data = { ...this.data, authenticated: false, username: null, expiresAtUtc: null };
   }
 
   headers(headers?: HeadersInit, method = 'GET'): Headers {

@@ -42,7 +42,7 @@ export interface GroupOptionsPanel {
   shareCount: number;
   optionCount: number;
   representativeRef: string;
-  revision: number | string;
+  revision: number;
   filterText: string;
   items: (GroupOption & { position: number })[];
   nextCursor: string | null;
@@ -136,7 +136,7 @@ export class SearchViewController {
   private retrievalInFlight = new Map<string, symbol>();
   private retrievalRequests = new Map<string, {
     viewId: string;
-    revision: number | string;
+    revision: number;
     directory: Schema<'PeerDirectoryRefDto'>;
     idempotencyKey: string;
   }>();
@@ -581,7 +581,7 @@ export class SearchViewController {
 
   private groupOptionsPanel(
     row: Extract<SearchRow, { kind: 'track-group' | 'album-group' }>,
-    revision: number | string,
+    revision: number,
     filterText = '',
   ): GroupOptionsPanel {
     return {
@@ -612,7 +612,7 @@ export class SearchViewController {
   }
 
   private async readGroupOptions(kind: GroupOptionsPanel['kind'], viewId: string, groupRef: string,
-    revision: number | string, query: GroupOptionQuery, loaded = 0, signal?: AbortSignal) {
+    revision: number, query: GroupOptionQuery, loaded = 0, signal?: AbortSignal) {
     const page = kind === 'track'
       ? await this.api.getSearchViewTrackGroupOptions(viewId, groupRef, revision, query, signal)
       : await this.api.getSearchViewAlbumGroupOptions(viewId, groupRef, revision, query, signal);

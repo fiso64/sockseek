@@ -323,7 +323,7 @@ export function liveTransferPresentation(value: TransferStateDto, createdAt?: st
     attempt: !value.status.isTerminal && Number(value.status.attemptCount) > 1
       ? Number(value.status.attemptCount) : undefined,
     tone: transferTone,
-    cancellable: value.status.availableActions?.some((action) => action.kind === 'cancel') ?? false,
+    cancellable: value.status.canCancel,
     progressPercent: percent,
     progressText: direction === 'download' && transferTone === 'complete' && !completedAt
       ? 'Complete' : fileProgressText(direction, transferTone, transferred, percent),
@@ -478,12 +478,12 @@ function tone(terminal: boolean, outcome: string, phase: Schema<'TransferPhase'>
   return phase.startsWith('Queued') ? 'queued' : 'active';
 }
 
-function number(value: number | string | null | undefined): number {
+function number(value: number | null | undefined): number {
   const parsed = Number(value ?? 0);
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
-function knownNumber(value: number | string | null | undefined): number | null {
+function knownNumber(value: number | null | undefined): number | null {
   if (value == null) return null;
   const parsed = Number(value);
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;

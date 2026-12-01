@@ -56,7 +56,7 @@ internal static class AuthenticationCommands
         switch (args)
         {
             case ["list"]:
-                foreach (var key in await list(ct)) Console.WriteLine($"{key.Id}\t{key.CreatedAt:O}\t{key.Name}");
+                foreach (var key in await list(ct)) Console.WriteLine($"{key.Id}\t{key.CreatedAtUtc:O}\t{key.Name}");
                 break;
             case ["create", var name]:
                 var created = await create(name, ct);

@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures';
+import { test, expect, jobRequest } from './fixtures';
 import type { Schema } from '../src/api/types';
 
 // These two sessions deliberately run consecutively in one worker. Reusing
@@ -10,8 +10,8 @@ test.describe('upload-enabled session', () => {
   test.use({ uploadShares: true });
   test('creates work and changes the peer fixture before disposal', async ({ daemon, context }) => {
     await daemon.command('mixed-visibility-search');
-    const submitted = await context.request.post('/api/jobs/search', {
-      data: { queryText: 'Fixture' } satisfies Schema<'SubmitSearchJobRequestDto'>,
+    const submitted = await context.request.post('/api/jobs', {
+      data: jobRequest('Search', { queryText: 'Fixture' }),
     });
     expect(submitted.ok(), await submitted.text()).toBe(true);
     previousJobId = (await submitted.json() as Schema<'JobSummaryDto'>).jobId!;
@@ -32,7 +32,7 @@ test('starts with fresh history, sharing configuration and peer behavior', async
   expect(previous.status()).toBe(404);
   const jobs = await context.request.get('/api/jobs?includeAll=true&limit=100');
   expect(jobs.ok(), await jobs.text()).toBe(true);
-  expect(await jobs.json()).toEqual([]);
+  expect((await jobs.json() as Schema<'PageDtoOfJobSummaryDto'>).items).toEqual([]);
   const uploads = await context.request.get('/api/transfers?direction=upload&limit=100');
   expect(uploads.ok(), await uploads.text()).toBe(true);
   expect((await uploads.json() as Schema<'TransferTimelinePageDto'>).items).toEqual([]);
@@ -40,8 +40,8 @@ test('starts with fresh history, sharing configuration and peer behavior', async
   expect(snapshot.ok(), await snapshot.text()).toBe(true);
   expect((await snapshot.json() as Schema<'StateSnapshotDto'>).daemon?.sharing.state).toBe('Disabled');
 
-  const submitted = await context.request.post('/api/jobs/search', {
-    data: { queryText: 'Fixture' } satisfies Schema<'SubmitSearchJobRequestDto'>,
+  const submitted = await context.request.post('/api/jobs', {
+    data: jobRequest('Search', { queryText: 'Fixture' }),
   });
   expect(submitted.ok(), await submitted.text()).toBe(true);
   const job = await submitted.json() as Schema<'JobSummaryDto'>;

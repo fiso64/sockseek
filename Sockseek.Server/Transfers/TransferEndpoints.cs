@@ -9,17 +9,13 @@ internal static class TransferEndpoints
     {
         app.MapGet("/api/transfers", async (
             TransferReadService transfers,
-            HttpContext httpContext,
             Guid? jobId,
             Guid? workflowId,
             string? direction,
-            string? source,
             string? phase,
             string? terminalOutcome,
             string? username,
             string? groupRef,
-            DateTimeOffset? fromUtc,
-            DateTimeOffset? toUtc,
             bool? includeRemoved,
             string? cursor,
             int? limit,
@@ -27,12 +23,9 @@ internal static class TransferEndpoints
         {
             var page = await transfers.GetTransfersAsync(new(
                 Cursor: cursor, Limit: limit ?? ServerProtocol.DefaultPageSize,
-                JobId: jobId, WorkflowId: workflowId, Direction: direction, Source: source,
-                State: phase, TerminalOutcome: terminalOutcome, Username: username,
-                FromUtc: fromUtc, ToUtc: toUtc, IncludeRemoved: includeRemoved ?? false, GroupRef: groupRef),
+                JobId: jobId, WorkflowId: workflowId, Direction: direction, State: phase, TerminalOutcome: terminalOutcome, Username: username,
+                IncludeRemoved: includeRemoved ?? false, GroupRef: groupRef),
                 cancellationToken);
-            if (page.NextCursor != null)
-                httpContext.Response.Headers["X-Next-Cursor"] = page.NextCursor;
             return Results.Ok(page);
         })
             .WithTags("Transfers")
@@ -54,77 +47,6 @@ internal static class TransferEndpoints
             .Produces<TransferAnalyticsDto>()
             .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest);
 
-        app.MapGet("/api/transfers/live", (
-            EngineSupervisor supervisor,
-            EngineStateStore stateStore,
-            LiveTransferCursorCodec cursors,
-            string? direction,
-            string? state,
-            string? username,
-            string? cursor,
-            int? limit) =>
-        {
-            SharingRuntime? sharing = supervisor.Runtime.Sharing;
-            if (sharing is null)
-            {
-                return Results.Json(
-                    new ApiErrorDto("Upload runtime is unavailable.", "UploadsUnavailable"),
-                    statusCode: StatusCodes.Status503ServiceUnavailable);
-            }
-
-            if (direction is not null
-                && !direction.Equals("upload", StringComparison.OrdinalIgnoreCase))
-                throw new ArgumentException("Only live upload queue rows are available.");
-            if (state is not null
-                && !state.Equals("queued", StringComparison.OrdinalIgnoreCase))
-                throw new ArgumentException("Only queued live transfer rows are pageable.");
-
-            LiveTransferCursor? decoded = cursor is null
-                ? null
-                : cursors.Decode(cursor);
-            var page = sharing.Uploads.GetQueuePage(
-                decoded?.RequestedAtUtc,
-                decoded?.TransferId,
-                limit ?? ServerProtocol.DefaultPageSize,
-                decoded?.ObservedQueueRevision,
-                username);
-            string? next = page.NextRequestedAtUtc is { } nextTime
-                           && page.NextTransferId is { } nextId
-                ? cursors.Encode(
-                    nextTime,
-                    nextId,
-                    page.ObservedQueueRevision)
-                : null;
-            var items = page.Items
-                .Select(item => stateStore.GetLiveTransfer(item.TransferId))
-                .Where(item => item is not null)
-                .Cast<TransferStateDto>()
-                .ToArray();
-            return Results.Ok(new LiveTransferPageDto(
-                items,
-                next,
-                page.ObservedQueueRevision,
-                page.QueueChanged));
-        })
-            .WithTags("Transfers")
-            .WithSummary("Pages the bounded live transfer queue.")
-            .Produces<LiveTransferPageDto>()
-            .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest)
-            .Produces<ApiErrorDto>(StatusCodes.Status503ServiceUnavailable);
-
-        app.MapPost("/api/transfers/lookup", async (
-            TransferLookupRequestDto request,
-            TransferReadService transfers,
-            CancellationToken cancellationToken) =>
-        {
-            return Results.Ok(await transfers.LookupTransfersAsync(request, cancellationToken));
-        })
-            .WithTags("Transfers")
-            .WithSummary("Looks up current visible transfer timeline rows by ID.")
-            .WithDescription("Uses the same live, queued and retained projection as the timeline. Returns all found IDs in newest-first order without a continuation. Missing IDs are omitted; retained availability is explicit.")
-            .Produces<TransferTimelinePageDto>()
-            .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest);
-
         app.MapPost("/api/transfers/timeline", async (
             TransferTimelineScopeDto scope,
             TransferReadService transfers,
@@ -139,25 +61,6 @@ internal static class TransferEndpoints
             .Produces<TransferTimelineUpdateDto>()
             .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest);
 
-        app.MapPost("/api/transfers/group-summaries", async (
-            TransferGroupSummariesRequestDto request,
-            TransferReadService transfers,
-            CancellationToken cancellationToken) =>
-        {
-            if (request.Groups is null || request.Groups.Any(group => group is null || string.IsNullOrEmpty(group.GroupRef)))
-                return Results.BadRequest(new ApiErrorDto(
-                    "Each transfer group needs an exact group reference.",
-                    "InvalidTransferGroup"));
-            return Results.Ok(await transfers.GetTransferGroupSummariesAsync(
-                request.Groups,
-                cancellationToken));
-        })
-            .WithTags("Transfers")
-            .WithSummary("Gets moving whole-group totals for the requested transfer groups.")
-            .WithDescription("Uses the retained transfer ledger with a live overlay; group refs are opaque, and an unavailable retained resource does not yield authoritative totals.")
-            .Produces<TransferGroupSummariesResponseDto>()
-            .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest);
-
         app.MapGet("/api/transfers/{transferId:guid}", async (
             Guid transferId,
             TransferReadService transfers,
@@ -168,7 +71,7 @@ internal static class TransferEndpoints
                 ? Results.Ok(detail)
                 : Results.NotFound(new ApiErrorDto(
                     "The transfer was not found.",
-                    "TransferNotFound"));
+                    "transfer-not-found"));
         })
             .WithTags("Transfers")
             .WithSummary("Gets one transfer with its latest attempt and optional queue estimate.")
@@ -189,7 +92,7 @@ internal static class TransferEndpoints
                 {
                     return Results.Conflict(new ApiErrorDto(
                         "The download transfer is no longer cancellable.",
-                        "TransferNotCancellable"));
+                        "transfer-not-cancellable"));
                 }
                 return Results.Ok(supervisor.StateStore.GetLiveTransfer(transferId) ?? live);
             }
@@ -198,7 +101,7 @@ internal static class TransferEndpoints
             if (sharing is null)
             {
                 return Results.Json(
-                    new ApiErrorDto("Transfer runtime is unavailable.", "TransfersUnavailable"),
+                    new ApiErrorDto("Transfer runtime is unavailable.", "transfers-unavailable"),
                     statusCode: StatusCodes.Status503ServiceUnavailable);
             }
             var current = sharing.Uploads.GetTransfer(transferId);
@@ -210,15 +113,15 @@ internal static class TransferEndpoints
                 return retained is null
                     ? Results.NotFound(new ApiErrorDto(
                         "The transfer was not found.",
-                        "TransferNotFound"))
+                        "transfer-not-found"))
                     : Results.Conflict(new ApiErrorDto(
                         "The retained transfer is no longer cancellable.",
-                        "TransferNotCancellable"));
+                        "transfer-not-cancellable"));
             }
             if (!sharing.Uploads.Cancel(transferId))
             {
                 return Results.Conflict(
-                    new ApiErrorDto("The transfer is no longer cancellable.", "TransferNotCancellable"));
+                    new ApiErrorDto("The transfer is no longer cancellable.", "transfer-not-cancellable"));
             }
             return Results.Ok(supervisor.StateStore.GetLiveTransfer(transferId));
         })
@@ -239,7 +142,7 @@ internal static class TransferEndpoints
             }
             catch (InvalidOperationException ex)
             {
-                return Results.Conflict(new ApiErrorDto(ex.Message, "TransferNotRetryable"));
+                return Results.Conflict(new ApiErrorDto(ex.Message, "transfer-not-retryable"));
             }
         }).WithTags("Transfers").WithSummary("Retry one failed or interrupted download from its original peer.")
             .Produces<JobSummaryDto>().Produces(StatusCodes.Status404NotFound)
@@ -292,21 +195,21 @@ internal static class TransferEndpoints
 
         app.MapGet("/api/transfers/{transferId:guid}/attempts", async (
             Guid transferId,
-            int afterAttemptNumber,
+            int? cursor,
             int? limit,
             TransferReadService transfers,
-            HttpContext httpContext,
             CancellationToken cancellationToken) =>
         {
             var page = await transfers.GetTransferAttemptsAsync(
-                transferId, afterAttemptNumber, limit ?? ServerProtocol.DefaultPageSize, cancellationToken);
-            if (page?.NextAttemptNumber != null)
-                httpContext.Response.Headers["X-Next-Attempt-Number"] = page.NextAttemptNumber.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            return page != null ? Results.Ok(page.Items) : Results.NotFound();
+                transferId, cursor ?? 0, limit ?? ServerProtocol.DefaultPageSize, cancellationToken);
+            return page != null
+                ? Results.Ok(new PageDto<TransferAttemptHistoryDto>(page.Items,
+                    page.NextAttemptNumber?.ToString(System.Globalization.CultureInfo.InvariantCulture)))
+                : Results.NotFound();
         })
             .WithTags("Transfers")
             .WithSummary("Lists current and retained attempts for one transfer.")
-            .Produces<IReadOnlyList<TransferAttemptHistoryDto>>()
+            .Produces<PageDto<TransferAttemptHistoryDto>>()
             .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest)
             .Produces(StatusCodes.Status404NotFound);
     }

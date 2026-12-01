@@ -162,20 +162,20 @@ public class RemoteProfileTests
         using var stderr = new StringWriter();
         var supervisor = app.Services.GetRequiredService<EngineSupervisor>();
         var stateStore = supervisor.StateStore;
-        SubmitExtractJobRequestDto? submittedRequest = null;
-        CreateJobPreviewRequestDto? previewRequest = null;
+        JobRequestDto? submittedRequest = null;
+        JobRequestDto? previewRequest = null;
         app.Use(async (context, next) =>
         {
-            if (context.Request.Method == "POST" && context.Request.Path == "/api/jobs/extract")
+            if (context.Request.Method == "POST" && context.Request.Path == "/api/jobs")
             {
                 context.Request.EnableBuffering();
-                submittedRequest = await context.Request.ReadFromJsonAsync<SubmitExtractJobRequestDto>(SockseekApiJson.CreateSerializerOptions());
+                submittedRequest = await context.Request.ReadFromJsonAsync<JobRequestDto>(SockseekApiJson.CreateSerializerOptions());
                 context.Request.Body.Position = 0;
             }
             else if (context.Request.Method == "POST" && context.Request.Path == "/api/job-previews")
             {
                 context.Request.EnableBuffering();
-                previewRequest = await context.Request.ReadFromJsonAsync<CreateJobPreviewRequestDto>(SockseekApiJson.CreateSerializerOptions());
+                previewRequest = await context.Request.ReadFromJsonAsync<JobRequestDto>(SockseekApiJson.CreateSerializerOptions());
                 context.Request.Body.Position = 0;
             }
             await next(context);
@@ -216,7 +216,7 @@ public class RemoteProfileTests
                 Assert.AreEqual((int)Sockseek.Cli.Program.CliExitCode.Success, previewExit, stderr.ToString());
                 Assert.IsNull(previewRequest, "Printing uses the shared execution path, not a database-backed preview.");
                 Assert.IsNotNull(submittedRequest);
-                Assert.IsNull(submittedRequest.Input, "Print must let the daemon resolve its profile input.");
+                Assert.IsNull(((ExtractJobDraftDto)submittedRequest.Job).Input, "Print must let the daemon resolve its profile input.");
                 completed = new(TaskCreationOptions.RunContinuationsAsynchronously);
                 stdout.GetStringBuilder().Clear();
             }
@@ -248,11 +248,12 @@ public class RemoteProfileTests
             var source = (ExtractJobPayloadDto)detail.Payload!;
             if (explicitInput)
             {
-                Assert.IsNull(submittedRequest.ArtifactId);
-                Assert.AreEqual(await File.ReadAllTextAsync(overrideInput), submittedRequest.InputText);
+                var submittedJob = (ExtractJobDraftDto)submittedRequest.Job;
+                Assert.IsNull(submittedJob.ArtifactId);
+                Assert.AreEqual(await File.ReadAllTextAsync(overrideInput), submittedJob.InputText);
                 var accepted = await api.GetSubmissionAsync(summary.Display.SubmissionId!.Value);
                 Assert.IsNotNull(accepted);
-                Assert.AreEqual(submittedRequest.ArtifactId, accepted.Summary.ArtifactId);
+                Assert.AreEqual(submittedJob.ArtifactId, accepted.Summary.ArtifactId);
                 Assert.AreEqual(Path.GetFileName(expectedInput), source.Input);
             }
             else Assert.AreEqual(expectedInput, source.Input);
@@ -265,7 +266,7 @@ public class RemoteProfileTests
             Assert.IsNotNull(settings.Skip);
             Assert.IsNotNull(settings.Extraction);
             Assert.IsNotNull(settings.Transfer);
-            Assert.AreEqual(expectedInput, submittedRequest.Input ?? expectedInput);
+            Assert.AreEqual(expectedInput, ((ExtractJobDraftDto)submittedRequest.Job).Input ?? expectedInput);
             CollectionAssert.AreEqual(new[] { overrideDownloadSettings ? "ogg" : "flac" }, settings.Search!.NecessaryCond!.Formats!.Replace!.ToArray());
             CollectionAssert.AreEqual(new[] { overrideDownloadSettings ? "ogg" : "flac" }, settings.Search!.PreferredCond!.Formats!.Replace!.ToArray());
             Assert.AreEqual(overrideDownloadSettings ? 192 : 320, settings.Search.NecessaryCond.MinBitrate);

@@ -23,17 +23,17 @@ public class LocalCliBackendTests
             var settings = new DownloadSettings { Output = { ParentDir = root } };
             var engine = new DownloadEngine(engineSettings, new SoulseekClientManager(engineSettings));
             var backend = new LocalCliBackend(engine, settings);
-            var request = new SubmitJobListRequestDto(
+            var request = new JobRequestDto(new JobListJobDraftDto(
                 "invalid remote settings",
                 [
                     new RemoteFileJobDraftDto(
                         new PeerFileTargetDto("Peer", @"Share\File.bin", 4, ".bin"),
                         DownloadSettings: new DownloadSettingsPatchDto(
                             Output: new OutputSettingsPatchDto(WritePlaylist: true))),
-                ]);
+                ]));
 
             await Assert.ThrowsExactlyAsync<ArgumentException>(() =>
-                backend.SubmitJobListAsync(request));
+                backend.SubmitJobAsync(request.Job, request.Options));
             Assert.AreEqual(0, engine.Queue.Count);
         }
         finally
@@ -54,16 +54,16 @@ public class LocalCliBackendTests
             var engine = new DownloadEngine(engineSettings, new SoulseekClientManager(engineSettings));
             var backend = new LocalCliBackend(engine, settings);
 
-            await Assert.ThrowsExactlyAsync<ArgumentException>(() => backend.SubmitJobListAsync(
-                new SubmitJobListRequestDto(
+            await Assert.ThrowsExactlyAsync<ArgumentException>(() => backend.SubmitJobAsync(
+                new JobListJobDraftDto(
                     "ordinary",
                     [new JobListJobDraftDto("nested", [new ExtractJobDraftDto(
                         "slsk://Peer/Share/File.bin",
                         DownloadSettings: new DownloadSettingsPatchDto(
                             Output: new OutputSettingsPatchDto(WritePlaylist: true)))])])));
 
-            JobSummaryDto accepted = await backend.SubmitJobListAsync(
-                new SubmitJobListRequestDto(
+            JobSummaryDto accepted = await backend.SubmitJobAsync(
+                new JobListJobDraftDto(
                     "music",
                     [new ExtractJobDraftDto(
                         "slsk://Peer/Share/File.mp3",
@@ -100,8 +100,8 @@ public class LocalCliBackendTests
                 explicitCliDownloadSettings: explicitCliSettings);
 
             var exception = await Assert.ThrowsExactlyAsync<UnsupportedNameFormatVariableException>(() =>
-                backend.SubmitExtractJobAsync(
-                    new SubmitExtractJobRequestDto("slsk://Peer/Share/File.bin")));
+                backend.SubmitJobAsync(
+                    new ExtractJobDraftDto("slsk://Peer/Share/File.bin")));
 
             Assert.AreEqual("artist", exception.Variable);
             Assert.AreEqual(0, engine.Queue.Count);
@@ -144,9 +144,9 @@ public class LocalCliBackendTests
             var seenUpdates = new ConcurrentBag<DaemonClientUpdate>();
             backend.StateUpdated += update => seenUpdates.Add(update);
 
-            var submitted = await backend.SubmitTrackSearchJobAsync(
-                new SubmitTrackSearchJobRequestDto(
-                    new SongQueryDto("Artist", "Track One", "", "", -1, false)),
+            var submitted = await backend.SubmitJobAsync(
+                new TrackSearchJobDraftDto(
+                    new SongQueryDto("Artist", "Track One", "", "", -1, false)), null,
                 cts.Token);
             engine.CompleteEnqueue();
 
@@ -162,7 +162,6 @@ public class LocalCliBackendTests
 
             Assert.IsTrue(seenUpdates.Any(update => update.ChangedJobs.Any(job => job.JobId == submitted.JobId)));
             Assert.IsTrue(seenUpdates.Any(update => update.ChangedWorkflows.Any(workflow => workflow.WorkflowId == submitted.Display.WorkflowId)));
-            Assert.IsTrue(seenUpdates.Any(update => update.State.Searches.Any(search => search.JobId == submitted.JobId)));
         }
         finally
         {
@@ -243,10 +242,9 @@ public class LocalCliBackendTests
                 pollInterval: TimeSpan.FromMilliseconds(10));
 
             var summary = await coordinator.StartAsync(
-                new SubmitExtractJobRequestDto(
+                new ExtractJobDraftDto(
                     inputPath,
-                    "List",
-                    Options: new SubmissionOptionsDto(Guid.NewGuid())),
+                    "List"), new SubmissionOptionsDto(Guid.NewGuid()),
                 cts.Token);
 
             await coordinator.RunUntilCompleteAsync(summary.Display.WorkflowId, cts.Token);
@@ -432,7 +430,7 @@ public class LocalCliBackendTests
     }
 
     [TestMethod]
-    public async Task LocalCliBackend_StartFolderDownloadAsync_UsesRetrievedFolderSnapshotWithoutRebrowse()
+    public async Task LocalCliBackend_StartDownloads_Folder_UsesRetrievedFolderSnapshotWithoutRebrowse()
     {
         string musicRoot = Path.Combine(Path.GetTempPath(), "Sockseek-cli-backend-parent-retrieve-" + Guid.NewGuid());
         string outputDir = Path.Combine(Path.GetTempPath(), "Sockseek-cli-backend-parent-retrieve-out-" + Guid.NewGuid());
@@ -499,12 +497,12 @@ public class LocalCliBackendTests
             Assert.AreEqual(2, retrievedFolder.FileCount);
             Assert.AreEqual(2, retrievedFolder.AudioFileCount);
 
-            var downloadSummary = await backend.StartFolderDownloadAsync(
+            var downloadSummary = (await backend.StartDownloadsAsync(
                 searchJob.Id,
-                new StartFolderDownloadRequestDto(
-                    retrievedFolder.Ref,
+                new JobResultSelectionDto(
+                    Folder: retrievedFolder.Ref,
                     AlbumQuery: new AlbumQueryDto("Artist", "Album", "Track One", null, false)),
-                cts.Token);
+                cts.Token))?.SingleOrDefault();
 
             Assert.IsNotNull(downloadSummary);
             AlbumJob? albumJob = null;
@@ -580,9 +578,9 @@ public class LocalCliBackendTests
             backend.StateUpdated += update => updates.Add(update);
             backend.ActivityReceived += item => activity.Add(item);
 
-            await backend.SubmitSongJobAsync(
-                new SubmitSongJobRequestDto(
-                    new SongQueryDto("Artist", "Track One", "", "", -1, false)),
+            await backend.SubmitJobAsync(
+                new SongJobDraftDto(
+                    new SongQueryDto("Artist", "Track One", "", "", -1, false)), null,
                 cts.Token);
 
             engine.CompleteEnqueue();

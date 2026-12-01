@@ -5,10 +5,22 @@ import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
 import { existsSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
+import type { Schema } from '../src/api/types';
 
 // TODO [TESTS]: Most journeys select controls by visible text, so renaming a label
 // touches dozens of tests. Move actions to stable test IDs.
 const probeKeys = new Map<string, string>();
+
+type JobDraft = Schema<'JobDraftDto'>;
+
+/** The submit body for one job: its draft by kind, and its options alongside. */
+export function jobRequest<K extends NonNullable<JobDraft['kind']>>(
+  kind: K,
+  body: Omit<Extract<JobDraft, { kind?: K }>, 'kind'> & { options?: Schema<'SubmissionOptionsDto'> },
+): Schema<'JobRequestDto'> {
+  const { options, ...draft } = body;
+  return { job: { kind, ...draft } as JobDraft, options };
+}
 
 export function fixtureApiHeaders(target: URL, init?: HeadersInit): Headers {
   const headers = new Headers(init);

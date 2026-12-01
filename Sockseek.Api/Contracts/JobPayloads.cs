@@ -7,29 +7,18 @@ namespace Sockseek.Api;
 /// or the concrete DTO type.
 /// </summary>
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
-[JsonDerivedType(typeof(ExtractJobPayloadDto), ServerProtocol.JobKinds.Extract)]
-[JsonDerivedType(typeof(SearchJobPayloadDto), ServerProtocol.JobKinds.Search)]
-[JsonDerivedType(typeof(SongJobPayloadDto), ServerProtocol.JobKinds.Song)]
-[JsonDerivedType(typeof(AlbumJobPayloadDto), ServerProtocol.JobKinds.Album)]
-[JsonDerivedType(typeof(SongGroupsJobPayloadDto), ServerProtocol.JobKinds.SongGroups)]
-[JsonDerivedType(typeof(AlbumGroupsJobPayloadDto), ServerProtocol.JobKinds.AlbumGroups)]
-[JsonDerivedType(typeof(JobListPayloadDto), ServerProtocol.JobKinds.JobList)]
-[JsonDerivedType(typeof(RetrieveFolderJobPayloadDto), ServerProtocol.JobKinds.RetrieveFolder)]
-[JsonDerivedType(typeof(RemoteFileJobPayloadDto), ServerProtocol.JobKinds.RemoteFile)]
-[JsonDerivedType(typeof(RemoteDirectoryJobPayloadDto), ServerProtocol.JobKinds.RemoteDirectory)]
-[JsonDerivedType(typeof(GenericJobPayloadDto), ServerProtocol.JobKinds.Generic)]
+[JsonDerivedType(typeof(ExtractJobPayloadDto), nameof(ServerJobKind.Extract))]
+[JsonDerivedType(typeof(SearchJobPayloadDto), nameof(ServerJobKind.Search))]
+[JsonDerivedType(typeof(SongJobPayloadDto), nameof(ServerJobKind.Song))]
+[JsonDerivedType(typeof(AlbumJobPayloadDto), nameof(ServerJobKind.Album))]
+[JsonDerivedType(typeof(SongGroupsJobPayloadDto), nameof(ServerJobKind.SongGroups))]
+[JsonDerivedType(typeof(AlbumGroupsJobPayloadDto), nameof(ServerJobKind.AlbumGroups))]
+[JsonDerivedType(typeof(JobListPayloadDto), nameof(ServerJobKind.JobList))]
+[JsonDerivedType(typeof(RetrieveFolderJobPayloadDto), nameof(ServerJobKind.RetrieveFolder))]
+[JsonDerivedType(typeof(RemoteFileJobPayloadDto), nameof(ServerJobKind.RemoteFile))]
+[JsonDerivedType(typeof(RemoteDirectoryJobPayloadDto), nameof(ServerJobKind.RemoteDirectory))]
+[JsonDerivedType(typeof(GenericJobPayloadDto), nameof(ServerJobKind.Generic))]
 public closed record JobPayloadDto;
-
-public sealed record PeerFileTargetDto(
-    string Username,
-    string Filename,
-    long? Size,
-    string? Extension,
-    int? BitRate = null,
-    int? BitDepth = null,
-    int? SampleRate = null,
-    int? Length = null,
-    IReadOnlyList<FileAttributeDto>? Attributes = null);
 
 public sealed record DirectoryTransferEntryDto(
     PeerFileTargetDto Target,
@@ -107,28 +96,21 @@ public sealed record ExtractJobPayloadDto(
     Guid? ResultJobId) : JobPayloadDto;
 
 /// <summary>
-/// Payload for search jobs. Use a revision-bound Search View for result items.
+/// Payload for search jobs. Use a revision-bound Search View for result items;
+/// the default projection and result counts are in the job summary.
 /// </summary>
 /// <param name="QueryText">Raw text submitted to Soulseek.</param>
-/// <param name="DefaultProjection">Typed default Search View projection.</param>
 /// <param name="SongQuery">Immutable file/track query, when applicable.</param>
 /// <param name="AlbumQuery">Immutable album query, when applicable.</param>
 /// <param name="IncludeFullResults">Whether the accepted file projection includes rows that fail necessary conditions.</param>
-/// <param name="GroupResults">Whether the submitted search defaults to group result groups.</param>
 /// <param name="Revision">Current raw observation revision.</param>
 public sealed record SearchJobPayloadDto(
     string QueryText,
-    SearchDefaultProjectionKind DefaultProjection,
     SongQueryDto? SongQuery,
     AlbumQueryDto? AlbumQuery,
     bool IncludeFullResults,
-    int ResultCount,
     int Revision,
-    bool IsComplete,
-    bool GroupResults = false) : JobPayloadDto;
-
-/// <summary>An observed attempt, not a selected target or replay/download instruction.</summary>
-public sealed record AttemptedSongFileDto(PeerFileTargetDto Target, PeerInfoDto Peer);
+    bool IsComplete) : JobPayloadDto;
 
 /// <summary>
 /// The first required condition a search result fails, in this order. None
@@ -162,46 +144,22 @@ public enum ResultRejection : byte
 public sealed record ResultRejectionCount(ResultRejection Reason, int Count);
 
 /// <summary>
-/// Payload for song jobs, including child song rows owned by album or group jobs.
+/// Payload for song jobs. The job's own state is in its summary.
 /// </summary>
-/// <param name="JobId">
-/// Present when the row corresponds to a registered job and can be addressed directly.
-/// </param>
-/// <param name="AvailableActions">
-/// Actions currently valid for this song.
-/// </param>
+/// <param name="Resolved">The file chosen for download, once one is.</param>
+/// <param name="ExactTarget">The file the job was asked for by identity, when it was not searched for.</param>
+/// <param name="LastAttemptedFile">The file most recently tried; an observation, not a download instruction.</param>
 /// <param name="Rejections">
 /// Present only when the job failed because no result matched: how many results each condition rejected.
 /// </param>
-/// <param name="BytesTransferred">Current downloaded byte count for in-flight downloads.</param>
-/// <param name="TotalBytes">Expected total byte count for the selected file, when known.</param>
-/// <param name="ProgressPercent">Download progress from 0 to 100, when TotalBytes is known.</param>
 public sealed record SongJobPayloadDto(
     SongQueryDto Query,
     int? CandidateCount,
     FileDownloadStateDto File,
-    string? ResolvedUsername = null,
-    string? ResolvedFilename = null,
-    bool? ResolvedHasFreeUploadSlot = null,
-    int? ResolvedUploadSpeed = null,
-    long? ResolvedSize = null,
-    int? ResolvedSampleRate = null,
-    string? ResolvedExtension = null,
-    IReadOnlyList<FileAttributeDto>? ResolvedAttributes = null,
-    Guid? JobId = null,
-    int? DisplayId = null,
-    JobLifecycleState? LifecycleState = null,
-    JobActivityPhase? ActivityPhase = null,
-    DateTimeOffset? ActivityUntilUtc = null,
-    JobTerminalOutcome? TerminalOutcome = null,
-    JobSkipReason? SkipReason = null,
-    JobFailureReason? FailureReason = null,
-    string? FailureMessage = null,
-    IReadOnlyList<ResourceActionDto>? AvailableActions = null,
-    JobCancellationSource CancellationSource = JobCancellationSource.None,
+    PeerFileDto? Resolved = null,
     SongDownloadSource DownloadSource = SongDownloadSource.None,
     PeerFileTargetDto? ExactTarget = null,
-    AttemptedSongFileDto? LastAttemptedFile = null,
+    PeerFileDto? LastAttemptedFile = null,
     FallbackSourceDto? Fallback = null,
     IReadOnlyList<ResultRejectionCount>? Rejections = null) : JobPayloadDto;
 
@@ -286,11 +244,35 @@ public sealed record RetrieveFolderJobPayloadDto(
     string FolderPath,
     string Username,
     int NewFilesFoundCount,
-    ServerFolderRetrievalOutcome RetrievalOutcome,
-    bool RetrievalCancelled) : JobPayloadDto;
+    ServerFolderRetrievalOutcome RetrievalOutcome) : JobPayloadDto;
 
 /// <summary>
 /// Fallback payload for job kinds without a specialized DTO.
 /// </summary>
 public sealed record GenericJobPayloadDto(
     string Text) : JobPayloadDto;
+
+/// <summary>Source that produced a terminal song download.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<SongDownloadSource>))]
+public enum SongDownloadSource
+{
+    None = 0,
+    Soulseek = 1,
+    Fallback = 2,
+}
+
+/// <summary>
+/// Outcome of a retrieve-folder job.
+/// </summary>
+[JsonConverter(typeof(JsonStringEnumConverter<ServerFolderRetrievalOutcome>))]
+public enum ServerFolderRetrievalOutcome
+{
+    /// <summary>Folder retrieval has not finished yet.</summary>
+    None,
+    /// <summary>Folder retrieval completed successfully.</summary>
+    Completed,
+    /// <summary>Folder retrieval was cancelled.</summary>
+    Cancelled,
+    /// <summary>Folder retrieval failed for a non-cancellation reason.</summary>
+    Failed,
+}

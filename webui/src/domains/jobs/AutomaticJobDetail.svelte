@@ -61,7 +61,7 @@
   // Extracted results already navigate through their source during route resolution.
   // Only independently submitted follow-ups expose provenance as a related job.
   let sourceJobId = $derived(job?.jobId === jobId && sourceJobAvailable
-    && job.display.role === 'user-root' && !job.relationships.parentJobId ? job.relationships.sourceJobId : null);
+    && job.display.role === 'UserRoot' && !job.relationships.parentJobId ? job.relationships.sourceJobId : null);
   let payload = $derived(detail?.payload);
   let ancestors = $state<JobSummaryDto[]>([]);
   let parent = $derived(ancestors.at(-1) ?? null);
@@ -72,9 +72,9 @@
   // undefined: not known yet; null: no related list; 'all': every direct child.
   let relatedKind = $derived<JobSummaryDto['display']['kind'] | 'all' | null | undefined>(
     detail?.summary.jobId !== jobId ? undefined
-    : payload?.kind === 'remote-directory' ? null
-    : payload?.kind === 'album' ? 'retrieve-folder'
-    : payload?.kind === 'song-groups' ? 'song' : payload?.kind === 'album-groups' ? 'album' : 'all');
+    : payload?.kind === 'RemoteDirectory' ? null
+    : payload?.kind === 'Album' ? 'RetrieveFolder'
+    : payload?.kind === 'SongGroups' ? 'Song' : payload?.kind === 'AlbumGroups' ? 'Album' : 'all');
   let relatedList = $state<JobListController | null>(null);
   $effect(() => {
     const id = jobId;
@@ -195,26 +195,26 @@
   });
   let parentTitle = $derived(jobName(parent) ?? 'parent job');
   // A song's album is context when no album job already supplies that breadcrumb.
-  let albumContext = $derived(payload?.kind === 'song' && payload.query.album
-    && !ancestors.some(ancestor => ancestor.display.kind === 'album'
+  let albumContext = $derived(payload?.kind === 'Song' && payload.query.album
+    && !ancestors.some(ancestor => ancestor.display.kind === 'Album'
       || jobName(ancestor) === payload.query.album)
     ? payload.query.album : null);
   let relatedTotal = $derived.by(() => {
     const complete = relatedList && !relatedList.loading && !relatedList.cursor && !relatedList.error;
-    if (payload?.kind === 'album') return complete ? relatedRows.length : null;
-    const declared = payload?.kind === 'job-list' ? payload.count
-      : payload?.kind === 'song-groups' ? payload.songCount
-      : payload?.kind === 'album-groups' ? payload.resultCount
+    if (payload?.kind === 'Album') return complete ? relatedRows.length : null;
+    const declared = payload?.kind === 'JobList' ? payload.count
+      : payload?.kind === 'SongGroups' ? payload.songCount
+      : payload?.kind === 'AlbumGroups' ? payload.resultCount
       : null;
     if (declared != null && (Number(declared) > 0 || !Number(detail?.childCount))) return Number(declared);
     return complete ? relatedRows.length : null;
   });
   let showRelatedChildren = $derived(Boolean(detail) && (
-    payload?.kind === 'job-list' || payload?.kind === 'song-groups' || payload?.kind === 'album-groups'
+    payload?.kind === 'JobList' || payload?.kind === 'SongGroups' || payload?.kind === 'AlbumGroups'
     // Album Song children are file members in the folder card; only real
     // Retrieve Folder operations belong in its separate related-jobs list.
-    || payload?.kind === 'album' && relatedRows.length > 0
-    || payload?.kind === 'extract' && (Number(detail?.childCount) > 0 || children.length > 0)
+    || payload?.kind === 'Album' && relatedRows.length > 0
+    || payload?.kind === 'Extract' && (Number(detail?.childCount) > 0 || children.length > 0)
   ));
   let showChildJobs = $derived(showRelatedChildren && (relatedTotal !== 0 || Boolean(relatedList?.loading) || Boolean(relatedList?.error)));
   let displayedRelatedRows = $derived(showRelatedChildren ? relatedRows : []);
@@ -267,9 +267,9 @@
   }
 
   let selectedPeerUploadSpeed = $derived(activeFileTransfer?.identity.peerUploadSpeed
-    ?? (selectedFile?.peer ? selectedFile.peer.uploadSpeed : payload?.kind === 'song' ? payload.resolvedUploadSpeed : null));
+    ?? selectedFile?.peer?.uploadSpeed ?? null);
   let selectedPeerHasFreeUploadSlot = $derived(activeFileTransfer?.identity.peerHasFreeUploadSlot
-    ?? (selectedFile?.peer ? selectedFile.peer.hasFreeUploadSlot : payload?.kind === 'song' ? payload.resolvedHasFreeUploadSlot : null));
+    ?? selectedFile?.peer?.hasFreeUploadSlot ?? null);
   let liveTransfersByJob = $derived(new Map(liveTransfers
     .filter((transfer) => transfer.identity.jobId && !transfer.status.isTerminal)
     .map((transfer) => [transfer.identity.jobId!, transfer])));
@@ -284,7 +284,7 @@
     ownerTerminal: job?.lifecycle.lifecycleState === 'Terminal',
   })));
   let folderTransfer = $derived.by((): TransferPresentation | undefined => {
-    if (payload?.kind !== 'album' && payload?.kind !== 'remote-directory') return undefined;
+    if (payload?.kind !== 'Album' && payload?.kind !== 'RemoteDirectory') return undefined;
     const total = Number(payload.directory.fileCount);
     const successful = Number(payload.directory.successfulFileCount);
     return {
@@ -308,19 +308,19 @@
     return progress;
   });
   let skippedOutput = $derived(job?.lifecycle.terminalOutcome !== 'Skipped' ? null
-    : payload?.kind === 'song' ? payload.file : payload?.kind === 'album' ? payload.directory : null);
+    : payload?.kind === 'Song' ? payload.file : payload?.kind === 'Album' ? payload.directory : null);
   let title = $derived(jobName(job) ?? jobKindLabel(job?.display.kind));
-  let hasContent = $derived(Boolean(selectedFile) || payload?.kind === 'remote-directory'
-    || payload?.kind === 'album' && !skippedOutput && Boolean(payload.resolvedFolderPath || manifest));
+  let hasContent = $derived(Boolean(selectedFile) || payload?.kind === 'RemoteDirectory'
+    || payload?.kind === 'Album' && !skippedOutput && Boolean(payload.resolvedFolderPath || manifest));
   let info = $derived(job ? jobDetailInfo(job, payload, hasContent) : null);
-  let detailTransfer = $derived(selectedFile ? jobFileTransfer(job, selectedFile.file, selectedFile.target, activeFileTransfer, payload?.kind === 'song' ? payload.fallback : null)
-    : folderTransfer ?? jobFileTransfer(job, payload?.kind === 'song' ? payload.file : null));
+  let detailTransfer = $derived(selectedFile ? jobFileTransfer(job, selectedFile.file, selectedFile.target, activeFileTransfer, payload?.kind === 'Song' ? payload.fallback : null)
+    : folderTransfer ?? jobFileTransfer(job, payload?.kind === 'Song' ? payload.file : null));
 
   function childOutcomes(value: Schema<'JobPayloadDto'> | null | undefined): string {
-    if (value?.kind === 'job-list') return JSON.stringify([value.activeJobCount, value.completedJobCount, value.succeededJobCount, value.failedJobCount]);
-    if (value?.kind === 'song-groups') return JSON.stringify([value.completedSongCount, value.succeededSongCount, value.failedSongCount]);
-    if (value?.kind === 'album-groups') return JSON.stringify([value.completedAlbumCount, value.succeededAlbumCount, value.failedAlbumCount]);
-    if (value?.kind === 'album' || value?.kind === 'remote-directory') return JSON.stringify([value.directory.attemptNumber, value.directory.fileCount, value.directory.terminalFileCount]);
+    if (value?.kind === 'JobList') return JSON.stringify([value.activeJobCount, value.completedJobCount, value.succeededJobCount, value.failedJobCount]);
+    if (value?.kind === 'SongGroups') return JSON.stringify([value.completedSongCount, value.succeededSongCount, value.failedSongCount]);
+    if (value?.kind === 'AlbumGroups') return JSON.stringify([value.completedAlbumCount, value.succeededAlbumCount, value.failedAlbumCount]);
+    if (value?.kind === 'Album' || value?.kind === 'RemoteDirectory') return JSON.stringify([value.directory.attemptNumber, value.directory.fileCount, value.directory.terminalFileCount]);
     return '';
   }
 
@@ -366,7 +366,7 @@
         // The live related list follows membership and outcomes itself. Without
         // a connection it holds one snapshot; refresh it when the job changed.
         if (!connected && detail && (childrenChanged || outcomesChanged)) untrack(() => relatedList?.refresh());
-        const directory = next.payload?.kind === 'album' || next.payload?.kind === 'remote-directory'
+        const directory = next.payload?.kind === 'Album' || next.payload?.kind === 'RemoteDirectory'
           ? next.payload.directory : null;
         const attempt = directory?.attemptNumber == null ? null : Number(directory.attemptNumber);
         if (directory && attempt === null) manifestMissing = next.summary.lifecycle.lifecycleState === 'Terminal';
@@ -444,7 +444,7 @@
         loaded.push(...page.items);
         after = page.nextOrdinal == null ? -1 : Number(page.nextOrdinal);
       } while (page.nextOrdinal != null && loaded.length < visibleCount);
-      const currentAttempt = detail?.payload?.kind === 'album' || detail?.payload?.kind === 'remote-directory'
+      const currentAttempt = detail?.payload?.kind === 'Album' || detail?.payload?.kind === 'RemoteDirectory'
         ? detail.payload.directory.attemptNumber : null;
       if (currentAttempt == null || Number(currentAttempt) !== Number(page.attemptNumber)) return;
       manifest = page;
@@ -530,7 +530,7 @@
               ...(repeatOptions.canEditAgain ? [{ id: 'options', label: 'Run again with options…', onselect: () => void editAgain() }] : []),
             ]} />
         {/if}
-        {#if job.lifecycle.availableActions?.some((action) => action.kind === 'cancel')}
+        {#if job.lifecycle.canCancel}
           <button type="button" class="button danger action-button collapse-narrow" aria-label="Cancel" title="Cancel job" onclick={() => void cancel()}><Icon name="x" /><span>Cancel</span></button>
         {:else if canDeleteSubmission(job)}
           <button type="button" class="button danger action-button collapse-narrow" data-testid="delete-submission" aria-label="Delete submission" title="Delete submission from history" disabled={deletingSubmissions.has(job.display.submissionId!)} onclick={() => ondelete(job)}><Icon name="trash" /><span>Delete submission</span></button>
@@ -542,7 +542,7 @@
   {#if error}<div class="resource-state-notice unavailable" role="alert">{error.message}</div>{/if}
   {#if connected && transferError}<div class="resource-state-notice unavailable" role="alert" data-testid="job-live-progress-notice"><span>Live file progress unavailable: {transferError.message}</span><button class="button" type="button" onclick={() => transferRetry++}>Retry</button></div>{/if}
   {#if parentError}<div class="resource-state-notice unavailable" role="alert">Parent job unavailable: {parentError.message}</div>{/if}
-  {#if relatedList?.error}<div class="resource-state-notice unavailable" role="alert"><span>{payload?.kind === 'album' ? 'Related jobs' : 'Child jobs'} unavailable: {relatedList.error.message}</span><button class="button" type="button" disabled={relatedList.loading} onclick={() => relatedList?.refresh()}>Retry</button></div>{/if}
+  {#if relatedList?.error}<div class="resource-state-notice unavailable" role="alert"><span>{payload?.kind === 'Album' ? 'Related jobs' : 'Child jobs'} unavailable: {relatedList.error.message}</span><button class="button" type="button" disabled={relatedList.loading} onclick={() => relatedList?.refresh()}>Retry</button></div>{/if}
   {#if manifestError}<div class="resource-state-notice unavailable" role="alert"><span>Directory files unavailable: {manifestError.message}</span><button class="button" type="button" disabled={manifestLoading} onclick={() => void loadManifest(true)}>Retry</button></div>{/if}
   {#if actionError}<div class="resource-state-notice unavailable" role="alert">{actionError.message}</div>{/if}
   {#if deleteError}<div class="resource-state-notice unavailable" role="alert"><strong>Job action failed</strong><span>{deleteError.message}</span></div>{/if}
@@ -579,7 +579,7 @@
       {#if info.note}<p class="job-info-note">{info.note}</p>{/if}
     </section>
   {/if}
-  {#if payload?.kind === 'extract' && payload.resultJobId && !showRelatedChildren}
+  {#if payload?.kind === 'Extract' && payload.resultJobId && !showRelatedChildren}
     {@const resultId = payload.resultJobId}
     <button type="button" class="button job-child-load-more" onclick={() => onopenjob(resultId)}>Open extracted job</button>
   {/if}
@@ -590,7 +590,7 @@
       <div class="job-source-heading">
         <div class="job-source-summary">
           <span class="job-source-identity">From: {#if target}<UsernameLink username={target.username} actions={userActions} />{:else}{selectedFile.sourceName}{/if}</span>
-          {#if target && payload?.kind === 'song'}
+          {#if target && payload?.kind === 'Song'}
             {#if selectedPeerUploadSpeed != null}<span>{(Number(selectedPeerUploadSpeed) / 1_000_000).toFixed(1)} MB/s</span>{/if}
             {#if selectedPeerHasFreeUploadSlot != null}<span title="Slot availability when the peer answered the search" class:available={selectedPeerHasFreeUploadSlot}>{selectedPeerHasFreeUploadSlot ? 'Free slot' : 'No free slot'}</span>{/if}
           {/if}
@@ -603,7 +603,7 @@
         audio={audioAttributes(target)}
         transfer={detailTransfer} retry={retryId ? fileRetry : undefined} />
     </section>
-  {:else if payload?.kind === 'album' && !skippedOutput}
+  {:else if payload?.kind === 'Album' && !skippedOutput}
     {#if payload.resolvedFolderPath || manifest}
       <section class="job-content-section">
         {#if payload.resolvedFolderUsername}<div class="job-source-heading"><div class="job-source-summary"><span class="job-source-identity">From: <UsernameLink username={payload.resolvedFolderUsername} actions={userActions} /></span></div></div>{/if}
@@ -611,7 +611,7 @@
         {#if moreFolderFiles}<button type="button" class="button job-child-load-more" disabled={manifestLoading} onclick={() => void loadMoreFiles()}>Load more</button>{/if}
       </section>
     {/if}
-  {:else if payload?.kind === 'remote-directory'}
+  {:else if payload?.kind === 'RemoteDirectory'}
     <section class="job-content-section">
       {#if payload.sourceUsername}<div class="job-source-heading"><div class="job-source-summary"><span class="job-source-identity">From: <UsernameLink username={payload.sourceUsername} actions={userActions} /></span></div></div>{/if}
       <FolderItemCard path={(payload.sourceFolderPath ?? manifest?.displayRoot ?? payload.displayRoot) || 'Selected files'} sizeBytes={directoryKnownSize(payload.directory)} files={folderFiles} totalFileCount={folderFileCount} filesComplete={manifest != null && !moreFolderFiles} dataStateLabel={planStateLabel} transfer={folderTransfer} retry={missingFiles > 0 ? folderRetry : undefined} />
@@ -635,7 +635,7 @@
   {/if}
   {#if showChildJobs}
     <section class="job-related-section">
-      <header class="job-section-heading"><h2>{payload?.kind === 'extract' ? 'Result' : payload?.kind === 'song-groups' ? 'Generated songs' : payload?.kind === 'album-groups' ? 'Generated albums' : payload?.kind === 'album' ? 'Related jobs' : 'Jobs'}</h2>
+      <header class="job-section-heading"><h2>{payload?.kind === 'Extract' ? 'Result' : payload?.kind === 'SongGroups' ? 'Generated songs' : payload?.kind === 'AlbumGroups' ? 'Generated albums' : payload?.kind === 'Album' ? 'Related jobs' : 'Jobs'}</h2>
         {#if !info?.counts.length}<span>{formatCount(displayedRelatedTotal)} {relatedTotal == null ? 'loaded ' : ''}{displayedRelatedTotal === 1 ? 'job' : 'jobs'}</span>{/if}
       </header>
       <div class="job-child-list">

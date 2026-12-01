@@ -13,13 +13,13 @@ function job(revision: number, phase: JobSummaryDto['lifecycle']['activityPhase'
     display: {
       displayId: 1,
       workflowId,
-      kind: 'search',
+      kind: 'Search',
       itemName: null,
       queryText: 'boards of canada',
       appliedProfiles: [],
       printOption: 0,
       submissionId: null,
-      role: 'user-root',
+      role: 'UserRoot',
       createdAtUtc: null,
     },
     lifecycle: {
@@ -32,7 +32,7 @@ function job(revision: number, phase: JobSummaryDto['lifecycle']['activityPhase'
       failureMessage: null,
       hasFailureDetail: false,
       cancellationSource: 'None',
-      availableActions: [],
+      canCancel: false,
     },
     discovery: {
       rawResultCount: 2,
@@ -46,13 +46,12 @@ function job(revision: number, phase: JobSummaryDto['lifecycle']['activityPhase'
 
 function snapshot(sequence = 10): StateSnapshotDto {
   return {
-    scope: { kind: 'daemon' },
+    scope: { kind: 'Daemon' },
     position: { epoch, sequence },
     capturedAtUtc: '2026-09-05T12:00:00Z',
     daemon: null,
     workflows: [],
     jobs: [job(1)],
-    searches: [],
     transfers: [],
     chatTarget: null,
     userBrowse: null,
@@ -61,7 +60,7 @@ function snapshot(sequence = 10): StateSnapshotDto {
 
 function batch(overrides: Partial<StateUpdateBatchDto> = {}): StateUpdateBatchDto {
   return {
-    scope: { kind: 'daemon' },
+    scope: { kind: 'Daemon' },
     epoch,
     previousSequence: 10,
     sequence: 11,
@@ -69,11 +68,9 @@ function batch(overrides: Partial<StateUpdateBatchDto> = {}): StateUpdateBatchDt
     state: {
       workflows: [],
       jobs: [],
-      searches: [],
       transfers: [],
       removedWorkflowIds: [],
       removedJobIds: [],
-      removedSearchJobIds: [],
       removedTransferIds: [],
     },
     activity: [],
@@ -83,7 +80,7 @@ function batch(overrides: Partial<StateUpdateBatchDto> = {}): StateUpdateBatchDt
 
 it('delivers every accepted chat observation while keeping the replicated tail bounded', () => {
   const reducer = new ChatStateReducer();
-  const scope = { kind: 'chatConversation' as const, chatTargetId: jobId };
+  const scope = { kind: 'ChatConversation' as const, chatTargetId: jobId };
   reducer.applySnapshot({ ...snapshot(), scope, chatTarget: {
     kind: 'Direct', targetId: jobId, conversation: null, room: null,
     messages: [], hasEarlierMessages: false,
@@ -109,13 +106,13 @@ it('delivers every accepted chat observation while keeping the replicated tail b
 });
 
 describe('UserBrowseStateReducer', () => {
-  const scope = { kind: 'userBrowse' as const, userBrowseId: jobId };
+  const scope = { kind: 'UserBrowse' as const, userBrowseId: jobId };
   const resource: UserBrowseDto = {
-    browseId: jobId, username: 'CaseExactPeer', state: 'running', phase: 'receiving',
+    browseId: jobId, username: 'CaseExactPeer', state: 'Running', phase: 'Receiving',
     compressedBytesReceived: 10, compressedBytesExpected: null, directoryCount: 0,
     fileCount: 0, totalFileBytes: 0, revision: 1,
-    createdAt: '2026-10-22T00:00:00Z', updatedAt: '2026-10-22T00:00:00Z',
-    expiresAt: null, failure: null,
+    createdAtUtc: '2026-10-22T00:00:00Z', updatedAtUtc: '2026-10-22T00:00:00Z',
+    expiresAtUtc: null, failure: null,
   };
   const update = (sequence: number, previousSequence: number, value: UserBrowseDto) => batch({
     scope, sequence, previousSequence, state: { ...batch().state, userBrowse: value },
@@ -124,10 +121,10 @@ describe('UserBrowseStateReducer', () => {
   it('keeps live progress and completion in one authoritative resource', () => {
     const reducer = new UserBrowseStateReducer();
     reducer.applySnapshot({ ...snapshot(), scope, userBrowse: resource });
-    const indexing = { ...resource, revision: 2, phase: 'indexing' as const, fileCount: 9, totalFileBytes: 900 };
+    const indexing = { ...resource, revision: 2, phase: 'Indexing' as const, fileCount: 9, totalFileBytes: 900 };
     expect(reducer.applyBatch(update(11, 10, indexing))).toBe('applied');
     expect(reducer.snapshot()).toEqual(indexing);
-    const complete = { ...indexing, revision: 3, state: 'complete' as const, phase: 'ready' as const,
+    const complete = { ...indexing, revision: 3, state: 'Complete' as const, phase: 'Ready' as const,
       fileCount: 10, totalFileBytes: 1_000 };
     expect(reducer.applyBatch(update(12, 11, complete))).toBe('applied');
     expect(reducer.snapshot()).toEqual(complete);
@@ -162,7 +159,7 @@ describe('DaemonStateReducer', () => {
   function transfer(id: string, direction = 'Download', owner = jobId, workflow = workflowId): NonNullable<StateUpdateBatchDto['state']['transfers'][number]['added']> {
     return { transferId: id, revision: 1, createdAtUtc: new Date(0).toISOString(),
       identity: { direction, source: 'Download', jobId: owner, workflowId: workflow, groupKind: 'Directory' },
-      status: { phase: 'QueuedLocally', isTerminal: false, attemptCount: 1, terminalOutcome: 'None', failureReason: 'None', cancellationSource: 'None' },
+      status: { canCancel: false, canRetry: false, phase: 'QueuedLocally', isTerminal: false, attemptCount: 1, terminalOutcome: 'None', failureReason: 'None', cancellationSource: 'None' },
       progress: { bytesTransferred: 0, totalBytes: 100, bytesPerSecond: null },
     };
   }
@@ -172,8 +169,8 @@ describe('DaemonStateReducer', () => {
     const download = transfer('download');
     const upload = transfer('upload', 'Upload');
     reducer.applySnapshot({ ...snapshot(), transfers: [download, upload],
-      activitySummary: { active: '12', downloads: '10', uploads: '2',
-        queued: 2, failed: 0, downloadRate: 0, uploadRate: 0, runningJobCount: '4', pendingJobCount: '5' } });
+      activitySummary: { active: 12, downloads: 10, uploads: 2,
+        queued: 2, failed: 0, downloadRate: 0, uploadRate: 0, runningJobCount: 4, pendingJobCount: 5 } });
     const state = reducer.state;
     expect(reducer.takeChanges().initialSnapshot).toBe(true);
     expect(state.activitySummary).toEqual({ active: 12, downloads: 10, uploads: 2,
@@ -231,7 +228,7 @@ describe('DaemonStateReducer', () => {
 
   it('tracks child membership and removes only the retiring job or workflow dependents', () => {
     const reducer = new DaemonStateReducer();
-    const child: JobSummaryDto = { ...job(1), jobId: 'child', display: { ...job(1).display, kind: 'retrieve-folder' },
+    const child: JobSummaryDto = { ...job(1), jobId: 'child', display: { ...job(1).display, kind: 'RetrieveFolder' },
       relationships: { ...job(1).relationships, parentJobId: jobId } };
     const unrelated = { ...job(1), jobId: 'unrelated', display: { ...job(1).display, workflowId: 'other' } };
     reducer.applySnapshot({ ...snapshot(), jobs: [job(1), child, unrelated],
@@ -268,8 +265,7 @@ describe('DaemonStateReducer', () => {
 
   it('hydrates a snapshot and applies overlapping component deltas once', () => {
     const reducer = new DaemonStateReducer();
-    reducer.applySnapshot({ ...snapshot(), jobHistoryPosition: { epoch, sequence: 7 } });
-    expect(reducer.takeChanges().jobHistoryPosition).toEqual({ epoch, sequence: 7 });
+    reducer.applySnapshot(snapshot());
 
     const nextLifecycle = { ...job(2, 'ProcessingSearchResults').lifecycle };
     expect(reducer.applyBatch(batch({
@@ -277,20 +273,15 @@ describe('DaemonStateReducer', () => {
       state: {
         workflows: [],
         jobs: [{ jobId, revision: 2, lifecycle: nextLifecycle }],
-        searches: [],
         transfers: [],
         removedWorkflowIds: [],
         removedJobIds: [],
-        removedSearchJobIds: [],
         removedTransferIds: [],
       },
     }))).toBe('applied');
 
     expect(reducer.state.jobs.get(jobId)?.lifecycle.activityPhase).toBe('ProcessingSearchResults');
-    expect(reducer.takeChanges().jobHistoryPosition).toEqual({ epoch, sequence: 7 });
     expect(reducer.applyBatch(batch())).toBe('stale');
-    reducer.applySnapshot({ ...snapshot(20), jobHistoryPosition: { epoch, sequence: 18 } });
-    expect(reducer.takeChanges().jobHistoryPosition).toEqual({ epoch, sequence: 18 });
   });
 
   it('applies a changed job summary without losing the other live components', () => {
@@ -331,11 +322,9 @@ describe('DaemonStateReducer', () => {
       state: {
         workflows: [],
         jobs: [],
-        searches: [],
         transfers: [],
         removedWorkflowIds: [],
         removedJobIds: [jobId],
-        removedSearchJobIds: [],
         removedTransferIds: [],
       },
     }))).toBe('applied');

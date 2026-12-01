@@ -48,32 +48,32 @@ function deferred<T>() {
 }
 function resource(browseId: string, revision = 1): UserBrowseDto {
   return {
-    browseId, username: 'ExactPeer', state: 'running', phase: 'receiving',
+    browseId, username: 'ExactPeer', state: 'Running', phase: 'Receiving',
     compressedBytesReceived: 0, compressedBytesExpected: null, directoryCount: 0,
     fileCount: revision, totalFileBytes: revision * 128, revision,
-    createdAt: '2026-10-22T00:00:00Z', updatedAt: '2026-10-22T00:00:00Z',
-    expiresAt: null, failure: null,
+    createdAtUtc: '2026-10-22T00:00:00Z', updatedAtUtc: '2026-10-22T00:00:00Z',
+    expiresAtUtc: null, failure: null,
   };
 }
 function snapshot(browseId?: string, sequence = 10, revision = 1): StateSnapshotDto {
   return {
-    scope: browseId ? { kind: 'userBrowse', userBrowseId: browseId } : { kind: 'daemon' },
+    scope: browseId ? { kind: 'UserBrowse', userBrowseId: browseId } : { kind: 'Daemon' },
     position: { epoch, sequence }, capturedAtUtc: '2026-10-22T00:00:00Z',
-    daemon: null, workflows: [], jobs: [], searches: [], transfers: [], chatTarget: null,
+    daemon: null, workflows: [], jobs: [], transfers: [], chatTarget: null,
     userBrowse: browseId ? resource(browseId, revision) : null,
   };
 }
 function batch(browseId: string, sequence: number, previousSequence: number, revision: number): StateUpdateBatchDto {
   return {
-    scope: { kind: 'userBrowse', userBrowseId: browseId }, epoch, sequence, previousSequence,
+    scope: { kind: 'UserBrowse', userBrowseId: browseId }, epoch, sequence, previousSequence,
     occurredAtUtc: '2026-10-22T00:00:00Z', activity: [],
-    state: { workflows: [], jobs: [], searches: [], transfers: [], removedWorkflowIds: [],
-      removedJobIds: [], removedSearchJobIds: [], removedTransferIds: [], userBrowse: resource(browseId, revision) },
+    state: { workflows: [], jobs: [], transfers: [], removedWorkflowIds: [],
+      removedJobIds: [], removedTransferIds: [], userBrowse: resource(browseId, revision) },
   };
 }
 function fixture() {
   const api = {
-    getServerInfo: vi.fn().mockResolvedValue({ liveProtocolVersion: 23, version: '4.0', startedAtUtc: '2026-10-22T00:00:00Z' }),
+    getServerInfo: vi.fn().mockResolvedValue({ liveProtocolVersion: 24, version: '4.0', startedAtUtc: '2026-10-22T00:00:00Z' }),
     getDaemonSnapshot: vi.fn().mockResolvedValue(snapshot()),
     getUserBrowseSnapshot: vi.fn((id: string) => Promise.resolve(snapshot(id))),
   };
@@ -110,7 +110,7 @@ it('keeps global transfer details opt-in and preserves the mode after reconnect'
   expect(hubs[0]!.invoke).toHaveBeenLastCalledWith('SubscribeAll', 'Overview');
   expect(api.getDaemonSnapshot).toHaveBeenLastCalledWith(undefined, 'Overview');
   expect(client.serverInfo?.version).toBe('4.0');
-  api.getServerInfo.mockResolvedValueOnce({ liveProtocolVersion: 23, version: '4.1', startedAtUtc: '2026-10-23T00:00:00Z' });
+  api.getServerInfo.mockResolvedValueOnce({ liveProtocolVersion: 24, version: '4.1', startedAtUtc: '2026-10-23T00:00:00Z' });
   hubs[0]!.reconnecting();
   await hubs[0]!.reconnected();
   expect(client.serverInfo?.version).toBe('4.1');
@@ -244,9 +244,9 @@ it('starts a fresh daemon recovery for a second gap immediately after snapshot p
   });
   await client.startDaemon();
   const update = (sequence: number, previousSequence: number): StateUpdateBatchDto => ({
-    ...batch(firstId, sequence, previousSequence, 1), scope: { kind: 'daemon' },
-    state: { workflows: [], jobs: [], searches: [], transfers: [], removedWorkflowIds: [],
-      removedJobIds: [firstId], removedSearchJobIds: [], removedTransferIds: [secondId] },
+    ...batch(firstId, sequence, previousSequence, 1), scope: { kind: 'Daemon' },
+    state: { workflows: [], jobs: [], transfers: [], removedWorkflowIds: [],
+      removedJobIds: [firstId], removedTransferIds: [secondId] },
   });
   api.getDaemonSnapshot.mockResolvedValueOnce(snapshot(undefined, 12));
   hubs[0]!.receive(update(12, 11));
@@ -276,7 +276,7 @@ it('does not publish a pending recovery or subscribe result after the client sto
   const pendingDaemon = deferred<StateSnapshotDto>();
   api.getDaemonSnapshot.mockReturnValueOnce(pendingDaemon.promise);
   const update = batch(firstId, 12, 11, 2);
-  hubs[0]!.receive({ ...update, scope: { kind: 'daemon' }, state: { ...update.state, userBrowse: null } });
+  hubs[0]!.receive({ ...update, scope: { kind: 'Daemon' }, state: { ...update.state, userBrowse: null } });
   await client.stop();
   pendingDaemon.resolve(snapshot(undefined, 12));
   await pendingDaemon.promise;
@@ -303,7 +303,7 @@ it('takes a fresh snapshot after rejoining instead of reusing a read from before
   const oldRead = deferred<StateSnapshotDto>();
   api.getDaemonSnapshot.mockReturnValueOnce(oldRead.promise);
   const update = batch(firstId, 12, 11, 2);
-  hubs[0]!.receive({ ...update, scope: { kind: 'daemon' }, state: { ...update.state, userBrowse: null } });
+  hubs[0]!.receive({ ...update, scope: { kind: 'Daemon' }, state: { ...update.state, userBrowse: null } });
   hubs[0]!.reconnecting();
   api.getDaemonSnapshot.mockResolvedValueOnce(snapshot(undefined, 20));
   const rejoining = hubs[0]!.reconnected();

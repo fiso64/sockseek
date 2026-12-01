@@ -13,13 +13,13 @@ test(`reviews 10k CSV rows and durably accepts ${allExcept ? 'all except one' : 
   if (allExcept) await daemon.command('staged-search');
   const requests: { method: string; path: string; elapsedMs: number }[] = [];
   const jobReads: { path: string; startedAt: number; elapsedMs: number }[] = [];
-  const childPages: { query: string; count: number; first?: number | string; last?: number | string; nextCursor?: string; error?: string }[] = [];
+  const childPages: { query: string; count: number; first?: number; last?: number; nextCursor?: string; error?: string }[] = [];
   page.on('response', response => {
     const url = new URL(response.url());
     if (url.pathname !== '/api/jobs' || !url.searchParams.has('parentJobId')) return;
-    void response.json().then((items: Schema<'JobSummaryDto'>[]) => {
+    void response.json().then(({ items, nextCursor }: Schema<'PageDtoOfJobSummaryDto'>) => {
       childPages.push({ query: url.search, count: items.length, first: items[0]?.display.displayId,
-        last: items.at(-1)?.display.displayId, nextCursor: response.headers()['x-next-cursor'] });
+        last: items.at(-1)?.display.displayId, nextCursor: nextCursor ?? undefined });
     }).catch(error => childPages.push({ query: url.search, count: 0, error: String(error) }));
   });
   page.on('requestfinished', request => {
@@ -175,22 +175,18 @@ test(`reviews 10k CSV rows and durably accepts ${allExcept ? 'all except one' : 
     expect(detailResponse.ok, detailResponse.body).toBe(true);
     expect(detailApiMs, 'Accepted root metadata must not scan its selected descendants.').toBeLessThan(100);
     const detail = JSON.parse(detailResponse.body) as Schema<'JobDetailDto'>;
-    expect(detail.payload).toMatchObject({ kind: 'job-list', count: expectedCount });
+    expect(detail.payload).toMatchObject({ kind: 'JobList', count: expectedCount });
     await expect(page.locator('[data-testid="job-row"]')).toHaveCount(Math.min(expectedCount, nestedPageSize));
     console.log('PERF_REVIEW_PHASE ' + JSON.stringify({ allExcept, phase: 'accepted detail visible', elapsedMs: detailUiMs, jobReads }));
     if (allExcept) expect(detailUiMs, 'The accepted plan must appear without waiting for a one-second detail polling tick.')
       .toBeLessThan(1_000);
-    const submissionsResponse = await measureApi(daemon.url, '/api/submissions?limit=100');
-    expect(submissionsResponse.ok, submissionsResponse.body).toBe(true);
-    const submissionsBody = submissionsResponse.body;
-    const submissions = JSON.parse(submissionsBody) as Schema<'SubmissionSummaryDto'>[];
-    const submissionsApiMs = submissionsResponse.elapsedMs;
-    expect(submissionsApiMs, 'Submission summaries must not hydrate complete accepted plans.').toBeLessThan(100);
-    expect(Array.isArray(submissions)).toBe(true);
-    expect(submissions).toHaveLength(1);
-    expect(submissions[0]).toMatchObject({ submissionId: receipt.submissionId,
-      previewId: created.preview.previewId });
-    expect(Buffer.byteLength(submissionsBody)).toBeLessThan(2_000);
+    const submissionResponse = await measureApi(daemon.url, `/api/submissions/${receipt.submissionId}`);
+    expect(submissionResponse.ok, submissionResponse.body).toBe(true);
+    const submissionsApiMs = submissionResponse.elapsedMs;
+    expect(submissionsApiMs, 'Submission metadata must not hydrate the complete accepted plan.').toBeLessThan(100);
+    expect((JSON.parse(submissionResponse.body) as Schema<'SubmissionDetailDto'>).summary).toMatchObject({
+      submissionId: receipt.submissionId, previewId: created.preview.previewId });
+    expect(Buffer.byteLength(submissionResponse.body)).toBeLessThan(2_000);
     const status = await measureApi(daemon.url, '/api/server/status');
     expect(status.ok, status.body).toBe(true);
     const { persistence } = JSON.parse(status.body) as { persistence: {
@@ -214,7 +210,7 @@ test(`reviews 10k CSV rows and durably accepts ${allExcept ? 'all except one' : 
     }
     console.log('PERF_REVIEW ' + JSON.stringify({ allExcept, previewObservedMs,
       previewReadyDomMs: previewDisplay.readyDomMs, previewTreeDomMs: previewDisplay.treeDomMs, commitUiMs, commitApiMs,
-      retryMs, detailUiMs, detailApiMs, submissionsApiMs, submissionsBytes: Buffer.byteLength(submissionsBody),
+      retryMs, detailUiMs, detailApiMs, submissionsApiMs, submissionsBytes: Buffer.byteLength(submissionResponse.body),
       statusApiMs, expectedCount, commitBytes: Buffer.byteLength(JSON.stringify(body)), persistence, requests,
       daemonMetrics: daemon.logs().filter(line => isSubmissionLog(line) || line.startsWith('E2E_METRIC persistence-commit ')) }));
   } finally {
@@ -230,11 +226,11 @@ test(`reviews 10k CSV rows and durably accepts ${allExcept ? 'all except one' : 
       expect(queuedRootApiMs).toBeLessThan(100);
       const queuedPage = await measureApi(daemon.url, `/api/jobs?parentJobId=${acceptedRootJobId}&includeAll=false&limit=100`);
       expect(queuedPage.ok, queuedPage.body).toBe(true);
-      const queuedJobs = JSON.parse(queuedPage.body) as Schema<'JobSummaryDto'>[];
+      const queuedJobs = (JSON.parse(queuedPage.body) as Schema<'PageDtoOfJobSummaryDto'>).items;
       const queuedPageApiMs = queuedPage.elapsedMs;
       expect(queuedPageApiMs).toBeLessThan(100);
       expect(queuedJobs).toHaveLength(100);
-      expect(queuedPage.headers.get('x-next-cursor')).toBeTruthy();
+      expect((JSON.parse(queuedPage.body) as Schema<'PageDtoOfJobSummaryDto'>).nextCursor).toBeTruthy();
       const queuedChild = queuedJobs[31]!;
       expect(queuedChild.lifecycle.lifecycleState).toBe('Pending');
       console.log('PERF_REVIEW_QUEUED_READ ' + JSON.stringify({ queuedRootApiMs, queuedPageApiMs,
@@ -260,8 +256,8 @@ test(`reviews 10k CSV rows and durably accepts ${allExcept ? 'all except one' : 
         displayedRows: 2 * nestedPageSize, cancelledQueuedJobId: queuedChild.jobId }));
       const running = await page.request.get(`/api/jobs?workflowId=${receipt.workflowId}&includeAll=true&limit=100`);
       expect(running.ok(), await running.text()).toBe(true);
-      const jobs = await running.json() as Schema<'JobSummaryDto'>[];
-      const runningSongs = jobs.filter(job => job.display.kind === 'song' && job.lifecycle.lifecycleState === 'Running');
+      const jobs = (await running.json() as Schema<'PageDtoOfJobSummaryDto'>).items;
+      const runningSongs = jobs.filter(job => job.display.kind === 'Song' && job.lifecycle.lifecycleState === 'Running');
       expect(runningSongs.length).toBeGreaterThan(0);
       expect(runningSongs.some(job => job.lifecycle.activityPhase === 'Searching')).toBe(true);
       console.log('PERF_REVIEW_PHASE ' + JSON.stringify({ allExcept, phase: 'cancelling accepted workflow',
@@ -322,7 +318,7 @@ test(`reviews 10k CSV rows and durably accepts ${allExcept ? 'all except one' : 
       expect(rootTerminalPublishedMs, 'Observe the actual terminal DOM transition, not a later assertion poll.').not.toBeNull();
       const rootTerminalUiMs = Math.round(rootTerminalPublishedMs!);
       expect(finalDetail.summary.lifecycle).toMatchObject({ lifecycleState: 'Terminal', terminalOutcome: 'Cancelled' });
-      expect(finalDetail.payload).toMatchObject({ kind: 'job-list', count: expectedCount,
+      expect(finalDetail.payload).toMatchObject({ kind: 'JobList', count: expectedCount,
         activeJobCount: 0, completedJobCount: expectedCount, succeededJobCount: 0, failedJobCount: expectedCount });
       expect(finalDetail.childCount).toBe(expectedCount);
       const retainedQueued = await page.request.get(`/api/jobs/${queuedChild.jobId}`);

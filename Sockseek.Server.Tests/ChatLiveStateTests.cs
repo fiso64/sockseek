@@ -21,7 +21,7 @@ public sealed class ChatLiveStateTests
             new StateStreamPositionDto(epoch, 3),
             DateTimeOffset.UtcNow,
             null,
-            [], [], [], [],
+            [], [], [],
             new ChatTargetSnapshotDto(
                 ChatTargetKind.Direct, conversationId, conversation, null, [first], false)));
 
@@ -66,7 +66,7 @@ public sealed class ChatLiveStateTests
             new StateStreamPositionDto(epoch, 0),
             DateTimeOffset.UtcNow,
             null,
-            [], [], [], [],
+            [], [], [],
             new ChatTargetSnapshotDto(
                 ChatTargetKind.Direct,
                 conversationId,
@@ -101,7 +101,7 @@ public sealed class ChatLiveStateTests
             new StateStreamPositionDto(epoch, 0),
             DateTimeOffset.UtcNow,
             null,
-            [], [], [], []));
+            [], [], []));
         Guid conversationId = Guid.NewGuid();
         ChatMessageDto message = Message(conversationId, 1, "hello", ChatMessageState.Received);
         var notification = new UserNotificationDto(
@@ -126,7 +126,7 @@ public sealed class ChatLiveStateTests
             new StateStreamPositionDto(Guid.NewGuid(), 0),
             DateTimeOffset.UtcNow,
             null,
-            [], [], [], []));
+            [], [], []));
         Assert.AreEqual(0, store.GetLiveNotifications().Count);
     }
 
@@ -141,7 +141,7 @@ public sealed class ChatLiveStateTests
             new StateStreamPositionDto(epoch, 0),
             DateTimeOffset.UtcNow,
             null,
-            [], [], [], []));
+            [], [], []));
 
         Assert.ThrowsExactly<ArgumentException>(() => store.Apply(new StateUpdateBatchDto(
             StateStreamScopeDto.Daemon,
@@ -162,7 +162,7 @@ public sealed class ChatLiveStateTests
             new StateStreamPositionDto(epoch, 0),
             DateTimeOffset.UtcNow,
             null,
-            [], [], [], []));
+            [], [], []));
         var notification = Notification(conversationId, 1);
         Assert.ThrowsExactly<ArgumentException>(() => store.Apply(new StateUpdateBatchDto(
             workflowScope,
@@ -198,7 +198,7 @@ public sealed class ChatLiveStateTests
             new StateStreamPositionDto(epoch, 1),
             DateTimeOffset.UtcNow,
             null,
-            [], [], [], [],
+            [], [], [],
             new ChatTargetSnapshotDto(
                 ChatTargetKind.Direct,
                 conversationId,
@@ -226,7 +226,7 @@ public sealed class ChatLiveStateTests
             new StateStreamPositionDto(epoch, 1),
             DateTimeOffset.UtcNow,
             null,
-            [], [], [], [],
+            [], [], [],
             new ChatTargetSnapshotDto(
                 ChatTargetKind.Direct,
                 conversationId,

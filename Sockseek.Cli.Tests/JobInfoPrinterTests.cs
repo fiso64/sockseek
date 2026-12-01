@@ -19,8 +19,10 @@ public sealed class JobInfoPrinterTests
                     new SongQueryDto(),
                     null,
                     new FileDownloadStateDto(null, 0, null, null),
-                    ResolvedSampleRate: -1,
-                    ResolvedAttributes: [new("Length", int.MinValue), new("BitRate", -1)]), 0), []);
+                    Resolved: new(
+                        new PeerFileTargetDto("peer", "song.mp3", null, null, SampleRate: -1,
+                            Attributes: [new("Length", int.MinValue), new("BitRate", -1)]),
+                        new PeerInfoDto("peer"))), 0), []);
         }
 
         StringAssert.Contains(writer.ToString(), "  Source            List item 2");

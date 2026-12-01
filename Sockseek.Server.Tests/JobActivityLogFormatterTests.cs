@@ -183,7 +183,6 @@ public class JobActivityLogFormatterTests
             null,
             [],
             [summary with { Revision = 1 }],
-            [],
             []));
         return store;
     }
@@ -216,7 +215,7 @@ public class JobActivityLogFormatterTests
                 ? JobActivityPhase.Searching
                 : JobActivityPhase.None, null, outcome, skipReason, outcome == JobTerminalOutcome.Failed
                 ? JobFailureReason.AllDownloadsFailed
-                : null, outcome == JobTerminalOutcome.Failed ? "boom" : null, false, JobCancellationSource.None, []),
+                : null, outcome == JobTerminalOutcome.Failed ? "boom" : null, false, JobCancellationSource.None, false),
             new(null, null),
             new(parentJobId, null, null));
 }

@@ -86,7 +86,7 @@ public class StateUpdateCoalescerTests
         var first = new LiveActivitySummaryDto(12, 10, 2, 3, 0, 100, 20, 4, 5);
         var latest = first with { Queued = 2, DownloadRate = 200, RunningJobCount = 5, PendingJobCount = 4 };
         client.ApplySnapshot(new(StateStreamScopeDto.Daemon, new(epoch, 0), DateTimeOffset.UnixEpoch,
-            null, [], [], [], [], ActivitySummary: first));
+            null, [], [], [], ActivitySummary: first));
         CaptureUpdate(coalescer, new(StateStreamScopeDto.Daemon, epoch, 0, 1, DateTimeOffset.UnixEpoch,
             StateDelta.Empty with { ActivitySummary = first }, []));
         CaptureUpdate(coalescer, new(StateStreamScopeDto.Daemon, epoch, 1, 2, DateTimeOffset.UnixEpoch,
@@ -98,7 +98,7 @@ public class StateUpdateCoalescerTests
         Assert.AreEqual(latest, client.GetLiveStateView().ActivitySummary);
         Assert.AreEqual(0, client.GetTransfers().Count);
         client.ApplySnapshot(new(StateStreamScopeDto.Daemon, new(Guid.NewGuid(), 0), DateTimeOffset.UnixEpoch,
-            null, [], [], [], [], ActivitySummary: LiveActivitySummaryDto.Empty));
+            null, [], [], [], ActivitySummary: LiveActivitySummaryDto.Empty));
         Assert.AreEqual(LiveActivitySummaryDto.Empty, client.GetActivitySummary());
     }
 

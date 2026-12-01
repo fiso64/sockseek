@@ -10,10 +10,6 @@ namespace Sockseek.Server.Persistence;
 
 public sealed record CombinedJobPage(
     IReadOnlyList<JobSummaryDto> Items, string? NextCursor, StateStreamPositionDto ReadPosition, long ReadSequence);
-public sealed record CombinedSearchRawPage(IReadOnlyList<SearchRawResultDto> Items, long? NextSequence);
-public sealed record CombinedWorkflowPage(IReadOnlyList<WorkflowSummaryDto> Items, string? NextCursor);
-public sealed record CombinedSubmissionPage(IReadOnlyList<SubmissionSummaryDto> Items, string? NextCursor);
-
 /// <summary>Canonical current/retained job, workflow and submission reads.</summary>
 public sealed partial class JobReadService(EngineStateStore live, EngineSupervisor supervisor,
     PersistenceCoordinator persistence, ILogger<JobReadService>? logger = null)
@@ -158,26 +154,6 @@ public sealed partial class JobReadService(EngineStateStore live, EngineSupervis
         return SubmissionDtoMapper.ToDeleteResponse(result);
     }
 
-    public async Task<CombinedSubmissionPage> GetSubmissionsAsync(
-        string? cursor,
-        int limit,
-        CancellationToken cancellationToken = default)
-    {
-        if (persistence.Submissions == null)
-            throw new NotSupportedException("Submission history is unavailable because persistence is disabled or not started.");
-        var liveJobs = live.GetJobs(new JobQuery(null, null, null, null, IncludeAll: true))
-            .ToLookup(job => job.Display.SubmissionId);
-        persistence.EnsureJobProjectionsAvailable();
-        var page = await persistence.Submissions.GetSubmissionsAsync(
-            new SubmissionHistoryQuery(cursor, limit),
-            cancellationToken).ConfigureAwait(false);
-        return new CombinedSubmissionPage(
-            page.Items.Select(item => WithLiveSubmissionCounts(
-                SubmissionDtoMapper.ToSummary(item),
-                liveJobs[item.Id].ToArray())).ToArray(),
-            page.NextCursor);
-    }
-
     public async Task<SubmissionDetailDto?> GetSubmissionAsync(
         Guid submissionId,
         CancellationToken cancellationToken = default)
@@ -214,43 +190,6 @@ public sealed partial class JobReadService(EngineStateStore live, EngineSupervis
             ActiveJobCount = jobs.Count(job => job.Lifecycle.LifecycleState != JobLifecycleState.Terminal),
             FailedJobCount = jobs.Count(job => job.Lifecycle.TerminalOutcome == JobTerminalOutcome.Failed),
         };
-    }
-
-    public async Task<CombinedWorkflowPage> GetWorkflowsAsync(
-        string? cursor,
-        int limit,
-        CancellationToken cancellationToken = default)
-    {
-        ValidateJobPageLimit(limit);
-        var decoded = JobHistoryReader.DecodeCursor(cursor);
-        var liveRows = live.GetWorkflowPageCandidates(
-            decoded?.Id,
-            limit == int.MaxValue ? limit : limit + 1);
-        persistence.EnsureJobProjectionsAvailable();
-        PersistedWorkflowPage? persisted = persistence.JobHistory == null
-            ? null
-            : await persistence.JobHistory.GetWorkflowsAsync(cursor, limit, cancellationToken).ConfigureAwait(false);
-
-        var merged = new Dictionary<Guid, (long FirstDisplayId, WorkflowSummaryDto Summary)>();
-        foreach (var workflow in persisted?.Items ?? [])
-            merged[workflow.WorkflowId] = (workflow.FirstDisplayId, ToWorkflowSummary(workflow));
-        foreach (var workflow in liveRows)
-            merged[workflow.Summary.WorkflowId] = (workflow.FirstDisplayId, workflow.Summary);
-
-        var ordered = merged.Values
-            .OrderBy(workflow => workflow.Summary.WorkflowId)
-            .ToList();
-        bool hasMore = ordered.Count > limit
-            || liveRows.Count > limit
-            || persisted?.NextCursor != null;
-        if (ordered.Count > limit)
-            ordered.RemoveRange(limit, ordered.Count - limit);
-        string? next = hasMore && ordered.Count > 0
-            ? JobHistoryReader.EncodeCursor(
-                0,
-                ordered[^1].Summary.WorkflowId)
-            : null;
-        return new CombinedWorkflowPage(ordered.Select(item => item.Summary).ToArray(), next);
     }
 
     public async Task<WorkflowDetailDto?> GetWorkflowAsync(
@@ -310,8 +249,8 @@ public sealed partial class JobReadService(EngineStateStore live, EngineSupervis
         persistence.EnsureJobProjectionsAvailable(query.WorkflowId);
         var persisted = await persistence.JobHistory.GetJobsAsync(new JobHistoryQuery(
             cursor, limit, query.LifecycleState?.ToString(), query.TerminalOutcome?.ToString(),
-            query.SkipReason?.ToString(), query.Kind?.ToString(), query.WorkflowId, query.IncludeAll,
-            query.ParentJobId, query.SubmissionId, query.Role?.ToString(),
+            query.Kind?.ToString(), query.WorkflowId, query.IncludeAll,
+            query.ParentJobId, query.SubmissionId,
             query.NewestFirst, query.ExcludeExtractResults, capture.OwnedJobIds, query.ExcludeKinds?.Select(kind => kind.ToString()).ToArray()), cancellationToken).ConfigureAwait(false);
         // Runtime rows and retained rows are disjoint by ownership. Capture and
         // exact-ID reads use this same runtime-first rule, rather than choosing
@@ -440,39 +379,6 @@ public sealed partial class JobReadService(EngineStateStore live, EngineSupervis
                     file);
             }).ToArray(),
             retained.NextOrdinal);
-    }
-
-    public async Task<CombinedSearchRawPage?> GetRawSearchResultsAsync(
-        Guid jobId,
-        long afterSequence,
-        int limit,
-        CancellationToken cancellationToken = default)
-    {
-        if (limit < 1)
-            throw new ArgumentOutOfRangeException(nameof(limit), "Page size must be positive.");
-        // Raw observations exist before settings preparation. Retirement owns
-        // the final session until durable history acknowledges the complete source.
-        var current = supervisor.GetRuntimeJob<Sockseek.Core.Jobs.Job>(jobId)?.SearchObservationSession;
-        var session = persistence.GetRetiringSearchSource(jobId)?.Session ?? current;
-        var items = session?.RawSnapshot(afterSequence, limit == int.MaxValue ? limit : limit + 1)
-            .Select(ServerSnapshotMapper.ToSearchRawResultDto).ToList();
-        if (items != null)
-        {
-            bool hasMore = items.Count > limit;
-            if (hasMore) items.RemoveAt(items.Count - 1);
-            return new CombinedSearchRawPage(items, hasMore && items.Count > 0 ? items[^1].Sequence : null);
-        }
-        await persistence.WaitForJobHandoffAsync(jobId, cancellationToken)
-            .ConfigureAwait(false);
-        if (persistence.SearchHistory == null)
-            return null;
-
-        var page = await persistence.SearchHistory.GetRawResultsAsync(jobId, afterSequence, limit, cancellationToken).ConfigureAwait(false);
-        if (page == null)
-            return null;
-        return new CombinedSearchRawPage(
-            page.Items.Select(ServerSnapshotMapper.ToSearchRawResultDto).ToArray(),
-            page.NextSequence);
     }
 
     private static WorkflowSummaryDto ToWorkflowSummary(PersistedWorkflowSummary workflow)

@@ -3,9 +3,8 @@ import type { Schema } from './types';
 import type {
   CommitSearchViewSelectionResponseDto,
   TransferAnalyticsDto,
-  EffectiveSettingsRequest,
+  JobRequest,
   SearchViewRequest,
-  TrackSearchRequest,
   JobSummaryDto,
   SearchViewAlbumGroupPageDto,
   SearchViewTrackGroupPageDto,
@@ -24,6 +23,7 @@ import type {
 } from './types';
 import {
   albumQuery,
+  searchJobDraft,
   networkQuery,
   searchSubmissionOptions,
   isGroupSearchMode,
@@ -91,7 +91,7 @@ export class DaemonApiClient {
     return this.http.get(`/jobs/${encodeURIComponent(jobId)}/directory-files${queryString({ attemptNumber, afterOrdinal, limit })}`, signal);
   }
 
-  createJobPreview(request: Schema<'CreateJobPreviewRequestDto'>, signal?: AbortSignal): Promise<Schema<'CreateJobPreviewResponseDto'>> {
+  createJobPreview(request: Schema<'JobRequestDto'>, signal?: AbortSignal): Promise<Schema<'CreateJobPreviewResponseDto'>> {
     return this.http.post('/job-previews', request, signal);
   }
 
@@ -103,7 +103,7 @@ export class DaemonApiClient {
     return this.http.post('/user-browses/download-settings', options, signal);
   }
 
-  resolveEffectiveSettings(request: EffectiveSettingsRequest, signal?: AbortSignal): Promise<Schema<'ResolveEffectiveSettingsResponseDto'>> {
+  resolveEffectiveSettings(request: JobRequest, signal?: AbortSignal): Promise<Schema<'ResolveEffectiveSettingsResponseDto'>> {
     return this.http.post('/jobs/effective-settings', request, signal);
   }
 
@@ -128,10 +128,7 @@ export class DaemonApiClient {
   }
 
   getJobPreviewNodes(previewId: string, parentRef?: string | null, cursor?: string | null, limit = nestedPageSize, signal?: AbortSignal): Promise<CursorPage<Schema<'JobPreviewNodeDto'>>> {
-    return this.http.getCursorPage<Schema<'JobPreviewNodeDto'>[]>(
-      `/job-previews/${encodeURIComponent(previewId)}/nodes${queryString({ parentRef, cursor, limit })}`,
-      signal,
-    );
+    return this.http.get(`/job-previews/${encodeURIComponent(previewId)}/nodes${queryString({ parentRef, cursor, limit })}`, signal);
   }
 
   commitJobPreview(previewId: string, request: Schema<'CommitJobPreviewRequestDto'>, signal?: AbortSignal): Promise<Schema<'CommitJobPreviewResponseDto'>> {
@@ -148,25 +145,8 @@ export class DaemonApiClient {
     if (!query) throw new Error('Enter a search query.');
     const options = searchSubmissionOptions(draft);
 
-    let job: JobSummaryDto;
-    if (draft.resultMode === 'generic') {
-      const request: Schema<'SubmitSearchJobRequestDto'> = { queryText: query, options };
-      job = await this.http.post('/jobs/search', request, signal);
-    } else if (draft.resultMode === 'track' || draft.resultMode === 'song-groups') {
-      const request: TrackSearchRequest = {
-        options,
-        songQuery: songQuery(draft),
-        groupResults: draft.resultMode === 'song-groups',
-      };
-      job = await this.http.post('/jobs/search/tracks', request, signal);
-    } else {
-      const request: Schema<'SubmitAlbumSearchJobRequestDto'> = {
-        options,
-        albumQuery: albumQuery(draft),
-        groupResults: draft.resultMode === 'album-groups',
-      };
-      job = await this.http.post('/jobs/search/albums', request, signal);
-    }
+    const request: JobRequest = { job: searchJobDraft(draft), options };
+    const job: JobSummaryDto = await this.http.post('/jobs', request, signal);
 
     if (!job.jobId) throw new Error('The daemon accepted the search without returning a job ID.');
     const create: SearchViewRequest = {
@@ -198,16 +178,17 @@ export class DaemonApiClient {
     knownDetail?: Schema<'JobDetailDto'>, requestedMode?: SearchResultMode | null): Promise<SubmittedSearch> {
     if (!job.jobId) throw new Error('The search job has no ID.');
     const detail = knownDetail ?? await this.getJob(job.jobId, signal);
-    const payload = detail.payload?.kind === 'search' ? detail.payload : null;
-    const defaultMode: SearchResultMode | null = payload?.defaultProjection === 'Track'
-      ? (payload.groupResults ? 'song-groups' : 'track')
-      : payload?.defaultProjection === 'Album'
-        ? (payload.groupResults ? 'album-groups' : 'album')
-      : payload?.defaultProjection === 'GenericFile' ? 'generic'
-      : detail.payload?.kind === 'song' ? 'track'
-      : detail.payload?.kind === 'album' ? 'album'
-      : detail.payload?.kind === 'song-groups' ? 'song-groups'
-      : detail.payload?.kind === 'album-groups' ? 'album-groups' : null;
+    const payload = detail.payload?.kind === 'Search' ? detail.payload : null;
+    const display = detail.summary.display;
+    const defaultMode: SearchResultMode | null = display.searchDefaultProjection === 'Track'
+      ? (display.searchGroupResults ? 'song-groups' : 'track')
+      : display.searchDefaultProjection === 'Album'
+        ? (display.searchGroupResults ? 'album-groups' : 'album')
+      : display.searchDefaultProjection === 'GenericFile' ? 'generic'
+      : detail.payload?.kind === 'Song' ? 'track'
+      : detail.payload?.kind === 'Album' ? 'album'
+      : detail.payload?.kind === 'SongGroups' ? 'song-groups'
+      : detail.payload?.kind === 'AlbumGroups' ? 'album-groups' : null;
     // Any search can be viewed in any mode, under its own stored conditions.
     const mode = requestedMode ?? defaultMode;
     const view = await this.createSearchView(job.jobId, {
@@ -221,12 +202,12 @@ export class DaemonApiClient {
       throw new Error('This search has no retained submission to replay.');
     }
     const detail = await this.getJob(job.jobId, signal);
-    if (detail.payload?.kind !== 'search') throw new Error('The retained job has no search definition.');
+    if (detail.payload?.kind !== 'Search') throw new Error('The retained job has no search definition.');
     const endpoint = canReplaySearchRoot(job)
       ? `/submissions/${encodeURIComponent(job.display.submissionId)}/rerun`
       : `/jobs/${encodeURIComponent(job.jobId)}/rerun`;
     const rerun = await this.http.post<JobSummaryDto>(endpoint, undefined, signal);
-    if (!rerun.jobId || rerun.display.kind !== 'search') {
+    if (!rerun.jobId || rerun.display.kind !== 'Search') {
       throw new Error('The daemon did not return a replayed search job.');
     }
     const nextView = await this.createSearchView(rerun.jobId, { kind: view.kind }, signal);
@@ -331,15 +312,15 @@ export class DaemonApiClient {
     excludedDirectoryIds?: string[],
     options?: Schema<'SubmissionOptionsDto'>,
   ): Promise<StartUserShareDownloadsResponseDto> {
-    const request: Schema<'StartUserShareDownloadsRequestDto'> = { requestId, selections, excludedFileIds, excludedDirectoryIds, options };
+    const request: Schema<'StartUserShareDownloadsRequestDto'> = { idempotencyKey: requestId, selections, excludedFileIds: excludedFileIds?.map(Number), excludedDirectoryIds: excludedDirectoryIds?.map(Number), options };
     return this.http.post(`/user-browses/${encodeURIComponent(browseId)}/downloads`, request, signal);
   }
 
-  getConversations(cursor?: string | null, limit = defaultPageSize, signal?: AbortSignal): Promise<Schema<'ConversationPageDto'>> {
+  getConversations(cursor?: string | null, limit = defaultPageSize, signal?: AbortSignal): Promise<Schema<'PageDtoOfConversationSummaryDto'>> {
     return this.http.get(`/chat/conversations${queryString({ cursor, limit })}`, signal);
   }
 
-  getChatRooms(cursor?: string | null, limit = defaultPageSize, signal?: AbortSignal): Promise<Schema<'ChatRoomPageDto'>> {
+  getChatRooms(cursor?: string | null, limit = defaultPageSize, signal?: AbortSignal): Promise<Schema<'PageDtoOfChatRoomSummaryDto'>> {
     return this.http.get(`/chat/rooms${queryString({ cursor, limit })}`, signal);
   }
 
@@ -360,11 +341,11 @@ export class DaemonApiClient {
     return this.http.get(`/chat/rooms/${encodeURIComponent(roomId)}/snapshot`, signal);
   }
 
-  getConversationMessages(conversationId: string, cursor?: string | null, limit = defaultPageSize, signal?: AbortSignal): Promise<Schema<'ChatMessagePageDto'>> {
+  getConversationMessages(conversationId: string, cursor?: string | null, limit = defaultPageSize, signal?: AbortSignal): Promise<Schema<'PageDtoOfChatMessageDto'>> {
     return this.http.get(`/chat/conversations/${encodeURIComponent(conversationId)}/messages${queryString({ cursor, limit })}`, signal);
   }
 
-  getRoomMessages(roomId: string, cursor?: string | null, limit = defaultPageSize, signal?: AbortSignal): Promise<Schema<'ChatMessagePageDto'>> {
+  getRoomMessages(roomId: string, cursor?: string | null, limit = defaultPageSize, signal?: AbortSignal): Promise<Schema<'PageDtoOfChatMessageDto'>> {
     return this.http.get(`/chat/rooms/${encodeURIComponent(roomId)}/messages${queryString({ cursor, limit })}`, signal);
   }
 
@@ -406,11 +387,11 @@ export class DaemonApiClient {
     return this.http.delete(`/chat/conversations/${encodeURIComponent(conversationId)}`, signal);
   }
 
-  getSearchViewRevisionLifetime(viewId: string, revision: number | string, signal: AbortSignal): Promise<Schema<'SearchViewRevisionLifetimeDto'>> {
+  getSearchViewRevisionLifetime(viewId: string, revision: number, signal: AbortSignal): Promise<Schema<'SearchViewRevisionLifetimeDto'>> {
     return this.http.get(`/search-views/${encodeURIComponent(viewId)}/revisions/${revision}/lifetime`, signal);
   }
 
-  getSearchViewUpdate(viewId: string, afterRevision: number | string, signal?: AbortSignal,
+  getSearchViewUpdate(viewId: string, afterRevision: number, signal?: AbortSignal,
     waitForChange = String(afterRevision) === '0'): Promise<SearchViewUpdateDto> {
     return this.http.get(
       `/search-views/${encodeURIComponent(viewId)}/updates${queryString({ afterRevision,
@@ -419,53 +400,53 @@ export class DaemonApiClient {
     );
   }
 
-  getSearchViewFiles(viewId: string, revision: number | string, cursor?: string | null, limit = searchFilePageSize, sortOrder?: Schema<'SearchViewSortOrder'>, signal?: AbortSignal): Promise<SearchViewFilePageDto> {
+  getSearchViewFiles(viewId: string, revision: number, cursor?: string | null, limit = searchFilePageSize, sortOrder?: Schema<'SearchViewSortOrder'>, signal?: AbortSignal): Promise<SearchViewFilePageDto> {
     return this.http.get(
       `/search-views/${encodeURIComponent(viewId)}/files${queryString({ revision, cursor, limit, sortOrder })}`,
       signal,
     );
   }
 
-  getSearchViewDirectories(viewId: string, revision: number | string, cursor?: string | null, limit = searchDirectoryPageSize, sortOrder?: Schema<'SearchViewSortOrder'>, signal?: AbortSignal): Promise<SearchViewDirectoryPageDto> {
+  getSearchViewDirectories(viewId: string, revision: number, cursor?: string | null, limit = searchDirectoryPageSize, sortOrder?: Schema<'SearchViewSortOrder'>, signal?: AbortSignal): Promise<SearchViewDirectoryPageDto> {
     return this.http.get(
       `/search-views/${encodeURIComponent(viewId)}/directories${queryString({ revision, cursor, limit, sortOrder })}`,
       signal,
     );
   }
 
-  getSearchViewTrackGroups(viewId: string, revision: number | string, cursor?: string | null, limit = searchFilePageSize, signal?: AbortSignal): Promise<SearchViewTrackGroupPageDto> {
+  getSearchViewTrackGroups(viewId: string, revision: number, cursor?: string | null, limit = searchFilePageSize, signal?: AbortSignal): Promise<SearchViewTrackGroupPageDto> {
     return this.http.get(
       `/search-views/${encodeURIComponent(viewId)}/track-groups${queryString({ revision, cursor, limit })}`,
       signal,
     );
   }
 
-  getSearchViewDirectoryFiles(viewId: string, directoryRef: string, revision: number | string, cursor?: string | null, limit = nestedPageSize, signal?: AbortSignal): Promise<Schema<'SearchViewDirectoryFilePageDto'>> {
+  getSearchViewDirectoryFiles(viewId: string, directoryRef: string, revision: number, cursor?: string | null, limit = nestedPageSize, signal?: AbortSignal): Promise<Schema<'SearchViewDirectoryFilePageDto'>> {
     return this.http.get(
       `/search-views/${encodeURIComponent(viewId)}/directories/${encodeURIComponent(directoryRef)}/files${queryString({ revision, cursor, limit })}`,
       signal,
     );
   }
 
-  getSearchViewAlbumGroups(viewId: string, revision: number | string, cursor?: string | null, limit = searchDirectoryPageSize, signal?: AbortSignal): Promise<SearchViewAlbumGroupPageDto> {
+  getSearchViewAlbumGroups(viewId: string, revision: number, cursor?: string | null, limit = searchDirectoryPageSize, signal?: AbortSignal): Promise<SearchViewAlbumGroupPageDto> {
     return this.http.get(
       `/search-views/${encodeURIComponent(viewId)}/album-groups${queryString({ revision, cursor, limit })}`,
       signal,
     );
   }
 
-  retrieveSearchViewDirectory(viewId: string, revision: number | string, directory: Schema<'PeerDirectoryRefDto'>, idempotencyKey: string): Promise<Schema<'JobSummaryDto'>> {
+  retrieveSearchViewDirectory(viewId: string, revision: number, directory: Schema<'PeerDirectoryRefDto'>, idempotencyKey: string): Promise<Schema<'JobSummaryDto'>> {
     return this.http.post(`/search-views/${encodeURIComponent(viewId)}/directories/retrieve`, { revision, directory, idempotencyKey });
   }
 
-  getSearchViewTrackGroupOptions(viewId: string, groupRef: string, revision: number | string,
+  getSearchViewTrackGroupOptions(viewId: string, groupRef: string, revision: number,
     query: GroupOptionQuery = {}, signal?: AbortSignal): Promise<Schema<'SearchViewTrackGroupOptionPageDto'>> {
-    return this.http.get(`/search-views/${encodeURIComponent(viewId)}/track-groups/${encodeURIComponent(groupRef)}/alternatives${queryString({ revision, limit: searchFilePageSize, ...query })}`, signal);
+    return this.http.get(`/search-views/${encodeURIComponent(viewId)}/track-groups/${encodeURIComponent(groupRef)}/options${queryString({ revision, limit: searchFilePageSize, ...query })}`, signal);
   }
 
-  getSearchViewAlbumGroupOptions(viewId: string, groupRef: string, revision: number | string,
+  getSearchViewAlbumGroupOptions(viewId: string, groupRef: string, revision: number,
     query: GroupOptionQuery = {}, signal?: AbortSignal): Promise<Schema<'SearchViewAlbumGroupOptionPageDto'>> {
-    return this.http.get(`/search-views/${encodeURIComponent(viewId)}/album-groups/${encodeURIComponent(groupRef)}/alternatives${queryString({ revision, limit: searchDirectoryPageSize, ...query })}`, signal);
+    return this.http.get(`/search-views/${encodeURIComponent(viewId)}/album-groups/${encodeURIComponent(groupRef)}/options${queryString({ revision, limit: searchDirectoryPageSize, ...query })}`, signal);
   }
 
   resolveSearchViewChosenOptions(viewId: string, request: Schema<'ResolveSearchViewChosenOptionsRequestDto'>, signal?: AbortSignal): Promise<Schema<'ResolveSearchViewChosenOptionsResponseDto'>> {
@@ -486,10 +467,10 @@ function searchDraftFromDetail(
   detail: Schema<'JobDetailDto'>,
   kind: SearchViewSummaryDto['kind'],
 ): SearchDraft {
-  const payload = detail.payload?.kind === 'search' ? detail.payload : null;
-  const song = payload?.songQuery ?? (detail.payload?.kind === 'song' || detail.payload?.kind === 'song-groups'
+  const payload = detail.payload?.kind === 'Search' ? detail.payload : null;
+  const song = payload?.songQuery ?? (detail.payload?.kind === 'Song' || detail.payload?.kind === 'SongGroups'
     ? detail.payload.query : null);
-  const album = payload?.albumQuery ?? (detail.payload?.kind === 'album' || detail.payload?.kind === 'album-groups'
+  const album = payload?.albumQuery ?? (detail.payload?.kind === 'Album' || detail.payload?.kind === 'AlbumGroups'
     ? detail.payload.query : null);
   const resultMode = modeForProjection(kind);
   const group = isGroupSearchMode(resultMode);

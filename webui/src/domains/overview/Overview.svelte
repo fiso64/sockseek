@@ -21,7 +21,7 @@
 
   interface Props {
     liveStatus: LiveConnectionStatus;
-    terminalTransferCommitRevision: number | string;
+    terminalTransferCommitRevision: number;
     soulseek?: import('../../api/types').Schema<'SoulseekClientStatusDto'> | null;
     activity: Readonly<LiveActivitySummary>;
     userActions: UserLinkActions;
@@ -94,15 +94,15 @@
   let daemonReachable = $derived(liveStatus === 'connected');
   const connectionPending = $derived(liveStatus === 'connecting' || liveStatus === 'reconnecting');
 
-  function formatBytes(value: number | string | null | undefined): string {
+  function formatBytes(value: number | null | undefined): string {
     return value == null ? '—' : formatKnownBytes(value);
   }
 
-  function formatCount(value: number | string | null | undefined): string {
+  function formatCount(value: number | null | undefined): string {
     return value == null ? '—' : formatKnownCount(value);
   }
 
-  function formatFiles(value: number | string | null | undefined): string {
+  function formatFiles(value: number | null | undefined): string {
     return value == null ? '— files' : formatCountWithNoun(value, 'file');
   }
 

@@ -15,9 +15,12 @@ internal sealed class LocalCliBackend
 {
     private readonly DownloadEngine engine;
     private readonly DownloadSettings? defaultSubmitSettings;
-    private readonly SubmissionOptionsJobSettingsResolver? submissionOptionsResolver;
+    private readonly SubmissionOptionsJobSettingsResolver settingsResolver;
     private readonly DownloadSettingsPatchDto? explicitCliDownloadSettings;
+    // The daemon's own acceptance path, over the engine this process runs.
+    private readonly JobSubmissions? submissions;
     private readonly EngineStateStore stateStore = new();
+    private readonly FollowUpDownloads followUps;
     private readonly DaemonClientStore daemonStore = new();
     private readonly IAsyncDisposable publication;
     private readonly ConcurrentDictionary<Guid, byte> liveWorkflowSubscriptions = [];
@@ -51,11 +54,20 @@ internal sealed class LocalCliBackend
                 DaemonRuntime.ToSoulseekClientStatusDto(state, DaemonRuntime.AccountNameFor(session, sessionSettings)), 0);
             session.StateChanged += publishSession;
         }
-        this.submissionOptionsResolver = submissionOptionsResolver;
+        settingsResolver = submissionOptionsResolver ?? new SubmissionOptionsJobSettingsResolver(
+            DefaultJobSettingsResolver.Instance,
+            normalize: settings => SettingsNormalizer.NormalizeDownloadPaths(settings, settings.RuntimePathContext));
         this.explicitCliDownloadSettings = explicitCliDownloadSettings;
         this.defaultSubmitSettings = defaultSubmitSettings != null
             ? SettingsCloner.Clone(defaultSubmitSettings)
             : null;
+        if (this.defaultSubmitSettings != null)
+            submissions = new JobSubmissions(
+                new ServerOptions { Engine = sessionSettings ?? new EngineSettings(), LaunchDownloadSettings = explicitCliDownloadSettings },
+                sessionSettings ?? new EngineSettings(), stateStore,
+                (job, _, settings, sourceJobId, settingsAreFinal) => EnqueueAccepted(job, settings, sourceJobId, settingsAreFinal),
+                this.defaultSubmitSettings, settingsResolver, Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance);
+        followUps = new(new SearchResultReader(null, GetRuntimeJob<Job>, engine.GetPeerFailureCounts), new FollowUpHost(this));
         stateStore.AttachEngine(engine);
         stateStore.StateBatchPublished += HandleStateBatch;
         new EngineActivityDtoAdapter(stateStore).Attach(engine.Events, engine.SearchEvents);
@@ -71,43 +83,20 @@ internal sealed class LocalCliBackend
         stateStore.DetachEngine(engine);
     }
 
-    public Task<JobSummaryDto> SubmitExtractJobAsync(SubmitExtractJobRequestDto request, CancellationToken ct = default)
-        => request.ArtifactId != null
-            ? throw new NotSupportedException(
-                "Daemon input artifacts are unavailable in local CLI mode; use a local path instead.")
-            : SubmitJobAsync(JobRequestMapper.CreateExtractJob(request), request.Options, ct);
-
-    public Task<JobSummaryDto> SubmitSearchJobAsync(SubmitSearchJobRequestDto request, CancellationToken ct = default)
-        => SubmitJobAsync(JobRequestMapper.CreateSearchJob(request), request.Options, ct);
-
-    public Task<JobSummaryDto> SubmitTrackSearchJobAsync(SubmitTrackSearchJobRequestDto request, CancellationToken ct = default)
-        => SubmitJobAsync(JobRequestMapper.CreateTrackSearchJob(request), request.Options, ct);
-
-    public Task<JobSummaryDto> SubmitAlbumSearchJobAsync(SubmitAlbumSearchJobRequestDto request, CancellationToken ct = default)
-        => SubmitJobAsync(JobRequestMapper.CreateAlbumSearchJob(request), request.Options, ct);
-
-    public Task<JobSummaryDto> SubmitSongJobAsync(SubmitSongJobRequestDto request, CancellationToken ct = default)
-        => SubmitJobAsync(JobRequestMapper.CreateSongJob(request), request.Options, ct);
-
-    public Task<JobSummaryDto> SubmitAlbumJobAsync(SubmitAlbumJobRequestDto request, CancellationToken ct = default)
-        => SubmitJobAsync(JobRequestMapper.CreateAlbumJob(request), request.Options, ct);
-
-    public Task<JobSummaryDto> SubmitSongGroupsJobAsync(SubmitSongGroupsJobRequestDto request, CancellationToken ct = default)
-        => SubmitJobAsync(JobRequestMapper.CreateSongGroupsJob(request), request.Options, ct);
-
-    public Task<JobSummaryDto> SubmitAlbumGroupsJobAsync(SubmitAlbumGroupsJobRequestDto request, CancellationToken ct = default)
-        => SubmitJobAsync(JobRequestMapper.CreateAlbumGroupsJob(request), request.Options, ct);
-
-    public Task<JobSummaryDto> SubmitJobListAsync(SubmitJobListRequestDto request, CancellationToken ct = default)
+    public Task<JobSummaryDto> SubmitJobAsync(JobDraftDto draft, SubmissionOptionsDto? options = null, CancellationToken ct = default)
     {
-        var job = JobRequestMapper.CreateJobList(request);
-        JobRequestMapper.ApplyDraftDownloadSettings(
-            job,
-            request.Jobs,
-            (item, patch) => submissionOptionsResolver?.SetJobOptions(
-                item.Id,
-                new SubmissionOptionsDto(DownloadSettings: patch)));
-        return SubmitJobAsync(job, request.Options, ct, request.Jobs);
+        ct.ThrowIfCancellationRequested();
+        if (draft is ExtractJobDraftDto { ArtifactId: not null })
+            throw new NotSupportedException(
+                "Daemon input artifacts are unavailable in local CLI mode; use a local path instead.");
+        if (submissions == null)
+            throw new NotSupportedException("Local CLI submissions require a default settings baseline.");
+
+        // Watch the workflow before its first job exists, as a remote run does.
+        options = (options ?? new SubmissionOptionsDto()) with { WorkflowId = options?.WorkflowId ?? Guid.NewGuid() };
+        if (!liveDaemonSubscription)
+            SubscribeWorkflowAsync(options.WorkflowId!.Value, ct).GetAwaiter().GetResult();
+        return submissions.SubmitJobAsync(draft, options, ct);
     }
 
     public Task SubscribeWorkflowAsync(Guid workflowId, CancellationToken ct = default)
@@ -140,42 +129,6 @@ internal sealed class LocalCliBackend
             StateUpdated?.Invoke(update);
         }
         return Task.CompletedTask;
-    }
-
-    private async Task<JobSummaryDto> SubmitJobAsync(
-        Job job,
-        SubmissionOptionsDto? options,
-        CancellationToken ct,
-        IReadOnlyList<JobDraftDto>? childDrafts = null)
-    {
-        ct.ThrowIfCancellationRequested();
-        if (defaultSubmitSettings == null)
-            throw new NotSupportedException("Local CLI submissions require a default settings baseline.");
-
-        job.AssignWorkflow(options?.WorkflowId ?? job.WorkflowId);
-
-        if (!liveDaemonSubscription)
-            SubscribeWorkflowAsync(job.WorkflowId, ct).GetAwaiter().GetResult();
-
-        submissionOptionsResolver?.SetJobOptions(job.Id, options);
-
-        var settings = submissionOptionsResolver?.Resolve(defaultSubmitSettings, job)
-            ?? SettingsCloner.Clone(defaultSubmitSettings);
-        ApplySubmissionOptionsToInheritedSettings(settings, options);
-        bool containsRemoteTransfer = RemoteTransferSubmissionPolicy
-            .ValidateOverrides(job, settings, options?.DownloadSettings, ResolveChildSettings, childDrafts);
-        if (containsRemoteTransfer)
-            RemoteTransferSettingsValidator.ValidateExplicitNameFormat(explicitCliDownloadSettings);
-        NormalizeLocalSettings(settings);
-
-        var planner = new JobPlanner(
-            (IJobSettingsResolver?)submissionOptionsResolver
-                ?? DefaultJobSettingsResolver.Instance);
-        await planner.PrepareResolvedAsync(job, settings, ct).ConfigureAwait(false);
-        SubmissionIdentity.AssignAccepted(job, job.Retention == Sockseek.Core.Planning.JobRetention.Memory
-            ? null : SubmissionSpecification.Create(job));
-        EnqueueAccepted(job, settings, settingsAreFinal: true);
-        return stateStore.GetJobSummary(job.Id) ?? ServerSnapshotMapper.ToSubmittedJobSummary(job);
     }
 
     public Task<IReadOnlyList<JobSummaryDto>> GetJobsAsync(JobQuery query, CancellationToken ct = default)
@@ -416,162 +369,57 @@ internal sealed class LocalCliBackend
             retrieveJob.Directory.FolderPath,
             retrieveJob.Directory.Username,
             retrieveJob.NewFilesFoundCount,
-            retrieveJob.RetrievalOutcome.ToServer(),
-            retrieveJob.RetrievalCancelled);
+            retrieveJob.RetrievalOutcome.ToServer());
     }
 
-    public Task<IReadOnlyList<JobSummaryDto>?> StartFileDownloadsAsync(Guid sourceJobId, StartFileDownloadsRequestDto request, CancellationToken ct = default)
+    public Task<IReadOnlyList<JobSummaryDto>?> StartDownloadsAsync(Guid sourceJobId, JobResultSelectionDto request, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
+        return followUps.StartAsync(sourceJobId, request, ct);
+    }
 
-        var sourceJob = GetRuntimeJob<Job>(sourceJobId);
-        if (sourceJob?.Config == null)
-            return Task.FromResult<IReadOnlyList<JobSummaryDto>?>(null);
+    public async Task<IReadOnlyList<JobSummaryDto>?> ResumeSelectionAsync(Guid jobId, JobResultSelectionDto request, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        try { return await followUps.ResumeAsync(jobId, request, ct); }
+        catch (SelectionNotAcceptedException) { return null; }
+    }
 
-        if (request.Files.Count == 0)
-            throw new ArgumentException("At least one file is required.");
-        if (request.RequestedMode == ExtractionMode.Album)
-            throw new ArgumentException("A file selection cannot be interpreted as an album.");
+    // The engine runs in this process, so a follow-up is enqueued directly.
+    private sealed class FollowUpHost(LocalCliBackend owner) : IFollowUpHost
+    {
+        public DownloadEngine? Engine => owner.engine;
 
-        var summaries = new List<JobSummaryDto>();
-        if (request.RequestedMode == ExtractionMode.General
-            && request.Options?.DownloadSettings is { } explicitPatch)
+        public DownloadSettings ResolveSettings(Job? sourceJob, Job followUp, SubmissionOptionsDto? options)
         {
-            RemoteTransferSettingsValidator.ValidateExplicitPatch(explicitPatch);
-        }
-
-        if ((request.RequestedMode is null or ExtractionMode.Song)
-            && sourceJob is SongJob manualSong && manualSong.IsAwaitingSelection)
-        {
-            if (request.Files.Count != 1)
-                throw new ArgumentException("Manual song jobs require exactly one selected file.");
-
-            var candidate = JobRequestMapper.FindFileCandidate(
-                sourceJob,
-                request.Files[0],
-                engine.GetPeerFailureCounts(sourceJob.WorkflowId));
-            if (candidate == null)
-                throw new ArgumentException("Requested file was not found in this job's file candidates.");
-
-            if (!engine.TryStartManualSongSelection(sourceJobId, candidate,
-                song => ApplyManualSelectionOptions(sourceJob, song, request.Options), out _))
-                throw new ArgumentException("The song is no longer awaiting selection.");
-            summaries.Add(stateStore.GetJobSummary(manualSong.Id) ?? ServerSnapshotMapper.ToSubmittedJobSummary(manualSong));
-            return Task.FromResult<IReadOnlyList<JobSummaryDto>?>(summaries);
-        }
-
-        foreach (var file in request.Files)
-        {
-            var candidate = JobRequestMapper.FindFileCandidate(
-                sourceJob,
-                file,
-                engine.GetPeerFailureCounts(sourceJob.WorkflowId));
-            if (candidate == null)
-                throw new ArgumentException("Requested file was not found in this job's file candidates.");
-
-            if ((request.RequestedMode is null or ExtractionMode.Song)
-                && sourceJob is SongGroupsJob && sourceJob.IsAwaitingSelection)
+            if (followUp is RemoteFileJob or RemoteDirectoryJob)
             {
-                if (!engine.TryStartManualSongSelection(sourceJobId, candidate,
-                    song => ApplyManualSelectionOptions(sourceJob, song, request.Options), out var selectedSong)
-                    || selectedSong == null)
-                    throw new ArgumentException("The group is no longer accepting selections.");
-                summaries.Add(stateStore.GetJobSummary(selectedSong.Id) ?? ServerSnapshotMapper.ToSubmittedJobSummary(selectedSong, sourceJobId));
-                continue;
+                if (options?.DownloadSettings is { } explicitPatch)
+                    RemoteTransferSettingsValidator.ValidateExplicitPatch(explicitPatch);
+                RemoteTransferSettingsValidator.ValidateExplicitNameFormat(owner.explicitCliDownloadSettings);
             }
-
-            Job followUpJob = JobRequestMapper.CreateFileSelectionFollowUp(
-                sourceJob,
-                candidate,
-                request.RequestedMode);
-            var settings = BuildFollowUpSettings(sourceJob, followUpJob, request.Options);
-            if (followUpJob is RemoteFileJob)
-                RemoteTransferSettingsValidator.ValidateExplicitNameFormat(explicitCliDownloadSettings);
-
-            JobRequestMapper.PropagateSourceMutationToFollowUp(sourceJob, followUpJob);
-            EnqueueAccepted(followUpJob, settings, sourceJobId);
-            summaries.Add(stateStore.GetJobSummary(followUpJob.Id) ?? ServerSnapshotMapper.ToSubmittedJobSummary(followUpJob, sourceJobId));
+            owner.settingsResolver.SetIsolatedJobOptions(followUp.Id, options);
+            return owner.settingsResolver.Resolve(owner.defaultSubmitSettings ?? sourceJob!.Config!, followUp);
         }
 
-        return Task.FromResult<IReadOnlyList<JobSummaryDto>?>(summaries);
-    }
+        public void ApplyManualSelectionOptions(Job source, Job selected, SubmissionOptionsDto? options)
+            => owner.settingsResolver.ApplyManualSelectionOptions(source, selected, options);
 
-    public Task<JobSummaryDto?> StartFolderDownloadAsync(Guid sourceJobId, StartFolderDownloadRequestDto request, CancellationToken ct = default)
-    {
-        ct.ThrowIfCancellationRequested();
-        if (request.RequestedMode == ExtractionMode.Song)
-            throw new ArgumentException("A directory selection cannot be interpreted as one song.");
-
-        var sourceJob = GetRuntimeJob<Job>(sourceJobId);
-        if (sourceJob?.Config == null)
-            return Task.FromResult<JobSummaryDto?>(null);
-
-        var folder = JobRequestMapper.FindAlbumFolder(
-            sourceJob,
-            request.Folder,
-            engine.GetPeerFailureCounts(sourceJob.WorkflowId),
-            request.AlbumQuery);
-        if (folder == null)
-            throw new ArgumentException("Requested folder was not found in this job's album candidates.");
-
-        folder = JobRequestMapper.ApplyFolderDownloadSelection(folder, request.Selection);
-
-        if (request.RequestedMode == ExtractionMode.General
-            && request.Options?.DownloadSettings is { } explicitPatch)
+        public Task AcceptAsync(Guid sourceJobId, Job? sourceJob, Job followUp, DownloadSettings settings,
+            SubmissionOptionsDto? options, CancellationToken ct)
         {
-            RemoteTransferSettingsValidator.ValidateExplicitPatch(explicitPatch);
+            JobRequestMapper.PropagateSourceMutationToFollowUp(sourceJob!, followUp);
+            owner.EnqueueAccepted(followUp, settings, sourceJobId);
+            return Task.CompletedTask;
         }
 
-        if (request.RequestedMode == ExtractionMode.General)
+        public JobSummaryDto Summarize(Job job, Guid sourceJobId)
         {
-            var directoryJob = JobRequestMapper.CreateRemoteDirectoryDownload(folder, request.Selection);
-            directoryJob.ItemName = sourceJob.ItemName;
-            directoryJob.WorkflowId = sourceJob.WorkflowId;
-            var settings = BuildFollowUpSettings(sourceJob, directoryJob, request.Options);
-            RemoteTransferSettingsValidator.ValidateExplicitNameFormat(explicitCliDownloadSettings);
-            JobRequestMapper.PropagateSourceMutationToFollowUp(sourceJob, directoryJob);
-            EnqueueAccepted(directoryJob, settings, sourceJobId);
-            return Task.FromResult<JobSummaryDto?>(
-                stateStore.GetJobSummary(directoryJob.Id)
-                ?? ServerSnapshotMapper.ToSubmittedJobSummary(directoryJob, sourceJobId));
+            // A group's selected album is a child the engine created, not an accepted follow-up.
+            if (job is AlbumJob && owner.GetRuntimeJob<Job>(sourceJobId) is AlbumGroupsJob)
+                owner.stateStore.SetSourceJob(job.Id, sourceJobId);
+            return owner.stateStore.GetJobSummary(job.Id) ?? ServerSnapshotMapper.ToSubmittedJobSummary(job, sourceJobId);
         }
-
-        AlbumQuery? albumQuery = JobRequestMapper.ResolveFolderSelectionQuery(
-            sourceJob,
-            request.AlbumQuery);
-
-        bool manualSelection = sourceJob.IsAwaitingSelection && sourceJob is AlbumJob or AlbumGroupsJob;
-        if (engine.TryStartManualAlbumSelection(
-            sourceJobId,
-            folder,
-            albumQuery,
-            album =>
-            {
-                JobRequestMapper.ApplyFolderDownloadSelection(album, request.Selection);
-                ApplyManualSelectionOptions(sourceJob, album, request.Options);
-            },
-            out var selectedAlbum))
-        {
-            if (sourceJob is AlbumGroupsJob)
-                stateStore.SetSourceJob(selectedAlbum!.Id, sourceJobId);
-
-            return Task.FromResult<JobSummaryDto?>(stateStore.GetJobSummary(selectedAlbum!.Id) ?? ServerSnapshotMapper.ToSubmittedJobSummary(selectedAlbum!, sourceJobId));
-        }
-        if (manualSelection)
-            throw new ArgumentException("The job is no longer accepting selections.");
-        if (albumQuery == null)
-            throw new ArgumentException("Album downloads from this job require an album query.");
-
-        AlbumJob followUpAlbumJob = JobRequestMapper.CreateAlbumSelectionFollowUp(
-            sourceJob,
-            folder,
-            albumQuery,
-            request.Selection);
-        var albumSettings = BuildFollowUpSettings(sourceJob, followUpAlbumJob, request.Options);
-        JobRequestMapper.PropagateSourceMutationToFollowUp(sourceJob, followUpAlbumJob);
-
-        EnqueueAccepted(followUpAlbumJob, albumSettings, sourceJobId);
-        return Task.FromResult<JobSummaryDto?>(stateStore.GetJobSummary(followUpAlbumJob.Id) ?? ServerSnapshotMapper.ToSubmittedJobSummary(followUpAlbumJob, sourceJobId));
     }
 
     public Task<bool> CompleteManualSelectionAsync(Guid jobId, CancellationToken ct = default)
@@ -598,71 +446,6 @@ internal sealed class LocalCliBackend
             stateStore.SetSourceJob(job.Id, sourceJobId.Value);
         job.EnsureDisplayId();
         engine.Enqueue(job, settings, settingsAreFinal: settingsAreFinal);
-    }
-
-    private DownloadSettings ResolveChildSettings(
-        DownloadSettings parentSettings,
-        Job child,
-        DownloadSettingsPatchDto? fallbackPatch = null)
-    {
-        if (submissionOptionsResolver != null)
-            return submissionOptionsResolver.Resolve(
-                parentSettings,
-                child,
-                JobSettingsInheritance.SearchConstraints);
-
-        var settings = SettingsCloner.Clone(parentSettings);
-        DownloadSettingsPatchDtoMapper.ApplyTo(settings, fallbackPatch);
-        return settings;
-    }
-
-    private DownloadSettings BuildFollowUpSettings(
-        Job sourceJob,
-        Job followUpJob,
-        SubmissionOptionsDto? options)
-    {
-        if (submissionOptionsResolver != null)
-        {
-            submissionOptionsResolver.SetIsolatedJobOptions(followUpJob.Id, options);
-            return submissionOptionsResolver.Resolve(
-                defaultSubmitSettings ?? sourceJob.Config!,
-                followUpJob);
-        }
-
-        var settings = SettingsCloner.Clone(defaultSubmitSettings ?? sourceJob.Config);
-        ApplySubmissionOptionsToInheritedSettings(settings, options);
-        NormalizeLocalSettings(settings);
-        return settings;
-    }
-
-    private void ApplyManualSelectionOptions(Job source, Job selected, SubmissionOptionsDto? options)
-    {
-        if (submissionOptionsResolver != null)
-        {
-            submissionOptionsResolver.ApplyManualSelectionOptions(source, selected, options);
-            return;
-        }
-        if (options == null || !SubmissionOptionsStore.HasSettingsOverrides(options))
-            return;
-        var settings = SettingsCloner.Clone(selected.Config);
-        ApplySubmissionOptionsToInheritedSettings(settings, options);
-        NormalizeLocalSettings(settings);
-        selected.PlannedSettings = JobSettingsSnapshot.Capture(settings);
-    }
-
-    private void ApplySubmissionOptionsToInheritedSettings(DownloadSettings settings, SubmissionOptionsDto? options)
-    {
-        if (submissionOptionsResolver != null)
-            return;
-
-        DownloadSettingsPatchDtoMapper.ApplyTo(settings, options?.DownloadSettings);
-        if (!string.IsNullOrWhiteSpace(options?.OutputParentDir))
-            settings.Output.ParentDir = options.OutputParentDir;
-    }
-
-    private static void NormalizeLocalSettings(DownloadSettings settings)
-    {
-        SettingsNormalizer.NormalizeDownloadPaths(settings, settings.RuntimePathContext);
     }
 
     public Task<bool> CancelJobAsync(Guid jobId, CancellationToken ct = default)

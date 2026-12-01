@@ -15,14 +15,6 @@ internal static class InputArtifactEndpoints
             .Produces<InputArtifactDto>(StatusCodes.Status201Created)
             .Produces<ApiErrorDto>(StatusCodes.Status503ServiceUnavailable);
 
-        app.MapGet("/api/input-artifacts/{artifactId}", GetAsync)
-            .MapErrors(Failure)
-            .WithTags("Input Artifacts")
-            .WithSummary("Gets immutable artifact metadata.")
-            .Produces<InputArtifactDto>()
-            .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest)
-            .Produces<ApiErrorDto>(StatusCodes.Status404NotFound)
-            .Produces<ApiErrorDto>(StatusCodes.Status503ServiceUnavailable);
     }
 
     private static async Task<IResult> UploadAsync(
@@ -39,21 +31,6 @@ internal static class InputArtifactEndpoints
         return Results.Created(
             $"/api/input-artifacts/{artifact.ArtifactId}",
             artifact);
-    }
-
-    private static async Task<IResult> GetAsync(
-        string artifactId,
-        InputArtifactCoordinator artifacts,
-        CancellationToken cancellationToken)
-    {
-        InputArtifactDto? artifact = await artifacts.GetAsync(
-            artifactId,
-            cancellationToken).ConfigureAwait(false);
-        return artifact == null
-            ? Results.NotFound(new ApiErrorDto(
-                "The input artifact was not found or has expired.",
-                "artifact-not-found"))
-            : Results.Ok(artifact);
     }
 
     private static IResult Failure(Exception exception)

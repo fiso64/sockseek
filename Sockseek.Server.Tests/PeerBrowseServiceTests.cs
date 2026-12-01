@@ -227,8 +227,6 @@ public sealed class PeerBrowseServiceTests
         PeerBrowseResource? accessible = await reopened.GetAccessibleAsync(completed.BrowseId);
         Assert.IsNotNull(accessible);
         Assert.AreEqual(completed.BrowseId, accessible.BrowseId);
-        Assert.AreEqual(1,
-            (await reopened.ListAsync(null, null, null, null, 20)).Items.Count);
     }
 
     [TestMethod]

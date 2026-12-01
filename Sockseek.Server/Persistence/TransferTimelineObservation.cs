@@ -188,7 +188,7 @@ public sealed partial class TransferReadService
         TransferGroupKeyDto GroupOf(TransferStateDto row) => new(scope.Direction, row.Identity.Username, row.Identity.GroupRef!);
         void RememberFileCounts(TransferGroupSummariesResponseDto? summaries)
         {
-            if (summaries?.RetainedCoverage.State != TransferRetainedCoverageState.Available) return;
+            if (summaries?.RetainedCoverage.State != TransferCoverageState.Available) return;
             fileCounts = summaries.Items.ToDictionary(summary => summary.Key, summary => summary.FileCount);
         }
 
@@ -280,7 +280,7 @@ public sealed partial class TransferReadService
                     knownMore = page.NextCursor is not null;
                     // With unavailable history, preserve this reader's final facts
                     // after runtime eviction, bounded by its requested extent.
-                    if (coverage.State != TransferRetainedCoverageState.Available)
+                    if (coverage.State != TransferCoverageState.Available)
                         foreach (var row in previous.Values.Where(row => row.Status.IsTerminal))
                             found.TryAdd(row.TransferId, row);
                 }
@@ -297,7 +297,7 @@ public sealed partial class TransferReadService
                     var row = changedRow.ToDto();
                     if (found.TryGetValue(row.TransferId, out var current))
                         found[row.TransferId] = TransferReadModel.Merge(current, row);
-                    else if (!readHistory || coverage.State != TransferRetainedCoverageState.Available)
+                    else if (!readHistory || coverage.State != TransferCoverageState.Available)
                         found[row.TransferId] = row;
                 }
                 var window = ComposeTransferTimeline(found.Values.ToArray(), [], [], scope.Limit,
@@ -346,7 +346,7 @@ public sealed partial class TransferReadService
                                 var tail = await GetTransfersAsync(new TransferQuery(Cursor: window.NextCursor, Limit: (int)wanted,
                                     Direction: direction, Username: folder.Key.Username, GroupRef: folder.Key.GroupRef),
                                     cancellationToken).ConfigureAwait(false);
-                                if (tail.RetainedCoverage.State != TransferRetainedCoverageState.Available)
+                                if (tail.RetainedCoverage.State != TransferCoverageState.Available)
                                     coverage = tail.RetainedCoverage;
                                 olderMembers = tail.Items;
                             }

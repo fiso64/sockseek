@@ -1,17 +1,7 @@
-using System.Text.Json.Serialization;
-
 namespace Sockseek.Api;
 
-[JsonConverter(typeof(JsonStringEnumConverter<TransferAnalyticsCoverageState>))]
-public enum TransferAnalyticsCoverageState
-{
-    Available,
-    Degraded,
-    Unavailable,
-}
-
 public sealed record TransferAnalyticsCoverageDto(
-    TransferAnalyticsCoverageState State,
+    TransferCoverageState State,
     DateTimeOffset? CompleteFromUtc,
     bool IsComplete,
     string? Reason = null);

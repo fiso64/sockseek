@@ -2,7 +2,7 @@ import type { JobSummaryDto, Schema } from '../../api/types';
 
 export function canDeleteSubmission(job: JobSummaryDto): boolean {
   return Boolean(job.display.submissionId && job.jobId && !job.relationships.parentJobId
-    && job.display.role === 'user-root' && job.lifecycle.lifecycleState === 'Terminal');
+    && job.display.role === 'UserRoot' && job.lifecycle.lifecycleState === 'Terminal');
 }
 
 export function requireDeleted(receipt: Schema<'DeleteSubmissionResponseDto'>): void {

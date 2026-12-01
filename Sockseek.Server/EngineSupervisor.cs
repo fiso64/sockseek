@@ -32,6 +32,7 @@ public sealed class EngineSupervisor : IDisposable
     private readonly Lock engineGate = new();
     private readonly PersistenceCoordinator? persistence;
     private readonly SearchResultReader searchResults;
+    private readonly FollowUpDownloads followUps;
     private readonly TransientJobResults transientResults;
     private readonly ILoggerFactory loggerFactory;
     private readonly ILogger<EngineSupervisor> logger;
@@ -74,6 +75,7 @@ public sealed class EngineSupervisor : IDisposable
         this.options = options.Value;
         this.persistence = persistence;
         searchResults = new(persistence, GetRuntimeJob<Job>, GetCurrentEnginePeerFailureCounts);
+        followUps = new(searchResults, new FollowUpHost(this));
         this.loggerFactory = loggerFactory ?? NullLoggerFactory.Instance;
         this.retireTerminalWorkflows = retireTerminalWorkflows;
         logger = this.loggerFactory.CreateLogger<EngineSupervisor>();
@@ -386,7 +388,7 @@ public sealed class EngineSupervisor : IDisposable
             rejected,
             failed,
             reasons.OrderBy(pair => pair.Key, StringComparer.Ordinal)
-                .Select(pair => new TransferCommandReasonCountDto(pair.Key, pair.Value))
+                .Select(pair => new ReasonCountDto(pair.Key, pair.Value))
                 .ToArray());
     }
 
@@ -502,16 +504,6 @@ public sealed class EngineSupervisor : IDisposable
         return true;
     }
 
-    public bool CancelJobByDisplayId(Guid workflowId, int displayId)
-    {
-        var queued = acceptedRootsAwaitingRegistration.Values.FirstOrDefault(item =>
-            item.Job.DisplayId == displayId && item.Job.WorkflowId == workflowId);
-        if (queued is not null && CancelQueued(queued, JobCancellationSource.UserRequestedJob)) return true;
-        DownloadEngine? engine;
-        lock (engineGate) engine = currentEngine;
-        return engine?.CancelJobByDisplayId(displayId, workflowId) == true;
-    }
-
     public int CancelWorkflow(Guid workflowId)
     {
         long started = Stopwatch.GetTimestamp();
@@ -563,32 +555,6 @@ public sealed class EngineSupervisor : IDisposable
         return engine?.TryNextCandidate(jobId) ?? false;
     }
 
-    public bool TryNextCandidateByDisplayId(Guid workflowId, int displayId)
-    {
-        DownloadEngine? engine;
-        lock (engineGate)
-            engine = currentEngine;
-
-        return engine?.TryNextCandidateByDisplayId(displayId, workflowId) ?? false;
-    }
-
-    public async Task<JobSummaryDto?> StartRetrieveFolderAsync(Guid sourceJobId, RetrieveFolderRequestDto request, CancellationToken ct)
-    {
-        var source = await searchResults.GetSourceAsync(sourceJobId, ct).ConfigureAwait(false);
-        if (source is null) return null;
-        var (folder, _) = await searchResults.GetFolderAsync(source, request.Folder, request.AlbumQuery,
-            forRetrieval: true, ct).ConfigureAwait(false);
-        var retrieveJob = new RetrieveFolderJob(folder.DirectoryIdentity)
-        {
-            ItemName = folder.FolderPath,
-            WorkflowId = source.WorkflowId,
-            ResultObserver = source.RuntimeJob is null ? null : (snapshot, _) => Searcher.ApplyDirectorySnapshot(folder, snapshot),
-        };
-        var settings = source.RuntimeJob?.Config ?? Submissions.SettingsResolver.ResolveFollowUp(retrieveJob, options: null);
-        await Submissions.AcceptAsync(retrieveJob, settings, sourceJobId, ct).ConfigureAwait(false);
-        return StateStore.GetJobSummary(retrieveJob.Id) ?? ServerSnapshotMapper.ToSubmittedJobSummary(retrieveJob, sourceJobId);
-    }
-
     internal async Task<JobSummaryDto?> StartSearchViewDirectoryRetrievalAsync(
         Guid sourceJobId,
         PeerDirectoryIdentity directory,
@@ -624,138 +590,33 @@ public sealed class EngineSupervisor : IDisposable
         return receipt;
     }
 
-    public async Task<IReadOnlyList<JobSummaryDto>?> StartFileDownloadsAsync(Guid sourceJobId, StartFileDownloadsRequestDto request, CancellationToken ct)
+    /// <summary>Answers a job that is awaiting a selection with the chosen files or folder.</summary>
+    public Task<IReadOnlyList<JobSummaryDto>?> ResumeSelectionAsync(Guid jobId, JobResultSelectionDto request, CancellationToken ct)
+        => followUps.ResumeAsync(jobId, request, ct);
+
+    /// <summary>Starts new downloads from a job's results.</summary>
+    public Task<IReadOnlyList<JobSummaryDto>?> StartDownloadsAsync(Guid sourceJobId, JobResultSelectionDto request, CancellationToken ct)
+        => followUps.StartAsync(sourceJobId, request, ct);
+
+    private sealed class FollowUpHost(EngineSupervisor owner) : IFollowUpHost
     {
-        var resolver = Submissions.SettingsResolver;
-        if (request.Files.Count == 0)
-            throw new ArgumentException("At least one file is required.");
-        if (request.RequestedMode == ExtractionMode.Album)
-            throw new ArgumentException("A file selection cannot be interpreted as an album.");
+        // One resolver per request would be ideal; configuration reloads are rare
+        // and a follow-up reads it once for settings and once to accept.
+        public DownloadEngine? Engine { get { lock (owner.engineGate) return owner.currentEngine; } }
 
-        var source = await searchResults.GetSourceAsync(sourceJobId, ct).ConfigureAwait(false);
-        if (source is null) return null;
-        var sourceJob = source.RuntimeJob;
+        public DownloadSettings ResolveSettings(Job? sourceJob, Job followUp, SubmissionOptionsDto? options)
+            => owner.Submissions.SettingsResolver.ResolveFollowUp(followUp, options);
 
-        var summaries = new List<JobSummaryDto>();
+        public void ApplyManualSelectionOptions(Job source, Job selected, SubmissionOptionsDto? options)
+            => owner.Submissions.SettingsResolver.ApplyManualSelectionOptions(source, selected, options);
 
-        if ((request.RequestedMode is null or ExtractionMode.Song)
-            && sourceJob is SongJob manualSong && manualSong.IsAwaitingSelection)
-        {
-            if (request.Files.Count != 1)
-                throw new ArgumentException("Manual song jobs require exactly one selected file.");
+        public Task AcceptAsync(Guid sourceJobId, Job? sourceJob, Job followUp, DownloadSettings settings,
+            SubmissionOptionsDto? options, CancellationToken ct)
+            => owner.Submissions.SubmitFollowUpJobAsync(sourceJobId, sourceJob, followUp, settings, options, ct,
+                owner.Submissions.SettingsResolver);
 
-            var (candidate, _) = await searchResults.GetFileAsync(source, request.Files[0], ct).ConfigureAwait(false);
-
-            DownloadEngine? engine;
-            lock (engineGate)
-                engine = currentEngine;
-            if (engine?.TryStartManualSongSelection(sourceJobId, candidate,
-                song => resolver.ApplyManualSelectionOptions(sourceJob, song, request.Options), out _) != true)
-                throw new ArgumentException("The song is no longer awaiting selection.");
-            return new List<JobSummaryDto> { StateStore.GetJobSummary(manualSong.Id) ?? ServerSnapshotMapper.ToSubmittedJobSummary(manualSong, sourceJobId) };
-        }
-
-        foreach (var file in request.Files)
-        {
-            var (candidate, searchQuery) = await searchResults.GetFileAsync(source, file, ct).ConfigureAwait(false);
-
-            if ((request.RequestedMode is null or ExtractionMode.Song)
-                && sourceJob is SongGroupsJob && sourceJob.IsAwaitingSelection)
-            {
-                DownloadEngine? engine;
-                lock (engineGate)
-                    engine = currentEngine;
-                if (engine == null || !engine.TryStartManualSongSelection(sourceJobId, candidate,
-                    song => resolver.ApplyManualSelectionOptions(sourceJob, song, request.Options), out var selectedSong)
-                    || selectedSong == null)
-                    throw new ArgumentException("The group is no longer accepting selections.");
-                summaries.Add(StateStore.GetJobSummary(selectedSong.Id) ?? ServerSnapshotMapper.ToSubmittedJobSummary(selectedSong, sourceJobId));
-                continue;
-            }
-
-            Job followUpJob = sourceJob is not null
-                ? JobRequestMapper.CreateFileSelectionFollowUp(sourceJob, candidate, request.RequestedMode)
-                : request.RequestedMode == ExtractionMode.General
-                    ? new RemoteFileJob(candidate.Target)
-                    : new SongJob(Searcher.InferSongQuery(candidate.Filename, new SongQuery { Title = searchQuery ?? "" }))
-                        { ResolvedTarget = candidate, ExactTarget = candidate.Target };
-            followUpJob.SelectionSource = JobSelectionSource.ManualSearch;
-            followUpJob.ItemName = source.ItemName;
-            followUpJob.WorkflowId = source.WorkflowId;
-
-            var followUpSettings = resolver.ResolveFollowUp(followUpJob, request.Options);
-            summaries.Add(await Submissions.SubmitFollowUpJobAsync(sourceJobId, sourceJob, followUpJob, followUpSettings, request.Options, ct, resolver));
-        }
-
-        return summaries;
-    }
-
-    // TODO [ARCHITECTURE]: One folder click has two implementations. Album mode creates an
-    // AlbumJob and File Search a RemoteDirectoryJob; they differ in fail-fast,
-    // retry and transfer grouping, so the same action behaves differently by
-    // search mode. Give a chosen folder one download path.
-    public async Task<JobSummaryDto?> StartFolderDownloadAsync(Guid sourceJobId, StartFolderDownloadRequestDto request, CancellationToken ct)
-    {
-        var resolver = Submissions.SettingsResolver;
-        if (request.RequestedMode == ExtractionMode.Song)
-            throw new ArgumentException("A directory selection cannot be interpreted as one song.");
-        var source = await searchResults.GetSourceAsync(sourceJobId, ct).ConfigureAwait(false);
-        if (source is null) return null;
-        var sourceJob = source.RuntimeJob;
-        var (folder, albumQuery) = await searchResults.GetFolderAsync(source, request.Folder, request.AlbumQuery,
-            forRetrieval: false, ct).ConfigureAwait(false);
-
-        folder = JobRequestMapper.ApplyFolderDownloadSelection(folder, request.Selection);
-
-        if (request.RequestedMode == ExtractionMode.General)
-        {
-            var directoryJob = JobRequestMapper.CreateRemoteDirectoryDownload(folder, request.Selection);
-            directoryJob.ItemName = source.ItemName;
-            directoryJob.WorkflowId = source.WorkflowId;
-            var directorySettings = resolver.ResolveFollowUp(directoryJob, request.Options);
-            return await Submissions.SubmitFollowUpJobAsync(
-                sourceJobId, sourceJob, directoryJob, directorySettings,
-                request.Options, ct, resolver);
-        }
-
-        DownloadEngine? engine;
-        lock (engineGate)
-            engine = currentEngine;
-
-        bool manualSelection = sourceJob is AlbumJob or AlbumGroupsJob && sourceJob.IsAwaitingSelection;
-        if (sourceJob is not null && engine?.TryStartManualAlbumSelection(
-            sourceJobId,
-            folder,
-            albumQuery,
-            album =>
-            {
-                JobRequestMapper.ApplyFolderDownloadSelection(album, request.Selection);
-                resolver.ApplyManualSelectionOptions(sourceJob, album, request.Options);
-            },
-            out var selectedAlbum) == true)
-        {
-            return StateStore.GetJobSummary(selectedAlbum!.Id) ?? ServerSnapshotMapper.ToSubmittedJobSummary(selectedAlbum!, sourceJobId);
-        }
-        if (manualSelection)
-            throw new ArgumentException("The job is no longer accepting selections.");
-        if (albumQuery == null)
-            throw new ArgumentException("Album downloads from this job require an album query.");
-
-        AlbumJob albumJob = sourceJob is not null
-            ? JobRequestMapper.CreateAlbumSelectionFollowUp(sourceJob, folder, albumQuery, request.Selection)
-            : new AlbumJob(new AlbumQuery(albumQuery))
-                {
-                    ResolvedTarget = folder,
-                    ItemName = source.ItemName,
-                    WorkflowId = source.WorkflowId,
-                    DownloadBehaviorPolicy = new DownloadBehaviorPolicy(),
-                };
-        if (sourceJob is null) JobRequestMapper.ApplyFolderDownloadSelection(albumJob, request.Selection);
-
-        albumJob.SelectionSource = JobSelectionSource.ManualSearch;
-        var followUpSettings = resolver.ResolveFollowUp(albumJob, request.Options);
-
-        return await Submissions.SubmitFollowUpJobAsync(sourceJobId, sourceJob, albumJob, followUpSettings, request.Options, ct, resolver);
+        public JobSummaryDto Summarize(Job job, Guid sourceJobId)
+            => owner.StateStore.GetJobSummary(job.Id) ?? ServerSnapshotMapper.ToSubmittedJobSummary(job, sourceJobId);
     }
 
     public async Task<bool> CompleteManualSelectionAsync(Guid jobId)

@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Sockseek.Api;
 
 public sealed record CollectionPatchDto<T>(
@@ -186,3 +188,96 @@ public sealed record BandcampSettingsPatchDto(
     string? HtmlFromFile = null);
 
 public sealed record SoundCloudSettingsPatchDto(string? AuthToken = null);
+
+public sealed record AppliedProfileDto(string Name, string Source);
+
+/// <summary>
+/// A fully materialized, UI-safe settings document. Section types are shared
+/// with request patches, but every non-redacted scalar and collection is
+/// populated here; null credential/command fields are deliberate redactions.
+/// </summary>
+public sealed record EffectiveDownloadSettingsDto(
+    DownloadSettingsPatchDto Values,
+    int OnCompleteCommandCount,
+    int RegexRuleCount,
+    bool SpotifyClientIdConfigured,
+    bool SpotifyClientSecretConfigured,
+    bool SpotifyTokenConfigured,
+    bool SpotifyRefreshConfigured,
+    bool YouTubeApiKeyConfigured,
+    bool YtDlpArgumentConfigured,
+    bool BandcampHtmlFileConfigured,
+    bool SoundCloudTokenConfigured = false);
+
+public sealed record ResolveEffectiveSettingsResponseDto(
+    SearchSettingsBaselineKind Baseline,
+    EffectiveDownloadSettingsDto Settings,
+    IReadOnlyList<AppliedProfileDto> AppliedProfiles,
+    IReadOnlyDictionary<string, string> Provenance,
+    bool IsProvisional = false);
+
+public enum ServerPrintOption
+{
+    None = 0,
+    Jobs = 1,
+    Results = 2,
+    Full = 4,
+    Link = 8,
+    Json = 16,
+    Index = 32,
+    IndexFailed = 64,
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<IncompleteAlbumActionKind>))]
+public enum IncompleteAlbumActionKind
+{
+    Move,
+    Delete,
+    Keep,
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<SkipMode>))]
+public enum SkipMode
+{
+    Name = 0,
+    Tag = 2,
+    Index = 4,
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<ServerInputType>))]
+public enum ServerInputType
+{
+    CSV = 0,
+    YouTube = 1,
+    Spotify = 2,
+    Bandcamp = 3,
+    String = 4,
+    List = 5,
+    SoulseekLink = 6,
+    MusicBrainz = 7,
+    SoundCloud = 8,
+    None = -1,
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<ExtractionMode>))]
+public enum ExtractionMode
+{
+    Song = 0,
+    Album = 1,
+    General = 2,
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<AlbumArtOption>))]
+public enum AlbumArtOption
+{
+    Default = 0,
+    Most = 1,
+    Largest = 2,
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<SearchSettingsBaselineKind>))]
+public enum SearchSettingsBaselineKind
+{
+    Generic = 0,
+    Music = 1,
+}

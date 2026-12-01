@@ -37,7 +37,7 @@ export function jobStatusLabel(job: JobSummaryDto, transfer?: TransferStateDto):
       ? `Search resumes at ${resumeTimeFormat.format(new Date(job.lifecycle.activityUntilUtc))}`
       : 'Search rate limited';
     case 'Searching': return 'Searching';
-    case 'ProcessingSearchResults': return job.display.kind === 'search' ? 'Preparing results' : 'Choosing results';
+    case 'ProcessingSearchResults': return job.display.kind === 'Search' ? 'Preparing results' : 'Choosing results';
     case 'Extracting': return 'Importing';
     case 'Downloading': return transfer && !transfer.status.isTerminal
       ? transferPhaseLabel(transfer.status.phase, 'download', transfer.identity.source === 'Fallback') : 'Downloading';
@@ -61,7 +61,7 @@ export function jobOutcomeDetail(job: JobSummaryDto): string {
     return reason === 'Skipped' ? '' : reason;
   }
   if (job.lifecycle.terminalOutcome === 'Succeeded') {
-    if (job.display.kind === 'extract' && !job.relationships.resultJobId) return 'No job produced';
+    if (job.display.kind === 'Extract' && !job.relationships.resultJobId) return 'No job produced';
     return '';
   }
   if (job.lifecycle.terminalOutcome === 'Cancelled') {
@@ -112,7 +112,7 @@ const rejectionReasons: Record<Schema<'ResultRejection'>, string> = {
 
 /** Why nothing matched, one line per condition: "41 files: wrong format". Empty unless the job failed for that reason. */
 export function rejectionLines(payload: Schema<'JobPayloadDto'> | null | undefined): string[] {
-  const rejections = payload?.kind === 'song' || payload?.kind === 'album' ? payload.rejections ?? [] : [];
+  const rejections = payload?.kind === 'Song' || payload?.kind === 'Album' ? payload.rejections ?? [] : [];
   return rejections.map(({ reason, count }) =>
     `${formatCountWithNoun(count, reason.startsWith('Folder') ? 'folder' : 'file')}: ${rejectionReasons[reason]}`);
 }
@@ -122,7 +122,7 @@ export function jobStatusClass(job: JobSummaryDto, transfer?: TransferStateDto):
     if (job.lifecycle.lifecycleState === 'Pending') return 'pending';
     if (job.lifecycle.activityPhase === 'Downloading' && !transfer?.status.isTerminal
       && transfer?.status.phase.startsWith('Queued')) return 'pending';
-    return job.display.kind === 'search' ? 'searching' : 'receiving';
+    return job.display.kind === 'Search' ? 'searching' : 'receiving';
   }
   switch (job.lifecycle.terminalOutcome) {
     case 'Succeeded': return 'complete';

@@ -28,7 +28,7 @@ internal static class JobPreviewEndpoints
             .MapErrors(Failure)
             .WithTags("Job Preview")
             .WithSummary("Pages preview roots or the direct children of one stable planner ref.")
-            .Produces<IReadOnlyList<JobPreviewNodeDto>>()
+            .Produces<PageDto<JobPreviewNodeDto>>()
             .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest)
             .Produces<ApiErrorDto>(StatusCodes.Status404NotFound)
             .Produces<ApiErrorDto>(StatusCodes.Status503ServiceUnavailable);
@@ -44,7 +44,7 @@ internal static class JobPreviewEndpoints
     }
 
     private static async Task<IResult> CreateAsync(
-        CreateJobPreviewRequestDto request,
+        JobRequestDto request,
         JobPreviewCoordinator coordinator,
         CancellationToken cancellationToken)
     {
@@ -70,14 +70,13 @@ internal static class JobPreviewEndpoints
 
     private static async Task<IResult> GetNodesAsync(
         Guid previewId,
-        HttpResponse response,
         JobPreviewCoordinator coordinator,
         CancellationToken cancellationToken,
         string? parentRef = null,
         string? cursor = null,
         int limit = ServerProtocol.DefaultNestedPageSize)
     {
-        CursorPage<JobPreviewNodeDto>? page = await coordinator.GetNodesAsync(
+        PageDto<JobPreviewNodeDto>? page = await coordinator.GetNodesAsync(
             previewId,
             parentRef,
             cursor,
@@ -85,9 +84,7 @@ internal static class JobPreviewEndpoints
             cancellationToken).ConfigureAwait(false);
         if (page == null)
             return NotFound();
-        if (page.NextCursor != null)
-            response.Headers["X-Next-Cursor"] = page.NextCursor;
-        return Results.Ok(page.Items);
+        return Results.Ok(page);
     }
 
     private static async Task<IResult> CommitAsync(

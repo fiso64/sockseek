@@ -129,7 +129,7 @@ export function missCounts(misses: Schema<'SearchPreferenceMissesDto'>): { condi
 }
 
 /** Why results aren't Preferred: how many miss each preference, most common first, and where to edit it. */
-export function missedPreferences(misses: readonly { condition: PreferenceCondition; count: number | string }[], conditions: SearchConditions): { text: string; fields: string[] }[] {
+export function missedPreferences(misses: readonly { condition: PreferenceCondition; count: number }[], conditions: SearchConditions): { text: string; fields: string[] }[] {
   return [...misses].sort((a, b) => Number(b.count) - Number(a.count)).map(miss => {
     const { missed, fields } = rankingPreference(miss.condition, conditions);
     return { text: `${Number(miss.count).toLocaleString()} ${missed}`, fields };

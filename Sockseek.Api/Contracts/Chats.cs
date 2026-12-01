@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Sockseek.Api;
 
 public static class ChatProtocol
@@ -26,14 +28,6 @@ public sealed record ConversationSummaryDto(
     long LastReadSequence,
     long Revision,
     ChatMessageDto? LastMessage);
-
-public sealed record ConversationPageDto(
-    IReadOnlyList<ConversationSummaryDto> Items,
-    string? NextCursor);
-
-public sealed record ChatMessagePageDto(
-    IReadOnlyList<ChatMessageDto> Items,
-    string? NextCursor);
 
 public sealed record AvailableRoomDto(
     string Name,
@@ -85,10 +79,6 @@ public sealed record ChatRoomDetailDto(
     string? Owner,
     IReadOnlyList<string> Operators);
 
-public sealed record ChatRoomPageDto(
-    IReadOnlyList<ChatRoomSummaryDto> Items,
-    string? NextCursor);
-
 public sealed record UserNotificationDto(
     Guid NotificationId,
     long Sequence,
@@ -102,10 +92,6 @@ public sealed record UserNotificationDto(
     Guid SourceMessageId,
     string Preview,
     string ResourcePath);
-
-public sealed record NotificationPageDto(
-    IReadOnlyList<UserNotificationDto> Items,
-    string? NextCursor);
 
 public sealed record SendPrivateMessageRequestDto(
     Guid MessageId,
@@ -125,3 +111,83 @@ public sealed record AddRoomMemberRequestDto(string Username);
 public sealed record MarkNotificationsReadRequestDto(
     long? ThroughSequence,
     IReadOnlyList<Guid>? Ids);
+
+public sealed record ChatRuntimeStateDto(
+    DaemonFeatureState State,
+    string? Reason,
+    int DesiredRoomCount,
+    int JoinedRoomCount,
+    int UnreadPrivateMessageCount,
+    int UnreadRoomMessageCount,
+    long Revision);
+
+public sealed record NotificationSummaryDto(
+    int UnreadCount,
+    long Revision);
+
+public sealed record ChatTargetDeltaDto(
+    ChatTargetKind Kind,
+    Guid TargetId,
+    ConversationSummaryDto? Conversation = null,
+    ChatRoomSummaryDto? Room = null,
+    IReadOnlyList<ChatMessageDto>? Messages = null,
+    bool ReplaceMessages = false,
+    bool? HasEarlierMessages = null,
+    bool Removed = false);
+
+public sealed record ChatTargetSnapshotDto(
+    ChatTargetKind Kind,
+    Guid TargetId,
+    ConversationSummaryDto? Conversation,
+    ChatRoomSummaryDto? Room,
+    IReadOnlyList<ChatMessageDto> Messages,
+    bool HasEarlierMessages);
+
+[JsonConverter(typeof(JsonStringEnumConverter<ChatTargetKind>))]
+public enum ChatTargetKind
+{
+    Direct,
+    Room,
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<ChatMessageDirection>))]
+public enum ChatMessageDirection
+{
+    Incoming,
+    Outgoing,
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<ChatMessageState>))]
+public enum ChatMessageState
+{
+    Received,
+    Pending,
+    Sent,
+    Failed,
+    Unknown,
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<ChatRoomKind>))]
+public enum ChatRoomKind
+{
+    Unknown,
+    Public,
+    Private,
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<ChatRoomJoinPhase>))]
+public enum ChatRoomJoinPhase
+{
+    Disconnected,
+    Joining,
+    Joined,
+    Leaving,
+    Failed,
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<UserNotificationKind>))]
+public enum UserNotificationKind
+{
+    PrivateMessage,
+    RoomMention,
+}

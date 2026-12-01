@@ -256,7 +256,7 @@ public sealed class DaemonConfigWatcherTests
             await ready.Task.WaitAsync(TimeSpan.FromSeconds(5));
         }
         public DownloadSettingsPatchDto Settings() => Supervisor.Submissions.ResolveEffectiveSettings(
-            new(new GenericSearchJobDraftDto("fixture"),
+            new(new SearchJobDraftDto("fixture"),
                 new SubmissionOptionsDto(ProfileContext: new Dictionary<string, bool> { ["interactive"] = false }))).Settings.Values;
         public async ValueTask DisposeAsync()
         {

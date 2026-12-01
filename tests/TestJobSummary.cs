@@ -12,6 +12,6 @@ internal static class TestJobSummary
         string? name = null, string? query = null, Guid? parentId = null)
         => new(jobId, revision,
             new(displayId, workflowId, kind, name, query, [], ServerPrintOption.None, null, ServerJobRole.UserRoot, null),
-            new(state, phase, null, outcome, JobSkipReason.None, null, null, false, JobCancellationSource.None, []),
+            new(state, phase, null, outcome, JobSkipReason.None, null, null, false, JobCancellationSource.None, false),
             new(null, null), new(parentId, null, null));
 }

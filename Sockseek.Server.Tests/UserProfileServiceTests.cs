@@ -106,7 +106,7 @@ public sealed class UserProfileServiceTests
 
         UserProfileDto first = await service.GetAsync("Peer");
         UserProfileDto reused = await service.GetAsync("Peer");
-        Assert.AreEqual(first.ObservedAt, reused.ObservedAt);
+        Assert.AreEqual(first.ObservedAtUtc, reused.ObservedAtUtc);
         Assert.AreEqual(1, transport.InfoCalls);
 
         await service.GetAsync("Peer", refresh: true);

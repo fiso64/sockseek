@@ -75,8 +75,6 @@ internal static class TransferReadModel
             _ => TransferTerminalOutcome.None,
         };
 
-    internal static ResourceActionDto[] RetryAction(Guid id) => [new(ServerResourceActionKind.Retry, "POST", $"/api/transfers/{id:D}/retry")];
-
     // TODO [ARCHITECTURE]: Persistence stores transfer enums (phase, outcome, direction,
     // cancellation and failure) as free strings. Readers parse them here, SQL
     // matches them by literal and prefix, and tests seed raw text. Type the
@@ -96,8 +94,8 @@ internal static class TransferReadModel
                 transfer.GroupDisplayPath, GroupRelativePath: transfer.GroupRelativePath, GroupKind: Enum.Parse<Sockseek.Api.TransferGroupKind>(transfer.GroupKind)),
             new(Enum.Parse<TransferPhase>(transfer.State), transfer.LocalPath, transfer.AttemptCount, outcome != TransferTerminalOutcome.None,
                 outcome, failure, PublicCancellationSource(transfer.CancellationSource),
-                transfer.CanRetry ? RetryAction(transfer.Id) : [],
-                transfer.CompletedAtUtc, transfer.FailureMessage, transfer.RemovedAtUtc),
+                CanRetry: transfer.CanRetry, CompletedAtUtc: transfer.CompletedAtUtc,
+                FailureMessage: transfer.FailureMessage, RemovedAtUtc: transfer.RemovedAtUtc),
             new(transfer.TransferredBytes, transfer.TotalBytes ?? -1, transfer.BytesPerSecond, transfer.LastProgressAtUtc),
             new(transfer.CreatedAtUtc, transfer.StartedAtUtc), ToFileMetadata(transfer.File), transfer.CreatedAtUtc);
     }
@@ -158,8 +156,8 @@ internal static class TransferReadModel
             Progress = current.Progress with { LastProgressAtUtc = current.Progress.LastProgressAtUtc ?? retained.Progress.LastProgressAtUtc },
             Status = current.Status with
             {
-                AvailableActions = current.Status.IsTerminal && retained.Status.IsTerminal
-                    ? retained.Status.AvailableActions : current.Status.AvailableActions,
+                CanRetry = current.Status.IsTerminal && retained.Status.IsTerminal
+                    ? retained.Status.CanRetry : current.Status.CanRetry,
                 CompletedAtUtc = current.Status.CompletedAtUtc ?? retained.Status.CompletedAtUtc,
                 FailureMessage = current.Status.FailureMessage ?? retained.Status.FailureMessage,
                 RemovedAtUtc = retained.Status.RemovedAtUtc,
@@ -176,10 +174,8 @@ internal static class TransferReadModel
             current.File?.Size ?? retained?.FileSize,
             current.BytesTransferred, current.BytesPerSecond, retained?.RemovedAtUtc);
 
-    // Record equality covers every scalar; only the action list needs its contents compared.
     private static bool TransferStatusEquals(TransferStatusFieldsDto left, TransferStatusFieldsDto right)
-        => left with { AvailableActions = right.AvailableActions } == right
-            && left.AvailableActions.SequenceEqual(right.AvailableActions);
+        => left == right;
 
 }
 
@@ -304,18 +300,13 @@ public sealed class TransferReadSnapshot
 
     private TransferStatusFieldsDto ToDto(StatusFacts status)
         => new(status.Phase, status.LocalPath, status.AttemptCount, status.IsTerminal, status.TerminalOutcome,
-            status.FailureReason, status.CancellationSource, AvailableActions(), status.CompletedAtUtc,
-            status.FailureMessage, QueuePosition: status.QueuePosition);
+            status.FailureReason, status.CancellationSource, CanCancel: !IsTerminal, CanRetry: CanRetry,
+            status.CompletedAtUtc, status.FailureMessage, QueuePosition: status.QueuePosition);
 
-    private ResourceActionDto[] AvailableActions()
-    {
-        if (!IsTerminal)
-            return [new(ServerResourceActionKind.Cancel, "POST", $"/api/transfers/{TransferId:D}/cancel")];
-        // Only a retained failed peer download with a known job and output can be retried.
-        return retainedHistory && download is { TerminalOutcome: TransferSnapshotTerminalOutcome.Failed,
-                Source: TransferSnapshotSource.SoulseekPeer, JobId: not null, LocalPath: not null }
-            ? TransferReadModel.RetryAction(TransferId) : [];
-    }
+    // Only a retained failed peer download with a known job and output can be retried.
+    private bool CanRetry => IsTerminal && retainedHistory
+        && download is { TerminalOutcome: TransferSnapshotTerminalOutcome.Failed,
+            Source: TransferSnapshotSource.SoulseekPeer, JobId: not null, LocalPath: not null };
 
     private (bool Added, TransferFields Changed, TransferStateDto? Baseline, TransferFields Wire) Projection(TransferReadSnapshot? previous)
     {

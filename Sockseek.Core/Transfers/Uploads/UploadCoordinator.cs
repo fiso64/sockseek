@@ -445,19 +445,6 @@ public sealed class UploadCoordinator : IAsyncDisposable
     public UploadQueueEstimate GetQueueEstimate(Guid transferId)
         => scheduler.Estimate(transferId);
 
-    public UploadQueuePage GetQueuePage(
-        DateTimeOffset? afterRequestedAtUtc,
-        Guid? afterTransferId,
-        int limit,
-        long? previousQueueRevision = null,
-        string? username = null)
-        => scheduler.GetPage(
-            afterRequestedAtUtc,
-            afterTransferId,
-            limit,
-            previousQueueRevision,
-            username);
-
     public UploadQueuePage GetNewestQueuePage(
         DateTimeOffset? beforeRequestedAtUtc,
         Guid? beforeTransferId,

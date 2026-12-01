@@ -38,7 +38,7 @@ public static class ServerSnapshotMapper
                 effectiveActivityPhase == JobActivityPhase.None ? null : activityUntilUtc ?? job.ActivityUntilUtc,
                 effectiveTerminalOutcome, job.SkipReason, job.FailureReason.ToServer(),
                 job.FailureMessage, hasFailureDetail ?? !string.IsNullOrEmpty(job.FailureDetail),
-                job.CancellationSource, includeActions ? BuildJobActions(job.Id, job.CanCancel) : []),
+                job.CancellationSource, includeActions && job.CanCancel),
             new(counts.Public, counts.Locked, PublicFileCount: counts.Public, ObservedPeerCount: counts.Peers),
             new(parentJobId, resultJobId, sourceJobId), stats);
     }
@@ -65,11 +65,6 @@ public static class ServerSnapshotMapper
                 extract.ResultJobId),
             SearchJobSnapshotPayload search => new SearchJobPayloadDto(
                 search.QueryText,
-                search.DefaultFolderProjection != null
-                    ? SearchDefaultProjectionKind.Album
-                    : search.DefaultFileProjection != null
-                        ? SearchDefaultProjectionKind.Track
-                        : SearchDefaultProjectionKind.GenericFile,
                 search.DefaultFileProjection == null
                     ? null
                     : ToSongQueryDto(search.DefaultFileProjection.Query),
@@ -77,10 +72,8 @@ public static class ServerSnapshotMapper
                     ? null
                     : ToAlbumQueryDto(search.DefaultFolderProjection.Query),
                 search.DefaultFileProjection?.IncludeFullResults ?? false,
-                search.ResultCount,
                 search.Revision,
-                search.IsComplete,
-                search.Definition?.GroupResults ?? false),
+                search.IsComplete),
             SongJobSnapshotPayload song => ToSongJobPayloadDto(job, song),
             AlbumJobSnapshotPayload album => new AlbumJobPayloadDto(
                 ToAlbumQueryDto(album.Query),
@@ -112,8 +105,7 @@ public static class ServerSnapshotMapper
                 retrieve.Directory.FolderPath,
                 retrieve.Directory.Username,
                 retrieve.NewFilesFoundCount,
-                retrieve.RetrievalOutcome.ToServer(),
-                retrieve.RetrievalCancelled),
+                retrieve.RetrievalOutcome.ToServer()),
             AlbumExecutionPayload album => new AlbumJobPayloadDto(
                 ToAlbumQueryDto(album.Query), album.ResultCount, ToDirectoryDownloadStateDto(album.Directory),
                 album.ResolvedTarget?.Username, album.ResolvedTarget?.FolderPath, album.Rejections),
@@ -130,9 +122,9 @@ public static class ServerSnapshotMapper
                 list.Outcomes.Completed, list.Outcomes.Succeeded, list.Outcomes.Failed),
             RetrieveFolderExecutionPayload retrieve => new RetrieveFolderJobPayloadDto(
                 retrieve.Directory.FolderPath, retrieve.Directory.Username, retrieve.NewFilesFoundCount,
-                retrieve.RetrievalOutcome.ToServer(), retrieve.RetrievalCancelled),
+                retrieve.RetrievalOutcome.ToServer()),
             GenericJobSnapshotPayload generic => new GenericJobPayloadDto(generic.Text),
-            null => new GenericJobPayloadDto(job.QueryText ?? job.Kind.ToServer().ToWireString()),
+            null => new GenericJobPayloadDto(job.QueryText ?? job.Kind.ToServer().ToString()),
         };
 
     // Summary readers need scalar counters, not a rendered detail payload. Both
@@ -245,28 +237,10 @@ public static class ServerSnapshotMapper
             ToSongQueryDto(song.Query),
             song.CandidateCount,
             ToFileDownloadStateDto(song),
-            song.ResolvedTarget?.Username,
-            song.ResolvedTarget?.Filename,
-            song.ResolvedTarget?.Peer.HasFreeUploadSlot,
-            song.ResolvedTarget?.Peer.UploadSpeed,
-            song.ResolvedTarget?.Size,
-            song.ResolvedTarget?.SampleRate,
-            song.ResolvedTarget?.Extension,
-            song.ResolvedTarget?.Attributes?.Select(ToFileAttributeDto).ToList(),
-            job.Id,
-            job.DisplayId,
-            job.LifecycleState,
-            job.ActivityPhase,
-            job.ActivityUntilUtc,
-            job.TerminalOutcome,
-            job.SkipReason,
-            job.FailureReason.ToServer(),
-            job.FailureMessage,
-            BuildJobActions(job.Id, job.CanCancel),
-            job.CancellationSource,
+            ToPeerFileDto(song.ResolvedTarget),
             song.DownloadSource,
             song.ExactTarget == null ? null : ToPeerFileTargetDto(song.ExactTarget),
-            ToAttemptedSongFileDto(song.LastAttemptedCandidate),
+            ToPeerFileDto(song.LastAttemptedCandidate),
             ToFallbackSourceDto(song.Fallback),
             song.Rejections);
     }
@@ -274,7 +248,7 @@ public static class ServerSnapshotMapper
     internal static FallbackSourceDto? ToFallbackSourceDto(FallbackSource? source)
         => source == null ? null : new(source.Provider, source.Title, source.Reference);
 
-    internal static AttemptedSongFileDto? ToAttemptedSongFileDto(FileCandidateSnapshot? candidate)
+    internal static PeerFileDto? ToPeerFileDto(FileCandidateSnapshot? candidate)
         => candidate == null ? null : new(
             ToPeerFileTargetDto(candidate),
             new PeerInfoDto(candidate.Username, candidate.Peer?.HasFreeUploadSlot,
@@ -351,19 +325,6 @@ public static class ServerSnapshotMapper
 
     public static bool IsRunningOrPending(JobSnapshotHeader job)
         => job.LifecycleState is JobLifecycleState.Pending or JobLifecycleState.Running;
-
-    internal static IReadOnlyList<ResourceActionDto> BuildJobActions(Guid jobId, bool canCancel)
-        => canCancel
-            ? [CancelAction(jobId)]
-            : [];
-
-    private static ResourceActionDto CancelAction(Guid jobId)
-        => new(ServerResourceActionKind.Cancel, "POST", $"/api/jobs/{jobId}/cancel");
-
-    public static SearchRawResultDto ToSearchRawResultDto(SearchProjectionInput input)
-        => new(input.Sequence, input.Revision, input.Username, input.Filename, input.Size,
-            input.BitRate, input.SampleRate, input.Length, input.Visibility,
-            input.QueueLength, input.ObservedAtUtc);
 
     private static FileAttributeDto ToFileAttributeDto(FileAttributeSnapshot attribute)
         => new(attribute.Type, attribute.Value);

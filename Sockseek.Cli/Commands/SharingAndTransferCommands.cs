@@ -161,7 +161,7 @@ internal static class SharingAndTransferCommands
         }
         if (page.Items.Count == 0)
             Console.WriteLine("No transfers matched.");
-        if (page.RetainedCoverage.State != TransferRetainedCoverageState.Available)
+        if (page.RetainedCoverage.State != TransferCoverageState.Available)
             Console.WriteLine($"Retained coverage: {page.RetainedCoverage.State} ({page.RetainedCoverage.Reason ?? "unknown"})");
         if (page.NextCursor is not null)
             Console.WriteLine($"Next cursor: {page.NextCursor}");

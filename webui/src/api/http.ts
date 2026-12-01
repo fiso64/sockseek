@@ -64,16 +64,6 @@ export class DaemonHttpClient {
     return this.request<T>(path, { method: 'DELETE', signal });
   }
 
-  async getCursorPage<T>(path: string, signal?: AbortSignal): Promise<{
-    items: T; nextCursor: string | null;
-  }> {
-    const response = await this.send(path, { method: 'GET', signal });
-    return {
-      items: await this.read<T>(response),
-      nextCursor: response.headers.get('x-next-cursor'),
-    };
-  }
-
   private async request<T>(path: string, init: RequestInit): Promise<T> {
     const response = await this.send(path, init);
     return this.read<T>(response);

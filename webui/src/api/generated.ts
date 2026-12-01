@@ -450,88 +450,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/user-browses": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Lists recent remote-user browse resources. */
-        get: {
-            parameters: {
-                query?: {
-                    username?: string;
-                    state?: string;
-                    cursor?: string;
-                    limit?: number | string;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["PageDtoOfUserBrowseDto"];
-                    };
-                };
-                /** @description Bad Request */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ApiErrorDto"];
-                    };
-                };
-                /** @description Authentication required or credential expired/revoked. */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Access denied. */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Not Found */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ApiErrorDto"];
-                    };
-                };
-                /** @description Service Unavailable */
-                503: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ApiErrorDto"];
-                    };
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/user-browses/{browseId}": {
         parameters: {
             query?: never;
@@ -780,11 +698,11 @@ export interface paths {
         get: {
             parameters: {
                 query: {
-                    parentId?: number | string;
+                    parentId?: number;
                     query?: string;
                     recursive: boolean;
                     cursor?: string;
-                    limit?: number | string;
+                    limit?: number;
                 };
                 header?: never;
                 path: {
@@ -992,7 +910,7 @@ export interface paths {
                 query?: {
                     query?: string;
                     cursor?: string;
-                    limit?: number | string;
+                    limit?: number;
                 };
                 header?: never;
                 path: {
@@ -1103,7 +1021,7 @@ export interface paths {
                 query: {
                     query: string;
                     cursor?: string;
-                    limit?: number | string;
+                    limit?: number;
                 };
                 header?: never;
                 path: {
@@ -1380,85 +1298,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/input-artifacts/{artifactId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Gets immutable artifact metadata. */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    artifactId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["InputArtifactDto"];
-                    };
-                };
-                /** @description Bad Request */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ApiErrorDto"];
-                    };
-                };
-                /** @description Authentication required or credential expired/revoked. */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Access denied. */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Not Found */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ApiErrorDto"];
-                    };
-                };
-                /** @description Service Unavailable */
-                503: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ApiErrorDto"];
-                    };
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/job-previews": {
         parameters: {
             query?: never;
@@ -1481,7 +1320,7 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": components["schemas"]["CreateJobPreviewRequestDto"];
+                    "application/json": components["schemas"]["JobRequestDto"];
                 };
             };
             responses: {
@@ -1622,7 +1461,7 @@ export interface paths {
                 query?: {
                     parentRef?: string;
                     cursor?: string;
-                    limit?: number | string;
+                    limit?: number;
                 };
                 header?: never;
                 path: {
@@ -1638,7 +1477,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["JobPreviewNodeDto"][];
+                        "application/json": components["schemas"]["PageDtoOfJobPreviewNodeDto"];
                     };
                 };
                 /** @description Bad Request */
@@ -1785,8 +1624,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Creates a revisioned projection over a live or retained search.
-         * @description Returns revision zero immediately. Poll the latest summary revision while the search is running, then page its typed collections from one immutable revision.
+         * Opens a view of a search's results.
+         * @description kind chooses how results are arranged: Files is every file as a flat list, the directory and group kinds arrange them by folder or by track and album. Left out, the view opens the way the web UI shows this search. The view starts empty and fills as the search runs; page reads return its latest revision unless one is named, and each page says whether that revision is complete.
          */
         post: {
             parameters: {
@@ -2076,10 +1915,10 @@ export interface paths {
          */
         get: {
             parameters: {
-                query: {
-                    revision: number | string;
+                query?: {
+                    revision?: number;
                     cursor?: string;
-                    limit?: number | string;
+                    limit?: number;
                     sortOrder?: components["schemas"]["SearchViewSortOrder"];
                 };
                 header?: never;
@@ -2096,7 +1935,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["SearchViewFilePageDto"];
+                        "application/json": components["schemas"]["SearchViewPageDtoOfSearchViewFileDto"];
                     };
                 };
                 /** @description Bad Request */
@@ -2163,10 +2002,10 @@ export interface paths {
          */
         get: {
             parameters: {
-                query: {
-                    revision: number | string;
+                query?: {
+                    revision?: number;
                     cursor?: string;
-                    limit?: number | string;
+                    limit?: number;
                     sortOrder?: components["schemas"]["SearchViewSortOrder"];
                 };
                 header?: never;
@@ -2183,7 +2022,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["SearchViewDirectoryPageDto"];
+                        "application/json": components["schemas"]["SearchViewPageDtoOfSearchViewDirectoryDto"];
                     };
                 };
                 /** @description Bad Request */
@@ -2247,10 +2086,10 @@ export interface paths {
         /** Pages exact relative child paths under a directory in one immutable revision. */
         get: {
             parameters: {
-                query: {
-                    revision: number | string;
+                query?: {
+                    revision?: number;
                     cursor?: string;
-                    limit?: number | string;
+                    limit?: number;
                 };
                 header?: never;
                 path: {
@@ -2417,10 +2256,10 @@ export interface paths {
         /** Pages track group summaries from one immutable revision. */
         get: {
             parameters: {
-                query: {
-                    revision: number | string;
+                query?: {
+                    revision?: number;
                     cursor?: string;
-                    limit?: number | string;
+                    limit?: number;
                 };
                 header?: never;
                 path: {
@@ -2436,7 +2275,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["SearchViewTrackGroupPageDto"];
+                        "application/json": components["schemas"]["SearchViewPageDtoOfSearchViewTrackGroupDto"];
                     };
                 };
                 /** @description Bad Request */
@@ -2490,7 +2329,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/search-views/{viewId}/track-groups/{groupRef}/alternatives": {
+    "/api/search-views/{viewId}/track-groups/{groupRef}/options": {
         parameters: {
             query?: never;
             header?: never;
@@ -2498,15 +2337,15 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Pages one track group's ordered alternatives.
+         * Pages one track group's ordered options.
          * @description Filter by peer or path, or use previousTo or nextTo with an exact option ref to read one unfiltered neighbor and its one-based position.
          */
         get: {
             parameters: {
-                query: {
-                    revision: number | string;
+                query?: {
+                    revision?: number;
                     cursor?: string;
-                    limit?: number | string;
+                    limit?: number;
                     filterText?: string;
                     previousTo?: string;
                     nextTo?: string;
@@ -2590,10 +2429,10 @@ export interface paths {
         /** Pages album group summaries from one immutable revision. */
         get: {
             parameters: {
-                query: {
-                    revision: number | string;
+                query?: {
+                    revision?: number;
                     cursor?: string;
-                    limit?: number | string;
+                    limit?: number;
                 };
                 header?: never;
                 path: {
@@ -2609,7 +2448,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["SearchViewAlbumGroupPageDto"];
+                        "application/json": components["schemas"]["SearchViewPageDtoOfSearchViewAlbumGroupDto"];
                     };
                 };
                 /** @description Bad Request */
@@ -2663,7 +2502,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/search-views/{viewId}/album-groups/{groupRef}/alternatives": {
+    "/api/search-views/{viewId}/album-groups/{groupRef}/options": {
         parameters: {
             query?: never;
             header?: never;
@@ -2671,15 +2510,15 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Pages one album group's directory alternatives.
+         * Pages one album group's directory options.
          * @description Filter by peer or path, or use previousTo or nextTo with an exact option ref to read one unfiltered neighbor and its one-based position.
          */
         get: {
             parameters: {
-                query: {
-                    revision: number | string;
+                query?: {
+                    revision?: number;
                     cursor?: string;
-                    limit?: number | string;
+                    limit?: number;
                     filterText?: string;
                     previousTo?: string;
                     nextTo?: string;
@@ -2853,7 +2692,7 @@ export interface paths {
         get: {
             parameters: {
                 query: {
-                    afterRevision: number | string;
+                    afterRevision: number;
                     waitForChange?: boolean;
                 };
                 header?: never;
@@ -3377,7 +3216,7 @@ export interface paths {
         };
         /**
          * Gets the bounded daemon replication snapshot and stream position.
-         * @description Contains active workflows and the jobs, searches, and transfers needed to render them. Retained terminal history remains paginated.
+         * @description Contains active workflows and the jobs and transfers needed to render them. Retained terminal history remains paginated.
          */
         get: {
             parameters: {
@@ -3980,7 +3819,7 @@ export interface paths {
                 query?: {
                     unread?: boolean;
                     cursor?: string;
-                    limit?: number | string;
+                    limit?: number;
                 };
                 header?: never;
                 path?: never;
@@ -3994,7 +3833,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["ConversationPageDto"];
+                        "application/json": components["schemas"]["PageDtoOfConversationSummaryDto"];
                     };
                 };
                 /** @description Bad Request */
@@ -4460,7 +4299,7 @@ export interface paths {
             parameters: {
                 query?: {
                     cursor?: string;
-                    limit?: number | string;
+                    limit?: number;
                 };
                 header?: never;
                 path: {
@@ -4476,7 +4315,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["ChatMessagePageDto"];
+                        "application/json": components["schemas"]["PageDtoOfChatMessageDto"];
                     };
                 };
                 /** @description Bad Request */
@@ -4753,7 +4592,7 @@ export interface paths {
                 query?: {
                     kind?: components["schemas"]["ChatRoomKind"];
                     cursor?: string;
-                    limit?: number | string;
+                    limit?: number;
                     refresh?: boolean;
                 };
                 header?: never;
@@ -4855,7 +4694,7 @@ export interface paths {
                 query?: {
                     state?: string;
                     cursor?: string;
-                    limit?: number | string;
+                    limit?: number;
                 };
                 header?: never;
                 path?: never;
@@ -4869,7 +4708,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["ChatRoomPageDto"];
+                        "application/json": components["schemas"]["PageDtoOfChatRoomSummaryDto"];
                     };
                 };
                 /** @description Bad Request */
@@ -5222,7 +5061,7 @@ export interface paths {
             parameters: {
                 query?: {
                     cursor?: string;
-                    limit?: number | string;
+                    limit?: number;
                 };
                 header?: never;
                 path: {
@@ -5238,7 +5077,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["ChatMessagePageDto"];
+                        "application/json": components["schemas"]["PageDtoOfChatMessageDto"];
                     };
                 };
                 /** @description Bad Request */
@@ -5514,8 +5353,8 @@ export interface paths {
             parameters: {
                 query?: {
                     cursor?: string;
-                    limit?: number | string;
-                    revision?: number | string;
+                    limit?: number;
+                    revision?: number;
                 };
                 header?: never;
                 path: {
@@ -5803,7 +5642,7 @@ export interface paths {
                     unread?: boolean;
                     kind?: components["schemas"]["UserNotificationKind"];
                     cursor?: string;
-                    limit?: number | string;
+                    limit?: number;
                 };
                 header?: never;
                 path?: never;
@@ -5817,7 +5656,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["NotificationPageDto"];
+                        "application/json": components["schemas"]["PageDtoOfUserNotificationDto"];
                     };
                 };
                 /** @description Bad Request */
@@ -6336,69 +6175,6 @@ export interface paths {
                 };
                 /** @description Access denied. */
                 403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/submissions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Lists durable accepted submissions newest first.
-         * @description Traverse runtime jobs with /api/jobs?submissionId= rather than embedding them here.
-         */
-        get: {
-            parameters: {
-                query?: {
-                    cursor?: string;
-                    limit?: number | string;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["SubmissionSummaryDto"][];
-                    };
-                };
-                /** @description Authentication required or credential expired/revoked. */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Access denied. */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Service Unavailable */
-                503: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -6973,25 +6749,23 @@ export interface paths {
         };
         /**
          * Lists known jobs.
-         * @description Default results contain execution roots in ascending display order. Set newestFirst=true for newest-first moving-keyset pages; cursors are bound to that direction. Set parentJobId for direct children, submissionId or role for submission semantics, or includeAll=true for a flat workflow list. Set excludeExtractResults=true to page extraction sources without also counting their generated results.
+         * @description Default results contain execution roots in ascending display order. Set newestFirst=true for newest-first moving-keyset pages; cursors are bound to that direction. Set parentJobId for direct children, submissionId for one submission's jobs, or includeAll=true for a flat workflow list. Set excludeExtractResults=true to page extraction sources without also counting their generated results.
          */
         get: {
             parameters: {
                 query: {
                     lifecycleState?: components["schemas"]["JobLifecycleState"];
                     terminalOutcome?: components["schemas"]["JobTerminalOutcome"];
-                    skipReason?: components["schemas"]["JobSkipReason"];
-                    kind?: "extract" | "search" | "song" | "album" | "song-groups" | "album-groups" | "job-list" | "retrieve-folder" | "remote-file" | "remote-directory" | "generic";
+                    kind?: components["schemas"]["ServerJobKind"];
                     workflowId?: string;
                     parentJobId?: string;
                     submissionId?: string;
-                    role?: "user-root" | "semantic-result" | "orchestration" | "execution-child";
                     includeAll?: boolean;
                     newestFirst?: boolean;
                     excludeExtractResults?: boolean;
-                    excludeKinds: string[];
+                    excludeKinds: components["schemas"]["ServerJobKind"][];
                     cursor?: string;
-                    limit?: number | string;
+                    limit?: number;
                 };
                 header?: never;
                 path?: never;
@@ -7002,14 +6776,10 @@ export interface paths {
                 /** @description OK */
                 200: {
                     headers: {
-                        /** @description Daemon epoch captured before reading live and retained jobs. */
-                        "X-Sockseek-Read-Epoch"?: string;
-                        /** @description Daemon sequence at that read position, encoded as a decimal Int64 string. */
-                        "X-Sockseek-Read-Sequence"?: string;
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["JobSummaryDto"][];
+                        "application/json": components["schemas"]["PageDtoOfJobSummaryDto"];
                     };
                 };
                 /** @description Authentication required or credential expired/revoked. */
@@ -7029,7 +6799,75 @@ export interface paths {
             };
         };
         put?: never;
-        post?: never;
+        /**
+         * Submits a job.
+         * @description The draft's kind selects what runs: an import, a search, a download, a list of further drafts, or an exact peer file or directory. Download kinds accept DownloadBehavior.Manual to pause at AwaitingSelection. To review an import before it runs, create a job preview from the same request.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["JobRequestDto"];
+                };
+            };
+            responses: {
+                /** @description Accepted */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["JobSummaryDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorDto"];
+                    };
+                };
+                /** @description Authentication required or credential expired/revoked. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Access denied. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorDto"];
+                    };
+                };
+                /** @description Service Unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorDto"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -7226,9 +7064,9 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
-                    attemptNumber?: number | string;
-                    afterOrdinal?: number | string;
-                    limit?: number | string;
+                    attemptNumber?: number;
+                    afterOrdinal?: number;
+                    limit?: number;
                 };
                 header?: never;
                 path: {
@@ -7338,74 +7176,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/jobs/{jobId}/raw": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Gets raw search responses for a search job.
-         * @description Use afterSequence to fetch responses after the last seen sequence. HTTP 404 with code SearchResultsUnavailable means the job has no available raw result history.
-         */
-        get: {
-            parameters: {
-                query: {
-                    afterSequence: number | string;
-                    limit?: number | string;
-                };
-                header?: never;
-                path: {
-                    jobId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["SearchRawResultDto"][];
-                    };
-                };
-                /** @description Authentication required or credential expired/revoked. */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Access denied. */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Not Found */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ApiErrorDto"];
-                    };
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/jobs/{jobId}/retrieve-folder": {
+    "/api/jobs/{jobId}/downloads": {
         parameters: {
             query?: never;
             header?: never;
@@ -7415,8 +7186,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Starts a folder retrieval job for a selected album result folder.
-         * @description Retrieves the full remote folder contents for a selected folder result. Search responses can omit child items that did not match the original query.
+         * Starts new downloads from files or a folder among a job's results.
+         * @description The new jobs join the source job's workflow and take their settings from the request options. To answer a job that is awaiting a selection, post to its selection instead.
          */
         post: {
             parameters: {
@@ -7429,82 +7200,7 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": components["schemas"]["RetrieveFolderRequestDto"];
-                };
-            };
-            responses: {
-                /** @description Accepted */
-                202: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["JobSummaryDto"];
-                    };
-                };
-                /** @description Bad Request */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ApiErrorDto"];
-                    };
-                };
-                /** @description Authentication required or credential expired/revoked. */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Access denied. */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Not Found */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/jobs/{jobId}/downloads/files": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Starts one or more file download jobs from selected search result files.
-         * @description The source search job identifies where the candidate refs came from. Per-download settings belong in the request options, not in the original search job.
-         */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    jobId: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["StartFileDownloadsRequestDto"];
+                    "application/json": components["schemas"]["JobResultSelectionDto"];
                 };
             };
             responses: {
@@ -7545,7 +7241,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorDto"];
+                    };
                 };
             };
         };
@@ -7555,7 +7253,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/jobs/{jobId}/downloads/folder": {
+    "/api/jobs/{jobId}/selection": {
         parameters: {
             query?: never;
             header?: never;
@@ -7565,8 +7263,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Starts an album/folder download job from a selected folder result.
-         * @description The source search job identifies where the folder ref came from. Per-download settings belong in the request options, not in the original search job.
+         * Answers a job that is awaiting a selection with the chosen files or folder.
+         * @description A job submitted with DownloadBehavior.Manual waits at AwaitingSelection. The same job resumes with this choice; a song takes one file, a song group several, an album or album group one folder.
          */
         post: {
             parameters: {
@@ -7579,7 +7277,7 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": components["schemas"]["StartFolderDownloadRequestDto"];
+                    "application/json": components["schemas"]["JobResultSelectionDto"];
                 };
             };
             responses: {
@@ -7589,7 +7287,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["JobSummaryDto"];
+                        "application/json": components["schemas"]["JobSummaryDto"][];
                     };
                 };
                 /** @description Bad Request */
@@ -7620,7 +7318,18 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorDto"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorDto"];
+                    };
                 };
             };
         };
@@ -7630,7 +7339,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/jobs/{jobId}/manual/complete": {
+    "/api/jobs/{jobId}/selection/complete": {
         parameters: {
             query?: never;
             header?: never;
@@ -7639,10 +7348,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Completes a manual-selection job without starting additional downloads.
-         * @description Use this when a DownloadBehavior.Manual job reached AwaitingSelection and the caller wants to close the manual step without resuming the job.
-         */
+        /** Ends a job's awaited selection without choosing anything more. */
         post: {
             parameters: {
                 query?: never;
@@ -7680,7 +7386,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorDto"];
+                    };
                 };
             };
         };
@@ -7690,7 +7398,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/jobs/{jobId}/manual/skip": {
+    "/api/jobs/{jobId}/selection/skip": {
         parameters: {
             query?: never;
             header?: never;
@@ -7699,10 +7407,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Skips a manual-selection job without starting additional downloads.
-         * @description Use this when a DownloadBehavior.Manual job reached AwaitingSelection and the caller wants to record an explicit user skip.
-         */
+        /** Skips a job that is awaiting a selection, recording that the user chose to. */
         post: {
             parameters: {
                 query?: never;
@@ -7740,7 +7445,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorDto"];
+                    };
                 };
             };
         };
@@ -7759,7 +7466,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Cancels a job when cancellation is available. */
+        /**
+         * Cancels a job.
+         * @description A job that exists but has finished, or cannot be cancelled yet, answers 409; its canCancel field says so beforehand.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -7797,7 +7507,18 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorDto"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorDto"];
+                    };
                 };
             };
         };
@@ -7847,67 +7568,6 @@ export interface paths {
                 };
                 /** @description Access denied. */
                 403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/workflows/{workflowId}/jobs/display/{displayId}/cancel": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Cancels a workflow job by display id.
-         * @description Convenience endpoint for CLI-style cancellation prompts. Normal GUI clients should prefer AvailableActions on known job ids.
-         */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    workflowId: string;
-                    displayId: number;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Accepted */
-                202: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Authentication required or credential expired/revoked. */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Access denied. */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Not Found */
-                404: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -7978,127 +7638,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/workflows/{workflowId}/jobs/display/{displayId}/next-candidate": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Tries the next candidate for an active job download by display id. */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    workflowId: string;
-                    displayId: number;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Accepted */
-                202: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Authentication required or credential expired/revoked. */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Access denied. */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Not Found */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/jobs/extract": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Submits an input extraction job. */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["SubmitExtractJobRequestDto"];
-                };
-            };
-            responses: {
-                /** @description Accepted */
-                202: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["JobSummaryDto"];
-                    };
-                };
-                /** @description Bad Request */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ApiErrorDto"];
-                    };
-                };
-                /** @description Authentication required or credential expired/revoked. */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Access denied. */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/jobs/effective-settings": {
         parameters: {
             query?: never;
@@ -8121,7 +7660,7 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": components["schemas"]["ResolveEffectiveSettingsRequestDto"];
+                    "application/json": components["schemas"]["JobRequestDto"];
                 };
             };
             responses: {
@@ -8168,587 +7707,6 @@ export interface paths {
                 };
             };
         };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/jobs/search": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Submits a generic Soulseek search job.
-         * @description Search jobs are discovery-oriented. They store raw Soulseek results; use projection endpoints to view those results as files, album folders, or group candidates, then use follow-up download endpoints for selected refs.
-         */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["SubmitSearchJobRequestDto"];
-                };
-            };
-            responses: {
-                /** @description Accepted */
-                202: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["JobSummaryDto"];
-                    };
-                };
-                /** @description Bad Request */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ApiErrorDto"];
-                    };
-                };
-                /** @description Authentication required or credential expired/revoked. */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Access denied. */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/jobs/search/tracks": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Submits a track search job.
-         * @description Track search jobs are suitable for exploratory pick-then-download UIs: inspect projected file candidates from the result endpoints, then start follow-up downloads from selected refs.
-         */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["SubmitTrackSearchJobRequestDto"];
-                };
-            };
-            responses: {
-                /** @description Accepted */
-                202: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["JobSummaryDto"];
-                    };
-                };
-                /** @description Bad Request */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ApiErrorDto"];
-                    };
-                };
-                /** @description Authentication required or credential expired/revoked. */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Access denied. */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/jobs/search/albums": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Submits an album search job.
-         * @description Album search jobs are suitable for exploratory pick-then-download clients: create an immutable Search View, page its directory projection, then commit revision-bound refs.
-         */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["SubmitAlbumSearchJobRequestDto"];
-                };
-            };
-            responses: {
-                /** @description Accepted */
-                202: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["JobSummaryDto"];
-                    };
-                };
-                /** @description Bad Request */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ApiErrorDto"];
-                    };
-                };
-                /** @description Authentication required or credential expired/revoked. */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Access denied. */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/jobs/downloads/song": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Submits a single-file download job.
-         * @description Use DownloadBehavior.Automatic for normal transfer jobs. Use DownloadBehavior.Manual when the job should pause at AwaitingSelection for caller approval/selection before resuming the same job.
-         */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["SubmitSongJobRequestDto"];
-                };
-            };
-            responses: {
-                /** @description Accepted */
-                202: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["JobSummaryDto"];
-                    };
-                };
-                /** @description Bad Request */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ApiErrorDto"];
-                    };
-                };
-                /** @description Authentication required or credential expired/revoked. */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Access denied. */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/jobs/downloads/album": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Submits an album/folder download job.
-         * @description Use DownloadBehavior.Automatic for normal transfer jobs. Use DownloadBehavior.Manual when the job should pause at AwaitingSelection for caller approval/selection before resuming the same job.
-         */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["SubmitAlbumJobRequestDto"];
-                };
-            };
-            responses: {
-                /** @description Accepted */
-                202: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["JobSummaryDto"];
-                    };
-                };
-                /** @description Bad Request */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ApiErrorDto"];
-                    };
-                };
-                /** @description Authentication required or credential expired/revoked. */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Access denied. */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/jobs/groups/tracks": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Submits a grouped track search job.
-         * @description Grouped-song jobs can download automatically or, with DownloadBehavior.Manual, pause after candidate grouping so the caller can choose which child downloads to resume.
-         */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["SubmitSongGroupsJobRequestDto"];
-                };
-            };
-            responses: {
-                /** @description Accepted */
-                202: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["JobSummaryDto"];
-                    };
-                };
-                /** @description Bad Request */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ApiErrorDto"];
-                    };
-                };
-                /** @description Authentication required or credential expired/revoked. */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Access denied. */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/jobs/groups/albums": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Submits a grouped album search job.
-         * @description Grouped album jobs can download automatically or, with DownloadBehavior.Manual, pause after bucket projection so the caller can choose which child downloads to resume.
-         */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["SubmitAlbumGroupsJobRequestDto"];
-                };
-            };
-            responses: {
-                /** @description Accepted */
-                202: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["JobSummaryDto"];
-                    };
-                };
-                /** @description Bad Request */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ApiErrorDto"];
-                    };
-                };
-                /** @description Authentication required or credential expired/revoked. */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Access denied. */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/jobs/lists": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Submits a job list from draft child jobs.
-         * @description Job drafts are submission payloads only. Submitted children appear as normal runtime jobs in subsequent job/workflow snapshots.
-         */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["SubmitJobListRequestDto"];
-                };
-            };
-            responses: {
-                /** @description Accepted */
-                202: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["JobSummaryDto"];
-                    };
-                };
-                /** @description Bad Request */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ApiErrorDto"];
-                    };
-                };
-                /** @description Authentication required or credential expired/revoked. */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Access denied. */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/workflows": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Lists known workflows. */
-        get: {
-            parameters: {
-                query?: {
-                    cursor?: string;
-                    limit?: number | string;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["WorkflowSummaryDto"][];
-                    };
-                };
-                /** @description Authentication required or credential expired/revoked. */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Access denied. */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -8844,7 +7802,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["CancelWorkflowResponseDto"];
+                        "application/json": components["schemas"]["CancelJobsResponseDto"];
                     };
                 };
                 /** @description Authentication required or credential expired/revoked. */
@@ -8893,16 +7851,13 @@ export interface paths {
                     jobId?: string;
                     workflowId?: string;
                     direction?: string;
-                    source?: string;
                     phase?: string;
                     terminalOutcome?: string;
                     username?: string;
                     groupRef?: string;
-                    fromUtc?: string;
-                    toUtc?: string;
                     includeRemoved?: boolean;
                     cursor?: string;
-                    limit?: number | string;
+                    limit?: number;
                 };
                 header?: never;
                 path?: never;
@@ -9016,146 +7971,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/transfers/live": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Pages the bounded live transfer queue. */
-        get: {
-            parameters: {
-                query?: {
-                    direction?: string;
-                    state?: string;
-                    username?: string;
-                    cursor?: string;
-                    limit?: number | string;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["LiveTransferPageDto"];
-                    };
-                };
-                /** @description Bad Request */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ApiErrorDto"];
-                    };
-                };
-                /** @description Authentication required or credential expired/revoked. */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Access denied. */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Service Unavailable */
-                503: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ApiErrorDto"];
-                    };
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/transfers/lookup": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Looks up current visible transfer timeline rows by ID.
-         * @description Uses the same live, queued and retained projection as the timeline. Returns all found IDs in newest-first order without a continuation. Missing IDs are omitted; retained availability is explicit.
-         */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["TransferLookupRequestDto"];
-                };
-            };
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["TransferTimelinePageDto"];
-                    };
-                };
-                /** @description Bad Request */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ApiErrorDto"];
-                    };
-                };
-                /** @description Authentication required or credential expired/revoked. */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Access denied. */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/transfers/timeline": {
         parameters: {
             query?: never;
@@ -9189,72 +8004,6 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["TransferTimelineUpdateDto"];
-                    };
-                };
-                /** @description Bad Request */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ApiErrorDto"];
-                    };
-                };
-                /** @description Authentication required or credential expired/revoked. */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Access denied. */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/transfers/group-summaries": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Gets moving whole-group totals for the requested transfer groups.
-         * @description Uses the retained transfer ledger with a live overlay; group refs are opaque, and an unavailable retained resource does not yield authoritative totals.
-         */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["TransferGroupSummariesRequestDto"];
-                };
-            };
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["TransferGroupSummariesResponseDto"];
                     };
                 };
                 /** @description Bad Request */
@@ -9682,9 +8431,9 @@ export interface paths {
         /** Lists current and retained attempts for one transfer. */
         get: {
             parameters: {
-                query: {
-                    afterAttemptNumber: number | string;
-                    limit?: number | string;
+                query?: {
+                    cursor?: number;
+                    limit?: number;
                 };
                 header?: never;
                 path: {
@@ -9700,7 +8449,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["TransferAttemptHistoryDto"][];
+                        "application/json": components["schemas"]["PageDtoOfTransferAttemptHistoryDto"];
                     };
                 };
                 /** @description Bad Request */
@@ -9864,67 +8613,6 @@ export interface paths {
                 };
             };
         };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/sharing/scans/{scanId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Gets an active or recently completed share scan. */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    scanId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ShareScanStateDto"];
-                    };
-                };
-                /** @description Authentication required or credential expired/revoked. */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Access denied. */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Not Found */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ApiErrorDto"];
-                    };
-                };
-            };
-        };
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -10343,9 +9031,9 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
-                    parentId?: number | string;
+                    parentId?: number;
                     cursor?: string;
-                    limit?: number | string;
+                    limit?: number;
                 };
                 header?: never;
                 path: {
@@ -10426,7 +9114,7 @@ export interface paths {
             parameters: {
                 query?: {
                     cursor?: string;
-                    limit?: number | string;
+                    limit?: number;
                 };
                 header?: never;
                 path: {
@@ -10518,7 +9206,7 @@ export interface paths {
                 query: {
                     query: string;
                     cursor?: string;
-                    limit?: number | string;
+                    limit?: number;
                 };
                 header?: never;
                 path: {
@@ -10594,7 +9282,7 @@ export interface components {
     schemas: {
         ActivityEventDto: {
             /** Format: int64 */
-            sequence: number | string;
+            sequence: number;
             /** Format: date-time */
             occurredAtUtc: string;
             type: string;
@@ -10606,29 +9294,29 @@ export interface components {
             transferId?: null | string;
             payload: {
                 /** @enum {string} */
-                kind?: "jobStatus";
+                kind?: "JobStatus";
                 /** Format: int32 */
-                displayId: number | string;
+                displayId: number;
                 status: string;
             } | {
                 /** @enum {string} */
-                kind?: "jobMessage";
+                kind?: "JobMessage";
                 /** Format: int32 */
-                displayId: number | string;
+                displayId: number;
                 level: string;
                 source?: null | string;
                 message: string;
             } | {
                 /** @enum {string} */
-                kind?: "workflowMessage";
+                kind?: "WorkflowMessage";
                 level: string;
                 source?: null | string;
                 message: string;
             } | {
                 /** @enum {string} */
-                kind?: "diagnostic";
+                kind?: "Diagnostic";
                 /** Format: int32 */
-                displayId?: null | number | string;
+                displayId?: null | number;
                 scope: string;
                 message: string;
                 exceptionType: string;
@@ -10636,42 +9324,42 @@ export interface components {
                 source?: null | string;
             } | {
                 /** @enum {string} */
-                kind?: "extractionStarted";
+                kind?: "ExtractionStarted";
                 /** Format: int32 */
-                displayId: number | string;
+                displayId: number;
                 input: string;
                 inputType?: null | string;
                 source?: null | string;
             } | {
                 /** @enum {string} */
-                kind?: "downloadAttemptFailed";
+                kind?: "DownloadAttemptFailed";
                 /** Format: int32 */
-                displayId: number | string;
+                displayId: number;
                 username?: null | string;
                 remotePath?: null | string;
                 outputPath: string;
                 /** Format: int32 */
-                attempt: number | string;
+                attempt: number;
                 /** Format: int32 */
-                maxAttempts: number | string;
+                maxAttempts: number;
                 exceptionType: string;
                 exceptionMessage: string;
             } | {
                 /** @enum {string} */
-                kind?: "trackBatchResolved";
+                kind?: "TrackBatchResolved";
                 /** Format: int32 */
-                displayId: number | string;
+                displayId: number;
                 isNormal: boolean;
                 printOption: number;
                 /** Format: int32 */
-                pendingCount: number | string;
+                pendingCount: number;
                 /** Format: int32 */
-                existingCount: number | string;
+                existingCount: number;
                 /** Format: int32 */
-                notFoundCount: number | string;
+                notFoundCount: number;
             } | {
                 /** @enum {string} */
-                kind?: "sessionChanged";
+                kind?: "SessionChanged";
                 session: {
                     state: string;
                     flags: string[];
@@ -10682,29 +9370,29 @@ export interface components {
         };
         ActivityPayloadDto: {
             /** @enum {string} */
-            kind?: "jobStatus";
+            kind?: "JobStatus";
             /** Format: int32 */
-            displayId: number | string;
+            displayId: number;
             status: string;
         } | {
             /** @enum {string} */
-            kind?: "jobMessage";
+            kind?: "JobMessage";
             /** Format: int32 */
-            displayId: number | string;
+            displayId: number;
             level: string;
             source?: null | string;
             message: string;
         } | {
             /** @enum {string} */
-            kind?: "workflowMessage";
+            kind?: "WorkflowMessage";
             level: string;
             source?: null | string;
             message: string;
         } | {
             /** @enum {string} */
-            kind?: "diagnostic";
+            kind?: "Diagnostic";
             /** Format: int32 */
-            displayId?: null | number | string;
+            displayId?: null | number;
             scope: string;
             message: string;
             exceptionType: string;
@@ -10712,42 +9400,42 @@ export interface components {
             source?: null | string;
         } | {
             /** @enum {string} */
-            kind?: "extractionStarted";
+            kind?: "ExtractionStarted";
             /** Format: int32 */
-            displayId: number | string;
+            displayId: number;
             input: string;
             inputType?: null | string;
             source?: null | string;
         } | {
             /** @enum {string} */
-            kind?: "downloadAttemptFailed";
+            kind?: "DownloadAttemptFailed";
             /** Format: int32 */
-            displayId: number | string;
+            displayId: number;
             username?: null | string;
             remotePath?: null | string;
             outputPath: string;
             /** Format: int32 */
-            attempt: number | string;
+            attempt: number;
             /** Format: int32 */
-            maxAttempts: number | string;
+            maxAttempts: number;
             exceptionType: string;
             exceptionMessage: string;
         } | {
             /** @enum {string} */
-            kind?: "trackBatchResolved";
+            kind?: "TrackBatchResolved";
             /** Format: int32 */
-            displayId: number | string;
+            displayId: number;
             isNormal: boolean;
             printOption: number;
             /** Format: int32 */
-            pendingCount: number | string;
+            pendingCount: number;
             /** Format: int32 */
-            existingCount: number | string;
+            existingCount: number;
             /** Format: int32 */
-            notFoundCount: number | string;
+            notFoundCount: number;
         } | {
             /** @enum {string} */
-            kind?: "sessionChanged";
+            kind?: "SessionChanged";
             session: {
                 state: string;
                 flags: string[];
@@ -10757,7 +9445,7 @@ export interface components {
         };
         ActivityPayloadDtoDiagnosticActivityDto: {
             /** Format: int32 */
-            displayId?: null | number | string;
+            displayId?: null | number;
             scope: string;
             message: string;
             exceptionType: string;
@@ -10766,34 +9454,34 @@ export interface components {
         };
         ActivityPayloadDtoDownloadAttemptFailedActivityDto: {
             /** Format: int32 */
-            displayId: number | string;
+            displayId: number;
             username?: null | string;
             remotePath?: null | string;
             outputPath: string;
             /** Format: int32 */
-            attempt: number | string;
+            attempt: number;
             /** Format: int32 */
-            maxAttempts: number | string;
+            maxAttempts: number;
             exceptionType: string;
             exceptionMessage: string;
         };
         ActivityPayloadDtoExtractionStartedActivityDto: {
             /** Format: int32 */
-            displayId: number | string;
+            displayId: number;
             input: string;
             inputType?: null | string;
             source?: null | string;
         };
         ActivityPayloadDtoJobMessageActivityDto: {
             /** Format: int32 */
-            displayId: number | string;
+            displayId: number;
             level: string;
             source?: null | string;
             message: string;
         };
         ActivityPayloadDtoJobStatusActivityDto: {
             /** Format: int32 */
-            displayId: number | string;
+            displayId: number;
             status: string;
         };
         ActivityPayloadDtoSessionChangedActivityDto: {
@@ -10806,15 +9494,15 @@ export interface components {
         };
         ActivityPayloadDtoTrackBatchResolvedActivityDto: {
             /** Format: int32 */
-            displayId: number | string;
+            displayId: number;
             isNormal: boolean;
             printOption: number;
             /** Format: int32 */
-            pendingCount: number | string;
+            pendingCount: number;
             /** Format: int32 */
-            existingCount: number | string;
+            existingCount: number;
             /** Format: int32 */
-            notFoundCount: number | string;
+            notFoundCount: number;
         };
         ActivityPayloadDtoWorkflowMessageActivityDto: {
             level: string;
@@ -10824,7 +9512,8 @@ export interface components {
         AddRoomMemberRequestDto: {
             username: string;
         };
-        AlbumArtOption: number;
+        /** @enum {unknown} */
+        AlbumArtOption: "Default" | "Most" | "Largest" | null;
         AlbumFolderDownloadSelectionDto: {
             files?: null | components["schemas"]["FileCandidateRefDto"][];
             /** @default false */
@@ -10853,35 +9542,16 @@ export interface components {
             id: string;
             name: string;
             /** Format: date-time */
-            createdAt: string;
+            createdAtUtc: string;
         };
         AppliedProfileDto: {
             name: string;
             source: string;
         };
-        AttemptedSongFileDto: {
-            target: {
-                username: string;
-                filename: string;
-                /** Format: int64 */
-                size?: null | number | string;
-                extension?: null | string;
-                /** Format: int32 */
-                bitRate?: null | number | string;
-                /** Format: int32 */
-                bitDepth?: null | number | string;
-                /** Format: int32 */
-                sampleRate?: null | number | string;
-                /** Format: int32 */
-                length?: null | number | string;
-                attributes?: components["schemas"]["FileAttributeDto"][] | null;
-            };
-            peer: components["schemas"]["PeerInfoDto"];
-        };
         AvailableRoomDto: {
             name: string;
             /** Format: int32 */
-            userCount: number | string;
+            userCount: number;
             kind: components["schemas"]["ChatRoomKind"];
             owned: boolean;
             moderated: boolean;
@@ -10902,98 +9572,98 @@ export interface components {
         };
         BrowseDirectoryEntryDto: {
             /** Format: int64 */
-            directoryId: number | string;
+            directoryId: number;
             /** Format: int64 */
-            parentId?: null | number | string;
+            parentId?: null | number;
             name: string;
             displayPath: string;
             visibility: components["schemas"]["ShareVisibility"];
             isSynthetic: boolean;
             /** Format: int64 */
-            directDirectoryCount: number | string;
+            directDirectoryCount: number;
             /** Format: int64 */
-            directFileCount: number | string;
+            directFileCount: number;
             /** Format: int64 */
-            recursiveFileCount: number | string;
+            recursiveFileCount: number;
             /** Format: int64 */
-            recursiveFileBytes: number | string;
+            recursiveFileBytes: number;
             /** Format: int64 */
-            lockedDescendantCount: number | string;
+            lockedDescendantCount: number;
             hasChildren: boolean;
             /** Format: int64 */
-            totalRecursiveFileCount?: null | number | string;
+            totalRecursiveFileCount?: null | number;
             /** Format: int64 */
-            totalRecursiveFileBytes?: null | number | string;
+            totalRecursiveFileBytes?: null | number;
         };
         BrowseFileEntryDto: {
             /** Format: int64 */
-            fileId: number | string;
+            fileId: number;
             /** Format: int64 */
-            directoryId: number | string;
+            directoryId: number;
             visibility: components["schemas"]["ShareVisibility"];
             file: components["schemas"]["FileMetadataDto"];
         };
         BrowseSearchEntryDto: {
             kind: components["schemas"]["BrowseSearchEntryKind"];
             /** Format: int64 */
-            entryId: number | string;
+            entryId: number;
             /** Format: int64 */
-            directoryId: number | string;
+            directoryId: number;
             /** Format: int64 */
-            parentDirectoryId?: null | number | string;
+            parentDirectoryId?: null | number;
             name: string;
             displayPath: string;
             visibility: components["schemas"]["ShareVisibility"];
             /** Format: int64 */
-            publicMatchingFileCount: number | string;
+            publicMatchingFileCount: number;
             /** Format: int64 */
-            publicMatchingBytes: number | string;
+            publicMatchingBytes: number;
             /** Format: int64 */
-            lockedMatchingFileCount: number | string;
+            lockedMatchingFileCount: number;
             /** Format: int64 */
-            lockedMatchingBytes: number | string;
+            lockedMatchingBytes: number;
             /** Format: int64 */
-            fileSize?: null | number | string;
+            fileSize?: null | number;
             extension?: null | string;
             /** Format: int32 */
-            bitRate?: null | number | string;
+            bitRate?: null | number;
             /** Format: int32 */
-            bitDepth?: null | number | string;
+            bitDepth?: null | number;
             /** Format: int32 */
-            sampleRate?: null | number | string;
+            sampleRate?: null | number;
             /** Format: int32 */
-            length?: null | number | string;
+            length?: null | number;
             /** Format: int64 */
-            publicSubtreeFileCount?: null | number | string;
+            publicSubtreeFileCount?: null | number;
             /** Format: int64 */
-            publicSubtreeBytes?: null | number | string;
+            publicSubtreeBytes?: null | number;
             /** Format: int64 */
-            totalSubtreeFileCount?: null | number | string;
+            totalSubtreeFileCount?: null | number;
             /** Format: int64 */
-            totalSubtreeBytes?: null | number | string;
+            totalSubtreeBytes?: null | number;
         };
         /** @enum {unknown} */
-        BrowseSearchEntryKind: "directory" | "file";
+        BrowseSearchEntryKind: "Directory" | "File";
         BrowseSearchPageDto: {
             /** Format: uuid */
             browseId: string;
             /** Format: int64 */
-            browseRevision: number | string;
+            browseRevision: number;
             query: string;
             items: components["schemas"]["BrowseSearchEntryDto"][];
             /** Format: int64 */
-            publicMatchingFileCount: number | string;
+            publicMatchingFileCount: number;
             /** Format: int64 */
-            publicMatchingBytes: number | string;
+            publicMatchingBytes: number;
             /** Format: int64 */
-            lockedMatchingFileCount: number | string;
+            lockedMatchingFileCount: number;
             /** Format: int64 */
-            lockedMatchingBytes: number | string;
+            lockedMatchingBytes: number;
             nextCursor?: null | string;
             /** Format: int64 */
-            matchingFileCount?: number | string;
+            matchingFileCount?: number;
             /** Format: int64 */
-            matchingBytes?: number | string;
+            matchingBytes?: number;
         };
         BulkCancelTransfersRequestDto: {
             direction: components["schemas"]["TransferCommandDirection"];
@@ -11003,11 +9673,7 @@ export interface components {
         };
         CancelJobsResponseDto: {
             /** Format: int32 */
-            cancelled: number | string;
-        };
-        CancelWorkflowResponseDto: {
-            /** Format: int32 */
-            cancelled: number | string;
+            cancelled: number;
         };
         /** @enum {integer} */
         ChatLiveMessageTailSize: 100;
@@ -11017,7 +9683,7 @@ export interface components {
             /** Format: uuid */
             messageId: string;
             /** Format: int64 */
-            sequence: number | string;
+            sequence: number;
             targetKind: components["schemas"]["ChatTargetKind"];
             /** Format: uuid */
             targetId: string;
@@ -11031,10 +9697,6 @@ export interface components {
             state: components["schemas"]["ChatMessageState"];
             failureReason?: null | string;
         };
-        ChatMessagePageDto: {
-            items: components["schemas"]["ChatMessageDto"][];
-            nextCursor?: null | string;
-        };
         /** @enum {unknown} */
         ChatMessageState: "Received" | "Pending" | "Sent" | "Failed" | "Unknown";
         ChatRoomDetailDto: {
@@ -11046,10 +9708,6 @@ export interface components {
         ChatRoomJoinPhase: "Disconnected" | "Joining" | "Joined" | "Leaving" | "Failed";
         /** @enum {unknown} */
         ChatRoomKind: "Unknown" | "Public" | "Private";
-        ChatRoomPageDto: {
-            items: components["schemas"]["ChatRoomSummaryDto"][];
-            nextCursor?: null | string;
-        };
         ChatRoomSummaryDto: {
             /** Format: uuid */
             roomId: string;
@@ -11063,31 +9721,31 @@ export interface components {
             phase: components["schemas"]["ChatRoomJoinPhase"];
             failureReason?: null | string;
             /** Format: int32 */
-            memberCount: number | string;
+            memberCount: number;
             /** Format: int64 */
-            memberRevision: number | string;
+            memberRevision: number;
             rosterComplete: boolean;
             /** Format: int32 */
-            unreadCount: number | string;
+            unreadCount: number;
             /** Format: int64 */
-            lastReadSequence: number | string;
+            lastReadSequence: number;
             /** Format: int64 */
-            revision: number | string;
+            revision: number;
             lastMessage?: null | components["schemas"]["ChatMessageDto"];
         };
         ChatRuntimeStateDto: {
             state: components["schemas"]["DaemonFeatureState"];
             reason?: null | string;
             /** Format: int32 */
-            desiredRoomCount: number | string;
+            desiredRoomCount: number;
             /** Format: int32 */
-            joinedRoomCount: number | string;
+            joinedRoomCount: number;
             /** Format: int32 */
-            unreadPrivateMessageCount: number | string;
+            unreadPrivateMessageCount: number;
             /** Format: int32 */
-            unreadRoomMessageCount: number | string;
+            unreadRoomMessageCount: number;
             /** Format: int64 */
-            revision: number | string;
+            revision: number;
         };
         ChatTargetDeltaDto: {
             /** @enum {unknown} */
@@ -11100,16 +9758,16 @@ export interface components {
                 username: string;
                 privateMessagesBlocked: boolean;
                 /** Format: int32 */
-                unreadCount: number | string;
+                unreadCount: number;
                 /** Format: int64 */
-                lastReadSequence: number | string;
+                lastReadSequence: number;
                 /** Format: int64 */
-                revision: number | string;
+                revision: number;
                 lastMessage?: {
                     /** Format: uuid */
                     messageId: string;
                     /** Format: int64 */
-                    sequence: number | string;
+                    sequence: number;
                     /** @enum {unknown} */
                     targetKind: "Direct" | "Room";
                     /** Format: uuid */
@@ -11142,21 +9800,21 @@ export interface components {
                 phase: "Disconnected" | "Joining" | "Joined" | "Leaving" | "Failed";
                 failureReason?: null | string;
                 /** Format: int32 */
-                memberCount: number | string;
+                memberCount: number;
                 /** Format: int64 */
-                memberRevision: number | string;
+                memberRevision: number;
                 rosterComplete: boolean;
                 /** Format: int32 */
-                unreadCount: number | string;
+                unreadCount: number;
                 /** Format: int64 */
-                lastReadSequence: number | string;
+                lastReadSequence: number;
                 /** Format: int64 */
-                revision: number | string;
+                revision: number;
                 lastMessage?: {
                     /** Format: uuid */
                     messageId: string;
                     /** Format: int64 */
-                    sequence: number | string;
+                    sequence: number;
                     /** @enum {unknown} */
                     targetKind: "Direct" | "Room";
                     /** Format: uuid */
@@ -11178,7 +9836,7 @@ export interface components {
                 /** Format: uuid */
                 messageId: string;
                 /** Format: int64 */
-                sequence: number | string;
+                sequence: number;
                 /** @enum {unknown} */
                 targetKind: "Direct" | "Room";
                 /** Format: uuid */
@@ -11222,7 +9880,7 @@ export interface components {
         };
         CommitJobPreviewRequestDto: {
             /** Format: int64 */
-            revision: number | string;
+            revision: number;
             selection: components["schemas"]["RefSelectionExpressionDto"];
             /** Format: uuid */
             idempotencyKey: string;
@@ -11237,22 +9895,22 @@ export interface components {
             /** Format: uuid */
             workflowId?: null | string;
             /** Format: int32 */
-            requestedCount: number | string;
+            requestedCount: number;
             /** Format: int32 */
-            resolvedCount: number | string;
+            resolvedCount: number;
             /** Format: int32 */
-            submittedCount: number | string;
+            submittedCount: number;
             /** Format: int32 */
-            skippedCount: number | string;
+            skippedCount: number;
             /** Format: int32 */
-            rejectedCount: number | string;
-            rejectionReasons: components["schemas"]["SubmissionReasonCountDto"][];
+            rejectedCount: number;
+            rejectionReasons: components["schemas"]["ReasonCountDto"][];
             /** Format: uuid */
             rootJobId?: null | string;
         };
         CommitSearchViewSelectionRequestDto: {
             /** Format: int64 */
-            revision: number | string;
+            revision: number;
             selection: components["schemas"]["RefSelectionExpressionDto"];
             /** Format: uuid */
             idempotencyKey: string;
@@ -11275,22 +9933,22 @@ export interface components {
             /** Format: uuid */
             viewId: string;
             /** Format: int64 */
-            viewRevision: number | string;
+            viewRevision: number;
             /** Format: uuid */
             submissionId?: null | string;
             /** Format: uuid */
             workflowId?: null | string;
             /** Format: int64 */
-            requestedCount: number | string;
+            requestedCount: number;
             /** Format: int64 */
-            resolvedCount: number | string;
+            resolvedCount: number;
             /** Format: int64 */
-            submittedCount: number | string;
+            submittedCount: number;
             /** Format: int64 */
-            skippedCount: number | string;
+            skippedCount: number;
             /** Format: int64 */
-            rejectedCount: number | string;
-            rejectionReasons: components["schemas"]["SubmissionReasonCountDto"][];
+            rejectedCount: number;
+            rejectionReasons: components["schemas"]["ReasonCountDto"][];
             /** Format: uuid */
             jobId?: null | string;
         };
@@ -11302,16 +9960,12 @@ export interface components {
             reloadFailed: boolean;
             error?: null | string;
             /** Format: int32 */
-            errorLine?: null | number | string;
+            errorLine?: null | number;
             /**
              * Format: int32
              * @default 0
              */
-            revision: number | string;
-        };
-        ConversationPageDto: {
-            items: components["schemas"]["ConversationSummaryDto"][];
-            nextCursor?: null | string;
+            revision: number;
         };
         ConversationSummaryDto: {
             /** Format: uuid */
@@ -11319,16 +9973,16 @@ export interface components {
             username: string;
             privateMessagesBlocked: boolean;
             /** Format: int32 */
-            unreadCount: number | string;
+            unreadCount: number;
             /** Format: int64 */
-            lastReadSequence: number | string;
+            lastReadSequence: number;
             /** Format: int64 */
-            revision: number | string;
+            revision: number;
             lastMessage?: null | components["schemas"]["ChatMessageDto"];
         };
         CountSearchViewSelectionRequestDto: {
             /** Format: int64 */
-            revision: number | string;
+            revision: number;
             selection: components["schemas"]["RefSelectionExpressionDto"];
             excludedFileRefs?: null | string[];
             includedFileRefs?: null | string[];
@@ -11345,13 +9999,13 @@ export interface components {
         };
         CountSearchViewSelectionResponseDto: {
             /** Format: int64 */
-            revision: number | string;
+            revision: number;
             /** Format: int64 */
-            publicFileCount: number | string;
+            publicFileCount: number;
             /** Format: int64 */
-            lockedFileCount: number | string;
+            lockedFileCount: number;
             /** Format: int64 */
-            selectedItemCount: number | string;
+            selectedItemCount: number;
             missingRefs?: null | string[];
         };
         CreateApiKeyRequestDto: {
@@ -11360,10 +10014,6 @@ export interface components {
         CreatedApiKeyDto: {
             key: components["schemas"]["ApiKeyDto"];
             secret: string;
-        };
-        CreateJobPreviewRequestDto: {
-            job: components["schemas"]["JobDraftDto"];
-            options?: null | components["schemas"]["SubmissionOptionsDto"];
         };
         CreateJobPreviewResponseDto: {
             preview: components["schemas"]["JobPreviewSummaryDto"];
@@ -11397,10 +10047,10 @@ export interface components {
         DaemonStateDetail: "Full" | "Overview";
         DaemonStateDto: {
             /** Format: int64 */
-            revision: number | string;
+            revision: number;
             soulseekClient: components["schemas"]["SoulseekClientStatusDto"];
             /** Format: int32 */
-            restartCount: number | string;
+            restartCount: number;
             /** Format: date-time */
             searchRateLimitResetsAtUtc?: null | string;
             sharing: components["schemas"]["SharingStateDto"];
@@ -11411,7 +10061,7 @@ export interface components {
              * Format: int64
              * @default 0
              */
-            terminalTransferCommitRevision: number | string;
+            terminalTransferCommitRevision: number;
             configuration?: null | components["schemas"]["ConfigurationStatusDto"];
             update?: null | components["schemas"]["AvailableUpdateDto"];
         };
@@ -11420,26 +10070,26 @@ export interface components {
         };
         DeleteCompletedJobsResponseDto: {
             /** Format: int32 */
-            deletedSubmissions: number | string;
+            deletedSubmissions: number;
             /** Format: int32 */
-            deletedJobs: number | string;
+            deletedJobs: number;
             /** Format: int32 */
-            skippedSubmissions: number | string;
+            skippedSubmissions: number;
         };
         DeleteSubmissionResponseDto: {
             /** Format: uuid */
             submissionId: string;
             /** Format: int32 */
-            affectedSubmissionCount: number | string;
+            affectedSubmissionCount: number;
             /** Format: int32 */
-            affectedJobCount: number | string;
+            affectedJobCount: number;
             /** Format: int32 */
-            rejectedSubmissionCount: number | string;
-            rejectionReasons: components["schemas"]["SubmissionReasonCountDto"][];
+            rejectedSubmissionCount: number;
+            rejectionReasons: components["schemas"]["ReasonCountDto"][];
         };
         DiagnosticActivityDto: {
             /** Format: int32 */
-            displayId?: null | number | string;
+            displayId?: null | number;
             scope: string;
             message: string;
             exceptionType: string;
@@ -11449,58 +10099,58 @@ export interface components {
         DirectoryDownloadStateDto: {
             phase: string;
             /** Format: int32 */
-            attemptNumber?: null | number | string;
+            attemptNumber?: null | number;
             downloadPath?: null | string;
             /** Format: int32 */
-            fileCount: number | string;
+            fileCount: number;
             /** Format: int32 */
-            terminalFileCount: number | string;
+            terminalFileCount: number;
             /** Format: int32 */
-            successfulFileCount: number | string;
+            successfulFileCount: number;
             /** Format: int32 */
-            failedFileCount: number | string;
+            failedFileCount: number;
             /** Format: int64 */
-            bytesTransferred: number | string;
+            bytesTransferred: number;
             /** Format: int64 */
-            totalKnownBytes: number | string;
+            totalKnownBytes: number;
             /** Format: double */
-            progressPercent?: null | number | string;
+            progressPercent?: null | number;
             /** Format: int32 */
-            unknownFileSizeCount: number | string;
+            unknownFileSizeCount: number;
             existingFileSource?: null | components["schemas"]["ServerExistingFileSource"];
             /**
              * Format: int32
              * @default 0
              */
-            skippedFileCount: number | string;
+            skippedFileCount: number;
             /**
              * Format: int32
              * @default 0
              */
-            downloadedFileCount: number | string;
+            downloadedFileCount: number;
             /**
              * Format: int32
              * @default 0
              */
-            reusedFileCount: number | string;
+            reusedFileCount: number;
         };
         DirectoryManifestEntryDto: {
             /** Format: int32 */
-            ordinal: number | string;
+            ordinal: number;
             target?: null | {
                 username: string;
                 filename: string;
                 /** Format: int64 */
-                size?: null | number | string;
+                size?: null | number;
                 extension?: null | string;
                 /** Format: int32 */
-                bitRate?: null | number | string;
+                bitRate?: null | number;
                 /** Format: int32 */
-                bitDepth?: null | number | string;
+                bitDepth?: null | number;
                 /** Format: int32 */
-                sampleRate?: null | number | string;
+                sampleRate?: null | number;
                 /** Format: int32 */
-                length?: null | number | string;
+                length?: null | number;
                 attributes?: components["schemas"]["FileAttributeDto"][] | null;
             };
             relativeDirectoryComponents: string[];
@@ -11511,36 +10161,36 @@ export interface components {
         };
         DirectoryManifestPageDto: {
             /** Format: int32 */
-            attemptNumber: number | string;
+            attemptNumber: number;
             displayRoot: string;
             /** Format: int32 */
-            entryCount: number | string;
+            entryCount: number;
             /** Format: int64 */
-            totalKnownBytes: number | string;
+            totalKnownBytes: number;
             childrenMaterialized: boolean;
             /** Format: int32 */
-            supplementalEntryCount: number | string;
+            supplementalEntryCount: number;
             /** Format: int64 */
-            jobRevision: number | string;
+            jobRevision: number;
             items: components["schemas"]["DirectoryManifestEntryDto"][];
             /** Format: int32 */
-            nextOrdinal?: null | number | string;
+            nextOrdinal?: null | number;
         };
         DirectoryTransferEntryDto: {
             target: {
                 username: string;
                 filename: string;
                 /** Format: int64 */
-                size?: null | number | string;
+                size?: null | number;
                 extension?: null | string;
                 /** Format: int32 */
-                bitRate?: null | number | string;
+                bitRate?: null | number;
                 /** Format: int32 */
-                bitDepth?: null | number | string;
+                bitDepth?: null | number;
                 /** Format: int32 */
-                sampleRate?: null | number | string;
+                sampleRate?: null | number;
                 /** Format: int32 */
-                length?: null | number | string;
+                length?: null | number;
                 attributes?: components["schemas"]["FileAttributeDto"][] | null;
             };
             relativeDirectoryComponents: string[];
@@ -11552,37 +10202,37 @@ export interface components {
                     username: string;
                     filename: string;
                     /** Format: int64 */
-                    size?: null | number | string;
+                    size?: null | number;
                     extension?: null | string;
                     /** Format: int32 */
-                    bitRate?: null | number | string;
+                    bitRate?: null | number;
                     /** Format: int32 */
-                    bitDepth?: null | number | string;
+                    bitDepth?: null | number;
                     /** Format: int32 */
-                    sampleRate?: null | number | string;
+                    sampleRate?: null | number;
                     /** Format: int32 */
-                    length?: null | number | string;
+                    length?: null | number;
                     attributes?: {
                         type: string;
                         /** Format: int32 */
-                        value: number | string;
+                        value: number;
                     }[] | null;
                 };
                 relativeDirectoryComponents: string[];
             }[];
             /** Format: int64 */
-            totalKnownBytes: number | string;
+            totalKnownBytes: number;
         };
         DownloadAttemptFailedActivityDto: {
             /** Format: int32 */
-            displayId: number | string;
+            displayId: number;
             username?: null | string;
             remotePath?: null | string;
             outputPath: string;
             /** Format: int32 */
-            attempt: number | string;
+            attempt: number;
             /** Format: int32 */
-            maxAttempts: number | string;
+            maxAttempts: number;
             exceptionType: string;
             exceptionMessage: string;
         };
@@ -11616,9 +10266,9 @@ export interface components {
         EffectiveDownloadSettingsDto: {
             values: components["schemas"]["DownloadSettingsPatchDto"];
             /** Format: int32 */
-            onCompleteCommandCount: number | string;
+            onCompleteCommandCount: number;
             /** Format: int32 */
-            regexRuleCount: number | string;
+            regexRuleCount: number;
             spotifyClientIdConfigured: boolean;
             spotifyClientSecretConfigured: boolean;
             spotifyTokenConfigured: boolean;
@@ -11629,14 +10279,15 @@ export interface components {
             /** @default false */
             soundCloudTokenConfigured: boolean;
         };
-        ExtractionMode: number;
+        /** @enum {unknown} */
+        ExtractionMode: "Song" | "Album" | "General" | null;
         ExtractionSettingsPatchDto: {
             input?: null | string;
             inputType?: null | components["schemas"]["ServerInputType"];
             /** Format: int32 */
-            maxTracks?: null | number | string;
+            maxTracks?: null | number;
             /** Format: int32 */
-            offset?: null | number | string;
+            offset?: null | number;
             reverse?: null | boolean;
             removeTracksFromSource?: null | boolean;
             requestedMode?: null | components["schemas"]["ExtractionMode"];
@@ -11647,7 +10298,7 @@ export interface components {
         };
         ExtractionStartedActivityDto: {
             /** Format: int32 */
-            displayId: number | string;
+            displayId: number;
             input: string;
             inputType?: null | string;
             source?: null | string;
@@ -11660,7 +10311,7 @@ export interface components {
         FileAttributeDto: {
             type: string;
             /** Format: int32 */
-            value: number | string;
+            value: number;
         };
         FileCandidateRefDto: {
             username: string;
@@ -11668,19 +10319,19 @@ export interface components {
         };
         FileConditionsPatchDto: {
             /** Format: int32 */
-            lengthTolerance?: null | number | string;
+            lengthTolerance?: null | number;
             /** Format: int32 */
-            minBitrate?: null | number | string;
+            minBitrate?: null | number;
             /** Format: int32 */
-            maxBitrate?: null | number | string;
+            maxBitrate?: null | number;
             /** Format: int32 */
-            minSampleRate?: null | number | string;
+            minSampleRate?: null | number;
             /** Format: int32 */
-            maxSampleRate?: null | number | string;
+            maxSampleRate?: null | number;
             /** Format: int32 */
-            minBitDepth?: null | number | string;
+            minBitDepth?: null | number;
             /** Format: int32 */
-            maxBitDepth?: null | number | string;
+            maxBitDepth?: null | number;
             strictTitle?: null | boolean;
             strictArtist?: null | boolean;
             strictAlbum?: null | boolean;
@@ -11701,11 +10352,11 @@ export interface components {
         FileDownloadStateDto: {
             downloadPath?: null | string;
             /** Format: int64 */
-            bytesTransferred: number | string;
+            bytesTransferred: number;
             /** Format: int64 */
-            fileSize?: null | number | string;
+            fileSize?: null | number;
             /** Format: double */
-            progressPercent?: null | number | string;
+            progressPercent?: null | number;
             existingFileSource?: null | components["schemas"]["ServerExistingFileSource"];
             /** @default false */
             reused: boolean;
@@ -11713,30 +10364,30 @@ export interface components {
         FileMetadataDto: {
             name: string;
             /** Format: int64 */
-            size: number | string;
+            size: number;
             extension?: null | string;
             /** Format: int32 */
-            bitRate?: null | number | string;
+            bitRate?: null | number;
             /** Format: int32 */
-            bitDepth?: null | number | string;
+            bitDepth?: null | number;
             /** Format: int32 */
-            sampleRate?: null | number | string;
+            sampleRate?: null | number;
             /** Format: int32 */
-            length?: null | number | string;
+            length?: null | number;
             attributes?: null | components["schemas"]["FileAttributeDto"][];
         };
         FolderConditionsPatchDto: {
             /** Format: int32 */
-            minTrackCount?: null | number | string;
+            minTrackCount?: null | number;
             /** Format: int32 */
-            maxTrackCount?: null | number | string;
+            maxTrackCount?: null | number;
             requiredTrackTitles?: null | components["schemas"]["CollectionPatchDtoOfstring"];
             clearMinTrackCount?: null | boolean;
             clearMaxTrackCount?: null | boolean;
         };
         FolderRetryStatusDto: {
             /** Format: int32 */
-            missingFiles: number | string;
+            missingFiles: number;
             completedOnRetry: boolean;
         };
         /** @enum {unknown} */
@@ -11751,7 +10402,7 @@ export interface components {
             artifactId: string;
             sha256: string;
             /** Format: int64 */
-            length: number | string;
+            length: number;
             /** Format: date-time */
             createdAtUtc: string;
             /** Format: date-time */
@@ -11766,7 +10417,7 @@ export interface components {
             /** Format: uuid */
             jobId: string;
             /** Format: int64 */
-            revision: number | string;
+            revision: number;
             added?: null | components["schemas"]["JobSummaryDto"];
             display?: null | components["schemas"]["JobDisplayFieldsDto"];
             lifecycle?: null | components["schemas"]["JobLifecycleFieldsDto"];
@@ -11778,24 +10429,24 @@ export interface components {
             summary: components["schemas"]["JobSummaryDto"];
             payload?: null | components["schemas"]["JobPayloadDto"];
             /** Format: int32 */
-            childCount: number | string;
+            childCount: number;
             /** @default false */
             sourceJobAvailable: boolean;
             repeatOptions?: null | components["schemas"]["JobRepeatOptionsDto"];
         };
         JobDiscoveryFieldsDto: {
             /** Format: int32 */
-            rawResultCount?: null | number | string;
+            rawResultCount?: null | number;
             /** Format: int32 */
-            lockedFileCount?: null | number | string;
+            lockedFileCount?: null | number;
             /** Format: int32 */
-            publicFileCount?: null | number | string;
+            publicFileCount?: null | number;
             /** Format: int32 */
-            observedPeerCount?: null | number | string;
+            observedPeerCount?: null | number;
         };
         JobDisplayFieldsDto: {
             /** Format: int32 */
-            displayId: number | string;
+            displayId: number;
             /** Format: uuid */
             workflowId: string;
             kind: components["schemas"]["ServerJobKind"];
@@ -11812,10 +10463,10 @@ export interface components {
             searchGroupResults?: null | boolean;
             sourceDetail?: null | string;
         };
-        JobDraftDto: components["schemas"]["JobDraftDtoExtractJobDraftDto"] | components["schemas"]["JobDraftDtoGenericSearchJobDraftDto"] | components["schemas"]["JobDraftDtoTrackSearchJobDraftDto"] | components["schemas"]["JobDraftDtoAlbumSearchJobDraftDto"] | components["schemas"]["JobDraftDtoSongJobDraftDto"] | components["schemas"]["JobDraftDtoAlbumJobDraftDto"] | components["schemas"]["JobDraftDtoSongGroupsJobDraftDto"] | components["schemas"]["JobDraftDtoAlbumGroupsJobDraftDto"] | components["schemas"]["JobDraftDtoJobListJobDraftDto"] | components["schemas"]["JobDraftDtoRemoteFileJobDraftDto"] | components["schemas"]["JobDraftDtoRemoteDirectoryJobDraftDto"];
+        JobDraftDto: components["schemas"]["JobDraftDtoExtractJobDraftDto"] | components["schemas"]["JobDraftDtoSearchJobDraftDto"] | components["schemas"]["JobDraftDtoTrackSearchJobDraftDto"] | components["schemas"]["JobDraftDtoAlbumSearchJobDraftDto"] | components["schemas"]["JobDraftDtoSongJobDraftDto"] | components["schemas"]["JobDraftDtoAlbumJobDraftDto"] | components["schemas"]["JobDraftDtoSongGroupsJobDraftDto"] | components["schemas"]["JobDraftDtoAlbumGroupsJobDraftDto"] | components["schemas"]["JobDraftDtoJobListJobDraftDto"] | components["schemas"]["JobDraftDtoRemoteFileJobDraftDto"] | components["schemas"]["JobDraftDtoRemoteDirectoryJobDraftDto"];
         JobDraftDtoAlbumGroupsJobDraftDto: {
             /** @enum {string} */
-            kind?: "album-groups";
+            kind?: "AlbumGroups";
             albumQuery: components["schemas"]["AlbumQueryDto"];
             downloadBehavior?: null | components["schemas"]["DownloadBehaviorPolicyDto"];
             downloadSettings?: null | components["schemas"]["DownloadSettingsPatchDto"];
@@ -11823,7 +10474,7 @@ export interface components {
         };
         JobDraftDtoAlbumJobDraftDto: {
             /** @enum {string} */
-            kind?: "album";
+            kind?: "Album";
             albumQuery: components["schemas"]["AlbumQueryDto"];
             downloadBehavior?: null | components["schemas"]["DownloadBehaviorPolicyDto"];
             downloadSettings?: null | components["schemas"]["DownloadSettingsPatchDto"];
@@ -11831,7 +10482,7 @@ export interface components {
         };
         JobDraftDtoAlbumSearchJobDraftDto: {
             /** @enum {string} */
-            kind?: "search-album";
+            kind?: "AlbumSearch";
             albumQuery: components["schemas"]["AlbumQueryDto"];
             downloadSettings?: null | components["schemas"]["DownloadSettingsPatchDto"];
             provenance?: null | components["schemas"]["JobProvenanceDto"];
@@ -11840,24 +10491,18 @@ export interface components {
         };
         JobDraftDtoExtractJobDraftDto: {
             /** @enum {string} */
-            kind?: "extract";
+            kind?: "Extract";
             input?: null | string;
             inputType?: null | string;
             downloadSettings?: null | components["schemas"]["DownloadSettingsPatchDto"];
             resultDownloadBehavior?: null | components["schemas"]["DownloadBehaviorPolicyDto"];
             provenance?: null | components["schemas"]["JobProvenanceDto"];
             artifactId?: null | string;
-        };
-        JobDraftDtoGenericSearchJobDraftDto: {
-            /** @enum {string} */
-            kind?: "search-generic";
-            queryText: string;
-            downloadSettings?: null | components["schemas"]["DownloadSettingsPatchDto"];
-            provenance?: null | components["schemas"]["JobProvenanceDto"];
+            inputText?: null | string;
         };
         JobDraftDtoJobListJobDraftDto: {
             /** @enum {string} */
-            kind?: "job-list";
+            kind?: "JobList";
             name?: null | string;
             jobs: components["schemas"]["JobDraftDto"][];
             downloadSettings?: null | components["schemas"]["DownloadSettingsPatchDto"];
@@ -11865,44 +10510,51 @@ export interface components {
         };
         JobDraftDtoRemoteDirectoryJobDraftDto: {
             /** @enum {string} */
-            kind?: "remote-directory";
+            kind?: "RemoteDirectory";
             username?: null | string;
             folderPath?: null | string;
             plan?: null | {
                 displayRoot: string;
                 entries: components["schemas"]["DirectoryTransferEntryDto"][];
                 /** Format: int64 */
-                totalKnownBytes: number | string;
+                totalKnownBytes: number;
             };
             downloadSettings?: null | components["schemas"]["DownloadSettingsPatchDto"];
             provenance?: null | components["schemas"]["JobProvenanceDto"];
         };
         JobDraftDtoRemoteFileJobDraftDto: {
             /** @enum {string} */
-            kind?: "remote-file";
+            kind?: "RemoteFile";
             target: {
                 username: string;
                 filename: string;
                 /** Format: int64 */
-                size?: null | number | string;
+                size?: null | number;
                 extension?: null | string;
                 /** Format: int32 */
-                bitRate?: null | number | string;
+                bitRate?: null | number;
                 /** Format: int32 */
-                bitDepth?: null | number | string;
+                bitDepth?: null | number;
                 /** Format: int32 */
-                sampleRate?: null | number | string;
+                sampleRate?: null | number;
                 /** Format: int32 */
-                length?: null | number | string;
+                length?: null | number;
                 attributes?: components["schemas"]["FileAttributeDto"][] | null;
             };
             outputPathComponents?: null | string[];
             downloadSettings?: null | components["schemas"]["DownloadSettingsPatchDto"];
             provenance?: null | components["schemas"]["JobProvenanceDto"];
         };
+        JobDraftDtoSearchJobDraftDto: {
+            /** @enum {string} */
+            kind?: "Search";
+            queryText: string;
+            downloadSettings?: null | components["schemas"]["DownloadSettingsPatchDto"];
+            provenance?: null | components["schemas"]["JobProvenanceDto"];
+        };
         JobDraftDtoSongGroupsJobDraftDto: {
             /** @enum {string} */
-            kind?: "song-groups";
+            kind?: "SongGroups";
             songQuery: components["schemas"]["SongQueryDto"];
             downloadBehavior?: null | components["schemas"]["DownloadBehaviorPolicyDto"];
             downloadSettings?: null | components["schemas"]["DownloadSettingsPatchDto"];
@@ -11910,7 +10562,7 @@ export interface components {
         };
         JobDraftDtoSongJobDraftDto: {
             /** @enum {string} */
-            kind?: "song";
+            kind?: "Song";
             songQuery: components["schemas"]["SongQueryDto"];
             downloadBehavior?: null | components["schemas"]["DownloadBehaviorPolicyDto"];
             downloadSettings?: null | components["schemas"]["DownloadSettingsPatchDto"];
@@ -11918,7 +10570,7 @@ export interface components {
         };
         JobDraftDtoTrackSearchJobDraftDto: {
             /** @enum {string} */
-            kind?: "search-track";
+            kind?: "TrackSearch";
             songQuery: components["schemas"]["SongQueryDto"];
             /** @default false */
             includeFullResults: boolean;
@@ -11940,7 +10592,7 @@ export interface components {
             failureMessage?: null | string;
             hasFailureDetail: boolean;
             cancellationSource: components["schemas"]["JobCancellationSource"];
-            availableActions: components["schemas"]["ResourceActionDto"][];
+            canCancel: boolean;
         };
         /** @enum {unknown} */
         JobLifecycleState: "Pending" | "Running" | "AwaitingSelection" | "Terminal";
@@ -11950,7 +10602,7 @@ export interface components {
              * Format: int32
              * @default 80
              */
-            limit: number | string;
+            limit: number;
         };
         JobListUpdateDto: {
             jobs: components["schemas"]["JobDeltaDto"][];
@@ -11964,7 +10616,7 @@ export interface components {
         };
         JobMessageActivityDto: {
             /** Format: int32 */
-            displayId: number | string;
+            displayId: number;
             level: string;
             source?: null | string;
             message: string;
@@ -11973,7 +10625,7 @@ export interface components {
             state: {
                 daemon?: null | {
                     /** Format: int64 */
-                    revision: number | string;
+                    revision: number;
                     soulseekClient: {
                         state: string;
                         flags: string[];
@@ -11981,7 +10633,7 @@ export interface components {
                         username?: null | string;
                     };
                     /** Format: int32 */
-                    restartCount: number | string;
+                    restartCount: number;
                     /** Format: date-time */
                     searchRateLimitResetsAtUtc?: null | string;
                     sharing: {
@@ -11990,21 +10642,21 @@ export interface components {
                         reason?: null | string;
                         aliases: string[];
                         /** Format: int32 */
-                        uploadBlockedUsernameCount: number | string;
+                        uploadBlockedUsernameCount: number;
                         /** Format: int32 */
-                        uploadBlockedIpAddressCount: number | string;
+                        uploadBlockedIpAddressCount: number;
                         catalog: {
                             /** Format: uuid */
                             generationId?: null | string;
                             /** Format: int64 */
-                            directoryCount: number | string;
+                            directoryCount: number;
                             /** Format: int64 */
-                            fileCount: number | string;
+                            fileCount: number;
                             /** Format: int64 */
-                            totalBytes: number | string;
+                            totalBytes: number;
                             browseAvailable: boolean;
                             /** Format: int64 */
-                            browseArtifactBytes?: null | number | string;
+                            browseArtifactBytes?: null | number;
                             /** Format: date-time */
                             publishedAtUtc?: null | string;
                         };
@@ -12012,7 +10664,7 @@ export interface components {
                             /** Format: uuid */
                             scanId: string;
                             /** Format: int64 */
-                            revision: number | string;
+                            revision: number;
                             /** @enum {unknown} */
                             phase: "Idle" | "Preparing" | "Enumerating" | "FinalizingIndex" | "BuildingBrowseArtifact" | "Validating" | "Publishing" | "Completed" | "Cancelling" | "Cancelled" | "Failed";
                             /** Format: date-time */
@@ -12020,30 +10672,25 @@ export interface components {
                             /** Format: date-time */
                             completedAtUtc?: null | string;
                             /** Format: int64 */
-                            directoriesDiscovered: number | string;
+                            directoriesDiscovered: number;
                             /** Format: int64 */
-                            filesDiscovered: number | string;
+                            filesDiscovered: number;
                             /** Format: int64 */
-                            bytesDiscovered: number | string;
+                            bytesDiscovered: number;
                             /** Format: int32 */
-                            errorCount: number | string;
+                            errorCount: number;
                             errorSamples: {
                                 code: string;
                                 relativePath: string;
                                 message: string;
                             }[];
-                            availableActions: {
-                                /** @enum {unknown} */
-                                kind: "cancel" | "retry";
-                                method: string;
-                                href: string;
-                            }[];
+                            canCancel: boolean;
                         };
                         lastScan?: {
                             /** Format: uuid */
                             scanId: string;
                             /** Format: int64 */
-                            revision: number | string;
+                            revision: number;
                             /** @enum {unknown} */
                             phase: "Idle" | "Preparing" | "Enumerating" | "FinalizingIndex" | "BuildingBrowseArtifact" | "Validating" | "Publishing" | "Completed" | "Cancelling" | "Cancelled" | "Failed";
                             /** Format: date-time */
@@ -12051,24 +10698,19 @@ export interface components {
                             /** Format: date-time */
                             completedAtUtc?: null | string;
                             /** Format: int64 */
-                            directoriesDiscovered: number | string;
+                            directoriesDiscovered: number;
                             /** Format: int64 */
-                            filesDiscovered: number | string;
+                            filesDiscovered: number;
                             /** Format: int64 */
-                            bytesDiscovered: number | string;
+                            bytesDiscovered: number;
                             /** Format: int32 */
-                            errorCount: number | string;
+                            errorCount: number;
                             errorSamples: {
                                 code: string;
                                 relativePath: string;
                                 message: string;
                             }[];
-                            availableActions: {
-                                /** @enum {unknown} */
-                                kind: "cancel" | "retry";
-                                method: string;
-                                href: string;
-                            }[];
+                            canCancel: boolean;
                         };
                     };
                     uploads: {
@@ -12077,56 +10719,56 @@ export interface components {
                         reason?: null | string;
                         acceptingUploads: boolean;
                         /** Format: int32 */
-                        slots: number | string;
+                        slots: number;
                         /** Format: int32 */
-                        activeSlots: number | string;
+                        activeSlots: number;
                         /** Format: int32 */
-                        queuedFiles: number | string;
+                        queuedFiles: number;
                         /** Format: int64 */
-                        queuedBytes: number | string;
+                        queuedBytes: number;
                         /** Format: int64 */
-                        queueRevision: number | string;
+                        queueRevision: number;
                         /** Format: int32 */
-                        speedLimitKiBPerSecond?: null | number | string;
+                        speedLimitKiBPerSecond?: null | number;
                     };
                     chat: {
                         /** @enum {unknown} */
                         state: "Disabled" | "Starting" | "Ready" | "Degraded";
                         reason?: null | string;
                         /** Format: int32 */
-                        desiredRoomCount: number | string;
+                        desiredRoomCount: number;
                         /** Format: int32 */
-                        joinedRoomCount: number | string;
+                        joinedRoomCount: number;
                         /** Format: int32 */
-                        unreadPrivateMessageCount: number | string;
+                        unreadPrivateMessageCount: number;
                         /** Format: int32 */
-                        unreadRoomMessageCount: number | string;
+                        unreadRoomMessageCount: number;
                         /** Format: int64 */
-                        revision: number | string;
+                        revision: number;
                     };
                     notifications: {
                         /** Format: int32 */
-                        unreadCount: number | string;
+                        unreadCount: number;
                         /** Format: int64 */
-                        revision: number | string;
+                        revision: number;
                     };
                     /**
                      * Format: int64
                      * @default 0
                      */
-                    terminalTransferCommitRevision: number | string;
+                    terminalTransferCommitRevision: number;
                     configuration?: {
                         watching: boolean;
                         restartRequired: boolean;
                         reloadFailed: boolean;
                         error?: null | string;
                         /** Format: int32 */
-                        errorLine?: null | number | string;
+                        errorLine?: null | number;
                         /**
                          * Format: int32
                          * @default 0
                          */
-                        revision: number | string;
+                        revision: number;
                     };
                     update?: {
                         version: string;
@@ -12135,40 +10777,40 @@ export interface components {
                 };
                 workflows: {
                     /** Format: int64 */
-                    revision: number | string;
+                    revision: number;
                     summary: {
                         /** Format: uuid */
                         workflowId: string;
                         title: string;
                         /** @enum {unknown} */
-                        state: "active" | "failed" | "completed";
+                        state: "Active" | "Failed" | "Completed";
                         /** Format: int32 */
-                        rootJobCount: number | string;
+                        rootJobCount: number;
                         /** Format: int32 */
-                        activeJobCount: number | string;
+                        activeJobCount: number;
                         /** Format: int32 */
-                        failedJobCount: number | string;
+                        failedJobCount: number;
                         /** Format: int32 */
-                        completedJobCount: number | string;
+                        completedJobCount: number;
                     };
                 }[];
                 jobs: {
                     /** Format: uuid */
                     jobId: string;
                     /** Format: int64 */
-                    revision: number | string;
+                    revision: number;
                     added?: {
                         /** Format: uuid */
                         jobId: string;
                         /** Format: int64 */
-                        revision: number | string;
+                        revision: number;
                         display: {
                             /** Format: int32 */
-                            displayId: number | string;
+                            displayId: number;
                             /** Format: uuid */
                             workflowId: string;
                             /** @enum {unknown} */
-                            kind: "extract" | "search" | "song" | "album" | "song-groups" | "album-groups" | "job-list" | "retrieve-folder" | "remote-file" | "remote-directory" | "generic";
+                            kind: "Extract" | "Search" | "Song" | "Album" | "SongGroups" | "AlbumGroups" | "JobList" | "RetrieveFolder" | "RemoteFile" | "RemoteDirectory" | "Generic";
                             itemName?: null | string;
                             queryText?: null | string;
                             appliedProfiles: {
@@ -12179,7 +10821,7 @@ export interface components {
                             /** Format: uuid */
                             submissionId?: null | string;
                             /** @enum {unknown} */
-                            role: "user-root" | "semantic-result" | "orchestration" | "execution-child";
+                            role: "UserRoot" | "SemanticResult" | "Orchestration" | "ExecutionChild";
                             /** Format: date-time */
                             createdAtUtc?: null | string;
                             /** @enum {unknown} */
@@ -12204,22 +10846,17 @@ export interface components {
                             hasFailureDetail: boolean;
                             /** @enum {unknown} */
                             cancellationSource: "None" | "UserRequestedJob" | "ParentJob" | "UserRequestedWorkflow" | "UserRequestedAllJobs" | "InternalEngine";
-                            availableActions: {
-                                /** @enum {unknown} */
-                                kind: "cancel" | "retry";
-                                method: string;
-                                href: string;
-                            }[];
+                            canCancel: boolean;
                         };
                         discovery: {
                             /** Format: int32 */
-                            rawResultCount?: null | number | string;
+                            rawResultCount?: null | number;
                             /** Format: int32 */
-                            lockedFileCount?: null | number | string;
+                            lockedFileCount?: null | number;
                             /** Format: int32 */
-                            publicFileCount?: null | number | string;
+                            publicFileCount?: null | number;
                             /** Format: int32 */
-                            observedPeerCount?: null | number | string;
+                            observedPeerCount?: null | number;
                         };
                         relationships: {
                             /** Format: uuid */
@@ -12231,38 +10868,38 @@ export interface components {
                         };
                         stats?: {
                             /** Format: int32 */
-                            memberCount?: null | number | string;
+                            memberCount?: null | number;
                             /** Format: int32 */
-                            completedMemberCount?: null | number | string;
+                            completedMemberCount?: null | number;
                             /** Format: int32 */
-                            failedMemberCount?: null | number | string;
+                            failedMemberCount?: null | number;
                             /** Format: int32 */
-                            candidateCount?: null | number | string;
+                            candidateCount?: null | number;
                             /** Format: int32 */
-                            folderCount?: null | number | string;
+                            folderCount?: null | number;
                             /** Format: int32 */
-                            fileCount?: null | number | string;
+                            fileCount?: null | number;
                             /** Format: int64 */
-                            knownBytes?: null | number | string;
+                            knownBytes?: null | number;
                             /** Format: int32 */
-                            newFilesFoundCount?: null | number | string;
+                            newFilesFoundCount?: null | number;
                             /** Format: double */
-                            progressPercent?: null | number | string;
+                            progressPercent?: null | number;
                             /** Format: int32 */
-                            skippedMemberCount?: null | number | string;
+                            skippedMemberCount?: null | number;
                             /** Format: int32 */
-                            downloadedMemberCount?: null | number | string;
+                            downloadedMemberCount?: null | number;
                             /** Format: int32 */
-                            reusedMemberCount?: null | number | string;
+                            reusedMemberCount?: null | number;
                         };
                     };
                     display?: {
                         /** Format: int32 */
-                        displayId: number | string;
+                        displayId: number;
                         /** Format: uuid */
                         workflowId: string;
                         /** @enum {unknown} */
-                        kind: "extract" | "search" | "song" | "album" | "song-groups" | "album-groups" | "job-list" | "retrieve-folder" | "remote-file" | "remote-directory" | "generic";
+                        kind: "Extract" | "Search" | "Song" | "Album" | "SongGroups" | "AlbumGroups" | "JobList" | "RetrieveFolder" | "RemoteFile" | "RemoteDirectory" | "Generic";
                         itemName?: null | string;
                         queryText?: null | string;
                         appliedProfiles: {
@@ -12273,7 +10910,7 @@ export interface components {
                         /** Format: uuid */
                         submissionId?: null | string;
                         /** @enum {unknown} */
-                        role: "user-root" | "semantic-result" | "orchestration" | "execution-child";
+                        role: "UserRoot" | "SemanticResult" | "Orchestration" | "ExecutionChild";
                         /** Format: date-time */
                         createdAtUtc?: null | string;
                         /** @enum {unknown} */
@@ -12298,22 +10935,17 @@ export interface components {
                         hasFailureDetail: boolean;
                         /** @enum {unknown} */
                         cancellationSource: "None" | "UserRequestedJob" | "ParentJob" | "UserRequestedWorkflow" | "UserRequestedAllJobs" | "InternalEngine";
-                        availableActions: {
-                            /** @enum {unknown} */
-                            kind: "cancel" | "retry";
-                            method: string;
-                            href: string;
-                        }[];
+                        canCancel: boolean;
                     };
                     discovery?: {
                         /** Format: int32 */
-                        rawResultCount?: null | number | string;
+                        rawResultCount?: null | number;
                         /** Format: int32 */
-                        lockedFileCount?: null | number | string;
+                        lockedFileCount?: null | number;
                         /** Format: int32 */
-                        publicFileCount?: null | number | string;
+                        publicFileCount?: null | number;
                         /** Format: int32 */
-                        observedPeerCount?: null | number | string;
+                        observedPeerCount?: null | number;
                     };
                     relationships?: {
                         /** Format: uuid */
@@ -12325,52 +10957,41 @@ export interface components {
                     };
                     stats?: {
                         /** Format: int32 */
-                        memberCount?: null | number | string;
+                        memberCount?: null | number;
                         /** Format: int32 */
-                        completedMemberCount?: null | number | string;
+                        completedMemberCount?: null | number;
                         /** Format: int32 */
-                        failedMemberCount?: null | number | string;
+                        failedMemberCount?: null | number;
                         /** Format: int32 */
-                        candidateCount?: null | number | string;
+                        candidateCount?: null | number;
                         /** Format: int32 */
-                        folderCount?: null | number | string;
+                        folderCount?: null | number;
                         /** Format: int32 */
-                        fileCount?: null | number | string;
+                        fileCount?: null | number;
                         /** Format: int64 */
-                        knownBytes?: null | number | string;
+                        knownBytes?: null | number;
                         /** Format: int32 */
-                        newFilesFoundCount?: null | number | string;
+                        newFilesFoundCount?: null | number;
                         /** Format: double */
-                        progressPercent?: null | number | string;
+                        progressPercent?: null | number;
                         /** Format: int32 */
-                        skippedMemberCount?: null | number | string;
+                        skippedMemberCount?: null | number;
                         /** Format: int32 */
-                        downloadedMemberCount?: null | number | string;
+                        downloadedMemberCount?: null | number;
                         /** Format: int32 */
-                        reusedMemberCount?: null | number | string;
+                        reusedMemberCount?: null | number;
                     };
-                }[];
-                searches: {
-                    /** Format: uuid */
-                    jobId: string;
-                    /** Format: uuid */
-                    workflowId: string;
-                    /** Format: int64 */
-                    revision: number | string;
-                    /** Format: int32 */
-                    resultCount: number | string;
-                    isComplete: boolean;
                 }[];
                 transfers: {
                     /** Format: uuid */
                     transferId: string;
                     /** Format: int64 */
-                    revision: number | string;
+                    revision: number;
                     added?: {
                         /** Format: uuid */
                         transferId: string;
                         /** Format: int64 */
-                        revision: number | string;
+                        revision: number;
                         identity: {
                             /** Format: uuid */
                             jobId?: null | string;
@@ -12384,7 +11005,7 @@ export interface components {
                             groupRef?: null | string;
                             groupDisplayPath?: null | string;
                             /** Format: int32 */
-                            peerUploadSpeed?: null | number | string;
+                            peerUploadSpeed?: null | number;
                             peerHasFreeUploadSlot?: null | boolean;
                             groupRelativePath?: null | string;
                             /**
@@ -12403,7 +11024,7 @@ export interface components {
                             phase: "Starting" | "QueuedLocally" | "Requested" | "QueuedRemotely" | "QueuedForPeer" | "Initializing" | "InProgress" | "Finalizing" | "Retrying" | "Ended";
                             localPath?: null | string;
                             /** Format: int32 */
-                            attemptCount: number | string;
+                            attemptCount: number;
                             isTerminal: boolean;
                             /**
                              * @default None
@@ -12420,27 +11041,25 @@ export interface components {
                              * @enum {unknown}
                              */
                             cancellationSource: "None" | "User" | "OwningJob" | "Peer" | "DaemonShutdown" | "CatalogInvalidation";
+                            /** @default false */
+                            canCancel: boolean;
+                            /** @default false */
+                            canRetry: boolean;
                             /** Format: date-time */
                             completedAtUtc?: null | string;
                             failureMessage?: null | string;
                             /** Format: date-time */
                             removedAtUtc?: null | string;
                             /** Format: int32 */
-                            queuePosition?: null | number | string;
-                            availableActions?: {
-                                /** @enum {unknown} */
-                                kind: "cancel" | "retry";
-                                method: string;
-                                href: string;
-                            }[] | null;
+                            queuePosition?: null | number;
                         };
                         progress: {
                             /** Format: int64 */
-                            bytesTransferred: number | string;
+                            bytesTransferred: number;
                             /** Format: int64 */
-                            totalBytes: number | string;
+                            totalBytes: number;
                             /** Format: int64 */
-                            bytesPerSecond?: null | number | string;
+                            bytesPerSecond?: null | number;
                             /** Format: date-time */
                             lastProgressAtUtc?: null | string;
                         };
@@ -12453,20 +11072,20 @@ export interface components {
                         file?: {
                             name: string;
                             /** Format: int64 */
-                            size: number | string;
+                            size: number;
                             extension?: null | string;
                             /** Format: int32 */
-                            bitRate?: null | number | string;
+                            bitRate?: null | number;
                             /** Format: int32 */
-                            bitDepth?: null | number | string;
+                            bitDepth?: null | number;
                             /** Format: int32 */
-                            sampleRate?: null | number | string;
+                            sampleRate?: null | number;
                             /** Format: int32 */
-                            length?: null | number | string;
+                            length?: null | number;
                             attributes?: null | {
                                 type: string;
                                 /** Format: int32 */
-                                value: number | string;
+                                value: number;
                             }[];
                         };
                         /**
@@ -12480,7 +11099,7 @@ export interface components {
                         phase: "Starting" | "QueuedLocally" | "Requested" | "QueuedRemotely" | "QueuedForPeer" | "Initializing" | "InProgress" | "Finalizing" | "Retrying" | "Ended";
                         localPath?: null | string;
                         /** Format: int32 */
-                        attemptCount: number | string;
+                        attemptCount: number;
                         isTerminal: boolean;
                         /**
                          * @default None
@@ -12497,27 +11116,25 @@ export interface components {
                          * @enum {unknown}
                          */
                         cancellationSource: "None" | "User" | "OwningJob" | "Peer" | "DaemonShutdown" | "CatalogInvalidation";
+                        /** @default false */
+                        canCancel: boolean;
+                        /** @default false */
+                        canRetry: boolean;
                         /** Format: date-time */
                         completedAtUtc?: null | string;
                         failureMessage?: null | string;
                         /** Format: date-time */
                         removedAtUtc?: null | string;
                         /** Format: int32 */
-                        queuePosition?: null | number | string;
-                        availableActions?: {
-                            /** @enum {unknown} */
-                            kind: "cancel" | "retry";
-                            method: string;
-                            href: string;
-                        }[] | null;
+                        queuePosition?: null | number;
                     };
                     progress?: {
                         /** Format: int64 */
-                        bytesTransferred: number | string;
+                        bytesTransferred: number;
                         /** Format: int64 */
-                        totalBytes: number | string;
+                        totalBytes: number;
                         /** Format: int64 */
-                        bytesPerSecond?: null | number | string;
+                        bytesPerSecond?: null | number;
                         /** Format: date-time */
                         lastProgressAtUtc?: null | string;
                     };
@@ -12530,13 +11147,12 @@ export interface components {
                 }[];
                 removedWorkflowIds: string[];
                 removedJobIds: string[];
-                removedSearchJobIds: string[];
                 removedTransferIds: string[];
                 notifications?: null | {
                     /** Format: uuid */
                     notificationId: string;
                     /** Format: int64 */
-                    sequence: number | string;
+                    sequence: number;
                     /** @enum {unknown} */
                     kind: "PrivateMessage" | "RoomMention";
                     /** Format: date-time */
@@ -12565,16 +11181,16 @@ export interface components {
                         username: string;
                         privateMessagesBlocked: boolean;
                         /** Format: int32 */
-                        unreadCount: number | string;
+                        unreadCount: number;
                         /** Format: int64 */
-                        lastReadSequence: number | string;
+                        lastReadSequence: number;
                         /** Format: int64 */
-                        revision: number | string;
+                        revision: number;
                         lastMessage?: {
                             /** Format: uuid */
                             messageId: string;
                             /** Format: int64 */
-                            sequence: number | string;
+                            sequence: number;
                             /** @enum {unknown} */
                             targetKind: "Direct" | "Room";
                             /** Format: uuid */
@@ -12607,21 +11223,21 @@ export interface components {
                         phase: "Disconnected" | "Joining" | "Joined" | "Leaving" | "Failed";
                         failureReason?: null | string;
                         /** Format: int32 */
-                        memberCount: number | string;
+                        memberCount: number;
                         /** Format: int64 */
-                        memberRevision: number | string;
+                        memberRevision: number;
                         rosterComplete: boolean;
                         /** Format: int32 */
-                        unreadCount: number | string;
+                        unreadCount: number;
                         /** Format: int64 */
-                        lastReadSequence: number | string;
+                        lastReadSequence: number;
                         /** Format: int64 */
-                        revision: number | string;
+                        revision: number;
                         lastMessage?: {
                             /** Format: uuid */
                             messageId: string;
                             /** Format: int64 */
-                            sequence: number | string;
+                            sequence: number;
                             /** @enum {unknown} */
                             targetKind: "Direct" | "Room";
                             /** Format: uuid */
@@ -12643,7 +11259,7 @@ export interface components {
                         /** Format: uuid */
                         messageId: string;
                         /** Format: int64 */
-                        sequence: number | string;
+                        sequence: number;
                         /** @enum {unknown} */
                         targetKind: "Direct" | "Room";
                         /** Format: uuid */
@@ -12669,35 +11285,35 @@ export interface components {
                 userBrowse?: components["schemas"]["UserBrowseDto"] | null;
                 activitySummary?: {
                     /** Format: int32 */
-                    active: number | string;
+                    active: number;
                     /** Format: int32 */
-                    downloads: number | string;
+                    downloads: number;
                     /** Format: int32 */
-                    uploads: number | string;
+                    uploads: number;
                     /** Format: int32 */
-                    queued: number | string;
+                    queued: number;
                     /** Format: int32 */
-                    failed: number | string;
+                    failed: number;
                     /** Format: int64 */
-                    downloadRate: number | string;
+                    downloadRate: number;
                     /** Format: int64 */
-                    uploadRate: number | string;
+                    uploadRate: number;
                     /**
                      * Format: int32
                      * @default 0
                      */
-                    runningJobCount: number | string;
+                    runningJobCount: number;
                     /**
                      * Format: int32
                      * @default 0
                      */
-                    pendingJobCount: number | string;
+                    pendingJobCount: number;
                 };
             };
             /** Format: int32 */
-            childCount?: null | number | string;
+            childCount?: null | number;
             /** Format: int32 */
-            retrievalChildCount?: null | number | string;
+            retrievalChildCount?: null | number;
             sourceJobAvailable?: null | boolean;
             /** Format: uuid */
             sourceJobId?: null | string;
@@ -12705,28 +11321,28 @@ export interface components {
         JobPayloadDto: components["schemas"]["JobPayloadDtoExtractJobPayloadDto"] | components["schemas"]["JobPayloadDtoSearchJobPayloadDto"] | components["schemas"]["JobPayloadDtoSongJobPayloadDto"] | components["schemas"]["JobPayloadDtoAlbumJobPayloadDto"] | components["schemas"]["JobPayloadDtoSongGroupsJobPayloadDto"] | components["schemas"]["JobPayloadDtoAlbumGroupsJobPayloadDto"] | components["schemas"]["JobPayloadDtoJobListPayloadDto"] | components["schemas"]["JobPayloadDtoRetrieveFolderJobPayloadDto"] | components["schemas"]["JobPayloadDtoRemoteFileJobPayloadDto"] | components["schemas"]["JobPayloadDtoRemoteDirectoryJobPayloadDto"] | components["schemas"]["JobPayloadDtoGenericJobPayloadDto"];
         JobPayloadDtoAlbumGroupsJobPayloadDto: {
             /** @enum {string} */
-            kind?: "album-groups";
+            kind?: "AlbumGroups";
             query: components["schemas"]["AlbumQueryDto"];
             /** Format: int32 */
-            resultCount: number | string;
+            resultCount: number;
             /** Format: int32 */
-            completedAlbumCount: number | string;
+            completedAlbumCount: number;
             /** Format: int32 */
-            succeededAlbumCount: number | string;
+            succeededAlbumCount: number;
             /** Format: int32 */
-            failedAlbumCount: number | string;
+            failedAlbumCount: number;
             /**
              * Format: int32
              * @default 0
              */
-            skippedAlbumCount: number | string;
+            skippedAlbumCount: number;
         };
         JobPayloadDtoAlbumJobPayloadDto: {
             /** @enum {string} */
-            kind?: "album";
+            kind?: "Album";
             query: components["schemas"]["AlbumQueryDto"];
             /** Format: int32 */
-            resultCount: number | string;
+            resultCount: number;
             directory: components["schemas"]["DirectoryDownloadStateDto"];
             resolvedFolderUsername?: null | string;
             resolvedFolderPath?: null | string;
@@ -12734,7 +11350,7 @@ export interface components {
         };
         JobPayloadDtoExtractJobPayloadDto: {
             /** @enum {string} */
-            kind?: "extract";
+            kind?: "Extract";
             input: string;
             inputType?: null | string;
             /** Format: uuid */
@@ -12742,31 +11358,31 @@ export interface components {
         };
         JobPayloadDtoGenericJobPayloadDto: {
             /** @enum {string} */
-            kind?: "generic";
+            kind?: "Generic";
             text: string;
         };
         JobPayloadDtoJobListPayloadDto: {
             /** @enum {string} */
-            kind?: "job-list";
+            kind?: "JobList";
             /** Format: int32 */
-            count: number | string;
+            count: number;
             /** Format: int32 */
-            activeJobCount: number | string;
+            activeJobCount: number;
             /** Format: int32 */
-            completedJobCount: number | string;
+            completedJobCount: number;
             /** Format: int32 */
-            succeededJobCount: number | string;
+            succeededJobCount: number;
             /** Format: int32 */
-            failedJobCount: number | string;
+            failedJobCount: number;
             /**
              * Format: int32
              * @default 0
              */
-            skippedJobCount: number | string;
+            skippedJobCount: number;
         };
         JobPayloadDtoRemoteDirectoryJobPayloadDto: {
             /** @enum {string} */
-            kind?: "remote-directory";
+            kind?: "RemoteDirectory";
             sourceKind: components["schemas"]["RemoteDirectorySourceKindDto"];
             sourceUsername?: null | string;
             sourceFolderPath?: null | string;
@@ -12775,21 +11391,21 @@ export interface components {
         };
         JobPayloadDtoRemoteFileJobPayloadDto: {
             /** @enum {string} */
-            kind?: "remote-file";
+            kind?: "RemoteFile";
             target: {
                 username: string;
                 filename: string;
                 /** Format: int64 */
-                size?: null | number | string;
+                size?: null | number;
                 extension?: null | string;
                 /** Format: int32 */
-                bitRate?: null | number | string;
+                bitRate?: null | number;
                 /** Format: int32 */
-                bitDepth?: null | number | string;
+                bitDepth?: null | number;
                 /** Format: int32 */
-                sampleRate?: null | number | string;
+                sampleRate?: null | number;
                 /** Format: int32 */
-                length?: null | number | string;
+                length?: null | number;
                 attributes?: components["schemas"]["FileAttributeDto"][] | null;
             };
             outputPathComponents: string[];
@@ -12797,98 +11413,68 @@ export interface components {
         };
         JobPayloadDtoRetrieveFolderJobPayloadDto: {
             /** @enum {string} */
-            kind?: "retrieve-folder";
+            kind?: "RetrieveFolder";
             folderPath: string;
             username: string;
             /** Format: int32 */
-            newFilesFoundCount: number | string;
+            newFilesFoundCount: number;
             retrievalOutcome: components["schemas"]["ServerFolderRetrievalOutcome"];
-            retrievalCancelled: boolean;
         };
         JobPayloadDtoSearchJobPayloadDto: {
             /** @enum {string} */
-            kind?: "search";
+            kind?: "Search";
             queryText: string;
-            defaultProjection: components["schemas"]["SearchDefaultProjectionKind"];
             songQuery?: null | components["schemas"]["SongQueryDto"];
             albumQuery?: null | components["schemas"]["AlbumQueryDto"];
             includeFullResults: boolean;
             /** Format: int32 */
-            resultCount: number | string;
-            /** Format: int32 */
-            revision: number | string;
+            revision: number;
             isComplete: boolean;
-            /** @default false */
-            groupResults: boolean;
         };
         JobPayloadDtoSongGroupsJobPayloadDto: {
             /** @enum {string} */
-            kind?: "song-groups";
+            kind?: "SongGroups";
             query: components["schemas"]["SongQueryDto"];
             /** Format: int32 */
-            songCount: number | string;
+            songCount: number;
             /** Format: int32 */
-            completedSongCount: number | string;
+            completedSongCount: number;
             /** Format: int32 */
-            succeededSongCount: number | string;
+            succeededSongCount: number;
             /** Format: int32 */
-            failedSongCount: number | string;
+            failedSongCount: number;
             /**
              * Format: int32
              * @default 0
              */
-            skippedSongCount: number | string;
+            skippedSongCount: number;
         };
         JobPayloadDtoSongJobPayloadDto: {
             /** @enum {string} */
-            kind?: "song";
+            kind?: "Song";
             query: components["schemas"]["SongQueryDto"];
             /** Format: int32 */
-            candidateCount?: null | number | string;
+            candidateCount?: null | number;
             file: components["schemas"]["FileDownloadStateDto"];
-            resolvedUsername?: null | string;
-            resolvedFilename?: null | string;
-            resolvedHasFreeUploadSlot?: null | boolean;
-            /** Format: int32 */
-            resolvedUploadSpeed?: null | number | string;
-            /** Format: int64 */
-            resolvedSize?: null | number | string;
-            /** Format: int32 */
-            resolvedSampleRate?: null | number | string;
-            resolvedExtension?: null | string;
-            resolvedAttributes?: null | components["schemas"]["FileAttributeDto"][];
-            /** Format: uuid */
-            jobId?: null | string;
-            /** Format: int32 */
-            displayId?: null | number | string;
-            lifecycleState?: null | components["schemas"]["JobLifecycleState"];
-            activityPhase?: null | components["schemas"]["JobActivityPhase"];
-            /** Format: date-time */
-            activityUntilUtc?: null | string;
-            terminalOutcome?: null | components["schemas"]["JobTerminalOutcome"];
-            skipReason?: null | components["schemas"]["JobSkipReason"];
-            failureReason?: null | components["schemas"]["JobFailureReason"];
-            failureMessage?: null | string;
-            availableActions?: null | components["schemas"]["ResourceActionDto"][];
-            cancellationSource?: components["schemas"]["JobCancellationSource"];
+            resolved?: null | components["schemas"]["PeerFileDto"];
             downloadSource?: components["schemas"]["SongDownloadSource"];
             exactTarget?: null | {
                 username: string;
                 filename: string;
                 /** Format: int64 */
-                size?: null | number | string;
+                size?: null | number;
                 extension?: null | string;
                 /** Format: int32 */
-                bitRate?: null | number | string;
+                bitRate?: null | number;
                 /** Format: int32 */
-                bitDepth?: null | number | string;
+                bitDepth?: null | number;
                 /** Format: int32 */
-                sampleRate?: null | number | string;
+                sampleRate?: null | number;
                 /** Format: int32 */
-                length?: null | number | string;
+                length?: null | number;
                 attributes?: components["schemas"]["FileAttributeDto"][] | null;
             };
-            lastAttemptedFile?: null | components["schemas"]["AttemptedSongFileDto"];
+            lastAttemptedFile?: null | components["schemas"]["PeerFileDto"];
             fallback?: null | components["schemas"]["FallbackSourceDto"];
             rejections?: null | components["schemas"]["ResultRejectionCount"][];
         };
@@ -12902,7 +11488,7 @@ export interface components {
             itemName?: null | string;
             queryText?: null | string;
             /** Format: int32 */
-            directChildCount: number | string;
+            directChildCount: number;
             appliedProfiles: components["schemas"]["AppliedProfileDto"][];
             songQuery?: null | components["schemas"]["SongQueryDto"];
             albumQuery?: null | components["schemas"]["AlbumQueryDto"];
@@ -12912,7 +11498,7 @@ export interface components {
              * Format: int32
              * @default 0
              */
-            selectableSubtreeCount: number | string;
+            selectableSubtreeCount: number;
             sourceDetail?: null | string;
             sourceLabel?: null | string;
             extractorInfo?: null | string;
@@ -12933,15 +11519,15 @@ export interface components {
             expiresAtUtc: string;
             state: components["schemas"]["JobPreviewState"];
             /** Format: int64 */
-            revision: number | string;
+            revision: number;
             /** Format: int32 */
-            nodeCount: number | string;
+            nodeCount: number;
             /** Format: int32 */
-            readyNodeCount: number | string;
+            readyNodeCount: number;
             /** Format: int32 */
-            failedNodeCount: number | string;
+            failedNodeCount: number;
             /** Format: int32 */
-            selectableNodeCount: number | string;
+            selectableNodeCount: number;
             /** Format: uuid */
             committedSubmissionId?: null | string;
         };
@@ -12950,12 +11536,12 @@ export interface components {
              * Format: int32
              * @default 1
              */
-            itemNumber: number | string;
+            itemNumber: number;
             /**
              * Format: int32
              * @default 0
              */
-            lineNumber: number | string;
+            lineNumber: number;
             sourceMutation?: null | components["schemas"]["SourceMutationDto"];
         };
         JobQuery: {
@@ -12965,12 +11551,10 @@ export interface components {
             /** Format: uuid */
             workflowId?: null | string;
             includeAll: boolean;
-            skipReason?: null | components["schemas"]["JobSkipReason"];
             /** Format: uuid */
             parentJobId?: null | string;
             /** Format: uuid */
             submissionId?: null | string;
-            role?: null | components["schemas"]["ServerJobRole"];
             /** @default false */
             newestFirst: boolean;
             /** @default false */
@@ -12988,7 +11572,7 @@ export interface components {
         JobRepeatOptionsDto: {
             canRunAgain: boolean;
             /** Format: int32 */
-            missingFiles: number | string;
+            missingFiles: number;
             /** Format: uuid */
             retryTransferId?: null | string;
             /** @default false */
@@ -12996,10 +11580,24 @@ export interface components {
             /** @default false */
             canEditAgain: boolean;
         };
+        JobRequestDto: {
+            job: components["schemas"]["JobDraftDto"];
+            options?: null | components["schemas"]["SubmissionOptionsDto"];
+            /** Format: uuid */
+            idempotencyKey?: null | string;
+        };
         JobRerunDraftDto: {
             job: components["schemas"]["JobDraftDto"];
             profileNames: string[];
             downloadSettings?: null | components["schemas"]["DownloadSettingsPatchDto"];
+        };
+        JobResultSelectionDto: {
+            files?: null | components["schemas"]["FileCandidateRefDto"][];
+            folder?: null | components["schemas"]["AlbumFolderRefDto"];
+            folderSelection?: null | components["schemas"]["AlbumFolderDownloadSelectionDto"];
+            albumQuery?: null | components["schemas"]["AlbumQueryDto"];
+            options?: null | components["schemas"]["SubmissionOptionsDto"];
+            requestedMode?: null | components["schemas"]["ExtractionMode"];
         };
         JobSearchDraftDto: {
             songQuery?: null | components["schemas"]["SongQueryDto"];
@@ -13010,14 +11608,14 @@ export interface components {
         JobSkipReason: "None" | "AlreadyExists" | "NotFoundLastTime" | "Manual" | "Filtered";
         JobStatusActivityDto: {
             /** Format: int32 */
-            displayId: number | string;
+            displayId: number;
             status: string;
         };
         JobSummaryDto: {
             /** Format: uuid */
             jobId: string;
             /** Format: int64 */
-            revision: number | string;
+            revision: number;
             display: components["schemas"]["JobDisplayFieldsDto"];
             lifecycle: components["schemas"]["JobLifecycleFieldsDto"];
             discovery: components["schemas"]["JobDiscoveryFieldsDto"];
@@ -13026,29 +11624,29 @@ export interface components {
         };
         JobSummaryStatsDto: {
             /** Format: int32 */
-            memberCount?: null | number | string;
+            memberCount?: null | number;
             /** Format: int32 */
-            completedMemberCount?: null | number | string;
+            completedMemberCount?: null | number;
             /** Format: int32 */
-            failedMemberCount?: null | number | string;
+            failedMemberCount?: null | number;
             /** Format: int32 */
-            candidateCount?: null | number | string;
+            candidateCount?: null | number;
             /** Format: int32 */
-            folderCount?: null | number | string;
+            folderCount?: null | number;
             /** Format: int32 */
-            fileCount?: null | number | string;
+            fileCount?: null | number;
             /** Format: int64 */
-            knownBytes?: null | number | string;
+            knownBytes?: null | number;
             /** Format: int32 */
-            newFilesFoundCount?: null | number | string;
+            newFilesFoundCount?: null | number;
             /** Format: double */
-            progressPercent?: null | number | string;
+            progressPercent?: null | number;
             /** Format: int32 */
-            skippedMemberCount?: null | number | string;
+            skippedMemberCount?: null | number;
             /** Format: int32 */
-            downloadedMemberCount?: null | number | string;
+            downloadedMemberCount?: null | number;
             /** Format: int32 */
-            reusedMemberCount?: null | number | string;
+            reusedMemberCount?: null | number;
         };
         /** @enum {unknown} */
         JobTerminalOutcome: "None" | "Succeeded" | "Failed" | "Skipped" | "Cancelled" | "PartialSuccess";
@@ -13059,43 +11657,36 @@ export interface components {
         };
         LiveActivitySummaryDto: {
             /** Format: int32 */
-            active: number | string;
+            active: number;
             /** Format: int32 */
-            downloads: number | string;
+            downloads: number;
             /** Format: int32 */
-            uploads: number | string;
+            uploads: number;
             /** Format: int32 */
-            queued: number | string;
+            queued: number;
             /** Format: int32 */
-            failed: number | string;
+            failed: number;
             /** Format: int64 */
-            downloadRate: number | string;
+            downloadRate: number;
             /** Format: int64 */
-            uploadRate: number | string;
+            uploadRate: number;
             /**
              * Format: int32
              * @default 0
              */
-            runningJobCount: number | string;
+            runningJobCount: number;
             /**
              * Format: int32
              * @default 0
              */
-            pendingJobCount: number | string;
+            pendingJobCount: number;
         };
         /** @enum {unknown} */
         LiveClientInvocation: "SubscribeAll" | "UnsubscribeAll" | "SubscribeWorkflow" | "UnsubscribeWorkflow" | "SubscribeChat" | "UnsubscribeChat" | "SubscribeUserBrowse" | "UnsubscribeUserBrowse" | "ObserveUserPresence" | "ObserveSearchView" | "ObserveTransferTimeline" | "ObserveJobs" | "ObserveJobList";
         /** @enum {integer} */
-        LiveProtocolContractVersion: 23;
+        LiveProtocolContractVersion: 24;
         /** @enum {unknown} */
         LiveServerMessage: "stateUpdateBatch";
-        LiveTransferPageDto: {
-            items: components["schemas"]["TransferStateDto"][];
-            nextCursor?: null | string;
-            /** Format: int64 */
-            observedQueueRevision: number | string;
-            queueChanged: boolean;
-        };
         LocalUserProfileDto: {
             description: string;
             pictureUrl?: null | string;
@@ -13110,18 +11701,14 @@ export interface components {
         };
         MarkNotificationsReadRequestDto: {
             /** Format: int64 */
-            throughSequence?: null | number | string;
+            throughSequence?: null | number;
             ids?: null | string[];
-        };
-        NotificationPageDto: {
-            items: components["schemas"]["UserNotificationDto"][];
-            nextCursor?: null | string;
         };
         NotificationSummaryDto: {
             /** Format: int32 */
-            unreadCount: number | string;
+            unreadCount: number;
             /** Format: int64 */
-            revision: number | string;
+            revision: number;
         };
         OutputSettingsPatchDto: {
             parentDir?: null | string;
@@ -13145,8 +11732,32 @@ export interface components {
             items: components["schemas"]["BrowseFileEntryDto"][];
             nextCursor?: null | string;
         };
-        PageDtoOfUserBrowseDto: {
-            items: components["schemas"]["UserBrowseDto"][];
+        PageDtoOfChatMessageDto: {
+            items: components["schemas"]["ChatMessageDto"][];
+            nextCursor?: null | string;
+        };
+        PageDtoOfChatRoomSummaryDto: {
+            items: components["schemas"]["ChatRoomSummaryDto"][];
+            nextCursor?: null | string;
+        };
+        PageDtoOfConversationSummaryDto: {
+            items: components["schemas"]["ConversationSummaryDto"][];
+            nextCursor?: null | string;
+        };
+        PageDtoOfJobPreviewNodeDto: {
+            items: components["schemas"]["JobPreviewNodeDto"][];
+            nextCursor?: null | string;
+        };
+        PageDtoOfJobSummaryDto: {
+            items: components["schemas"]["JobSummaryDto"][];
+            nextCursor?: null | string;
+        };
+        PageDtoOfTransferAttemptHistoryDto: {
+            items: components["schemas"]["TransferAttemptHistoryDto"][];
+            nextCursor?: null | string;
+        };
+        PageDtoOfUserNotificationDto: {
+            items: components["schemas"]["UserNotificationDto"][];
             nextCursor?: null | string;
         };
         PeerDirectoryRefDto: {
@@ -13154,33 +11765,52 @@ export interface components {
             username: string;
             folderPath: string;
         };
+        PeerFileDto: {
+            target: {
+                username: string;
+                filename: string;
+                /** Format: int64 */
+                size?: null | number;
+                extension?: null | string;
+                /** Format: int32 */
+                bitRate?: null | number;
+                /** Format: int32 */
+                bitDepth?: null | number;
+                /** Format: int32 */
+                sampleRate?: null | number;
+                /** Format: int32 */
+                length?: null | number;
+                attributes?: components["schemas"]["FileAttributeDto"][] | null;
+            };
+            peer: components["schemas"]["PeerInfoDto"];
+        };
         PeerFileTargetDto: {
             username: string;
             filename: string;
             /** Format: int64 */
-            size?: null | number | string;
+            size?: null | number;
             extension?: null | string;
             /** Format: int32 */
-            bitRate?: null | number | string;
+            bitRate?: null | number;
             /** Format: int32 */
-            bitDepth?: null | number | string;
+            bitDepth?: null | number;
             /** Format: int32 */
-            sampleRate?: null | number | string;
+            sampleRate?: null | number;
             /** Format: int32 */
-            length?: null | number | string;
+            length?: null | number;
             attributes?: {
                 type: string;
                 /** Format: int32 */
-                value: number | string;
+                value: number;
             }[] | null;
         };
         PeerInfoDto: {
             username: string;
             hasFreeUploadSlot?: null | boolean;
             /** Format: int32 */
-            uploadSpeed?: null | number | string;
+            uploadSpeed?: null | number;
             /** Format: int32 */
-            queueLength?: null | number | string;
+            queueLength?: null | number;
             /** Format: date-time */
             observedAtUtc?: null | string;
         };
@@ -13190,17 +11820,17 @@ export interface components {
         PersistenceBackupResultDto: {
             backupPath: string;
             /** Format: int64 */
-            sizeBytes: number | string;
+            sizeBytes: number;
             integrityHealthy: boolean;
             integrityResult: string;
         };
         PersistenceCheckpointResultDto: {
             /** Format: int32 */
-            busy: number | string;
+            busy: number;
             /** Format: int32 */
-            logFrames: number | string;
+            logFrames: number;
             /** Format: int32 */
-            checkpointedFrames: number | string;
+            checkpointedFrames: number;
         };
         PersistenceIntegrityResultDto: {
             isHealthy: boolean;
@@ -13208,28 +11838,28 @@ export interface components {
         };
         PersistenceRetentionResultDto: {
             /** Format: int32 */
-            prunedJobs: number | string;
+            prunedJobs: number;
             /** Format: int32 */
-            prunedSearchResults: number | string;
+            prunedSearchResults: number;
             /** Format: int32 */
-            searchesMarkedPruned: number | string;
+            searchesMarkedPruned: number;
             /** Format: int64 */
-            durationMilliseconds: number | string;
+            durationMilliseconds: number;
             /**
              * Format: int32
              * @default 0
              */
-            prunedTransfers: number | string;
+            prunedTransfers: number;
             /**
              * Format: int32
              * @default 0
              */
-            prunedTransferAttempts: number | string;
+            prunedTransferAttempts: number;
             /**
              * Format: int32
              * @default 0
              */
-            prunedChatMessages: number | string;
+            prunedChatMessages: number;
         };
         PersistenceStatusDto: {
             enabled: boolean;
@@ -13246,87 +11876,87 @@ export interface components {
             lastFailureAtUtc?: null | string;
             lastFailure?: null | string;
             /** Format: int32 */
-            criticalQueueDepth: number | string;
+            criticalQueueDepth: number;
             /** Format: int32 */
-            ordinaryQueueDepth: number | string;
+            ordinaryQueueDepth: number;
             /** Format: int32 */
-            progressEntityCount: number | string;
+            progressEntityCount: number;
             /** Format: int32 */
-            progressEntityCapacity: number | string;
+            progressEntityCapacity: number;
             /** Format: int32 */
-            bufferedSearchResultCount: number | string;
+            bufferedSearchResultCount: number;
             /** Format: int32 */
-            retryMutationCount: number | string;
+            retryMutationCount: number;
             /** Format: int64 */
-            busyRetryCount: number | string;
+            busyRetryCount: number;
             /** Format: int64 */
-            droppedProgressCount: number | string;
+            droppedProgressCount: number;
             /** Format: int64 */
-            successfulCommitCount: number | string;
+            successfulCommitCount: number;
             /** Format: int64 */
-            rowsWritten: number | string;
+            rowsWritten: number;
             /** Format: int64 */
-            databaseSizeBytes?: null | number | string;
+            databaseSizeBytes?: null | number;
             /** Format: int64 */
-            walSizeBytes?: null | number | string;
+            walSizeBytes?: null | number;
             /** Format: double */
-            lastCommitDurationMilliseconds?: null | number | string;
+            lastCommitDurationMilliseconds?: null | number;
             /** Format: int32 */
-            lastBatchMutationCount?: null | number | string;
+            lastBatchMutationCount?: null | number;
             /**
              * Format: int64
              * @default 0
              */
-            permanentlyFailedMutationCount: number | string;
-            commitLatencyHistogram?: null | (number | string)[];
-            batchSizeHistogram?: null | (number | string)[];
+            permanentlyFailedMutationCount: number;
+            commitLatencyHistogram?: null | number[];
+            batchSizeHistogram?: null | number[];
             /**
              * Format: int32
              * @default 0
              */
-            reconciledUnfinishedRuntimeCount: number | string;
+            reconciledUnfinishedRuntimeCount: number;
             /**
              * Format: int32
              * @default 0
              */
-            reconciledInterruptedJobCount: number | string;
+            reconciledInterruptedJobCount: number;
             /**
              * Format: int32
              * @default 0
              */
-            reconciledInterruptedTransferCount: number | string;
+            reconciledInterruptedTransferCount: number;
             /**
              * Format: int32
              * @default 0
              */
-            reconciledInterruptedAttemptCount: number | string;
+            reconciledInterruptedAttemptCount: number;
             /**
              * Format: int32
              * @default 0
              */
-            reconciledInterruptedSearchCount: number | string;
+            reconciledInterruptedSearchCount: number;
             /** Format: date-time */
             lastRetentionAtUtc?: null | string;
             /**
              * Format: int32
              * @default 0
              */
-            lastRetentionPrunedJobs: number | string;
+            lastRetentionPrunedJobs: number;
             /**
              * Format: int32
              * @default 0
              */
-            lastRetentionPrunedSearchResults: number | string;
+            lastRetentionPrunedSearchResults: number;
             /**
              * Format: int32
              * @default 0
              */
-            lastRetentionPrunedTransfers: number | string;
+            lastRetentionPrunedTransfers: number;
             /**
              * Format: int32
              * @default 0
              */
-            lastRetentionPrunedTransferAttempts: number | string;
+            lastRetentionPrunedTransferAttempts: number;
         };
         PreprocessSettingsPatchDto: {
             removeFt?: null | boolean;
@@ -13337,17 +11967,17 @@ export interface components {
         };
         ProcessMemoryDto: {
             /** Format: int64 */
-            residentBytes: number | string;
+            residentBytes: number;
             /** Format: int64 */
-            peakResidentBytes?: null | number | string;
+            peakResidentBytes?: null | number;
             /** Format: int64 */
-            heapBytes?: null | number | string;
+            heapBytes?: null | number;
             /** Format: int64 */
-            runtimeBytes?: null | number | string;
+            runtimeBytes?: null | number;
             /** Format: int64 */
-            mappedFileBytes?: null | number | string;
+            mappedFileBytes?: null | number;
             /** Format: int64 */
-            swappedBytes?: null | number | string;
+            swappedBytes?: null | number;
         };
         ProfileSummaryDto: {
             name: string;
@@ -13360,6 +11990,12 @@ export interface components {
             input?: null | string;
             inputType?: null | string;
             detectedInputType?: null | string;
+        };
+        ReasonCountDto: {
+            reason: string;
+            /** Format: int64 */
+            count: number;
+            message?: null | string;
         };
         RefSelectionExpressionDto: {
             mode: components["schemas"]["RefSelectionMode"];
@@ -13388,10 +12024,6 @@ export interface components {
             toUtc?: null | string;
             groupRef?: null | string;
         };
-        ResolveEffectiveSettingsRequestDto: {
-            job: components["schemas"]["JobDraftDto"];
-            options?: null | components["schemas"]["SubmissionOptionsDto"];
-        };
         ResolveEffectiveSettingsResponseDto: {
             baseline: components["schemas"]["SearchSettingsBaselineKind"];
             settings: components["schemas"]["EffectiveDownloadSettingsDto"];
@@ -13404,7 +12036,7 @@ export interface components {
         };
         ResolveSearchViewChosenOptionsRequestDto: {
             /** Format: int64 */
-            revision: number | string;
+            revision: number;
             chosenOptions: {
                 [key: string]: string;
             };
@@ -13415,7 +12047,7 @@ export interface components {
         };
         ResolveSearchViewSelectionSettingsRequestDto: {
             /** Format: int64 */
-            revision: number | string;
+            revision: number;
             selection: components["schemas"]["RefSelectionExpressionDto"];
             includedFileRefs?: null | string[];
             directoryPathRules?: null | components["schemas"]["SearchViewDirectoryPathRuleDto"][];
@@ -13423,30 +12055,21 @@ export interface components {
         };
         ResolveSearchViewSelectionSettingsResponseDto: {
             /** Format: int64 */
-            revision: number | string;
+            revision: number;
             variants: components["schemas"]["SearchViewSelectionSettingsVariantDto"][];
         };
-        ResourceActionDto: {
-            kind: components["schemas"]["ServerResourceActionKind"];
-            method: string;
-            href: string;
-        };
         /** @enum {unknown} */
-        ResourceSectionState: "available" | "unavailable" | "timed-out";
+        ResourceSectionState: "Available" | "Unavailable" | "TimedOut";
         /** @enum {unknown} */
         ResultRejection: "None" | "Format" | "Length" | "Bitrate" | "SampleRate" | "BitDepth" | "StrictTitle" | "StrictArtist" | "StrictAlbum" | "User" | "Locked" | "IgnoredPeer" | "FolderBelowMinimumTracks" | "FolderAboveMaximumTracks" | "FolderMissingRequiredTracks" | "FolderQuality";
         ResultRejectionCount: {
             reason: components["schemas"]["ResultRejection"];
             /** Format: int32 */
-            count: number | string;
-        };
-        RetrieveFolderRequestDto: {
-            folder: components["schemas"]["AlbumFolderRefDto"];
-            albumQuery?: null | components["schemas"]["AlbumQueryDto"];
+            count: number;
         };
         RetrieveSearchViewDirectoryRequestDto: {
             /** Format: int64 */
-            revision: number | string;
+            revision: number;
             directory: components["schemas"]["PeerDirectoryRefDto"];
             /** Format: uuid */
             idempotencyKey: string;
@@ -13462,7 +12085,7 @@ export interface components {
             items: components["schemas"]["RoomMemberDto"][];
             nextCursor?: null | string;
             /** Format: int64 */
-            revision: number | string;
+            revision: number;
             complete: boolean;
         };
         /** @enum {unknown} */
@@ -13471,70 +12094,50 @@ export interface components {
         SearchPreferenceCondition: "Format" | "Length" | "Bitrate" | "SampleRate" | "BitDepth" | "Title" | "Artist" | "Album" | "Username" | "ExcludeLocked";
         SearchPreferenceMissesDto: {
             /** Format: int64 */
-            format: number | string;
+            format: number;
             /** Format: int64 */
-            length: number | string;
+            length: number;
             /** Format: int64 */
-            bitrate: number | string;
+            bitrate: number;
             /** Format: int64 */
-            sampleRate: number | string;
+            sampleRate: number;
             /** Format: int64 */
-            bitDepth: number | string;
+            bitDepth: number;
             /** Format: int64 */
-            title: number | string;
+            title: number;
             /** Format: int64 */
-            artist: number | string;
+            artist: number;
             /** Format: int64 */
-            album: number | string;
+            album: number;
             /** Format: int64 */
-            username: number | string;
+            username: number;
             /** Format: int64 */
-            excludeLocked: number | string;
+            excludeLocked: number;
         };
         /** @enum {unknown} */
         SearchPreferenceTier: "Preferred" | "Other";
-        SearchRawResultDto: {
-            /** Format: int64 */
-            sequence: number | string;
-            /** Format: int32 */
-            revision: number | string;
-            username: string;
-            filename: string;
-            /** Format: int64 */
-            size: number | string;
-            /** Format: int32 */
-            bitRate?: null | number | string;
-            /** Format: int32 */
-            sampleRate?: null | number | string;
-            /** Format: int32 */
-            length?: null | number | string;
-            visibility?: components["schemas"]["SearchResultVisibility"];
-            /** Format: int32 */
-            queueLength?: null | number | string;
-            /** Format: date-time */
-            observedAtUtc?: null | string;
-        };
         /** @enum {unknown} */
         SearchResultVisibility: "Public" | "Locked";
-        SearchSettingsBaselineKind: number;
+        /** @enum {unknown} */
+        SearchSettingsBaselineKind: "Generic" | "Music";
         SearchSettingsPatchDto: {
             necessaryCond?: null | components["schemas"]["FileConditionsPatchDto"];
             preferredCond?: null | components["schemas"]["FileConditionsPatchDto"];
             necessaryFolderCond?: null | components["schemas"]["FolderConditionsPatchDto"];
             preferredFolderCond?: null | components["schemas"]["FolderConditionsPatchDto"];
             /** Format: int32 */
-            searchTimeout?: null | number | string;
+            searchTimeout?: null | number;
             /** Format: int32 */
-            responseLimit?: null | number | string;
+            responseLimit?: null | number;
             /** Format: int32 */
-            downrankOn?: null | number | string;
+            downrankOn?: null | number;
             /** Format: int32 */
-            ignoreOn?: null | number | string;
+            ignoreOn?: null | number;
             fastSearch?: null | boolean;
             /** Format: int32 */
-            fastSearchDelay?: null | number | string;
+            fastSearchDelay?: null | number;
             /** Format: double */
-            fastSearchMinUpSpeed?: null | number | string;
+            fastSearchMinUpSpeed?: null | number;
             desperateSearch?: null | boolean;
             noRemoveSpecialChars?: null | boolean;
             removeSingleCharSearchTerms?: null | boolean;
@@ -13545,37 +12148,26 @@ export interface components {
             artistMaybeWrong?: null | boolean;
             groupResults?: null | boolean;
             /** Format: int32 */
-            minGroupShares?: null | number | string;
+            minGroupShares?: null | number;
             /** Format: int32 */
-            groupLengthTol?: null | number | string;
+            groupLengthTol?: null | number;
             /** Format: int32 */
-            fallbackLevel?: null | number | string;
+            fallbackLevel?: null | number;
             /** Format: int32 */
-            maxFallbackAttempts?: null | number | string;
+            maxFallbackAttempts?: null | number;
             /** Format: int32 */
-            maxStaleTime?: null | number | string;
+            maxStaleTime?: null | number;
             clearMinGroupShares?: null | boolean;
-        };
-        SearchStateDto: {
-            /** Format: uuid */
-            jobId: string;
-            /** Format: uuid */
-            workflowId: string;
-            /** Format: int64 */
-            revision: number | string;
-            /** Format: int32 */
-            resultCount: number | string;
-            isComplete: boolean;
         };
         SearchViewAlbumGroupDto: {
             ref: string;
             query: components["schemas"]["AlbumQueryDto"];
             /** Format: int32 */
-            shareCount: number | string;
+            shareCount: number;
             /** Format: int64 */
-            selectableOptionCount: number | string;
+            selectableOptionCount: number;
             /** Format: int64 */
-            optionCount: number | string;
+            optionCount: number;
             representative: components["schemas"]["SearchViewDirectoryDto"];
         };
         SearchViewAlbumGroupOptionPageDto: {
@@ -13583,12 +12175,7 @@ export interface components {
             groupRef: string;
             items: components["schemas"]["SearchViewDirectoryDto"][];
             nextCursor?: null | string;
-            positions?: null | (number | string)[];
-        };
-        SearchViewAlbumGroupPageDto: {
-            revision: components["schemas"]["SearchViewRevisionDto"];
-            items: components["schemas"]["SearchViewAlbumGroupDto"][];
-            nextCursor?: null | string;
+            positions?: null | number[];
         };
         SearchViewChosenOptionDto: {
             groupRef: string;
@@ -13598,29 +12185,29 @@ export interface components {
         };
         SearchViewCountersDto: {
             /** Format: int64 */
-            publicFileCount: number | string;
+            publicFileCount: number;
             /** Format: int64 */
-            lockedFileCount: number | string;
+            lockedFileCount: number;
             /** Format: int64 */
-            publicBytes: number | string;
+            publicBytes: number;
             /** Format: int64 */
-            lockedBytes: number | string;
+            lockedBytes: number;
             /** Format: int32 */
-            observedPeerCount: number | string;
+            observedPeerCount: number;
             /** Format: int64 */
-            projectedFileCount: number | string;
+            projectedFileCount: number;
             /** Format: int64 */
-            projectedPublicFileCount: number | string;
+            projectedPublicFileCount: number;
             /** Format: int64 */
-            projectedLockedFileCount: number | string;
+            projectedLockedFileCount: number;
             /** Format: int64 */
-            preferredFileCount: number | string;
+            preferredFileCount: number;
             /** Format: int64 */
-            otherFileCount: number | string;
+            otherFileCount: number;
             /** Format: int64 */
-            topLevelItemCount: number | string;
+            topLevelItemCount: number;
             /** Format: int64 */
-            selectableOptionCount: number | string;
+            selectableOptionCount: number;
             otherMisses: components["schemas"]["SearchPreferenceMissesDto"];
         };
         SearchViewDefinitionDto: {
@@ -13632,21 +12219,21 @@ export interface components {
         };
         SearchViewDirectoryDto: {
             ref: components["schemas"]["PeerDirectoryRefDto"];
-            visibility: components["schemas"]["SearchViewDirectoryVisibility"];
+            visibility: components["schemas"]["ShareVisibility"];
             preferenceTier: components["schemas"]["SearchPreferenceTier"];
             satisfiedPreferredConditions: components["schemas"]["SearchPreferenceCondition"][];
             /** Format: int64 */
-            publicMatchingFileCount: number | string;
+            publicMatchingFileCount: number;
             /** Format: int64 */
-            lockedMatchingFileCount: number | string;
+            lockedMatchingFileCount: number;
             /** Format: int64 */
-            publicMatchingBytes: number | string;
+            publicMatchingBytes: number;
             /** Format: int64 */
-            lockedMatchingBytes: number | string;
+            lockedMatchingBytes: number;
             /** Format: int64 */
-            retrievedFileCount?: null | number | string;
+            retrievedFileCount?: null | number;
             /** Format: int64 */
-            retrievedBytes?: null | number | string;
+            retrievedBytes?: null | number;
             retrievalState: components["schemas"]["SearchViewDirectoryRetrievalState"];
             peer: components["schemas"]["PeerInfoDto"];
             bestChild: components["schemas"]["SearchViewFileDto"];
@@ -13671,11 +12258,6 @@ export interface components {
             items: components["schemas"]["SearchViewDirectoryFileDto"][];
             nextCursor?: null | string;
         };
-        SearchViewDirectoryPageDto: {
-            revision: components["schemas"]["SearchViewRevisionDto"];
-            items: components["schemas"]["SearchViewDirectoryDto"][];
-            nextCursor?: null | string;
-        };
         SearchViewDirectoryPathRuleDto: {
             directoryRef: string;
             relativePath: string;
@@ -13685,8 +12267,6 @@ export interface components {
         };
         /** @enum {unknown} */
         SearchViewDirectoryRetrievalState: "SearchResultsOnly" | "Complete" | "Incomplete";
-        /** @enum {unknown} */
-        SearchViewDirectoryVisibility: "Public" | "Locked" | "Mixed";
         SearchViewFileDto: {
             ref: string;
             visibility: components["schemas"]["SearchResultVisibility"];
@@ -13698,16 +12278,31 @@ export interface components {
             peer: components["schemas"]["PeerInfoDto"];
             file: components["schemas"]["FileMetadataDto"];
         };
-        SearchViewFilePageDto: {
+        SearchViewLibraryMatchesRequestDto: {
+            /** Format: int64 */
+            revision: number;
+            groupRefs: string[];
+            options?: null | components["schemas"]["SubmissionOptionsDto"];
+        };
+        SearchViewPageDtoOfSearchViewAlbumGroupDto: {
+            revision: components["schemas"]["SearchViewRevisionDto"];
+            items: components["schemas"]["SearchViewAlbumGroupDto"][];
+            nextCursor?: null | string;
+        };
+        SearchViewPageDtoOfSearchViewDirectoryDto: {
+            revision: components["schemas"]["SearchViewRevisionDto"];
+            items: components["schemas"]["SearchViewDirectoryDto"][];
+            nextCursor?: null | string;
+        };
+        SearchViewPageDtoOfSearchViewFileDto: {
             revision: components["schemas"]["SearchViewRevisionDto"];
             items: components["schemas"]["SearchViewFileDto"][];
             nextCursor?: null | string;
         };
-        SearchViewLibraryMatchesRequestDto: {
-            /** Format: int64 */
-            revision: number | string;
-            groupRefs: string[];
-            options?: null | components["schemas"]["SubmissionOptionsDto"];
+        SearchViewPageDtoOfSearchViewTrackGroupDto: {
+            revision: components["schemas"]["SearchViewRevisionDto"];
+            items: components["schemas"]["SearchViewTrackGroupDto"][];
+            nextCursor?: null | string;
         };
         /** @enum {unknown} */
         SearchViewProjectionKind: "Files" | "GenericDirectories" | "AlbumDirectories" | "TrackGroups" | "AlbumGroups";
@@ -13717,18 +12312,18 @@ export interface components {
             /** Format: uuid */
             viewId: string;
             /** Format: int64 */
-            revision: number | string;
+            revision: number;
             /** Format: int32 */
-            sourceRevision: number | string;
+            sourceRevision: number;
             /** Format: int64 */
-            consumedSequence: number | string;
+            consumedSequence: number;
             isComplete: boolean;
             retentionState: components["schemas"]["SearchViewRetentionState"];
             counters: components["schemas"]["SearchViewCountersDto"];
         };
         SearchViewRevisionLifetimeDto: {
             /** Format: int64 */
-            remainingMilliseconds: number | string;
+            remainingMilliseconds: number;
         };
         SearchViewSelectionSettingsVariantDto: {
             jobKind: components["schemas"]["ServerJobKind"];
@@ -13751,11 +12346,11 @@ export interface components {
             /** Format: date-time */
             expiresAtUtc: string;
             /** Format: int64 */
-            revision: number | string;
+            revision: number;
             /** Format: int32 */
-            sourceRevision: number | string;
+            sourceRevision: number;
             /** Format: int64 */
-            consumedSequence: number | string;
+            consumedSequence: number;
             isComplete: boolean;
             retentionState: components["schemas"]["SearchViewRetentionState"];
             counters: components["schemas"]["SearchViewCountersDto"];
@@ -13766,11 +12361,11 @@ export interface components {
             ref: string;
             query: components["schemas"]["SongQueryDto"];
             /** Format: int32 */
-            shareCount: number | string;
+            shareCount: number;
             /** Format: int64 */
-            selectableOptionCount: number | string;
+            selectableOptionCount: number;
             /** Format: int64 */
-            optionCount: number | string;
+            optionCount: number;
             representative: components["schemas"]["SearchViewFileDto"];
         };
         SearchViewTrackGroupOptionPageDto: {
@@ -13778,12 +12373,7 @@ export interface components {
             groupRef: string;
             items: components["schemas"]["SearchViewFileDto"][];
             nextCursor?: null | string;
-            positions?: null | (number | string)[];
-        };
-        SearchViewTrackGroupPageDto: {
-            revision: components["schemas"]["SearchViewRevisionDto"];
-            items: components["schemas"]["SearchViewTrackGroupDto"][];
-            nextCursor?: null | string;
+            positions?: null | number[];
         };
         SearchViewUpdateDto: {
             summary: components["schemas"]["SearchViewSummaryDto"];
@@ -13803,35 +12393,34 @@ export interface components {
         /** @enum {unknown} */
         ServerExistingFileSource: "CompletionHistory" | "Library" | "Destination" | null;
         /** @enum {unknown} */
-        ServerFolderRetrievalOutcome: "none" | "completed" | "cancelled" | "failed";
+        ServerFolderRetrievalOutcome: "None" | "Completed" | "Cancelled" | "Failed";
         ServerInfoDto: {
             name: string;
             version: string;
             /** Format: date-time */
             startedAtUtc: string;
             /** Format: int32 */
-            liveProtocolVersion: number | string;
+            liveProtocolVersion: number;
         };
-        ServerInputType: number;
         /** @enum {unknown} */
-        ServerJobKind: "extract" | "search" | "song" | "album" | "song-groups" | "album-groups" | "job-list" | "retrieve-folder" | "remote-file" | "remote-directory" | "generic";
+        ServerInputType: "CSV" | "YouTube" | "Spotify" | "Bandcamp" | "String" | "List" | "SoulseekLink" | "MusicBrainz" | "SoundCloud" | "None" | null;
         /** @enum {unknown} */
-        ServerJobRole: "user-root" | "semantic-result" | "orchestration" | "execution-child";
+        ServerJobKind: "Extract" | "Search" | "Song" | "Album" | "SongGroups" | "AlbumGroups" | "JobList" | "RetrieveFolder" | "RemoteFile" | "RemoteDirectory" | "Generic";
+        /** @enum {unknown} */
+        ServerJobRole: "UserRoot" | "SemanticResult" | "Orchestration" | "ExecutionChild";
         ServerPrintOption: number;
-        /** @enum {unknown} */
-        ServerResourceActionKind: "cancel" | "retry";
         ServerStatusDto: {
             soulseekClient: components["schemas"]["SoulseekClientStatusDto"];
             /** Format: int32 */
-            totalJobCount: number | string;
+            totalJobCount: number;
             /** Format: int32 */
-            activeJobCount: number | string;
+            activeJobCount: number;
             /** Format: int32 */
-            totalWorkflowCount: number | string;
+            totalWorkflowCount: number;
             /** Format: int32 */
-            activeWorkflowCount: number | string;
+            activeWorkflowCount: number;
             /** Format: int32 */
-            restartCount: number | string;
+            restartCount: number;
             persistence?: null | components["schemas"]["PersistenceStatusDto"];
             configuration?: null | components["schemas"]["ConfigurationStatusDto"];
             connection?: null | components["schemas"]["SoulseekConnectionDto"];
@@ -13839,7 +12428,7 @@ export interface components {
             memory?: null | components["schemas"]["ProcessMemoryDto"];
         };
         /** @enum {unknown} */
-        ServerWorkflowState: "active" | "failed" | "completed";
+        ServerWorkflowState: "Active" | "Failed" | "Completed";
         SessionChangedActivityDto: {
             session: {
                 state: string;
@@ -13853,21 +12442,21 @@ export interface components {
             authenticated: boolean;
             username?: null | string;
             /** Format: date-time */
-            expiresAt?: null | string;
+            expiresAtUtc?: null | string;
             antiforgeryToken: string;
         };
         ShareCatalogStateDto: {
             /** Format: uuid */
             generationId?: null | string;
             /** Format: int64 */
-            directoryCount: number | string;
+            directoryCount: number;
             /** Format: int64 */
-            fileCount: number | string;
+            fileCount: number;
             /** Format: int64 */
-            totalBytes: number | string;
+            totalBytes: number;
             browseAvailable: boolean;
             /** Format: int64 */
-            browseArtifactBytes?: null | number | string;
+            browseArtifactBytes?: null | number;
             /** Format: date-time */
             publishedAtUtc?: null | string;
         };
@@ -13882,38 +12471,39 @@ export interface components {
             /** Format: uuid */
             scanId: string;
             /** Format: int64 */
-            revision: number | string;
+            revision: number;
             phase: components["schemas"]["ShareScanPhase"];
             /** Format: date-time */
             startedAtUtc: string;
             /** Format: date-time */
             completedAtUtc?: null | string;
             /** Format: int64 */
-            directoriesDiscovered: number | string;
+            directoriesDiscovered: number;
             /** Format: int64 */
-            filesDiscovered: number | string;
+            filesDiscovered: number;
             /** Format: int64 */
-            bytesDiscovered: number | string;
+            bytesDiscovered: number;
             /** Format: int32 */
-            errorCount: number | string;
+            errorCount: number;
             errorSamples: components["schemas"]["ShareScanErrorSampleDto"][];
-            availableActions: components["schemas"]["ResourceActionDto"][];
+            canCancel: boolean;
         };
         /** @enum {unknown} */
-        ShareVisibility: "public" | "locked" | "mixed";
+        ShareVisibility: "Public" | "Locked" | "Mixed";
         SharingStateDto: {
             state: components["schemas"]["DaemonFeatureState"];
             reason?: null | string;
             aliases: string[];
             /** Format: int32 */
-            uploadBlockedUsernameCount: number | string;
+            uploadBlockedUsernameCount: number;
             /** Format: int32 */
-            uploadBlockedIpAddressCount: number | string;
+            uploadBlockedIpAddressCount: number;
             catalog: components["schemas"]["ShareCatalogStateDto"];
             activeScan?: null | components["schemas"]["ShareScanStateDto"];
             lastScan?: null | components["schemas"]["ShareScanStateDto"];
         };
-        SkipMode: number;
+        /** @enum {unknown} */
+        SkipMode: "Name" | "Tag" | "Index" | null;
         SkipSettingsPatchDto: {
             skipExisting?: null | boolean;
             skipNotFound?: null | boolean;
@@ -13934,7 +12524,7 @@ export interface components {
             album?: null | string;
             uri?: null | string;
             /** Format: int32 */
-            length?: null | number | string;
+            length?: null | number;
             /** @default false */
             artistMaybeWrong: boolean;
         };
@@ -13947,10 +12537,10 @@ export interface components {
         SoulseekConnectionDto: {
             serverAddress?: null | string;
             /** Format: int32 */
-            serverPort?: null | number | string;
+            serverPort?: null | number;
             serverEndpoint?: null | string;
             /** Format: int32 */
-            listenPort?: null | number | string;
+            listenPort?: null | number;
         };
         SoundCloudSettingsPatchDto: {
             authToken?: null | string;
@@ -13962,17 +12552,17 @@ export interface components {
              * Format: int32
              * @default 0
              */
-            lineNumber: number | string;
+            lineNumber: number;
             /**
              * Format: int32
              * @default 1
              */
-            itemNumber: number | string;
+            itemNumber: number;
             /**
              * Format: int32
              * @default 0
              */
-            csvColumnCount: number | string;
+            csvColumnCount: number;
             trackUri?: null | string;
             recordHash?: null | string;
         };
@@ -13981,18 +12571,6 @@ export interface components {
             clientSecret?: null | string;
             token?: null | string;
             refresh?: null | string;
-        };
-        StartFileDownloadsRequestDto: {
-            files: components["schemas"]["FileCandidateRefDto"][];
-            options?: null | components["schemas"]["SubmissionOptionsDto"];
-            requestedMode?: null | components["schemas"]["ExtractionMode"];
-        };
-        StartFolderDownloadRequestDto: {
-            folder: components["schemas"]["AlbumFolderRefDto"];
-            options?: null | components["schemas"]["SubmissionOptionsDto"];
-            albumQuery?: null | components["schemas"]["AlbumQueryDto"];
-            selection?: null | components["schemas"]["AlbumFolderDownloadSelectionDto"];
-            requestedMode?: null | components["schemas"]["ExtractionMode"];
         };
         StartShareScanResponseDto: {
             result: components["schemas"]["StartShareScanResult"];
@@ -14006,11 +12584,11 @@ export interface components {
         };
         StartUserShareDownloadsRequestDto: {
             /** Format: uuid */
-            requestId: string;
+            idempotencyKey: string;
             selections: components["schemas"]["UserShareSelectionDto"][];
             options?: null | components["schemas"]["SubmissionOptionsDto"];
-            excludedFileIds?: null | (number | string)[];
-            excludedDirectoryIds?: null | (number | string)[];
+            excludedFileIds?: null | number[];
+            excludedDirectoryIds?: null | number[];
         };
         StartUserShareDownloadsResponseDto: {
             workflow: components["schemas"]["JobSummaryDto"];
@@ -14019,7 +12597,7 @@ export interface components {
         StateDeltaDto: {
             daemon?: null | {
                 /** Format: int64 */
-                revision: number | string;
+                revision: number;
                 soulseekClient: {
                     state: string;
                     flags: string[];
@@ -14027,7 +12605,7 @@ export interface components {
                     username?: null | string;
                 };
                 /** Format: int32 */
-                restartCount: number | string;
+                restartCount: number;
                 /** Format: date-time */
                 searchRateLimitResetsAtUtc?: null | string;
                 sharing: {
@@ -14036,21 +12614,21 @@ export interface components {
                     reason?: null | string;
                     aliases: string[];
                     /** Format: int32 */
-                    uploadBlockedUsernameCount: number | string;
+                    uploadBlockedUsernameCount: number;
                     /** Format: int32 */
-                    uploadBlockedIpAddressCount: number | string;
+                    uploadBlockedIpAddressCount: number;
                     catalog: {
                         /** Format: uuid */
                         generationId?: null | string;
                         /** Format: int64 */
-                        directoryCount: number | string;
+                        directoryCount: number;
                         /** Format: int64 */
-                        fileCount: number | string;
+                        fileCount: number;
                         /** Format: int64 */
-                        totalBytes: number | string;
+                        totalBytes: number;
                         browseAvailable: boolean;
                         /** Format: int64 */
-                        browseArtifactBytes?: null | number | string;
+                        browseArtifactBytes?: null | number;
                         /** Format: date-time */
                         publishedAtUtc?: null | string;
                     };
@@ -14058,7 +12636,7 @@ export interface components {
                         /** Format: uuid */
                         scanId: string;
                         /** Format: int64 */
-                        revision: number | string;
+                        revision: number;
                         /** @enum {unknown} */
                         phase: "Idle" | "Preparing" | "Enumerating" | "FinalizingIndex" | "BuildingBrowseArtifact" | "Validating" | "Publishing" | "Completed" | "Cancelling" | "Cancelled" | "Failed";
                         /** Format: date-time */
@@ -14066,30 +12644,25 @@ export interface components {
                         /** Format: date-time */
                         completedAtUtc?: null | string;
                         /** Format: int64 */
-                        directoriesDiscovered: number | string;
+                        directoriesDiscovered: number;
                         /** Format: int64 */
-                        filesDiscovered: number | string;
+                        filesDiscovered: number;
                         /** Format: int64 */
-                        bytesDiscovered: number | string;
+                        bytesDiscovered: number;
                         /** Format: int32 */
-                        errorCount: number | string;
+                        errorCount: number;
                         errorSamples: {
                             code: string;
                             relativePath: string;
                             message: string;
                         }[];
-                        availableActions: {
-                            /** @enum {unknown} */
-                            kind: "cancel" | "retry";
-                            method: string;
-                            href: string;
-                        }[];
+                        canCancel: boolean;
                     };
                     lastScan?: {
                         /** Format: uuid */
                         scanId: string;
                         /** Format: int64 */
-                        revision: number | string;
+                        revision: number;
                         /** @enum {unknown} */
                         phase: "Idle" | "Preparing" | "Enumerating" | "FinalizingIndex" | "BuildingBrowseArtifact" | "Validating" | "Publishing" | "Completed" | "Cancelling" | "Cancelled" | "Failed";
                         /** Format: date-time */
@@ -14097,24 +12670,19 @@ export interface components {
                         /** Format: date-time */
                         completedAtUtc?: null | string;
                         /** Format: int64 */
-                        directoriesDiscovered: number | string;
+                        directoriesDiscovered: number;
                         /** Format: int64 */
-                        filesDiscovered: number | string;
+                        filesDiscovered: number;
                         /** Format: int64 */
-                        bytesDiscovered: number | string;
+                        bytesDiscovered: number;
                         /** Format: int32 */
-                        errorCount: number | string;
+                        errorCount: number;
                         errorSamples: {
                             code: string;
                             relativePath: string;
                             message: string;
                         }[];
-                        availableActions: {
-                            /** @enum {unknown} */
-                            kind: "cancel" | "retry";
-                            method: string;
-                            href: string;
-                        }[];
+                        canCancel: boolean;
                     };
                 };
                 uploads: {
@@ -14123,56 +12691,56 @@ export interface components {
                     reason?: null | string;
                     acceptingUploads: boolean;
                     /** Format: int32 */
-                    slots: number | string;
+                    slots: number;
                     /** Format: int32 */
-                    activeSlots: number | string;
+                    activeSlots: number;
                     /** Format: int32 */
-                    queuedFiles: number | string;
+                    queuedFiles: number;
                     /** Format: int64 */
-                    queuedBytes: number | string;
+                    queuedBytes: number;
                     /** Format: int64 */
-                    queueRevision: number | string;
+                    queueRevision: number;
                     /** Format: int32 */
-                    speedLimitKiBPerSecond?: null | number | string;
+                    speedLimitKiBPerSecond?: null | number;
                 };
                 chat: {
                     /** @enum {unknown} */
                     state: "Disabled" | "Starting" | "Ready" | "Degraded";
                     reason?: null | string;
                     /** Format: int32 */
-                    desiredRoomCount: number | string;
+                    desiredRoomCount: number;
                     /** Format: int32 */
-                    joinedRoomCount: number | string;
+                    joinedRoomCount: number;
                     /** Format: int32 */
-                    unreadPrivateMessageCount: number | string;
+                    unreadPrivateMessageCount: number;
                     /** Format: int32 */
-                    unreadRoomMessageCount: number | string;
+                    unreadRoomMessageCount: number;
                     /** Format: int64 */
-                    revision: number | string;
+                    revision: number;
                 };
                 notifications: {
                     /** Format: int32 */
-                    unreadCount: number | string;
+                    unreadCount: number;
                     /** Format: int64 */
-                    revision: number | string;
+                    revision: number;
                 };
                 /**
                  * Format: int64
                  * @default 0
                  */
-                terminalTransferCommitRevision: number | string;
+                terminalTransferCommitRevision: number;
                 configuration?: {
                     watching: boolean;
                     restartRequired: boolean;
                     reloadFailed: boolean;
                     error?: null | string;
                     /** Format: int32 */
-                    errorLine?: null | number | string;
+                    errorLine?: null | number;
                     /**
                      * Format: int32
                      * @default 0
                      */
-                    revision: number | string;
+                    revision: number;
                 };
                 update?: {
                     version: string;
@@ -14181,40 +12749,40 @@ export interface components {
             };
             workflows: {
                 /** Format: int64 */
-                revision: number | string;
+                revision: number;
                 summary: {
                     /** Format: uuid */
                     workflowId: string;
                     title: string;
                     /** @enum {unknown} */
-                    state: "active" | "failed" | "completed";
+                    state: "Active" | "Failed" | "Completed";
                     /** Format: int32 */
-                    rootJobCount: number | string;
+                    rootJobCount: number;
                     /** Format: int32 */
-                    activeJobCount: number | string;
+                    activeJobCount: number;
                     /** Format: int32 */
-                    failedJobCount: number | string;
+                    failedJobCount: number;
                     /** Format: int32 */
-                    completedJobCount: number | string;
+                    completedJobCount: number;
                 };
             }[];
             jobs: {
                 /** Format: uuid */
                 jobId: string;
                 /** Format: int64 */
-                revision: number | string;
+                revision: number;
                 added?: {
                     /** Format: uuid */
                     jobId: string;
                     /** Format: int64 */
-                    revision: number | string;
+                    revision: number;
                     display: {
                         /** Format: int32 */
-                        displayId: number | string;
+                        displayId: number;
                         /** Format: uuid */
                         workflowId: string;
                         /** @enum {unknown} */
-                        kind: "extract" | "search" | "song" | "album" | "song-groups" | "album-groups" | "job-list" | "retrieve-folder" | "remote-file" | "remote-directory" | "generic";
+                        kind: "Extract" | "Search" | "Song" | "Album" | "SongGroups" | "AlbumGroups" | "JobList" | "RetrieveFolder" | "RemoteFile" | "RemoteDirectory" | "Generic";
                         itemName?: null | string;
                         queryText?: null | string;
                         appliedProfiles: {
@@ -14225,7 +12793,7 @@ export interface components {
                         /** Format: uuid */
                         submissionId?: null | string;
                         /** @enum {unknown} */
-                        role: "user-root" | "semantic-result" | "orchestration" | "execution-child";
+                        role: "UserRoot" | "SemanticResult" | "Orchestration" | "ExecutionChild";
                         /** Format: date-time */
                         createdAtUtc?: null | string;
                         /** @enum {unknown} */
@@ -14250,22 +12818,17 @@ export interface components {
                         hasFailureDetail: boolean;
                         /** @enum {unknown} */
                         cancellationSource: "None" | "UserRequestedJob" | "ParentJob" | "UserRequestedWorkflow" | "UserRequestedAllJobs" | "InternalEngine";
-                        availableActions: {
-                            /** @enum {unknown} */
-                            kind: "cancel" | "retry";
-                            method: string;
-                            href: string;
-                        }[];
+                        canCancel: boolean;
                     };
                     discovery: {
                         /** Format: int32 */
-                        rawResultCount?: null | number | string;
+                        rawResultCount?: null | number;
                         /** Format: int32 */
-                        lockedFileCount?: null | number | string;
+                        lockedFileCount?: null | number;
                         /** Format: int32 */
-                        publicFileCount?: null | number | string;
+                        publicFileCount?: null | number;
                         /** Format: int32 */
-                        observedPeerCount?: null | number | string;
+                        observedPeerCount?: null | number;
                     };
                     relationships: {
                         /** Format: uuid */
@@ -14277,38 +12840,38 @@ export interface components {
                     };
                     stats?: {
                         /** Format: int32 */
-                        memberCount?: null | number | string;
+                        memberCount?: null | number;
                         /** Format: int32 */
-                        completedMemberCount?: null | number | string;
+                        completedMemberCount?: null | number;
                         /** Format: int32 */
-                        failedMemberCount?: null | number | string;
+                        failedMemberCount?: null | number;
                         /** Format: int32 */
-                        candidateCount?: null | number | string;
+                        candidateCount?: null | number;
                         /** Format: int32 */
-                        folderCount?: null | number | string;
+                        folderCount?: null | number;
                         /** Format: int32 */
-                        fileCount?: null | number | string;
+                        fileCount?: null | number;
                         /** Format: int64 */
-                        knownBytes?: null | number | string;
+                        knownBytes?: null | number;
                         /** Format: int32 */
-                        newFilesFoundCount?: null | number | string;
+                        newFilesFoundCount?: null | number;
                         /** Format: double */
-                        progressPercent?: null | number | string;
+                        progressPercent?: null | number;
                         /** Format: int32 */
-                        skippedMemberCount?: null | number | string;
+                        skippedMemberCount?: null | number;
                         /** Format: int32 */
-                        downloadedMemberCount?: null | number | string;
+                        downloadedMemberCount?: null | number;
                         /** Format: int32 */
-                        reusedMemberCount?: null | number | string;
+                        reusedMemberCount?: null | number;
                     };
                 };
                 display?: {
                     /** Format: int32 */
-                    displayId: number | string;
+                    displayId: number;
                     /** Format: uuid */
                     workflowId: string;
                     /** @enum {unknown} */
-                    kind: "extract" | "search" | "song" | "album" | "song-groups" | "album-groups" | "job-list" | "retrieve-folder" | "remote-file" | "remote-directory" | "generic";
+                    kind: "Extract" | "Search" | "Song" | "Album" | "SongGroups" | "AlbumGroups" | "JobList" | "RetrieveFolder" | "RemoteFile" | "RemoteDirectory" | "Generic";
                     itemName?: null | string;
                     queryText?: null | string;
                     appliedProfiles: {
@@ -14319,7 +12882,7 @@ export interface components {
                     /** Format: uuid */
                     submissionId?: null | string;
                     /** @enum {unknown} */
-                    role: "user-root" | "semantic-result" | "orchestration" | "execution-child";
+                    role: "UserRoot" | "SemanticResult" | "Orchestration" | "ExecutionChild";
                     /** Format: date-time */
                     createdAtUtc?: null | string;
                     /** @enum {unknown} */
@@ -14344,22 +12907,17 @@ export interface components {
                     hasFailureDetail: boolean;
                     /** @enum {unknown} */
                     cancellationSource: "None" | "UserRequestedJob" | "ParentJob" | "UserRequestedWorkflow" | "UserRequestedAllJobs" | "InternalEngine";
-                    availableActions: {
-                        /** @enum {unknown} */
-                        kind: "cancel" | "retry";
-                        method: string;
-                        href: string;
-                    }[];
+                    canCancel: boolean;
                 };
                 discovery?: {
                     /** Format: int32 */
-                    rawResultCount?: null | number | string;
+                    rawResultCount?: null | number;
                     /** Format: int32 */
-                    lockedFileCount?: null | number | string;
+                    lockedFileCount?: null | number;
                     /** Format: int32 */
-                    publicFileCount?: null | number | string;
+                    publicFileCount?: null | number;
                     /** Format: int32 */
-                    observedPeerCount?: null | number | string;
+                    observedPeerCount?: null | number;
                 };
                 relationships?: {
                     /** Format: uuid */
@@ -14371,52 +12929,41 @@ export interface components {
                 };
                 stats?: {
                     /** Format: int32 */
-                    memberCount?: null | number | string;
+                    memberCount?: null | number;
                     /** Format: int32 */
-                    completedMemberCount?: null | number | string;
+                    completedMemberCount?: null | number;
                     /** Format: int32 */
-                    failedMemberCount?: null | number | string;
+                    failedMemberCount?: null | number;
                     /** Format: int32 */
-                    candidateCount?: null | number | string;
+                    candidateCount?: null | number;
                     /** Format: int32 */
-                    folderCount?: null | number | string;
+                    folderCount?: null | number;
                     /** Format: int32 */
-                    fileCount?: null | number | string;
+                    fileCount?: null | number;
                     /** Format: int64 */
-                    knownBytes?: null | number | string;
+                    knownBytes?: null | number;
                     /** Format: int32 */
-                    newFilesFoundCount?: null | number | string;
+                    newFilesFoundCount?: null | number;
                     /** Format: double */
-                    progressPercent?: null | number | string;
+                    progressPercent?: null | number;
                     /** Format: int32 */
-                    skippedMemberCount?: null | number | string;
+                    skippedMemberCount?: null | number;
                     /** Format: int32 */
-                    downloadedMemberCount?: null | number | string;
+                    downloadedMemberCount?: null | number;
                     /** Format: int32 */
-                    reusedMemberCount?: null | number | string;
+                    reusedMemberCount?: null | number;
                 };
-            }[];
-            searches: {
-                /** Format: uuid */
-                jobId: string;
-                /** Format: uuid */
-                workflowId: string;
-                /** Format: int64 */
-                revision: number | string;
-                /** Format: int32 */
-                resultCount: number | string;
-                isComplete: boolean;
             }[];
             transfers: {
                 /** Format: uuid */
                 transferId: string;
                 /** Format: int64 */
-                revision: number | string;
+                revision: number;
                 added?: {
                     /** Format: uuid */
                     transferId: string;
                     /** Format: int64 */
-                    revision: number | string;
+                    revision: number;
                     identity: {
                         /** Format: uuid */
                         jobId?: null | string;
@@ -14430,7 +12977,7 @@ export interface components {
                         groupRef?: null | string;
                         groupDisplayPath?: null | string;
                         /** Format: int32 */
-                        peerUploadSpeed?: null | number | string;
+                        peerUploadSpeed?: null | number;
                         peerHasFreeUploadSlot?: null | boolean;
                         groupRelativePath?: null | string;
                         /**
@@ -14449,7 +12996,7 @@ export interface components {
                         phase: "Starting" | "QueuedLocally" | "Requested" | "QueuedRemotely" | "QueuedForPeer" | "Initializing" | "InProgress" | "Finalizing" | "Retrying" | "Ended";
                         localPath?: null | string;
                         /** Format: int32 */
-                        attemptCount: number | string;
+                        attemptCount: number;
                         isTerminal: boolean;
                         /**
                          * @default None
@@ -14466,27 +13013,25 @@ export interface components {
                          * @enum {unknown}
                          */
                         cancellationSource: "None" | "User" | "OwningJob" | "Peer" | "DaemonShutdown" | "CatalogInvalidation";
+                        /** @default false */
+                        canCancel: boolean;
+                        /** @default false */
+                        canRetry: boolean;
                         /** Format: date-time */
                         completedAtUtc?: null | string;
                         failureMessage?: null | string;
                         /** Format: date-time */
                         removedAtUtc?: null | string;
                         /** Format: int32 */
-                        queuePosition?: null | number | string;
-                        availableActions?: {
-                            /** @enum {unknown} */
-                            kind: "cancel" | "retry";
-                            method: string;
-                            href: string;
-                        }[] | null;
+                        queuePosition?: null | number;
                     };
                     progress: {
                         /** Format: int64 */
-                        bytesTransferred: number | string;
+                        bytesTransferred: number;
                         /** Format: int64 */
-                        totalBytes: number | string;
+                        totalBytes: number;
                         /** Format: int64 */
-                        bytesPerSecond?: null | number | string;
+                        bytesPerSecond?: null | number;
                         /** Format: date-time */
                         lastProgressAtUtc?: null | string;
                     };
@@ -14499,20 +13044,20 @@ export interface components {
                     file?: {
                         name: string;
                         /** Format: int64 */
-                        size: number | string;
+                        size: number;
                         extension?: null | string;
                         /** Format: int32 */
-                        bitRate?: null | number | string;
+                        bitRate?: null | number;
                         /** Format: int32 */
-                        bitDepth?: null | number | string;
+                        bitDepth?: null | number;
                         /** Format: int32 */
-                        sampleRate?: null | number | string;
+                        sampleRate?: null | number;
                         /** Format: int32 */
-                        length?: null | number | string;
+                        length?: null | number;
                         attributes?: null | {
                             type: string;
                             /** Format: int32 */
-                            value: number | string;
+                            value: number;
                         }[];
                     };
                     /**
@@ -14526,7 +13071,7 @@ export interface components {
                     phase: "Starting" | "QueuedLocally" | "Requested" | "QueuedRemotely" | "QueuedForPeer" | "Initializing" | "InProgress" | "Finalizing" | "Retrying" | "Ended";
                     localPath?: null | string;
                     /** Format: int32 */
-                    attemptCount: number | string;
+                    attemptCount: number;
                     isTerminal: boolean;
                     /**
                      * @default None
@@ -14543,27 +13088,25 @@ export interface components {
                      * @enum {unknown}
                      */
                     cancellationSource: "None" | "User" | "OwningJob" | "Peer" | "DaemonShutdown" | "CatalogInvalidation";
+                    /** @default false */
+                    canCancel: boolean;
+                    /** @default false */
+                    canRetry: boolean;
                     /** Format: date-time */
                     completedAtUtc?: null | string;
                     failureMessage?: null | string;
                     /** Format: date-time */
                     removedAtUtc?: null | string;
                     /** Format: int32 */
-                    queuePosition?: null | number | string;
-                    availableActions?: {
-                        /** @enum {unknown} */
-                        kind: "cancel" | "retry";
-                        method: string;
-                        href: string;
-                    }[] | null;
+                    queuePosition?: null | number;
                 };
                 progress?: {
                     /** Format: int64 */
-                    bytesTransferred: number | string;
+                    bytesTransferred: number;
                     /** Format: int64 */
-                    totalBytes: number | string;
+                    totalBytes: number;
                     /** Format: int64 */
-                    bytesPerSecond?: null | number | string;
+                    bytesPerSecond?: null | number;
                     /** Format: date-time */
                     lastProgressAtUtc?: null | string;
                 };
@@ -14576,13 +13119,12 @@ export interface components {
             }[];
             removedWorkflowIds: string[];
             removedJobIds: string[];
-            removedSearchJobIds: string[];
             removedTransferIds: string[];
             notifications?: null | {
                 /** Format: uuid */
                 notificationId: string;
                 /** Format: int64 */
-                sequence: number | string;
+                sequence: number;
                 /** @enum {unknown} */
                 kind: "PrivateMessage" | "RoomMention";
                 /** Format: date-time */
@@ -14611,16 +13153,16 @@ export interface components {
                     username: string;
                     privateMessagesBlocked: boolean;
                     /** Format: int32 */
-                    unreadCount: number | string;
+                    unreadCount: number;
                     /** Format: int64 */
-                    lastReadSequence: number | string;
+                    lastReadSequence: number;
                     /** Format: int64 */
-                    revision: number | string;
+                    revision: number;
                     lastMessage?: {
                         /** Format: uuid */
                         messageId: string;
                         /** Format: int64 */
-                        sequence: number | string;
+                        sequence: number;
                         /** @enum {unknown} */
                         targetKind: "Direct" | "Room";
                         /** Format: uuid */
@@ -14653,21 +13195,21 @@ export interface components {
                     phase: "Disconnected" | "Joining" | "Joined" | "Leaving" | "Failed";
                     failureReason?: null | string;
                     /** Format: int32 */
-                    memberCount: number | string;
+                    memberCount: number;
                     /** Format: int64 */
-                    memberRevision: number | string;
+                    memberRevision: number;
                     rosterComplete: boolean;
                     /** Format: int32 */
-                    unreadCount: number | string;
+                    unreadCount: number;
                     /** Format: int64 */
-                    lastReadSequence: number | string;
+                    lastReadSequence: number;
                     /** Format: int64 */
-                    revision: number | string;
+                    revision: number;
                     lastMessage?: {
                         /** Format: uuid */
                         messageId: string;
                         /** Format: int64 */
-                        sequence: number | string;
+                        sequence: number;
                         /** @enum {unknown} */
                         targetKind: "Direct" | "Room";
                         /** Format: uuid */
@@ -14689,7 +13231,7 @@ export interface components {
                     /** Format: uuid */
                     messageId: string;
                     /** Format: int64 */
-                    sequence: number | string;
+                    sequence: number;
                     /** @enum {unknown} */
                     targetKind: "Direct" | "Room";
                     /** Format: uuid */
@@ -14715,29 +13257,29 @@ export interface components {
             userBrowse?: components["schemas"]["UserBrowseDto"] | null;
             activitySummary?: {
                 /** Format: int32 */
-                active: number | string;
+                active: number;
                 /** Format: int32 */
-                downloads: number | string;
+                downloads: number;
                 /** Format: int32 */
-                uploads: number | string;
+                uploads: number;
                 /** Format: int32 */
-                queued: number | string;
+                queued: number;
                 /** Format: int32 */
-                failed: number | string;
+                failed: number;
                 /** Format: int64 */
-                downloadRate: number | string;
+                downloadRate: number;
                 /** Format: int64 */
-                uploadRate: number | string;
+                uploadRate: number;
                 /**
                  * Format: int32
                  * @default 0
                  */
-                runningJobCount: number | string;
+                runningJobCount: number;
                 /**
                  * Format: int32
                  * @default 0
                  */
-                pendingJobCount: number | string;
+                pendingJobCount: number;
             };
         };
         StateSnapshotDto: {
@@ -14748,18 +13290,16 @@ export interface components {
             daemon?: null | components["schemas"]["DaemonStateDto"];
             workflows: components["schemas"]["WorkflowStateDto"][];
             jobs: components["schemas"]["JobSummaryDto"][];
-            searches: components["schemas"]["SearchStateDto"][];
             transfers: components["schemas"]["TransferStateDto"][];
             chatTarget?: null | components["schemas"]["ChatTargetSnapshotDto"];
             userBrowse?: null | components["schemas"]["UserBrowseDto"];
             activitySummary?: null | components["schemas"]["LiveActivitySummaryDto"];
-            jobHistoryPosition?: null | components["schemas"]["StateStreamPositionDto"];
         };
         StateStreamPositionDto: {
             /** Format: uuid */
             epoch: string;
             /** Format: int64 */
-            sequence: number | string;
+            sequence: number;
         };
         StateStreamScopeDto: {
             kind: components["schemas"]["StateStreamScopeKind"];
@@ -14771,11 +13311,11 @@ export interface components {
             userBrowseId?: null | string;
         };
         /** @enum {unknown} */
-        StateStreamScopeKind: "daemon" | "workflow" | "chatConversation" | "chatRoom" | "userBrowse";
+        StateStreamScopeKind: "Daemon" | "Workflow" | "ChatConversation" | "ChatRoom" | "UserBrowse";
         StateUpdateBatchDto: {
             scope: {
                 /** @enum {unknown} */
-                kind: "daemon" | "workflow" | "chatConversation" | "chatRoom" | "userBrowse";
+                kind: "Daemon" | "Workflow" | "ChatConversation" | "ChatRoom" | "UserBrowse";
                 /** Format: uuid */
                 workflowId?: null | string;
                 /** Format: uuid */
@@ -14786,15 +13326,15 @@ export interface components {
             /** Format: uuid */
             epoch: string;
             /** Format: int64 */
-            previousSequence: number | string;
+            previousSequence: number;
             /** Format: int64 */
-            sequence: number | string;
+            sequence: number;
             /** Format: date-time */
             occurredAtUtc: string;
             state: {
                 daemon?: null | {
                     /** Format: int64 */
-                    revision: number | string;
+                    revision: number;
                     soulseekClient: {
                         state: string;
                         flags: string[];
@@ -14802,7 +13342,7 @@ export interface components {
                         username?: null | string;
                     };
                     /** Format: int32 */
-                    restartCount: number | string;
+                    restartCount: number;
                     /** Format: date-time */
                     searchRateLimitResetsAtUtc?: null | string;
                     sharing: {
@@ -14811,21 +13351,21 @@ export interface components {
                         reason?: null | string;
                         aliases: string[];
                         /** Format: int32 */
-                        uploadBlockedUsernameCount: number | string;
+                        uploadBlockedUsernameCount: number;
                         /** Format: int32 */
-                        uploadBlockedIpAddressCount: number | string;
+                        uploadBlockedIpAddressCount: number;
                         catalog: {
                             /** Format: uuid */
                             generationId?: null | string;
                             /** Format: int64 */
-                            directoryCount: number | string;
+                            directoryCount: number;
                             /** Format: int64 */
-                            fileCount: number | string;
+                            fileCount: number;
                             /** Format: int64 */
-                            totalBytes: number | string;
+                            totalBytes: number;
                             browseAvailable: boolean;
                             /** Format: int64 */
-                            browseArtifactBytes?: null | number | string;
+                            browseArtifactBytes?: null | number;
                             /** Format: date-time */
                             publishedAtUtc?: null | string;
                         };
@@ -14833,7 +13373,7 @@ export interface components {
                             /** Format: uuid */
                             scanId: string;
                             /** Format: int64 */
-                            revision: number | string;
+                            revision: number;
                             /** @enum {unknown} */
                             phase: "Idle" | "Preparing" | "Enumerating" | "FinalizingIndex" | "BuildingBrowseArtifact" | "Validating" | "Publishing" | "Completed" | "Cancelling" | "Cancelled" | "Failed";
                             /** Format: date-time */
@@ -14841,30 +13381,25 @@ export interface components {
                             /** Format: date-time */
                             completedAtUtc?: null | string;
                             /** Format: int64 */
-                            directoriesDiscovered: number | string;
+                            directoriesDiscovered: number;
                             /** Format: int64 */
-                            filesDiscovered: number | string;
+                            filesDiscovered: number;
                             /** Format: int64 */
-                            bytesDiscovered: number | string;
+                            bytesDiscovered: number;
                             /** Format: int32 */
-                            errorCount: number | string;
+                            errorCount: number;
                             errorSamples: {
                                 code: string;
                                 relativePath: string;
                                 message: string;
                             }[];
-                            availableActions: {
-                                /** @enum {unknown} */
-                                kind: "cancel" | "retry";
-                                method: string;
-                                href: string;
-                            }[];
+                            canCancel: boolean;
                         };
                         lastScan?: {
                             /** Format: uuid */
                             scanId: string;
                             /** Format: int64 */
-                            revision: number | string;
+                            revision: number;
                             /** @enum {unknown} */
                             phase: "Idle" | "Preparing" | "Enumerating" | "FinalizingIndex" | "BuildingBrowseArtifact" | "Validating" | "Publishing" | "Completed" | "Cancelling" | "Cancelled" | "Failed";
                             /** Format: date-time */
@@ -14872,24 +13407,19 @@ export interface components {
                             /** Format: date-time */
                             completedAtUtc?: null | string;
                             /** Format: int64 */
-                            directoriesDiscovered: number | string;
+                            directoriesDiscovered: number;
                             /** Format: int64 */
-                            filesDiscovered: number | string;
+                            filesDiscovered: number;
                             /** Format: int64 */
-                            bytesDiscovered: number | string;
+                            bytesDiscovered: number;
                             /** Format: int32 */
-                            errorCount: number | string;
+                            errorCount: number;
                             errorSamples: {
                                 code: string;
                                 relativePath: string;
                                 message: string;
                             }[];
-                            availableActions: {
-                                /** @enum {unknown} */
-                                kind: "cancel" | "retry";
-                                method: string;
-                                href: string;
-                            }[];
+                            canCancel: boolean;
                         };
                     };
                     uploads: {
@@ -14898,56 +13428,56 @@ export interface components {
                         reason?: null | string;
                         acceptingUploads: boolean;
                         /** Format: int32 */
-                        slots: number | string;
+                        slots: number;
                         /** Format: int32 */
-                        activeSlots: number | string;
+                        activeSlots: number;
                         /** Format: int32 */
-                        queuedFiles: number | string;
+                        queuedFiles: number;
                         /** Format: int64 */
-                        queuedBytes: number | string;
+                        queuedBytes: number;
                         /** Format: int64 */
-                        queueRevision: number | string;
+                        queueRevision: number;
                         /** Format: int32 */
-                        speedLimitKiBPerSecond?: null | number | string;
+                        speedLimitKiBPerSecond?: null | number;
                     };
                     chat: {
                         /** @enum {unknown} */
                         state: "Disabled" | "Starting" | "Ready" | "Degraded";
                         reason?: null | string;
                         /** Format: int32 */
-                        desiredRoomCount: number | string;
+                        desiredRoomCount: number;
                         /** Format: int32 */
-                        joinedRoomCount: number | string;
+                        joinedRoomCount: number;
                         /** Format: int32 */
-                        unreadPrivateMessageCount: number | string;
+                        unreadPrivateMessageCount: number;
                         /** Format: int32 */
-                        unreadRoomMessageCount: number | string;
+                        unreadRoomMessageCount: number;
                         /** Format: int64 */
-                        revision: number | string;
+                        revision: number;
                     };
                     notifications: {
                         /** Format: int32 */
-                        unreadCount: number | string;
+                        unreadCount: number;
                         /** Format: int64 */
-                        revision: number | string;
+                        revision: number;
                     };
                     /**
                      * Format: int64
                      * @default 0
                      */
-                    terminalTransferCommitRevision: number | string;
+                    terminalTransferCommitRevision: number;
                     configuration?: {
                         watching: boolean;
                         restartRequired: boolean;
                         reloadFailed: boolean;
                         error?: null | string;
                         /** Format: int32 */
-                        errorLine?: null | number | string;
+                        errorLine?: null | number;
                         /**
                          * Format: int32
                          * @default 0
                          */
-                        revision: number | string;
+                        revision: number;
                     };
                     update?: {
                         version: string;
@@ -14956,40 +13486,40 @@ export interface components {
                 };
                 workflows: {
                     /** Format: int64 */
-                    revision: number | string;
+                    revision: number;
                     summary: {
                         /** Format: uuid */
                         workflowId: string;
                         title: string;
                         /** @enum {unknown} */
-                        state: "active" | "failed" | "completed";
+                        state: "Active" | "Failed" | "Completed";
                         /** Format: int32 */
-                        rootJobCount: number | string;
+                        rootJobCount: number;
                         /** Format: int32 */
-                        activeJobCount: number | string;
+                        activeJobCount: number;
                         /** Format: int32 */
-                        failedJobCount: number | string;
+                        failedJobCount: number;
                         /** Format: int32 */
-                        completedJobCount: number | string;
+                        completedJobCount: number;
                     };
                 }[];
                 jobs: {
                     /** Format: uuid */
                     jobId: string;
                     /** Format: int64 */
-                    revision: number | string;
+                    revision: number;
                     added?: {
                         /** Format: uuid */
                         jobId: string;
                         /** Format: int64 */
-                        revision: number | string;
+                        revision: number;
                         display: {
                             /** Format: int32 */
-                            displayId: number | string;
+                            displayId: number;
                             /** Format: uuid */
                             workflowId: string;
                             /** @enum {unknown} */
-                            kind: "extract" | "search" | "song" | "album" | "song-groups" | "album-groups" | "job-list" | "retrieve-folder" | "remote-file" | "remote-directory" | "generic";
+                            kind: "Extract" | "Search" | "Song" | "Album" | "SongGroups" | "AlbumGroups" | "JobList" | "RetrieveFolder" | "RemoteFile" | "RemoteDirectory" | "Generic";
                             itemName?: null | string;
                             queryText?: null | string;
                             appliedProfiles: {
@@ -15000,7 +13530,7 @@ export interface components {
                             /** Format: uuid */
                             submissionId?: null | string;
                             /** @enum {unknown} */
-                            role: "user-root" | "semantic-result" | "orchestration" | "execution-child";
+                            role: "UserRoot" | "SemanticResult" | "Orchestration" | "ExecutionChild";
                             /** Format: date-time */
                             createdAtUtc?: null | string;
                             /** @enum {unknown} */
@@ -15025,22 +13555,17 @@ export interface components {
                             hasFailureDetail: boolean;
                             /** @enum {unknown} */
                             cancellationSource: "None" | "UserRequestedJob" | "ParentJob" | "UserRequestedWorkflow" | "UserRequestedAllJobs" | "InternalEngine";
-                            availableActions: {
-                                /** @enum {unknown} */
-                                kind: "cancel" | "retry";
-                                method: string;
-                                href: string;
-                            }[];
+                            canCancel: boolean;
                         };
                         discovery: {
                             /** Format: int32 */
-                            rawResultCount?: null | number | string;
+                            rawResultCount?: null | number;
                             /** Format: int32 */
-                            lockedFileCount?: null | number | string;
+                            lockedFileCount?: null | number;
                             /** Format: int32 */
-                            publicFileCount?: null | number | string;
+                            publicFileCount?: null | number;
                             /** Format: int32 */
-                            observedPeerCount?: null | number | string;
+                            observedPeerCount?: null | number;
                         };
                         relationships: {
                             /** Format: uuid */
@@ -15052,38 +13577,38 @@ export interface components {
                         };
                         stats?: {
                             /** Format: int32 */
-                            memberCount?: null | number | string;
+                            memberCount?: null | number;
                             /** Format: int32 */
-                            completedMemberCount?: null | number | string;
+                            completedMemberCount?: null | number;
                             /** Format: int32 */
-                            failedMemberCount?: null | number | string;
+                            failedMemberCount?: null | number;
                             /** Format: int32 */
-                            candidateCount?: null | number | string;
+                            candidateCount?: null | number;
                             /** Format: int32 */
-                            folderCount?: null | number | string;
+                            folderCount?: null | number;
                             /** Format: int32 */
-                            fileCount?: null | number | string;
+                            fileCount?: null | number;
                             /** Format: int64 */
-                            knownBytes?: null | number | string;
+                            knownBytes?: null | number;
                             /** Format: int32 */
-                            newFilesFoundCount?: null | number | string;
+                            newFilesFoundCount?: null | number;
                             /** Format: double */
-                            progressPercent?: null | number | string;
+                            progressPercent?: null | number;
                             /** Format: int32 */
-                            skippedMemberCount?: null | number | string;
+                            skippedMemberCount?: null | number;
                             /** Format: int32 */
-                            downloadedMemberCount?: null | number | string;
+                            downloadedMemberCount?: null | number;
                             /** Format: int32 */
-                            reusedMemberCount?: null | number | string;
+                            reusedMemberCount?: null | number;
                         };
                     };
                     display?: {
                         /** Format: int32 */
-                        displayId: number | string;
+                        displayId: number;
                         /** Format: uuid */
                         workflowId: string;
                         /** @enum {unknown} */
-                        kind: "extract" | "search" | "song" | "album" | "song-groups" | "album-groups" | "job-list" | "retrieve-folder" | "remote-file" | "remote-directory" | "generic";
+                        kind: "Extract" | "Search" | "Song" | "Album" | "SongGroups" | "AlbumGroups" | "JobList" | "RetrieveFolder" | "RemoteFile" | "RemoteDirectory" | "Generic";
                         itemName?: null | string;
                         queryText?: null | string;
                         appliedProfiles: {
@@ -15094,7 +13619,7 @@ export interface components {
                         /** Format: uuid */
                         submissionId?: null | string;
                         /** @enum {unknown} */
-                        role: "user-root" | "semantic-result" | "orchestration" | "execution-child";
+                        role: "UserRoot" | "SemanticResult" | "Orchestration" | "ExecutionChild";
                         /** Format: date-time */
                         createdAtUtc?: null | string;
                         /** @enum {unknown} */
@@ -15119,22 +13644,17 @@ export interface components {
                         hasFailureDetail: boolean;
                         /** @enum {unknown} */
                         cancellationSource: "None" | "UserRequestedJob" | "ParentJob" | "UserRequestedWorkflow" | "UserRequestedAllJobs" | "InternalEngine";
-                        availableActions: {
-                            /** @enum {unknown} */
-                            kind: "cancel" | "retry";
-                            method: string;
-                            href: string;
-                        }[];
+                        canCancel: boolean;
                     };
                     discovery?: {
                         /** Format: int32 */
-                        rawResultCount?: null | number | string;
+                        rawResultCount?: null | number;
                         /** Format: int32 */
-                        lockedFileCount?: null | number | string;
+                        lockedFileCount?: null | number;
                         /** Format: int32 */
-                        publicFileCount?: null | number | string;
+                        publicFileCount?: null | number;
                         /** Format: int32 */
-                        observedPeerCount?: null | number | string;
+                        observedPeerCount?: null | number;
                     };
                     relationships?: {
                         /** Format: uuid */
@@ -15146,52 +13666,41 @@ export interface components {
                     };
                     stats?: {
                         /** Format: int32 */
-                        memberCount?: null | number | string;
+                        memberCount?: null | number;
                         /** Format: int32 */
-                        completedMemberCount?: null | number | string;
+                        completedMemberCount?: null | number;
                         /** Format: int32 */
-                        failedMemberCount?: null | number | string;
+                        failedMemberCount?: null | number;
                         /** Format: int32 */
-                        candidateCount?: null | number | string;
+                        candidateCount?: null | number;
                         /** Format: int32 */
-                        folderCount?: null | number | string;
+                        folderCount?: null | number;
                         /** Format: int32 */
-                        fileCount?: null | number | string;
+                        fileCount?: null | number;
                         /** Format: int64 */
-                        knownBytes?: null | number | string;
+                        knownBytes?: null | number;
                         /** Format: int32 */
-                        newFilesFoundCount?: null | number | string;
+                        newFilesFoundCount?: null | number;
                         /** Format: double */
-                        progressPercent?: null | number | string;
+                        progressPercent?: null | number;
                         /** Format: int32 */
-                        skippedMemberCount?: null | number | string;
+                        skippedMemberCount?: null | number;
                         /** Format: int32 */
-                        downloadedMemberCount?: null | number | string;
+                        downloadedMemberCount?: null | number;
                         /** Format: int32 */
-                        reusedMemberCount?: null | number | string;
+                        reusedMemberCount?: null | number;
                     };
-                }[];
-                searches: {
-                    /** Format: uuid */
-                    jobId: string;
-                    /** Format: uuid */
-                    workflowId: string;
-                    /** Format: int64 */
-                    revision: number | string;
-                    /** Format: int32 */
-                    resultCount: number | string;
-                    isComplete: boolean;
                 }[];
                 transfers: {
                     /** Format: uuid */
                     transferId: string;
                     /** Format: int64 */
-                    revision: number | string;
+                    revision: number;
                     added?: {
                         /** Format: uuid */
                         transferId: string;
                         /** Format: int64 */
-                        revision: number | string;
+                        revision: number;
                         identity: {
                             /** Format: uuid */
                             jobId?: null | string;
@@ -15205,7 +13714,7 @@ export interface components {
                             groupRef?: null | string;
                             groupDisplayPath?: null | string;
                             /** Format: int32 */
-                            peerUploadSpeed?: null | number | string;
+                            peerUploadSpeed?: null | number;
                             peerHasFreeUploadSlot?: null | boolean;
                             groupRelativePath?: null | string;
                             /**
@@ -15224,7 +13733,7 @@ export interface components {
                             phase: "Starting" | "QueuedLocally" | "Requested" | "QueuedRemotely" | "QueuedForPeer" | "Initializing" | "InProgress" | "Finalizing" | "Retrying" | "Ended";
                             localPath?: null | string;
                             /** Format: int32 */
-                            attemptCount: number | string;
+                            attemptCount: number;
                             isTerminal: boolean;
                             /**
                              * @default None
@@ -15241,27 +13750,25 @@ export interface components {
                              * @enum {unknown}
                              */
                             cancellationSource: "None" | "User" | "OwningJob" | "Peer" | "DaemonShutdown" | "CatalogInvalidation";
+                            /** @default false */
+                            canCancel: boolean;
+                            /** @default false */
+                            canRetry: boolean;
                             /** Format: date-time */
                             completedAtUtc?: null | string;
                             failureMessage?: null | string;
                             /** Format: date-time */
                             removedAtUtc?: null | string;
                             /** Format: int32 */
-                            queuePosition?: null | number | string;
-                            availableActions?: {
-                                /** @enum {unknown} */
-                                kind: "cancel" | "retry";
-                                method: string;
-                                href: string;
-                            }[] | null;
+                            queuePosition?: null | number;
                         };
                         progress: {
                             /** Format: int64 */
-                            bytesTransferred: number | string;
+                            bytesTransferred: number;
                             /** Format: int64 */
-                            totalBytes: number | string;
+                            totalBytes: number;
                             /** Format: int64 */
-                            bytesPerSecond?: null | number | string;
+                            bytesPerSecond?: null | number;
                             /** Format: date-time */
                             lastProgressAtUtc?: null | string;
                         };
@@ -15274,20 +13781,20 @@ export interface components {
                         file?: {
                             name: string;
                             /** Format: int64 */
-                            size: number | string;
+                            size: number;
                             extension?: null | string;
                             /** Format: int32 */
-                            bitRate?: null | number | string;
+                            bitRate?: null | number;
                             /** Format: int32 */
-                            bitDepth?: null | number | string;
+                            bitDepth?: null | number;
                             /** Format: int32 */
-                            sampleRate?: null | number | string;
+                            sampleRate?: null | number;
                             /** Format: int32 */
-                            length?: null | number | string;
+                            length?: null | number;
                             attributes?: null | {
                                 type: string;
                                 /** Format: int32 */
-                                value: number | string;
+                                value: number;
                             }[];
                         };
                         /**
@@ -15301,7 +13808,7 @@ export interface components {
                         phase: "Starting" | "QueuedLocally" | "Requested" | "QueuedRemotely" | "QueuedForPeer" | "Initializing" | "InProgress" | "Finalizing" | "Retrying" | "Ended";
                         localPath?: null | string;
                         /** Format: int32 */
-                        attemptCount: number | string;
+                        attemptCount: number;
                         isTerminal: boolean;
                         /**
                          * @default None
@@ -15318,27 +13825,25 @@ export interface components {
                          * @enum {unknown}
                          */
                         cancellationSource: "None" | "User" | "OwningJob" | "Peer" | "DaemonShutdown" | "CatalogInvalidation";
+                        /** @default false */
+                        canCancel: boolean;
+                        /** @default false */
+                        canRetry: boolean;
                         /** Format: date-time */
                         completedAtUtc?: null | string;
                         failureMessage?: null | string;
                         /** Format: date-time */
                         removedAtUtc?: null | string;
                         /** Format: int32 */
-                        queuePosition?: null | number | string;
-                        availableActions?: {
-                            /** @enum {unknown} */
-                            kind: "cancel" | "retry";
-                            method: string;
-                            href: string;
-                        }[] | null;
+                        queuePosition?: null | number;
                     };
                     progress?: {
                         /** Format: int64 */
-                        bytesTransferred: number | string;
+                        bytesTransferred: number;
                         /** Format: int64 */
-                        totalBytes: number | string;
+                        totalBytes: number;
                         /** Format: int64 */
-                        bytesPerSecond?: null | number | string;
+                        bytesPerSecond?: null | number;
                         /** Format: date-time */
                         lastProgressAtUtc?: null | string;
                     };
@@ -15351,13 +13856,12 @@ export interface components {
                 }[];
                 removedWorkflowIds: string[];
                 removedJobIds: string[];
-                removedSearchJobIds: string[];
                 removedTransferIds: string[];
                 notifications?: null | {
                     /** Format: uuid */
                     notificationId: string;
                     /** Format: int64 */
-                    sequence: number | string;
+                    sequence: number;
                     /** @enum {unknown} */
                     kind: "PrivateMessage" | "RoomMention";
                     /** Format: date-time */
@@ -15386,16 +13890,16 @@ export interface components {
                         username: string;
                         privateMessagesBlocked: boolean;
                         /** Format: int32 */
-                        unreadCount: number | string;
+                        unreadCount: number;
                         /** Format: int64 */
-                        lastReadSequence: number | string;
+                        lastReadSequence: number;
                         /** Format: int64 */
-                        revision: number | string;
+                        revision: number;
                         lastMessage?: {
                             /** Format: uuid */
                             messageId: string;
                             /** Format: int64 */
-                            sequence: number | string;
+                            sequence: number;
                             /** @enum {unknown} */
                             targetKind: "Direct" | "Room";
                             /** Format: uuid */
@@ -15428,21 +13932,21 @@ export interface components {
                         phase: "Disconnected" | "Joining" | "Joined" | "Leaving" | "Failed";
                         failureReason?: null | string;
                         /** Format: int32 */
-                        memberCount: number | string;
+                        memberCount: number;
                         /** Format: int64 */
-                        memberRevision: number | string;
+                        memberRevision: number;
                         rosterComplete: boolean;
                         /** Format: int32 */
-                        unreadCount: number | string;
+                        unreadCount: number;
                         /** Format: int64 */
-                        lastReadSequence: number | string;
+                        lastReadSequence: number;
                         /** Format: int64 */
-                        revision: number | string;
+                        revision: number;
                         lastMessage?: {
                             /** Format: uuid */
                             messageId: string;
                             /** Format: int64 */
-                            sequence: number | string;
+                            sequence: number;
                             /** @enum {unknown} */
                             targetKind: "Direct" | "Room";
                             /** Format: uuid */
@@ -15464,7 +13968,7 @@ export interface components {
                         /** Format: uuid */
                         messageId: string;
                         /** Format: int64 */
-                        sequence: number | string;
+                        sequence: number;
                         /** @enum {unknown} */
                         targetKind: "Direct" | "Room";
                         /** Format: uuid */
@@ -15490,34 +13994,34 @@ export interface components {
                 userBrowse?: components["schemas"]["UserBrowseDto"] | null;
                 activitySummary?: {
                     /** Format: int32 */
-                    active: number | string;
+                    active: number;
                     /** Format: int32 */
-                    downloads: number | string;
+                    downloads: number;
                     /** Format: int32 */
-                    uploads: number | string;
+                    uploads: number;
                     /** Format: int32 */
-                    queued: number | string;
+                    queued: number;
                     /** Format: int32 */
-                    failed: number | string;
+                    failed: number;
                     /** Format: int64 */
-                    downloadRate: number | string;
+                    downloadRate: number;
                     /** Format: int64 */
-                    uploadRate: number | string;
+                    uploadRate: number;
                     /**
                      * Format: int32
                      * @default 0
                      */
-                    runningJobCount: number | string;
+                    runningJobCount: number;
                     /**
                      * Format: int32
                      * @default 0
                      */
-                    pendingJobCount: number | string;
+                    pendingJobCount: number;
                 };
             };
             activity: {
                 /** Format: int64 */
-                sequence: number | string;
+                sequence: number;
                 /** Format: date-time */
                 occurredAtUtc: string;
                 type: string;
@@ -15529,29 +14033,29 @@ export interface components {
                 transferId?: null | string;
                 payload: {
                     /** @enum {string} */
-                    kind?: "jobStatus";
+                    kind?: "JobStatus";
                     /** Format: int32 */
-                    displayId: number | string;
+                    displayId: number;
                     status: string;
                 } | {
                     /** @enum {string} */
-                    kind?: "jobMessage";
+                    kind?: "JobMessage";
                     /** Format: int32 */
-                    displayId: number | string;
+                    displayId: number;
                     level: string;
                     source?: null | string;
                     message: string;
                 } | {
                     /** @enum {string} */
-                    kind?: "workflowMessage";
+                    kind?: "WorkflowMessage";
                     level: string;
                     source?: null | string;
                     message: string;
                 } | {
                     /** @enum {string} */
-                    kind?: "diagnostic";
+                    kind?: "Diagnostic";
                     /** Format: int32 */
-                    displayId?: null | number | string;
+                    displayId?: null | number;
                     scope: string;
                     message: string;
                     exceptionType: string;
@@ -15559,42 +14063,42 @@ export interface components {
                     source?: null | string;
                 } | {
                     /** @enum {string} */
-                    kind?: "extractionStarted";
+                    kind?: "ExtractionStarted";
                     /** Format: int32 */
-                    displayId: number | string;
+                    displayId: number;
                     input: string;
                     inputType?: null | string;
                     source?: null | string;
                 } | {
                     /** @enum {string} */
-                    kind?: "downloadAttemptFailed";
+                    kind?: "DownloadAttemptFailed";
                     /** Format: int32 */
-                    displayId: number | string;
+                    displayId: number;
                     username?: null | string;
                     remotePath?: null | string;
                     outputPath: string;
                     /** Format: int32 */
-                    attempt: number | string;
+                    attempt: number;
                     /** Format: int32 */
-                    maxAttempts: number | string;
+                    maxAttempts: number;
                     exceptionType: string;
                     exceptionMessage: string;
                 } | {
                     /** @enum {string} */
-                    kind?: "trackBatchResolved";
+                    kind?: "TrackBatchResolved";
                     /** Format: int32 */
-                    displayId: number | string;
+                    displayId: number;
                     isNormal: boolean;
                     printOption: number;
                     /** Format: int32 */
-                    pendingCount: number | string;
+                    pendingCount: number;
                     /** Format: int32 */
-                    existingCount: number | string;
+                    existingCount: number;
                     /** Format: int32 */
-                    notFoundCount: number | string;
+                    notFoundCount: number;
                 } | {
                     /** @enum {string} */
-                    kind?: "sessionChanged";
+                    kind?: "SessionChanged";
                     session: {
                         state: string;
                         flags: string[];
@@ -15619,12 +14123,6 @@ export interface components {
             };
             downloadSettings?: null | components["schemas"]["DownloadSettingsPatchDto"];
         };
-        SubmissionReasonCountDto: {
-            reason: string;
-            /** Format: int64 */
-            count: number | string;
-            message?: null | string;
-        };
         SubmissionSummaryDto: {
             /** Format: uuid */
             submissionId: string;
@@ -15636,78 +14134,27 @@ export interface components {
             previewId?: null | string;
             artifactId?: null | string;
             /** Format: int64 */
-            revision: number | string;
+            revision: number;
             /** Format: int32 */
-            totalJobCount: number | string;
+            totalJobCount: number;
             /** Format: int32 */
-            userRootJobCount: number | string;
+            userRootJobCount: number;
             /** Format: int32 */
-            activeJobCount: number | string;
+            activeJobCount: number;
             /** Format: int32 */
-            failedJobCount: number | string;
-        };
-        SubmitAlbumGroupsJobRequestDto: {
-            albumQuery: components["schemas"]["AlbumQueryDto"];
-            options?: null | components["schemas"]["SubmissionOptionsDto"];
-            downloadBehavior?: null | components["schemas"]["DownloadBehaviorPolicyDto"];
-        };
-        SubmitAlbumJobRequestDto: {
-            albumQuery: components["schemas"]["AlbumQueryDto"];
-            options?: null | components["schemas"]["SubmissionOptionsDto"];
-            downloadBehavior?: null | components["schemas"]["DownloadBehaviorPolicyDto"];
-        };
-        SubmitAlbumSearchJobRequestDto: {
-            albumQuery: components["schemas"]["AlbumQueryDto"];
-            options?: null | components["schemas"]["SubmissionOptionsDto"];
-            /** @default false */
-            groupResults: boolean;
-        };
-        SubmitExtractJobRequestDto: {
-            input?: null | string;
-            inputType?: null | string;
-            options?: null | components["schemas"]["SubmissionOptionsDto"];
-            resultDownloadBehavior?: null | components["schemas"]["DownloadBehaviorPolicyDto"];
-            artifactId?: null | string;
-            inputText?: null | string;
-        };
-        SubmitJobListRequestDto: {
-            name?: null | string;
-            jobs: components["schemas"]["JobDraftDto"][];
-            options?: null | components["schemas"]["SubmissionOptionsDto"];
-        };
-        SubmitSearchJobRequestDto: {
-            queryText: string;
-            options?: null | components["schemas"]["SubmissionOptionsDto"];
-        };
-        SubmitSongGroupsJobRequestDto: {
-            songQuery: components["schemas"]["SongQueryDto"];
-            options?: null | components["schemas"]["SubmissionOptionsDto"];
-            downloadBehavior?: null | components["schemas"]["DownloadBehaviorPolicyDto"];
-        };
-        SubmitSongJobRequestDto: {
-            songQuery: components["schemas"]["SongQueryDto"];
-            options?: null | components["schemas"]["SubmissionOptionsDto"];
-            downloadBehavior?: null | components["schemas"]["DownloadBehaviorPolicyDto"];
-        };
-        SubmitTrackSearchJobRequestDto: {
-            songQuery: components["schemas"]["SongQueryDto"];
-            /** @default false */
-            includeFullResults: boolean;
-            options?: null | components["schemas"]["SubmissionOptionsDto"];
-            /** @default false */
-            groupResults: boolean;
+            failedJobCount: number;
         };
         TrackBatchResolvedActivityDto: {
             /** Format: int32 */
-            displayId: number | string;
+            displayId: number;
             isNormal: boolean;
             printOption: number;
             /** Format: int32 */
-            pendingCount: number | string;
+            pendingCount: number;
             /** Format: int32 */
-            existingCount: number | string;
+            existingCount: number;
             /** Format: int32 */
-            notFoundCount: number | string;
+            notFoundCount: number;
         };
         TransferAnalyticsComparisonDto: {
             /** Format: date-time */
@@ -15718,17 +14165,15 @@ export interface components {
             summary: components["schemas"]["TransferAnalyticsSummaryDto"];
         };
         TransferAnalyticsCoverageDto: {
-            state: components["schemas"]["TransferAnalyticsCoverageState"];
+            state: components["schemas"]["TransferCoverageState"];
             /** Format: date-time */
             completeFromUtc?: null | string;
             isComplete: boolean;
             reason?: null | string;
         };
-        /** @enum {unknown} */
-        TransferAnalyticsCoverageState: "Available" | "Degraded" | "Unavailable";
         TransferAnalyticsDto: {
             /** Format: int32 */
-            accountingVersion: number | string;
+            accountingVersion: number;
             range: components["schemas"]["TransferAnalyticsRangeDto"];
             bandwidth: components["schemas"]["TransferBandwidthBucketDto"][];
             summary: components["schemas"]["TransferAnalyticsSummaryDto"];
@@ -15745,22 +14190,22 @@ export interface components {
             /** Format: date-time */
             endUtc: string;
             /** Format: int32 */
-            bucketSeconds: number | string;
+            bucketSeconds: number;
             coverage: components["schemas"]["TransferAnalyticsCoverageDto"];
         };
         TransferAnalyticsSummaryDto: {
             /** Format: int64 */
-            downloadedBytes: number | string;
+            downloadedBytes: number;
             /** Format: int32 */
-            downloadedFiles: number | string;
+            downloadedFiles: number;
             /** Format: int64 */
-            uploadedBytes: number | string;
+            uploadedBytes: number;
             /** Format: int32 */
-            uploadedFiles: number | string;
+            uploadedFiles: number;
             /** Format: int32 */
-            distinctPeers: number | string;
+            distinctPeers: number;
             /** Format: double */
-            shareRatio?: null | number | string;
+            shareRatio?: null | number;
         };
         TransferAttemptHistoryDto: {
             /** Format: uuid */
@@ -15768,7 +14213,7 @@ export interface components {
             /** Format: uuid */
             transferId: string;
             /** Format: int32 */
-            attemptNumber: number | string;
+            attemptNumber: number;
             source: string;
             state: string;
             sourceUsername?: null | string;
@@ -15781,7 +14226,7 @@ export interface components {
             failureReason: components["schemas"]["TransferFailureReason"];
             failureMessage?: null | string;
             /** Format: int64 */
-            revision: number | string;
+            revision: number;
             cancellationSource: components["schemas"]["TransferCancellationSource"];
         };
         TransferBandwidthBucketDto: {
@@ -15790,9 +14235,9 @@ export interface components {
             /** Format: date-time */
             endUtc: string;
             /** Format: int64 */
-            downloadBytes: number | string;
+            downloadBytes: number;
             /** Format: int64 */
-            uploadBytes: number | string;
+            uploadBytes: number;
         };
         /**
          * @default All
@@ -15806,37 +14251,34 @@ export interface components {
         TransferCancellationSource: "None" | "User" | "OwningJob" | "Peer" | "DaemonShutdown" | "CatalogInvalidation";
         /** @enum {unknown} */
         TransferCommandDirection: "Download" | "Upload";
-        TransferCommandReasonCountDto: {
-            reason: string;
-            /** Format: int32 */
-            count: number | string;
-        };
         TransferCommandReceiptDto: {
             /** Format: int32 */
-            resolvedCount: number | string;
+            resolvedCount: number;
             /** Format: int32 */
-            succeededCount: number | string;
+            succeededCount: number;
             /** Format: int32 */
-            noOpCount: number | string;
+            noOpCount: number;
             /** Format: int32 */
-            rejectedCount: number | string;
+            rejectedCount: number;
             /** Format: int32 */
-            failedCount: number | string;
-            reasons: components["schemas"]["TransferCommandReasonCountDto"][];
+            failedCount: number;
+            reasons: components["schemas"]["ReasonCountDto"][];
         };
         TransferContentAggregateDto: {
             identity: string;
             displayPath: string;
             /** Format: int32 */
-            downloadCount: number | string;
+            downloadCount: number;
             /** Format: int32 */
-            distinctPeerCount: number | string;
+            distinctPeerCount: number;
         };
+        /** @enum {unknown} */
+        TransferCoverageState: "Available" | "Degraded" | "Unavailable";
         TransferDeltaDto: {
             /** Format: uuid */
             transferId: string;
             /** Format: int64 */
-            revision: number | string;
+            revision: number;
             added?: null | components["schemas"]["TransferStateDto"];
             status?: null | components["schemas"]["TransferStatusFieldsDto"];
             progress?: null | components["schemas"]["TransferProgressFieldsDto"];
@@ -15850,7 +14292,7 @@ export interface components {
         TransferErrorAggregateDto: {
             reason: string;
             /** Format: int32 */
-            count: number | string;
+            count: number;
             /** Format: date-time */
             lastSeenUtc: string;
         };
@@ -15863,7 +14305,7 @@ export interface components {
             username?: null | string;
             groupRef: string;
             /** Format: int32 */
-            memberLimit: number | string;
+            memberLimit: number;
         };
         TransferGroupKeyDto: {
             direction: components["schemas"]["TransferCommandDirection"];
@@ -15875,9 +14317,6 @@ export interface components {
          * @enum {unknown}
          */
         TransferGroupKind: "Directory" | "Files";
-        TransferGroupSummariesRequestDto: {
-            groups: components["schemas"]["TransferGroupKeyDto"][];
-        };
         TransferGroupSummariesResponseDto: {
             items: components["schemas"]["TransferGroupSummaryDto"][];
             retainedCoverage: components["schemas"]["TransferRetainedCoverageDto"];
@@ -15886,31 +14325,31 @@ export interface components {
         TransferGroupSummaryDto: {
             key: components["schemas"]["TransferGroupKeyDto"];
             /** Format: int64 */
-            fileCount: number | string;
+            fileCount: number;
             /** Format: int64 */
-            knownTotalBytes: number | string;
+            knownTotalBytes: number;
             /** Format: int64 */
-            transferredBytes: number | string;
+            transferredBytes: number;
             /** Format: int64 */
-            speedBytesPerSecond: number | string;
+            speedBytesPerSecond: number;
             /** Format: int64 */
-            unknownTotalCount: number | string;
+            unknownTotalCount: number;
             /** Format: int64 */
-            knownRemainingActiveBytes: number | string;
+            knownRemainingActiveBytes: number;
             /** Format: int64 */
-            unknownActiveTotalCount: number | string;
+            unknownActiveTotalCount: number;
             /** Format: int64 */
-            queuedCount: number | string;
+            queuedCount: number;
             /** Format: int64 */
-            inProgressCount: number | string;
+            inProgressCount: number;
             /** Format: int64 */
-            succeededCount: number | string;
+            succeededCount: number;
             /** Format: int64 */
-            failedCount: number | string;
+            failedCount: number;
             /** Format: int64 */
-            cancelledCount: number | string;
+            cancelledCount: number;
             /** Format: int64 */
-            interruptedCount: number | string;
+            interruptedCount: number;
             folderRetry?: null | components["schemas"]["FolderRetryStatusDto"];
         };
         TransferIdentityFieldsDto: {
@@ -15926,47 +14365,41 @@ export interface components {
             groupRef?: null | string;
             groupDisplayPath?: null | string;
             /** Format: int32 */
-            peerUploadSpeed?: null | number | string;
+            peerUploadSpeed?: null | number;
             peerHasFreeUploadSlot?: null | boolean;
             groupRelativePath?: null | string;
             groupKind?: components["schemas"]["TransferGroupKind"];
             fallback?: null | components["schemas"]["FallbackSourceDto"];
         };
-        TransferLookupRequestDto: {
-            transferIds: string[];
-            direction?: null | string;
-        };
         TransferPeerAggregateDto: {
             username: string;
             /** Format: int64 */
-            transferredBytes: number | string;
+            transferredBytes: number;
             /** Format: int32 */
-            successfulFileCount: number | string;
+            successfulFileCount: number;
         };
         /** @enum {unknown} */
         TransferPhase: "Starting" | "QueuedLocally" | "Requested" | "QueuedRemotely" | "QueuedForPeer" | "Initializing" | "InProgress" | "Finalizing" | "Retrying" | "Ended";
         TransferProgressFieldsDto: {
             /** Format: int64 */
-            bytesTransferred: number | string;
+            bytesTransferred: number;
             /** Format: int64 */
-            totalBytes: number | string;
+            totalBytes: number;
             /** Format: int64 */
-            bytesPerSecond?: null | number | string;
+            bytesPerSecond?: null | number;
             /** Format: date-time */
             lastProgressAtUtc?: null | string;
         };
         TransferQueueEstimateDto: {
             /** Format: int32 */
-            aheadCount?: null | number | string;
+            aheadCount?: null | number;
             /** Format: int64 */
-            queueRevision: number | string;
+            queueRevision: number;
         };
         TransferRetainedCoverageDto: {
-            state: components["schemas"]["TransferRetainedCoverageState"];
+            state: components["schemas"]["TransferCoverageState"];
             reason?: null | string;
         };
-        /** @enum {unknown} */
-        TransferRetainedCoverageState: "Available" | "Degraded" | "Unavailable";
         TransferSchedulingFieldsDto: {
             /** Format: date-time */
             requestedAtUtc: string;
@@ -15975,18 +14408,18 @@ export interface components {
         };
         TransferSettingsPatchDto: {
             /** Format: int32 */
-            maxDownloadRetries?: null | number | string;
+            maxDownloadRetries?: null | number;
             /** Format: int32 */
-            unknownErrorRetries?: null | number | string;
+            unknownErrorRetries?: null | number;
             noIncompleteExt?: null | boolean;
             /** Format: int32 */
-            albumTrackCountMaxRetries?: null | number | string;
+            albumTrackCountMaxRetries?: null | number;
         };
         TransferStateDto: {
             /** Format: uuid */
             transferId: string;
             /** Format: int64 */
-            revision: number | string;
+            revision: number;
             identity: components["schemas"]["TransferIdentityFieldsDto"];
             status: components["schemas"]["TransferStatusFieldsDto"];
             progress: components["schemas"]["TransferProgressFieldsDto"];
@@ -16002,19 +14435,22 @@ export interface components {
             phase: components["schemas"]["TransferPhase"];
             localPath?: null | string;
             /** Format: int32 */
-            attemptCount: number | string;
+            attemptCount: number;
             isTerminal: boolean;
             terminalOutcome?: components["schemas"]["TransferTerminalOutcome"];
             failureReason?: components["schemas"]["TransferFailureReason"];
             cancellationSource?: components["schemas"]["TransferCancellationSource"];
+            /** @default false */
+            canCancel: boolean;
+            /** @default false */
+            canRetry: boolean;
             /** Format: date-time */
             completedAtUtc?: null | string;
             failureMessage?: null | string;
             /** Format: date-time */
             removedAtUtc?: null | string;
             /** Format: int32 */
-            queuePosition?: null | number | string;
-            availableActions?: components["schemas"]["ResourceActionDto"][] | null;
+            queuePosition?: null | number;
         };
         /**
          * @default None
@@ -16033,9 +14469,9 @@ export interface components {
              * Format: int32
              * @default 500
              */
-            limit: number | string;
+            limit: number;
             knownRevisions?: null | {
-                [key: string]: number | string;
+                [key: string]: number;
             };
             username?: null | string;
             groupRef?: null | string;
@@ -16045,7 +14481,7 @@ export interface components {
              * Format: int32
              * @default 80
              */
-            folderCompletionLimit: number | string;
+            folderCompletionLimit: number;
             expandedGroups?: null | components["schemas"]["TransferGroupExtentDto"][];
         };
         TransferTimelineUpdateDto: {
@@ -16065,17 +14501,17 @@ export interface components {
             reason?: null | string;
             acceptingUploads: boolean;
             /** Format: int32 */
-            slots: number | string;
+            slots: number;
             /** Format: int32 */
-            activeSlots: number | string;
+            activeSlots: number;
             /** Format: int32 */
-            queuedFiles: number | string;
+            queuedFiles: number;
             /** Format: int64 */
-            queuedBytes: number | string;
+            queuedBytes: number;
             /** Format: int64 */
-            queueRevision: number | string;
+            queueRevision: number;
             /** Format: int32 */
-            speedLimitKiBPerSecond?: null | number | string;
+            speedLimitKiBPerSecond?: null | number;
         };
         UserBrowseDto: {
             /** Format: uuid */
@@ -16084,34 +14520,34 @@ export interface components {
             state: components["schemas"]["UserBrowseState"];
             phase: components["schemas"]["UserBrowsePhase"];
             /** Format: int64 */
-            compressedBytesReceived: number | string;
+            compressedBytesReceived: number;
             /** Format: int64 */
-            compressedBytesExpected?: null | number | string;
+            compressedBytesExpected?: null | number;
             /** Format: int64 */
-            directoryCount: number | string;
+            directoryCount: number;
             /** Format: int64 */
-            fileCount: number | string;
+            fileCount: number;
             /** Format: int64 */
-            totalFileBytes: number | string;
+            totalFileBytes: number;
             /** Format: date-time */
-            createdAt: string;
+            createdAtUtc: string;
             /** Format: date-time */
-            updatedAt: string;
+            updatedAtUtc: string;
             /** Format: date-time */
-            expiresAt?: null | string;
+            expiresAtUtc?: null | string;
             failure?: null | components["schemas"]["ApiErrorDto"];
             /** Format: int64 */
-            revision: number | string;
+            revision: number;
         };
         /** @enum {unknown} */
-        UserBrowsePhase: "waiting-for-peer" | "receiving" | "indexing" | "ready";
+        UserBrowsePhase: "WaitingForPeer" | "Receiving" | "Indexing" | "Ready";
         /** @enum {unknown} */
-        UserBrowseState: "queued" | "running" | "complete" | "failed" | "cancelled";
+        UserBrowseState: "Queued" | "Running" | "Complete" | "Failed" | "Cancelled";
         UserNotificationDto: {
             /** Format: uuid */
             notificationId: string;
             /** Format: int64 */
-            sequence: number | string;
+            sequence: number;
             kind: components["schemas"]["UserNotificationKind"];
             /** Format: date-time */
             createdAtUtc: string;
@@ -16133,7 +14569,7 @@ export interface components {
             url: string;
             mediaType: string;
             /** Format: int32 */
-            byteLength: number | string;
+            byteLength: number;
             eTag: string;
         };
         UserPresenceDto: {
@@ -16141,7 +14577,7 @@ export interface components {
             state: components["schemas"]["UserPresenceState"];
         };
         /** @enum {unknown} */
-        UserPresenceState: "online" | "away" | "offline" | "checking" | "unavailable" | "disconnected" | "unknown";
+        UserPresenceState: "Online" | "Away" | "Offline" | "Checking" | "Unavailable" | "Disconnected" | "Unknown";
         UserProfileDto: {
             username: string;
             uploadAccessBlocked: boolean;
@@ -16151,21 +14587,21 @@ export interface components {
             pictureSection: components["schemas"]["UserProfileSectionDto"];
             description?: null | string;
             /** Format: int64 */
-            sharedFileCount?: null | number | string;
+            sharedFileCount?: null | number;
             /** Format: int64 */
-            sharedDirectoryCount?: null | number | string;
+            sharedDirectoryCount?: null | number;
             /** Format: int64 */
-            averageUploadSpeed?: null | number | string;
+            averageUploadSpeed?: null | number;
             /** Format: int32 */
-            uploadCount?: null | number | string;
+            uploadCount?: null | number;
             /** Format: int32 */
-            uploadSlots?: null | number | string;
+            uploadSlots?: null | number;
             /** Format: int32 */
-            queueLength?: null | number | string;
+            queueLength?: null | number;
             hasFreeUploadSlot?: null | boolean;
             picture?: null | components["schemas"]["UserPictureRefDto"];
             /** Format: date-time */
-            observedAt: string;
+            observedAtUtc: string;
         };
         UserProfileSectionDto: {
             state: components["schemas"]["ResourceSectionState"];
@@ -16173,31 +14609,31 @@ export interface components {
         };
         UserShareResolutionSummaryDto: {
             /** Format: int32 */
-            canonicalDirectoryRoots: number | string;
+            canonicalDirectoryRoots: number;
             /** Format: int32 */
-            standaloneFiles: number | string;
+            standaloneFiles: number;
             /** Format: int64 */
-            totalPublicFiles: number | string;
+            totalPublicFiles: number;
             /** Format: int64 */
-            totalPublicBytes: number | string;
+            totalPublicBytes: number;
             /** Format: int32 */
-            redundantSelectionsRemoved: number | string;
+            redundantSelectionsRemoved: number;
             /** Format: int64 */
-            lockedBranchesSkipped: number | string;
+            lockedBranchesSkipped: number;
             outputParent: string;
         };
         UserShareSelectionDto: components["schemas"]["UserShareSelectionDtoUserShareDirectorySelectionDto"] | components["schemas"]["UserShareSelectionDtoUserShareFileSelectionDto"];
         UserShareSelectionDtoUserShareDirectorySelectionDto: {
             /** @enum {string} */
-            kind?: "directory";
+            kind?: "Directory";
             /** Format: int64 */
-            directoryId: number | string;
+            directoryId: number;
         };
         UserShareSelectionDtoUserShareFileSelectionDto: {
             /** @enum {string} */
-            kind?: "file";
+            kind?: "File";
             /** Format: int64 */
-            fileId: number | string;
+            fileId: number;
         };
         WorkflowDetailDto: {
             summary: components["schemas"]["WorkflowSummaryDto"];
@@ -16209,7 +14645,7 @@ export interface components {
         };
         WorkflowStateDto: {
             /** Format: int64 */
-            revision: number | string;
+            revision: number;
             summary: components["schemas"]["WorkflowSummaryDto"];
         };
         WorkflowSummaryDto: {
@@ -16218,13 +14654,13 @@ export interface components {
             title: string;
             state: components["schemas"]["ServerWorkflowState"];
             /** Format: int32 */
-            rootJobCount: number | string;
+            rootJobCount: number;
             /** Format: int32 */
-            activeJobCount: number | string;
+            activeJobCount: number;
             /** Format: int32 */
-            failedJobCount: number | string;
+            failedJobCount: number;
             /** Format: int32 */
-            completedJobCount: number | string;
+            completedJobCount: number;
         };
         YouTubeSettingsPatchDto: {
             apiKey?: null | string;

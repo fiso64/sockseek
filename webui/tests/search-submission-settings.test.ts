@@ -6,8 +6,8 @@ import { albumQuery, defaultSortOrder, editableSearchDraft, emptySearchDraft, pa
 import { showsSearchResults } from '../src/domains/jobs/presentation';
 
 it.each([
-  ['song', 'track', 'Files'], ['album', 'album', 'AlbumDirectories'],
-  ['song-groups', 'song-groups', 'TrackGroups'], ['album-groups', 'album-groups', 'AlbumGroups'],
+  ['Song', 'track', 'Files'], ['Album', 'album', 'AlbumDirectories'],
+  ['SongGroups', 'song-groups', 'TrackGroups'], ['AlbumGroups', 'album-groups', 'AlbumGroups'],
 ] as const)('opens CLI print-only %s jobs as results with their structured query', async (kind, mode, projection) => {
   const http = new DaemonHttpClient();
   const summary = jobSummary({ jobId: 'job', display: { kind, printOption: 6 } });
@@ -22,8 +22,8 @@ it.each([
   const opened = await new DaemonApiClient(http).openSearchJob(summary);
   expect(post).toHaveBeenCalledWith('/jobs/job/search-views', { kind: projection }, undefined);
   expect(opened.draft).toMatchObject({ resultMode: mode, artist: 'Artist', title: mode.includes('album') ? 'Album' : 'Track' });
-  expect(showsSearchResults(jobSummary({ display: { kind: 'search' } }))).toBe(true);
-  expect(showsSearchResults(jobSummary({ display: { kind: 'extract', printOption: 6 } }))).toBe(false);
+  expect(showsSearchResults(jobSummary({ display: { kind: 'Search' } }))).toBe(true);
+  expect(showsSearchResults(jobSummary({ display: { kind: 'Extract', printOption: 6 } }))).toBe(false);
 });
 
 it('keeps only known result modes in search-detail URLs', () => {
@@ -37,7 +37,7 @@ it('restores album context and search hints independently on reopening', async (
   const http = new DaemonHttpClient();
   vi.spyOn(http, 'post').mockResolvedValue({ kind: 'AlbumDirectories' });
   const query = { artist: 'Artist', album: 'Album', searchHint: 'edition 2026', uri: 'source:album', artistMaybeWrong: true };
-  vi.spyOn(http, 'get').mockResolvedValue({ payload: { kind: 'search', albumQuery: query } });
+  vi.spyOn(http, 'get').mockResolvedValue({ summary: jobSummary({ jobId: 'job' }), payload: { kind: 'Search', albumQuery: query } });
   const opened = await new DaemonApiClient(http).openSearchJob(jobSummary({ jobId: 'job' }));
   expect(opened.draft.mode).toBe('split');
   expect(albumQuery(opened.draft)).toEqual(query);
@@ -56,12 +56,12 @@ it.each<SearchResultMode>(['album'])(
     const client = new DaemonApiClient(http);
     await client.submitSearch({ ...emptySearchDraft, mode: 'simple', resultMode, query: '  Mint Jams  ' });
     const expected = { artist: null, album: 'Mint Jams', searchHint: null };
-    expect(post.mock.calls[0]?.[1]).toMatchObject({ albumQuery: expected });
+    expect(post.mock.calls[0]?.[1]).toMatchObject({ job: { albumQuery: expected } });
     expect(post.mock.calls[1]?.[1]).toMatchObject({ albumQuery: expected });
-    vi.spyOn(http, 'get').mockResolvedValue({ summary: jobSummary({ jobId: 'job' }), payload: {
-      kind: 'search', defaultProjection: 'Album', groupResults: resultMode === 'album-groups',
-      albumQuery: expected,
-    } });
+    vi.spyOn(http, 'get').mockResolvedValue({
+      summary: jobSummary({ jobId: 'job', display: { searchDefaultProjection: 'Album', searchGroupResults: resultMode === 'album-groups' } }),
+      payload: { kind: 'Search', albumQuery: expected },
+    });
     const opened = await client.openSearchJob(jobSummary({ jobId: 'job' }));
     expect(opened.draft).toMatchObject({ mode: 'simple', query: 'Mint Jams', resultMode });
     expect(albumQuery(opened.draft)).toMatchObject(expected);
@@ -80,12 +80,13 @@ it.each<SearchResultMode>(['song-groups', 'album-groups'])(
     expect(searchJobDraft(draft)).toMatchObject({ groupResults: true });
     await client.submitSearch(draft);
     const query = resultMode === 'song-groups' ? { artist: 'Casiopea', title: null } : { artist: 'Casiopea', album: null, searchHint: null };
-    expect(post.mock.calls[0]?.[1]).toMatchObject({ [field]: query });
+    expect(post.mock.calls[0]?.[1]).toMatchObject({ job: { [field]: query } });
     expect(post.mock.calls[1]?.[1]).toMatchObject({ [field]: query });
-    vi.spyOn(http, 'get').mockResolvedValue({ summary: jobSummary({ jobId: 'job' }), payload: {
-      kind: 'search', defaultProjection: resultMode === 'song-groups' ? 'Track' : 'Album',
-      groupResults: true, [field]: query,
-    } });
+    vi.spyOn(http, 'get').mockResolvedValue({
+      summary: jobSummary({ jobId: 'job', display: {
+        searchDefaultProjection: resultMode === 'song-groups' ? 'Track' : 'Album', searchGroupResults: true } }),
+      payload: { kind: 'Search', [field]: query },
+    });
     const opened = await client.openSearchJob(jobSummary({ jobId: 'job' }));
     expect(opened.draft).toMatchObject({ mode: 'simple', query: 'Casiopea', resultMode });
     const merged = { ...opened.draft, query: 'Casiopea - Take Me' };
@@ -104,8 +105,8 @@ it('keeps expected length in the song query for both input layouts', () => {
 it('restores structured track fields from retained detail instead of parsing display text', async () => {
   const http = new DaemonHttpClient();
   vi.spyOn(http, 'post').mockResolvedValue({ kind: 'Files' });
-  vi.spyOn(http, 'get').mockResolvedValue({ payload: {
-    kind: 'search', songQuery: { artist: 'Artist — Name', title: 'Track', length: 180,
+  vi.spyOn(http, 'get').mockResolvedValue({ summary: jobSummary({ jobId: 'job' }), payload: {
+    kind: 'Search', songQuery: { artist: 'Artist — Name', title: 'Track', length: 180,
       album: 'Album context', uri: 'source:track', artistMaybeWrong: true },
   } });
   const opened = await new DaemonApiClient(http).openSearchJob(jobSummary({ jobId: 'job', display: { queryText: 'Not structured metadata' } }));
@@ -123,8 +124,8 @@ it('reopens a retained search in the requested result mode, else its own', async
     .mockResolvedValueOnce({ kind: 'AlbumGroups' })
     .mockResolvedValueOnce({ kind: 'Files' });
   vi.spyOn(http, 'get').mockResolvedValue({
-    summary: jobSummary({ jobId: 'job' }),
-    payload: { kind: 'search', defaultProjection: 'Track', includeFullResults: true,
+    summary: jobSummary({ jobId: 'job', display: { searchDefaultProjection: 'Track' } }),
+    payload: { kind: 'Search', includeFullResults: true,
       songQuery: { title: 'Track', artistMaybeWrong: false } },
   });
   const client = new DaemonApiClient(http);

@@ -67,17 +67,16 @@ internal sealed class RemoteCliBackend : ICliBackend, IAsyncDisposable
         finally { await live.DisposeAsync(); http.Dispose(); }
     }
 
-    public async Task<JobSummaryDto> SubmitExtractJobAsync(SubmitExtractJobRequestDto request, CancellationToken ct = default)
+    public async Task<JobSummaryDto> SubmitJobAsync(JobDraftDto job, SubmissionOptionsDto? options = null, CancellationToken ct = default)
     {
-        SubmitExtractJobRequestDto prepared = await PrepareSubmissionInputAsync(request, ct).ConfigureAwait(false);
-        return await SubmitAndSubscribeAsync(
-            prepared.Options,
-            options => api.SubmitExtractJobAsync(prepared with { Options = options }, ct),
-            ct).ConfigureAwait(false);
+        if (job is ExtractJobDraftDto extract)
+            job = await PrepareSubmissionInputAsync(extract, ct).ConfigureAwait(false);
+        return await SubmitAndSubscribeAsync(options, scoped => api.SubmitJobAsync(job, scoped, ct), ct).ConfigureAwait(false);
     }
 
-    internal static async Task<SubmitExtractJobRequestDto> PrepareSubmissionInputAsync(
-        SubmitExtractJobRequestDto request, CancellationToken ct)
+    // The daemon cannot read this machine's files, so a local CSV or list travels as text.
+    internal static async Task<ExtractJobDraftDto> PrepareSubmissionInputAsync(
+        ExtractJobDraftDto request, CancellationToken ct)
     {
         if (request.Input == null || request.ArtifactId != null || request.InputText != null || !ShouldUploadLocalInput(request))
             return request;
@@ -90,7 +89,7 @@ internal sealed class RemoteCliBackend : ICliBackend, IAsyncDisposable
         };
     }
 
-    private static bool ShouldUploadLocalInput(SubmitExtractJobRequestDto request)
+    private static bool ShouldUploadLocalInput(ExtractJobDraftDto request)
     {
         if (!File.Exists(request.Input))
             return false;
@@ -108,30 +107,6 @@ internal sealed class RemoteCliBackend : ICliBackend, IAsyncDisposable
         return InputTypes.TryParse(request.InputType, out InputType inputType)
             && inputType is InputType.CSV or InputType.List;
     }
-
-    public Task<JobSummaryDto> SubmitSearchJobAsync(SubmitSearchJobRequestDto request, CancellationToken ct = default)
-        => SubmitAndSubscribeAsync(request.Options, options => api.SubmitSearchJobAsync(request with { Options = options }, ct), ct);
-
-    public Task<JobSummaryDto> SubmitTrackSearchJobAsync(SubmitTrackSearchJobRequestDto request, CancellationToken ct = default)
-        => SubmitAndSubscribeAsync(request.Options, options => api.SubmitTrackSearchJobAsync(request with { Options = options }, ct), ct);
-
-    public Task<JobSummaryDto> SubmitAlbumSearchJobAsync(SubmitAlbumSearchJobRequestDto request, CancellationToken ct = default)
-        => SubmitAndSubscribeAsync(request.Options, options => api.SubmitAlbumSearchJobAsync(request with { Options = options }, ct), ct);
-
-    public Task<JobSummaryDto> SubmitSongJobAsync(SubmitSongJobRequestDto request, CancellationToken ct = default)
-        => SubmitAndSubscribeAsync(request.Options, options => api.SubmitSongJobAsync(request with { Options = options }, ct), ct);
-
-    public Task<JobSummaryDto> SubmitAlbumJobAsync(SubmitAlbumJobRequestDto request, CancellationToken ct = default)
-        => SubmitAndSubscribeAsync(request.Options, options => api.SubmitAlbumJobAsync(request with { Options = options }, ct), ct);
-
-    public Task<JobSummaryDto> SubmitSongGroupsJobAsync(SubmitSongGroupsJobRequestDto request, CancellationToken ct = default)
-        => SubmitAndSubscribeAsync(request.Options, options => api.SubmitSongGroupsJobAsync(request with { Options = options }, ct), ct);
-
-    public Task<JobSummaryDto> SubmitAlbumGroupsJobAsync(SubmitAlbumGroupsJobRequestDto request, CancellationToken ct = default)
-        => SubmitAndSubscribeAsync(request.Options, options => api.SubmitAlbumGroupsJobAsync(request with { Options = options }, ct), ct);
-
-    public Task<JobSummaryDto> SubmitJobListAsync(SubmitJobListRequestDto request, CancellationToken ct = default)
-        => SubmitAndSubscribeAsync(request.Options, options => api.SubmitJobListAsync(request with { Options = options }, ct), ct);
 
     public async Task SubscribeWorkflowAsync(Guid workflowId, CancellationToken ct = default)
     {
@@ -197,7 +172,7 @@ internal sealed class RemoteCliBackend : ICliBackend, IAsyncDisposable
             ct).ConfigureAwait(false);
         var items = new List<FileCandidateDto>();
         SearchViewRevisionDto? revision = null;
-        await foreach (SearchViewFilePageDto page in PagesAsync(cursor => api.GetSearchViewFilesAsync(view.ViewId, view.Revision, cursor, SearchViewPageSize, ct: ct)).ConfigureAwait(false))
+        await foreach (SearchViewPageDto<SearchViewFileDto> page in PagesAsync(cursor => api.GetSearchViewFilesAsync(view.ViewId, view.Revision, cursor, SearchViewPageSize, ct: ct)).ConfigureAwait(false))
         {
             revision ??= page.Revision;
             items.AddRange(page.Items.Select(CliSearchProjectionMapper.ToDto));
@@ -235,7 +210,7 @@ internal sealed class RemoteCliBackend : ICliBackend, IAsyncDisposable
             ct).ConfigureAwait(false);
         var items = new List<TrackGroupCandidateDto>();
         SearchViewRevisionDto? revision = null;
-        await foreach (SearchViewTrackGroupPageDto page in PagesAsync(cursor => api.GetSearchViewTrackGroupsAsync(view.ViewId, view.Revision, cursor, SearchViewPageSize, ct)).ConfigureAwait(false))
+        await foreach (SearchViewPageDto<SearchViewTrackGroupDto> page in PagesAsync(cursor => api.GetSearchViewTrackGroupsAsync(view.ViewId, view.Revision, cursor, SearchViewPageSize, ct)).ConfigureAwait(false))
         {
             revision ??= page.Revision;
             foreach (SearchViewTrackGroupDto group in page.Items)
@@ -267,7 +242,7 @@ internal sealed class RemoteCliBackend : ICliBackend, IAsyncDisposable
             ct).ConfigureAwait(false);
         var items = new List<AlbumGroupCandidateDto>();
         SearchViewRevisionDto? revision = null;
-        await foreach (SearchViewAlbumGroupPageDto page in PagesAsync(cursor => api.GetSearchViewAlbumGroupsAsync(view.ViewId, view.Revision, cursor, SearchViewPageSize, ct)).ConfigureAwait(false))
+        await foreach (SearchViewPageDto<SearchViewAlbumGroupDto> page in PagesAsync(cursor => api.GetSearchViewAlbumGroupsAsync(view.ViewId, view.Revision, cursor, SearchViewPageSize, ct)).ConfigureAwait(false))
         {
             revision ??= page.Revision;
             foreach (SearchViewAlbumGroupDto group in page.Items)
@@ -295,7 +270,7 @@ internal sealed class RemoteCliBackend : ICliBackend, IAsyncDisposable
             ct).ConfigureAwait(false);
         var items = new List<AlbumFolderDto>();
         SearchViewRevisionDto? revision = null;
-        await foreach (SearchViewDirectoryPageDto page in PagesAsync(cursor => api.GetSearchViewDirectoriesAsync(view.ViewId, view.Revision, cursor, SearchViewPageSize, ct: ct)).ConfigureAwait(false))
+        await foreach (SearchViewPageDto<SearchViewDirectoryDto> page in PagesAsync(cursor => api.GetSearchViewDirectoriesAsync(view.ViewId, view.Revision, cursor, SearchViewPageSize, ct: ct)).ConfigureAwait(false))
         {
             revision ??= page.Revision;
             foreach (SearchViewDirectoryDto directory in page.Items)
@@ -473,16 +448,16 @@ internal sealed class RemoteCliBackend : ICliBackend, IAsyncDisposable
             : throw new InvalidOperationException(
                 "The remote directory must first be read from a revision-bound Search View.");
 
-    public async Task<IReadOnlyList<JobSummaryDto>?> StartFileDownloadsAsync(Guid searchJobId, StartFileDownloadsRequestDto request, CancellationToken ct = default)
+    public async Task<IReadOnlyList<JobSummaryDto>?> StartDownloadsAsync(Guid sourceJobId, JobResultSelectionDto request, CancellationToken ct = default)
     {
-        await PrepareFollowUpSubscriptionAsync(searchJobId, ct);
-        return await api.StartFileDownloadsAsync(searchJobId, request, ct);
+        await PrepareFollowUpSubscriptionAsync(sourceJobId, ct);
+        return await api.StartDownloadsAsync(sourceJobId, request, ct);
     }
 
-    public async Task<JobSummaryDto?> StartFolderDownloadAsync(Guid searchJobId, StartFolderDownloadRequestDto request, CancellationToken ct = default)
+    public async Task<IReadOnlyList<JobSummaryDto>?> ResumeSelectionAsync(Guid jobId, JobResultSelectionDto request, CancellationToken ct = default)
     {
-        await PrepareFollowUpSubscriptionAsync(searchJobId, ct);
-        return await api.StartFolderDownloadAsync(searchJobId, request, ct);
+        await PrepareFollowUpSubscriptionAsync(jobId, ct);
+        return await api.ResumeSelectionAsync(jobId, request, ct);
     }
 
     private async Task PrepareFollowUpSubscriptionAsync(Guid sourceJobId, CancellationToken ct)

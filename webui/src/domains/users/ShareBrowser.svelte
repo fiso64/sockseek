@@ -87,7 +87,7 @@
   function rowEntry(key: string): { path: string; folder: boolean } | null {
     const id = key.slice(2), folder = key.startsWith('d:');
     if (filterQuery) {
-      const item = filterItems.find(item => String(item.entryId) === id && (item.kind === 'directory') === folder);
+      const item = filterItems.find(item => String(item.entryId) === id && (item.kind === 'Directory') === folder);
       if (item) return { path: item.displayPath, folder };
     }
     if (folder) {
@@ -220,7 +220,7 @@
   const lifetime = new AbortController();
   let treeRows = $derived(flattenTree());
   let filteredRows = $derived(filteredTreeRows(filterItems, collapsedFiltered));
-  let filteredEntries = $derived(new Map(filterItems.map(item => [`${item.kind === 'directory' ? 'd' : 'f'}:${item.entryId}`, item])));
+  let filteredEntries = $derived(new Map(filterItems.map(item => [`${item.kind === 'Directory' ? 'd' : 'f'}:${item.entryId}`, item])));
   let loadedFiles = $derived.by(() => {
     const entries = new Map<string, BrowseFileEntryDto>();
     for (const pageFiles of filesByDirectory.values()) {
@@ -456,7 +456,7 @@
     const matchingFolders = new Map<string, number>();
     const direct = keys.filter(key => {
       const row = filteredEntries.get(key);
-      if (!checked || row?.kind !== 'directory' || promote && isFolderPartial(key)) return true;
+      if (!checked || row?.kind !== 'Directory' || promote && isFolderPartial(key)) return true;
       const count = Number(row.publicMatchingFileCount);
       if (count === Number(row.publicSubtreeFileCount)) return true;
       if (count > 0) matchingFolders.set(key, count);
@@ -471,13 +471,13 @@
     const parents = new Map(selectedParents), sizes = new Map(selectedSizes);
     function collect(items: BrowseSearchPageDto['items']) {
       for (const item of items) {
-        const directory = item.kind === 'directory';
+        const directory = item.kind === 'Directory';
         const key = (directory ? 'd:' : 'f:') + item.entryId;
         if (directory) {
           parents.set(key, item.parentDirectoryId == null ? null : String(item.parentDirectoryId));
           continue;
         }
-        if (item.visibility !== 'public') continue;
+        if (item.visibility !== 'Public') continue;
         const parent = String(item.directoryId);
         let matched = false;
         for (let id: string | null | undefined = parent; id != null; id = parents.get('d:' + id)) {
@@ -565,8 +565,8 @@
       const file = loadedFiles.get(id);
       const visibility = file?.visibility ?? filtered?.visibility;
       if (visibility != null) return {
-        count: visibility === 'public' ? 1 : 0,
-        bytes: visibility === 'public' ? file?.file.size ?? filtered?.fileSize ?? 0 : 0,
+        count: visibility === 'Public' ? 1 : 0,
+        bytes: visibility === 'Public' ? file?.file.size ?? filtered?.fileSize ?? 0 : 0,
       };
     }
     return selectedSizes.get(key) ?? { count: 0, bytes: 0 };
@@ -629,8 +629,8 @@
     const browseId = browse.browseId;
     const signal = lifetime.signal;
     const selections: Schema<'UserShareSelectionDto'>[] = [...selected].map((key) => key.startsWith('d:')
-      ? { kind: 'directory' as const, directoryId: key.slice(2) }
-      : { kind: 'file' as const, fileId: key.slice(2) });
+      ? { kind: 'Directory' as const, directoryId: Number(key.slice(2)) }
+      : { kind: 'File' as const, fileId: Number(key.slice(2)) });
     const requestId = retryKey ?? randomUUID();
     lastRequest = { id: requestId, options: requestOptions };
     requesting = true;
@@ -649,7 +649,7 @@
         title: resolved ? `${formatCount(resolved)} download${resolved === 1 ? '' : 's'} requested` : 'Nothing downloadable',
         details: skipped ? [`${formatCount(skipped)} locked branch${skipped === 1 ? '' : 'es'} skipped`] : undefined,
         action: resolved && onopenjob && response.workflow.jobId
-          ? { label: response.workflow.display.kind === 'job-list' ? 'View download jobs' : 'View download job',
+          ? { label: response.workflow.display.kind === 'JobList' ? 'View download jobs' : 'View download job',
             testId: 'open-download-job', run: () => onopenjob(response.workflow.jobId!) } : undefined,
       });
       lastRequest = undefined;
@@ -750,11 +750,11 @@
           {#if filterItems.length}
             <div class="panel inset share-tree" class:refreshing={filterLoading} inert={collectingMatches || filterLoading} aria-busy={collectingMatches || filterLoading} aria-label={`${browse.username} filtered shared files`}>
               {#each filteredRows as { entry: item, depth } (`${item.kind}:${item.entryId}`)}
-                {@const key = `${item.kind === 'directory' ? 'd' : 'f'}:${item.entryId}`}
-                {#if item.kind === 'directory'}
+                {@const key = `${item.kind === 'Directory' ? 'd' : 'f'}:${item.entryId}`}
+                {#if item.kind === 'Directory'}
                   {@const count = Number(item.totalSubtreeFileCount ?? item.publicSubtreeFileCount ?? 0)}
                   <div data-keyboard-item={key} data-range-disabled={selectionCount(key) === 0 || undefined} tabindex="-1" class="share-tree-row folder" style={`--share-depth:${depth}`} title={isInheritedSelection(key) && isSelectionChecked(key) ? 'Included by a selected parent folder' : undefined}>
-                    {#if item.visibility === 'locked'}<LockedIndicator />{:else if source.download}<input type="checkbox" indeterminate={isFolderPartial(key)} aria-label={`Select ${item.displayPath}`} checked={isSelectionChecked(key)} disabled={!Number(item.publicMatchingFileCount) && !isFolderPartial(key) && !isSelectionChecked(key)}
+                    {#if item.visibility === 'Locked'}<LockedIndicator />{:else if source.download}<input type="checkbox" indeterminate={isFolderPartial(key)} aria-label={`Select ${item.displayPath}`} checked={isSelectionChecked(key)} disabled={!Number(item.publicMatchingFileCount) && !isFolderPartial(key) && !isSelectionChecked(key)}
                       onchange={(event) => {
                         event.currentTarget.checked = isSelectionChecked(key);
                         event.currentTarget.indeterminate = isFolderPartial(key);
@@ -767,7 +767,7 @@
                       <button type="button" class="share-tree-toggle" class:expanded={!collapsedFiltered.has(String(item.entryId))} data-keyboard-disclosure aria-label={`${collapsedFiltered.has(String(item.entryId)) ? 'Expand' : 'Collapse'} ${item.name}`} aria-expanded={!collapsedFiltered.has(String(item.entryId))}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg></button>
                       <span class="share-tree-icon"><Icon name="folder"/></span>
                       <strong class="share-tree-name" title={item.displayPath}>{item.name}</strong>
-                      {#if item.visibility === 'mixed'}<span class="share-visibility mixed">Mixed</span>{/if}
+                      {#if item.visibility === 'Mixed'}<span class="share-visibility mixed">Mixed</span>{/if}
                       <span class="share-tree-folder-meta">{formatCount(count)} {item.totalSubtreeFileCount == null ? 'public ' : ''}{count === 1 ? 'file' : 'files'}</span>
                       <span class="share-tree-size">{formatBytes(item.totalSubtreeBytes ?? item.publicSubtreeBytes)}</span>
                     </div>
@@ -775,11 +775,11 @@
                   </div>
                 {:else}
                   <label data-keyboard-item={key} data-range-toggle data-range-disabled={selectionCount(key) === 0 || undefined} tabindex="-1" class="share-tree-row file" style={`--share-depth:${depth}`} title={isInheritedSelection(key) && isSelectionChecked(key) ? 'Included by a selected parent folder' : undefined}>
-                    {#if item.visibility === 'locked'}<LockedIndicator />{:else if source.download}<input type="checkbox" checked={isSelectionChecked(key)}  onchange={(event) => setSelection([key], (event.currentTarget as HTMLInputElement).checked)}/>{/if}
+                    {#if item.visibility === 'Locked'}<LockedIndicator />{:else if source.download}<input type="checkbox" checked={isSelectionChecked(key)}  onchange={(event) => setSelection([key], (event.currentTarget as HTMLInputElement).checked)}/>{/if}
                     <span class="share-tree-toggle-spacer"></span>
                     <span class="share-tree-icon"><Icon name={fileTypeIcon({ extension: item.extension, filename: item.name })}/></span>
                     <strong class="share-tree-name" title={item.displayPath}>{item.name}</strong>
-                    {#if item.visibility === 'mixed'}<span class="share-visibility mixed">Mixed</span>{/if}
+                    {#if item.visibility === 'Mixed'}<span class="share-visibility mixed">Mixed</span>{/if}
                     <span class="share-tree-size">{formatBytes(item.fileSize)}</span>
                     <button type="button" class="share-row-more" tabindex="-1" aria-label="More actions" aria-haspopup="menu" data-action="share-row-menu" onclick={openRowMenu}></button>
                   </label>
@@ -800,7 +800,7 @@
                 {@const count = Number(row.entry.totalRecursiveFileCount ?? row.entry.recursiveFileCount)}
                 <div data-keyboard-item={key} data-range-disabled={selectionCount(key) === 0 || undefined} tabindex="-1" class="share-tree-row folder" style={`--share-depth:${row.depth}`}
                   title={isInheritedSelection(key) && isSelectionChecked(key) ? 'Included by a selected parent folder' : undefined}>
-                  {#if row.entry.visibility === 'locked'}<LockedIndicator />{:else if source.download}<input type="checkbox" indeterminate={isFolderPartial(key)}
+                  {#if row.entry.visibility === 'Locked'}<LockedIndicator />{:else if source.download}<input type="checkbox" indeterminate={isFolderPartial(key)}
                     checked={isSelectionChecked(key)} aria-label={`Select ${row.entry.displayPath}`}
                     onchange={(event) => setSelection([key], (event.currentTarget as HTMLInputElement).checked)}/>{/if}
                   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -811,7 +811,7 @@
                     </button>
                     <span class="share-tree-icon"><Icon name="folder"/></span>
                     <strong class="share-tree-name" title={row.entry.displayPath}>{row.entry.name}</strong>
-                    {#if row.entry.visibility === 'mixed'}
+                    {#if row.entry.visibility === 'Mixed'}
                       <span class="share-visibility mixed">Mixed</span>
                     {/if}
                     <span class="share-tree-folder-meta">{formatCount(count)} {row.entry.totalRecursiveFileCount == null ? 'public ' : ''}{count === 1 ? 'file' : 'files'}</span>
@@ -836,7 +836,7 @@
                 {@const key = `f:${row.entry.fileId}`}
                 <label data-keyboard-item={key} data-range-toggle data-range-disabled={selectionCount(key) === 0 || undefined} tabindex="-1" class="share-tree-row file" style={`--share-depth:${row.depth}`}
                   title={isInheritedSelection(key) && isSelectionChecked(key) ? 'Included by a selected parent folder' : undefined}>
-                  {#if row.entry.visibility === 'locked'}<LockedIndicator />{:else if source.download}<input type="checkbox" checked={isSelectionChecked(key)}
+                  {#if row.entry.visibility === 'Locked'}<LockedIndicator />{:else if source.download}<input type="checkbox" checked={isSelectionChecked(key)}
                     onchange={(event) => setSelection([key], (event.currentTarget as HTMLInputElement).checked)}/>{/if}
                   <span class="share-tree-toggle-spacer"></span>
                   <span class="share-tree-icon">
@@ -854,7 +854,7 @@
         {/if}
 
       </div>
-  {#if source.download}<SelectionToolbar {selectedCount} detail={`${formatBytes(selectionProjection.byteDelta.toString())} selected`}
+  {#if source.download}<SelectionToolbar {selectedCount} detail={`${formatBytes(Number(selectionProjection.byteDelta))} selected`}
     floatingLabel={requesting ? 'Requesting…' : retryAfterExpiry ? 'Retry download' : undefined} actionDisabled={downloadDisabled}
     optionsOpen={optionsOpen} optionsCustomized={Object.keys(downloadOptions).length > 0} onoptions={toggleOptions}
     onclear={clearSelection} onaction={() => void downloadSelection()}/>{/if}

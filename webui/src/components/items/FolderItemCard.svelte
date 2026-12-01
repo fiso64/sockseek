@@ -361,7 +361,7 @@
                 </TransferStateLabel>
               {:else}
                 <span class="folder-file-transfer-label">
-                  {#if onretryfile && file.transfer.record?.status.availableActions?.some(action => action.kind === 'retry')}
+                  {#if onretryfile && file.transfer.record?.status.canRetry}
                     <TransferItemActionButton kind="retry" label={`Retry ${file.relativePath}`} disabled={actionsDisabled} onclick={() => onretryfile(file)} />
                   {/if}
                   <TransferStateLabel transfer={file.transfer} path={file.sourcePath ?? file.relativePath}

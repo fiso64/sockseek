@@ -5,39 +5,27 @@ namespace Sockseek.Api;
 [JsonConverter(typeof(JsonStringEnumConverter<UserBrowseState>))]
 public enum UserBrowseState
 {
-    [JsonStringEnumMemberName("queued")]
     Queued,
-    [JsonStringEnumMemberName("running")]
     Running,
-    [JsonStringEnumMemberName("complete")]
     Complete,
-    [JsonStringEnumMemberName("failed")]
     Failed,
-    [JsonStringEnumMemberName("cancelled")]
     Cancelled,
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<UserBrowsePhase>))]
 public enum UserBrowsePhase
 {
-    [JsonStringEnumMemberName("waiting-for-peer")]
     WaitingForPeer,
-    [JsonStringEnumMemberName("receiving")]
     Receiving,
-    [JsonStringEnumMemberName("indexing")]
     Indexing,
-    [JsonStringEnumMemberName("ready")]
     Ready,
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<ShareVisibility>))]
 public enum ShareVisibility
 {
-    [JsonStringEnumMemberName("public")]
     Public,
-    [JsonStringEnumMemberName("locked")]
     Locked,
-    [JsonStringEnumMemberName("mixed")]
     Mixed,
 }
 
@@ -53,15 +41,11 @@ public sealed record UserBrowseDto(
     long DirectoryCount,
     long FileCount,
     long TotalFileBytes,
-    DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt,
-    DateTimeOffset? ExpiresAt,
+    DateTimeOffset CreatedAtUtc,
+    DateTimeOffset UpdatedAtUtc,
+    DateTimeOffset? ExpiresAtUtc,
     ApiErrorDto? Failure,
     long Revision);
-
-public sealed record PageDto<T>(
-    IReadOnlyList<T> Items,
-    string? NextCursor);
 
 public sealed record BrowseDirectoryEntryDto(
     long DirectoryId,
@@ -88,9 +72,7 @@ public sealed record BrowseFileEntryDto(
 [JsonConverter(typeof(JsonStringEnumConverter<BrowseSearchEntryKind>))]
 public enum BrowseSearchEntryKind
 {
-    [JsonStringEnumMemberName("directory")]
     Directory,
-    [JsonStringEnumMemberName("file")]
     File,
 }
 
@@ -145,3 +127,34 @@ public sealed record BrowseSearchPageDto(
             ? long.MaxValue
             : PublicMatchingBytes + LockedMatchingBytes;
 }
+
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
+[JsonDerivedType(typeof(UserShareDirectorySelectionDto), "Directory")]
+[JsonDerivedType(typeof(UserShareFileSelectionDto), "File")]
+public abstract record UserShareSelectionDto;
+
+public sealed record UserShareDirectorySelectionDto(long DirectoryId)
+    : UserShareSelectionDto;
+
+public sealed record UserShareFileSelectionDto(long FileId)
+    : UserShareSelectionDto;
+
+public sealed record StartUserShareDownloadsRequestDto(
+    Guid IdempotencyKey,
+    IReadOnlyList<UserShareSelectionDto> Selections,
+    SubmissionOptionsDto? Options = null,
+    IReadOnlyList<long>? ExcludedFileIds = null,
+    IReadOnlyList<long>? ExcludedDirectoryIds = null);
+
+public sealed record UserShareResolutionSummaryDto(
+    int CanonicalDirectoryRoots,
+    int StandaloneFiles,
+    long TotalPublicFiles,
+    long TotalPublicBytes,
+    int RedundantSelectionsRemoved,
+    long LockedBranchesSkipped,
+    string OutputParent);
+
+public sealed record StartUserShareDownloadsResponseDto(
+    JobSummaryDto Workflow,
+    UserShareResolutionSummaryDto Resolution);

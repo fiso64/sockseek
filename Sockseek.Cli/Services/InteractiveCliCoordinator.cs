@@ -39,14 +39,15 @@ internal sealed class InteractiveCliCoordinator
         interactiveEnabled = cliSettings.InteractiveMode;
     }
 
-    public async Task<JobSummaryDto> StartAsync(SubmitExtractJobRequestDto request, CancellationToken ct = default)
+    public async Task<JobSummaryDto> StartAsync(
+        ExtractJobDraftDto job, SubmissionOptionsDto? options = null, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        rootOptions = request.Options;
-        return await backend.SubmitExtractJobAsync(request with
+        rootOptions = options;
+        return await backend.SubmitJobAsync(job with
         {
-            ResultDownloadBehavior = InteractiveDownloadBehavior(request.ResultDownloadBehavior),
-        }, ct);
+            ResultDownloadBehavior = InteractiveDownloadBehavior(job.ResultDownloadBehavior),
+        }, options, ct);
     }
 
     public async Task RunUntilCompleteAsync(Guid workflowId, CancellationToken ct = default)
@@ -123,7 +124,6 @@ internal sealed class InteractiveCliCoordinator
             return;
 
         if (!interactiveEnabled
-            || search.DefaultProjection != SearchDefaultProjectionKind.Album
             || search.AlbumQuery == null)
             return;
 
@@ -228,7 +228,8 @@ internal sealed class InteractiveCliCoordinator
                 album.Query,
                 folders,
                 OptionsForWorkflow(detail.Summary.Display.WorkflowId),
-                InteractiveAlbumResultKind.Folder);
+                InteractiveAlbumResultKind.Folder,
+                answersJob: true);
         }
         else
         {
@@ -291,7 +292,8 @@ internal sealed class InteractiveCliCoordinator
                 bucket.Query,
                 folders,
                 OptionsForWorkflow(detail.Summary.Display.WorkflowId),
-                InteractiveAlbumResultKind.AlbumGroup);
+                InteractiveAlbumResultKind.AlbumGroup,
+                answersJob: true);
 
             var outcome = interactiveEnabled
                 ? await PromptForAlbumSelectionAsync(session, InteractiveAlbumPromptPurpose.NewAlbumPrompt, ct)
@@ -360,14 +362,15 @@ internal sealed class InteractiveCliCoordinator
                 SkipTrackCountVerification: selected.SkipTrackCountVerification || exactFiles)
             : null;
 
-        var summary = await backend.StartFolderDownloadAsync(
-            session.SourceSearchJobId,
-            new StartFolderDownloadRequestDto(
-                new AlbumFolderRefDto(selectedFolder.Username, selectedFolder.FolderPath),
-                Options: session.Options,
-                AlbumQuery: session.Query,
-                Selection: selection),
-            ct);
+        var request = new JobResultSelectionDto(
+            Folder: new AlbumFolderRefDto(selectedFolder.Username, selectedFolder.FolderPath),
+            FolderSelection: selection,
+            AlbumQuery: session.Query,
+            Options: session.Options);
+        // A job that has stopped taking answers (closed, finished, or answered
+        // elsewhere) gets the choice as a new download instead.
+        var summary = ((session.AnswersJob ? await backend.ResumeSelectionAsync(session.SourceSearchJobId, request, ct) : null)
+            ?? await backend.StartDownloadsAsync(session.SourceSearchJobId, request, ct))?.SingleOrDefault();
 
         if (summary == null)
             throw new InvalidOperationException("Failed to start interactive album download.");
@@ -519,8 +522,7 @@ internal sealed class InteractiveCliCoordinator
 
     private static SearchJob ToSearchJob(SearchJobPayloadDto payload)
     {
-        var job = payload.DefaultProjection == SearchDefaultProjectionKind.Album
-            && payload.AlbumQuery != null
+        var job = payload.AlbumQuery != null
             ? new SearchJob(new AlbumQuery
             {
                 Artist = payload.AlbumQuery.Artist ?? "",
@@ -583,6 +585,8 @@ internal sealed class InteractiveCliCoordinator
         public List<AlbumFolder> Folders { get; }
         public SubmissionOptionsDto Options { get; }
         public InteractiveAlbumResultKind ResultKind { get; }
+        /// <summary>The source job was waiting for this choice when the prompt opened.</summary>
+        public bool AnswersJob { get; }
         public HashSet<string> ExcludedFolderKeys { get; } = new(StringComparer.OrdinalIgnoreCase);
         public HashSet<string> RetrievedFolders { get; } = new(StringComparer.OrdinalIgnoreCase);
         public string? FilterStr { get; set; }
@@ -594,8 +598,10 @@ internal sealed class InteractiveCliCoordinator
             AlbumQueryDto query,
             List<AlbumFolder> folders,
             SubmissionOptionsDto options,
-            InteractiveAlbumResultKind resultKind)
+            InteractiveAlbumResultKind resultKind,
+            bool answersJob = false)
         {
+            AnswersJob = answersJob;
             SourceSearchJobId = sourceSearchJobId;
             PromptJob = promptJob;
             Query = query;

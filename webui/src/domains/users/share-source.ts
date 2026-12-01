@@ -11,7 +11,7 @@ export interface ShareBrowserSource {
   linkUsername?: () => string | null;
   /** The daemon's own shares: a folder is viewed by filtering to it in place, not by opening its link. */
   local?: boolean;
-  totalFileBytes: number | string;
+  totalFileBytes: number;
   directories: (parentId: number | string | null, cursor: string | null, limit: number, signal: AbortSignal) => Promise<Schema<'PageDtoOfBrowseDirectoryEntryDto'>>;
   files: (directoryId: number | string, cursor: string | null, limit: number, signal: AbortSignal) => Promise<Schema<'PageDtoOfBrowseFileEntryDto'>>;
   search: (query: string, cursor: string | null, limit: number, signal: AbortSignal) => Promise<Schema<'BrowseSearchPageDto'>>;
@@ -24,8 +24,8 @@ export function peerShareSource(browse: UserBrowseDto): ShareBrowserSource {
   const id = browse.browseId;
   return {
     browseId: id, username: browse.username, totalFileBytes: browse.totalFileBytes,
-    expiresAt: browse.expiresAt,
-    checkExpiry: async signal => (await daemonApi.getUserBrowse(id, signal)).expiresAt ?? null,
+    expiresAt: browse.expiresAtUtc,
+    checkExpiry: async signal => (await daemonApi.getUserBrowse(id, signal)).expiresAtUtc ?? null,
     directories: (...args) => daemonApi.getUserShareDirectories(id, ...args),
     files: (...args) => daemonApi.getUserShareFiles(id, ...args),
     search: (...args) => daemonApi.searchUserShares(id, ...args),
@@ -34,7 +34,7 @@ export function peerShareSource(browse: UserBrowseDto): ShareBrowserSource {
 }
 
 /** `account` reads the live login, which can change while the catalog stays. */
-export function localShareSource(generationId: string, totalBytes: number | string, account: () => string | null): ShareBrowserSource {
+export function localShareSource(generationId: string, totalBytes: number, account: () => string | null): ShareBrowserSource {
   const http = new DaemonHttpClient();
   const base = `/sharing/catalogs/${encodeURIComponent(generationId)}`;
   const query = (values: Record<string, string | number | null>) => {

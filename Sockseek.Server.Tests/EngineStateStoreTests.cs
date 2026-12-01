@@ -262,7 +262,7 @@ public class EngineStateStoreTests
         Assert.AreEqual(0, updates.Current.RetrievalChildCount);
         CollectionAssert.AreEquivalent(new[] { root.Id, child.Id }, updates.Current.State.Jobs.Select(row => row.JobId).ToArray());
         var first = updates.Current.State.Jobs.Single(row => row.JobId == child.Id).Added!;
-        Assert.AreEqual(store.GetJobSummary(child.Id)!.Lifecycle.AvailableActions.Single(), first.Lifecycle.AvailableActions.Single());
+        Assert.AreEqual(store.GetJobSummary(child.Id)!.Lifecycle.CanCancel, first.Lifecycle.CanCancel);
         var folder = new RetrieveFolderJob(new("Peer", "Exact\\Folder")) { WorkflowId = root.WorkflowId };
         root.Add(folder);
         Register(store, folder, root);
@@ -424,16 +424,12 @@ public class EngineStateStoreTests
         store.StateBatchPublished += batch => batches.Add(batch.ToDto());
 
         var job = new SongJob(new SongQuery { Title = "Retained history boundary" });
-        var empty = store.GetDaemonSnapshot().JobHistoryPosition!;
         Register(store, job);
-        var jobs = store.GetDaemonSnapshot().JobHistoryPosition!;
-        Assert.IsTrue(jobs.Sequence > empty.Sequence);
+        var jobs = store.GetDaemonSnapshot().Position;
         batches.Clear();
         store.NotifyTerminalTransferCommitted();
         store.FlushStateUpdates();
         var committed = store.GetDaemonSnapshot();
-        Assert.AreEqual(jobs, committed.JobHistoryPosition,
-            "A transfer commit must not make an already-current Jobs read stale.");
         Assert.IsTrue(committed.Position.Sequence > jobs.Sequence);
         Assert.AreEqual(1, store.GetDaemonSnapshot().Daemon!.TerminalTransferCommitRevision);
         Assert.AreEqual(1, batches.Single().State.Daemon!.TerminalTransferCommitRevision);
@@ -448,11 +444,6 @@ public class EngineStateStoreTests
         Assert.AreEqual(reset, updated.SearchRateLimitResetsAtUtc);
         store.UpdateSearchRateLimit(reset);
         Assert.AreEqual(updated, store.GetDaemonSnapshot().Daemon);
-        Assert.AreEqual(jobs, store.GetDaemonSnapshot().JobHistoryPosition);
-        job.SetDone();
-        UpdateState(store, job);
-        Assert.IsTrue(store.GetDaemonSnapshot().JobHistoryPosition!.Sequence > jobs.Sequence,
-            "Real job changes must still invalidate reads captured before them.");
     }
 
     [TestMethod]
@@ -616,7 +607,6 @@ public class EngineStateStoreTests
         CollectionAssert.AreEqual(jobs.Select(job => job.Id).ToArray(), global.State.Jobs.Select(job => job.JobId).ToArray(),
             "Grouping workflow streams must preserve the daemon's interleaved input order.");
         CollectionAssert.AreEquivalent(jobs.Select(job => job.Id).ToArray(), global.State.RemovedJobIds.ToArray());
-        CollectionAssert.AreEquivalent(new[] { search.Id, otherSearch.Id }, global.State.RemovedSearchJobIds.ToArray());
         CollectionAssert.AreEquivalent(transfers, global.State.RemovedTransferIds.ToArray());
         foreach (var batch in batches.Where(batch => batch.Scope != StateStreamScopeDto.Daemon))
         {
@@ -1063,8 +1053,7 @@ public class EngineStateStoreTests
         Assert.AreEqual(transfer.StartedAtUtc, started.Transfer.Scheduling?.StartedAtUtc);
         Assert.AreEqual("Track.mp3", started.Transfer.File?.Name);
         Assert.AreEqual(100L, started.Transfer.File?.Size);
-        Assert.IsTrue(started.Transfer.Status.AvailableActions.Any(action =>
-            action.Kind == ServerResourceActionKind.Cancel));
+        Assert.IsTrue(started.Transfer.Status.CanCancel);
         Assert.AreEqual("Started", started.LatestAttempt?.State);
         Assert.AreEqual(startedAt, started.LatestAttempt?.StartedAtUtc);
 
@@ -1373,15 +1362,11 @@ public class EngineStateStoreTests
             Reference(song), CoreSnapshotFactory.CreateFileDownloadState(song),
             Transfer(song) with { Id = transferId }));
         Guid priorEpoch = store.GetWorkflowSnapshot(song.WorkflowId).Position.Epoch;
-        var beforeRetirement = store.GetDaemonSnapshot().JobHistoryPosition!;
 
         InvokePrivate(store, "OnWorkflowRetired", new WorkflowRetiredChange(
             4,
             DateTimeOffset.UtcNow,
             song.WorkflowId));
-        if (!persistenceOwnsRetirement)
-            Assert.IsTrue(store.GetDaemonSnapshot().JobHistoryPosition!.Sequence > beforeRetirement.Sequence,
-                "A missed workflow retirement must still make earlier Jobs history stale.");
 
         if (persistenceOwnsRetirement)
         {
@@ -1486,9 +1471,9 @@ public class EngineStateStoreTests
         Assert.IsNotNull(payload);
         Assert.IsNotNull(payload.ExactTarget);
         Assert.AreEqual(" Peer ", payload.ExactTarget.Username);
-        Assert.IsNull(payload.ResolvedUsername);
-        Assert.IsNull(payload.ResolvedFilename);
-        Assert.IsNull(payload.ResolvedHasFreeUploadSlot);
+        Assert.IsNull(payload.Resolved?.Target.Username);
+        Assert.IsNull(payload.Resolved?.Target.Filename);
+        Assert.IsNull(payload.Resolved?.Peer.HasFreeUploadSlot);
     }
 
     [TestMethod]
@@ -1891,33 +1876,6 @@ public class EngineStateStoreTests
         Assert.IsNotNull(published);
         Assert.AreEqual(123, published.Discovery.RawResultCount);
         Assert.AreEqual(4, published.Discovery.LockedFileCount);
-    }
-
-    [TestMethod]
-    public void SearchUpdates_CoalesceLargeResponsesAndPublishExactCompletion()
-    {
-        var store = new EngineStateStore();
-        var search = new SearchJob("Artist Album");
-        Register(store, search);
-        var updates = new List<SearchStateDto>();
-        store.SearchUpdated += updates.Add;
-
-        search.Session.AddResponse(new SearchResponse("User", 1, true, 1000, 0,
-            Enumerable.Range(0, 2_000).Select(i => new Soulseek.File(1, $@"Artist\Album\Track {i}.mp3", 100, ".mp3")).ToArray()));
-        search.Discovery = new DiscoverySummary { RawResultCount = search.ResultCount };
-        DiscoveryChanged(store, search);
-        search.Session.Complete();
-        UpdateState(store, search);
-
-        Assert.IsTrue(updates.Count is > 0 and <= 10, $"A single response generated {updates.Count} search updates.");
-        Assert.IsTrue(updates.Any(update => !update.IsComplete), "Clients must see progress before completion.");
-        Assert.IsTrue(updates[^1].IsComplete);
-        Assert.AreEqual(2_000, updates[^1].ResultCount);
-        Assert.AreEqual(search.Revision, updates[^1].Revision);
-        var payload = store.GetJobDetail(search.Id)?.Payload as SearchJobPayloadDto;
-        Assert.IsNotNull(payload);
-        Assert.AreEqual(2_000, payload.ResultCount);
-        Assert.IsTrue(payload.IsComplete);
     }
 
     [TestMethod]
@@ -2454,7 +2412,7 @@ public class EngineStateStoreTests
         var ordered = jobs.OrderBy(job => job.Display.DisplayId).ToList();
         string title = ordered.FirstOrDefault(job => !string.IsNullOrWhiteSpace(job.Display.ItemName))?.Display.ItemName
             ?? ordered.First().Display.QueryText
-            ?? ordered.First().Display.Kind.ToWireString();
+            ?? ordered.First().Display.Kind.ToString();
 
         int active = ordered.Count(job => job.Lifecycle.LifecycleState != JobLifecycleState.Terminal);
         int failed = ordered.Count(IsFailed);
@@ -2499,8 +2457,6 @@ public class EngineStateStoreTests
                 .Where(row => row.Identity.WorkflowId == workflowId)
                 .OrderBy(row => row.TransferId)
                 .ToArray());
-        foreach (var search in expected.Searches)
-            Assert.AreEqual(search, client.GetSearchState(search.JobId));
     }
 
     // GitHub's release list as the update check reads it, newest first and in no version order.

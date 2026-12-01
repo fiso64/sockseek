@@ -5,30 +5,20 @@ namespace Sockseek.Api;
 [JsonConverter(typeof(JsonStringEnumConverter<UserPresenceState>))]
 public enum UserPresenceState
 {
-    [JsonStringEnumMemberName("online")]
     Online,
-    [JsonStringEnumMemberName("away")]
     Away,
-    [JsonStringEnumMemberName("offline")]
     Offline,
-    [JsonStringEnumMemberName("checking")]
     Checking,
-    [JsonStringEnumMemberName("unavailable")]
     Unavailable,
-    [JsonStringEnumMemberName("disconnected")]
     Disconnected,
-    [JsonStringEnumMemberName("unknown")]
     Unknown,
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<ResourceSectionState>))]
 public enum ResourceSectionState
 {
-    [JsonStringEnumMemberName("available")]
     Available,
-    [JsonStringEnumMemberName("unavailable")]
     Unavailable,
-    [JsonStringEnumMemberName("timed-out")]
     TimedOut,
 }
 
@@ -62,4 +52,4 @@ public sealed record UserProfileDto(
     int? QueueLength,
     bool? HasFreeUploadSlot,
     UserPictureRefDto? Picture,
-    DateTimeOffset ObservedAt);
+    DateTimeOffset ObservedAtUtc);

@@ -109,18 +109,10 @@ public interface ISearchViewPage
     string? NextCursor { get; }
 }
 
-public sealed record SearchViewFilePageDto(
+public sealed record SearchViewPageDto<T>(
     SearchViewRevisionDto Revision,
-    IReadOnlyList<SearchViewFileDto> Items,
+    IReadOnlyList<T> Items,
     string? NextCursor) : ISearchViewPage;
-
-[JsonConverter(typeof(JsonStringEnumConverter<SearchViewDirectoryVisibility>))]
-public enum SearchViewDirectoryVisibility
-{
-    Public,
-    Locked,
-    Mixed,
-}
 
 [JsonConverter(typeof(JsonStringEnumConverter<SearchViewDirectoryRetrievalState>))]
 public enum SearchViewDirectoryRetrievalState
@@ -142,7 +134,7 @@ public sealed record PeerDirectoryRefDto(
 
 public sealed record SearchViewDirectoryDto(
     PeerDirectoryRefDto Ref,
-    SearchViewDirectoryVisibility Visibility,
+    ShareVisibility Visibility,
     SearchPreferenceTier PreferenceTier,
     IReadOnlyList<SearchPreferenceCondition> SatisfiedPreferredConditions,
     long PublicMatchingFileCount,
@@ -156,11 +148,6 @@ public sealed record SearchViewDirectoryDto(
     SearchViewFileDto BestChild,
     SearchViewDirectoryFilePreviewDto? InitialFiles = null,
     bool HasFilteredFiles = false);
-
-public sealed record SearchViewDirectoryPageDto(
-    SearchViewRevisionDto Revision,
-    IReadOnlyList<SearchViewDirectoryDto> Items,
-    string? NextCursor) : ISearchViewPage;
 
 public sealed record SearchViewDirectoryFileDto(
     string Ref,
@@ -192,11 +179,6 @@ public sealed record SearchViewTrackGroupDto(
     long OptionCount,
     SearchViewFileDto Representative);
 
-public sealed record SearchViewTrackGroupPageDto(
-    SearchViewRevisionDto Revision,
-    IReadOnlyList<SearchViewTrackGroupDto> Items,
-    string? NextCursor) : ISearchViewPage;
-
 /// <summary>PreviousTo or NextTo returns one neighbor of the exact option in this revision.</summary>
 public sealed record SearchViewGroupOptionQuery(string? FilterText = null, string? PreviousTo = null, string? NextTo = null);
 
@@ -214,11 +196,6 @@ public sealed record SearchViewAlbumGroupDto(
     long SelectableOptionCount,
     long OptionCount,
     SearchViewDirectoryDto Representative);
-
-public sealed record SearchViewAlbumGroupPageDto(
-    SearchViewRevisionDto Revision,
-    IReadOnlyList<SearchViewAlbumGroupDto> Items,
-    string? NextCursor) : ISearchViewPage;
 
 public sealed record SearchViewAlbumGroupOptionPageDto(
     SearchViewRevisionDto Revision,
@@ -277,9 +254,10 @@ public sealed record SearchViewDirectoryPathRuleDto(
     bool Selected,
     bool IncludeFilteredFiles = false);
 
-/// <summary>Read-only effective defaults for the job kinds in a client-owned selection.</summary>
+/// <summary>Asks which of these groups the library already holds, under the given download settings.</summary>
 public sealed record SearchViewLibraryMatchesRequestDto(long Revision, IReadOnlyList<string> GroupRefs, SubmissionOptionsDto? Options = null);
 
+/// <summary>Read-only effective defaults for the job kinds in a client-owned selection.</summary>
 public sealed record ResolveSearchViewSelectionSettingsRequestDto(
     long Revision,
     RefSelectionExpressionDto Selection,
@@ -325,7 +303,70 @@ public sealed record CommitSearchViewSelectionResponseDto(
     long SubmittedCount,
     long SkippedCount,
     long RejectedCount,
-    IReadOnlyList<SubmissionReasonCountDto> RejectionReasons,
+    IReadOnlyList<ReasonCountDto> RejectionReasons,
     // Set when the selection became exactly one job, so a client can open it
     // instead of listing the submission.
     Guid? JobId = null);
+
+[JsonConverter(typeof(JsonStringEnumConverter<SearchDefaultProjectionKind>))]
+public enum SearchDefaultProjectionKind
+{
+    GenericFile,
+    Track,
+    Album,
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<SearchViewProjectionKind>))]
+public enum SearchViewProjectionKind
+{
+    Files,
+    GenericDirectories,
+    AlbumDirectories,
+    TrackGroups,
+    AlbumGroups,
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<SearchViewSortOrder>))]
+public enum SearchViewSortOrder
+{
+    Relevance,
+    UploadSpeed,
+    QueueDepth,
+    ItemSizeAscending,
+    ItemSizeDescending,
+    DirectorySizeAscending,
+    DirectorySizeDescending,
+    FileCountAscending,
+    FileCountDescending,
+    DirectoryNameAscending,
+    DirectoryNameDescending,
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<SearchResultVisibility>))]
+public enum SearchResultVisibility
+{
+    Public,
+    Locked,
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<SearchPreferenceTier>))]
+public enum SearchPreferenceTier
+{
+    Preferred,
+    Other,
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<SearchPreferenceCondition>))]
+public enum SearchPreferenceCondition
+{
+    Format = 0,
+    Length = 1,
+    Bitrate = 2,
+    SampleRate = 3,
+    BitDepth = 4,
+    Title = 5,
+    Artist = 6,
+    Album = 7,
+    Username = 8,
+    ExcludeLocked = 9,
+}

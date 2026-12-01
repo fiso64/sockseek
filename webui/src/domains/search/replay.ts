@@ -5,11 +5,11 @@ export function canReplaySearchRoot(
   job: JobSummaryDto | null | undefined,
 ): boolean {
   return Boolean(job?.jobId && job.display.submissionId && !job.relationships.parentJobId
-    && job.display.role === 'user-root' && job.display.kind === 'search');
+    && job.display.role === 'UserRoot' && job.display.kind === 'Search');
 }
 
 export function canReplaySearch(
   job: JobSummaryDto | null | undefined,
 ): job is JobSummaryDto & { display: { submissionId: string } } {
-  return Boolean(job?.jobId && job.display.submissionId && job.display.kind === 'search');
+  return Boolean(job?.jobId && job.display.submissionId && job.display.kind === 'Search');
 }

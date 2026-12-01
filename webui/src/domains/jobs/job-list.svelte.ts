@@ -8,8 +8,8 @@ type JobQuery = Schema<'JobQuery'>;
 
 /** A Jobs page tab: newest-first execution roots. */
 export function jobsTabQuery(tab: JobsTab): JobQuery {
-  return { kind: tab === 'searches' ? 'search' : null, includeAll: false, newestFirst: true,
-    excludeExtractResults: true, excludeKinds: tab === 'downloads' ? ['search', 'retrieve-folder'] : null };
+  return { kind: tab === 'searches' ? 'Search' : null, includeAll: false, newestFirst: true,
+    excludeExtractResults: true, excludeKinds: tab === 'downloads' ? ['Search', 'RetrieveFolder'] : null };
 }
 
 /** Direct children of one job in execution order, optionally of one kind. */

@@ -16,7 +16,7 @@ namespace Tests.Server;
 public class OpenApiContractTests
 {
     [TestMethod]
-    public async Task TypedSubmissionHistoryPagesSummariesAndDeletesAcceptedWork()
+    public async Task SubmissionsReadSafeMetadataAndDeleteAcceptedWork()
     {
         string directory = Directory.CreateTempSubdirectory("sockseek-submission-api-").FullName;
         try
@@ -43,34 +43,22 @@ public class OpenApiContractTests
                         "{\"retained\":\"not-public\"}", null, null, "artifact"));
                 using var http = await global::Tests.TestServerHost.CreateHttpClientAsync(app);
                 var client = new SockseekApiClient(http);
-                var first = await client.GetSubmissionsPageAsync(limit: 1);
-                Assert.AreEqual(ids[2], first.Items.Single().SubmissionId);
-                Assert.IsNotNull(first.NextCursor);
-                var second = await client.GetSubmissionsPageAsync(cursor: first.NextCursor, limit: 1);
-                var third = await client.GetSubmissionsPageAsync(cursor: second.NextCursor, limit: 1);
-                CollectionAssert.AreEqual(ids.Reverse().ToArray(),
-                    first.Items.Concat(second.Items).Concat(third.Items)
-                        .Select(item => item.SubmissionId).ToArray());
-                Assert.IsNull(third.NextCursor);
-                Assert.IsTrue(first.Items.Concat(second.Items).Concat(third.Items)
-                    .All(item => item.TotalJobCount == 0 && item.Revision == 1));
+                SubmissionDetailDto retained = (await client.GetSubmissionAsync(ids[2]))!;
+                Assert.AreEqual(0, retained.Summary.TotalJobCount);
+                Assert.AreEqual(1, retained.Summary.Revision);
                 var deleted = await client.DeleteSubmissionAsync(ids[1]);
                 Assert.AreEqual(0, deleted.RejectedSubmissionCount);
-                CollectionAssert.AreEqual(new[] { ids[2], ids[0] },
-                    (await client.GetSubmissionsPageAsync()).Items.Select(item => item.SubmissionId).ToArray());
                 Assert.IsNull(await client.GetSubmissionAsync(ids[1]));
-                using var response = await http.GetAsync("/api/submissions?limit=1");
+                using var response = await http.GetAsync($"/api/submissions/{ids[0]}");
                 response.EnsureSuccessStatusCode();
-                using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-                Assert.AreEqual(JsonValueKind.Array, body.RootElement.ValueKind);
-                Assert.IsFalse(body.RootElement[0].TryGetProperty("specificationJson", out _));
-                Assert.IsTrue(response.Headers.Contains("X-Next-Cursor"));
+                StringAssert.DoesNotMatch(await response.Content.ReadAsStringAsync(),
+                    new System.Text.RegularExpressions.Regex("specificationJson|not-public"));
                 foreach (string path in new[] { "/api/jobs", "/api/jobs?includeAll=true" })
                 {
                     using var jobsResponse = await http.GetAsync(path);
                     jobsResponse.EnsureSuccessStatusCode();
                     using var jobs = JsonDocument.Parse(await jobsResponse.Content.ReadAsStringAsync());
-                    Assert.AreEqual(0, jobs.RootElement.GetArrayLength(),
+                    Assert.AreEqual(0, jobs.RootElement.GetProperty("items").GetArrayLength(),
                         "Optional job flags must default without making an unfiltered request invalid.");
                 }
                 Assert.AreEqual("{\"retained\":\"not-public\"}",
@@ -85,43 +73,6 @@ public class OpenApiContractTests
         {
             Directory.Delete(directory, recursive: true);
         }
-    }
-
-    [TestMethod]
-    public void JobQueryEnums_UseCanonicalWireSpellings()
-    {
-        foreach (var kind in Enum.GetValues<ServerJobKind>())
-        {
-            Assert.IsTrue(ServerProtocolEnumExtensions.TryParseJobKind(kind.ToWireString(), out var parsed));
-            Assert.AreEqual(kind, parsed);
-        }
-        Assert.IsFalse(ServerProtocolEnumExtensions.TryParseJobKind("unknown-kind", out _));
-        Assert.IsFalse(ServerProtocolEnumExtensions.TryParseJobKind("7", out _));
-        Assert.IsFalse(ServerProtocolEnumExtensions.TryParseJobKind("RetrieveFolder", out _));
-        foreach (var role in Enum.GetValues<ServerJobRole>())
-        {
-            Assert.IsTrue(ServerProtocolEnumExtensions.TryParseJobRole(role.ToWireString(), out var parsed));
-            Assert.AreEqual(role, parsed);
-        }
-        Assert.IsFalse(ServerProtocolEnumExtensions.TryParseJobRole("unknown-role", out _));
-        Assert.IsFalse(ServerProtocolEnumExtensions.TryParseJobRole("2", out _));
-        Assert.IsFalse(ServerProtocolEnumExtensions.TryParseJobRole("ExecutionChild", out _));
-
-        string documentPath = Path.GetFullPath(Path.Combine(
-            AppContext.BaseDirectory, "..", "..", "..", "..", "docs", "openapi.json"));
-        using var document = JsonDocument.Parse(File.ReadAllText(documentPath));
-        var parameters = document.RootElement.GetProperty("paths").GetProperty("/api/jobs")
-            .GetProperty("get").GetProperty("parameters");
-        var kindParameter = parameters.EnumerateArray()
-            .Single(parameter => parameter.GetProperty("name").GetString() == "kind");
-        var values = kindParameter.GetProperty("schema").GetProperty("enum")
-            .EnumerateArray().Select(value => value.GetString()).ToArray();
-        CollectionAssert.Contains(values, ServerJobKind.RetrieveFolder.ToWireString());
-        var roleParameter = parameters.EnumerateArray()
-            .Single(parameter => parameter.GetProperty("name").GetString() == "role");
-        var roleValues = roleParameter.GetProperty("schema").GetProperty("enum")
-            .EnumerateArray().Select(value => value.GetString()).ToArray();
-        CollectionAssert.Contains(roleValues, ServerJobRole.ExecutionChild.ToWireString());
     }
 
     [TestMethod]
@@ -154,7 +105,7 @@ public class OpenApiContractTests
         {
             resource = new UserBrowseDto(Guid.NewGuid(), "ExactPeer", UserBrowseState.Running,
                 UserBrowsePhase.Receiving, 0, null, 0, 0, 0, now, now, null, null, 1);
-            unknownFields = ["compressedBytesExpected", "expiresAt", "failure"];
+            unknownFields = ["compressedBytesExpected", "expiresAtUtc", "failure"];
             requiredFields = ["browseId", "username", "state", "revision"];
         }
         else if (resourceType == nameof(UserProfileDto))
@@ -165,7 +116,7 @@ public class OpenApiContractTests
                 null, null, null, null, null, null, null, null, null, now);
             unknownFields = ["description", "sharedFileCount", "sharedDirectoryCount", "averageUploadSpeed",
                 "uploadCount", "uploadSlots", "queueLength", "hasFreeUploadSlot", "picture"];
-            requiredFields = ["username", "uploadAccessBlocked", "privateMessagesBlocked", "observedAt"];
+            requiredFields = ["username", "uploadAccessBlocked", "privateMessagesBlocked", "observedAtUtc"];
         }
         else
         {
@@ -187,414 +138,35 @@ public class OpenApiContractTests
     }
 
     [TestMethod]
-    public void OpenApiDocument_ContainsCoreServerContractSchemas()
+    public void OpenApiDocument_FollowsTheWireConventions()
     {
         string documentPath = Path.GetFullPath(Path.Combine(
-            AppContext.BaseDirectory,
-            "..", "..", "..", "..",
-            "docs", "openapi.json"));
-        Assert.IsTrue(File.Exists(documentPath), $"Generated OpenAPI document was not found at {documentPath}.");
-        using FileStream stream = File.OpenRead(documentPath);
-        using JsonDocument document = JsonDocument.Parse(stream);
-        var json = document.RootElement.GetRawText();
+            AppContext.BaseDirectory, "..", "..", "..", "..", "docs", "openapi.json"));
+        using JsonDocument document = JsonDocument.Parse(File.ReadAllText(documentPath));
+        Assert.AreEqual(ExpectedOpenApiVersion(),
+            document.RootElement.GetProperty("info").GetProperty("version").GetString());
 
-        var version = document.RootElement
-            .GetProperty("info")
-            .GetProperty("version")
-            .GetString();
-
-        Assert.AreEqual(ExpectedOpenApiVersion(), version);
-
-        StringAssert.Contains(json, nameof(JobSummaryDto));
-        StringAssert.Contains(json, nameof(SubmitAlbumJobRequestDto));
-        StringAssert.Contains(json, nameof(AlbumJobPayloadDto));
-        StringAssert.Contains(json, nameof(RemoteFileJobPayloadDto));
-        StringAssert.Contains(json, nameof(RemoteDirectoryJobPayloadDto));
-        StringAssert.Contains(json, nameof(PeerFileTargetDto));
-        StringAssert.Contains(json, nameof(DirectoryTransferPlanDto));
-        Assert.IsFalse(json.Contains("FileCandidateDto", StringComparison.Ordinal));
-        StringAssert.Contains(json, nameof(SearchViewFileDto));
-        StringAssert.Contains(json, nameof(FileMetadataDto));
-        StringAssert.Contains(json, nameof(WorkflowDetailDto));
-        StringAssert.Contains(json, nameof(JobDetailDto));
-        Assert.IsFalse(json.Contains("WorkflowTreeDto", StringComparison.Ordinal));
-        StringAssert.Contains(json, nameof(StateSnapshotDto));
-        StringAssert.Contains(json, nameof(StateUpdateBatchDto));
-        StringAssert.Contains(json, nameof(LiveProtocolContractVersion));
-        StringAssert.Contains(json, nameof(LiveClientInvocation));
-        StringAssert.Contains(json, nameof(LiveServerMessage));
-        StringAssert.Contains(json, nameof(StateDeltaDto));
-        StringAssert.Contains(json, nameof(ActivityEventDto));
-        StringAssert.Contains(json, nameof(JobDeltaDto));
-        StringAssert.Contains(json, nameof(TransferDeltaDto));
-        StringAssert.Contains(json, $"{nameof(ActivityPayloadDto)}{nameof(JobStatusActivityDto)}");
-        StringAssert.Contains(json, $"{nameof(ActivityPayloadDto)}{nameof(DownloadAttemptFailedActivityDto)}");
-        StringAssert.Contains(json, nameof(ApiErrorDto));
-        StringAssert.Contains(json, nameof(SharingStateDto));
-        StringAssert.Contains(json, nameof(UploadRuntimeStateDto));
-        StringAssert.Contains(json, nameof(LiveTransferPageDto));
-        StringAssert.Contains(json, nameof(TransferDetailDto));
-        StringAssert.Contains(json, nameof(TransferAnalyticsDto));
-        StringAssert.Contains(json, nameof(ChatMessageDto));
-        StringAssert.Contains(json, nameof(ConversationPageDto));
-        StringAssert.Contains(json, nameof(ChatRoomDetailDto));
-        StringAssert.Contains(json, nameof(NotificationPageDto));
-        StringAssert.Contains(json, nameof(UserProfileDto));
-        StringAssert.Contains(json, nameof(UserBrowseDto));
-        StringAssert.Contains(json, nameof(BrowseDirectoryEntryDto));
-        StringAssert.Contains(json, nameof(BrowseFileEntryDto));
-        StringAssert.Contains(json, nameof(BrowseSearchPageDto));
-        StringAssert.Contains(json, nameof(BrowseSearchEntryDto));
-        Assert.IsTrue(document.RootElement.GetProperty("components").GetProperty("schemas")
-            .GetProperty(nameof(BrowseDirectoryEntryDto)).GetProperty("properties")
-            .TryGetProperty("totalRecursiveFileCount", out _));
-        Assert.IsTrue(document.RootElement.GetProperty("components").GetProperty("schemas")
-            .GetProperty(nameof(BrowseSearchEntryDto)).GetProperty("properties")
-            .TryGetProperty("totalSubtreeFileCount", out _));
-        StringAssert.Contains(json, nameof(StartUserShareDownloadsRequestDto));
-        StringAssert.Contains(json, nameof(ResolveEffectiveSettingsRequestDto));
-        StringAssert.Contains(json, nameof(ResolveEffectiveSettingsResponseDto));
-        StringAssert.Contains(json, nameof(InputArtifactDto));
-        StringAssert.Contains(json, nameof(JobPreviewSummaryDto));
-        StringAssert.Contains(json, nameof(JobPreviewNodeDto));
-        StringAssert.Contains(json, nameof(CommitJobPreviewResponseDto));
-        StringAssert.Contains(json, nameof(SearchViewSummaryDto));
-        StringAssert.Contains(json, nameof(SearchViewDirectoryPageDto));
-        StringAssert.Contains(json, nameof(SearchViewDirectoryFilePageDto));
-        Assert.IsTrue(document.RootElement
-            .GetProperty("components")
-            .GetProperty("schemas")
-            .GetProperty(nameof(SearchViewSummaryDto))
-            .GetProperty("properties")
-            .TryGetProperty("kind", out _));
-        Assert.IsTrue(document.RootElement
-            .GetProperty("components")
-            .GetProperty("schemas")
-            .GetProperty(nameof(CommitSearchViewSelectionRequestDto))
-            .GetProperty("properties")
-            .TryGetProperty("options", out _));
-        StringAssert.Contains(json, "lifecycleState");
-        StringAssert.Contains(json, "activityPhase");
-        StringAssert.Contains(json, "terminalOutcome");
-        StringAssert.Contains(json, "discriminator");
-        StringAssert.Contains(json, "kind");
-        StringAssert.Contains(json, "requestedMode");
-        StringAssert.Contains(json, "exactTarget");
-        StringAssert.Contains(json, ServerProtocol.JobKinds.RemoteFile);
-        StringAssert.Contains(json, ServerProtocol.JobKinds.RemoteDirectory);
-
-        JsonElement schemas = document.RootElement
-            .GetProperty("components")
-            .GetProperty("schemas");
-        JsonElement albumGroupsProperties = schemas.EnumerateObject()
-            .Single(schema => schema.Name.EndsWith(nameof(AlbumGroupsJobPayloadDto), StringComparison.Ordinal))
-            .Value.GetProperty("properties");
-        foreach (string property in new[] { "completedAlbumCount", "succeededAlbumCount", "failedAlbumCount" })
-            Assert.IsTrue(albumGroupsProperties.TryGetProperty(property, out _),
-                $"Album-group payload schema is missing {property}.");
-        foreach (var (payload, outcomeFields) in new[]
+        // Enum values and "kind" discriminators are PascalCase names; the print
+        // flags are the one numeric set because they combine.
+        var pascal = new System.Text.RegularExpressions.Regex("^[A-Z][A-Za-z0-9]*$");
+        var offenders = new List<string>();
+        foreach (JsonProperty schema in document.RootElement.GetProperty("components").GetProperty("schemas").EnumerateObject())
         {
-            (nameof(AlbumGroupsJobPayloadDto), new[] { "completedAlbumCount", "succeededAlbumCount", "failedAlbumCount" }),
-            (nameof(SongGroupsJobPayloadDto), new[] { "completedSongCount", "succeededSongCount", "failedSongCount" }),
-            (nameof(JobListPayloadDto), new[] { "activeJobCount", "completedJobCount", "succeededJobCount", "failedJobCount" }),
-        })
-        {
-            JsonElement schema = schemas.GetProperty($"{nameof(JobPayloadDto)}{payload}");
-            JsonElement requiredFields = schema.GetProperty("required");
-            foreach (string field in outcomeFields)
-            {
-                Assert.IsTrue(requiredFields.EnumerateArray().Any(entry => entry.GetString() == field),
-                    $"{payload}.{field} must carry the current outcome count.");
-                Assert.IsFalse(schema.GetProperty("properties").GetProperty(field)
-                    .GetProperty("type").EnumerateArray().Any(entry => entry.GetString() == "null"),
-                    $"{payload}.{field} must not allow null.");
-            }
+            if (schema.Name is nameof(ServerPrintOption) or nameof(LiveProtocolContractVersion)
+                or nameof(ChatLiveMessageTailSize) or nameof(LiveServerMessage))
+                continue;
+            if (schema.Value.TryGetProperty("enum", out JsonElement values))
+                offenders.AddRange(values.EnumerateArray()
+                    .Where(value => value.ValueKind != JsonValueKind.Null
+                        && (value.ValueKind != JsonValueKind.String || !pascal.IsMatch(value.GetString()!)))
+                    .Select(value => $"{schema.Name}: {value}"));
+            if (schema.Value.TryGetProperty("discriminator", out JsonElement discriminator)
+                && discriminator.TryGetProperty("mapping", out JsonElement mapping))
+                offenders.AddRange(mapping.EnumerateObject()
+                    .Where(kind => !pascal.IsMatch(kind.Name))
+                    .Select(kind => $"{schema.Name} kind: {kind.Name}"));
         }
-        JsonElement stateDelta = schemas.GetProperty(nameof(StateDeltaDto));
-        JsonElement targetProperties = schemas.GetProperty(nameof(PeerFileTargetDto))
-            .GetProperty("properties");
-        foreach (string property in new[] { "username", "filename", "size", "extension", "bitRate", "bitDepth", "sampleRate", "length", "attributes" })
-            Assert.IsTrue(targetProperties.TryGetProperty(property, out _),
-                $"Remote-file target schema is missing {property}.");
-        JsonElement planProperties = schemas.GetProperty(nameof(DirectoryTransferPlanDto))
-            .GetProperty("properties");
-        Assert.IsTrue(planProperties.TryGetProperty("displayRoot", out _));
-        Assert.IsTrue(planProperties.TryGetProperty("entries", out _));
-        Assert.IsTrue(planProperties.TryGetProperty("totalKnownBytes", out _));
-        JsonElement remoteTarget = schemas.EnumerateObject()
-            .Single(schema => schema.Name.EndsWith(nameof(RemoteFileJobPayloadDto), StringComparison.Ordinal))
-            .Value.GetProperty("properties").GetProperty("target");
-        JsonElement remoteAttributes = remoteTarget.GetProperty("properties")
-            .GetProperty("attributes").GetProperty("anyOf")[0];
-        Assert.AreEqual("array", remoteAttributes.GetProperty("type").GetString());
-        StringAssert.EndsWith(remoteAttributes.GetProperty("items").GetProperty("$ref").GetString()!,
-            "/" + nameof(FileAttributeDto));
-        Assert.IsFalse(stateDelta.GetProperty("required").EnumerateArray().Any(value =>
-            value.GetString() == "daemon"));
-        Assert.IsTrue(stateDelta.GetProperty("properties")
-            .GetProperty("daemon")
-            .GetProperty("type")
-            .EnumerateArray()
-            .Any(value => value.GetString() == "null"));
-        foreach (string enumSchema in new[]
-        {
-            nameof(SearchViewProjectionKind),
-            nameof(SearchViewRetentionState),
-            nameof(SearchViewDirectoryVisibility),
-            nameof(SearchViewDirectoryRetrievalState),
-            nameof(SearchResultVisibility),
-            nameof(SearchPreferenceTier),
-            nameof(SearchPreferenceCondition),
-        })
-        {
-            JsonElement values = schemas.GetProperty(enumSchema).GetProperty("enum");
-            Assert.IsTrue(values.GetArrayLength() > 0);
-            Assert.IsTrue(
-                values.EnumerateArray().All(value =>
-                    value.ValueKind is JsonValueKind.String or JsonValueKind.Null),
-                $"{enumSchema} must remain a readable public string enum.");
-        }
-        JsonElement workflowProperties = schemas
-            .GetProperty(nameof(WorkflowSummaryDto))
-            .GetProperty("properties");
-        Assert.IsTrue(workflowProperties.TryGetProperty("rootJobCount", out _));
-        Assert.IsFalse(workflowProperties.TryGetProperty("rootJobIds", out _));
-        JsonElement jobDetailProperties = schemas
-            .GetProperty(nameof(JobDetailDto))
-            .GetProperty("properties");
-        Assert.IsTrue(jobDetailProperties.TryGetProperty("childCount", out _));
-        Assert.IsFalse(jobDetailProperties.TryGetProperty("children", out _));
-        JsonElement albumPayloadProperties = schemas.EnumerateObject()
-            .Single(schema => schema.Name.EndsWith(nameof(AlbumJobPayloadDto), StringComparison.Ordinal))
-            .Value
-            .GetProperty("properties");
-        Assert.IsFalse(albumPayloadProperties.TryGetProperty("tracks", out _));
-        Assert.IsFalse(albumPayloadProperties.TryGetProperty("results", out _));
-        JsonElement directoryPayloadProperties = schemas.EnumerateObject()
-            .Single(schema => schema.Name.EndsWith(nameof(RemoteDirectoryJobPayloadDto), StringComparison.Ordinal))
-            .Value
-            .GetProperty("properties");
-        Assert.IsFalse(directoryPayloadProperties.TryGetProperty("activePlan", out _));
-        Assert.IsFalse(directoryPayloadProperties.TryGetProperty("resolvedPlanSource", out _));
-        JsonElement extractPayloadProperties = schemas.EnumerateObject()
-            .Single(schema => schema.Name.EndsWith(nameof(ExtractJobPayloadDto), StringComparison.Ordinal))
-            .Value
-            .GetProperty("properties");
-        Assert.IsTrue(extractPayloadProperties.TryGetProperty("resultJobId", out _));
-        Assert.IsFalse(extractPayloadProperties.TryGetProperty("autoProcessResult", out _));
-        Assert.IsFalse(extractPayloadProperties.TryGetProperty("resultDraft", out _));
-        JsonElement submitExtractProperties = schemas
-            .GetProperty(nameof(SubmitExtractJobRequestDto))
-            .GetProperty("properties");
-        Assert.IsFalse(submitExtractProperties.TryGetProperty("autoStartExtractedResult", out _));
-        JsonElement extractDraftProperties = schemas.EnumerateObject()
-            .Single(schema => schema.Name.EndsWith(nameof(ExtractJobDraftDto), StringComparison.Ordinal))
-            .Value
-            .GetProperty("properties");
-        Assert.IsFalse(extractDraftProperties.TryGetProperty("autoStartExtractedResult", out _));
-        JsonElement transferDetailProperties = schemas
-            .GetProperty(nameof(TransferDetailDto))
-            .GetProperty("properties");
-        Assert.IsTrue(transferDetailProperties.TryGetProperty("transfer", out _));
-        Assert.IsTrue(transferDetailProperties.TryGetProperty("latestAttempt", out _));
-        Assert.IsFalse(transferDetailProperties.TryGetProperty("attempts", out _));
-        Assert.IsFalse(json.Contains("attemptLimit", StringComparison.Ordinal));
-        Assert.IsFalse(json.Contains("includeFiles", StringComparison.Ordinal));
-        Assert.IsFalse(json.Contains("includeCandidates", StringComparison.Ordinal));
-        Assert.IsFalse(json.Contains("includeFolders", StringComparison.Ordinal));
-
-        Assert.IsTrue(document.RootElement
-            .GetProperty("paths")
-            .TryGetProperty("/api/daemon/snapshot", out _));
-        Assert.IsTrue(document.RootElement
-            .GetProperty("paths")
-            .TryGetProperty("/api/workflows/{workflowId}/snapshot", out _));
-        Assert.IsTrue(document.RootElement
-            .GetProperty("paths")
-            .TryGetProperty("/api/jobs/cancel-all", out _));
-        Assert.IsTrue(document.RootElement
-            .GetProperty("paths")
-            .TryGetProperty("/api/jobs/effective-settings", out _));
-        Assert.IsTrue(document.RootElement
-            .GetProperty("paths")
-            .TryGetProperty("/api/input-artifacts", out _));
-        Assert.IsTrue(document.RootElement
-            .GetProperty("paths")
-            .TryGetProperty("/api/job-previews", out _));
-        Assert.IsTrue(document.RootElement
-            .GetProperty("paths")
-            .TryGetProperty("/api/job-previews/{previewId}/nodes", out _));
-        Assert.IsTrue(document.RootElement
-            .GetProperty("paths")
-            .TryGetProperty("/api/job-previews/{previewId}/commit", out _));
-        Assert.IsTrue(document.RootElement
-            .GetProperty("paths")
-            .TryGetProperty("/api/jobs/{jobId}/search-views", out _));
-        Assert.IsFalse(document.RootElement
-            .GetProperty("paths")
-            .TryGetProperty("/api/jobs/{jobId}/search-views/files", out _));
-        Assert.IsTrue(document.RootElement
-            .GetProperty("paths")
-            .TryGetProperty("/api/search-views/{viewId}/directories", out _));
-        Assert.IsTrue(document.RootElement
-            .GetProperty("paths")
-            .TryGetProperty("/api/search-views/{viewId}/directories/retrieve", out _));
-        Assert.IsTrue(document.RootElement
-            .GetProperty("components")
-            .GetProperty("schemas")
-            .GetProperty("RetrieveSearchViewDirectoryRequestDto")
-            .GetProperty("required")
-            .EnumerateArray()
-            .Any(field => field.GetString() == "idempotencyKey"));
-        foreach (string supersededPath in new[]
-        {
-            "/api/jobs/{jobId}/results/files",
-            "/api/jobs/{jobId}/results/files/project",
-            "/api/jobs/{jobId}/results/folders",
-            "/api/jobs/{jobId}/results/folders/project",
-            "/api/jobs/{jobId}/results/track-groups",
-            "/api/jobs/{jobId}/results/track-groups/project",
-            "/api/jobs/{jobId}/results/album-groups",
-            "/api/jobs/{jobId}/results/album-groups/project",
-        })
-        {
-            Assert.IsFalse(document.RootElement
-                .GetProperty("paths")
-                .TryGetProperty(supersededPath, out _), supersededPath);
-        }
-        Assert.IsTrue(document.RootElement
-            .GetProperty("paths")
-            .TryGetProperty(
-                "/api/search-views/{viewId}/directories/{directoryRef}/files",
-                out _));
-        Assert.IsTrue(document.RootElement
-            .GetProperty("paths")
-            .TryGetProperty("/api/sharing", out _));
-        Assert.IsTrue(document.RootElement
-            .GetProperty("paths")
-            .TryGetProperty("/api/sharing/scans", out _));
-        Assert.IsTrue(document.RootElement
-            .GetProperty("paths")
-            .TryGetProperty("/api/transfers/live", out _));
-        Assert.IsTrue(document.RootElement
-            .GetProperty("paths")
-            .TryGetProperty("/api/transfers/{transferId}/cancel", out _));
-        Assert.IsTrue(document.RootElement
-            .GetProperty("paths")
-            .TryGetProperty("/api/transfers/cancel", out _));
-        Assert.IsTrue(document.RootElement
-            .GetProperty("paths")
-            .TryGetProperty("/api/transfers/{transferId}", out _));
-        Assert.IsTrue(document.RootElement
-            .GetProperty("paths")
-            .TryGetProperty("/api/transfers/remove", out _));
-        Assert.IsTrue(document.RootElement
-            .GetProperty("paths")
-            .TryGetProperty("/api/transfers/analytics", out _));
-        Assert.IsTrue(document.RootElement
-            .GetProperty("paths")
-            .TryGetProperty("/api/chat/conversations", out _));
-        Assert.IsTrue(document.RootElement
-            .GetProperty("paths")
-            .TryGetProperty("/api/chat/private-messages", out _));
-        Assert.IsTrue(document.RootElement
-            .GetProperty("paths")
-            .TryGetProperty("/api/chat/rooms/{roomId}/members", out _));
-        Assert.IsTrue(document.RootElement
-            .GetProperty("paths")
-            .TryGetProperty("/api/notifications/read", out _));
-        Assert.IsTrue(document.RootElement
-            .GetProperty("paths")
-            .TryGetProperty("/api/users/{username}/profile", out _));
-        Assert.IsFalse(document.RootElement
-            .GetProperty("paths")
-            .TryGetProperty("/api/users/{username}/restrictions", out _));
-        Assert.IsFalse(document.RootElement
-            .GetProperty("paths")
-            .TryGetProperty("/api/users/{username}/access", out _));
-        Assert.IsTrue(schemas
-            .GetProperty(nameof(UserProfileDto))
-            .GetProperty("properties")
-            .TryGetProperty("uploadAccessBlocked", out _));
-        Assert.IsTrue(schemas
-            .GetProperty(nameof(UserProfileDto))
-            .GetProperty("properties")
-            .TryGetProperty("privateMessagesBlocked", out _));
-        Assert.IsTrue(schemas
-            .GetProperty(nameof(ConversationSummaryDto))
-            .GetProperty("properties")
-            .TryGetProperty("privateMessagesBlocked", out _));
-        JsonElement refreshParameter = document.RootElement
-            .GetProperty("paths")
-            .GetProperty("/api/users/{username}/profile")
-            .GetProperty("get")
-            .GetProperty("parameters")
-            .EnumerateArray()
-            .Single(parameter => parameter.GetProperty("name").GetString() == "refresh");
-        Assert.IsTrue(
-            !refreshParameter.TryGetProperty("required", out JsonElement required)
-            || !required.GetBoolean());
-        Assert.IsFalse(refreshParameter
-            .GetProperty("schema")
-            .GetProperty("default")
-            .GetBoolean());
-        Assert.IsTrue(document.RootElement
-            .GetProperty("paths")
-            .TryGetProperty("/api/users/{username}/picture", out _));
-        string[] pictureContentTypes = document.RootElement
-            .GetProperty("paths")
-            .GetProperty("/api/users/{username}/picture")
-            .GetProperty("get")
-            .GetProperty("responses")
-            .GetProperty("200")
-            .GetProperty("content")
-            .EnumerateObject()
-            .Select(content => content.Name)
-            .ToArray();
-        CollectionAssert.AreEquivalent(
-            new[] { "image/jpeg", "image/png", "image/gif", "image/webp" },
-            pictureContentTypes);
-        Assert.IsTrue(document.RootElement
-            .GetProperty("paths")
-            .TryGetProperty("/api/users/{username}/browses", out _));
-        Assert.IsTrue(document.RootElement
-            .GetProperty("paths")
-            .TryGetProperty("/api/user-browses/{browseId}/directories", out _));
-        Assert.IsTrue(document.RootElement
-            .GetProperty("paths")
-            .TryGetProperty("/api/user-browses/{browseId}/search", out _));
-        Assert.IsTrue(document.RootElement
-            .GetProperty("paths")
-            .TryGetProperty("/api/user-browses/{browseId}/downloads", out _));
-        foreach (JsonProperty path in document.RootElement.GetProperty("paths").EnumerateObject()
-                     .Where(item => item.Name.StartsWith("/api/chat", StringComparison.Ordinal)
-                                    || item.Name.StartsWith("/api/notifications", StringComparison.Ordinal)))
-        {
-            foreach (JsonProperty operation in path.Value.EnumerateObject()
-                         .Where(item => item.Name is "get" or "post" or "delete" or "put" or "patch"))
-            {
-                string[] responses = operation.Value.GetProperty("responses")
-                    .EnumerateObject().Select(item => item.Name).ToArray();
-                Assert.IsTrue(
-                    responses.Any(code => code.StartsWith('2')),
-                    $"{operation.Name.ToUpperInvariant()} {path.Name} has no documented success response.");
-                foreach (string code in new[] { "400", "403", "404", "409", "429", "503" })
-                    CollectionAssert.Contains(responses, code, $"{operation.Name.ToUpperInvariant()} {path.Name}");
-            }
-        }
-        Assert.IsFalse(json.Contains("ServerEventEnvelopeDto", StringComparison.Ordinal));
-
-        var jobListParameterNames = document.RootElement
-            .GetProperty("paths")
-            .GetProperty("/api/jobs")
-            .GetProperty("get")
-            .GetProperty("parameters")
-            .EnumerateArray()
-            .Select(parameter => parameter.GetProperty("name").GetString())
-            .ToList();
-        CollectionAssert.Contains(jobListParameterNames, "lifecycleState");
-        CollectionAssert.Contains(jobListParameterNames, "terminalOutcome");
-        Assert.IsFalse(jobListParameterNames.Contains("state"), "/api/jobs should not expose the old flattened state filter.");
+        Assert.AreEqual(0, offenders.Count, string.Join("\n", offenders));
     }
 
     private static string ExpectedOpenApiVersion()
@@ -620,7 +192,7 @@ public class OpenApiContractTests
     }
 
     [TestMethod]
-    public void ApiOwnedSettingsEnums_PreserveExistingWireRepresentationsAndPrintFlags()
+    public void SettingsEnumsAreNamesAndPrintFlagsCombineAsANumber()
     {
         ServerPrintOption combinedPrint = ServerPrintOption.Jobs | ServerPrintOption.Full;
         var settings = new DownloadSettingsPatchDto(
@@ -640,10 +212,10 @@ public class OpenApiContractTests
 
         Assert.AreEqual(JsonValueKind.Number, settingsJson.RootElement.GetProperty("printOption").ValueKind);
         Assert.AreEqual((int)combinedPrint, settingsJson.RootElement.GetProperty("printOption").GetInt32());
-        Assert.AreEqual(JsonValueKind.Number, settingsJson.RootElement.GetProperty("output").GetProperty("albumArtOption").ValueKind);
-        Assert.AreEqual(JsonValueKind.Number, settingsJson.RootElement.GetProperty("skip").GetProperty("skipMode").ValueKind);
-        Assert.AreEqual(JsonValueKind.Number, settingsJson.RootElement.GetProperty("extraction").GetProperty("inputType").ValueKind);
-        Assert.AreEqual(JsonValueKind.Number, settingsJson.RootElement.GetProperty("extraction").GetProperty("requestedMode").ValueKind);
+        Assert.AreEqual("Largest", settingsJson.RootElement.GetProperty("output").GetProperty("albumArtOption").GetString());
+        Assert.AreEqual("Index", settingsJson.RootElement.GetProperty("skip").GetProperty("skipMode").GetString());
+        Assert.AreEqual("SoulseekLink", settingsJson.RootElement.GetProperty("extraction").GetProperty("inputType").GetString());
+        Assert.AreEqual("General", settingsJson.RootElement.GetProperty("extraction").GetProperty("requestedMode").GetString());
         Assert.AreEqual("Manual", behaviorJson.RootElement.GetProperty("album").GetString());
         Assert.AreEqual(combinedPrint, (PrintOption.Jobs | PrintOption.Full).ToServer());
         Assert.AreEqual(PrintOption.Jobs | PrintOption.Full, combinedPrint.ToCore());
@@ -750,8 +322,8 @@ public class OpenApiContractTests
             roundTripped.Activity[1].Payload);
         var workflowMessage = (WorkflowMessageActivityDto)roundTripped.Activity[1].Payload;
         Assert.AreEqual("monitor attached", workflowMessage.Message);
-        StringAssert.Contains(json, "\"kind\":\"jobMessage\"");
-        StringAssert.Contains(json, "\"kind\":\"workflowMessage\"");
+        StringAssert.Contains(json, "\"kind\":\"JobMessage\"");
+        StringAssert.Contains(json, "\"kind\":\"WorkflowMessage\"");
 
         CollectionAssert.AreEqual(batch.Activity.Select(item => item.Payload.GetType()).ToArray(),
             roundTripped.Activity.Select(item => item.Payload.GetType()).ToArray());

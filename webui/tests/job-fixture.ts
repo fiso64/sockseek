@@ -5,9 +5,9 @@ type JobFields = { [K in keyof JobSummaryDto]?: K extends 'display' | 'lifecycle
 
 const base: JobSummaryDto = {
   jobId: 'job', revision: 1,
-  display: { displayId: 1, workflowId: 'workflow', kind: 'generic', appliedProfiles: [], printOption: 0, role: 'user-root' },
+  display: { displayId: 1, workflowId: 'workflow', kind: 'Generic', appliedProfiles: [], printOption: 0, role: 'UserRoot' },
   lifecycle: { lifecycleState: 'Pending', activityPhase: 'None', terminalOutcome: 'None', skipReason: 'None',
-    hasFailureDetail: false, cancellationSource: 'None', availableActions: [] },
+    hasFailureDetail: false, cancellationSource: 'None', canCancel: false },
   discovery: {}, relationships: {},
 };
 

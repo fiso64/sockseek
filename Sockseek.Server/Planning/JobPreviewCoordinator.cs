@@ -143,7 +143,7 @@ public sealed class JobPreviewCoordinator(
     }
 
     public async Task<CreateJobPreviewResponseDto> CreateAsync(
-        CreateJobPreviewRequestDto request,
+        JobRequestDto request,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -153,7 +153,7 @@ public sealed class JobPreviewCoordinator(
             throw new ArgumentException(
                 "Job Preview does not persist request credential values. Configure credential slots on the daemon and submit the preview without inline credentials.");
         }
-        CreateJobPreviewRequestDto durableRequest = WithoutCredentials(request);
+        JobRequestDto durableRequest = WithoutCredentials(request);
         string[] artifactIds = ArtifactIds(durableRequest.Job)
             .Distinct(StringComparer.Ordinal).ToArray();
         if (artifactIds.Length > 0 && artifacts == null)
@@ -195,7 +195,7 @@ public sealed class JobPreviewCoordinator(
                     .GetPlanningWorkAsync(previewId, cancellationToken).ConfigureAwait(false);
                 if (work == null)
                     continue;
-                CreateJobPreviewRequestDto request = JsonSerializer.Deserialize<CreateJobPreviewRequestDto>(
+                JobRequestDto request = JsonSerializer.Deserialize<JobRequestDto>(
                     work.RequestJson,
                     SockseekApiJson.CreateSerializerOptions())
                     ?? throw new InvalidDataException("A durable job-preview request is empty.");
@@ -214,7 +214,7 @@ public sealed class JobPreviewCoordinator(
 
     private async Task PlanAsync(
         Guid previewId,
-        CreateJobPreviewRequestDto request,
+        JobRequestDto request,
         CancellationToken cancellationToken)
     {
         JobPreviewStore repository = RequiredStore();
@@ -369,7 +369,7 @@ public sealed class JobPreviewCoordinator(
         }
     }
 
-    public async Task<CursorPage<JobPreviewNodeDto>?> GetNodesAsync(
+    public async Task<PageDto<JobPreviewNodeDto>?> GetNodesAsync(
         Guid previewId,
         string? parentRef,
         string? cursor,
@@ -391,7 +391,7 @@ public sealed class JobPreviewCoordinator(
         string? next = rows.Count == limit
             ? cursors.Encode(previewId, parentRef, rows[^1].Ordinal)
             : null;
-        return new CursorPage<JobPreviewNodeDto>(rows.Select(ToDto).ToArray(), next);
+        return new PageDto<JobPreviewNodeDto>(rows.Select(ToDto).ToArray(), next);
     }
 
     internal static string Fingerprint(Guid previewId, CommitJobPreviewRequestDto request)
@@ -457,7 +457,7 @@ public sealed class JobPreviewCoordinator(
         int requestedCount = checked(resolved.SelectedNodes.Count + rejectedBeforeSubmission);
         if (resolved.SelectedNodes.Count == 0)
         {
-            IReadOnlyList<SubmissionReasonCountDto> reasons = RejectionReasons(
+            IReadOnlyList<ReasonCountDto> reasons = RejectionReasons(
                 failedCount,
                 resolved.MissingRequestedRefCount,
                 includeEmpty: rejectedBeforeSubmission == 0);
@@ -568,12 +568,12 @@ public sealed class JobPreviewCoordinator(
         }
     }
 
-    private static IReadOnlyList<SubmissionReasonCountDto> RejectionReasons(
+    private static IReadOnlyList<ReasonCountDto> RejectionReasons(
         int failedCount,
         int missingCount,
         bool includeEmpty = false)
     {
-        var reasons = new List<SubmissionReasonCountDto>(2);
+        var reasons = new List<ReasonCountDto>(2);
         if (failedCount > 0)
             reasons.Add(new("planning-failed", failedCount));
         if (missingCount > 0)
@@ -789,8 +789,8 @@ public sealed class JobPreviewCoordinator(
             command?.InputType is { } inputType && inputType != InputType.None ? inputType.ToInputName() : null);
     }
 
-    private static CreateJobPreviewRequestDto WithoutCredentials(
-        CreateJobPreviewRequestDto request)
+    private static JobRequestDto WithoutCredentials(
+        JobRequestDto request)
         => request with
         {
             Job = WithoutCredentials(request.Job),
@@ -803,7 +803,7 @@ public sealed class JobPreviewCoordinator(
                 },
         };
 
-    private static bool ContainsInlineCredentials(CreateJobPreviewRequestDto request)
+    private static bool ContainsInlineCredentials(JobRequestDto request)
         => HasCredentials(request.Options?.DownloadSettings)
             || Drafts(request.Job).Any(draft =>
                 HasCredentials(draft.DownloadSettings));
@@ -837,7 +837,7 @@ public sealed class JobPreviewCoordinator(
             {
                 DownloadSettings = WithoutCredentials(value.DownloadSettings),
             },
-            GenericSearchJobDraftDto value => value with
+            SearchJobDraftDto value => value with
             {
                 DownloadSettings = WithoutCredentials(value.DownloadSettings),
             },

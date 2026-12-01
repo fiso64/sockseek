@@ -1,7 +1,7 @@
 import { SvelteMap, createSubscriber } from 'svelte/reactivity';
 import { untrack } from 'svelte';
 import type {
-  DaemonStateDto, JobSummaryDto, SearchStateDto, StateSnapshotDto, StateUpdateBatchDto,
+  DaemonStateDto, JobSummaryDto, StateSnapshotDto, StateUpdateBatchDto,
   TransferStateDto, WireInteger, WorkflowStateDto, Schema,
 } from './types';
 import { wireInteger } from './types';
@@ -27,7 +27,6 @@ export interface ReplicatedDaemonState {
   readonly jobs: ReadonlyMap<string, JobSummaryDto>;
   readonly rootJobs: ReadonlyMap<string, JobSummaryDto>;
   readonly childCounts: ReadonlyMap<string, { total: number; retrievals: number }>;
-  readonly searches: ReadonlyMap<string, SearchStateDto>;
   readonly transfers: ReadonlyMap<string, TransferStateDto>;
   readonly readTransfer: (id: string) => TransferStateDto | undefined;
   readonly readJobTransfer: (jobId: string) => TransferStateDto | undefined;
@@ -41,7 +40,6 @@ export interface DaemonStateChanges {
   snapshot: boolean;
   initialSnapshot: boolean;
   removedConversationIds: readonly string[];
-  jobHistoryPosition: Schema<'StateStreamPositionDto'> | null;
   previousDaemon: DaemonStateDto | null;
   jobs: ReadonlyMap<string, RowChange<JobSummaryDto>>;
   transfers: ReadonlyMap<string, RowChange<TransferStateDto>>;
@@ -135,7 +133,6 @@ export class DaemonStateReducer implements ReplicatedDaemonState {
   private jobRows = new SvelteMap<string, JobSummaryDto>();
   private roots = new SvelteMap<string, JobSummaryDto>();
   private children = new SvelteMap<string, { total: number; retrievals: number }>();
-  private searchRows = new SvelteMap<string, SearchStateDto>();
   private transferRows = new TransferRows();
   readonly readTransfer = this.transferRows.read;
   // Membership changes are rare; each row is still read by its own key.
@@ -151,7 +148,6 @@ export class DaemonStateReducer implements ReplicatedDaemonState {
   };
   private counts = $state.raw<LiveActivitySummary>(activitySummary());
   private jobsByWorkflow: Membership = new Map();
-  private searchesByWorkflow: Membership = new Map();
   private transfersByWorkflow: Membership = new Map();
   private transfersByJob: Membership = new Map();
   private changedJobs = new Map<string, RowChange<JobSummaryDto>>();
@@ -159,7 +155,6 @@ export class DaemonStateReducer implements ReplicatedDaemonState {
   private removedConversationIds: string[] = [];
   private snapshotApplied = false;
   private initialSnapshot = false;
-  private jobHistoryPosition: Schema<'StateStreamPositionDto'> | null = null;
   private previousDaemon: DaemonStateDto | null = null;
 
   get daemon() { return this.currentDaemon; }
@@ -169,7 +164,6 @@ export class DaemonStateReducer implements ReplicatedDaemonState {
   get jobs(): ReadonlyMap<string, JobSummaryDto> { return this.jobRows; }
   get rootJobs(): ReadonlyMap<string, JobSummaryDto> { return this.roots; }
   get childCounts(): ReadonlyMap<string, { total: number; retrievals: number }> { return this.children; }
-  get searches(): ReadonlyMap<string, SearchStateDto> { return this.searchRows; }
   get transfers(): ReadonlyMap<string, TransferStateDto> { return this.transferRows; }
   get activitySummary(): Readonly<LiveActivitySummary> { return this.counts; }
 
@@ -180,7 +174,6 @@ export class DaemonStateReducer implements ReplicatedDaemonState {
   takeChanges(): DaemonStateChanges {
     const changes = {
       snapshot: this.snapshotApplied, initialSnapshot: this.initialSnapshot,
-      jobHistoryPosition: this.jobHistoryPosition,
       removedConversationIds: this.removedConversationIds,
       previousDaemon: this.previousDaemon, jobs: this.changedJobs, transfers: this.changedTransfers,
     };
@@ -193,17 +186,15 @@ export class DaemonStateReducer implements ReplicatedDaemonState {
   }
 
   applySnapshot(snapshot: StateSnapshotDto): ReplicatedDaemonState {
-    if (snapshot.scope.kind !== 'daemon') throw new Error('Expected a daemon-scoped live snapshot.');
+    if (snapshot.scope.kind !== 'Daemon') throw new Error('Expected a daemon-scoped live snapshot.');
     this.initialSnapshot ||= this.currentEpoch === null;
     this.snapshotApplied = true;
-    this.jobHistoryPosition = snapshot.jobHistoryPosition ?? null;
     this.currentDaemon = snapshot.daemon ?? null;
     this.counts = activitySummary(snapshot.activitySummary);
     this.workflowRows.clear();
     for (const row of snapshot.workflows) this.workflowRows.set(row.summary.workflowId, row);
     // Replacement is authoritative even when a reconnect changes the epoch.
     this.replace(this.jobRows, snapshot.jobs, row => row.jobId, (id, row) => this.setJob(id, row));
-    this.replace(this.searchRows, snapshot.searches, row => row.jobId, (id, row) => this.setSearch(id, row));
     this.replace(this.transferRows, snapshot.transfers, row => row.transferId, (id, row) => this.setTransfer(id, row));
     this.currentEpoch = snapshot.position.epoch;
     this.currentSequence = snapshot.position.sequence;
@@ -211,7 +202,7 @@ export class DaemonStateReducer implements ReplicatedDaemonState {
   }
 
   applyBatch(batch: StateUpdateBatchDto): BatchApplyStatus {
-    if (batch.scope.kind !== 'daemon') throw new Error('Expected a daemon-scoped live batch.');
+    if (batch.scope.kind !== 'Daemon') throw new Error('Expected a daemon-scoped live batch.');
     if (this.currentEpoch === null || this.currentEpoch !== batch.epoch) return 'recovery-required';
     if (!newer(batch.sequence, this.currentSequence)) return 'stale';
     if (wireInteger(batch.previousSequence) > wireInteger(this.currentSequence)) return 'recovery-required';
@@ -228,20 +219,14 @@ export class DaemonStateReducer implements ReplicatedDaemonState {
     for (const delta of state.jobs) {
       this.setJob(delta.jobId, updatedJob(this.jobRows.get(delta.jobId), delta));
     }
-    for (const row of state.searches) {
-      const current = this.searchRows.get(row.jobId);
-      if (!current || newer(row.revision, current.revision)) this.setSearch(row.jobId, row);
-    }
     for (const delta of state.transfers) {
       this.setTransfer(delta.transferId, updatedTransfer(this.transferRows.get(delta.transferId), delta));
     }
     for (const id of state.removedTransferIds) this.setTransfer(id, undefined);
-    for (const id of state.removedSearchJobIds) this.setSearch(id, undefined);
     for (const id of state.removedJobIds) this.removeJob(id);
     for (const id of state.removedWorkflowIds) {
       this.workflowRows.delete(id);
       for (const job of this.jobsByWorkflow.get(id) ?? []) this.removeJob(job);
-      for (const search of this.searchesByWorkflow.get(id) ?? []) this.setSearch(search, undefined);
       for (const transfer of this.transfersByWorkflow.get(id) ?? []) this.setTransfer(transfer, undefined);
     }
     this.currentSequence = batch.sequence;
@@ -261,8 +246,8 @@ export class DaemonStateReducer implements ReplicatedDaemonState {
     move(this.jobsByWorkflow, id, previous?.display.workflowId, row?.display.workflowId);
     const beforeParent = previous?.relationships.parentJobId;
     const afterParent = row?.relationships.parentJobId;
-    const beforeRetrieval = previous?.display.kind === 'retrieve-folder';
-    const afterRetrieval = row?.display.kind === 'retrieve-folder';
+    const beforeRetrieval = previous?.display.kind === 'RetrieveFolder';
+    const afterRetrieval = row?.display.kind === 'RetrieveFolder';
     if (beforeParent !== afterParent || beforeRetrieval !== afterRetrieval) {
       if (beforeParent) this.updateChildren(beforeParent, -1, beforeRetrieval ? -1 : 0);
       if (afterParent) this.updateChildren(afterParent, 1, afterRetrieval ? 1 : 0);
@@ -274,7 +259,6 @@ export class DaemonStateReducer implements ReplicatedDaemonState {
 
   private removeJob(id: string): void {
     this.setJob(id, undefined);
-    this.setSearch(id, undefined);
     for (const transfer of this.transfersByJob.get(id) ?? []) this.setTransfer(transfer, undefined);
   }
 
@@ -282,11 +266,6 @@ export class DaemonStateReducer implements ReplicatedDaemonState {
     const previous = this.children.get(id);
     const next = { total: (previous?.total ?? 0) + total, retrievals: (previous?.retrievals ?? 0) + retrievals };
     if (next.total) this.children.set(id, next); else this.children.delete(id);
-  }
-
-  private setSearch(id: string, row: SearchStateDto | undefined): void {
-    move(this.searchesByWorkflow, id, this.searchRows.get(id)?.workflowId, row?.workflowId);
-    if (row) this.searchRows.set(id, row); else this.searchRows.delete(id);
   }
 
   private setTransfer(id: string, row: TransferStateDto | undefined): void {

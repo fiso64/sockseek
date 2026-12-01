@@ -1,4 +1,4 @@
-import { test, expect, deferInitialDaemonSnapshot } from './fixtures';
+import { test, expect, deferInitialDaemonSnapshot, jobRequest } from './fixtures';
 import type { Schema } from '../src/api/types';
 
 test.use({ timezoneId: 'UTC' });
@@ -157,17 +157,17 @@ test('refreshes retained analytics after the terminal transfer commit', async ({
     const path = new URL(request.url()).pathname;
     if (path.startsWith('/api/')) requests.push(`${request.method()} ${path}`);
   });
-  const submitted = await page.request.post('/api/jobs/lists', { data: {
-    name: 'Overview refresh fixture', jobs: [{ kind: 'remote-file', target: {
+  const submitted = await page.request.post('/api/jobs', { data: jobRequest('JobList', {
+    name: 'Overview refresh fixture', jobs: [{ kind: 'RemoteFile', target: {
       username: 'fixture-peer', filename: 'Fixture\\Fixture song.txt', size: 128, extension: '.txt',
     } }],
-  } satisfies Schema<'SubmitJobListRequestDto'> });
+  }) });
   expect(submitted.status()).toBe(202);
   await expect(page.getByTestId('overview-active-downloads').locator('strong')).toHaveText('1');
   await expect(page.getByTestId('overview-active-uploads').locator('strong')).toHaveText('0');
   await expect(runningJobs).toHaveText('2 / 0');
   expect(requests).toEqual([]);
-  const refreshes: Array<number | string> = [];
+  const refreshes: Array<number> = [];
   await page.route('**/api/transfers/analytics?*', async route => {
     const response = await route.fetch();
     const analytics = await response.json() as Schema<'TransferAnalyticsDto'>;

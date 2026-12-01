@@ -10,19 +10,19 @@ export function automaticJobCountStats(job: JobSummaryDto): string[] {
   const terminal = job.lifecycle.lifecycleState === 'Terminal';
   const discovering = job.lifecycle.lifecycleState === 'AwaitingSelection' || job.lifecycle.lifecycleState === 'Running'
     && ['WaitingForSearchConcurrency', 'SearchRateLimited', 'Searching', 'ProcessingSearchResults'].includes(job.lifecycle.activityPhase ?? '');
-  const directory = job.display.kind === 'album' || job.display.kind === 'remote-directory';
-  const noun = directory ? 'file' : job.display.kind === 'song-groups' ? 'song'
-    : job.display.kind === 'album-groups' ? 'album' : job.display.kind === 'job-list' ? 'job' : null;
+  const directory = job.display.kind === 'Album' || job.display.kind === 'RemoteDirectory';
+  const noun = directory ? 'file' : job.display.kind === 'SongGroups' ? 'song'
+    : job.display.kind === 'AlbumGroups' ? 'album' : job.display.kind === 'JobList' ? 'job' : null;
 
-  if (discovering && (job.display.kind === 'song' || job.display.kind === 'album')) {
-    const count = job.display.kind === 'song' ? stats?.candidateCount : stats?.folderCount;
+  if (discovering && (job.display.kind === 'Song' || job.display.kind === 'Album')) {
+    const count = job.display.kind === 'Song' ? stats?.candidateCount : stats?.folderCount;
     if (count != null && Number(count) > 0)
-      values.push(formatCountWithNoun(count, job.display.kind === 'song' ? 'candidate' : 'candidate folder'));
+      values.push(formatCountWithNoun(count, job.display.kind === 'Song' ? 'candidate' : 'candidate folder'));
   } else if (noun && stats) {
     const total = stats.memberCount ?? (directory ? stats.fileCount : null);
     const finished = stats.completedMemberCount;
     // Zero before discovery finishes is not an empty download plan.
-    if (total != null && (Number(total) > 0 || job.display.kind === 'job-list'
+    if (total != null && (Number(total) > 0 || job.display.kind === 'JobList'
       || terminal && job.lifecycle.terminalOutcome === 'Succeeded')) {
       const extent = formatCountWithNoun(total, noun);
       const showProgress = finished != null && Number(total) > 0
@@ -47,9 +47,9 @@ export function automaticJobCountStats(job: JobSummaryDto): string[] {
       // The server's failure aggregate includes cancellations and partial outcomes.
       if (Number(stats.failedMemberCount) > 0) values.push(`${formatCount(stats.failedMemberCount)} unsuccessful`);
     }
-  } else if (job.display.kind === 'remote-file' && stats?.knownBytes != null) {
+  } else if (job.display.kind === 'RemoteFile' && stats?.knownBytes != null) {
     values.push(formatBytes(Number(stats.knownBytes)));
-  } else if (job.display.kind === 'retrieve-folder' && stats?.newFilesFoundCount != null
+  } else if (job.display.kind === 'RetrieveFolder' && stats?.newFilesFoundCount != null
     && (terminal || Number(stats.newFilesFoundCount) > 0)) {
     values.push(formatCountWithNoun(stats.newFilesFoundCount, 'new file'));
   }
@@ -69,10 +69,10 @@ export function automaticJobProgressPercent(job: JobSummaryDto): number | undefi
   if (job.lifecycle.lifecycleState === 'Terminal') return undefined;
   const stats = job.stats;
   if (!stats) return undefined;
-  if ((job.display.kind === 'album' || job.display.kind === 'remote-directory')
+  if ((job.display.kind === 'Album' || job.display.kind === 'RemoteDirectory')
     && stats.progressPercent != null && Number.isFinite(Number(stats.progressPercent)))
     return Math.max(0, Math.min(100, Number(stats.progressPercent)));
-  if (!['album', 'remote-directory', 'song-groups', 'album-groups', 'job-list'].includes(job.display.kind ?? ''))
+  if (!['Album', 'RemoteDirectory', 'SongGroups', 'AlbumGroups', 'JobList'].includes(job.display.kind ?? ''))
     return undefined;
   const total = Number(stats.memberCount);
   const completed = Number(stats.completedMemberCount);
@@ -82,7 +82,7 @@ export function automaticJobProgressPercent(job: JobSummaryDto): number | undefi
 }
 
 export interface SearchJobStat {
-  count: number | string;
+  count: number;
   label: string;
 }
 
@@ -91,9 +91,9 @@ export function searchJobStats(job: JobSummaryDto): SearchJobStat[] {
   const files = job.discovery.publicFileCount ?? job.discovery.rawResultCount;
   const peers = job.discovery.observedPeerCount;
   const counts = [
-    { count: files, label: files === 1 || files === '1' ? 'file' : 'files' },
+    { count: files, label: files === 1 ? 'file' : 'files' },
     { count: job.discovery.lockedFileCount, label: 'locked' },
-    { count: peers, label: peers === 1 || peers === '1' ? 'peer' : 'peers' },
+    { count: peers, label: peers === 1 ? 'peer' : 'peers' },
   ];
-  return counts.filter((item): item is { count: number | string; label: string } => item.count != null);
+  return counts.filter((item): item is { count: number; label: string } => item.count != null);
 }

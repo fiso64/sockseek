@@ -46,7 +46,7 @@
   // that is evidently waiting on the peer.
   let profileWaiting = $state(false);
   let browse = $state<UserBrowseDto | null>(saved?.browse ?? null);
-  let displayedBrowse = $state<UserBrowseDto | null>(saved?.browse?.state === 'complete' ? saved.browse : null);
+  let displayedBrowse = $state<UserBrowseDto | null>(saved?.browse?.state === 'Complete' ? saved.browse : null);
   let browseStarting = $state(false);
   let browseError = $state<Error | null>(null);
   let lifetime = new AbortController();
@@ -55,11 +55,11 @@
   let wasOffline = false;
   let browseStreamFailed = false;
   const activeBrowseId = $derived(view === 'shares' && browse
-    && (browse.state === 'queued' || browse.state === 'running') ? browse.browseId : null);
-  const browsePending = $derived(browseStarting || (!browseError && (browse?.state === 'queued' || browse?.state === 'running')));
+    && (browse.state === 'Queued' || browse.state === 'Running') ? browse.browseId : null);
+  const browsePending = $derived(browseStarting || (!browseError && (browse?.state === 'Queued' || browse?.state === 'Running')));
   // A cached or completed browse is returned complete by its start request.
   const cancellable = $derived(view === 'user' ? profileWaiting
-    : !browseError && (browse?.state === 'queued' || browse?.state === 'running'));
+    : !browseError && (browse?.state === 'Queued' || browse?.state === 'Running'));
 
   let pictureUrl = $derived(profile?.picture?.url ? appPath(profile.picture.url) : null);
 
@@ -87,7 +87,7 @@
     if (view === 'user' && profileError && !profile && !profileLoading) void loadProfile(username);
     if (view === 'shares' && browseError) {
       if (!browse) void acquireBrowse(username);
-      else if (browse.state === 'queued' || browse.state === 'running') {
+      else if (browse.state === 'Queued' || browse.state === 'Running') {
         browseError = null;
         void advanceBrowse();
       }
@@ -134,14 +134,14 @@
   // Only an explicit offline result can fill in a failed status lookup. Cached
   // profile details must not override live presence or a lost connection.
   const displayedPresence = $derived(
-    (presence.state === 'unavailable' || presence.state === 'unknown')
+    (presence.state === 'Unavailable' || presence.state === 'Unknown')
       && (profile?.info.reason === 'offline' || profile?.statistics.reason === 'offline')
-      ? 'offline' : presence.state);
+      ? 'offline' : presence.state.toLowerCase());
   const unavailableSections = $derived(profile ? [
     { label: 'Info', ...profile.info },
     { label: 'Statistics', ...profile.statistics },
     { label: 'Picture', ...profile.pictureSection },
-  ].filter(section => section.state !== 'available' && section.reason !== 'offline') : []);
+  ].filter(section => section.state !== 'Available' && section.reason !== 'offline') : []);
 
   async function loadProfile(value: string, refresh = false): Promise<void> {
     profileRequest?.abort();
@@ -189,7 +189,7 @@
 
   async function acquireBrowse(value: string, refresh = false): Promise<void> {
     if (browsePending) return;
-    if (browse?.username === value && (browse.state === 'running' || browse.state === 'queued' || browse.state === 'complete') && !refresh) return;
+    if (browse?.username === value && (browse.state === 'Running' || browse.state === 'Queued' || browse.state === 'Complete') && !refresh) return;
     browseStarting = true;
     browseError = null;
     const signal = lifetime.signal;
@@ -208,16 +208,16 @@
 
   function updateBrowse(value: UserBrowseDto): void {
     browse = value;
-    if (value.state === 'complete') displayedBrowse = value;
+    if (value.state === 'Complete') displayedBrowse = value;
   }
 
   async function advanceBrowse(): Promise<void> {
     if (browseTimer) clearTimeout(browseTimer);
     browseTimer = null;
     if (!browse || view !== 'shares' || lifetime.signal.aborted) return;
-    if (browse.state === 'complete') return;
-    if (browse.state === 'failed' || browse.state === 'cancelled') {
-      browseError = new Error(browse.failure?.error ?? `Browse ${browse.state}.`);
+    if (browse.state === 'Complete') return;
+    if (browse.state === 'Failed' || browse.state === 'Cancelled') {
+      browseError = new Error(browse.failure?.error ?? `Browse ${browse.state.toLowerCase()}.`);
       return;
     }
     if (liveStatus === 'connected' && !browseStreamFailed) return;
@@ -310,7 +310,7 @@
                   class:unknown={profile.hasFreeUploadSlot == null} class="slot-state"><i></i>{profile.hasFreeUploadSlot == null ? 'Slot unknown' : profile.hasFreeUploadSlot ? 'Free slot' : 'No free slot'}</span>
                 <span><strong>{profile.uploadSlots ?? '—'}</strong> {profile.uploadSlots === 1 ? 'slot' : 'slots'}</span>
                 <span><strong>{profile.queueLength ?? '—'}</strong> queued</span>
-                {#if profile.info.state === 'available'}<span>Reported <RelativeTime timestamp={profile.observedAt} lowercase /></span>{/if}
+                {#if profile.info.state === 'Available'}<span>Reported <RelativeTime timestamp={profile.observedAtUtc} lowercase /></span>{/if}
               </span>
             </div>
             {#if profile.description}
@@ -333,7 +333,7 @@
         {#if unavailableSections.length}
           <div class="profile-section-states" aria-label="Profile section availability">
             {#each unavailableSections as section (section.label)}
-              <span>{section.label} {section.state}{section.reason ? ` · ${section.reason}` : ''}</span>
+              <span>{section.label} {section.state === 'TimedOut' ? 'timed out' : section.state.toLowerCase()}{section.reason ? ` · ${section.reason}` : ''}</span>
             {/each}
           </div>
         {/if}
@@ -365,7 +365,7 @@
         <div class="resource-state-notice loading blocking">
           <span class="resource-state-dot"></span>
           <span class="resource-state-copy">
-            <strong>{browse?.phase === 'receiving' ? 'Receiving shares' : browse?.phase === 'indexing' ? 'Indexing shares' : 'Browsing user'}</strong>
+            <strong>{browse?.phase === 'Receiving' ? 'Receiving shares' : browse?.phase === 'Indexing' ? 'Indexing shares' : 'Browsing user'}</strong>
             <small>{browse ? `${formatBytes(browse.compressedBytesReceived)} received${browse.compressedBytesExpected ? ` of ${formatBytes(browse.compressedBytesExpected)}` : ''}` : `Requesting ${username}'s shares.`}</small>
           </span>
         </div>

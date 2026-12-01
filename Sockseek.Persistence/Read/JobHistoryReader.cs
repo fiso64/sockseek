@@ -13,13 +13,11 @@ public sealed record JobHistoryQuery(
     int Limit = 100,
     string? LifecycleState = null,
     string? TerminalOutcome = null,
-    string? SkipReason = null,
     string? Kind = null,
     Guid? WorkflowId = null,
     bool IncludeAll = false,
     Guid? ParentJobId = null,
     Guid? SubmissionId = null,
-    string? SemanticRole = null,
     bool NewestFirst = false,
     bool ExcludeExtractResults = false,
     IReadOnlyCollection<Guid>? ExcludedJobIds = null,
@@ -85,8 +83,6 @@ public sealed record PersistedWorkflowSummary(
     int ActiveJobCount,
     int FailedJobCount,
     int CompletedJobCount);
-public sealed record PersistedWorkflowPage(IReadOnlyList<PersistedWorkflowSummary> Items, string? NextCursor);
-
 public sealed record DirectoryRetryKey(Guid JobId, string? Peer = null);
 public sealed record DirectoryRetryStatus(int MissingFiles, bool CompletedOnRetry);
 
@@ -105,7 +101,6 @@ public interface IJobHistoryReader
         IReadOnlyCollection<DirectoryRetryKey> folders, CancellationToken ct);
     Task<int?> GetDirectoryAttemptForChildAsync(Guid directoryId, Guid childId, CancellationToken ct);
     Task<int> GetChildCountAsync(Guid parentJobId, CancellationToken cancellationToken = default);
-    Task<PersistedWorkflowPage> GetWorkflowsAsync(string? cursor = null, int limit = 100, CancellationToken cancellationToken = default);
     Task<PersistedWorkflowSummary?> GetWorkflowAsync(Guid workflowId, CancellationToken cancellationToken = default);
     Task<PersistedJob?> GetJobByDisplayIdAsync(Guid workflowId, long displayId, CancellationToken cancellationToken = default);
 }
@@ -328,14 +323,12 @@ public sealed class JobHistoryReader(IDbContextFactory<SockseekDbContext> contex
         }
         Filter("job.lifecycle_state=$state", "$state", query.LifecycleState);
         Filter("job.terminal_outcome=$outcome", "$outcome", query.TerminalOutcome);
-        Filter("job.skip_reason=$skip", "$skip", query.SkipReason);
         Filter("job.kind=$kind", "$kind", query.Kind);
         if (query.ExcludeKinds is { Count: > 0 })
             Filter("job.kind NOT IN (SELECT value FROM json_each($excludeKinds))", "$excludeKinds",
                 JsonSerializer.Serialize(query.ExcludeKinds));
         Filter("job.workflow_id=$workflow", "$workflow", query.WorkflowId);
         Filter("job.submission_id=$submission", "$submission", query.SubmissionId);
-        Filter("job.semantic_role=$role", "$role", query.SemanticRole);
         if (cursor is not null)
         {
             string comparison = query.NewestFirst ? "<" : ">";
@@ -396,25 +389,6 @@ public sealed class JobHistoryReader(IDbContextFactory<SockseekDbContext> contex
             "SELECT COUNT(*) FROM jobs WHERE parent_job_id=$parent",
             [new SqliteParameter("$parent", parentJobId)], row => row.GetInt32(0), cancellationToken).ConfigureAwait(false);
         return rows.Single();
-    }
-
-    public async Task<PersistedWorkflowPage> GetWorkflowsAsync(
-        string? cursor = null, int limit = 100, CancellationToken cancellationToken = default)
-    {
-        if (limit < 1) throw new ArgumentOutOfRangeException(nameof(limit));
-        var decoded = DecodeCursor(cursor);
-        if (decoded?.NewestFirst == true)
-            throw new ArgumentException("The workflow cursor has a different sort direction.", nameof(cursor));
-        await using var context = await contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
-        var parameters = new List<object> { new SqliteParameter("$limit", limit == int.MaxValue ? limit : limit + 1) };
-        if (decoded is not null) parameters.Add(new SqliteParameter("$after", decoded.Id));
-        var rows = await ReadWorkflowsAsync(context, $"""
-            SELECT workflow_id FROM jobs {(decoded is null ? "" : "WHERE workflow_id>$after")}
-            GROUP BY workflow_id ORDER BY workflow_id LIMIT $limit
-            """, parameters, cancellationToken).ConfigureAwait(false);
-        bool more = rows.Count > limit;
-        if (more) rows.RemoveAt(rows.Count - 1);
-        return new(rows, more && rows.Count > 0 ? EncodeCursor(0, rows[^1].WorkflowId) : null);
     }
 
     public async Task<PersistedWorkflowSummary?> GetWorkflowAsync(

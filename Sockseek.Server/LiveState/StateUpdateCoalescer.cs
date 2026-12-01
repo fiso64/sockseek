@@ -17,7 +17,6 @@ internal sealed class StateUpdateCoalescer
     public bool HasPromptChanges => hasPromptChanges;
     // A watermark in the existing daemon stream, not a second stream clock.
     // Snapshot/history reconciliation must ignore unrelated transfer/chat state.
-    public long LastJobSequence { get; private set; }
     public bool HasPending(StateStreamScopeDto scope) => pending.ContainsKey(scope);
 
     // The EngineStateStore gate owns capture, cursors and this buffer together.
@@ -89,11 +88,9 @@ internal sealed class StateUpdateCoalescer
         private LiveActivitySummaryDto? activitySummary;
         private readonly Dictionary<Guid, WorkflowStateDto> workflows = [];
         private readonly Dictionary<Guid, JobChange> jobs = [];
-        private readonly Dictionary<Guid, SearchStateDto> searches = [];
         private readonly Dictionary<Guid, TransferChange> transfers = [];
         private readonly HashSet<Guid> removedWorkflows = [];
         private readonly HashSet<Guid> removedJobs = [];
-        private readonly HashSet<Guid> removedSearches = [];
         private readonly HashSet<Guid> removedTransfers = [];
         private readonly Dictionary<Guid, UserNotificationDto> notifications = [];
         private readonly Dictionary<(ChatTargetKind, Guid), ChatTargetDeltaDto> chatTargets = [];
@@ -119,34 +116,22 @@ internal sealed class StateUpdateCoalescer
 
         public void Add(WorkflowStateDto value)
         {
-            MarkJobChange();
             if (!workflows.TryGetValue(value.Summary.WorkflowId, out var current) || value.Revision > current.Revision)
                 workflows[value.Summary.WorkflowId] = value;
             if (value.Summary.State != ServerWorkflowState.Active) owner.hasPromptChanges = true;
         }
         public void Add(JobChange value)
         {
-            MarkJobChange();
             if (!jobs.TryGetValue(value.JobId, out var current)) jobs[value.JobId] = value;
             else if (value.Revision > current.Revision) jobs[value.JobId] = current.Merge(value);
-        }
-        public void Add(SearchStateDto value)
-        {
-            if (!searches.TryGetValue(value.JobId, out var current) || value.Revision > current.Revision)
-                searches[value.JobId] = value;
         }
         public void Add(TransferChange value)
         {
             if (!transfers.TryGetValue(value.TransferId, out var current)) transfers[value.TransferId] = value;
             else if (value.Revision > current.Revision) transfers[value.TransferId] = current.Merge(value);
         }
-        public void RemoveWorkflow(Guid id) { MarkJobChange(); removedWorkflows.Add(id); owner.hasPromptChanges = true; }
-        public void RemoveJob(Guid id) { MarkJobChange(); removedJobs.Add(id); owner.hasPromptChanges = true; }
-        private void MarkJobChange()
-        {
-            if (Scope.Kind == StateStreamScopeKind.Daemon) owner.LastJobSequence = sequence;
-        }
-        public void RemoveSearch(Guid id) => removedSearches.Add(id);
+        public void RemoveWorkflow(Guid id) { removedWorkflows.Add(id); owner.hasPromptChanges = true; }
+        public void RemoveJob(Guid id) { removedJobs.Add(id); owner.hasPromptChanges = true; }
         public void RemoveTransfer(Guid id) => removedTransfers.Add(id);
         public void SetActivitySummary(LiveActivitySummaryDto value) => activitySummary = value;
         public void AddActivity(ActivityEventDto value) => activity.Add(value);
@@ -165,11 +150,9 @@ internal sealed class StateUpdateCoalescer
             activitySummary = state.ActivitySummary ?? activitySummary;
             foreach (var workflow in state.Workflows) Add(workflow);
             foreach (var job in state.Jobs) Add(job);
-            foreach (var search in state.Searches) Add(search);
             foreach (var transfer in state.Transfers) Add(transfer);
             foreach (Guid id in state.RemovedWorkflowIds) RemoveWorkflow(id);
             foreach (Guid id in state.RemovedJobIds) RemoveJob(id);
-            removedSearches.UnionWith(state.RemovedSearchJobIds);
             removedTransfers.UnionWith(state.RemovedTransferIds);
             foreach (var notification in state.Notifications ?? [])
             {
@@ -192,11 +175,9 @@ internal sealed class StateUpdateCoalescer
                     daemon,
                     workflows.Values.ToArray(),
                     jobs.Values.ToArray(),
-                    searches.Values.ToArray(),
                     transfers.Values.ToArray(),
                     removedWorkflows.ToArray(),
                     removedJobs.ToArray(),
-                    removedSearches.ToArray(),
                     removedTransfers.ToArray(),
                     notifications.Values.OrderBy(item => item.Sequence).ToArray(),
                     chatTargets.Values.OrderBy(item => item.Kind).ThenBy(item => item.TargetId).ToArray(),

@@ -555,7 +555,7 @@ public sealed class EnginePersistenceTests
         Assert.IsNotNull(songPayload.ExactTarget);
         Assert.AreEqual("Exact Peer", songPayload.ExactTarget.Username);
         Assert.AreEqual(@"Share\Folder\File.bin", songPayload.ExactTarget.Filename);
-        Assert.IsNull(songPayload.ResolvedUsername);
+        Assert.IsNull(songPayload.Resolved?.Target.Username);
 
         var retainedFallback = ToPersistedJob(mutations[fallbackSong.Id]);
         var fallbackPayload = (SongJobPayloadDto)HistoricalJobDtoMapper.ToPayload(retainedFallback);
@@ -565,8 +565,7 @@ public sealed class EnginePersistenceTests
 
         var cancelledPayload = (SongJobPayloadDto)HistoricalJobDtoMapper.ToPayload(
             ToPersistedJob(mutations[cancelledSong.Id]));
-        Assert.AreEqual(JobTerminalOutcome.Cancelled, cancelledPayload.TerminalOutcome);
-        Assert.IsNull(cancelledPayload.ResolvedUsername);
+        Assert.IsNull(cancelledPayload.Resolved?.Target.Username);
         Assert.IsNull(cancelledPayload.ExactTarget);
         Assert.IsNotNull(cancelledPayload.LastAttemptedFile);
         Assert.AreEqual(" Fallback CASE ", cancelledPayload.LastAttemptedFile.Target.Username);

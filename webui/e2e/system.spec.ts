@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures';
+import { test, expect, jobRequest } from './fixtures';
 import type { Schema } from '../src/api/types';
 
 test.use({ uploadShares: true });
@@ -126,10 +126,10 @@ test('browses the served catalog and confirms cleanup without deleting active wo
 
   expect((await page.request.post('/api/jobs/delete-completed', { data: {} })).status()).toBe(400);
 
-  const completed = await (await page.request.post('/api/jobs/search', { data: { queryText: 'Fixture' } })).json() as Schema<'JobSummaryDto'>;
+  const completed = await (await page.request.post('/api/jobs', { data: jobRequest('Search', { queryText: 'Fixture' }) })).json() as Schema<'JobSummaryDto'>;
   await daemon.command(`wait-job-complete:${completed.jobId}`);
   await daemon.command('staged-search');
-  const active = await (await page.request.post('/api/jobs/search', { data: { queryText: 'Still searching' } })).json() as Schema<'JobSummaryDto'>;
+  const active = await (await page.request.post('/api/jobs', { data: jobRequest('Search', { queryText: 'Still searching' }) })).json() as Schema<'JobSummaryDto'>;
   await daemon.command('wait-search-started');
   await page.getByRole('tab', { name: 'Management', exact: true }).click();
   const dialog = page.getByRole('dialog');

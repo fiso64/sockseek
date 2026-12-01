@@ -175,7 +175,7 @@
           : await daemonApi.getConversations(reset ? null : conversationCursor, limit);
         if (disposed || request !== listRevisions[kind]) return;
         if (kind === 'conversations') {
-          const page = result as Schema<'ConversationPageDto'>;
+          const page = result as Schema<'PageDtoOfConversationSummaryDto'>;
           // An exact-target lookup/live snapshot can finish before this list.
           // Keep that fetched target even when it falls beyond the first page.
           const selected = activeConversation;
@@ -184,7 +184,7 @@
             : mergeBy(conversations, page.items, item => item.conversationId);
           conversationCursor = page.nextCursor ?? null;
         } else {
-          const page = result as Schema<'ChatRoomPageDto'>;
+          const page = result as Schema<'PageDtoOfChatRoomSummaryDto'>;
           const selected = activeRoom;
           rooms = reset
             ? mergeFirstPage(page.items, selected ? [selected] : [], item => item.roomId)
@@ -256,11 +256,11 @@
         if (result.status === 'rejected') {
           listErrors = { ...listErrors, [kind]: asError(result.reason) };
         } else if (result.value.kind === 'rooms') {
-          const page = result.value.page as Schema<'ChatRoomPageDto'>;
+          const page = result.value.page as Schema<'PageDtoOfChatRoomSummaryDto'>;
           rooms = mergeFirstPage(page.items, rooms, (item) => item.roomId);
           if (!loadedLists.has(kind)) roomCursor = page.nextCursor ?? null;
         } else {
-          const page = result.value.page as Schema<'ConversationPageDto'>;
+          const page = result.value.page as Schema<'PageDtoOfConversationSummaryDto'>;
           conversations = mergeFirstPage(page.items, conversations, (item) => item.conversationId);
           if (!loadedLists.has(kind)) conversationCursor = page.nextCursor ?? null;
         }
@@ -361,7 +361,7 @@
     let cursor: string | null = null;
     try {
       do {
-        const page: Schema<'ChatMessagePageDto'> = selected.kind === 'conversation'
+        const page: Schema<'PageDtoOfChatMessageDto'> = selected.kind === 'conversation'
           ? await daemonApi.getConversationMessages(selected.id, cursor)
           : await daemonApi.getRoomMessages(selected.id, cursor);
         if (request !== activation || reconciliation !== reconciliationRevision
@@ -623,7 +623,7 @@
     year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'shortOffset',
   });
   function mergeBy<T>(left: T[], right: T[], id: (value: T) => string): T[] { const values = new Map(left.map((item) => [id(item), item])); for (const item of right) values.set(id(item), item); return [...values.values()]; }
-  function mergeFirstPage<T extends { revision: number | string }>(fresh: T[], loaded: T[], id: (value: T) => string): T[] {
+  function mergeFirstPage<T extends { revision: number }>(fresh: T[], loaded: T[], id: (value: T) => string): T[] {
     const existing = new Map(loaded.map((item) => [id(item), item]));
     const seen = new Set(fresh.map(id));
     return [
@@ -800,7 +800,7 @@
           <div class="chat-thread-identity">
             <UsernameLink username={activeUsername ?? ''} actions={userActions}/>
             <small class:blocked={activeUserBlocked}
-              data-presence={presence.state}>{activeUserBlocked ? 'Blocked · ' : ''}{presence.label}</small>
+              data-presence={presence.state.toLowerCase()}>{activeUserBlocked ? 'Blocked · ' : ''}{presence.label}</small>
           </div>
         {:else if activeRoom}
           <span class="room-mark" aria-hidden="true">#</span>

@@ -523,8 +523,7 @@ public class CliProgressReporter
         if (kind == ServerJobKind.AlbumGroups)
             return "Album Groups";
 
-        string kindText = kind.ToWireString();
-        return $"{char.ToUpperInvariant(kindText[0])}{kindText[1..]}";
+        return kind.ToString();
     }
 
     private void ReportDownloadAttemptFailed(

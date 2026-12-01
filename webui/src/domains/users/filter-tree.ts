@@ -7,11 +7,11 @@ type Row = { entry: Entry; depth: number };
  * Exact parent IDs are authoritative, not parsed display paths.
  */
 export function filteredTreeRows(items: readonly Entry[], collapsed: ReadonlySet<string> = new Set()): Row[] {
-  const directories = new Set(items.filter(item => item.kind === 'directory').map(item => String(item.entryId)));
+  const directories = new Set(items.filter(item => item.kind === 'Directory').map(item => String(item.entryId)));
   const children = new Map<string, { files: Entry[]; directories: Entry[] }>();
   const roots: Entry[] = [];
   for (const entry of items) {
-    const parent = entry.kind === 'directory' ? entry.parentDirectoryId : entry.directoryId;
+    const parent = entry.kind === 'Directory' ? entry.parentDirectoryId : entry.directoryId;
     if (parent == null || !directories.has(String(parent))) {
       roots.push(entry);
       continue;
@@ -19,7 +19,7 @@ export function filteredTreeRows(items: readonly Entry[], collapsed: ReadonlySet
     const key = String(parent);
     let bucket = children.get(key);
     if (!bucket) children.set(key, bucket = { files: [], directories: [] });
-    bucket[entry.kind === 'file' ? 'files' : 'directories'].push(entry);
+    bucket[entry.kind === 'File' ? 'files' : 'directories'].push(entry);
   }
   const result: Row[] = [];
   const visited = new Set<string>();
@@ -31,7 +31,7 @@ export function filteredTreeRows(items: readonly Entry[], collapsed: ReadonlySet
       if (visited.has(key)) continue;
       visited.add(key);
       if (!row.hidden) result.push({ entry: row.entry, depth: row.depth });
-      if (row.entry.kind !== 'directory') continue;
+      if (row.entry.kind !== 'Directory') continue;
       const bucket = children.get(String(row.entry.entryId));
       if (!bucket) continue;
       // Visit hidden descendants too, so the orphan/cycle recovery below does

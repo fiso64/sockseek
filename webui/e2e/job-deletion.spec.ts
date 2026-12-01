@@ -1,12 +1,12 @@
-import { test, expect } from './fixtures';
+import { test, expect, jobRequest } from './fixtures';
 import type { Schema } from '../src/api/types';
 
 test('a cancelled list snapshot cannot resurrect a deleted submission', async ({ page }) => {
-  const response = await page.request.post('/api/jobs/lists', { data: {
-    name: 'Deletion history race fixture', jobs: [{ kind: 'remote-file', target: {
+  const response = await page.request.post('/api/jobs', { data: jobRequest('JobList', {
+    name: 'Deletion history race fixture', jobs: [{ kind: 'RemoteFile', target: {
       username: 'fixture-peer', filename: 'Fixture\\Fixture song.txt', size: 128, extension: '.txt',
     } }],
-  } satisfies Schema<'SubmitJobListRequestDto'> });
+  }) });
   expect(response.status(), await response.text()).toBe(202);
   const root = await response.json() as Schema<'JobSummaryDto'>;
   await page.goto(`/jobs/${root.jobId}`);

@@ -5,8 +5,8 @@ import { canReuseJobDetail, jobDetailVersion, startJobDetailRefresh } from '../s
 import { presentJob, presentedJobs, presentedChildren, resolvePresentedJob, sortPresentedJobsNewestFirst } from '../src/domains/jobs/presentation';
 import { searchJobMode } from '../src/domains/jobs/kind';
 
-const imported = jobSummary({ jobId: 'import', display: { kind: 'extract' }, lifecycle: { lifecycleState: 'Terminal', terminalOutcome: 'Succeeded' }, relationships: { resultJobId: 'result' } }) satisfies JobSummaryDto;
-const result = jobSummary({ jobId: 'result', display: { kind: 'job-list' }, lifecycle: { lifecycleState: 'Running' } }) satisfies JobSummaryDto;
+const imported = jobSummary({ jobId: 'import', display: { kind: 'Extract' }, lifecycle: { lifecycleState: 'Terminal', terminalOutcome: 'Succeeded' }, relationships: { resultJobId: 'result' } }) satisfies JobSummaryDto;
+const result = jobSummary({ jobId: 'result', display: { kind: 'JobList' }, lifecycle: { lifecycleState: 'Running' } }) satisfies JobSummaryDto;
 const detail = (summary: JobSummaryDto): Schema<'JobDetailDto'> => ({ summary, payload: null, childCount: 0, sourceJobAvailable: false });
 
 afterEach(() => vi.useRealTimers());
@@ -105,7 +105,7 @@ it('does not start queued reads after navigation aborts an in-flight owner', asy
 });
 
 it('uses accepted search projection and group presentation for compact mode badges', () => {
-  const search = jobSummary({ jobId: 'search', display: { kind: 'search', searchGroupResults: false } }) satisfies JobSummaryDto;
+  const search = jobSummary({ jobId: 'search', display: { kind: 'Search', searchGroupResults: false } }) satisfies JobSummaryDto;
   expect(searchJobMode(jobSummary({ display: { searchDefaultProjection: 'GenericFile' } }, search))).toBe('generic');
   expect(searchJobMode(jobSummary({ display: { searchDefaultProjection: 'Track' } }, search))).toBe('track');
   expect(searchJobMode(jobSummary({ display: { searchDefaultProjection: 'Album' } }, search))).toBe('album');
@@ -113,11 +113,11 @@ it('uses accepted search projection and group presentation for compact mode badg
   expect(searchJobMode(jobSummary({ display: { searchDefaultProjection: 'Album', searchGroupResults: true } }, search))).toBe('album-groups');
   expect(searchJobMode(jobSummary({ display: { searchDefaultProjection: 'Track', searchGroupResults: null } }, search))).toBeNull();
   expect(searchJobMode(jobSummary({ display: { searchDefaultProjection: null } }, search))).toBeNull();
-  expect(searchJobMode(jobSummary({ display: { kind: 'song', searchDefaultProjection: 'Track' } }, search))).toBeNull();
+  expect(searchJobMode(jobSummary({ display: { kind: 'Song', searchDefaultProjection: 'Track' } }, search))).toBeNull();
 });
 
 it('folds successful extraction into the executable result without duplicate rows or changing its owner', () => {
-  const followup = jobSummary({ jobId: 'followup', display: { kind: 'remote-file' }, relationships: { sourceJobId: 'result' } }) satisfies JobSummaryDto;
+  const followup = jobSummary({ jobId: 'followup', display: { kind: 'RemoteFile' }, relationships: { sourceJobId: 'result' } }) satisfies JobSummaryDto;
   const jobs = [imported, result, followup];
   const rows = presentedJobs(jobs, new Map(jobs.map((job) => [job.jobId!, job])));
   expect(rows.map((row) => row.job.jobId)).toEqual(['result', 'followup']);
@@ -142,8 +142,8 @@ it('orders wire timestamps by instant when whole seconds omit their fractional p
 
 it('does not turn active or failed extraction into its result, and reports missing or cyclic results', () => {
   const jobs = new Map<string, JobSummaryDto>([[result.jobId, result]]);
-  expect(presentJob(jobSummary({ lifecycle: { lifecycleState: 'Running' } }, imported), jobs).job.display.kind).toBe('extract');
-  expect(presentJob(jobSummary({ lifecycle: { terminalOutcome: 'Failed' } }, imported), jobs).job.display.kind).toBe('extract');
+  expect(presentJob(jobSummary({ lifecycle: { lifecycleState: 'Running' } }, imported), jobs).job.display.kind).toBe('Extract');
+  expect(presentJob(jobSummary({ lifecycle: { terminalOutcome: 'Failed' } }, imported), jobs).job.display.kind).toBe('Extract');
   expect(presentJob(imported, new Map()).missingResultId).toBe('result');
   const cyclic = new Map<string, JobSummaryDto>([[imported.jobId, imported], ['result', jobSummary({ jobId: 'result', relationships: { resultJobId: 'import' } }, imported)]]);
   expect(presentJob(imported, cyclic).error?.message).toContain('cycle');

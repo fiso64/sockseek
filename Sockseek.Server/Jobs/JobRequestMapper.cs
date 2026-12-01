@@ -15,21 +15,6 @@ public static class JobRequestMapper
     public const int MaxSearchTextLength = 1024;
     public const int MaxSearchUriLength = 4096;
 
-    public static ExtractJob CreateExtractJob(SubmitExtractJobRequestDto request)
-    {
-        if (string.IsNullOrWhiteSpace(request.Input))
-            throw new ArgumentException("input is required for extract jobs");
-
-        var job = new ExtractJob(request.Input, ParseInputType(request.InputType))
-        {
-            ArtifactId = request.ArtifactId,
-        };
-        if (request.ResultDownloadBehavior != null)
-            job.ResultDownloadBehaviorPolicy = ToDownloadBehaviorPolicy(request.ResultDownloadBehavior);
-
-        return job;
-    }
-
     private static InputType? ParseInputType(string? value)
     {
         InputType? inputType = null;
@@ -41,39 +26,6 @@ public static class JobRequestMapper
         }
         return inputType;
     }
-
-    public static SearchJob CreateSearchJob(SubmitSearchJobRequestDto request)
-    {
-        ValidateSearchText(request.QueryText, nameof(request.QueryText));
-        return new(request.QueryText);
-    }
-
-    public static SearchJob CreateTrackSearchJob(SubmitTrackSearchJobRequestDto request)
-        => new(ToSongQuery(request.SongQuery), request.IncludeFullResults)
-        {
-            GroupResults = request.GroupResults,
-        };
-
-    public static SearchJob CreateAlbumSearchJob(SubmitAlbumSearchJobRequestDto request)
-        => new(ToAlbumQuery(request.AlbumQuery))
-        {
-            GroupResults = request.GroupResults,
-        };
-
-    public static SongJob CreateSongJob(SubmitSongJobRequestDto request)
-        => ApplyDownloadBehavior(new SongJob(ToSongQuery(request.SongQuery)), request.DownloadBehavior);
-
-    public static AlbumJob CreateAlbumJob(SubmitAlbumJobRequestDto request)
-        => ApplyDownloadBehavior(new AlbumJob(ToAlbumQuery(request.AlbumQuery)), request.DownloadBehavior);
-
-    public static SongGroupsJob CreateSongGroupsJob(SubmitSongGroupsJobRequestDto request)
-        => ApplyDownloadBehavior(new SongGroupsJob(ToSongQuery(request.SongQuery)), request.DownloadBehavior);
-
-    public static AlbumGroupsJob CreateAlbumGroupsJob(SubmitAlbumGroupsJobRequestDto request)
-        => ApplyDownloadBehavior(new AlbumGroupsJob(ToAlbumQuery(request.AlbumQuery)), request.DownloadBehavior);
-
-    public static JobList CreateJobList(SubmitJobListRequestDto request)
-        => CreateJobList(request.Name, request.Jobs);
 
     public static SongQuery ToSongQuery(SongQueryDto dto)
     {
@@ -164,7 +116,7 @@ public static class JobRequestMapper
         NormalizedJobCommand command = item switch
         {
             ExtractJobDraftDto extract => ExtractCommand(extract, allowMissingInput),
-            GenericSearchJobDraftDto search => GenericSearchCommand(search, allowMissingInput),
+            SearchJobDraftDto search => GenericSearchCommand(search, allowMissingInput),
             TrackSearchJobDraftDto search => SongCommand(JobSnapshotKind.Search, search.SongQuery)
                 with { IncludeFullResults = search.IncludeFullResults, GroupResults = search.GroupResults },
             AlbumSearchJobDraftDto search => AlbumCommand(JobSnapshotKind.Search, search.AlbumQuery)
@@ -191,6 +143,8 @@ public static class JobRequestMapper
 
     private static NormalizedJobCommand ExtractCommand(ExtractJobDraftDto draft, bool allowMissingInput)
     {
+        if (draft.InputText is not null)
+            throw new ArgumentException("Input text is accepted only on a directly submitted extract job.");
         if ((!allowMissingInput || draft.ArtifactId is not null) && string.IsNullOrWhiteSpace(draft.Input))
             throw new ArgumentException("input is required for extract jobs");
         return new()
@@ -202,7 +156,7 @@ public static class JobRequestMapper
         };
     }
 
-    private static NormalizedJobCommand GenericSearchCommand(GenericSearchJobDraftDto draft, bool allowMissingInput)
+    private static NormalizedJobCommand GenericSearchCommand(SearchJobDraftDto draft, bool allowMissingInput)
     {
         ValidateSearchText(draft.QueryText, nameof(draft.QueryText), allowEmpty: allowMissingInput);
         return new() { Kind = JobSnapshotKind.Search, QueryText = draft.QueryText };
@@ -350,15 +304,6 @@ public static class JobRequestMapper
         SongGroups = dto.SongGroups,
         AlbumGroups = dto.AlbumGroups,
     };
-
-    public static TJob ApplyDownloadBehavior<TJob>(TJob job, DownloadBehaviorPolicyDto? policy)
-        where TJob : Job
-    {
-        if (policy != null)
-            job.DownloadBehaviorPolicy = ToDownloadBehaviorPolicy(policy);
-        return job;
-    }
-
 
     public static List<AlbumFolder> ProjectAlbumJobFolders(AlbumJob albumJob, ConcurrentDictionary<string, int>? peerFailureCounts = null)
     {
@@ -688,13 +633,5 @@ public static class JobRequestMapper
             isComplete: true);
         return new RemoteDirectoryJob(new RemoteDirectorySource.Resolved(
             DirectoryTransferPlanner.FromSnapshot(selectedSnapshot))) { SelectionSource = JobSelectionSource.ManualSearch };
-    }
-
-    private static JobList CreateJobList(string? name, IReadOnlyList<JobDraftDto> jobs)
-    {
-        if (jobs.Count == 0)
-            throw new ArgumentException("job-list must contain at least one child job");
-
-        return new JobList(name, jobs.Select(CreateJob));
     }
 }

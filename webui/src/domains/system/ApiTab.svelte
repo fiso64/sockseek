@@ -70,7 +70,7 @@
     {:else if keys.length}
       <ul aria-label="API keys">
         {#each keys as key (key.id)}
-          <li><div><strong>{key.name}</strong><small>{new Date(key.createdAt).toLocaleString()}</small></div>
+          <li><div><strong>{key.name}</strong><small>{new Date(key.createdAtUtc).toLocaleString()}</small></div>
             <button class="button auth-button" disabled={pending} aria-label={`Revoke ${key.name}`} onclick={() => { error = null; revoking = key; }}>Revoke</button></li>
         {/each}
       </ul>

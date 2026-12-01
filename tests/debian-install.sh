@@ -48,8 +48,8 @@ login
 useradd --system --no-create-home sockseek-media-test
 csrf=$(get /api/auth/session | jq -er .antiforgeryToken)
 job=$(curl -fsS -b "$work/cookies" -H "X-CSRF-Token: $csrf" \
-    --json '{"songQuery":{"artist":"Fixture Artist","title":"Fixture Song"}}' \
-    "$url/api/jobs/downloads/song" | jq -er .jobId)
+    --json '{"job":{"kind":"Song","songQuery":{"artist":"Fixture Artist","title":"Fixture Song"}}}' \
+    "$url/api/jobs" | jq -er .jobId)
 for ((i=0; i<45; i++)); do
     if get "/api/jobs/$job" | jq -e '.summary.lifecycle.terminalOutcome == "Succeeded"' >/dev/null; then break; fi
     sleep 1

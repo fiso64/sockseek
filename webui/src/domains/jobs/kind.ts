@@ -4,7 +4,7 @@ import type { AppIconName } from '../../app/icons';
 import { searchModeLabel, type SearchResultMode } from '../search/model';
 
 export function searchJobMode(job: JobSummaryDto): SearchResultMode | null {
-  if (job.display.kind !== 'search' || job.display.searchDefaultProjection == null || job.display.searchGroupResults == null) return null;
+  if (job.display.kind !== 'Search' || job.display.searchDefaultProjection == null || job.display.searchGroupResults == null) return null;
   switch (job.display.searchDefaultProjection) {
     case 'GenericFile': return 'generic';
     case 'Track': return job.display.searchGroupResults ? 'song-groups' : 'track';
@@ -14,13 +14,13 @@ export function searchJobMode(job: JobSummaryDto): SearchResultMode | null {
 
 export function jobKindLabel(kind: Schema<'ServerJobKind'> | null | undefined): string {
   switch (kind) {
-    case 'extract': return 'Import';
-    case 'job-list': return 'Job List';
-    case 'remote-file': return 'Remote File';
-    case 'remote-directory': return 'Remote Directory';
-    case 'retrieve-folder': return 'Retrieve Folder';
-    case 'song-groups': return 'Song Groups';
-    case 'album-groups': return 'Album Groups';
+    case 'Extract': return 'Import';
+    case 'JobList': return 'Job List';
+    case 'RemoteFile': return 'Remote File';
+    case 'RemoteDirectory': return 'Remote Directory';
+    case 'RetrieveFolder': return 'Retrieve Folder';
+    case 'SongGroups': return 'Song Groups';
+    case 'AlbumGroups': return 'Album Groups';
     default: return humanizeStateValue(kind ?? 'Job');
   }
 }
@@ -36,26 +36,26 @@ export function jobName(job: JobSummaryDto | null | undefined): string | null {
  */
 export function jobTypeLine(job: JobSummaryDto): string {
   const { kind, sourceDetail } = job.display;
-  if (kind === 'extract') return sourceDetail ?? 'Import';
+  if (kind === 'Extract') return sourceDetail ?? 'Import';
   const searchMode = searchJobMode(job);
   if (searchMode) return searchModeLabel(searchMode);
   const label = jobKindLabel(kind);
-  if (kind === 'job-list') return sourceDetail ?? label;
-  return (kind === 'song' || kind === 'album') && sourceDetail ? `${label} · ${sourceDetail}` : label;
+  if (kind === 'JobList') return sourceDetail ?? label;
+  return (kind === 'Song' || kind === 'Album') && sourceDetail ? `${label} · ${sourceDetail}` : label;
 }
 
 export function jobKindIcon(kind: Schema<'ServerJobKind'> | undefined): AppIconName {
   switch (kind) {
-    case 'search': return 'search';
-    case 'song': return 'track';
-    case 'album': return 'album';
-    case 'song-groups': return 'group-job';
-    case 'album-groups': return 'album-groups-job';
-    case 'extract':
-    case 'job-list': return 'job-list';
-    case 'remote-file': return 'file';
-    case 'remote-directory': return 'folder';
-    case 'retrieve-folder': return 'retrieve-folder';
+    case 'Search': return 'search';
+    case 'Song': return 'track';
+    case 'Album': return 'album';
+    case 'SongGroups': return 'group-job';
+    case 'AlbumGroups': return 'album-groups-job';
+    case 'Extract':
+    case 'JobList': return 'job-list';
+    case 'RemoteFile': return 'file';
+    case 'RemoteDirectory': return 'folder';
+    case 'RetrieveFolder': return 'retrieve-folder';
     default: return 'jobs';
   }
 }

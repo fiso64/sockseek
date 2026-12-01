@@ -22,7 +22,7 @@ internal static class ChatEndpoints
                 return target is null
                     ? ChatNotFound("The conversation was not found.")
                     : Results.Ok(new StateSnapshotDto(
-                        scope, position, DateTimeOffset.UtcNow, null, [], [], [], [], target));
+                        scope, position, DateTimeOffset.UtcNow, null, [], [], [], target));
             });
         })
             .WithTags("Live State")
@@ -44,7 +44,7 @@ internal static class ChatEndpoints
                 return target is null
                     ? ChatNotFound("The room was not found.")
                     : Results.Ok(new StateSnapshotDto(
-                        scope, position, DateTimeOffset.UtcNow, null, [], [], [], [], target));
+                        scope, position, DateTimeOffset.UtcNow, null, [], [], [], target));
             });
         })
             .WithTags("Live State")
@@ -75,13 +75,13 @@ internal static class ChatEndpoints
             {
                 var page = await chat.GetConversationsAsync(
                     unread, cursor, limit ?? ServerProtocol.DefaultPageSize, cancellationToken);
-                return Results.Ok(new ConversationPageDto(
+                return Results.Ok(new PageDto<ConversationSummaryDto>(
                     page.Items.Select(chat.MapConversation).ToArray(), page.NextCursor));
             });
         })
             .WithTags("Chat")
             .WithSummary("Pages private-message conversations.")
-            .Produces<ConversationPageDto>()
+            .Produces<PageDto<ConversationSummaryDto>>()
             .WithChatErrors();
 
         app.MapPost("/api/chat/private-messages", async (
@@ -149,13 +149,13 @@ internal static class ChatEndpoints
                     return ChatNotFound("The conversation was not found.");
                 var page = await chat.GetMessagesAsync(
                     conversationId, cursor, limit ?? ServerProtocol.DefaultPageSize, cancellationToken);
-                return Results.Ok(new ChatMessagePageDto(
+                return Results.Ok(new PageDto<ChatMessageDto>(
                     page.Items.Select(ChatDtoMapper.ToDto).ToArray(), page.NextCursor));
             });
         })
             .WithTags("Chat")
             .WithSummary("Pages messages in a private conversation.")
-            .Produces<ChatMessagePageDto>()
+            .Produces<PageDto<ChatMessageDto>>()
             .WithChatErrors();
 
         app.MapPost("/api/chat/conversations/{conversationId:guid}/messages", async (
@@ -245,7 +245,7 @@ internal static class ChatEndpoints
         })
             .WithTags("Chat Rooms")
             .WithSummary("Pages known room subscriptions and runtime state.")
-            .Produces<ChatRoomPageDto>()
+            .Produces<PageDto<ChatRoomSummaryDto>>()
             .WithChatErrors();
 
         app.MapPost("/api/chat/rooms", async (
@@ -308,13 +308,13 @@ internal static class ChatEndpoints
                     return ChatNotFound("The room was not found.");
                 var page = await chat.GetMessagesAsync(
                     roomId, cursor, limit ?? ServerProtocol.DefaultPageSize, cancellationToken);
-                return Results.Ok(new ChatMessagePageDto(
+                return Results.Ok(new PageDto<ChatMessageDto>(
                     page.Items.Select(ChatDtoMapper.ToDto).ToArray(), page.NextCursor));
             });
         })
             .WithTags("Chat Rooms")
             .WithSummary("Pages messages in a joined or retained room.")
-            .Produces<ChatMessagePageDto>()
+            .Produces<PageDto<ChatMessageDto>>()
             .WithChatErrors();
 
         app.MapPost("/api/chat/rooms/{roomId:guid}/messages", async (
@@ -416,13 +416,13 @@ internal static class ChatEndpoints
             {
                 var page = await chat.GetNotificationsAsync(
                     unread, kind, cursor, limit ?? ServerProtocol.DefaultPageSize, cancellationToken);
-                return Results.Ok(new NotificationPageDto(
+                return Results.Ok(new PageDto<UserNotificationDto>(
                     page.Items.Select(ChatDtoMapper.ToDto).ToArray(), page.NextCursor));
             });
         })
             .WithTags("Notifications")
             .WithSummary("Pages durable chat notifications.")
-            .Produces<NotificationPageDto>()
+            .Produces<PageDto<UserNotificationDto>>()
             .WithChatErrors();
 
         app.MapGet("/api/notifications/{notificationId:guid}", async (
@@ -485,7 +485,7 @@ internal static class ChatEndpoints
         => Results.Json(
             new ApiErrorDto(
                 "Chat is unavailable because daemon persistence is disabled or not started.",
-                "Unavailable"),
+                "unavailable"),
             statusCode: StatusCodes.Status503ServiceUnavailable);
 
     private static async Task<IResult> WithChatAsync(
@@ -514,34 +514,34 @@ internal static class ChatEndpoints
             .Produces<ApiErrorDto>(StatusCodes.Status503ServiceUnavailable);
 
     private static IResult ChatNotFound(string message)
-        => Results.NotFound(new ApiErrorDto(message, "NotFound"));
+        => Results.NotFound(new ApiErrorDto(message, "not-found"));
 
     private static IResult ChatFailure(Exception exception)
     {
         return exception switch
         {
             ArgumentException => Results.BadRequest(
-                new ApiErrorDto(exception.Message, "InvalidRequest")),
+                new ApiErrorDto(exception.Message, "invalid-request")),
             KeyNotFoundException => ChatNotFound(exception.Message),
             UnauthorizedAccessException => Results.Json(
-                new ApiErrorDto(exception.Message, "Denied"),
+                new ApiErrorDto(exception.Message, "denied"),
                 statusCode: StatusCodes.Status403Forbidden),
             ChatCapacityException => Results.Json(
-                new ApiErrorDto(exception.Message, "Capacity"),
+                new ApiErrorDto(exception.Message, "capacity"),
                 statusCode: StatusCodes.Status429TooManyRequests),
             ChatStateConflictException => Results.Conflict(
-                new ApiErrorDto(exception.Message, "Conflict")),
+                new ApiErrorDto(exception.Message, "conflict")),
             InvalidOperationException when exception.Message.Contains(
                 "MessageId", StringComparison.Ordinal) => Results.Conflict(
-                    new ApiErrorDto(exception.Message, "Conflict")),
+                    new ApiErrorDto(exception.Message, "conflict")),
             InvalidOperationException when exception.Message.Contains(
                 "revision changed", StringComparison.OrdinalIgnoreCase) => Results.Conflict(
-                    new ApiErrorDto(exception.Message, "Conflict")),
+                    new ApiErrorDto(exception.Message, "conflict")),
             InvalidOperationException => Results.Json(
-                new ApiErrorDto(exception.Message, "Unavailable"),
+                new ApiErrorDto(exception.Message, "unavailable"),
                 statusCode: StatusCodes.Status503ServiceUnavailable),
             _ => Results.Json(
-                new ApiErrorDto("The chat operation failed.", "Unavailable"),
+                new ApiErrorDto("The chat operation failed.", "unavailable"),
                 statusCode: StatusCodes.Status503ServiceUnavailable),
         };
     }

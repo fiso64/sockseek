@@ -47,7 +47,7 @@ export class PreviewController {
     this.timer = null;
   }
 
-  async create(request: Schema<'CreateJobPreviewRequestDto'>): Promise<void> {
+  async create(request: Schema<'JobRequestDto'>): Promise<void> {
     this.stop();
     this.lifetime = new AbortController();
     this.commitRequest = null;

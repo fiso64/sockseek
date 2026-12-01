@@ -111,7 +111,6 @@ public class CliProgressReporterTests
             null,
             [],
             [child, completedSearch, album],
-            [],
             [], null);
 
         var projection = CliProgressReporter.ProjectState(state);
@@ -280,6 +279,5 @@ public class CliProgressReporterTests
             null,
             [],
             jobs.Select(job => job with { Revision = 1 }).ToList(),
-            [],
             []);
 }

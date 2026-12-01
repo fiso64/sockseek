@@ -1,4 +1,4 @@
-import { test, expect, deferInitialDaemonSnapshot, expectFolderLayoutUnchanged, selectByDragging } from './fixtures';
+import { test, expect, deferInitialDaemonSnapshot, expectFolderLayoutUnchanged, selectByDragging, jobRequest } from './fixtures';
 import type { Schema } from '../src/api/types';
 
 test('retries unavailable transfer history without presenting it as empty', async ({ page }) => {
@@ -41,11 +41,11 @@ test('retries one refused file from Downloads and from its job', async ({ page, 
   for (const surface of ['downloads', 'jobs']) {
     await daemon.command('reject-next-download');
     const filename = `Fixture\\${surface}.txt`;
-    const submission = await page.request.post('/api/jobs/lists', { data: {
-      name: 'Retry individual files', jobs: [{ kind: 'remote-file', target: {
+    const submission = await page.request.post('/api/jobs', { data: jobRequest('JobList', {
+      name: 'Retry individual files', jobs: [{ kind: 'RemoteFile', target: {
         username: 'fixture-peer', filename, size: 128, extension: '.txt',
       } }],
-    } satisfies Schema<'SubmitJobListRequestDto'> });
+    }) });
     expect(submission.status()).toBe(202);
     await page.goto('/downloads');
     const retry = page.getByRole('button', { name: `Retry ${surface}.txt`, exact: true });
@@ -108,10 +108,10 @@ test('records local output failures before the first peer attempt and can retry 
   const { writeFile, unlink } = await import('node:fs/promises');
   const destination = info.outputPath('blocked-output');
   await writeFile(destination, 'existing file');
-  const submission = await page.request.post('/api/jobs/lists', { data: {
+  const submission = await page.request.post('/api/jobs', { data: jobRequest('JobList', {
     name: 'Local output failure', options: { outputParentDir: destination },
-    jobs: [{ kind: 'remote-file', target: { username: 'fixture-peer', filename: 'local.txt', size: 128 } }],
-  } satisfies Schema<'SubmitJobListRequestDto'> });
+    jobs: [{ kind: 'RemoteFile', target: { username: 'fixture-peer', filename: 'local.txt', size: 128 } }],
+  }) });
   expect(submission.status()).toBe(202);
   await daemon.command(`wait-job-complete:${(await submission.json()).jobId}`);
   const history = await (await page.request.get('/api/transfers?direction=download')).json();
@@ -131,14 +131,14 @@ test('records local output failures before the first peer attempt and can retry 
 for (const button of ['file', 'folder']) test(`finishes the selected folder through its ${button} retry`, async ({ page, daemon }, testInfo) => {
   const { readFile, writeFile } = await import('node:fs/promises');
   await daemon.command('reject-next-download');
-  const result = await page.request.post('/api/jobs/lists', { data: {
+  const result = await page.request.post('/api/jobs', { data: jobRequest('JobList', {
     name: 'Batch', options: { outputParentDir: testInfo.outputPath('music'),
       downloadSettings: { skip: { skipExisting: false }, output: { nameFormat: '{default-folder}/{foldername}/{filename}' } } },
-    jobs: [{ kind: 'remote-directory', plan: { displayRoot: 'Album', totalKnownBytes: 256,
+    jobs: [{ kind: 'RemoteDirectory', plan: { displayRoot: 'Album', totalKnownBytes: 256,
       entries: ['one.txt', 'two.txt'].map(name => ({ target: {
         username: 'fixture-peer', filename: `Fixture\\Album\\Disc 2\\${name}`, size: 128, extension: '.txt',
       }, relativeDirectoryComponents: ['Disc 2'] })) } }],
-  } satisfies Schema<'SubmitJobListRequestDto'> });
+  }) });
   expect(result.status(), await result.text()).toBe(202);
   await daemon.command(`wait-job-complete:${(await result.json()).jobId}`);
   const history = async () => (await (await page.request.get('/api/transfers?direction=download')).json()).items as Schema<'TransferStateDto'>[];
@@ -181,11 +181,11 @@ for (const button of ['file', 'folder']) test(`finishes the selected folder thro
 
 test('cancels a live download and retains its cancelled state after reload', async ({ page, daemon }) => {
   await daemon.command('hold-download');
-  const response = await page.request.post('/api/jobs/lists', { data: {
-    name: 'Cancellation fixture', jobs: [{ kind: 'remote-file', target: {
+  const response = await page.request.post('/api/jobs', { data: jobRequest('JobList', {
+    name: 'Cancellation fixture', jobs: [{ kind: 'RemoteFile', target: {
       username: 'fixture-peer', filename: 'Fixture\\Fixture song.txt', size: 128, extension: '.txt',
     } }],
-  } satisfies Schema<'SubmitJobListRequestDto'> });
+  }) });
   expect(response.status()).toBe(202);
   await page.goto('/downloads');
   const card = page.locator('.folder-item-card').filter({ hasText: 'Fixture song.txt' });
@@ -237,11 +237,11 @@ test('cancels a live download and retains its cancelled state after reload', asy
 test('groups independent downloads by submission and keeps group actions isolated', async ({ page, daemon }) => {
   await daemon.command('hold-download');
   const submit = async (names: string[]) => {
-    const response = await page.request.post('/api/jobs/lists', { data: {
-      name: 'Independent files', jobs: names.map(name => ({ kind: 'remote-file' as const, target: {
+    const response = await page.request.post('/api/jobs', { data: jobRequest('JobList', {
+      name: 'Independent files', jobs: names.map(name => ({ kind: 'RemoteFile' as const, target: {
         username: 'fixture-peer', filename: `Fixture\\${name}.txt`, size: 128, extension: '.txt',
       } })),
-    } satisfies Schema<'SubmitJobListRequestDto'> });
+    }) });
     expect(response.status()).toBe(202);
   };
   await submit(['One', 'Two']);
@@ -283,15 +283,15 @@ test('groups independent downloads by submission and keeps group actions isolate
 
 test('groups directory downloads in live and retained transfer views', async ({ page, daemon }) => {
   await daemon.command('hold-download');
-  const response = await page.request.post('/api/jobs/lists', { data: {
-    name: 'Directory transfer fixture', jobs: [{ kind: 'remote-directory', plan: {
+  const response = await page.request.post('/api/jobs', { data: jobRequest('JobList', {
+    name: 'Directory transfer fixture', jobs: [{ kind: 'RemoteDirectory', plan: {
       displayRoot: 'Fixture', totalKnownBytes: 256, entries: [
         { target: { username: 'fixture-peer', filename: 'Shares\\Fixture\\Selected.txt', size: 128, extension: '.txt' }, relativeDirectoryComponents: [] },
         { target: { username: 'fixture-peer', filename: 'Shares\\Fixture\\Nested\\Nested.txt', size: 128, extension: '.txt',
           bitRate: 320, bitDepth: 24, sampleRate: 96000, length: 123 }, relativeDirectoryComponents: ['Nested'] },
       ],
     } }],
-  } satisfies Schema<'SubmitJobListRequestDto'> });
+  }) });
   expect(response.status()).toBe(202);
   await page.goto('/downloads');
   const folder = page.locator('.folder-item-card').filter({ hasText: 'Selected.txt' });
@@ -352,11 +352,11 @@ test('groups directory downloads in live and retained transfer views', async ({ 
   expect(rows[0]?.identity.groupRef).toBeTruthy();
   expect(rows[0]?.identity.groupRef).toBe(rows[1]?.identity.groupRef);
   expect(rows.every(row => row.identity.groupDisplayPath === 'Fixture')).toBeTruthy();
-  const totals = await page.request.post('/api/transfers/group-summaries', { data: {
-    groups: [{ direction: 'Download', username: 'fixture-peer', groupRef: rows[0]!.identity.groupRef! }],
-  } satisfies Schema<'TransferGroupSummariesRequestDto'> });
+  const totals = await page.request.post('/api/transfers/timeline', { data: {
+    direction: 'Download', limit: 500, includeGroupSummaries: true, folderCompletionLimit: 80,
+  } satisfies Schema<'TransferTimelineScopeDto'> });
   expect(totals.ok()).toBeTruthy();
-  const summary = (await totals.json() as Schema<'TransferGroupSummariesResponseDto'>).items[0]!;
+  const summary = (await totals.json() as Schema<'TransferTimelineUpdateDto'>).groupSummaries!.items[0]!;
   expect(Number(summary.fileCount)).toBe(2);
   expect(Number(summary.knownTotalBytes)).toBe(256);
   let resolveUnrelatedHistory!: () => void;
@@ -449,11 +449,11 @@ test('groups directory downloads in live and retained transfer views', async ({ 
   failSummary = true;
 
   await daemon.command('hold-download');
-  const unrelated = await page.request.post('/api/jobs/lists', { data: {
-    name: 'Unrelated transfer', jobs: [{ kind: 'remote-file', target: {
+  const unrelated = await page.request.post('/api/jobs', { data: jobRequest('JobList', {
+    name: 'Unrelated transfer', jobs: [{ kind: 'RemoteFile', target: {
       username: 'fixture-peer', filename: 'Other\\Unrelated.txt', size: 128, extension: '.txt',
     } }],
-  } satisfies Schema<'SubmitJobListRequestDto'> });
+  }) });
   expect(unrelated.status()).toBe(202);
   try {
     const unrelatedCard = page.locator('.folder-item-card').filter({ hasText: 'Unrelated.txt' });
@@ -542,14 +542,14 @@ test('groups directory downloads in live and retained transfer views', async ({ 
 
 test('keeps the members of an expanded folder when another member finishes', async ({ page, daemon }) => {
   await daemon.command('hold-download');
-  const submitted = await page.request.post('/api/jobs/lists', { data: {
-    name: 'Member transition fixture', jobs: [{ kind: 'remote-directory', plan: {
+  const submitted = await page.request.post('/api/jobs', { data: jobRequest('JobList', {
+    name: 'Member transition fixture', jobs: [{ kind: 'RemoteDirectory', plan: {
       displayRoot: 'Fixture', totalKnownBytes: 256, entries: [
         { target: { username: 'fixture-peer', filename: 'Fixture\\Cancelled.txt', size: 128, extension: '.txt' }, relativeDirectoryComponents: [] },
         { target: { username: 'fixture-peer', filename: 'Fixture\\Active.txt', size: 128, extension: '.txt' }, relativeDirectoryComponents: [] },
       ],
     } }],
-  } satisfies Schema<'SubmitJobListRequestDto'> });
+  }) });
   expect(submitted.status()).toBe(202);
   await page.goto('/downloads');
   const folder = page.locator('.folder-item-card').filter({ has: page.locator('.folder-transfer-path', { hasText: /^Fixture$/ }) });
@@ -593,18 +593,18 @@ test('keeps the members of an expanded folder when another member finishes', asy
 
 test('cancels every member of a live directory from its folder action', async ({ page, daemon }) => {
   await daemon.command('hold-download');
-  const response = await page.request.post('/api/jobs/lists', { data: {
-    name: 'Grouped cancellation fixture', jobs: [{ kind: 'remote-directory', plan: {
+  const response = await page.request.post('/api/jobs', { data: jobRequest('JobList', {
+    name: 'Grouped cancellation fixture', jobs: [{ kind: 'RemoteDirectory', plan: {
       displayRoot: 'Fixture', totalKnownBytes: 256, entries: [
         { target: { username: 'fixture-peer', filename: 'Fixture\\One.txt', size: 128, extension: '.txt' }, relativeDirectoryComponents: [] },
         { target: { username: 'fixture-peer', filename: 'Fixture\\Two.txt', size: 128, extension: '.txt' }, relativeDirectoryComponents: [] },
       ],
-    } }, { kind: 'remote-directory', plan: {
+    } }, { kind: 'RemoteDirectory', plan: {
       displayRoot: 'Other', totalKnownBytes: 128, entries: [
         { target: { username: 'fixture-peer', filename: 'Other\\Unrelated.txt', size: 128, extension: '.txt' }, relativeDirectoryComponents: [] },
       ],
     } }],
-  } satisfies Schema<'SubmitJobListRequestDto'> });
+  }) });
   expect(response.status()).toBe(202);
   await page.goto('/downloads');
   const folder = page.locator('.folder-item-card').filter({ hasText: 'One.txt' });
@@ -623,13 +623,13 @@ test('retries a failed automatic album track from its original peer and folder',
   await daemon.command('album-art-search');
   await daemon.command('reject-next-download');
   const output = testInfo.outputPath('album-retry');
-  const response = await page.request.post('/api/jobs/downloads/album', { data: {
+  const response = await page.request.post('/api/jobs', { data: jobRequest('Album', {
     albumQuery: { album: 'Fixture Album', artistMaybeWrong: false },
     options: { outputParentDir: output, downloadSettings: {
       output: { nameFormat: 'Organized/{foldername}/{filename}' },
       search: { noBrowseFolder: true }, transfer: { maxDownloadRetries: 1 }, skip: { skipExisting: false },
     } },
-  } satisfies Schema<'SubmitAlbumJobRequestDto'> });
+  }) });
   expect(response.status(), await response.text()).toBe(202);
   const original = await response.json() as Schema<'JobSummaryDto'>;
   await daemon.command(`wait-job-complete:${original.jobId}`);

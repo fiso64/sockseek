@@ -92,7 +92,7 @@ public sealed class ChatApiTests
                     api.SendPrivateMessageAsync(
                         new SendPrivateMessageRequestDto(outgoingId, "Alice", "different")));
             Assert.AreEqual(HttpStatusCode.Conflict, conflict.StatusCode);
-            Assert.AreEqual("Conflict", conflict.Code);
+            Assert.AreEqual("conflict", conflict.Code);
 
             fake.RaisePrivateMessage(new PrivateMessageReceivedEventArgs(
                 7, DateTime.UtcNow, "Alice", "incoming\nmessage", replayed: false));
@@ -133,12 +133,12 @@ public sealed class ChatApiTests
             Assert.IsFalse((await api.GetConversationAsync(conversation.ConversationId))!.PrivateMessagesBlocked);
             Assert.IsFalse(policy.IsUploadUsernameBlocked("Alice"));
 
-            ChatMessagePageDto messages = await api.GetConversationMessagesAsync(
+            PageDto<ChatMessageDto> messages = await api.GetConversationMessagesAsync(
                 conversation.ConversationId);
             Assert.AreEqual(2, messages.Items.Count);
             Assert.AreEqual(1, conversation.UnreadCount);
 
-            NotificationPageDto notifications = await api.GetNotificationsAsync(unread: true);
+            PageDto<UserNotificationDto> notifications = await api.GetNotificationsAsync(unread: true);
             UserNotificationDto notification = notifications.Items.Single();
             Assert.AreEqual("incoming message", notification.Preview);
             Assert.AreEqual(conversation.ConversationId, notification.TargetId);
@@ -179,7 +179,7 @@ public sealed class ChatApiTests
                     api.GetConversationMessagesAsync(
                         conversation.ConversationId, new string('a', 257)));
             Assert.AreEqual(HttpStatusCode.BadRequest, invalidCursor.StatusCode);
-            Assert.AreEqual("InvalidRequest", invalidCursor.Code);
+            Assert.AreEqual("invalid-request", invalidCursor.Code);
 
             await api.DeleteConversationAsync(conversation.ConversationId);
             Assert.IsNull(await api.GetConversationAsync(conversation.ConversationId));

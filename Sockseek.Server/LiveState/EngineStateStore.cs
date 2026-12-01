@@ -94,7 +94,6 @@ public sealed class EngineStateStore
 
     public event Action<JobSummaryDto>? JobUpserted;
     public event Action<WorkflowSummaryDto>? WorkflowUpserted;
-    public event Action<SearchStateDto>? SearchUpdated;
     public event Action<StateUpdate>? StateBatchPublished;
     internal event Action? StatePublicationRequested;
     internal event Action? StateUpdatesFlushed;
@@ -477,17 +476,12 @@ public sealed class EngineStateStore
                         && (detail == DaemonStateDetail.Full || job.ParentJobId is null))
                     .OrderBy(job => job.DisplayId)
                     .Select(job => job.Summary).ToList(),
-                jobState.Searches
-                    .Where(search => workflowIds.Contains(search.WorkflowId))
-                    .OrderBy(search => search.JobId)
-                    .ToList(),
                 detail == DaemonStateDetail.Full ? activeTransfers.Values
                     .Where(transfer =>
                         transfer.WorkflowId is null
                         || workflowIds.Contains(transfer.WorkflowId.Value))
                     .OrderBy(transfer => transfer.TransferId)
-                    .Select(transfer => transfer.ToDto()).ToList() : [], ActivitySummary: CaptureActivitySummary(),
-                JobHistoryPosition: new(streamEpoch, stateUpdates.LastJobSequence));
+                    .Select(transfer => transfer.ToDto()).ToList() : [], ActivitySummary: CaptureActivitySummary());
         }
     }
 
@@ -525,10 +519,6 @@ public sealed class EngineStateStore
                     .Where(job => job.WorkflowId == workflowId)
                     .OrderBy(job => job.DisplayId)
                     .Select(job => job.Summary).ToList(),
-                jobState.Searches
-                    .Where(search => search.WorkflowId == workflowId)
-                    .OrderBy(search => search.JobId)
-                    .ToList(),
                 activeTransfers.Values
                     .Where(transfer => transfer.WorkflowId == workflowId)
                     .OrderBy(transfer => transfer.TransferId)
@@ -714,7 +704,6 @@ public sealed class EngineStateStore
                 [],
                 [],
                 [],
-                [],
                 UserBrowse: resource);
         }
     }
@@ -734,7 +723,7 @@ public sealed class EngineStateStore
             long sequence = previous + 1;
             userBrowseStreamSequences[resource.BrowseId] = sequence;
             stateUpdates.Begin(StateStreamScopeDto.UserBrowse(resource.BrowseId),
-                streamEpoch, previous, sequence, resource.UpdatedAt).SetUserBrowse(resource);
+                streamEpoch, previous, sequence, resource.UpdatedAtUtc).SetUserBrowse(resource);
         }
         PublishStateChanges();
     }
@@ -817,14 +806,13 @@ public sealed class EngineStateStore
     private void ProjectJobUpdate(JobStateUpdate update, IReadOnlyList<TransferChange>? transfers = null)
     {
         if (update.IsEmpty && transfers is not { Count: > 0 }) return;
-        ProjectStateChanges(update.Jobs, update.Workflows, update.Searches, transfers ?? [], [], update.OccurredAt);
+        ProjectStateChanges(update.Jobs, update.Workflows, transfers ?? [], [], update.OccurredAt);
     }
 
     private void PublishJobUpdate(JobStateUpdate update)
     {
         if (update.IsEmpty) return;
         PublishJobAndWorkflowUpserts(update.Jobs, update.Workflows);
-        foreach (var search in update.Searches) SearchUpdated?.Invoke(search);
         PublishStateChanges();
     }
 
@@ -883,7 +871,7 @@ public sealed class EngineStateStore
             // An acknowledgement owns one exact generation, not every record
             // currently using its workflow. A successor may already be running.
             bool wasDaemonLive = daemonLiveWorkflowIds.Contains(workflowId);
-            var (jobIds, searchJobIds) = jobState.Retire(workflowId, retiredJobIds);
+            var jobIds = jobState.Retire(workflowId, retiredJobIds);
             if (jobIds.Count == 0) return;
             var transferIds = transferState.ForJobs(jobIds).Where(row => !row.IsTerminal)
                 .Select(row => row.TransferId).ToHashSet();
@@ -897,7 +885,6 @@ public sealed class EngineStateStore
                 RemovedWorkflowIds = hasSuccessor ? [] : [workflowId],
                 Workflows = successor == null ? [] : [successor],
                 RemovedJobIds = jobIds.Order().ToArray(),
-                RemovedSearchJobIds = searchJobIds.Order().ToArray(),
                 RemovedTransferIds = transferIds.Order().ToArray(),
             };
             var occurredAtUtc = DateTimeOffset.UtcNow;
@@ -950,7 +937,6 @@ public sealed class EngineStateStore
             ProjectStateChanges(
                 fileSummary is null ? [] : [fileSummary],
                 [],
-                [],
                 [transferDelta],
                 [],
                 change.OccurredAtUtc);
@@ -979,7 +965,6 @@ public sealed class EngineStateStore
             var transferDelta = UpsertTransfer(change.Transfer, isTerminal: false, context: change);
             if (transferDelta is null) return;
             ProjectStateChanges(
-                [],
                 [],
                 [],
                 [transferDelta],
@@ -1055,7 +1040,6 @@ public sealed class EngineStateStore
             ProjectStateChanges(
                 [],
                 [],
-                [],
                 [transferDelta],
                 [],
                 occurredAtUtc);
@@ -1078,7 +1062,6 @@ public sealed class EngineStateStore
     private void ProjectStateChanges(
         IReadOnlyList<JobReadState> jobSummaries,
         IReadOnlyList<WorkflowSummaryDto> workflowSummaries,
-        IReadOnlyList<SearchStateDto> searches,
         IReadOnlyList<TransferChange> transfers,
         IReadOnlyList<Guid> removedTransferIds,
         DateTimeOffset occurredAtUtc)
@@ -1115,24 +1098,12 @@ public sealed class EngineStateStore
             var delta = jobState.ProjectJob(summary);
             if (delta != null) ForWorkflow(JobWorkflowId(delta))?.Add(delta);
         }
-        for (int i = 0; i < searches.Count; i++)
-        {
-            var search = searches[i];
-            if (jobState.ProjectSearch(search)) ForWorkflow(search.WorkflowId)?.Add(search);
-        }
         for (int i = 0; i < transfers.Count; i++)
             ForWorkflow(TransferWorkflowId(transfers[i]))?.Add(transfers[i]);
         for (int i = 0; i < removedTransferIds.Count; i++)
         {
             Guid id = removedTransferIds[i];
             ForWorkflow(activeTransfers.GetValueOrDefault(id)?.WorkflowId ?? Guid.Empty)?.RemoveTransfer(id);
-        }
-        for (int i = 0; i < searches.Count; i++)
-        {
-            var search = searches[i];
-            if (search.IsComplete && byWorkflow.TryGetValue(
-                jobState.PublishedJob(search.JobId)?.WorkflowId ?? Guid.Empty, out var changes))
-                changes.RemoveSearch(search.JobId);
         }
 
         HashSet<Guid>? terminalWorkflows = null;
@@ -1147,8 +1118,6 @@ public sealed class EngineStateStore
             // snapshot, never for individual child progress or retirement.
             foreach (var job in jobState.Published)
                 if (terminalWorkflows.Contains(job.WorkflowId)) (daemon ??= BeginDaemonChange(occurredAtUtc)).RemoveJob(job.JobId);
-            foreach (var search in jobState.Searches)
-                if (terminalWorkflows.Contains(search.WorkflowId)) (daemon ??= BeginDaemonChange(occurredAtUtc)).RemoveSearch(search.JobId);
             foreach (var transfer in activeTransfers.Values)
                 if (transfer.WorkflowId is Guid id && terminalWorkflows.Contains(id))
                     (daemon ??= BeginDaemonChange(occurredAtUtc)).RemoveTransfer(transfer.TransferId);
@@ -1177,9 +1146,7 @@ public sealed class EngineStateStore
     {
         public void Add(WorkflowStateDto value) { Workflow.Add(value); Daemon?.Add(value); }
         public void Add(JobChange value) { Workflow.Add(value); Daemon?.Add(value); }
-        public void Add(SearchStateDto value) { Workflow.Add(value); Daemon?.Add(value); }
         public void Add(TransferChange value) { Workflow.Add(value); Daemon?.Add(value); }
-        public void RemoveSearch(Guid id) { Workflow.RemoveSearch(id); Daemon?.RemoveSearch(id); }
         public void RemoveTransfer(Guid id) { Workflow.RemoveTransfer(id); Daemon?.RemoveTransfer(id); }
     }
 
@@ -1382,7 +1349,6 @@ internal sealed record EngineStateStoreRetainedWorkflowCounts(
     int ExecutionMarkers,
     int Transfers,
     int Attempts,
-    int Searches,
     int ProjectedJobs,
     int ProjectedWorkflows,
     int WorkflowStreamSequences,
