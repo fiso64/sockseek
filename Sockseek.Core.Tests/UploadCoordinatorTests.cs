@@ -174,7 +174,7 @@ public sealed class UploadCoordinatorTests
         {
             UploadFailureReason.Unavailable => new SharedFileOpenException(SharedFileOpenFailureReason.MissingOrInaccessible,
                 "The file cannot be opened.", new FileNotFoundException("The shared file was removed.")),
-            UploadFailureReason.Denied => new Soulseek.TransferRejectedException("Transfer rejected: Cancelled"),
+            UploadFailureReason.Denied => new Soulseek.TransferRejectedException("Transfer rejected: Banned"),
             UploadFailureReason.ConnectionFailed => new Soulseek.ConnectionException("Peer disconnected"),
             UploadFailureReason.TimedOut => new Soulseek.ConnectionException("Connection failed", new TimeoutException("Peer timed out")),
             _ => new InvalidOperationException("Unexpected implementation failure"),

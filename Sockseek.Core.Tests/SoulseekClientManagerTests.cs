@@ -106,6 +106,12 @@ public class SoulseekClientManagerTests
         Assert.AreEqual(
             SoulseekClientManager.PeerConnectionInactivityTimeoutMilliseconds,
             options.TransferConnectionOptions.InactivityTimeout);
+        Assert.AreEqual(
+            SoulseekClientManager.TransferConnectTimeoutMilliseconds,
+            options.TransferConnectionOptions.ConnectTimeout);
+        Assert.AreEqual(
+            SoulseekClientManager.TransferResponseTimeoutMilliseconds,
+            options.PeerConnectionOptions.InactivityTimeout);
         Assert.IsNotNull(options.SearchResponseResolver);
         Assert.IsNotNull(options.BrowseResponseResolver);
         Assert.IsNotNull(options.DirectoryContentsResolver);

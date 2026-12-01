@@ -88,6 +88,8 @@ public enum UploadProtocolOutcome
     Completed,
     /// <summary>The peer declined the transfer because it already holds the complete file.</summary>
     PeerHasFile,
+    /// <summary>The peer declined the transfer because it no longer wants the file.</summary>
+    PeerDeclined,
     Cancelled,
     Failed,
 }
@@ -156,6 +158,12 @@ public sealed class SoulseekUploadProtocolInvoker(
             // That message cannot be suppressed from here.
             return UploadProtocolOutcome.PeerHasFile;
         }
+        catch (TransferRejectedException rejected) when (rejected.Message.EndsWith("Cancelled", StringComparison.Ordinal))
+        {
+            // Clients answer "Cancelled" for a file that is not in their download
+            // queue any more. They cannot withdraw a queued request beforehand.
+            return UploadProtocolOutcome.PeerDeclined;
+        }
         if (transfer.State.HasFlag(TransferStates.Succeeded))
         {
             // The final average is calculated at terminal transition, after the
@@ -202,6 +210,7 @@ public sealed class UploadCoordinator : IAsyncDisposable
     public static readonly TimeSpan DefaultConnectRetryDelay = TimeSpan.FromMinutes(3);
     public const int ConnectRetries = 3;
     public const string PeerAlreadyHasFile = "The peer already had the whole file, so nothing was sent.";
+    public const string PeerDeclinedFile = "The peer no longer wanted the file.";
 
     private readonly object sync = new();
     private readonly IShareCatalogProvider catalogs;
@@ -660,6 +669,12 @@ public sealed class UploadCoordinator : IAsyncDisposable
                 // to resume at its end, often again and again. Nothing is
                 // uploaded, so this is neither a completed upload nor a failure.
                 Terminalize(item, UploadTransferState.Cancelled, UploadFailureReason.None, PeerAlreadyHasFile);
+            }
+            else if (outcome == UploadProtocolOutcome.PeerDeclined)
+            {
+                lock (sync)
+                    item.CancellationSource = UploadCancellationSource.Peer;
+                Terminalize(item, UploadTransferState.Cancelled, UploadFailureReason.None, PeerDeclinedFile);
             }
             else if (outcome == UploadProtocolOutcome.Completed)
             {

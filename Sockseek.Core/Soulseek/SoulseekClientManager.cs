@@ -31,6 +31,13 @@ public class SoulseekClientManager : IDisposable, IAsyncDisposable
     // stalled in the library's connection writer. Per-download stale detection
     // normally fires sooner.
     internal const int PeerConnectionInactivityTimeoutMilliseconds = 300_000;
+    // How long a peer may take to answer a transfer request. The library's 15
+    // seconds cuts off peers that answer a little late and then ask again;
+    // Nicotine+ allows 45 seconds for the same step.
+    internal const int TransferResponseTimeoutMilliseconds = 45_000;
+    // How long a transfer connection may take to arrive, including a firewalled
+    // peer connecting back through the server (Nicotine+ waits 20 seconds).
+    internal const int TransferConnectTimeoutMilliseconds = 20_000;
     private const string KickedFromServerMessage =
         "Soulseek server kicked this client, probably because the same account logged in elsewhere.";
 
@@ -570,7 +577,12 @@ public class SoulseekClientManager : IDisposable, IAsyncDisposable
                 socket.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveInterval, 15);
             });
 
+        // The library reads the wait for a transfer response from this option.
+        var peerConnectionOptions = new ConnectionOptions(
+            inactivityTimeout: TransferResponseTimeoutMilliseconds);
+
         var transferConnectionOptions = new ConnectionOptions(
+            connectTimeout: TransferConnectTimeoutMilliseconds,
             inactivityTimeout: PeerConnectionInactivityTimeoutMilliseconds,
             configureSocket: (socket) =>
             {
@@ -608,6 +620,7 @@ public class SoulseekClientManager : IDisposable, IAsyncDisposable
         return new SoulseekClientOptions(
             enableListener: settings.ListenPort.HasValue,
             minimumDiagnosticLevel: diagnosticLevel,
+            peerConnectionOptions: peerConnectionOptions,
             transferConnectionOptions: transferConnectionOptions,
             serverConnectionOptions: serverConnectionOptions,
             listenPort: settings.ListenPort ?? 49998,
