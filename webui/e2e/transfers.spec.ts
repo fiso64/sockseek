@@ -199,7 +199,7 @@ test('cancels a live download and retains its cancelled state after reload', asy
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByRole('menu')).toHaveCount(0);
   await page.getByRole('button', { name: 'Actions for fixture-peer', exact: true }).click();
-  for (const name of ['Profile', 'Shares', 'Message', 'Copy']) {
+  for (const name of ['Profile', 'Files', 'Message', 'Copy']) {
     await expect(page.getByRole('menuitem', { name, exact: true })).toBeVisible();
   }
   await page.getByRole('menuitem', { name: 'Message', exact: true }).click();

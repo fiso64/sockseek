@@ -80,8 +80,8 @@ testers.runNixOSTest {
         request("/api/auth/login", {"username": "admin", "password": "browser-test"})
 
     login()
-    result = json.loads(request("/api/jobs/downloads/song", {
-        "songQuery": {"artist": "Fixture Artist", "title": "Fixture Song"},
+    result = json.loads(request("/api/jobs", {
+        "job": {"kind": "Song", "songQuery": {"artist": "Fixture Artist", "title": "Fixture Song"}},
         "options": {"profileNames": ["fixture"]}
     }))
     job = "/api/jobs/" + result["jobId"]
