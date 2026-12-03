@@ -94,30 +94,42 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      # Not actions/deploy-pages: it names a deployment after its commit, and
-      # Pages ignores a second deployment with the same name. A release usually
-      # tags a commit whose push already deployed, so its apt update was lost.
+      # Not actions/deploy-pages: Pages names a deployment after its commit and
+      # ignores a second deployment of the same commit. A release usually tags a
+      # commit whose push already deployed, so its apt update was lost. Each run
+      # deploys under a fresh commit with the same files, which no branch points to.
       - id: deployment
         env:
           GH_TOKEN: ${{ github.token }}
           ARTIFACT_ID: ${{ needs.build.outputs.artifact_id }}
         run: |
-          version=$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT
-          oidc=$(curl -sfS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL" | jq -r .value)
-          gh api "repos/$GITHUB_REPOSITORY/pages/deployments" -F artifact_id="$ARTIFACT_ID" \
-            -f pages_build_version="$version" -f oidc_token="$oidc" --jq '"page_url=" + .page_url' >> "$GITHUB_OUTPUT"
+          set -euo pipefail
+          repo=repos/$GITHUB_REPOSITORY
+          tree=$(gh api "$repo/git/commits/$GITHUB_SHA" --jq .tree.sha)
+          version=$(gh api "$repo/git/commits" -f tree="$tree" -f 'parents[]'="$GITHUB_SHA" \
+            -f message="Pages deployment $GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" --jq .sha)
+          oidc=$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL" | jq -er .value)
+          echo "::add-mask::$oidc"
+          deployment=$(gh api "$repo/pages/deployments" -F artifact_id="$ARTIFACT_ID" \
+            -f pages_build_version="$version" -f oidc_token="$oidc")
+          echo "page_url=$(jq -er .page_url <<< "$deployment")" >> "$GITHUB_OUTPUT"
+          id=$(jq -er .id <<< "$deployment")
           for _ in {1..120}; do
-            status=$(gh api "repos/$GITHUB_REPOSITORY/pages/deployments/$version" --jq .status)
+            sleep 5
+            status=$(gh api "$repo/pages/deployments/$id" --jq .status) || status=unavailable
             case $status in
               succeed) exit 0 ;;
               deployment_failed|deployment_perms_error|deployment_content_failed|deployment_cancelled|deployment_lost)
                 echo "::error::Pages deployment $version ended with $status"; exit 1 ;;
             esac
-            sleep 5
           done
           echo "::error::Pages deployment $version did not finish in ten minutes"
           exit 1
