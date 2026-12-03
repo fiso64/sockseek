@@ -58,7 +58,8 @@ internal static class WebUiHosting
             string attributes = $"{(ServeDocs() ? "data-docs " : "")}style=\"color-scheme:{HtmlEncoder.Default.Encode(scheme)}\" "
                 + $"data-theme=\"{HtmlEncoder.Default.Encode(settings.Theme)}\" "
                 + $"data-search-mode=\"{HtmlEncoder.Default.Encode(settings.DefaultSearchMode)}\" "
-                + $"data-search-sort=\"{HtmlEncoder.Default.Encode(settings.DefaultSort)}\" ";
+                + $"data-search-sort=\"{HtmlEncoder.Default.Encode(settings.DefaultSort)}\" "
+                + (settings.SearchCompletions ? "data-search-completions " : "");
             context.Response.Headers.CacheControl = "no-cache";
             // A stripping reverse proxy can serve the same shell at any prefix.
             // Resolve relative assets from the app root, including on deep bookmarks.

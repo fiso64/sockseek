@@ -256,6 +256,8 @@ public static class ServerHost
         builder.Services.AddHostedService(sp => sp.GetRequiredService<ServerEventBroadcaster>());
         builder.Services.AddHostedService<EngineRuntimeHostedService>();
         builder.Services.AddSingleton<UpdateCheck>();
+        builder.Services.AddSingleton(sp => new SearchCompletions.SearchCompletionService(
+            sp.GetRequiredService<ILogger<SearchCompletions.SearchCompletionService>>()));
         builder.Services.AddHostedService(sp => sp.GetRequiredService<UpdateCheck>());
         builder.Services.AddHostedService(sp => sp.GetRequiredService<SearchViewCoordinator>());
 
@@ -358,6 +360,7 @@ public static class ServerHost
     private static void MapEndpoints(WebApplication app)
     {
         UserProfileEndpoints.Map(app);
+        SearchCompletions.SearchCompletionEndpoints.Map(app);
         UserBrowseEndpoints.Map(app);
         InputArtifactEndpoints.Map(app);
         JobPreviewEndpoints.Map(app);

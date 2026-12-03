@@ -773,6 +773,12 @@ static async Task RunScenarioAsync(string distribution, ScenarioOptions scenario
                             bool.Parse(parts[3]) ? 17 : null));
                     break;
                 }
+                case "search-completions":
+                {
+                    var webUi = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<ServerOptions>>().Value;
+                    webUi.WebUi = webUi.WebUi with { SearchCompletions = true };
+                    break;
+                }
                 case string preferences when preferences.StartsWith("webui-settings:", StringComparison.Ordinal):
                 {
                     string[] parts = preferences.Split(':');

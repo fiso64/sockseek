@@ -1187,6 +1187,71 @@ test('explains search modes once, until the mode menu is found', async ({ page }
   await expect(hint).toHaveCount(0);
 });
 
+test('fills in a chosen album suggestion with its track count', async ({ page, daemon }) => {
+  await daemon.command('search-completions');
+  // Deezer is not reachable from tests: the daemon's answer is stubbed in the browser.
+  const asked: string[] = [];
+  let answer = () => {};
+  const held = new Promise<void>(resolve => answer = resolve);
+  await page.route('**/api/search-completions?**', async route => {
+    asked.push(new URL(route.request().url()).searchParams.get('q')!);
+    await held;
+    if (new URL(route.request().url()).searchParams.get('offset') === '16')
+      return route.fulfill({ json: { items: [
+        { title: 'Kid A', artist: 'Radiohead', coverUrl: null, trackCount: 10 },
+        { title: 'Amnesiac', artist: 'Radiohead', coverUrl: null, trackCount: 11 },
+      ], nextOffset: null } });
+    return route.fulfill({ json: { items: [
+      { title: 'OK Computer', artist: 'Radiohead', coverUrl: null, trackCount: 12 },
+      { title: 'Kid A', artist: 'Radiohead', coverUrl: null, trackCount: 10 },
+    ], nextOffset: 16 } });
+  });
+  await page.goto('/jobs');
+  await chooseSearchMode(page, 'Album Search');
+  const input = page.locator('#global-search-simple');
+  await input.fill('radioh');
+  const list = page.getByTestId('search-completions');
+  // Placeholder rows show while the first suggestions load.
+  await expect(list).toHaveAttribute('aria-busy', 'true');
+  await expect(list.getByRole('option')).toHaveCount(0);
+  answer();
+  await expect(list.getByRole('option')).toHaveCount(3);
+  await expect(list).toHaveAttribute('aria-busy', 'false');
+  expect(asked).toEqual(['radioh']);
+  await input.press('Escape');
+  await expect(list).toHaveCount(0);
+  await expect(input).toBeFocused();
+  await input.fill('radiohe');
+  await expect.poll(() => asked).toEqual(['radioh', 'radiohe']);
+  // Two suggestions and "Show more", which loads the next page without repeating a release.
+  await expect(list.getByRole('option')).toHaveCount(3);
+  for (let row = 0; row < 4; row++) await input.press('ArrowDown');
+  await expect(list.getByRole('option').nth(2)).toHaveAttribute('aria-selected', 'true');
+  await input.press('Enter');
+  await expect(list.getByRole('option')).toHaveCount(3);
+  await expect(list.locator('[data-action="more-search-completions"]')).toHaveCount(0);
+  await expect(list.getByRole('option').nth(2)).toHaveAttribute('aria-selected', 'true');
+  await expect(list.getByRole('option').nth(2)).toContainText('Amnesiac');
+  await input.press('ArrowUp');
+  await expect(list.getByRole('option').nth(1)).toHaveAttribute('aria-selected', 'true');
+  // Choosing fills in the search; it does not run it.
+  await input.press('Enter');
+  await expect(list).toHaveCount(0);
+  await expect(page.locator('#global-search-artist')).toHaveValue('Radiohead');
+  const title = page.locator('#global-search-title');
+  await expect(title).toHaveValue('Kid A');
+  await expect(title).toBeFocused();
+  // The inserted track count is a custom setting, before the settings were ever opened.
+  await expect(page.getByTestId('search-config-toggle').locator('.settings-disclosure-customized')).toBeVisible();
+  // The inserted text is not suggested again.
+  expect(asked).toEqual(['radioh', 'radiohe', 'radiohe']);
+  const submitted = page.waitForRequest(request => request.method() === 'POST' && new URL(request.url()).pathname === '/api/jobs');
+  await title.press('Enter');
+  const job = (await submitted).postDataJSON();
+  expect(job.job.albumQuery).toMatchObject({ artist: 'Radiohead', album: 'Kid A' });
+  expect(job.options.downloadSettings.search.necessaryFolderCond).toMatchObject({ minTrackCount: 10, maxTrackCount: 10 });
+});
+
 test('cycles search modes from focused inputs', async ({ page }) => {
   await page.goto('/jobs');
   await chooseFileSearch(page);

@@ -270,6 +270,11 @@ export class DaemonApiClient {
     return this.http.get(`/transfers/analytics${queryString({ range })}`, signal);
   }
 
+  /** Album or track suggestions for search text; the daemon asks Deezer when web-search-completions is on. */
+  getSearchCompletions(kind: 'album' | 'track', q: string, signal?: AbortSignal, offset = 0): Promise<Schema<'SearchCompletionPageDto'>> {
+    return this.http.get(`/search-completions${queryString({ kind, q, offset: offset || null })}`, signal);
+  }
+
   getUserProfile(username: string, refresh = false, signal?: AbortSignal, partial = false): Promise<UserProfileDto> {
     return this.http.get(`/users/${encodeURIComponent(username)}/profile${queryString(partial ? { partial } : { refresh })}`, signal);
   }
