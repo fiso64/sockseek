@@ -1,6 +1,6 @@
 <script lang="ts">
   import ManualLink from './ManualLink.svelte';
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { daemonApi } from '../api/client';
   import type { Schema } from '../api/types';
   import { appPath } from '../app/paths';
@@ -128,17 +128,47 @@
       .finally(() => { if (!request.signal.aborted) completionsLoadingMore = false; });
   }
 
+  // What the last chosen suggestion added to the search settings. Emptying the field
+  // removes those values, unless they were changed since.
+  let inserted: { expectedLength?: number; lengthTolerance?: number; trackCount?: number } | null = null;
+  $effect(() => {
+    // Read the text first: an effect only reruns for what it read.
+    const empty = !value.query.trim() && !value.artist.trim() && !value.title.trim();
+    if (!empty || !inserted) return;
+    const added = inserted;
+    inserted = null;
+    untrack(() => {
+      const next: SearchDraft = { ...value };
+      if (added.expectedLength != null && next.expectedLength === added.expectedLength) next.expectedLength = undefined;
+      const settings = { ...next.searchSettings };
+      if (added.lengthTolerance != null && settings.necessaryCond?.lengthTolerance === added.lengthTolerance) {
+        const { lengthTolerance: _, ...rest } = settings.necessaryCond;
+        settings.necessaryCond = Object.keys(rest).length ? rest : undefined;
+      }
+      const folder = settings.necessaryFolderCond;
+      if (added.trackCount != null && folder?.minTrackCount === added.trackCount && folder.maxTrackCount === added.trackCount) {
+        const { minTrackCount: _, maxTrackCount: __, ...rest } = folder;
+        settings.necessaryFolderCond = Object.keys(rest).length ? rest : undefined;
+      }
+      const kept = Object.fromEntries(Object.entries(settings).filter(([, entry]) => entry !== undefined));
+      next.searchSettings = Object.keys(kept).length ? kept : undefined;
+      onchange(next);
+    });
+  });
+
   /** A suggestion fills in artist and title, with its track count or length; Enter then searches. */
   function chooseCompletion(item: Schema<'SearchCompletionDto'>): void {
     completions = [];
     chosenText = `${item.artist.trim()} ${item.title.trim()}`;
     const next: SearchDraft = { ...editableSearchDraft(value), mode: 'split', query: '', artist: item.artist, title: item.title };
+    inserted = {};
     if (value.resultMode === 'track') {
       next.expectedLength = item.lengthSeconds ?? undefined;
       // Rips and releases differ by a second or two from the catalogue's length.
       if (item.lengthSeconds) {
         const settings = next.searchSettings ?? {};
         next.searchSettings = { ...settings, necessaryCond: { ...settings.necessaryCond, lengthTolerance: 3 } };
+        inserted = { expectedLength: item.lengthSeconds, lengthTolerance: 3 };
       }
     }
     else if (item.trackCount) {
@@ -146,6 +176,7 @@
       next.searchSettings = { ...settings, necessaryFolderCond: {
         ...settings.necessaryFolderCond, minTrackCount: item.trackCount, maxTrackCount: item.trackCount,
       } };
+      inserted = { trackCount: item.trackCount };
     }
     onchange(next);
     void tick().then(() => searchRoot?.querySelector<HTMLInputElement>('#global-search-title')?.focus());

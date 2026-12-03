@@ -1250,6 +1250,10 @@ test('fills in a chosen album suggestion with its track count', async ({ page, d
   const job = (await submitted).postDataJSON();
   expect(job.job.albumQuery).toMatchObject({ artist: 'Radiohead', album: 'Kid A' });
   expect(job.options.downloadSettings.search.necessaryFolderCond).toMatchObject({ minTrackCount: 10, maxTrackCount: 10 });
+  // Emptying the field removes what the suggestion inserted.
+  await page.locator('#global-search-artist').fill('');
+  await page.locator('#global-search-title').fill('');
+  await expect(page.getByTestId('search-config-toggle').locator('.settings-disclosure-customized')).toHaveCount(0);
 });
 
 test('cycles search modes from focused inputs', async ({ page }) => {
