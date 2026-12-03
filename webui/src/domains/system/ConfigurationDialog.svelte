@@ -56,6 +56,6 @@
 {/if}
 
 <style>
-  .configuration-message { display: grid; gap: 14px; }
-  p { margin: 0; color: var(--muted); font-size: .8125rem; line-height: 1.5; overflow-wrap: anywhere; }
+  .configuration-message { display: grid; gap: 12px; }
+  p { margin: 0; color: var(--muted); font-size: var(--font-md); line-height: 1.5; overflow-wrap: anywhere; }
 </style>

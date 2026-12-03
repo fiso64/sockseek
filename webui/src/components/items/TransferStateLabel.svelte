@@ -147,15 +147,15 @@
 {/if}
 
 <style>
-  h3 { margin: 0 0 0.5rem; font-size: 0.85rem; }
+  h3 { margin: 0 0 0.5rem; font-size: var(--font-base); }
   details { margin-top: 1rem; }
   summary { cursor: pointer; color: var(--muted); }
   section + section { margin-top: 1.25rem; }
-  dl { display: grid; grid-template-columns: minmax(6rem, 1fr) minmax(0, 3fr); gap: 0.4rem 1rem; margin: 0; font-size: 0.85rem; }
+  dl { display: grid; grid-template-columns: minmax(6rem, 1fr) minmax(0, 3fr); gap: 0.4rem 1rem; margin: 0; font-size: var(--font-base); }
   dt { color: var(--muted); }
   dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
   p { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
-  .transfer-details-message { padding: 0.75rem; border: 1px solid var(--border); border-radius: 6px; }
+  .transfer-details-message { padding: 0.75rem; border: 1px solid var(--border); border-radius: var(--radius-md); }
   .transfer-details-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--border); }
   .transfer-details-actions:empty { display: none; }
 </style>

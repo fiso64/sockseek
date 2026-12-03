@@ -1160,7 +1160,7 @@
   {:else}
     {#each visibleTiers as { tier, groups, pending } (tier)}
         {#if tier !== 'All' && (tier !== 'Other' || groupedTiers.some(group => group.tier === 'Preferred'))}
-          <div class:preferred={tier === 'Preferred'} class="result-tier-heading">
+          <div class="result-tier-heading">
             <span>{tier === 'Preferred' ? 'Preferred matches' : 'Other matches'}</span>
             {#if tier === 'Other' && otherMisses.length}
               <HelpPopover title="Other matches" icon="info" testId="other-matches-misses">

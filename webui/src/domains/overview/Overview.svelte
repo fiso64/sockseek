@@ -161,10 +161,8 @@
 </script>
 
 <section class="page overview-page">
-  <div class="overview-heading">
-    <div class="page-heading overview-title">
-      <h1>Overview</h1>
-    </div>
+  <header class="page-heading overview-heading">
+    <h1>Overview</h1>
     <div class="overview-range-control" aria-label="Overview history range">
       <span class="page-loading">{#if loading}<LoadingIndicator compact label="Loading analytics" />{/if}</span>
       <div class="segmented-control range-buttons">
@@ -173,7 +171,7 @@
         {/each}
       </div>
     </div>
-  </div>
+  </header>
 
   {#if error}
     <div class={`resource-state-notice ${liveStatus === 'offline' ? 'offline' : 'unavailable'}`} class:blocking={!data} role="alert">

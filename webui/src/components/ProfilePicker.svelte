@@ -68,19 +68,19 @@
 
 <style>
   .profile-picker { flex-shrink: 0; }
-  .profile-help { margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--border); }
-  .profile-help :global(.profile-help-link) { display: flex; align-items: center; gap: 8px; padding: 8px; color: var(--muted); font-size: .76rem; text-decoration: none; }
+  .profile-help { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--border); }
+  .profile-help :global(.profile-help-link) { display: flex; align-items: center; gap: 8px; padding: 8px; color: var(--muted); font-size: var(--font-sm); text-decoration: none; }
   .profile-help :global(.profile-help-link:hover) { color: var(--text); }
   .profile-help :global(svg) { width: 15px; height: 15px; flex-shrink: 0; }
-  .profile-trigger { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 5px 8px; border-radius: 7px; font-size: .72rem; }
+  .profile-trigger { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 8px; border-radius: var(--radius-md); font-size: var(--font-sm); }
   .profile-trigger :global(svg) { width: 14px; height: 14px; }
-  .profile-popout { position: fixed; inset: auto; width: min(250px, calc(100vw - 24px)); box-sizing: border-box; margin: 0; padding: 5px; overflow-y: auto; border-radius: 9px; color: var(--text); }
-  .profile-option { position: relative; display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: 5px; cursor: pointer; font-size: .76rem; }
+  .profile-popout { position: fixed; inset: auto; width: min(250px, calc(100vw - 24px)); box-sizing: border-box; margin: 0; padding: 4px; overflow-y: auto; border-radius: var(--radius-md); color: var(--text); }
+  .profile-option { position: relative; display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: var(--radius-md); cursor: pointer; font-size: var(--font-sm); }
   .profile-option + .profile-option { margin-top: 2px; }
   .profile-option input { position: absolute; opacity: 0; width: 1px; height: 1px; }
   .profile-check { display: flex; width: 15px; flex-shrink: 0; color: var(--accent); visibility: hidden; }
   input:checked + .profile-check { visibility: visible; }
   .profile-check :global(svg) { width: 15px; height: 15px; }
   .profile-name { overflow-wrap: anywhere; }
-  p { padding: 8px; margin: 0; font-size: .76rem; }
+  p { padding: 8px; margin: 0; font-size: var(--font-sm); }
 </style>

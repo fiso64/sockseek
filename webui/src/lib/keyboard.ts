@@ -79,9 +79,25 @@ export function keyboardList(root: HTMLElement, initial: KeyboardListOptions) {
     else item.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
-  function entries(): HTMLElement[] {
-    return [...root.querySelectorAll<HTMLElement>('[data-keyboard-item], [data-keyboard-page]')]
-      .filter(item => item.getClientRects().length > 0);
+  // Rows in a hidden page or closed panel stay in the document but take no box.
+  const shown = (item: HTMLElement) => item.getClientRects().length > 0;
+  const candidates = () => [...root.querySelectorAll<HTMLElement>('[data-keyboard-item], [data-keyboard-page]')];
+  const entries = () => candidates().filter(shown);
+
+  /** The shown row after or before the current one, measuring only the rows it passes. */
+  function neighbour(direction: 1 | -1): { row: HTMLElement; first: boolean } | null {
+    const all = candidates();
+    const from = current && shown(current) ? all.indexOf(current) : -1;
+    for (let index = from < 0 ? (direction > 0 ? 0 : all.length - 1) : from + direction; index >= 0 && index < all.length; index += direction) {
+      const row = all[index]!;
+      // Up walks loaded rows; only Down requests more at a page boundary.
+      if (direction < 0 && row.dataset.keyboardPage !== undefined) continue;
+      if (!shown(row)) continue;
+      let before = index - 1;
+      while (before >= 0 && !shown(all[before]!)) before--;
+      return { row, first: before < 0 };
+    }
+    return null;
   }
 
   function selectionControl(row: HTMLElement): HTMLElement | null {
@@ -205,6 +221,8 @@ export function keyboardList(root: HTMLElement, initial: KeyboardListOptions) {
     released = null;
     const arrow = event.key === 'ArrowDown' || event.key === 'ArrowUp';
     const extend = Boolean(options.beginRange && event.shiftKey && arrow);
+    // The key test first: the blocked check searches the whole page.
+    if (!arrow && !['Escape', 'ArrowLeft', 'ArrowRight', 'Enter', 'Tab', ' ', 'r', 'R'].includes(event.key)) return;
     if (options.enabled === false || keyboardShortcutsBlocked(event, extend, extend)) return;
     if (event.key === 'Escape' && current && !document.querySelector('[role="menu"]')) {
       event.preventDefault();
@@ -213,25 +231,20 @@ export function keyboardList(root: HTMLElement, initial: KeyboardListOptions) {
       if (document.activeElement instanceof HTMLElement && current.contains(document.activeElement)) document.activeElement.blur();
       mark(null);
     } else if (arrow) {
-      const rows = entries();
-      const direction = event.key === 'ArrowDown' ? 1 : -1;
-      const index = current ? rows.indexOf(current) : -1;
-      let nextIndex = index < 0 ? (direction > 0 ? 0 : rows.length - 1) : index + direction;
-      // Up walks loaded rows; only Down requests more at a page boundary.
-      if (direction < 0) while (nextIndex >= 0 && rows[nextIndex]?.dataset.keyboardPage !== undefined) nextIndex--;
-      const next = rows[nextIndex];
-      if (!next) return;
+      const found = neighbour(event.key === 'ArrowDown' ? 1 : -1);
+      if (!found) return;
+      const next = found.row;
       event.preventDefault();
       if (next.dataset.keyboardPage !== undefined) {
         if (pending || next.dataset.loading === 'true' || next.dataset.failed === 'true' || !current) return;
         pending = { item: current, page: next.dataset.keyboardPage, extend,
-          known: new Set(rows.flatMap(row => row.dataset.keyboardItem === undefined ? [] : [row.dataset.keyboardItem])) };
+          known: new Set(entries().flatMap(row => row.dataset.keyboardItem === undefined ? [] : [row.dataset.keyboardItem])) };
         options.loadPage?.(pending.page);
       } else {
         pending = null;
-        if (extend) extendTo(next, rows, true);
+        if (extend) extendTo(next, entries(), true);
         else startAt(next);
-        focus(next, next === rows[0]);
+        focus(next, found.first);
       }
     } else if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && options.horizontal) {
       pending = null;

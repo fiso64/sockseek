@@ -53,8 +53,8 @@
 <style>
   .page-tabs { position: sticky; top: 0; z-index: 2; margin-bottom: 16px; max-width: 100%; overflow-x: auto; }
   .page-tabs:not(.segmented-tabs) { background: var(--page-tabs-background, var(--bg)); display: flex; gap: 20px; border-bottom: 1px solid var(--border); }
-  button { display: inline-flex; align-items: center; gap: 7px; flex-shrink: 0; }
-  .page-tabs:not(.segmented-tabs) button { padding: 10px 0; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); font-size: .85rem; }
+  button { flex-shrink: 0; }
+  .page-tabs:not(.segmented-tabs) button { display: inline-flex; align-items: center; gap: 6px; padding: 8px 0; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); font-size: var(--font-base); }
   .page-tabs:not(.segmented-tabs) button:hover { color: var(--text); }
   .page-tabs:not(.segmented-tabs) button.active { color: var(--text); border-bottom-color: var(--accent); }
   @media (max-width: 640px) { .page-tabs:not(.segmented-tabs) { gap: 12px; } }

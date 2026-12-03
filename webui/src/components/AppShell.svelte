@@ -60,7 +60,8 @@
   }
 
   function navigateByKey(event: KeyboardEvent): void {
-    if (event.repeat || keyboardShortcutsBlocked(event) || !/^[1-9]$/.test(event.key)) return;
+    // The key test first: the blocked check searches the whole page.
+    if (event.repeat || !/^[1-9]$/.test(event.key) || keyboardShortcutsBlocked(event)) return;
     const item = navigationItems[Number(event.key) - 1];
     if (item) { event.preventDefault(); onnavigate(item.id); }
   }

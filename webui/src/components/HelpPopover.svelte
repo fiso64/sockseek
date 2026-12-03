@@ -70,10 +70,10 @@
 </span>
 
 <style>
-  .help-popover { display: inline-flex; vertical-align: middle; margin-left: 5px; }
+  .help-popover { display: inline-flex; vertical-align: middle; margin-left: 6px; }
   .help-button { display: grid; place-items: center; padding: 0; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
   .help-button :global(.app-icon) { --app-icon-size: 15px; }
   .help-button:hover, .help-button:focus-visible { color: var(--text); }
   .help-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 50%; }
-  .help-panel { position: fixed; inset: auto; margin: 0; z-index: 50; display: grid; gap: 6px; width: min(320px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto; padding: 12px 14px; border-radius: 9px; color: var(--muted); font-size: .79rem; line-height: 1.45; font-weight: 400; letter-spacing: normal; text-transform: none; text-align: left; white-space: normal; }
+  .help-panel { position: fixed; inset: auto; margin: 0; z-index: 50; display: grid; gap: 6px; width: min(320px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto; padding: 12px 16px; border-radius: var(--radius-md); color: var(--muted); font-size: var(--font-md); line-height: 1.5; font-weight: 400; letter-spacing: normal; text-transform: none; text-align: left; white-space: normal; }
 </style>

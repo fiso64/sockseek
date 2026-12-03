@@ -105,19 +105,19 @@
     /* A small, static tile adds grain without animating or filtering the page. */
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='grain'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Cpath fill='%23808080' filter='url(%23grain)' d='M0 0h180v180H0z'/%3E%3C/svg%3E");
   }
-  .login-card { position: relative; width: min(100%, 360px); display: grid; gap: 20px; padding: 24px; border-radius: 14px; }
+  .login-card { position: relative; width: min(100%, 360px); display: grid; gap: 20px; padding: 24px; border-radius: var(--radius-lg); }
   header { display: grid; gap: 20px; }
   .login-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px; }
   .brand { padding: 0; }
   form { gap: 16px; }
   h1, p { margin: 0; }
-  h1 { font-size: 1.08rem; font-weight: 650; }
-  .config-stack input { min-height: 36px; padding: 8px 10px; }
-  p { color: var(--muted); font-size: .78rem; line-height: 1.5; overflow-wrap: anywhere; }
-  .login-notice { padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-subtle); }
-  .login-error { padding: 12px; border: 1px solid color-mix(in srgb, var(--danger) 35%, var(--border)); border-radius: 8px; background: color-mix(in srgb, var(--danger) 7%, var(--surface)); color: var(--danger); }
+  h1 { font-size: var(--font-xl); font-weight: 600; }
+  .config-stack input { min-height: 36px; padding: 8px 12px; }
+  p { color: var(--muted); font-size: var(--font-md); line-height: 1.5; overflow-wrap: anywhere; }
+  .login-notice { padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-subtle); }
+  .login-error { padding: 12px; border: 1px solid color-mix(in srgb, var(--danger) 35%, var(--border)); border-radius: var(--radius-md); background: color-mix(in srgb, var(--danger) 7%, var(--surface)); color: var(--danger); }
   @media (max-width: 640px) {
-    .config-stack input { min-height: 44px; font-size: 1rem; }
+    .config-stack input { min-height: 44px; font-size: var(--font-lg); }
     button { min-height: 44px; }
   }
 </style>

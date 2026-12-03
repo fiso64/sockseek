@@ -82,16 +82,16 @@
 <style>
   .management-actions { display: grid; gap: 20px; width: 100%; max-width: 42rem; padding: 20px; }
   h2, h3 { margin: 0; font-weight: 600; }
-  h2 { font-size: 1rem; }
-  h3 { margin-bottom: 12px; font-size: .8125rem; }
+  h2 { font-size: var(--font-lg); }
+  h3 { margin-bottom: 12px; font-size: var(--font-md); }
   .management-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
   .management-groups > section { min-width: 0; }
-  .management-action-buttons { display: grid; gap: 10px; }
-  .management-action { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 10px 14px; text-align: left; font-size: .8125rem; }
+  .management-action-buttons { display: grid; gap: 8px; }
+  .management-action { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px 16px; text-align: left; font-size: var(--font-md); }
   .management-action span { min-width: 0; }
   .management-action :global(.app-icon) { --app-icon-size: 16px; flex-shrink: 0; }
-  .confirmation { display: grid; gap: 14px; }
-  .confirmation p { margin: 0; color: var(--muted); font-size: .8125rem; line-height: 1.5; }
+  .confirmation { display: grid; gap: 12px; }
+  .confirmation p { margin: 0; color: var(--muted); font-size: var(--font-md); line-height: 1.5; }
   .confirmation-actions { display: flex; justify-content: flex-end; gap: 8px; }
   @media (max-width: 640px) { .management-groups { grid-template-columns: minmax(0, 1fr); } }
 </style>

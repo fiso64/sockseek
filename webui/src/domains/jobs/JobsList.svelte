@@ -96,7 +96,7 @@
   },
   loadPage: onloadmore,
 }}>
-  <header class="page-heading search-list-heading jobs-list-heading">
+  <header class="page-heading jobs-list-heading">
     <div class="page-heading-title">
       <h1>{tab === 'downloads' ? 'Downloads' : 'Searches'}</h1>
       {#if tab === 'downloads'}
