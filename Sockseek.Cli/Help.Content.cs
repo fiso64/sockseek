@@ -1188,6 +1188,8 @@ Daemon Options
                                     generic, track, album (default), song-groups, album-groups
     --web-default-sort <sort>       Default sort for search results: relevance (default), upload-speed,
                                     queue-depth. Modes without that sort use relevance.
+    --web-search-completions        Suggest albums and tracks from Deezer while typing an album or track
+                                    search (default: false). The daemon sends the typed text to Deezer.
 
   Sharing, Uploads and Chat
 

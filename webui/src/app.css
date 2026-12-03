@@ -654,6 +654,57 @@ a.linkified { padding-block: 2px; }
   margin-block: 8px;
   background: var(--border);
 }
+/* Album and track suggestions, under the field. */
+.search-completions {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  max-height: min(520px, 65vh);
+  margin: 0;
+  padding: 5px;
+  overflow-y: auto;
+  list-style: none;
+}
+.search-completion {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 6px 8px;
+  text-align: left;
+  cursor: pointer;
+}
+.search-completion :is(img, .search-completion-cover) { width: 44px; height: 44px; border-radius: 5px; object-fit: cover; background: var(--well); }
+.search-completion :is(strong, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-completion strong { font-size: .88rem; font-weight: 550; }
+.search-completion small { margin-top: 1px; color: var(--muted); font-size: .78rem; }
+.search-completions-footer { margin-top: 3px; padding-top: 3px; border-top: 1px solid var(--border); }
+.search-completion-more {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 7px;
+  color: var(--muted);
+  font-size: .74rem;
+  font-weight: 550;
+  cursor: pointer;
+}
+.search-completion-more:is(:hover, .active) { color: var(--text); }
+.search-completion-more svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.search-completions.refreshing > li:not(.search-completion-placeholder) { opacity: .55; transition: opacity 120ms ease 150ms; }
+/* While the first suggestions load: rows of the same size, so the list does not jump. */
+.search-completion-placeholder { cursor: default; }
+.search-completion-placeholder :is(.search-completion-cover, i) { animation: search-completion-pulse 1.1s ease-in-out infinite alternate; }
+.search-completion-placeholder i { display: block; height: 10px; margin: 5px 0; border-radius: 4px; background: var(--well); }
+.search-completion-placeholder i:first-child { width: 46%; }
+.search-completion-placeholder i:last-child { width: 28%; }
+@keyframes search-completion-pulse { from { opacity: .45; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .search-completion-placeholder :is(.search-completion-cover, i) { animation: none; } }
 /* Floats below the field, pointing at the mode icon it explains. */
 .search-modes-hint {
   position: absolute;

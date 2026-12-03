@@ -34,8 +34,9 @@ public sealed class ServerOptions
     public ServerPersistenceOptions Persistence { get; set; } = new();
 }
 
+/// <param name="SearchCompletions">Suggest albums and tracks from Deezer while typing; sends search text to Deezer.</param>
 public sealed record WebUiOptions(string Theme = "flat", string ColorScheme = "dark", string DefaultSearchMode = "album",
-    string DefaultSort = "relevance");
+    string DefaultSort = "relevance", bool SearchCompletions = false);
 
 public sealed class ServerPersistenceOptions
 {

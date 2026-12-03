@@ -30,6 +30,9 @@ public class DaemonSettings
     [Required, RegularExpression("^(relevance|upload-speed|queue-depth)$")]
     public string WebDefaultSort { get; set; } = Defaults.WebUi.DefaultSort;
 
+    [SettingOption("--web-search-completions", DefaultProfileOnly = true), SettingReloadable]
+    public bool WebSearchCompletions { get; set; } = Defaults.WebUi.SearchCompletions;
+
     [SettingOption("--no-docs", Negate = true, DefaultProfileOnly = true), SettingReloadable]
     public bool ServeDocumentation { get; set; } = Defaults.ServeDocumentation;
 
@@ -136,7 +139,7 @@ public class DaemonSettings
     /// </summary>
     public void ApplyReloadable(ServerOptions options)
     {
-        options.WebUi = new(WebTheme, WebColorScheme, WebDefaultSearchMode, WebDefaultSort);
+        options.WebUi = new(WebTheme, WebColorScheme, WebDefaultSearchMode, WebDefaultSort, WebSearchCompletions);
         options.ServeDocumentation = ServeDocumentation;
         options.CheckForUpdates = CheckForUpdates;
         options.Authentication.SessionLifetime = WebSessionLifetime;

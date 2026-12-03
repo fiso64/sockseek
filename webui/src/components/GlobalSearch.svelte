@@ -1,6 +1,9 @@
 <script lang="ts">
   import ManualLink from './ManualLink.svelte';
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
+  import { daemonApi } from '../api/client';
+  import type { Schema } from '../api/types';
+  import { appPath } from '../app/paths';
   import type { SearchDraft } from '../domains/search/model';
   import { editableSearchDraft, groupCopiesLabel, isGroupSearchMode, searchDelimiter, searchFamilyOptions as modes, searchModeFor, searchModeOptions, parseSearchResultMode, searchModeFamily as family } from '../domains/search/model';
   import ModeIconToggle from './ModeIconToggle.svelte';
@@ -47,6 +50,138 @@
     localStorage.setItem(modesHintKey, '1');
   }
   $effect(() => { if (modeMenuOpen || modeHelpOpen) dismissModesHint(); });
+  // Album and track suggestions, when the operator turned web-search-completions on.
+  const completionsEnabled = document.documentElement.dataset.searchCompletions !== undefined;
+  let completions = $state<Schema<'SearchCompletionDto'>[]>([]);
+  let completionIndex = $state(-1);
+  let completionsClosed = $state(false);
+  let completionsLoading = $state(false);
+  // Where Deezer's next page starts; the list ends with "Show more" while there is one.
+  let completionsNext = $state<number | null>(null);
+  let completionsLoadingMore = $state(false);
+  let moreRequest: AbortController | null = null;
+  let completionList = $state<HTMLUListElement>();
+  // The highlighted row stays in view as the keyboard moves past the list's edge.
+  $effect(() => {
+    const index = completionIndex;
+    if (index >= 0) completionList?.querySelectorAll('[role="option"]')[index]?.scrollIntoView({ block: 'nearest' });
+  });
+  // The "Show more" row follows the suggestions in keyboard order.
+  let completionRows = $derived(completions.length + (completionsNext != null && !completionsLoadingMore ? 1 : 0));
+  // The text a chosen suggestion inserted: suggesting it again would only repeat it.
+  let chosenText = '';
+  let completionKind = $derived(value.resultMode === 'album' || value.resultMode === 'track' ? value.resultMode : null);
+  let completionText = $derived(value.mode === 'split'
+    ? [value.artist.trim(), value.title.trim()].filter(Boolean).join(' ') : value.query.trim());
+  $effect(() => {
+    const kind = completionKind, text = completionText, engaged = searchEngaged;
+    completionIndex = -1;
+    completionsClosed = false;
+    moreRequest?.abort();
+    completionsLoadingMore = false;
+    if (!completionsEnabled || !kind || !engaged || text.length < 2 || text === chosenText) {
+      completions = [];
+      completionsNext = null;
+      completionsLoading = false;
+      return;
+    }
+    // The last list stays, dimmed, until the next arrives, so it does not flicker while typing.
+    const request = new AbortController();
+    completionsLoading = true;
+    const timer = setTimeout(() => {
+      daemonApi.getSearchCompletions(kind, text, request.signal)
+        .then(page => {
+          if (request.signal.aborted) return;
+          completions = page.items;
+          completionsNext = page.nextOffset ?? null;
+        })
+        .catch(() => { if (!request.signal.aborted) { completions = []; completionsNext = null; } })
+        .finally(() => { if (!request.signal.aborted) completionsLoading = false; });
+    }, 200);
+    return () => { clearTimeout(timer); request.abort(); };
+  });
+  let showCompletions = $derived((completions.length > 0 || completionsLoading) && !completionsClosed && searchEngaged && !settingsOpen);
+
+  /** Appends Deezer's next page, without the releases already listed. */
+  function loadMoreCompletions(): void {
+    const kind = completionKind, offset = completionsNext;
+    if (!kind || offset == null || completionsLoadingMore) return;
+    const request = new AbortController();
+    moreRequest = request;
+    completionsLoadingMore = true;
+    const first = completions.length;
+    daemonApi.getSearchCompletions(kind, completionText, request.signal, offset)
+      .then(page => {
+        if (request.signal.aborted) return;
+        const listed = new Set(completions.map(item => `${item.artist}\n${item.title}`.toLowerCase()));
+        completions = [...completions, ...page.items.filter(item => !listed.has(`${item.artist}\n${item.title}`.toLowerCase()))];
+        completionsNext = page.nextOffset ?? null;
+        // The keyboard continues at the first new suggestion.
+        if (completionIndex >= first) completionIndex = Math.min(first, completions.length - 1);
+        // New suggestions arrive below the fold: bring the first of them to the top.
+        void tick().then(() => {
+          const added = completionList?.querySelectorAll<HTMLElement>('[role="option"]')[first];
+          if (added && completionList) completionList.scrollTo({ top: added.offsetTop - 5, behavior: 'smooth' });
+        });
+      })
+      .catch(() => { if (!request.signal.aborted) completionsNext = null; })
+      .finally(() => { if (!request.signal.aborted) completionsLoadingMore = false; });
+  }
+
+  // What the last chosen suggestion added to the search settings. Emptying the field
+  // removes those values, unless they were changed since.
+  let inserted: { expectedLength?: number; lengthTolerance?: number; trackCount?: number } | null = null;
+  $effect(() => {
+    // Read the text first: an effect only reruns for what it read.
+    const empty = !value.query.trim() && !value.artist.trim() && !value.title.trim();
+    if (!empty || !inserted) return;
+    const added = inserted;
+    inserted = null;
+    untrack(() => {
+      const next: SearchDraft = { ...value };
+      if (added.expectedLength != null && next.expectedLength === added.expectedLength) next.expectedLength = undefined;
+      const settings = { ...next.searchSettings };
+      if (added.lengthTolerance != null && settings.necessaryCond?.lengthTolerance === added.lengthTolerance) {
+        const { lengthTolerance: _, ...rest } = settings.necessaryCond;
+        settings.necessaryCond = Object.keys(rest).length ? rest : undefined;
+      }
+      const folder = settings.necessaryFolderCond;
+      if (added.trackCount != null && folder?.minTrackCount === added.trackCount && folder.maxTrackCount === added.trackCount) {
+        const { minTrackCount: _, maxTrackCount: __, ...rest } = folder;
+        settings.necessaryFolderCond = Object.keys(rest).length ? rest : undefined;
+      }
+      const kept = Object.fromEntries(Object.entries(settings).filter(([, entry]) => entry !== undefined));
+      next.searchSettings = Object.keys(kept).length ? kept : undefined;
+      onchange(next);
+    });
+  });
+
+  /** A suggestion fills in artist and title, with its track count or length; Enter then searches. */
+  function chooseCompletion(item: Schema<'SearchCompletionDto'>): void {
+    completions = [];
+    chosenText = `${item.artist.trim()} ${item.title.trim()}`;
+    const next: SearchDraft = { ...editableSearchDraft(value), mode: 'split', query: '', artist: item.artist, title: item.title };
+    inserted = {};
+    if (value.resultMode === 'track') {
+      next.expectedLength = item.lengthSeconds ?? undefined;
+      // Rips and releases differ by a second or two from the catalogue's length.
+      if (item.lengthSeconds) {
+        const settings = next.searchSettings ?? {};
+        next.searchSettings = { ...settings, necessaryCond: { ...settings.necessaryCond, lengthTolerance: 3 } };
+        inserted = { expectedLength: item.lengthSeconds, lengthTolerance: 3 };
+      }
+    }
+    else if (item.trackCount) {
+      const settings = next.searchSettings ?? {};
+      next.searchSettings = { ...settings, necessaryFolderCond: {
+        ...settings.necessaryFolderCond, minTrackCount: item.trackCount, maxTrackCount: item.trackCount,
+      } };
+      inserted = { trackCount: item.trackCount };
+    }
+    onchange(next);
+    void tick().then(() => searchRoot?.querySelector<HTMLInputElement>('#global-search-title')?.focus());
+  }
+
   let modesHint = $derived({
     generic: 'File Search finds any shared file, as in other Soulseek clients.',
     track: 'Track Search looks for single songs and ranks them for music.',
@@ -56,6 +191,11 @@
   }[value.resultMode]);
   let conditionsResolved = $state(false);
   let configurationCustomized = $state(false);
+  // The settings panel judges this against resolved defaults once opened; until
+  // then any setting the draft carries, such as a chosen suggestion's, counts.
+  let settingsCustomized = $derived(settingsMounted ? configurationCustomized
+    : Boolean(value.expectedLength || value.profileNames?.length
+      || (value.searchSettings && Object.keys(value.searchSettings).length)));
   $effect(() => { variant; modeMenuOpen = false; modeHelpOpen = false; });
   // Grouping survives a detour through File Search, which has nothing to group.
   let group = $state(false);
@@ -206,6 +346,28 @@
 
   function keydown(event: KeyboardEvent): void {
     if (event.isComposing) return;
+    if (showCompletions && completions.length > 0 && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+      // While suggestions show, the arrows move through them instead of changing mode.
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        const next = completionIndex + (event.key === 'ArrowDown' ? 1 : -1);
+        // Down stops at the last row; up past the first returns to the field.
+        completionIndex = Math.max(-1, Math.min(completionRows - 1, next));
+        return;
+      }
+      if (event.key === 'Enter' && completionIndex >= 0) {
+        event.preventDefault();
+        if (completionIndex < completions.length) chooseCompletion(completions[completionIndex]!);
+        else loadMoreCompletions();
+        return;
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        completionsClosed = true;
+        return;
+      }
+    }
     if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
       event.preventDefault();
       // The keys also step through the grouped variants, so every mode is reachable without the menu.
@@ -301,10 +463,46 @@
       </div>
 
     </div>
-    <button type="button" data-testid="search-config-toggle" class="button search-settings-button" aria-label="New search settings" aria-expanded={settingsOpen} onclick={() => { settingsMounted = true; settingsOpen = !settingsOpen; }}><Icon name="sliders" />{#if configurationCustomized}<i class="settings-disclosure-customized" aria-hidden="true"></i>{/if}</button>
+    <button type="button" data-testid="search-config-toggle" class="button search-settings-button" aria-label="New search settings" aria-expanded={settingsOpen} onclick={() => { settingsMounted = true; settingsOpen = !settingsOpen; }}><Icon name="sliders" />{#if settingsCustomized}<i class="settings-disclosure-customized" aria-hidden="true"></i>{/if}</button>
     {/if}
   </div>
-  {#if variant === 'content' && searchEngaged && !modesHintSeen && !settingsOpen}
+  {#if variant === 'content' && showCompletions}
+    <ul bind:this={completionList} class="popover-panel search-completions" class:refreshing={completionsLoading && completions.length > 0} role="listbox"
+      aria-label="Suggestions" aria-busy={completionsLoading} data-testid="search-completions">
+      {#if !completions.length}
+        {#each { length: 4 }, index (index)}
+          <li class="search-completion search-completion-placeholder" aria-hidden="true">
+            <span class="search-completion-cover"></span><span><i></i><i></i></span>
+          </li>
+        {/each}
+      {/if}
+      {#each completions as item, index (index)}
+        <li role="option" aria-selected={index === completionIndex}>
+          <button type="button" tabindex="-1" class="menu-item search-completion" class:active={index === completionIndex}
+            onpointerdown={(event) => event.preventDefault()} onclick={() => chooseCompletion(item)}>
+            {#if item.coverUrl}<img src={appPath(item.coverUrl)} alt="" loading="lazy" />{:else}<span class="search-completion-cover"></span>{/if}
+            <span><strong>{item.title}</strong><small>{item.artist}</small></span>
+          </button>
+        </li>
+      {/each}
+      {#if completionsLoadingMore}
+        {#each { length: 2 }, index (index)}
+          <li class="search-completion search-completion-placeholder" aria-hidden="true">
+            <span class="search-completion-cover"></span><span><i></i><i></i></span>
+          </li>
+        {/each}
+      {:else if completionsNext != null && completions.length}
+        <li class="search-completions-footer" role="option" aria-selected={completionIndex === completions.length}>
+          <button type="button" tabindex="-1" class="menu-item search-completion-more" class:active={completionIndex === completions.length}
+            data-action="more-search-completions" onpointerdown={(event) => event.preventDefault()} onclick={loadMoreCompletions}>
+            Show more
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg>
+          </button>
+        </li>
+      {/if}
+    </ul>
+  {/if}
+  {#if variant === 'content' && searchEngaged && !modesHintSeen && !settingsOpen && !showCompletions}
     <div class="popover-panel search-modes-hint" role="note" data-testid="search-modes-hint">
       <p>{modesHint} Switch modes with the icon above.</p>
       <button type="button" class="button quiet icon-button" aria-label="Dismiss search modes hint" onclick={dismissModesHint}><Icon name="x" /></button>
