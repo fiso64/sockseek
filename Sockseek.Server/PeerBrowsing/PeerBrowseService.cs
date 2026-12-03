@@ -1,3 +1,4 @@
+using Sockseek.Core.Services;
 using System.Diagnostics;
 using Sockseek.Core.Diagnostics;
 using Sockseek.Core.Models;
@@ -76,7 +77,10 @@ public sealed class PeerBrowseService : IPeerDirectorySource, IAsyncDisposable
         previous.Dispose();
     }
 
-    /// <summary>Manual browsing reuses retained shares until explicitly refreshed.</summary>
+    /// <summary>
+    /// Manual browsing reuses retained shares until explicitly refreshed, or
+    /// without any, the peer's recent failure: opening them again does not retry.
+    /// </summary>
     public Task<PeerBrowseResource> StartAsync(
         string username,
         bool refresh = false,
@@ -143,6 +147,20 @@ public sealed class PeerBrowseService : IPeerDirectorySource, IAsyncDisposable
                         peerHash,
                         (long)(DateTimeOffset.UtcNow - (cached.CompletedAt ?? cached.UpdatedAt)).TotalMilliseconds);
                     return cached;
+                }
+                // Download jobs ask for fresh shares and retry a failed peer.
+                PeerBrowseResource? failed = maximumAge is null
+                    ? await store.FindLatestPeerFailureAsync(localAccount, username, cancellationToken).ConfigureAwait(false)
+                    : null;
+                if (failed is not null)
+                {
+                    PeerBrowseTelemetry.RecordReuse("failed");
+                    PeerBrowseLogMessages.ReusedCached(
+                        logger,
+                        failed.BrowseId,
+                        peerHash,
+                        (long)(DateTimeOffset.UtcNow - failed.UpdatedAt).TotalMilliseconds);
+                    return failed;
                 }
             }
 
@@ -606,6 +624,8 @@ public sealed class PeerBrowseService : IPeerDirectorySource, IAsyncDisposable
     {
         if (Contains<PeerBrowseProtocolException>(exception))
             return ("peer-response-invalid", "The peer returned an invalid browse response.");
+        if (PeerConnectionFailure.Matches(exception))
+            return (PeerConnectionFailure.Code, PeerConnectionFailure.Message);
         if (Contains<TimeoutException>(exception))
             return ("peer-timeout", "The peer did not respond before the browse timed out.");
         if (Contains<IOException>(exception))

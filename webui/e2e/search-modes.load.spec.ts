@@ -3,7 +3,7 @@ import { performance } from 'node:perf_hooks';
 import { rm, stat } from 'node:fs/promises';
 import { sep } from 'node:path';
 import type { Page, Request } from '@playwright/test';
-import { test, expect, measureApi, expectFolderLayoutUnchanged, jobRequest } from './fixtures';
+import { test, expect, measureApi, expectFolderLayoutUnchanged, jobRequest, chooseSearchMode } from './fixtures';
 import type { Schema } from '../src/api/types';
 
 test.use({ daemonLogMetrics: true, daemonAssertFastReads: true, trace: 'off' });
@@ -91,8 +91,7 @@ for (const mode of modes) {
     test.setTimeout(120_000);
     await daemon.command('large-music-search');
     await page.goto('/jobs');
-    await page.getByRole('button', { name: /Search result mode:.*Choose mode/ }).click();
-    await page.getByRole('menuitemradio', { name: mode.label, exact: true }).click();
+    await chooseSearchMode(page, mode.label);
 
     const pageRevisions: string[] = [];
     const updateReads: number[] = [];
@@ -901,8 +900,7 @@ for (const mode of modes) {
     test.setTimeout(45_000);
     await daemon.command('paced-music-search');
     await page.goto('/jobs');
-    await page.getByRole('button', { name: /Search result mode:.*Choose mode/ }).click();
-    await page.getByRole('menuitemradio', { name: mode.label, exact: true }).click();
+    await chooseSearchMode(page, mode.label);
     await page.locator('#global-search-simple').fill('Fixture');
     let input = page.locator('#global-search-simple');
     if (mode.kind === 'TrackGroups') {
@@ -1127,8 +1125,7 @@ for (const { mode, shape } of [
     await daemon.command(singlePeer ? 'large-single-peer-music-search' : manyOptions ? 'large-shared-album-search' : manyGroups ? 'large-varied-music-search' : 'large-music-search-100k');
     const peers = singlePeer ? 1 : manyOptions ? 10_000 : manyGroups ? 10 : 1_000;
     await page.goto('/jobs');
-    await page.getByRole('button', { name: /Search result mode:.*Choose mode/ }).click();
-    await page.getByRole('menuitemradio', { name: mode.label, exact: true }).click();
+    await chooseSearchMode(page, mode.label);
     if (singlePeer && mode.kind === 'AlbumGroups') {
       await page.getByRole('button', { name: 'New search settings', exact: true }).click();
       const panel = page.getByRole('region', { name: 'New search settings', exact: true });
@@ -1400,8 +1397,7 @@ test('projects 100k File Search hits from 20 peers with 25 folders of 200 files 
   const visibleFilesPerFolder = Math.min(200, nestedPageSize);
   await daemon.command('large-distributed-search');
   await page.goto('/jobs');
-  await page.getByRole('button', { name: /Search result mode:.*Choose mode/ }).click();
-  await page.getByRole('menuitemradio', { name: 'File Search', exact: true }).click();
+  await chooseSearchMode(page, 'File Search');
   const reads: { path: string; milliseconds: number }[] = [];
   const pages: Schema<'SearchViewPageDtoOfSearchViewDirectoryDto'>[] = [];
   const captures: Promise<void>[] = [];
@@ -1521,8 +1517,7 @@ test('reorders one 100k-file Track View without projection writes and downloads 
     if (request.method() === 'POST' && /\/api\/jobs\/[^/]+\/search-views$/.test(new URL(request.url()).pathname)) viewCreates++;
   });
   await page.goto('/jobs');
-  await page.getByRole('button', { name: /Search result mode:.*Choose mode/ }).click();
-  await page.getByRole('menuitemradio', { name: 'Track Search', exact: true }).click();
+  await chooseSearchMode(page, 'Track Search');
   await page.locator('#global-search-simple').fill('Fixture');
   const completedPage = page.waitForResponse(async response => {
     if (!response.ok() || !/\/api\/search-views\/[^/]+\/files$/.test(new URL(response.url()).pathname)) return false;
@@ -1605,8 +1600,7 @@ test('pages a 100k-file search folder and downloads one continued child @Load', 
   test.setTimeout(120_000);
   await daemon.command('staged-large-directory-search');
   await page.goto('/jobs');
-  await page.getByRole('button', { name: /Search result mode:.*Choose mode/ }).click();
-  await page.getByRole('menuitemradio', { name: 'File Search', exact: true }).click();
+  await chooseSearchMode(page, 'File Search');
   await page.locator('#global-search-simple').fill('Fixture');
   const childRequests: Request[] = [];
   const countRequests: Request[] = [];

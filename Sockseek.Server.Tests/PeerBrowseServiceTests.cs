@@ -230,16 +230,41 @@ public sealed class PeerBrowseServiceTests
     }
 
     [TestMethod]
-    public async Task WrappedTimeoutHasStableTerminalFailureCode()
+    public async Task ManualBrowsingReusesAPeerFailureUntilRefreshedButJobsRetry()
     {
         await using var fixture = await Fixture.CreateAsync();
-        fixture.Transport.Exception = new InvalidOperationException("wrapper", new TimeoutException());
+        fixture.Transport.Exception = new Soulseek.ConnectionException("unreachable");
+        PeerBrowseResource failed = await WaitForTerminalAsync(
+            fixture.Service, (await fixture.Service.StartAsync("Peer")).BrowseId);
+
+        PeerBrowseResource reopened = await fixture.Service.StartAsync("Peer");
+        Assert.AreEqual(failed.BrowseId, reopened.BrowseId);
+        Assert.AreEqual(1, fixture.Transport.CallCount);
+
+        fixture.Transport.Exception = null;
+        PeerBrowseResource forJob = await fixture.Service.WaitForCompletionAsync("Peer");
+        Assert.AreEqual(PeerBrowseState.Complete, forJob.State);
+        Assert.AreEqual(2, fixture.Transport.CallCount);
+        // Completed shares win over a later failed refresh.
+        fixture.Transport.Exception = new Soulseek.ConnectionException("unreachable");
+        await WaitForTerminalAsync(fixture.Service, (await fixture.Service.StartAsync("Peer", refresh: true)).BrowseId);
+        Assert.AreEqual(forJob.BrowseId, (await fixture.Service.StartAsync("Peer")).BrowseId);
+    }
+
+    [TestMethod]
+    [DataRow(false, "peer-timeout")]
+    [DataRow(true, "peer-unreachable")]
+    public async Task WrappedPeerFailureHasStableTerminalFailureCode(bool unreachable, string code)
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        fixture.Transport.Exception = new InvalidOperationException(
+            "wrapper", unreachable ? new Soulseek.ConnectionException("unreachable") : new TimeoutException());
 
         PeerBrowseResource started = await fixture.Service.StartAsync("Peer");
         PeerBrowseResource terminal = await WaitForTerminalAsync(fixture.Service, started.BrowseId);
 
         Assert.AreEqual(PeerBrowseState.Failed, terminal.State);
-        Assert.AreEqual("peer-timeout", terminal.Failure!.Code);
+        Assert.AreEqual(code, terminal.Failure!.Code);
     }
 
     [TestMethod]

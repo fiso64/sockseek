@@ -93,11 +93,16 @@
     resultMode: parseSearchResultMode(document.documentElement.dataset.searchMode ?? null)
       ?? emptySearchDraft.resultMode,
   });
+  // The search bar's own draft. The page never edits its text; its mode follows the view (showUserView).
   let userBrowse = $state<{ query: string; mode: UserBrowseView }>({ query: '', mode: 'user' });
   let systemTab = $state<SystemTab>('status');
-  let userBrowsers = $state({ user: loadUserBrowserSession('user'), shares: loadUserBrowserSession('shares') });
-  let userView = $derived<UserBrowseView>(activePage === 'shares' ? 'shares' : 'user');
-  let activeUsername = $derived(userBrowsers[userView].username);
+  let userBrowser = $state(loadUserBrowserSession());
+  let userView = $state<UserBrowseView>('user');
+  // The search bar's mode follows the view shown below; its text is the user's own.
+  function showUserView(view: UserBrowseView): void {
+    userView = view;
+    userBrowse = { ...userBrowse, mode: view };
+  }
   let initialChatUsername = $state<string | null>(null);
   let searchBusy = $state(false);
   let rerunningSearch = $state(false);
@@ -239,13 +244,12 @@
       return;
     }
     if (root === 'users' || root === 'shares') {
-      activePage = root;
-      const mode = root === 'shares' ? 'shares' : 'user';
-      if (parts[1]) selectBrowseUser(mode, decodeSegment(parts[1]));
-      userBrowse = { query: userBrowsers[mode].username, mode };
+      activePage = 'users';
+      showUserView(root === 'shares' ? 'shares' : 'user');
+      if (parts[1]) selectBrowseUser(decodeSegment(parts[1]));
       // /shares/user/folder/file shows that folder or file, as its link does.
-      if (mode === 'shares' && parts.length > 2)
-        userBrowsers.shares.shares.focus = { path: parts.slice(2).map(decodeSegment).join('\\') };
+      if (userView === 'shares' && parts.length > 2)
+        userBrowser.shares.focus = { path: parts.slice(2).map(decodeSegment).join('\\') };
       return;
     }
     if (root === 'chat') {
@@ -376,10 +380,7 @@
     }
     activePage = page;
     if (page === 'chat') initialChatUsername = null;
-    // The bar keeps what was typed; only its User/Shares mode follows the tab.
-    if (page === 'users' || page === 'shares') userBrowse = { ...userBrowse, mode: userView };
-    setPath((page === 'users' || page === 'shares') && activeUsername
-      ? `/${page}/${encodeURIComponent(activeUsername)}` : `/${page}`);
+    setPath(page === 'users' ? userViewPath() : `/${page}`);
     if (page === 'downloads' || page === 'uploads') {
       deferCachedPage();
       void transferTimeline.load(page === 'downloads' ? 'download' : 'upload', true);
@@ -608,18 +609,23 @@
     transferTimeline.stop();
   });
 
-  function selectBrowseUser(mode: UserBrowseView, username: string): void {
-    if (userBrowsers[mode].username !== username) {
-      userBrowsers[mode] = userBrowserSession(username);
-      saveUserBrowserUsername(mode, username);
+  function selectBrowseUser(username: string): void {
+    if (userBrowser.username !== username) {
+      userBrowser = userBrowserSession(username, true);
+      saveUserBrowserUsername(username);
     }
   }
 
+  function userViewPath(): string {
+    const root = userView === 'shares' ? '/shares' : '/users';
+    return userBrowser.username ? `${root}/${encodeURIComponent(userBrowser.username)}` : '/users';
+  }
+
   function openUserView(mode: UserBrowseView, username: string): void {
-    selectBrowseUser(mode, username);
-    activePage = mode === 'shares' ? 'shares' : 'users';
-    userBrowse = { ...userBrowse, mode };
-    setPath(`/${activePage}/${encodeURIComponent(username)}`);
+    selectBrowseUser(username);
+    activePage = 'users';
+    showUserView(mode);
+    setPath(userViewPath());
   }
 
   // Any slsk:// link in the app (chats, descriptions) opens its app address:
@@ -637,7 +643,7 @@
 
   // Editing a linked filter leaves the link; the address drops its path without a history entry.
   function leaveSharesLink(): void {
-    if (activePage === 'shares' && activeUsername) setPath(`/shares/${encodeURIComponent(activeUsername)}`, true);
+    if (activePage === 'users' && userView === 'shares') setPath(userViewPath(), true);
   }
 
   const userActions: UserLinkActions = {
@@ -650,20 +656,14 @@
     },
   };
 
+  function changeUserView(view: UserBrowseView): void {
+    showUserView(view);
+    navigate('users');
+  }
+
   function submitUserBrowse(value: { query: string; mode: UserBrowseView }): void {
     const username = value.query.trim();
     if (username) openUserView(value.mode, username);
-  }
-
-  // The page's User/Shares toggle explicitly follows the displayed user.
-  // Sidebar and search-mode navigation only restore that tab's own session.
-  function changeUserView(value: UserBrowseView): void {
-    if (activeUsername) openUserView(value, activeUsername);
-  }
-
-  function changeUserBrowse(value: { query: string; mode: UserBrowseView }): void {
-    userBrowse = value;
-    if (value.mode !== userView) navigate(value.mode === 'shares' ? 'shares' : 'users');
   }
 
   function backToJobs(): void {
@@ -687,7 +687,7 @@
 
 <svelte:document onclick={openSoulseekLink} />
 
-<AppShell activePage={navigationPage} {liveStatus} {liveState} {search} {userBrowse} {searchBusy} onnavigate={navigate} onsearchchange={(value) => (search = value)} onsearchsubmit={(value) => { if (!searchBusy) search = { ...value }; void submit(value); }} ondownloadrequest={composeSearchDownload} onuserbrowsechange={changeUserBrowse} onuserbrowsesubmit={submitUserBrowse}>
+<AppShell activePage={navigationPage} {liveStatus} {liveState} {search} {userBrowse} {searchBusy} onnavigate={navigate} onsearchchange={(value) => (search = value)} onsearchsubmit={(value) => { if (!searchBusy) search = { ...value }; void submit(value); }} ondownloadrequest={composeSearchDownload} onuserbrowsechange={(value) => (userBrowse = value)} onuserbrowsesubmit={submitUserBrowse}>
   {#if activePage === 'jobs' && pendingJobId && jobRouteError}
     <section class="page page-search redesigned-search-page">
       <div class={`resource-state-notice ${liveStatus === 'offline' ? 'offline' : 'unavailable'} blocking`} role="alert"><span class="resource-state-dot"></span><span class="resource-state-copy"><strong>{liveStatus === 'offline' ? 'Daemon unavailable' : 'Job unavailable'}</strong><small>{liveStatus === 'offline' ? 'This can’t be loaded while the daemon is offline.' : jobRouteError.message}</small></span>{#if liveStatus !== 'offline'}<button class="button" type="button" onclick={() => void openJobFromPath(pendingJobId!, routeLocation())}>Retry</button>{/if}<button class="button" type="button" onclick={backToJobs}>Back to jobs</button></div>
@@ -831,20 +831,19 @@
       onretrysummaries={() => transferTimeline.load('upload', true)}
       {userActions}
     />
-  {:else if activePage === 'users' || activePage === 'shares'}
-    {#if activeUsername}
-      {#key userBrowsers[userView]}
+  {:else if activePage === 'users'}
+    {#if userBrowser.username}
+      {#key userBrowser}
         <LazyView view={usersPage}>
           {#snippet children(UsersPage)}
-            <UsersPage {configurationRevision} session={userBrowsers[userView]} {documentVisible} view={userView} {liveStatus} {liveClient} onviewchange={changeUserView} onmessageuser={userActions.message} {userActions} onopenjob={(id) => void openJob(id)} onleavelink={leaveSharesLink} />
+            <UsersPage {configurationRevision} session={userBrowser} {documentVisible} view={userView} onviewchange={changeUserView} {liveStatus} {liveClient} onmessageuser={userActions.message} {userActions} onopenjob={(id) => void openJob(id)} onleavelink={leaveSharesLink} />
           {/snippet}
         </LazyView>
       {/key}
     {:else}
       <section class="page user-browser-page">
-        <header class="page-heading user-browser-heading"><div><h1>{activePage === 'shares' ? 'Shares' : 'Users'}</h1></div></header>
-        <EmptyState icon={activePage === 'shares' ? 'folder' : 'user'}
-          title={activePage === 'shares' ? 'No shares to display' : 'No user to display'} />
+        <header class="page-heading user-browser-heading"><div><h1>Users</h1></div></header>
+        <EmptyState icon="user" title="No user to display" />
       </section>
     {/if}
   {:else if activePage === 'chat'}

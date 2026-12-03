@@ -10,12 +10,14 @@
   import { daemonApi } from '../../api/client';
   import { formatBytes, formatCount, formatSpeed } from '../../app/format';
   import Icon from '../../components/Icon.svelte';
+  import UsernameLink from '../../components/UsernameLink.svelte';
+  import PageTabs from '../../components/PageTabs.svelte';
   import RelativeTime from '../../components/RelativeTime.svelte';
   import LinkifiedText from '../../components/LinkifiedText.svelte';
   import { copySoulseekLink, formatSoulseekLink } from './soulseek-link';
   import ProfilePicture from '../../components/ProfilePicture.svelte';
 
-  import type { UserBrowserSession, UserBrowseView } from './session';
+  import { rememberReusedBrowse, reusedBrowseId, type UserBrowserSession, type UserBrowseView } from './session';
   import type { UserLinkActions } from '../../app/navigation';
 
   interface Props {
@@ -42,12 +44,14 @@
   let profileLoading = $state(false);
   let profileError = $state<Error | null>(null);
   let profileRequest: AbortController | null = null;
-  // Cached profiles return at once; offer cancellation only for a request
-  // that is evidently waiting on the peer.
+  // Cached profiles return at once; only a request evidently waiting on the
+  // peer shows its user's name and statistics early.
   let profileWaiting = $state(false);
   let browse = $state<UserBrowseDto | null>(saved?.browse ?? null);
   let displayedBrowse = $state<UserBrowseDto | null>(saved?.browse?.state === 'Complete' ? saved.browse : null);
   let browseStarting = $state(false);
+  // The daemon answered an opened user with shares it fetched earlier.
+  let reusedBrowse = $state(saved?.reusedBrowse ?? false);
   let browseError = $state<Error | null>(null);
   let lifetime = new AbortController();
   let browseTimer: ReturnType<typeof setTimeout> | null = null;
@@ -58,9 +62,12 @@
     && (browse.state === 'Queued' || browse.state === 'Running') ? browse.browseId : null);
   const browsePending = $derived(browseStarting || (!browseError && (browse?.state === 'Queued' || browse?.state === 'Running')));
   // A cached or completed browse is returned complete by its start request.
-  const cancellable = $derived(view === 'user' ? profileWaiting
+  const cancellable = $derived(view === 'user' ? profileLoading
     : !browseError && (browse?.state === 'Queued' || browse?.state === 'Running'));
 
+  // The server's statistics are shown while a slow peer is still being asked for the rest.
+  const profilePending = $derived(profile?.info.state === 'Pending');
+  const messageLabel = $derived(profile?.privateMessagesBlocked ? 'Messages blocked' : 'Message');
   let pictureUrl = $derived(profile?.picture?.url ? appPath(profile.picture.url) : null);
 
   $effect(() => {
@@ -127,7 +134,7 @@
   onDestroy(() => {
     lifetime.abort();
     if (browseTimer) clearTimeout(browseTimer);
-    session.snapshot = { profile, browse: displayedBrowse ?? browse };
+    session.snapshot = { profile: profilePending ? null : profile, browse: displayedBrowse ?? browse, reusedBrowse };
   });
 
   const presence = userPresence(() => view === 'user' ? username : null, () => liveClient, () => liveStatus);
@@ -137,25 +144,48 @@
     (presence.state === 'Unavailable' || presence.state === 'Unknown')
       && (profile?.info.reason === 'offline' || profile?.statistics.reason === 'offline')
       ? 'offline' : presence.state.toLowerCase());
+  // Info and picture come in one reply, so an unreachable peer is one problem, not two.
+  const peerUnreachable = $derived(profile?.info.reason === 'peer-unreachable');
   const unavailableSections = $derived(profile ? [
     { label: 'Info', ...profile.info },
     { label: 'Statistics', ...profile.statistics },
     { label: 'Picture', ...profile.pictureSection },
-  ].filter(section => section.state !== 'Available' && section.reason !== 'offline') : []);
+  ].filter(section => section.state !== 'Available' && section.state !== 'Pending'
+    && section.reason !== 'offline' && section.reason !== 'peer-unreachable') : []);
+
+  // A refresh loads the user anew; cancelling it brings the replaced profile back.
+  let replacedProfile: UserProfileDto | null = null;
 
   async function loadProfile(value: string, refresh = false): Promise<void> {
     profileRequest?.abort();
+    if (refresh && profile) {
+      replacedProfile = profile;
+      profile = null;
+    }
     const request = new AbortController();
     profileRequest = request;
     const signal = AbortSignal.any([lifetime.signal, request.signal]);
     profileLoading = true;
     profileError = null;
-    const waiting = setTimeout(() => { if (!signal.aborted) profileWaiting = true; }, 400);
+    const waiting = setTimeout(() => {
+      if (signal.aborted) return;
+      profileWaiting = true;
+      if (!profile) void loadPartialProfile(value, signal);
+    }, 400);
     try {
       const result = await daemonApi.getUserProfile(value, refresh, signal);
-      if (!signal.aborted) profile = result;
+      if (!signal.aborted) {
+        profile = result;
+        replacedProfile = null;
+      }
     }
-    catch (cause) { if (!signal.aborted) profileError = asError(cause); }
+    catch (cause) {
+      if (!signal.aborted) {
+        profile = null;
+        replacedProfile = null;
+        profileError = asError(cause);
+      }
+    }
     finally {
       clearTimeout(waiting);
       if (!signal.aborted) {
@@ -165,6 +195,13 @@
     }
   }
 
+  async function loadPartialProfile(value: string, signal: AbortSignal): Promise<void> {
+    try {
+      const partial = await daemonApi.getUserProfile(value, false, signal, true);
+      if (!signal.aborted && profileLoading && !profile) profile = partial;
+    } catch { /* The complete request reports the failure. */ }
+  }
+
   async function cancelPeerRequest(): Promise<void> {
     if (view === 'user') {
       if (!profileRequest || lifetime.signal.aborted) return;
@@ -172,7 +209,10 @@
       profileRequest = null;
       profileLoading = false;
       profileWaiting = false;
-      profileError = new Error('Profile request cancelled.');
+      profile = replacedProfile;
+      replacedProfile = null;
+      // A cancelled refresh restores the profile; an empty page needs its Retry.
+      if (!profile) profileError = new Error('Profile request cancelled.');
       return;
     }
     if (!browse) return;
@@ -196,6 +236,9 @@
     try {
       const result = await daemonApi.startUserBrowse(value, refresh, signal);
       if (signal.aborted) return;
+      reusedBrowse = !refresh && result.state === 'Complete'
+        && (session.opened || reusedBrowseId() === result.browseId);
+      rememberReusedBrowse(reusedBrowse ? result.browseId : null);
       updateBrowse(result);
       browsePollAttempts = 0;
       await advanceBrowse();
@@ -216,6 +259,7 @@
     browseTimer = null;
     if (!browse || view !== 'shares' || lifetime.signal.aborted) return;
     if (browse.state === 'Complete') return;
+    if (browse.state === 'Cancelled' && displayedBrowse) return;
     if (browse.state === 'Failed' || browse.state === 'Cancelled') {
       browseError = new Error(browse.failure?.error ?? `Browse ${browse.state.toLowerCase()}.`);
       return;
@@ -245,40 +289,42 @@
 <section class="page user-browser-page">
   <header class="page-heading user-browser-heading">
     <div class="page-heading-title">
-      <!-- Both titles share one cell so the view toggle does not move between them. -->
-      <h1 class="user-browser-title">
-        <span aria-hidden={view === 'shares'}>Users</span><span aria-hidden={view !== 'shares'}>Shares</span>
-      </h1>
+      <h1>Users</h1>
       <div class="page-heading-tabs">
-        <nav class="segmented-control user-view-tabs" aria-label="User browser views">
-          <button type="button" class:active={view === 'user'}
-            aria-current={view === 'user' ? 'page' : undefined}
-            onclick={() => onviewchange('user')}>User</button>
-          <button type="button" class:active={view === 'shares'}
-            aria-current={view === 'shares' ? 'page' : undefined}
-            onclick={() => onviewchange('shares')}>Shares</button>
-        </nav>
+        <PageTabs variant="segmented" id="user-view" label="User" value={view} onchange={onviewchange}
+          items={[{ id: 'user', label: 'Profile' }, { id: 'shares', label: 'Files' }]} />
       </div>
     </div>
     <div class="user-browser-actions">
       {#if cancellable}
-        <button type="button" class="button danger action-button" data-testid="cancel-peer-request"
+        <button type="button" class="button danger action-button collapse-narrow" data-testid="cancel-peer-request" title="Cancel"
           onclick={() => void cancelPeerRequest()}><Icon name="x"/><span>Cancel</span></button>
       {/if}
+      <button type="button" class="button action-button collapse-narrow" data-action="message-user" title={messageLabel}
+        disabled={profile?.privateMessagesBlocked} onclick={() => onmessageuser(username)}>
+        <Icon name="chat"/><span>{messageLabel}</span>
+      </button>
+      <button type="button" class="button action-button collapse-narrow" data-action="copy-profile-link" title="Copy link"
+        onclick={() => void copySoulseekLink(formatSoulseekLink(username, '', view === 'shares'))}><Icon name="link"/><span>Copy link</span></button>
       {#if view === 'user'}
-        <button type="button" class="button action-button" data-testid="refresh-user-profile"
-          disabled={profileLoading || !profile} onclick={() => loadProfile(username, true)}>
+        <button type="button" class="button action-button collapse-narrow" data-testid="refresh-user-profile" title="Refresh"
+          disabled={profileLoading} onclick={() => loadProfile(username, Boolean(profile))}>
           <Icon name="refresh"/><span>{profileLoading ? 'Refreshing…' : 'Refresh'}</span>
         </button>
       {:else}
-        <button type="button" class="button action-button" data-testid="refresh-user-shares"
-          disabled={browsePending || !displayedBrowse} onclick={() => void acquireBrowse(username, true)}>
+        <button type="button" class="button action-button collapse-narrow" data-testid="refresh-user-shares" title="Refresh"
+          disabled={browsePending} onclick={() => void acquireBrowse(username, true)}>
           <Icon name="refresh"/><span>{browsePending ? 'Refreshing…' : 'Refresh'}</span>
         </button>
       {/if}
     </div>
   </header>
 
+  <div role="tabpanel" id="user-view-panel" aria-labelledby={`user-view-${view}`}>
+  <!-- The loaded profile and files name their user themselves. A quick profile needs no placeholder. -->
+  {#if view === 'user' ? !profile && (profileWaiting || profileError) : !displayedBrowse}
+    <div class="shares-title-row" data-testid="pending-username"><div><span class="peer-identity"><UsernameLink {username} actions={userActions} /></span></div></div>
+  {/if}
   {#if view === 'user'}
     {#if profileError}
       <div class={`resource-state-notice ${liveStatus === 'offline' ? 'offline' : 'unavailable'}`}
@@ -305,6 +351,9 @@
             <div class="user-profile-name-line">
               <h2>{profile.username}</h2>
               <span class={`badge user-presence ${displayedPresence}`} data-presence={displayedPresence}><i></i>{displayedPresence === 'offline' ? 'Offline' : presence.label}</span>
+              {#if profilePending}
+                <span class="user-capacity-inline" role="status" data-testid="profile-pending">Loading details…</span>
+              {:else}
               <span class="user-capacity-inline" aria-label="Upload capacity">
                 <span class:available={profile.hasFreeUploadSlot === true}
                   class:unknown={profile.hasFreeUploadSlot == null} class="slot-state"><i></i>{profile.hasFreeUploadSlot == null ? 'Slot unknown' : profile.hasFreeUploadSlot ? 'Free slot' : 'No free slot'}</span>
@@ -312,26 +361,16 @@
                 <span><strong>{profile.queueLength ?? '—'}</strong> queued</span>
                 {#if profile.info.state === 'Available'}<span>Reported <RelativeTime timestamp={profile.observedAtUtc} lowercase /></span>{/if}
               </span>
+              {/if}
             </div>
             {#if profile.description}
               <p class="user-profile-description"><LinkifiedText text={profile.description}/></p>
             {/if}
-            <div class="user-profile-actions">
-              <button type="button" class="button user-message-button" disabled={profile.privateMessagesBlocked}
-                onclick={() => onmessageuser(profile!.username)}>
-                <Icon name="chat"/>
-                <span>{profile.privateMessagesBlocked ? 'Messages blocked' : 'Message'}</span>
-              </button>
-              <button type="button" class="button user-message-button" data-action="copy-profile-link"
-                onclick={() => void copySoulseekLink(formatSoulseekLink(profile!.username))}>
-                <Icon name="link"/>
-                <span>Copy link</span>
-              </button>
-            </div>
           </div>
         </div>
-        {#if unavailableSections.length}
+        {#if peerUnreachable || unavailableSections.length}
           <div class="profile-section-states" aria-label="Profile section availability">
+            {#if peerUnreachable}<span data-reason="peer-unreachable">Could not connect to this user for their description, picture and queue. Their listening port or yours may be closed.</span>{/if}
             {#each unavailableSections as section (section.label)}
               <span>{section.label} {section.state === 'TimedOut' ? 'timed out' : section.state.toLowerCase()}{section.reason ? ` · ${section.reason}` : ''}</span>
             {/each}
@@ -374,7 +413,8 @@
       {/if}
     {/if}
     {#if displayedBrowse}
-      <ShareBrowser {configurationRevision} source={peerShareSource(displayedBrowse)} session={session.shares} connected={liveStatus === 'connected' && documentVisible} {userActions} {onopenjob} {onleavelink} />
+      <ShareBrowser {configurationRevision} fetchedAt={reusedBrowse ? displayedBrowse.updatedAtUtc : null} source={peerShareSource(displayedBrowse)} session={session.shares} connected={liveStatus === 'connected' && documentVisible} {userActions} {onopenjob} {onleavelink} />
     {/if}
   {/if}
+  </div>
 </section>

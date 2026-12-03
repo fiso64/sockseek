@@ -67,6 +67,7 @@ test('reads a Soulseek link as a peer and the shared path it points to', () => {
   expect(parseSoulseekLink('slsk://peer')).toEqual({ username: 'peer', path: '', profile: true });
   expect(parseSoulseekLink('slsk://peer/')).toEqual({ username: 'peer', path: '', profile: false });
   expect(formatSoulseekLink('DJ Name')).toBe('slsk://DJ%20Name');
+  expect(formatSoulseekLink('DJ Name', '', true)).toBe('slsk://DJ%20Name/');
   expect(parseSoulseekLink('slsk:///Music')).toBeNull();
   expect(parseSoulseekLink('slsk://peer/%E0%A4%A')).toBeNull();
 });

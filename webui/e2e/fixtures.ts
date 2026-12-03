@@ -49,6 +49,20 @@ const assembly = fileURLToPath(new URL('./daemon/bin/Release/Sockseek.WebUi.Test
 const webRoot = fileURLToPath(new URL('../dist/', import.meta.url));
 
 /** Selects an element's text with a mouse drag across it, as a person would, and returns the selection. */
+/** Picks a search mode by its name; the group modes are a mode plus the "Group copies" switch. */
+export async function chooseSearchMode(page: Page, label: string): Promise<void> {
+  const group = label === 'Song Groups' || label === 'Album Groups';
+  const family = label === 'Song Groups' ? 'Track Search' : label === 'Album Groups' ? 'Album Search' : label;
+  const picker = page.getByRole('button', { name: /Search result mode:.*Choose mode/ });
+  await picker.click();
+  await page.getByRole('menuitemradio', { name: family, exact: true }).click();
+  if (family !== 'File Search') {
+    const toggle = page.getByRole('menuitemcheckbox', { name: 'Group copies', exact: true });
+    if ((await toggle.getAttribute('aria-checked')) !== String(group)) await toggle.click();
+  }
+  await picker.click();
+}
+
 export async function selectByDragging(page: Page, target: Locator): Promise<string> {
   const box = await target.boundingBox();
   if (!box) throw new Error('The text to select is not visible.');
@@ -201,6 +215,10 @@ export const test = base.extend<{
     // of plain HTTP LAN access in every browser journey, without duplicating them.
     await context.addInitScript(() => {
       Object.defineProperty(crypto, 'randomUUID', { value: undefined, configurable: true });
+      // The first-use search hint has its own test; elsewhere it would float over pages.
+      try {
+        if (!location.search.includes('search-modes-hint')) localStorage.setItem('sockseek-search-modes-hint-seen', '1');
+      } catch { /* No storage on the blank start page. */ }
     });
     const errors: Error[] = [];
     const record = (error: import('@playwright/test').WebError) => { errors.push(error.error()); };

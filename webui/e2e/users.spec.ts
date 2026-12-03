@@ -21,10 +21,10 @@ test('renders populated and partial peer profiles without inventing missing fact
   await navigation.getByRole('button', { name: 'Users', exact: true }).click();
   await expect(input).toHaveAttribute('aria-label', 'Search users');
   await expect(input).toHaveValue('fixture-peer');
-  await navigation.getByRole('button', { name: 'Shares', exact: true }).click();
-  await expect(input).toHaveAttribute('aria-label', 'Search user shares');
-  await expect(navigation.getByRole('button', { name: 'Shares', exact: true })).toHaveAttribute('aria-current', 'page');
-  await navigation.getByRole('button', { name: 'Users', exact: true }).click();
+  // The search bar's mode only decides what Enter opens.
+  await input.press('ArrowDown');
+  await expect(input).toHaveAttribute('aria-label', 'Browse user files');
+  await input.press('ArrowUp');
   expect(profileReads).toEqual([]);
   expect(browseRequests).toEqual([]);
   await input.press('Enter');
@@ -37,19 +37,14 @@ test('renders populated and partial peer profiles without inventing missing fact
   expect(profileReads).toEqual(['/api/users/fixture-peer/profile']);
   expect(browseRequests).toEqual([]);
 
-  // Neither top-level navigation nor the search-mode picker follows the
-  // profile's user into an as-yet unopened Shares tab.
-  await navigation.getByRole('button', { name: 'Shares', exact: true }).click();
-  await expect(page).toHaveURL(/\/shares$/);
-  await expect(page.getByText('No shares to display', { exact: true })).toBeVisible();
-  expect(browseRequests).toEqual([]);
-  await navigation.getByRole('button', { name: 'Users', exact: true }).click();
-  await page.getByRole('button', { name: 'User browse mode: User. Choose mode.', exact: true }).click();
-  await page.getByRole('menuitemradio', { name: 'Shares', exact: true }).click();
-  await expect(page.getByText('No shares to display', { exact: true })).toBeVisible();
-  expect(browseRequests).toEqual([]);
-  await navigation.getByRole('button', { name: 'Users', exact: true }).click();
+  // Choosing the search bar's mode must not browse the displayed user.
+  await page.getByRole('button', { name: 'User browse mode: Profile. Choose mode.', exact: true }).click();
+  await page.getByRole('menuitemradio', { name: 'Files', exact: true }).click();
+  await expect(input).toHaveAttribute('aria-label', 'Browse user files');
+  await page.getByRole('menuitemradio', { name: 'Profile', exact: true }).click();
+  await page.keyboard.press('Escape');
   await expect(card).toBeVisible();
+  expect(browseRequests).toEqual([]);
   expect(profileReads).toEqual(['/api/users/fixture-peer/profile']);
 
   await expect(card.locator('.user-profile-description')).toContainText('A small shared library.');
@@ -70,13 +65,13 @@ test('renders populated and partial peer profiles without inventing missing fact
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: 'fixture-peer profile picture' })).toHaveCount(0);
 
-  await page.getByRole('navigation', { name: 'User browser views' }).getByRole('button', { name: 'Shares', exact: true }).click();
-  await expect(navigation.getByRole('button', { name: 'Shares', exact: true })).toHaveAttribute('aria-current', 'page');
+  await page.locator('#user-view-shares').click();
+  await expect(navigation.getByRole('button', { name: 'Users', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(page).toHaveURL(/\/shares\/fixture-peer$/);
   await expect(card).toHaveCount(0);
   await expect(page.getByTestId('shares-username')).toHaveText('fixture-peer');
   await expect(page.getByText('Selected.txt', { exact: true })).toBeVisible();
-  await page.getByRole('navigation', { name: 'User browser views' }).getByRole('button', { name: 'User', exact: true }).click();
+  await page.locator('#user-view-user').click();
   await expect(navigation.getByRole('button', { name: 'Users', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(card).toBeVisible();
 
@@ -100,17 +95,19 @@ test('renders populated and partial peer profiles without inventing missing fact
   await expect(card.locator('.user-profile-stats strong')).toHaveText(['0', '0', '—', '0']);
   await expect(card.getByLabel('Profile section availability')).toContainText('Info unavailable');
 
-  // The two tabs remember different users. Sidebar navigation restores the
-  // shares already opened through the explicit page toggle.
-  const previousBrowseRequests = browseRequests.length;
-  await navigation.getByRole('button', { name: 'Shares', exact: true }).click();
-  await expect(page).toHaveURL(/\/shares\/fixture-peer$/);
-  await expect(page.getByTestId('shares-username')).toHaveText('fixture-peer');
-  // Revalidate the saved browse ID without fetching its tree or contacting the peer.
-  expect(browseRequests.slice(previousBrowseRequests).map(url => new URL(url).pathname))
-    .toEqual([expect.stringMatching(/^\/api\/user-browses\/[\da-f-]+$/)]);
+  // Files shows the same user, and the sidebar returns to the view left open.
+  await page.locator('#user-view-shares').click();
+  await expect(page).toHaveURL(/\/shares\/info-unavailable-peer$/);
+  await expect(input).toHaveAttribute('aria-label', 'Browse user files');
+  await expect(input).toHaveValue('info-unavailable-peer');
+  await expect(page.locator('[data-testid="pending-username"], [data-testid="shares-username"]')).toHaveText('info-unavailable-peer');
+  await navigation.getByRole('button', { name: 'Overview', exact: true }).click();
   await navigation.getByRole('button', { name: 'Users', exact: true }).click();
-  await expect(card.getByRole('heading', { name: 'info-unavailable-peer' })).toBeVisible();
+  await expect(page).toHaveURL(/\/shares\/info-unavailable-peer$/);
+
+  await page.goto('/users/unreachable-peer');
+  await expect(card.locator('[data-reason="peer-unreachable"]')).toBeVisible();
+  await expect(card.getByLabel('Profile section availability').locator('span')).toHaveCount(1);
 
   const statisticsResponse = page.waitForResponse(response => new URL(response.url()).pathname === '/api/users/statistics-unavailable-peer/profile');
   await page.goto('/users/statistics-unavailable-peer');
@@ -123,28 +120,47 @@ test('renders populated and partial peer profiles without inventing missing fact
   await expect(card.getByLabel('Profile section availability')).toContainText('Statistics unavailable');
   expect(profileReads).toEqual([
     '/api/users/fixture-peer/profile', '/api/users/fixture-peer/profile', '/api/users/info-unavailable-peer/profile',
+    '/api/users/unreachable-peer/profile',
     '/api/users/statistics-unavailable-peer/profile',
   ]);
   await page.setViewportSize({ width: 390, height: 900 });
   await page.emulateMedia({ colorScheme: 'dark' });
 });
 
-test('restores each user tab after reloading elsewhere without fetching peer shares again', async ({ page, daemon }) => {
+test('restores the user after reloading elsewhere without fetching peer shares again', async ({ page, daemon }) => {
   const navigation = page.getByRole('navigation', { name: 'Primary navigation' });
-  await page.goto('/users/Profile%20Peer');
-  await expect(page.locator('.user-profile-card h2')).toHaveText('Profile Peer');
   await page.goto('/shares/fixture-peer');
   await expect(page.getByText('Selected.txt', { exact: true })).toBeVisible();
   await navigation.getByRole('button', { name: 'Overview', exact: true }).click();
   await page.reload();
   await navigation.getByRole('button', { name: 'Users', exact: true }).click();
-  await expect(page).toHaveURL(/\/users\/Profile%20Peer$/);
-  await expect(page.locator('.user-profile-card h2')).toHaveText('Profile Peer');
-  await navigation.getByRole('button', { name: 'Shares', exact: true }).click();
+  await expect(page).toHaveURL(/\/users\/fixture-peer$/);
+  await expect(page.locator('.user-profile-card h2')).toHaveText('fixture-peer');
+  await page.locator('#user-view-shares').click();
   await expect(page).toHaveURL(/\/shares\/fixture-peer$/);
   await expect(page.getByText('Selected.txt', { exact: true })).toBeVisible();
+  // Restored after a reload: the shares are the ones just viewed, not worth dating.
+  await expect(page.getByTestId('shares-fetched')).toHaveCount(0);
+  // Opening the user again reuses the stored shares, and says how old they are.
+  await page.goto('/shares/unicode-peer');
+  await expect(page.getByTestId('shares-username')).toHaveText('unicode-peer');
+  await expect(page.getByTestId('shares-fetched')).toHaveCount(0);
+  const input = page.locator('#global-user-search');
+  await input.fill('fixture-peer');
+  await page.getByRole('button', { name: /User browse mode:.*Choose mode/ }).click();
+  await page.getByRole('menuitemradio', { name: 'Files', exact: true }).click();
+  await input.press('Enter');
+  await expect(page.getByTestId('shares-username')).toHaveText('fixture-peer');
+  await expect(page.getByTestId('shares-fetched')).toContainText('Fetched');
+  await page.locator('#user-view-user').click();
+  await page.locator('#user-view-shares').click();
+  await expect(page.getByTestId('shares-fetched')).toContainText('Fetched');
+  await page.reload();
+  await expect(page.getByTestId('shares-fetched')).toContainText('Fetched');
+  await page.getByTestId('refresh-user-shares').click();
+  await expect(page.getByTestId('shares-fetched')).toHaveCount(0);
   await daemon.command('report-peer-browses');
-  expect(daemon.logs().filter(line => line.startsWith('E2E_METRIC peer-browses ')).at(-1)).toBe('E2E_METRIC peer-browses count=1');
+  expect(daemon.logs().filter(line => line.startsWith('E2E_METRIC peer-browses ')).at(-1)).toBe('E2E_METRIC peer-browses count=3');
 });
 
 test('refreshes shares explicitly and preserves the displayed tree and selections until success', async ({ page, daemon }) => {
@@ -263,8 +279,10 @@ test('filters shared files through the daemon and restores the tree when cleared
   expect(lifecycleReads).toEqual([]);
   expect(browseSnapshots).toHaveLength(1);
   const navigation = page.getByRole('navigation', { name: 'Primary navigation' });
-  await navigation.getByRole('button', { name: 'Shares', exact: true }).click();
-  await expect(page.getByRole('textbox', { name: 'Search user shares', exact: true })).toBeVisible();
+  await navigation.getByRole('button', { name: 'Users', exact: true }).click();
+  // Opening an address sets the search bar's mode to its view, and leaves its text alone.
+  await expect(page.locator('#global-user-search')).toHaveValue('');
+  await expect(page.getByRole('textbox', { name: 'Browse user files', exact: true })).toBeVisible();
   await expect(page).toHaveURL(/\/shares\/fixture-peer$/);
   await expect(page.getByText('Selected.txt', { exact: true })).toBeVisible();
   expect(profileReads).toEqual([]);
@@ -337,13 +355,10 @@ test('filters shared files through the daemon and restores the tree when cleared
   await expect(folderRow.locator('[data-keyboard-disclosure]')).toHaveAttribute('aria-expanded', 'false');
   const previousQueries = [...filterQueries];
   await navigation.getByRole('button', { name: 'Overview', exact: true }).click();
-  await navigation.getByRole('button', { name: 'Shares', exact: true }).click();
+  await navigation.getByRole('button', { name: 'Users', exact: true }).click();
   await expect(filter).toHaveValue('Unselected');
   await expect(folderRow.locator('[data-keyboard-disclosure]')).toHaveAttribute('aria-expanded', 'false');
   await expect(fileRow).toHaveCount(0);
-  await navigation.getByRole('button', { name: 'Users', exact: true }).click();
-  await expect(page.getByText('No user to display', { exact: true })).toBeVisible();
-  await navigation.getByRole('button', { name: 'Shares', exact: true }).click();
   await expect(filter).toHaveValue('Unselected');
   await folderRow.getByRole('button', { name: 'Expand Fixture', exact: true }).click();
   await expect(fileRow).toHaveCount(1);
@@ -370,14 +385,19 @@ test('filters shared files through the daemon and restores the tree when cleared
   await expect(tree.locator('.share-tree-name')).toHaveText(['Fixture', 'Selected.txt', 'Unselected.txt', 'Nested']);
   await expect(page.getByRole('checkbox', { name: 'Select Fixture', exact: true })).toHaveJSProperty('indeterminate', true);
   expect(profileReads).toEqual([]);
-  await page.getByRole('navigation', { name: 'User browser views' }).getByRole('button', { name: 'User', exact: true }).click();
+  await page.getByTestId('shares-username').getByRole('button').click();
+  await page.getByRole('menuitem', { name: 'Profile', exact: true }).click();
   await expect(page.locator('.user-profile-description')).toContainText('A small shared library.');
   expect(profileReads).toHaveLength(1);
-  await navigation.getByRole('button', { name: 'Shares', exact: true }).click();
+  await page.locator('#user-view-shares').click();
   await expect(tree.locator('.share-tree-name')).toHaveText(['Fixture', 'Selected.txt', 'Unselected.txt', 'Nested']);
   await expect(page.locator('.share-tree-row.file').filter({ has: page.getByText('Unselected.txt', { exact: true }) }).getByRole('checkbox')).toBeChecked();
   expect(profileReads).toHaveLength(1);
   expect(browseSnapshots).toHaveLength(1);
+  // A click beside a folder's checkbox toggles that folder and keeps the rest of the selection.
+  await nested.click({ position: { x: 12, y: 20 } });
+  await expect(nested.getByRole('checkbox')).toBeChecked();
+  await expect(page.locator('.share-tree-row.file').filter({ has: page.getByText('Unselected.txt', { exact: true }) }).getByRole('checkbox')).toBeChecked();
   // Viewing a peer's folder from filtered results opens its link: the address and the filter follow it.
   await filter.fill('Nest');
   const nestedFolder = tree.locator('.share-tree-row.folder').filter({ has: page.getByText('Nested', { exact: true }) });
@@ -491,7 +511,7 @@ test('excludes an unloaded subfolder and restores a deeper branch with a file ex
   await expect(page.locator('.share-tree-row.keyboard-current')).toHaveCount(0);
   await page.keyboard.press('ArrowDown');
   await expect(page.locator('.share-tree-row').first()).toBeFocused();
-  await page.getByRole('heading', { name: 'Shares', exact: true }).click();
+  await page.getByRole('heading', { name: 'Users', exact: true }).click();
   await expect(page.locator('.share-tree-row.keyboard-current')).toHaveCount(0);
   await page.keyboard.press('ArrowDown');
   await expect(page.locator('.share-tree-row').first()).toBeFocused();
@@ -568,6 +588,7 @@ test('retries a failed profile request and opens a conversation with that exact 
     await page.route(route, (request) => request.abort());
     await page.goto(`/users/${encodeURIComponent(username)}`);
     await expect(page.getByRole('alert')).toContainText('Profile unavailable');
+    await expect(page.getByTestId('pending-username')).toHaveText(username);
     await page.unroute(route);
     await page.getByRole('button', { name: 'Retry', exact: true }).click();
     await expect(page.getByRole('heading', { name: username, exact: true })).toBeVisible();

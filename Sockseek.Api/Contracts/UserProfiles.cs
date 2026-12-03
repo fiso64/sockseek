@@ -20,6 +20,8 @@ public enum ResourceSectionState
     Available,
     Unavailable,
     TimedOut,
+    /// <summary>Still being requested; only in a partial profile.</summary>
+    Pending,
 }
 
 public sealed record UserProfileSectionDto(

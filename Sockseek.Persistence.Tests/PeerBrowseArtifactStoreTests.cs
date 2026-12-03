@@ -133,7 +133,7 @@ public sealed class PeerBrowseArtifactStoreTests
     }
 
     [TestMethod]
-    public async Task LatestLookup_UsesOptionalFreshnessWithoutExtendingRetention()
+    public async Task LatestLookup_UsesOptionalFreshnessAndLatestSharesDoNotExpire()
     {
         await using var directory = new TemporaryDirectory();
         var clock = new ManualTimeProvider(new DateTimeOffset(2026, 8, 12, 10, 0, 0, TimeSpan.Zero));
@@ -148,8 +148,17 @@ public sealed class PeerBrowseArtifactStoreTests
         clock.Advance(TimeSpan.FromTicks(1));
         Assert.IsNull(await store.FindLatestAsync("local", "Peer", TimeSpan.FromMinutes(5)));
         Assert.AreEqual(resource.BrowseId, (await store.FindLatestAsync("local", "Peer", maximumAge: null))!.BrowseId);
-        clock.Advance(TimeSpan.FromHours(24) - TimeSpan.FromMinutes(5));
-        Assert.IsNull(await store.FindLatestAsync("local", "Peer", maximumAge: null));
+        clock.Advance(TimeSpan.FromDays(365));
+        await store.EvictAsync();
+        Assert.AreEqual(resource.BrowseId, (await store.FindLatestAsync("local", "Peer", maximumAge: null))!.BrowseId);
+
+        // A refresh replaces it; the old generation stays readable for a while, then goes.
+        PeerBrowseResource refreshed = await CompleteEmptyAsync(store);
+        Assert.AreEqual(refreshed.BrowseId, (await store.FindLatestAsync("local", "Peer", maximumAge: null))!.BrowseId);
+        Assert.IsNotNull(await store.GetAsync(resource.BrowseId));
+        clock.Advance(PeerBrowseArtifactStore.DefaultResourceRetention);
+        Assert.IsNull(await store.GetAsync(resource.BrowseId));
+        Assert.IsNotNull(await store.GetAsync(refreshed.BrowseId));
     }
 
     [TestMethod]
@@ -210,18 +219,19 @@ public sealed class PeerBrowseArtifactStoreTests
             resourceRetention: TimeSpan.FromMinutes(1));
         PeerBrowseResource resource = await CompleteEmptyAsync(store);
         await using PeerBrowseArtifactStore.ArtifactLease lease = await store.AcquireLeaseAsync(resource.BrowseId);
+        await CompleteEmptyAsync(store);
 
         clock.Advance(TimeSpan.FromMinutes(2));
         await store.EvictAsync();
 
         Assert.IsNull(await store.GetAsync(resource.BrowseId));
-        Assert.AreEqual(1, Directory.EnumerateFiles(Path.Combine(store.RootDirectory, "artifacts")).Count());
+        Assert.AreEqual(2, Directory.EnumerateFiles(Path.Combine(store.RootDirectory, "artifacts")).Count());
 
         await lease.DisposeAsync();
         await store.EvictAsync();
 
         Assert.IsNull(await store.GetAsync(resource.BrowseId));
-        Assert.AreEqual(0, Directory.EnumerateFiles(Path.Combine(store.RootDirectory, "artifacts")).Count());
+        Assert.AreEqual(1, Directory.EnumerateFiles(Path.Combine(store.RootDirectory, "artifacts")).Count());
     }
 
     [TestMethod]

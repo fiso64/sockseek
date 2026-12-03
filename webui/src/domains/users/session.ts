@@ -6,29 +6,45 @@ import type { DownloadOptions } from '../jobs/download-options';
 export type UserBrowseView = 'user' | 'shares';
 export interface PageState { directoryCursor: string | null; fileCursor: string | null; loading: boolean; loaded: boolean; error: Error | null; }
 
-/** Each tab remembers its last explicit user and saves its view on unmount.
+/** The Users page remembers its last explicit user, whose profile and files it shows, and saves its view on unmount.
  * Requests and DOM remain owned by the mounted page, not by this cache. */
 export interface UserBrowserSession {
   username: string;
+  /** Opened by the user, not restored after a reload: reused shares then say how old they are. */
+  opened: boolean;
   shares: ShareBrowserSession;
   snapshot?: {
     profile: UserProfileDto | null;
     browse: UserBrowseDto | null;
+    reusedBrowse: boolean;
   };
 }
 
-export function userBrowserSession(username = ''): UserBrowserSession {
-  return { username, shares: {} };
+export function userBrowserSession(username = '', opened = false): UserBrowserSession {
+  return { username, opened, shares: {} };
 }
 
-export function loadUserBrowserSession(view: UserBrowseView): UserBrowserSession {
-  try { return userBrowserSession(sessionStorage.getItem(`sockseek.userBrowser.${view}`) ?? ''); }
+export function loadUserBrowserSession(): UserBrowserSession {
+  try { return userBrowserSession(sessionStorage.getItem('sockseek.userBrowser') ?? ''); }
   catch { return userBrowserSession(); }
 }
 
-export function saveUserBrowserUsername(view: UserBrowseView, username: string): void {
-  try { sessionStorage.setItem(`sockseek.userBrowser.${view}`, username); }
+export function saveUserBrowserUsername(username: string): void {
+  try { sessionStorage.setItem('sockseek.userBrowser', username); }
   catch { /* Navigation still works when browser storage is disabled. */ }
+}
+
+/** The stored browse last shown as reused, so a reload still dates it. */
+export function reusedBrowseId(): string | null {
+  try { return sessionStorage.getItem('sockseek.userBrowser.reused'); }
+  catch { return null; }
+}
+
+export function rememberReusedBrowse(browseId: string | null): void {
+  try {
+    if (browseId) sessionStorage.setItem('sockseek.userBrowser.reused', browseId);
+    else sessionStorage.removeItem('sockseek.userBrowser.reused');
+  } catch { /* The label is lost on reload when browser storage is disabled. */ }
 }
 
 export interface ShareBrowserSession {

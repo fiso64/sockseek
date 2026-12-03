@@ -190,11 +190,39 @@ input[type="checkbox"]:checked {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.2 6.2 4.7 8.5 9.8 3.3' fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   box-shadow: var(--checkbox-checked-shadow);
 }
+/* Everything is selected, including what the current view hides. */
+input[type="checkbox"].check-all:checked {
+  background-size: 13px 13px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M1 7.4 3.4 9.8 8.4 4M6.6 9.8 7 10 13 4' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
 input[type="checkbox"]:indeterminate {
   border-color: color-mix(in srgb, var(--muted) 70%, var(--border-strong));
   background-color: color-mix(in srgb, var(--muted) 45%, var(--surface));
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6h7' fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E");
 }
+
+/* Visual only: the control around it owns the role and checked state. */
+.switch {
+  width: 28px;
+  height: 16px;
+  padding: 2px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--checkbox-background);
+  box-shadow: var(--checkbox-shadow);
+}
+.switch::before {
+  content: '';
+  display: block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: transform 120ms ease-out;
+}
+.switch.on { border-color: var(--accent); background: var(--accent-fill); box-shadow: var(--checkbox-checked-shadow); }
+.switch.on::before { background: white; transform: translateX(12px); }
+@media (prefers-reduced-motion: reduce) { .switch::before { transition: none; } }
 
 .status-label {
   --status-color: var(--muted);

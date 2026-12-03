@@ -133,7 +133,7 @@ test('serves a peer upload through live progress and retained history', async ({
   await page.keyboard.press('Escape');
   await expect(details).toHaveCount(0);
   await page.getByRole('button', { name: 'Actions for upload-peer', exact: true }).click();
-  await expect(page.getByRole('menuitem', { name: 'Shares', exact: true })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Files', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(card.getByRole('button', { name: 'Complete', exact: true })).toBeVisible();
   await expect(card.locator('.folder-transfer-footer')).toHaveCount(0);

@@ -270,8 +270,8 @@ export class DaemonApiClient {
     return this.http.get(`/transfers/analytics${queryString({ range })}`, signal);
   }
 
-  getUserProfile(username: string, refresh = false, signal?: AbortSignal): Promise<UserProfileDto> {
-    return this.http.get(`/users/${encodeURIComponent(username)}/profile${queryString({ refresh })}`, signal);
+  getUserProfile(username: string, refresh = false, signal?: AbortSignal, partial = false): Promise<UserProfileDto> {
+    return this.http.get(`/users/${encodeURIComponent(username)}/profile${queryString(partial ? { partial } : { refresh })}`, signal);
   }
 
   startUserBrowse(username: string, refresh = false, signal?: AbortSignal): Promise<UserBrowseDto> {

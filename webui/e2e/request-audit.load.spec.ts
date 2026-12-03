@@ -3,7 +3,7 @@ import { request as httpRequest } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { readdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { test, expect, fixtureApiHeaders, measureApi, jobRequest } from './fixtures';
+import { test, expect, fixtureApiHeaders, measureApi, jobRequest, chooseSearchMode } from './fixtures';
 import type { Schema } from '../src/api/types';
 import type { Request } from '@playwright/test';
 
@@ -62,8 +62,7 @@ test('measures common UI requests and a 10k-file search @Load', async ({ page, d
 
   await daemon.command('large-search');
   phase = 'large search';
-  await page.getByRole('button', { name: /Search result mode:.*Choose mode/ }).click();
-  await page.getByRole('menuitemradio', { name: 'File Search', exact: true }).click();
+  await chooseSearchMode(page, 'File Search');
   const searchStart = performance.now();
   const viewResponse = page.waitForResponse(response =>
     response.request().method() === 'POST'

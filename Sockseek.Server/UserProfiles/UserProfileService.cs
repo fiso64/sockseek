@@ -1,3 +1,4 @@
+using Sockseek.Core.Services;
 using Sockseek.Api;
 using Sockseek.Core.Diagnostics;
 using Sockseek.Core.Sharing;
@@ -48,7 +49,7 @@ public sealed class UserProfileService : IAsyncDisposable
     private readonly TimeSpan sectionTimeout;
     private readonly ILogger<UserProfileService> logger;
     private readonly SemaphoreSlim gate = new(1, 1);
-    private readonly Dictionary<ProfileKey, Task<CachedProfile>> active = [];
+    private readonly Dictionary<ProfileKey, ActiveProfile> active = [];
     private readonly Dictionary<ProfileKey, CachedProfile> cache = [];
     private readonly SemaphoreSlim networkGate;
     private readonly CancellationTokenSource lifetime = new();
@@ -82,16 +83,36 @@ public sealed class UserProfileService : IAsyncDisposable
         networkGate = new SemaphoreSlim(networkConcurrency, networkConcurrency);
     }
 
+    /// <param name="partial">Return the server's statistics without waiting for a slow peer.</param>
     public async Task<UserProfileDto> GetAsync(
         string username,
         bool refresh = false,
-        CancellationToken cancellationToken = default)
-        => (await GetEntryAsync(username, refresh, cancellationToken).ConfigureAwait(false)).Profile;
+        CancellationToken cancellationToken = default,
+        bool partial = false)
+    {
+        (CachedProfile? cached, ActiveProfile? running) = await FindOrStartAsync(
+            username, refresh, cancellationToken).ConfigureAwait(false);
+        if (cached is not null)
+            return cached.Profile;
+        if (partial)
+        {
+            await Task.WhenAny(running!.Partial.Task, running.Completion)
+                .WaitAsync(cancellationToken).ConfigureAwait(false);
+            if (!running.Completion.IsCompleted)
+                return await running.Partial.Task.ConfigureAwait(false);
+        }
+        // The daemon owns the operation; cancelling one HTTP/CLI waiter detaches.
+        return (await running!.Completion.WaitAsync(cancellationToken).ConfigureAwait(false)).Profile;
+    }
 
     public async Task<UserPicture?> GetPictureAsync(
         string username,
         CancellationToken cancellationToken = default)
-        => (await GetEntryAsync(username, refresh: false, cancellationToken).ConfigureAwait(false)).Picture;
+    {
+        (CachedProfile? cached, ActiveProfile? running) = await FindOrStartAsync(
+            username, refresh: false, cancellationToken).ConfigureAwait(false);
+        return (cached ?? await running!.Completion.WaitAsync(cancellationToken).ConfigureAwait(false)).Picture;
+    }
 
     public void OnSoulseekStateChanged(SoulseekClientStates state)
     {
@@ -118,7 +139,8 @@ public sealed class UserProfileService : IAsyncDisposable
             sessionStartup = null;
     }
 
-    private async Task<CachedProfile> GetEntryAsync(
+    /// <summary>Exactly one of the two is returned.</summary>
+    private async Task<(CachedProfile? Cached, ActiveProfile? Active)> FindOrStartAsync(
         string username,
         bool refresh,
         CancellationToken cancellationToken)
@@ -141,16 +163,15 @@ public sealed class UserProfileService : IAsyncDisposable
             ?? throw new UserProfileUnavailableException("Soulseek is not logged in."));
         var key = new ProfileKey(localAccount, username);
 
-        Task<CachedProfile> operation;
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (active.TryGetValue(key, out Task<CachedProfile>? running))
+            if (active.TryGetValue(key, out ActiveProfile? running))
             {
                 UserProfileLogMessages.JoinedActive(logger, peerHash);
-                operation = running;
+                return (null, running);
             }
-            else if (!refresh
+            if (!refresh
                 && cache.TryGetValue(key, out CachedProfile? existing))
             {
                 existing.LastAccess = utcNow();
@@ -158,24 +179,20 @@ public sealed class UserProfileService : IAsyncDisposable
                     logger,
                     peerHash,
                     (long)(utcNow() - existing.Profile.ObservedAtUtc).TotalMilliseconds);
-                return existing;
+                return (existing, null);
             }
-            else
-            {
-                CancellationToken connectionToken;
-                lock (connectionSync)
-                    connectionToken = connectionLifetime.Token;
-                operation = RunAndStoreAsync(key, peerHash, connectionToken);
-                active.Add(key, operation);
-            }
+            CancellationToken connectionToken;
+            lock (connectionSync)
+                connectionToken = connectionLifetime.Token;
+            var partial = new TaskCompletionSource<UserProfileDto>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var started = new ActiveProfile(partial, RunAndStoreAsync(key, peerHash, partial, connectionToken));
+            active.Add(key, started);
+            return (null, started);
         }
         finally
         {
             gate.Release();
         }
-
-        // The daemon owns the operation; cancelling one HTTP/CLI waiter detaches.
-        return await operation.WaitAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private async Task EnsureSessionAsync(CancellationToken cancellationToken)
@@ -206,6 +223,7 @@ public sealed class UserProfileService : IAsyncDisposable
     private async Task<CachedProfile> RunAndStoreAsync(
         ProfileKey key,
         string peerHash,
+        TaskCompletionSource<UserProfileDto> partial,
         CancellationToken connectionToken)
     {
         using OperationLogScope operationLog = OperationLogScope.Start(
@@ -232,6 +250,13 @@ public sealed class UserProfileService : IAsyncDisposable
                 logger,
                 peerHash,
                 "statistics");
+            if (await Task.WhenAny(infoTask, statisticsTask).ConfigureAwait(false) == statisticsTask
+                && await statisticsTask.ConfigureAwait(false) is { Value: not null } early)
+            {
+                var pending = new SectionResult<UserInfo>(
+                    new UserProfileSectionDto(ResourceSectionState.Pending, null), null);
+                partial.TrySetResult(Compose(key.Username, pending, early, pending.Section, null, utcNow()));
+            }
             await Task.WhenAll(infoTask, statisticsTask).ConfigureAwait(false);
 
             SectionResult<UserInfo> info = await infoTask.ConfigureAwait(false);
@@ -240,31 +265,8 @@ public sealed class UserProfileService : IAsyncDisposable
             (UserProfileSectionDto PictureSection, UserPicture? Picture) picture =
                 await ResolvePictureAsync(info, operation.Token, logger, peerHash).ConfigureAwait(false);
             DateTimeOffset observedAt = utcNow();
-            var profile = new UserProfileDto(
-                key.Username,
-                false,
-                false,
-                info.Section,
-                statistics.Section,
-                picture.PictureSection,
-                info.Value is { } infoValue
-                    ? UserProfileText.NormalizeDescription(infoValue.Description)
-                    : null,
-                NonNegative(statistics.Value?.FileCount),
-                NonNegative(statistics.Value?.DirectoryCount),
-                NonNegative(statistics.Value?.AverageSpeed),
-                UploadCount(statistics.Value?.UploadCount),
-                NonNegativeInt(info.Value?.UploadSlots),
-                NonNegativeInt(info.Value?.QueueLength),
-                info.Value?.HasFreeUploadSlot,
-                picture.Picture is { } image
-                    ? new UserPictureRefDto(
-                        $"/api/users/{Uri.EscapeDataString(key.Username)}/picture?v={image.ETag.Trim('"')}",
-                        image.MediaType,
-                        image.Bytes.Length,
-                        image.ETag)
-                    : null,
-                observedAt);
+            UserProfileDto profile = Compose(
+                key.Username, info, statistics, picture.PictureSection, picture.Picture, observedAt);
             var cached = new CachedProfile(profile, picture.Picture, observedAt);
 
             await gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
@@ -334,6 +336,39 @@ public sealed class UserProfileService : IAsyncDisposable
         }
     }
 
+    private static UserProfileDto Compose(
+        string username,
+        SectionResult<UserInfo> info,
+        SectionResult<UserStatistics> statistics,
+        UserProfileSectionDto pictureSection,
+        UserPicture? picture,
+        DateTimeOffset observedAt)
+        => new(
+            username,
+            false,
+            false,
+            info.Section,
+            statistics.Section,
+            pictureSection,
+            info.Value is { } infoValue
+                ? UserProfileText.NormalizeDescription(infoValue.Description)
+                : null,
+            NonNegative(statistics.Value?.FileCount),
+            NonNegative(statistics.Value?.DirectoryCount),
+            NonNegative(statistics.Value?.AverageSpeed),
+            UploadCount(statistics.Value?.UploadCount),
+            NonNegativeInt(info.Value?.UploadSlots),
+            NonNegativeInt(info.Value?.QueueLength),
+            info.Value?.HasFreeUploadSlot,
+            picture is null
+                ? null
+                : new UserPictureRefDto(
+                    $"/api/users/{Uri.EscapeDataString(username)}/picture?v={picture.ETag.Trim('"')}",
+                    picture.MediaType,
+                    picture.Bytes.Length,
+                    picture.ETag),
+            observedAt);
+
     private static async Task<SectionResult<T>> CaptureAsync<T>(
         Func<CancellationToken, Task<T>> request,
         CancellationToken operationToken,
@@ -373,7 +408,9 @@ public sealed class UserProfileService : IAsyncDisposable
             UserProfileLogMessages.SectionFailed(
                 logger, exception, peerHash, section);
             return new SectionResult<T>(
-                new UserProfileSectionDto(ResourceSectionState.Unavailable, "request-failed"),
+                new UserProfileSectionDto(
+                    ResourceSectionState.Unavailable,
+                    PeerConnectionFailure.Matches(exception) ? PeerConnectionFailure.Code : "request-failed"),
                 null);
         }
     }
@@ -450,7 +487,7 @@ public sealed class UserProfileService : IAsyncDisposable
         await gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
         try
         {
-            pending = active.Values.ToArray();
+            pending = active.Values.Select(value => value.Completion).ToArray<Task>();
             cache.Clear();
         }
         finally
@@ -468,6 +505,10 @@ public sealed class UserProfileService : IAsyncDisposable
 
     private sealed record SectionResult<T>(UserProfileSectionDto Section, T? Value)
         where T : class;
+
+    private sealed record ActiveProfile(
+        TaskCompletionSource<UserProfileDto> Partial,
+        Task<CachedProfile> Completion);
 
     private sealed class CachedProfile(
         UserProfileDto profile,

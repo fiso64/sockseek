@@ -11,6 +11,7 @@ internal static class UserProfileEndpoints
             .MapErrors(Failure)
             .WithTags("User Browsing")
             .WithSummary("Gets a composite remote Soulseek user profile.")
+            .WithDescription("With `partial`, the server's statistics are returned as soon as they arrive, and the sections still requested from the peer are `Pending`.")
             .Produces<UserProfileDto>()
             .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest)
             .Produces<ApiErrorDto>(StatusCodes.Status503ServiceUnavailable);
@@ -52,7 +53,8 @@ internal static class UserProfileEndpoints
         DaemonRuntime runtime,
         ILoggerFactory loggerFactory,
         CancellationToken cancellationToken,
-        bool refresh = false)
+        bool refresh = false,
+        bool partial = false)
     {
         UserProfileService? service = runtime.UserProfiles;
         if (service is null)
@@ -65,7 +67,8 @@ internal static class UserProfileEndpoints
         UserProfileDto profile = await service.GetAsync(
             username,
             refresh,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken,
+            partial).ConfigureAwait(false);
         var restrictions = runtime.SoulseekRuntime!.Restrictions;
         return Results.Ok(profile with
         {

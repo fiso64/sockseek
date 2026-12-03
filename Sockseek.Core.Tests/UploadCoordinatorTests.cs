@@ -41,29 +41,37 @@ public sealed class UploadCoordinatorTests
     }
 
     [TestMethod]
-    public async Task AdjacentUploadDirectoryRunsHaveDistinctOpaqueGroupRefs()
+    public async Task EachFolderKeepsOneCardWhileItsRequestsInterleaveUntilItFinishes()
     {
         await using var fixture = await CatalogFixture.CreateAsync(
-            ("One.bin", "one"), ("Two.bin", "two"), ("Three.bin", "three"));
+            ("A/One.bin", "one"), ("B/One.bin", "one"), ("A/Two.bin", "two"), ("B/Two.bin", "two"));
         var protocol = new BlockingProtocolInvoker();
-        await using var coordinator = CreateCoordinator(fixture, protocol, slots: 1);
+        await using var coordinator = new UploadCoordinator(fixture, protocol,
+            new PeerRestrictionPolicy(new PeerRestrictionSettings()), new UploadScheduler(new UploadSettings { Slots = 1 }),
+            folderRunGrace: TimeSpan.Zero);
 
-        var first = await coordinator.AdmitAsync("alice", null, @"Public\One.bin");
+        var aOne = await coordinator.AdmitAsync("alice", null, @"Public\A\One.bin");
         await protocol.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        var second = await coordinator.AdmitAsync("alice", null, @"Public\Two.bin");
-        var otherPeer = await coordinator.AdmitAsync("bob", null, @"Public\One.bin");
-        var later = await coordinator.AdmitAsync("alice", null, @"Public\Three.bin");
+        var bOne = await coordinator.AdmitAsync("alice", null, @"Public\B\One.bin");
+        var otherPeer = await coordinator.AdmitAsync("bob", null, @"Public\A\One.bin");
+        var aTwo = await coordinator.AdmitAsync("alice", null, @"Public\A\Two.bin");
+        var bTwo = await coordinator.AdmitAsync("alice", null, @"Public\B\Two.bin");
 
         var snapshots = coordinator.Snapshot().ToDictionary(snapshot => snapshot.TransferId);
-        string firstRef = snapshots[first.TransferId!.Value].GroupRef!;
-        Assert.IsFalse(string.IsNullOrWhiteSpace(firstRef));
-        Assert.AreEqual(firstRef, snapshots[second.TransferId!.Value].GroupRef);
-        Assert.AreNotEqual(firstRef, snapshots[otherPeer.TransferId!.Value].GroupRef);
-        Assert.AreNotEqual(firstRef, snapshots[later.TransferId!.Value].GroupRef);
-        Assert.IsTrue(snapshots.Values.All(snapshot => snapshot.GroupDisplayPath == @"Public"));
+        string GroupOf(UploadCoordinatorAdmission admission) => snapshots[admission.TransferId!.Value].GroupRef!;
+        Assert.AreEqual(GroupOf(aOne), GroupOf(aTwo));
+        Assert.AreEqual(GroupOf(bOne), GroupOf(bTwo));
+        Assert.AreNotEqual(GroupOf(aOne), GroupOf(bOne));
+        Assert.AreNotEqual(GroupOf(aOne), GroupOf(otherPeer));
+        Assert.AreEqual(@"Public\A", snapshots[aOne.TransferId!.Value].GroupDisplayPath);
 
         protocol.Release.TrySetResult();
-        await WaitForStateAsync(coordinator, later.TransferId!.Value, UploadTransferState.Completed);
+        foreach (var admission in new[] { aOne, bOne, otherPeer, aTwo, bTwo })
+            await WaitForStateAsync(coordinator, admission.TransferId!.Value, UploadTransferState.Completed);
+        // Downloading the folder again after the card finished starts a new one.
+        var again = await coordinator.AdmitAsync("alice", null, @"Public\A\One.bin");
+        await WaitForStateAsync(coordinator, again.TransferId!.Value, UploadTransferState.Completed);
+        Assert.AreNotEqual(GroupOf(aOne), coordinator.GetTransfer(again.TransferId!.Value)!.GroupRef);
     }
 
     [TestMethod]
@@ -564,15 +572,18 @@ public sealed class UploadCoordinatorTests
             long id = 0;
             foreach (var entry in entries)
             {
-                string localPath = Path.Combine(rootPath, entry.Name);
+                // A name may include subfolders, written with '/'.
+                string relativePath = entry.Name.Replace('/', Path.DirectorySeparatorChar);
+                string localPath = Path.Combine(rootPath, relativePath);
+                Directory.CreateDirectory(Path.GetDirectoryName(localPath)!);
                 await File.WriteAllTextAsync(localPath, entry.Contents);
-                await using var opened = SafeSharedFileOpener.Open(rootPath, entry.Name);
-                string remotePath = $@"Public\{entry.Name}";
+                await using var opened = SafeSharedFileOpener.Open(rootPath, relativePath);
+                string remotePath = $@"Public\{entry.Name.Replace('/', '\\')}";
                 var file = new ShareCatalogFile(
                     ++id,
                     1,
                     1,
-                    entry.Name,
+                    relativePath,
                     remotePath,
                     RemotePathKey.Create(remotePath),
                     opened.Fingerprint.SizeBytes,

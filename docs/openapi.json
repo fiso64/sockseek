@@ -12,6 +12,7 @@
           "User Browsing"
         ],
         "summary": "Gets a composite remote Soulseek user profile.",
+        "description": "With `partial`, the server's statistics are returned as soon as they arrive, and the sections still requested from the peer are `Pending`.",
         "parameters": [
           {
             "name": "username",
@@ -23,6 +24,14 @@
           },
           {
             "name": "refresh",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "name": "partial",
             "in": "query",
             "schema": {
               "type": "boolean",
@@ -20074,7 +20083,8 @@
         "enum": [
           "Available",
           "Unavailable",
-          "TimedOut"
+          "TimedOut",
+          "Pending"
         ]
       },
       "ResultRejection": {

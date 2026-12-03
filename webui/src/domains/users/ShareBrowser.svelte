@@ -13,6 +13,7 @@
   import { formatBytes, formatCount } from '../../app/format';
   import Icon from '../../components/Icon.svelte';
   import UsernameLink from '../../components/UsernameLink.svelte';
+  import RelativeTime from '../../components/RelativeTime.svelte';
   import type { UserLinkActions } from '../../app/navigation';
   import LockedIndicator from '../../components/LockedIndicator.svelte';
   import ResultFilterControl from '../../components/ResultFilterControl.svelte';
@@ -34,7 +35,9 @@
   interface TreeRowPage { kind: 'page'; parentKey: string; page: PageState; depth: number; }
   type TreeRow = TreeRowDirectory | TreeRowFile | TreeRowPage;
 
-  let { source: input, session = {}, position, connected = true, configurationRevision, userActions, onopenjob, onleavelink }: {
+  let { source: input, session = {}, position, connected = true, configurationRevision, fetchedAt, userActions, onopenjob, onleavelink }: {
+    /** When reused shares were fetched; shown so stored shares are not taken for current ones. */
+    fetchedAt?: string | null;
     source: ShareBrowserSource; session?: ShareBrowserSession; position?: ShareBrowserPosition; connected?: boolean; configurationRevision?: number;
     /** The filter no longer shows the linked folder or file it was opened with. */
     onleavelink?: () => void;
@@ -83,7 +86,7 @@
   });
   // One menu serves every row. Rows only carry a bare button; its row's key
   // resolves the entry when clicked, so large trees pay no per-row state.
-  let rowMenu = $state<{ anchor: HTMLElement; path: string; folder: boolean }>();
+  let rowMenu = $state<{ anchor: HTMLElement; key: string; path: string; folder: boolean }>();
   function rowEntry(key: string): { path: string; folder: boolean } | null {
     const id = key.slice(2), folder = key.startsWith('d:');
     if (filterQuery) {
@@ -106,7 +109,7 @@
     const anchor = event.currentTarget as HTMLElement;
     const key = anchor.closest<HTMLElement>('[data-keyboard-item]')?.dataset.keyboardItem;
     const entry = key ? rowEntry(key) : null;
-    rowMenu = entry && rowMenu?.anchor !== anchor ? { anchor, ...entry } : undefined;
+    rowMenu = key && entry && rowMenu?.anchor !== anchor ? { anchor, key, ...entry } : undefined;
   }
   async function copyRowLink(): Promise<void> {
     if (!rowMenu) return;
@@ -118,6 +121,14 @@
       return;
     }
     await copySoulseekLink(formatSoulseekLink(username, path, folder));
+  }
+  /** A filtered folder's checkbox only covers its matches; this takes everything in it. */
+  function selectRowFolder(): void {
+    if (!rowMenu) return;
+    selectionRevision++;
+    collectingMatches = false;
+    setSelection([rowMenu.key], true);
+    rowMenu = undefined;
   }
   /** Shows a folder as its link does: filtered to its path. Back returns to the filter it replaced. */
   function viewRowFolder(): void {
@@ -161,6 +172,8 @@
   let filterRevision = 0;
   let filterRequest: AbortController | null = null;
   let collectingMatches = $state(false);
+  // Matching files read beyond the loaded pages while selecting folders under this filter.
+  let collectedMatches = $state.raw<ReadonlySet<string>>(new Set());
   let selectionRevision = 0;
   let selected = $state<Set<string>>(saved?.selected ?? new Set());
   let excludedSelection = $state<Set<string>>(saved?.excludedSelection ?? new Set());
@@ -230,6 +243,22 @@
   });
   let selectionProjection = $derived(projectSelection(selected, excludedSelection, selectionParent, selectionSize));
   let selectedCount = $derived(selectionProjection.total);
+  /** Selected matches under each filtered folder, among the matches read so far. */
+  let selectedMatches = $derived.by(() => {
+    const counts = new Map<string, number>();
+    if (!filterQuery || !selected.size) return counts;
+    const matches = new Set(collectedMatches);
+    for (const item of filterItems) if (item.kind === 'File' && item.visibility === 'Public') matches.add(`f:${item.entryId}`);
+    for (const key of matches) {
+      if (!isSelectionChecked(key)) continue;
+      const visited = new Set<string>();
+      for (let parent = selectionParent(key); parent !== null && !visited.has(parent); parent = selectionParent(parent)) {
+        visited.add(parent);
+        counts.set(parent, (counts.get(parent) ?? 0) + 1);
+      }
+    }
+    return counts;
+  });
   const retryAfterExpiry = $derived(Boolean(retryKey) && isExpired(availabilityError));
   const downloadDisabled = $derived(!connected || (!available && !retryKey)
     || collectingMatches || selectedCount === 0 || requesting || optionsLoading || Boolean(optionsError));
@@ -261,8 +290,8 @@
       }
     }
     // Newly acquired shares were just confirmed by the daemon. Cached pages
-    // need one local summary read on return, then one at the reported expiry.
-    if (!untrack(() => available) || !schedule(source.expiresAt)) void confirm();
+    // need one local summary read on return, then one at the reported expiry, if any.
+    if (!untrack(() => available) || source.expiresAt && !schedule(source.expiresAt)) void confirm();
     return () => { clearTimeout(timer); request.abort(); };
   });
   $effect(() => {
@@ -273,7 +302,10 @@
     // A refined query keeps the previous matches on screen (inert) until its own
     // arrive, so the tree is not torn down and rebuilt for every query.
     const refining = query !== '' && untrack(() => filterKey !== '' && JSON.parse(filterKey)[0] === browseId && filterItems.length > 0);
-    if (key !== filterKey) collapsedFiltered = new Set();
+    if (key !== filterKey) {
+      collapsedFiltered = new Set();
+      collectedMatches = new Set();
+    }
     filterKey = key;
     filterRequest = null;
     filterRevision++;
@@ -450,13 +482,13 @@
     }
   }
 
-  async function selectFiltered(keys: string[], checked: boolean, included = selected, excluded = excludedSelection, promote = false) {
+  async function selectFiltered(keys: string[], checked: boolean, included = selected, excluded = excludedSelection) {
     const revision = ++selectionRevision;
     collectingMatches = false;
     const matchingFolders = new Map<string, number>();
     const direct = keys.filter(key => {
       const row = filteredEntries.get(key);
-      if (!checked || row?.kind !== 'Directory' || promote && isFolderPartial(key)) return true;
+      if (!checked || row?.kind !== 'Directory') return true;
       const count = Number(row.publicMatchingFileCount);
       if (count === Number(row.publicSubtreeFileCount)) return true;
       if (count > 0) matchingFolders.set(key, count);
@@ -468,7 +500,7 @@
     }
     const query = filterQuery;
     const signal = filterRequest?.signal ?? lifetime.signal;
-    const parents = new Map(selectedParents), sizes = new Map(selectedSizes);
+    const parents = new Map(selectedParents), sizes = new Map(selectedSizes), matches = new Set(collectedMatches);
     function collect(items: BrowseSearchPageDto['items']) {
       for (const item of items) {
         const directory = item.kind === 'Directory';
@@ -478,6 +510,7 @@
           continue;
         }
         if (item.visibility !== 'Public') continue;
+        matches.add(key);
         const parent = String(item.directoryId);
         let matched = false;
         for (let id: string | null | undefined = parent; id != null; id = parents.get('d:' + id)) {
@@ -506,6 +539,7 @@
         collect(page.items);
         cursor = page.nextCursor;
       }
+      collectedMatches = matches;
       selectedParents = parents;
       selectedSizes = sizes;
       // A selected but excluded directory owns the output tree. Explicit file
@@ -608,14 +642,18 @@
     return total > 0 && selectionProjection.subtreeCount(key) === total;
   }
 
+  /** Under a filter a folder is checked once its matches are, whatever else it contains. */
+  function isFilteredFolderChecked(key: string, matching: number): boolean {
+    return isSelectionChecked(key) || (matching > 0 && selectedMatches.get(key) === matching);
+  }
+
   function isFolderPartial(key: string): boolean {
     const count = selectionProjection.subtreeCount(key);
     return count > 0 && count < selectionCount(key);
   }
 
-  function beginRange(additive: boolean) {
-    const included = additive ? selected : new Set<string>();
-    const excluded = additive ? excludedSelection : new Set<string>();
+  function beginRange() {
+    const included = selected, excluded = excludedSelection;
     const parents = selectedParents, sizes = selectedSizes;
     return (rows: HTMLElement[], checked: boolean) => {
       selectedParents = parents;
@@ -686,6 +724,8 @@
   enabled: true,
   revision: [treeRows, filteredRows, filterLoading],
   beginRange: source.download && !requesting ? beginRange : undefined,
+  // File rows and checkboxes toggle, so a click beside a folder's checkbox must not replace the selection.
+  toggleOnClick: true,
   loadPage: key => {
     if (filterQuery) {
       if (browse) void loadFilter(browse.browseId, filterQuery, filterPage?.nextCursor ?? null, false);
@@ -703,6 +743,7 @@
           <div>
             <span class:peer-identity={Boolean(userActions)} data-testid="shares-username">{#if userActions}<UsernameLink username={browse.username} actions={userActions} />{:else}<span class="shares-username">{browse.username}</span>{/if}</span>
             <strong>{formatBytes(browse.totalFileBytes)} shared</strong>
+            {#if fetchedAt}<span class="shares-fetched" data-testid="shares-fetched">Fetched <RelativeTime timestamp={fetchedAt} lowercase /></span>{/if}
           </div>
           <!-- The count sits left of the field when there is room, else inside it;
                either way the field never changes size. -->
@@ -753,12 +794,17 @@
                 {@const key = `${item.kind === 'Directory' ? 'd' : 'f'}:${item.entryId}`}
                 {#if item.kind === 'Directory'}
                   {@const count = Number(item.totalSubtreeFileCount ?? item.publicSubtreeFileCount ?? 0)}
+                  {@const matching = Number(item.publicMatchingFileCount)}
+                  {@const folderChecked = isFilteredFolderChecked(key, matching)}
+                  {@const folderPartial = !folderChecked && isFolderPartial(key)}
+                  {@const hiddenSelected = matching < selectionCount(key) && isSelectionChecked(key)}
                   <div data-keyboard-item={key} data-range-disabled={selectionCount(key) === 0 || undefined} tabindex="-1" class="share-tree-row folder" style={`--share-depth:${depth}`} title={isInheritedSelection(key) && isSelectionChecked(key) ? 'Included by a selected parent folder' : undefined}>
-                    {#if item.visibility === 'Locked'}<LockedIndicator />{:else if source.download}<input type="checkbox" indeterminate={isFolderPartial(key)} aria-label={`Select ${item.displayPath}`} checked={isSelectionChecked(key)} disabled={!Number(item.publicMatchingFileCount) && !isFolderPartial(key) && !isSelectionChecked(key)}
+                    {#if item.visibility === 'Locked'}<LockedIndicator />{:else if source.download}<input type="checkbox" class:check-all={hiddenSelected} title={hiddenSelected ? 'Full folder selected, including files hidden by the filter' : undefined} indeterminate={folderPartial} aria-label={`Select ${item.displayPath}`} checked={folderChecked} disabled={!matching && !folderPartial && !folderChecked}
                       onchange={(event) => {
-                        event.currentTarget.checked = isSelectionChecked(key);
-                        event.currentTarget.indeterminate = isFolderPartial(key);
-                        void selectFiltered([key], !isSelectionChecked(key), selected, excludedSelection, true);
+                        // Matches may still have to be read: show the selection, not the click.
+                        event.currentTarget.checked = folderChecked;
+                        event.currentTarget.indeterminate = folderPartial;
+                        void selectFiltered([key], matching > 0 && !folderChecked);
                       }}/>{/if}
                     <!-- A click on the row toggles it (data-keyboard-disclosure-area keeps it from selecting the row);
                          its name stays selectable text. The chevron is the keyboard path. -->
@@ -862,6 +908,9 @@
     <div class="popover-panel share-row-menu" role="menu" aria-label="Share item actions" use:anchoredMenu={{ anchor: rowMenu.anchor, align: 'end' }}>
       <!-- Without a filter the folder is already in place in the tree. -->
       {#if rowMenu.folder && filterText.trim()}
+        {#if source.download && selectionCount(rowMenu.key) > 0 && !isSelectionChecked(rowMenu.key)}
+          <button type="button" role="menuitem" class="menu-item" data-action="select-full-folder" onclick={selectRowFolder}><Icon name="check" />Select full folder</button>
+        {/if}
         {#if source.local}
           <button type="button" role="menuitem" class="menu-item" data-action="view-share-folder" onclick={viewRowFolder}><Icon name="folder" />View folder</button>
         {:else}

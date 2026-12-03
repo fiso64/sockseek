@@ -63,7 +63,7 @@
   {#if open}
     <div class="popover-panel username-action-menu" role="menu" use:anchoredMenu={{ anchor: root, align: 'start', gap: 5 }}>
       <button class="menu-item" type="button" role="menuitem" onclick={(event) => choose('profile', event)}><Icon name="user" /><span>Profile</span></button>
-      <button class="menu-item" type="button" role="menuitem" onclick={(event) => choose('shares', event)}><Icon name="folder" /><span>Shares</span></button>
+      <button class="menu-item" type="button" role="menuitem" onclick={(event) => choose('shares', event)}><Icon name="folder" /><span>Files</span></button>
       <button class="menu-item" type="button" role="menuitem" onclick={(event) => choose('message', event)}><Icon name="chat" /><span>Message</span></button>
       <button class="menu-item" type="button" role="menuitem" data-testid="copy-username" onclick={(event) => void copy(event)}><Icon name={copied ? 'check' : 'copy'} /><span>{copied ? 'Copied' : 'Copy'}</span></button>
     </div>

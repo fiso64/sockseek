@@ -18,7 +18,13 @@ public sealed class PeerBrowseArtifactStore : IAsyncDisposable
     internal const int ArtifactFormatVersion = 13;
     // Versioned, so startup drops artifacts of an earlier format instead of failing to open them.
     private static readonly string ArtifactExtension = $".v{ArtifactFormatVersion}.browse";
+    /// <summary>
+    /// How long failed, cancelled and replaced browses stay. The latest completed
+    /// shares of a peer do not expire; only the byte and count targets evict them.
+    /// </summary>
     public static readonly TimeSpan DefaultResourceRetention = TimeSpan.FromHours(24);
+    // Stored in the required expiry column of a peer's latest completed browse.
+    private static readonly DateTimeOffset NeverExpires = DateTimeOffset.MaxValue;
     public const long DefaultArtifactByteBudget = 2L * 1024 * 1024 * 1024;
     public const int DefaultResourceCountTarget = 4_096;
 
@@ -151,7 +157,7 @@ public sealed class PeerBrowseArtifactStore : IAsyncDisposable
                 Add(interrupted, "$expires", Format(now + resourceRetention));
                 await interrupted.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
 
-                // Browses are short-lived: ones in an earlier artifact format are
+                // Browses are a cache: ones in an earlier artifact format are
                 // dropped (and their files removed below), not converted.
                 await using (var outdated = connection.CreateCommand())
                 {
@@ -226,7 +232,7 @@ public sealed class PeerBrowseArtifactStore : IAsyncDisposable
         Add(command, "$phase", (int)resource.Phase);
         Add(command, "$created", Format(resource.CreatedAt));
         Add(command, "$updated", Format(resource.UpdatedAt));
-        Add(command, "$expires", Format(resource.ExpiresAt));
+        Add(command, "$expires", Format(now + resourceRetention));
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         return resource;
     }
@@ -245,7 +251,8 @@ public sealed class PeerBrowseArtifactStore : IAsyncDisposable
         }
         if (resource is null
             || resource.State is PeerBrowseState.Queued or PeerBrowseState.Running
-            || resource.ExpiresAt > timeProvider.GetUtcNow())
+            || resource.ExpiresAt is not { } expiresAt
+            || expiresAt > timeProvider.GetUtcNow())
             return resource;
 
         await EvictAsync(cancellationToken).ConfigureAwait(false);
@@ -300,6 +307,41 @@ public sealed class PeerBrowseArtifactStore : IAsyncDisposable
                && File.Exists(ResolveArtifactPath(artifactFile))
             ? resource
             : null;
+    }
+
+    /// <summary>
+    /// The latest unexpired failure of a browse of this peer, ignoring ones that
+    /// say nothing about the peer: a lost Soulseek connection or a daemon restart.
+    /// </summary>
+    public async Task<PeerBrowseResource?> FindLatestPeerFailureAsync(
+        string localAccount,
+        string username,
+        CancellationToken cancellationToken = default)
+    {
+        await InitializeAsync(cancellationToken).ConfigureAwait(false);
+        localAccount = PeerIdentityValidator.ValidateUsername(localAccount);
+        username = PeerIdentityValidator.ValidateUsername(username);
+        await using SqliteConnection connection = await OpenRegistryAsync(
+            SqliteOpenMode.ReadOnly,
+            cancellationToken).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText =
+            ResourceSelect +
+            """
+             WHERE local_account = $account
+               AND username = $username
+               AND state = $failed
+               AND failure_code NOT IN ('connection-lost', 'daemon-restarted')
+               AND expires_at_utc > $now
+             ORDER BY updated_at_utc DESC
+             LIMIT 1;
+            """;
+        Add(command, "$account", localAccount);
+        Add(command, "$username", username);
+        Add(command, "$failed", (int)PeerBrowseState.Failed);
+        Add(command, "$now", Format(timeProvider.GetUtcNow()));
+        await using SqliteDataReader reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        return await reader.ReadAsync(cancellationToken).ConfigureAwait(false) ? ReadResource(reader) : null;
     }
 
     public Task MarkRunningAsync(Guid browseId, CancellationToken cancellationToken = default)
@@ -673,7 +715,10 @@ public sealed class PeerBrowseArtifactStore : IAsyncDisposable
             await using SqliteConnection connection = await OpenRegistryAsync(
                 SqliteOpenMode.ReadWrite,
                 cancellationToken).ConfigureAwait(false);
+            await using var transaction = (SqliteTransaction)await connection
+                .BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
             await using var command = connection.CreateCommand();
+            command.Transaction = transaction;
             command.CommandText =
                 """
                 UPDATE browse_resources
@@ -684,7 +729,7 @@ public sealed class PeerBrowseArtifactStore : IAsyncDisposable
                     total_file_bytes = $total_bytes,
                     updated_at_utc = $completed,
                     completed_at_utc = $completed,
-                    expires_at_utc = $expires,
+                    expires_at_utc = $never,
                     failure_code = NULL,
                     failure_message = NULL,
                     artifact_file = $artifact_file,
@@ -700,11 +745,33 @@ public sealed class PeerBrowseArtifactStore : IAsyncDisposable
             Add(command, "$files", progress.FileCount);
             Add(command, "$total_bytes", progress.TotalFileBytes);
             Add(command, "$completed", Format(now));
-            Add(command, "$expires", Format(now + resourceRetention));
+            Add(command, "$never", Format(NeverExpires));
             Add(command, "$artifact_file", fileName);
             Add(command, "$artifact_bytes", artifactBytes);
             if (await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) == 0)
                 throw new InvalidOperationException("The peer browse was no longer running when its artifact completed.");
+
+            // Clients may still be reading the generation this one replaces.
+            await using var replaced = connection.CreateCommand();
+            replaced.Transaction = transaction;
+            replaced.CommandText =
+                """
+                UPDATE browse_resources
+                SET expires_at_utc = $expires
+                WHERE local_account = $account
+                  AND username = $username
+                  AND state = $complete
+                  AND browse_id <> $id
+                  AND expires_at_utc = $never;
+                """;
+            Add(replaced, "$expires", Format(now + resourceRetention));
+            Add(replaced, "$account", resource.LocalAccount);
+            Add(replaced, "$username", resource.Username);
+            Add(replaced, "$complete", (int)PeerBrowseState.Complete);
+            Add(replaced, "$id", resource.BrowseId.ToString("D"));
+            Add(replaced, "$never", Format(NeverExpires));
+            await replaced.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
         catch
         {
@@ -973,7 +1040,7 @@ public sealed class PeerBrowseArtifactStore : IAsyncDisposable
             Parse(reader.GetString(10)),
             Parse(reader.GetString(11)),
             reader.IsDBNull(12) ? null : Parse(reader.GetString(12)),
-            Parse(reader.GetString(13)),
+            Parse(reader.GetString(13)) is var expiresAt && expiresAt == NeverExpires ? null : expiresAt,
             failureCode is null
                 ? null
                 : new PeerBrowseFailure(failureCode, reader.IsDBNull(17) ? "" : reader.GetString(17)),

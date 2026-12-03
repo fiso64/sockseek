@@ -40,7 +40,7 @@ public sealed record PeerBrowseResource(
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
     DateTimeOffset? CompletedAt,
-    DateTimeOffset ExpiresAt,
+    DateTimeOffset? ExpiresAt,
     PeerBrowseFailure? Failure,
     long Revision);
 

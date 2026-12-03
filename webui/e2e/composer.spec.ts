@@ -1,5 +1,5 @@
 import { nestedPageSize } from '../api-defaults';
-import { test, expect } from './fixtures';
+import { test, expect, chooseSearchMode } from './fixtures';
 import type { Schema } from '../src/api/types';
 import { readdir, stat, mkdir, writeFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
@@ -95,8 +95,7 @@ test('Ctrl+Enter opens New Job with the current query and edited search conditio
     const format = mode === 'File Search' ? 'PDF' : 'FLAC';
     const origin = mode === 'Album Search' ? '/overview' : '/system';
     await page.goto(origin);
-    await page.getByRole('button', { name: /Search result mode:.*Choose mode/ }).click();
-    await page.getByRole('menuitemradio', { name: mode, exact: true }).click();
+    await chooseSearchMode(page, mode);
     await page.locator('#global-search-simple').fill(mode === 'Album Search' ? 'Fixture artist - Fixture album' : 'Fixture song');
     await page.getByRole('button', { name: 'New search settings', exact: true }).click();
     const panel = page.locator('.search-config-popover');

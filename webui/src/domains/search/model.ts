@@ -16,16 +16,10 @@ const searchModes = {
     label: 'Album Search', family: 'album', kind: 'AlbumDirectories',
     description: 'Shows results as albums. Uses music-oriented default filters and ranking.',
   },
-  'song-groups': {
-    label: 'Song Groups', family: 'track', kind: 'TrackGroups',
-    description: 'Like Track Search, but combines matching copies from different peers into one result per song. Choose a copy within each result. Supports artist-only searches to show all distinct songs by an artist from Soulseek.',
-  },
-  'album-groups': {
-    label: 'Album Groups', family: 'album', kind: 'AlbumGroups',
-    description: 'Like Album Search, but combines matching album folders from different peers into one result per album. Choose a folder within each result. Supports artist-only searches to show all distinct songs by an artist from Soulseek.',
-  },
+  'song-groups': { label: 'Song Groups', family: 'track', kind: 'TrackGroups' },
+  'album-groups': { label: 'Album Groups', family: 'album', kind: 'AlbumGroups' },
 } as const satisfies Record<string, {
-  label: string; family: SearchModeFamily; kind: Schema<'SearchViewProjectionKind'>; description: string;
+  label: string; family: SearchModeFamily; kind: Schema<'SearchViewProjectionKind'>; description?: string;
 }>;
 
 export type SearchResultMode = keyof typeof searchModes;
@@ -33,6 +27,18 @@ export type SearchResultMode = keyof typeof searchModes;
 export const searchModeOptions = (Object.keys(searchModes) as SearchResultMode[]).map(value => ({
   ...searchModes[value], value, icon: value,
 }));
+
+/** What the picker offers: a family is also the name of its ungrouped mode. */
+export const searchFamilyOptions = (['generic', 'track', 'album'] as const).map(value => ({
+  ...searchModes[value], value, icon: value,
+}));
+
+export const groupCopiesLabel = 'Group copies';
+
+export function searchModeFor(family: SearchModeFamily, group: boolean): SearchResultMode {
+  if (!group || family === 'generic') return family;
+  return family === 'track' ? 'song-groups' : 'album-groups';
+}
 
 export function modeForProjection(kind: Schema<'SearchViewProjectionKind'>): SearchResultMode {
   const option = searchModeOptions.find(option => option.kind === kind);

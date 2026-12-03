@@ -16,17 +16,19 @@
     onchange: (value: string) => void;
     onfocussearch: () => void;
     onhelp?: () => void;
+    /** Shown on the button when the chosen mode is a variant of a listed option. */
+    current?: ModeIconOption;
+    toggle?: { label: string; icon: AppIconName; checked: boolean; disabled: boolean; onchange: (checked: boolean) => void };
     open: boolean;
   }
 
-  let { value, options, ariaLabel, onchange, onfocussearch, onhelp, open = $bindable() }: Props = $props();
+  let { value, options, ariaLabel, onchange, onfocussearch, onhelp, current: shown, toggle, open = $bindable() }: Props = $props();
   let root = $state<HTMLDivElement | null>(null);
 
-  let current = $derived(options.find((option) => option.value === value) ?? options[0]);
+  let current = $derived(shown ?? options.find((option) => option.value === value) ?? options[0]);
 
   function choose(nextValue: string): void {
     onchange(nextValue);
-    open = false;
     onfocussearch();
   }
 
@@ -48,7 +50,7 @@
 <div class="mode-icon-toggle" bind:this={root}>
   <button
     type="button"
-    class="button search-result-mode-button mode-icon-button"
+    class="button mode-icon-button"
     aria-label={`${ariaLabel}: ${current?.label ?? value}. Choose mode.`}
     aria-haspopup="menu"
     aria-expanded={open}
@@ -73,11 +75,26 @@
             onpointerdown={(event) => event.preventDefault()}
             onclick={() => choose(option.value)}
           >
-            <span class="mode-menu-check" aria-hidden="true">{option.value === value ? '✓' : ''}</span>
             <span class="mode-menu-icon" aria-hidden="true"><Icon name={option.icon} /></span>
             <span>{option.label}</span>
+            <span class="mode-menu-check" aria-hidden="true">{option.value === value ? '✓' : ''}</span>
           </button>
         {/each}
+        {#if toggle}
+          <div class="mode-menu-divider" role="separator"></div>
+          <button class="menu-item mode-menu-toggle"
+            type="button"
+            role="menuitemcheckbox"
+            aria-checked={toggle.checked}
+            disabled={toggle.disabled}
+            onpointerdown={(event) => event.preventDefault()}
+            onclick={() => { toggle.onchange(!toggle.checked); onfocussearch(); }}
+          >
+            <span class="mode-menu-icon" aria-hidden="true"><Icon name={toggle.icon} /></span>
+            <span>{toggle.label}</span>
+            <span class="switch" class:on={toggle.checked} aria-hidden="true"></span>
+          </button>
+        {/if}
       </div>
       {#if onhelp}
         <div class="mode-menu-footer">

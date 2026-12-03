@@ -10,6 +10,7 @@
   --content-max-width: 90rem;
   --content-gutter: clamp(20px, 4vw, 44px);
   --search-controls-max-width: 76rem;
+  --topbar-height: 64px;
 }
 
 * { box-sizing: border-box; }
@@ -54,7 +55,7 @@ input[type="number"]::-webkit-inner-spin-button { appearance: none; -webkit-appe
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 22px 14px 14px;
+  padding: 0 14px 14px;
   overflow: hidden;
   border-right: 1px solid var(--panel-border);
   box-shadow: var(--sidebar-shadow);
@@ -62,6 +63,17 @@ input[type="number"]::-webkit-inner-spin-button { appearance: none; -webkit-appe
 
 .brand { display: flex; align-items: center; gap: 10px; }
 .sidebar .brand { margin-bottom: 24px; padding: 0 5px; border: 0; background: transparent; }
+/* The brand is the sidebar's part of the top bar: one header band across the app. */
+.sidebar .brand {
+  height: var(--topbar-height);
+  flex: 0 0 auto;
+  margin: 0 -14px 16px;
+  padding: 0 19px;
+  border-bottom: 1px solid var(--panel-border);
+  border-radius: 0;
+  background: var(--header-background);
+  box-shadow: var(--header-shadow);
+}
 .brand-mark {
   width: 40px; height: 40px; flex: 0 0 auto; display: block; object-fit: contain; filter: var(--brand-filter);
 }
@@ -109,7 +121,7 @@ input[type="number"]::-webkit-inner-spin-button { appearance: none; -webkit-appe
   overflow: hidden;
 }
 .topbar {
-  height: 72px; padding: 0;
+  height: var(--topbar-height); padding: 0;
   border-bottom: 1px solid var(--panel-border);
   background: var(--header-background);
   box-shadow: var(--header-shadow);
@@ -121,21 +133,21 @@ input[type="number"]::-webkit-inner-spin-button { appearance: none; -webkit-appe
 
 .global-search { width: 100%; max-width: var(--search-controls-max-width); flex: 1 1 var(--search-controls-max-width); }
 .search-bar {
-  height: 48px; display: flex; align-items: stretch; overflow: hidden; border-radius: 10px;
+  height: 42px; display: flex; align-items: stretch; overflow: hidden; border-radius: 10px;
   transition: border-color 120ms ease, box-shadow 120ms ease;
 }
-.search-bar.split { height: 54px; }
 .search-bar input {
   min-width: 0; flex: 1; border: 0; outline: 0; padding: 0 12px;
   background: transparent; color: var(--text); font-size: 0.86rem;
 }
 .search-bar input::placeholder { color: var(--faint); }
+.search-bar:focus-within .search-shortcut { display: none; }
 .search-shortcut {
   align-self: center; margin-right: 8px; padding: 2px 7px; border: 1px solid var(--border);
   border-radius: 6px; color: var(--muted); font: 0.68rem ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 .search-mode-button {
-  flex: 0 0 auto; display: grid; place-items: center; padding: 0 14px; border: 0; border-left: 1px solid var(--border);
+  flex: 0 0 auto; display: grid; place-items: center; padding: 0 12px; border: 0;
   background: transparent; color: var(--muted);
   --app-icon-size: 18px;
 }
@@ -507,7 +519,7 @@ a.linkified { padding-block: 2px; }
 @media (max-width: 900px) {
   :root { --sidebar-width: 58px; }
   .sidebar { padding-inline: 7px; }
-  .sidebar .brand { justify-content: center; padding-inline: 0; }
+  .sidebar .brand { justify-content: center; margin-inline: -7px; padding-inline: 0; }
   .sidebar .brand-copy, .nav-label, .nav-count:not(.unread), .connection-status { display: none; }
   .sidebar-nav button { position: relative; justify-content: center; padding-inline: 0; }
   .nav-icon { width: auto; flex-basis: auto; }
@@ -560,7 +572,6 @@ a.linkified { padding-block: 2px; }
 
 @media (max-width: 640px) {
   .search-shortcut { display: none; }
-  .search-mode-button { padding-inline: 10px; }
   .search-divider { padding-inline: 1px; }
   .search-field > span { padding-inline: 8px; }
   .search-field input { padding-inline: 8px; }
@@ -570,14 +581,12 @@ a.linkified { padding-block: 2px; }
 
 /* Global search */
 .topbar {
-  height: 72px;
-  min-height: 72px;
   position: relative;
   z-index: 20;
 }
 .topbar-inner {
-  /* Account for the top bar's bottom border without centering on half pixels. */
-  padding-block: 9px 8px;
+  /* Centre on the content above the bottom border. */
+  padding-block: 0 1px;
 }
 .global-search {
   width: 100%;
@@ -591,51 +600,94 @@ a.linkified { padding-block: 2px; }
 .global-search.mode-menu-open { z-index: 90; }
 .global-search.mode-menu-open .search-entry { z-index: 90; }
 .search-controls-row {
+  /* One field: the mode, split and settings controls are icons inside it. */
+  height: 44px;
   display: flex;
   align-items: stretch;
-  gap: 7px;
   min-width: 0;
-}
-.search-entry { flex: 1; min-width: 0; position: relative; }
-.search-bar, .search-bar.split { height: 54px; }
-.search-result-mode-button,
-.search-settings-button {
-  height: 54px;
-  flex: 0 0 auto;
+  border: 1px solid var(--border);
   border-radius: 11px;
+  background: var(--well);
+  box-shadow: var(--field-shadow);
 }
-.search-result-mode-button {
-  width: 76px;
-  flex-basis: 76px;
-  padding: 0;
-  font-size: 0.72rem;
-  font-weight: 600;
-}
+.search-controls-row:focus-within { border-color: var(--accent); outline: 3px solid var(--accent-soft); }
+.search-entry { flex: 1; min-width: 0; position: relative; }
+.search-controls-row .search-bar { border: 0; background: transparent; box-shadow: none; }
+/* Only the field's last control has rounded corners; settings may follow the input. */
+.search-entry:not(:last-child) .search-bar { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.search-controls-row .search-bar:focus-within { outline: 0; }
 .search-settings-button {
   position: relative;
-  width: 47px;
-  flex-basis: 47px;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
   display: grid;
   place-items: center;
   padding: 0;
+  border: 0;
+  border-radius: 0 10px 10px 0;
+  background-color: transparent;
+  background-image: none;
+  box-shadow: none;
 }
 .search-settings-button .app-icon { --app-icon-size: 18px; }
-.search-settings-button .settings-disclosure-customized { position: absolute; top: 9px; right: 8px; }
-.search-settings-spacer {
-  width: 47px;
-  flex: 0 0 47px;
+/* Subdued separators between the field's controls: shorter than the field. */
+:is(.mode-icon-button, .search-mode-button, .search-settings-button) { position: relative; }
+:is(.search-mode-button, .search-settings-button)::before,
+.mode-icon-button::after {
+  content: '';
+  position: absolute;
+  top: 11px;
+  bottom: 11px;
+  width: 1px;
+  background: var(--border);
+  pointer-events: none;
 }
+:is(.search-mode-button, .search-settings-button)::before { left: 0; }
+.mode-icon-button::after { right: 0; }
+.search-settings-button .settings-disclosure-customized { position: absolute; top: 9px; right: 8px; }
 .search-divider {
   width: 1px;
   flex: 0 0 1px;
   align-self: stretch;
   padding: 0;
+  margin-block: 8px;
   background: var(--border);
 }
+/* Floats below the field, pointing at the mode icon it explains. */
+.search-modes-hint {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 10px);
+  left: 0;
+  width: min(380px, 100%);
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 10px 6px 10px 12px;
+  font-size: .76rem;
+  line-height: 1.45;
+}
+.search-modes-hint p { margin: 0; color: var(--muted); }
+.search-modes-hint::before {
+  /* Points at the mode icon, whose centre is 21px into the field. */
+  content: '';
+  position: absolute;
+  top: -7px;
+  left: 15px;
+  width: 12px;
+  height: 12px;
+  border-top: 1px solid var(--border-strong);
+  border-left: 1px solid var(--border-strong);
+  border-top-left-radius: 2px;
+  background: var(--popover-background);
+  transform: rotate(45deg);
+}
+.search-modes-hint .icon-button { --app-icon-size: 14px; flex: 0 0 auto; width: 24px; height: 24px; padding: 0; }
 .search-focus-backdrop {
   position: fixed;
   z-index: 21;
-  top: 72px;
+  top: var(--topbar-height);
   right: 0;
   bottom: 0;
   left: var(--sidebar-width);
@@ -856,8 +908,6 @@ a.linkified { padding-block: 2px; }
 
 
 @media (max-width: 640px) {
-  .search-result-mode-button { width: 66px; flex-basis: 66px; }
-  .search-settings-button { width: 42px; flex-basis: 42px; }
   /* A full-screen sheet above the tab bar, with its header kept in reach. */
   .search-config-popover { position: fixed; inset: 0; z-index: 90; width: auto; max-height: none; padding: 0 12px 24px; border: 0; border-radius: 0; }
   /* The results sheet lives in the page; lift its layer above the top bar while open. */
@@ -1869,10 +1919,7 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
 /* User browser */
 
 .user-browser-page { padding-bottom: 70px; }
-.user-browser-title { display: inline-grid; }
 .user-browser-actions { display: flex; align-items: center; gap: 8px; }
-.user-browser-title > span { grid-area: 1 / 1; }
-.user-browser-title > [aria-hidden="true"] { visibility: hidden; }
 .user-browser-heading {
   display: flex;
   align-items: center;
@@ -1880,13 +1927,13 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
   gap: 18px;
   margin-bottom: 20px;
 }
-.user-view-tabs, .segmented-tabs {
+.segmented-tabs {
   display: inline-flex;
   gap: 3px;
   padding: 3px;
   border-radius: 10px;
 }
-.user-view-tabs button, .segmented-tabs button {
+.segmented-tabs button {
   justify-content: center;
   min-width: 72px;
   height: 32px;
@@ -1918,7 +1965,7 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
   box-shadow: var(--field-shadow);
 }
 .user-profile-picture-empty { display: grid; place-items: center; color: var(--muted); font-size: 0.75rem; }
-.user-profile-copy { min-width: 0; align-self: center; }
+.user-profile-copy { min-width: 0; }
 .user-profile-copy:only-child { grid-column: 1 / -1; }
 .user-profile-name-line { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; }
 .user-profile-name-line h2 {
@@ -1966,18 +2013,6 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
   color: var(--accent);
   text-decoration-color: currentColor;
 }
-.user-profile-actions { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
-.user-message-button {
-  --app-icon-size: 16px;
-  min-height: 32px;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 0 11px;
-  border-radius: 8px;
-  font-size: 0.72rem;
-  font-weight: 550;
-}
 
 .user-capacity-inline { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 12px; color: var(--muted); font-size: 0.7rem; }
 .user-capacity-inline strong { color: var(--text); font-weight: 600; }
@@ -2014,6 +2049,7 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
 }
 .shares-title-row > div { min-width: 0; display: flex; align-items: baseline; gap: 10px; }
 .shares-username { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 0.78rem; }
+.shares-fetched { color: var(--muted); font-size: .72rem; white-space: nowrap; }
 .shares-title-row strong { font-size: 1rem; font-weight: 620; white-space: nowrap; }
 /* The filter sits beside the totals and drops under them on narrow pages. */
 .shares-filter { flex: 1 1 18rem; min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: 12px; container: shares-filter / inline-size; }
@@ -2346,23 +2382,25 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
 .mode-icon-toggle {
   position: absolute;
   z-index: 4;
-  top: 1px;
-  left: 1px;
-  width: 52px;
-  height: 52px;
+  top: 0;
+  left: 0;
+  width: 42px;
+  height: 42px;
 }
 .mode-icon-button {
-  width: 52px;
-  height: 52px;
+  width: 42px;
+  height: 42px;
   display: grid;
   place-items: center;
   padding: 0;
-  border-right: 1px solid var(--border);
-  border-radius: 11px 0 0 11px;
-  border-width: 0 1px 0 0;
+  border: 0;
+  border-radius: 10px 0 0 10px;
+  background-color: transparent;
+  background-image: none;
+  box-shadow: none;
 }
-.search-bar.has-mode-picker { padding-left: 52px; }
-.mode-icon-button .app-icon { --app-icon-size: 20px; }
+.search-bar.has-mode-picker { padding-left: 42px; }
+.mode-icon-button .app-icon { --app-icon-size: 18px; }
 .mode-icon-menu {
   position: fixed;
   z-index: 90;
@@ -2379,53 +2417,55 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  border-top: 1px solid var(--border);
-  margin: 2px 2px 0;
-  padding: 4px 0 0 7px;
+  padding: 2px 2px 0 9px;
 }
 .mode-menu-shortcuts {
   display: flex;
   flex-wrap: wrap;
-  gap: 2px 12px;
+  gap: 2px 10px;
   list-style: none;
   margin: 0;
   padding: 0;
   color: var(--muted);
-  font-size: .7rem;
+  font-size: .64rem;
 }
-.mode-menu-shortcuts kbd { font: inherit; color: var(--text); }
+.mode-menu-shortcuts kbd { font: inherit; }
 .mode-menu-choices button {
   min-height: 34px;
   display: grid;
-  grid-template-columns: 16px 20px minmax(0, 1fr);
+  grid-template-columns: 20px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
   padding: 0 9px;
   border-radius: 7px;
   text-align: left;
   font-size: 0.74rem;
 }
+.mode-menu-divider { height: 1px; margin: 2px; background: var(--border); }
+/* Only the chosen mode is highlighted; the option's state is its switch. */
+.mode-menu-choices .mode-menu-toggle[aria-checked="true"] { background: none; box-shadow: none; }
+.mode-menu-choices .mode-menu-toggle[aria-checked="true"]:hover { background: var(--surface-subtle); }
 .mode-menu-help {
-  --app-icon-size: 15px;
+  --app-icon-size: 14px;
   display: grid;
   place-items: center;
+  margin-left: auto;
+  color: var(--muted);
   width: 28px;
   height: 28px;
   padding: 0;
 }
-.search-mode-help-cards { display: grid; gap: 10px; }
-.search-mode-help-card { width: 100%; display: grid; grid-template-columns: 48px minmax(0, 1fr) 18px; align-items: center; gap: 14px; padding: 15px; border-radius: 10px; text-align: left; }
+.search-mode-help-list { display: grid; gap: 18px; margin: 0; padding: 4px 0; list-style: none; }
+.search-mode-help-list li { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; gap: 14px; }
 .search-mode-help-icon { color: var(--text); display: grid; place-items: center; }
-.search-mode-help-icon .app-icon { --app-icon-size: 42px; }
+.search-mode-help-icon .app-icon { --app-icon-size: 32px; }
 .search-mode-help-copy { display: grid; gap: 5px; }
-.search-mode-help-copy strong { font-size: .9rem; font-weight: 600; }
+.search-mode-help-copy strong { color: var(--text); font-size: .9rem; font-weight: 600; }
 .search-mode-help-copy > span { font-size: .79rem; line-height: 1.45; color: var(--muted); }
 .search-mode-help-notes { margin-top: 20px; padding: 17px 0 8px; border-top: 1px solid var(--border); color: var(--muted); font-size: .79rem; line-height: 1.5; }
-.search-mode-help-notes h3 { margin: 0 0 6px; color: var(--text); font-size: .9rem; font-weight: 600; }
+.search-mode-help-notes h3 { margin: 0 0 12px; color: var(--text); font-size: .9rem; font-weight: 600; }
 .search-mode-help-notes p { margin: 0; }
 .search-mode-help-notes p + p { margin-top: 6px; }
-.search-mode-help-check { color: var(--accent); }
-.search-mode-help-check .app-icon { --app-icon-size: 18px; }
 .mode-menu-check {
   color: var(--accent);
   font-size: 0.72rem;
@@ -2441,9 +2481,7 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
 .mode-icon-menu button.active .mode-menu-icon { color: var(--text); }
 
 @media (max-width: 640px) {
-  .mode-icon-toggle,
-  .mode-icon-button { width: 48px; }
-  .search-bar.has-mode-picker { padding-left: 48px; }
+  .mode-menu-shortcuts { display: none; }
 }
 
 .resource-state-notice {
@@ -3336,26 +3374,9 @@ body:has(.floating-selection-actions) .app-notifications { bottom: calc(clamp(20
    only on the pages that search; the bottom tab bar reaches it everywhere else. */
 @media (max-width: 640px) {
   .app-shell:not(.search-context) .topbar { display: none; }
-  .topbar { height: 56px; }
-  .search-controls-row {
-    height: 44px;
-    gap: 0;
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    background: var(--well);
-    box-shadow: var(--field-shadow);
-  }
-  .search-controls-row:focus-within { border-color: var(--accent); outline: 3px solid var(--accent-soft); }
-  .search-controls-row :is(.search-bar, .search-bar.split) { height: 42px; border: 0; background: transparent; box-shadow: none; }
-  .search-controls-row .search-bar:focus-within { outline: 0; }
-  .search-controls-row :is(.mode-icon-button, .search-settings-button) {
-    height: 42px; border: 0; background-color: transparent; background-image: none; box-shadow: none;
-  }
-  .search-controls-row :is(.mode-icon-toggle, .mode-icon-button) { width: 42px; }
-  .search-controls-row .search-bar.has-mode-picker { padding-left: 42px; }
-  .search-controls-row .search-settings-button { width: 40px; flex-basis: 40px; }
+  :root { --topbar-height: 56px; }
   /* Splitting into artist and title fields is a desktop affordance; a split search still shows both. */
-  .search-bar.simple .search-mode-button, .search-settings-spacer { display: none; }
+  .search-bar.simple .search-mode-button { display: none; }
 }
 
 /* While results refine, the list stays as it is but pauses for input. */

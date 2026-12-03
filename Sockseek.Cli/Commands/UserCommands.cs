@@ -1,3 +1,4 @@
+using Sockseek.Core.Services;
 using Sockseek.Server;
 using System.Globalization;
 using System.Text.Json;
@@ -523,6 +524,8 @@ internal static class UserCommands
         string rendered = value ?? section.State switch
         {
             ResourceSectionState.TimedOut => "timed out",
+            ResourceSectionState.Unavailable when section.Reason == PeerConnectionFailure.Code
+                => "unavailable (could not connect; their listening port or yours may be closed)",
             ResourceSectionState.Unavailable => section.Reason is { Length: > 0 }
                 ? $"unavailable ({Safe(section.Reason)})"
                 : "unavailable",

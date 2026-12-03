@@ -1225,7 +1225,6 @@
                     {@const hiddenPaths = hidden && children ? filteredSubfolders(children.items.map(file => file.deepestFilteredFolder)) : emptyPaths}
                     {@const selectedPaths = hiddenPaths.size ? filteredSelectionPaths.get(row.ref) : undefined}
                     {@const partialPaths = selectedPaths ? filteredSubfolders(selectedPaths.filter(path => hiddenPaths.has(path))) : emptyPaths}
-                    {@const filteredOnly = hidden && folderSelection.selected && (!isfolderselected(row.ref, '', true) || partialPaths.size > 0)}
                     {@const totals = directoryTotals(row.value)}
                     {@const retrieval = viewState.retrievals.get(row.ref)}
                     <FolderItemCard {highlight}
@@ -1241,16 +1240,20 @@
                       showFileIcons={!genericMode}
                       dataStateLabel={retrieval?.error?.message ?? children?.error?.message ?? (children?.loading && !children.refreshing ? 'Loading matching files…' : undefined)}
                       locked={row.value.visibility === 'Locked'}
-                      selected={folderSelection.selected && !filteredOnly}
-                      partial={folderSelection.partial || filteredOnly}
+                      selected={folderSelection.selected}
+                      partial={folderSelection.partial}
                       preferred={tier === 'Preferred'}
                       selectable={!rowsReadOnly}
                       {selectedFileIds}
-                      onselectall={(checked) => hidden && checked && (folderSelection.partial || filteredOnly)
-                        ? onselectfolder(row.ref, '', true, true) : ontoggle(row.ref, checked)}
+                      onselectall={(checked) => ontoggle(row.ref, checked)}
                       onselectfiles={(files, checked) => ontoggle(files.map(file => file.id), checked, row.ref)}
-                      onselectfolder={genericMode && !rowsReadOnly ? (path, checked, partial) => onselectfolder(row.ref, path, checked, checked && partial && hiddenPaths.has(path)) : undefined}
-                      isfolderselected={genericMode ? (path) => isfolderselected(row.ref, path) && (!hiddenPaths.has(path) || isfolderselected(row.ref, path, true) && !partialPaths.has(path)) : undefined}
+                      onselectfolder={genericMode && !rowsReadOnly ? (path, checked) => onselectfolder(row.ref, path, checked) : undefined}
+                      isfolderselected={genericMode ? (path) => isfolderselected(row.ref, path) : undefined}
+                      filteredOut={hidden ? {
+                        within: (path) => path === '' || hiddenPaths.has(path),
+                        selected: (path) => isfolderselected(row.ref, path, true) && !(path ? partialPaths.has(path) : partialPaths.size),
+                        include: (path) => onselectfolder(row.ref, path, true, true),
+                      } : undefined}
                     />
                     {#if !children || (children.loading && !children.refreshing) || children.error || children.nextCursor}
                       <div class="load-more-row"><button class="button" type="button" disabled={children?.loading} onclick={() => onloaddirectory(row.ref)}>{children?.loading ? 'Loading…' : children?.error ? 'Retry matching files' : children ? 'Load more' : 'Load matching files'}</button></div>

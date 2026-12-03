@@ -11,11 +11,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Gets a composite remote Soulseek user profile. */
+        /**
+         * Gets a composite remote Soulseek user profile.
+         * @description With `partial`, the server's statistics are returned as soon as they arrive, and the sections still requested from the peer are `Pending`.
+         */
         get: {
             parameters: {
                 query?: {
                     refresh?: boolean;
+                    partial?: boolean;
                 };
                 header?: never;
                 path: {
@@ -12059,7 +12063,7 @@ export interface components {
             variants: components["schemas"]["SearchViewSelectionSettingsVariantDto"][];
         };
         /** @enum {unknown} */
-        ResourceSectionState: "Available" | "Unavailable" | "TimedOut";
+        ResourceSectionState: "Available" | "Unavailable" | "TimedOut" | "Pending";
         /** @enum {unknown} */
         ResultRejection: "None" | "Format" | "Length" | "Bitrate" | "SampleRate" | "BitDepth" | "StrictTitle" | "StrictArtist" | "StrictAlbum" | "User" | "Locked" | "IgnoredPeer" | "FolderBelowMinimumTracks" | "FolderAboveMaximumTracks" | "FolderMissingRequiredTracks" | "FolderQuality";
         ResultRejectionCount: {

@@ -145,7 +145,7 @@ export function keyboardList(root: HTMLElement, initial: KeyboardListOptions) {
       if (!isPageControl(event.target)) startAt(null);
       return;
     }
-    const additive = event.ctrlKey || event.metaKey || Boolean(options.toggleOnClick);
+    const additive = event.ctrlKey || event.metaKey;
     if (event.shiftKey) {
       if (event.target instanceof HTMLInputElement) {
         // A cancelled checkbox click rolls back checked *after* our render.
@@ -164,7 +164,7 @@ export function keyboardList(root: HTMLElement, initial: KeyboardListOptions) {
         return;
       }
       // A plain click selects only this row; on a selected row it deselects it.
-      if (additive || checked(row)) selectionControl(row)?.click();
+      if (additive || options.toggleOnClick || checked(row)) selectionControl(row)?.click();
       else options.beginRange?.(false)([row], true);
     }
     if (!(event.target instanceof HTMLInputElement)) event.preventDefault();

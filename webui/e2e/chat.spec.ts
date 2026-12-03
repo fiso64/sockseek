@@ -52,8 +52,6 @@ test('keeps private-chat presence live without loading the full profile', async 
   await page.setViewportSize({ width: 390, height: 844 });
   const tab = await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button', { name: 'Overview' }).boundingBox();
   expect(tab!.y + tab!.height).toBeGreaterThan(844 - 60);
-  // Shares folds into the Users tab on phones.
-  await expect(page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button', { name: 'Shares', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Back to chats', exact: true }).click();
   await expect(page.locator('.chat-thread')).toBeHidden();
   await page.getByRole('button', { name: 'Open conversation with Presence Peer', exact: true }).click();

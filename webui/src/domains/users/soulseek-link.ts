@@ -33,11 +33,10 @@ export function soulseekLinkPath(href: string): string | null {
 const escape = (value: string) => encodeURIComponent(value)
   .replace(/[!'()*]/g, character => `%${character.charCodeAt(0).toString(16).toUpperCase()}`);
 
-/** A `slsk://` link to a peer's shared folder or file, as the daemon formats them, or with no path to their profile. */
+/** A `slsk://` link to a peer's shared folder or file, as the daemon formats them, or with no path to their profile (as a folder, all their shares). */
 export function formatSoulseekLink(username: string, path = '', folder = false): string {
-  const components = path.split(/[\\/]/).filter(Boolean).map(escape);
-  if (!components.length && !folder) return `slsk://${escape(username)}`;
-  return `slsk://${escape(username)}/${components.join('/')}${folder ? '/' : ''}`;
+  const components = [username, ...path.split(/[\\/]/).filter(Boolean)].map(escape);
+  return `slsk://${components.join('/')}${folder ? '/' : ''}`;
 }
 
 /** Copies a link and says so briefly; a failure shows the link to copy by hand. */

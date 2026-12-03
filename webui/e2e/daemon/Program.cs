@@ -104,6 +104,7 @@ static async Task RunScenarioAsync(string distribution, ScenarioOptions scenario
         peer.ProfileInfoForPeer = username => showcase && Showcase.Info(username) is { } showcaseInfo ? showcaseInfo : username switch
         {
             "fixture-peer" => new Soulseek.UserInfo("A small shared library.\n\nMore at https://example.org/fixture", 3, 1, true, profilePicture),
+            "unreachable-peer" => throw new Soulseek.ConnectionException("Unreachable."),
             "info-unavailable-peer" => throw new IOException("Peer info unavailable."),
             "offline-peer" or "offline-info-peer" => throw new Soulseek.UserOfflineException("Peer is offline."),
             _ => new Soulseek.UserInfo("", 0, 0, false),

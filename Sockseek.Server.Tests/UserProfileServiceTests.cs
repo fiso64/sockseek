@@ -98,6 +98,28 @@ public sealed class UserProfileServiceTests
     }
 
     [TestMethod]
+    public async Task PartialProfileReturnsStatisticsWhileAnUnreachablePeerIsPending()
+    {
+        var connecting = new TaskCompletionSource<UserInfo>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var transport = new DelegateTransport { Info = (_, _) => connecting.Task };
+        await using var service = CreateService(transport);
+
+        UserProfileDto partial = await service.GetAsync("Peer", partial: true);
+        Assert.AreEqual(ResourceSectionState.Available, partial.Statistics.State);
+        Assert.AreEqual(10, partial.SharedFileCount);
+        Assert.AreEqual(ResourceSectionState.Pending, partial.Info.State);
+
+        Task<UserProfileDto> complete = service.GetAsync("Peer");
+        connecting.SetException(new SoulseekClientException("wrapper", new ConnectionException("unreachable")));
+        UserProfileDto profile = await complete;
+        Assert.AreEqual(ResourceSectionState.Unavailable, profile.Info.State);
+        Assert.AreEqual("peer-unreachable", profile.Info.Reason);
+        Assert.AreEqual("peer-unreachable", profile.PictureSection.Reason);
+        Assert.AreEqual(1, transport.InfoCalls);
+        Assert.AreEqual(profile, await service.GetAsync("Peer", partial: true));
+    }
+
+    [TestMethod]
     public async Task ProfileDetailsRemainCachedUntilExplicitRefreshAndKeepExactIdentity()
     {
         DateTimeOffset now = DateTimeOffset.Parse("2026-08-12T12:00:00Z");

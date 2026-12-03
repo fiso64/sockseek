@@ -1,4 +1,4 @@
-import { expect, test, deferInitialDaemonSnapshot } from './fixtures';
+import { expect, test, deferInitialDaemonSnapshot, chooseSearchMode } from './fixtures';
 import type { WebSocketRoute } from '@playwright/test';
 
 // Authenticate normally, then exercise unavailable application reads/streams.
@@ -168,8 +168,7 @@ test('reloads an open Jobs page when the daemon first becomes reachable', async 
 test('reopens a search deep link after a fresh offline read fails', async ({ page, daemon }) => {
   await daemon.command('directory-selection-search');
   await page.goto('/jobs');
-  await page.getByRole('button', { name: /Search result mode:.*Choose mode/ }).click();
-  await page.getByRole('menuitemradio', { name: 'File Search', exact: true }).click();
+  await chooseSearchMode(page, 'File Search');
   await page.locator('#global-search-simple').fill('Fixture');
   await page.locator('#global-search-simple').press('Enter');
   await expect(page.locator('.folder-item-card')).toHaveCount(1);

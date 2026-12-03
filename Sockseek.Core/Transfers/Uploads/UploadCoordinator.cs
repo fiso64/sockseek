@@ -224,9 +224,14 @@ public sealed class UploadCoordinator : IAsyncDisposable
     private readonly Dictionary<(string Username, RemotePathKey Path), CancellationTokenSource> pendingRetries = [];
     private readonly ILogger<UploadCoordinator> logger;
     private readonly Dictionary<Guid, Work> work = [];
-    private string? lastAdmittedGroupUsername;
-    private string? lastAdmittedGroupPath;
-    private string? lastAdmittedGroupRef;
+    // The folder card each peer's requests for a folder join, until it has been
+    // finished for longer than folderRunGrace. Requests for several folders at
+    // once interleave on the wire; each folder still keeps one card.
+    private readonly Dictionary<(string Username, string Directory), FolderRun> folderRuns = [];
+    private readonly TimeSpan folderRunGrace;
+    private int folderRunSweepAt = MinimumFolderRunSweep;
+    private const int MinimumFolderRunSweep = 256;
+    public static readonly TimeSpan DefaultFolderRunGrace = TimeSpan.FromMinutes(5);
     private readonly ConcurrentDictionary<Guid, Task> activeTasks = [];
     private volatile bool stopping;
     private int measuredUploadSpeed;
@@ -255,7 +260,8 @@ public sealed class UploadCoordinator : IAsyncDisposable
         TimeSpan? shutdownGrace = null,
         ILogger<UploadCoordinator>? logger = null,
         TimeSpan? stallTimeout = null,
-        TimeSpan? connectRetryDelay = null)
+        TimeSpan? connectRetryDelay = null,
+        TimeSpan? folderRunGrace = null)
     {
         this.catalogs = catalogs ?? throw new ArgumentNullException(nameof(catalogs));
         this.protocol = protocol ?? throw new ArgumentNullException(nameof(protocol));
@@ -267,6 +273,7 @@ public sealed class UploadCoordinator : IAsyncDisposable
             throw new ArgumentOutOfRangeException(nameof(shutdownGrace));
         this.stallTimeout = stallTimeout ?? DefaultStallTimeout;
         this.connectRetryDelay = connectRetryDelay ?? DefaultConnectRetryDelay;
+        this.folderRunGrace = folderRunGrace ?? DefaultFolderRunGrace;
     }
 
     public event Action<UploadTransferSnapshot>? TransferChanged;
@@ -358,24 +365,9 @@ public sealed class UploadCoordinator : IAsyncDisposable
                 admitted = scheduler.Admit(request);
                 if (admitted.Kind == UploadAdmissionResultKind.Accepted)
                 {
-                    string groupRef;
-                    if (retryOf is not null)
-                    {
-                        // A retry stays on the folder card of the upload it repeats.
-                        groupRef = retryOf.GroupRef;
-                    }
-                    else
-                    {
-                        // A folder card represents one adjacent admission run, not
-                        // every request for this path throughout daemon history.
-                        groupRef = string.Equals(lastAdmittedGroupUsername, exactUsername, StringComparison.Ordinal)
-                            && string.Equals(lastAdmittedGroupPath, directoryPath, StringComparison.Ordinal)
-                            ? lastAdmittedGroupRef!
-                            : "upload-run:" + Guid.NewGuid().ToString("D");
-                        lastAdmittedGroupUsername = exactUsername;
-                        lastAdmittedGroupPath = directoryPath;
-                        lastAdmittedGroupRef = groupRef;
-                    }
+                    FolderRun? run = JoinFolderRun(exactUsername, directoryPath, retryOf?.GroupRef);
+                    // A retry stays on the folder card of the upload it repeats.
+                    string groupRef = retryOf?.GroupRef ?? run!.GroupRef;
                     item = new Work(
                         request,
                         endpoint,
@@ -385,6 +377,7 @@ public sealed class UploadCoordinator : IAsyncDisposable
                         directoryPath)
                     {
                         Retry = retryOf is null ? 0 : retryOf.Retry + 1,
+                        Run = run,
                     };
                     work.Add(request.TransferId, item);
                 }
@@ -951,6 +944,8 @@ public sealed class UploadCoordinator : IAsyncDisposable
             item.FailureReason = failure;
             item.FailureMessage = failureMessage;
             item.FinishedAtUtc = DateTimeOffset.UtcNow;
+            if (item.Run is { } run && --run.Unfinished == 0)
+                run.FinishedAtTick = Environment.TickCount64;
             if (item.Attempt is not null)
                 item.Attempt.FinishedAtUtc = item.FinishedAtUtc;
             item.Revision++;
@@ -1076,6 +1071,46 @@ public sealed class UploadCoordinator : IAsyncDisposable
         return separator < 0 ? "" : remotePath[..separator];
     }
 
+    /// <summary>
+    /// The folder card an admitted request joins: the peer's current one for the
+    /// folder, or a new one. A folder card is one download of the folder, not every
+    /// request for it throughout daemon history. Called under <see cref="sync"/>.
+    /// </summary>
+    private FolderRun? JoinFolderRun(string username, string directory, string? retryGroupRef)
+    {
+        long now = Environment.TickCount64;
+        var key = (username, directory);
+        if (!folderRuns.TryGetValue(key, out FolderRun? run) || !run.IsOpen(now, folderRunGrace))
+        {
+            // A retry of an expired card keeps that card without reopening it to others.
+            if (retryGroupRef is not null)
+                return null;
+            run = new FolderRun("upload-run:" + Guid.NewGuid().ToString("D"));
+            folderRuns[key] = run;
+            if (folderRuns.Count >= folderRunSweepAt)
+            {
+                // Amortized: finished folders are dropped once the map doubles.
+                foreach (var (closedKey, closed) in folderRuns)
+                    if (!closed.IsOpen(now, folderRunGrace))
+                        folderRuns.Remove(closedKey);
+                folderRunSweepAt = Math.Max(MinimumFolderRunSweep, folderRuns.Count * 2);
+            }
+        }
+        else if (retryGroupRef is not null && retryGroupRef != run.GroupRef)
+            return null;
+        run.Unfinished++;
+        return run;
+    }
+
+    private sealed class FolderRun(string groupRef)
+    {
+        public string GroupRef { get; } = groupRef;
+        public int Unfinished { get; set; }
+        public long FinishedAtTick { get; set; }
+        public bool IsOpen(long now, TimeSpan grace)
+            => Unfinished > 0 || now - FinishedAtTick < grace.TotalMilliseconds;
+    }
+
     private static bool IsTerminal(UploadTransferState state)
         => state is UploadTransferState.Completed
             or UploadTransferState.Cancelled
@@ -1199,6 +1234,8 @@ public sealed class UploadCoordinator : IAsyncDisposable
         public long LastProgressPublished { get; set; } = long.MinValue;
         /// <summary>How many times this file was queued again after the peer could not be reached.</summary>
         public int Retry { get; init; }
+        /// <summary>The folder card this upload keeps open while unfinished.</summary>
+        public FolderRun? Run { get; init; }
         public CancellationTokenSource? Stall { get; set; }
         public long StallArmedAt { get; set; } = long.MinValue;
         public void RequestCancellation()

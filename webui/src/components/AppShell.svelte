@@ -69,7 +69,7 @@
 <svelte:window onkeydown={navigateByKey} />
 
 <!-- Phones show the search bar only where searching happens. -->
-<div class="app-shell" class:search-context={activePage === 'searches' || activePage === 'users' || activePage === 'shares'}>
+<div class="app-shell" class:search-context={activePage === 'searches' || activePage === 'users'}>
   <aside class="sidebar">
     <button type="button" class="brand" aria-label="sockseek overview" onclick={() => onnavigate('overview')}>
       <img class="brand-mark" src="sockseek-logo.svg" alt="" />
@@ -92,7 +92,7 @@
   <div class="workspace">
     <header class="topbar">
       <div class="topbar-inner">
-        <GlobalSearch variant={activePage === 'users' || activePage === 'shares' ? 'user' : 'content'} value={search} userValue={userBrowse} busy={searchBusy} onchange={onsearchchange} onsubmit={onsearchsubmit} {ondownloadrequest} onuserchange={onuserbrowsechange} onusersubmit={onuserbrowsesubmit} />
+        <GlobalSearch variant={activePage === 'users' ? 'user' : 'content'} value={search} userValue={userBrowse} busy={searchBusy} onchange={onsearchchange} onsubmit={onsearchsubmit} {ondownloadrequest} onuserchange={onuserbrowsechange} onusersubmit={onuserbrowsesubmit} />
       </div>
     </header>
     <main class:chat-content={activePage === 'chat'} class="page-content">

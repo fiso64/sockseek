@@ -44,8 +44,14 @@
     actionsDisabled?: boolean;
     onselectall?: (selected: boolean) => void;
     onselectfiles?: (files: FolderItemFile[], selected: boolean) => void;
-    onselectfolder?: (relativePath: string, selected: boolean, partial: boolean) => void;
+    onselectfolder?: (relativePath: string, selected: boolean) => void;
     isfolderselected?: (relativePath: string) => boolean;
+    /** Files the results filter hides, by folder; the card itself is ''. A folder's second click adds them. */
+    filteredOut?: {
+      within: (relativePath: string) => boolean;
+      selected: (relativePath: string) => boolean;
+      include: (relativePath: string) => void;
+    };
     onloadfullcontents?: () => void;
     onloadmorefiles?: () => void;
     loadingMoreFiles?: boolean;
@@ -80,10 +86,26 @@
     onselectfiles,
     onselectfolder,
     isfolderselected,
+    filteredOut,
     onloadfullcontents,
     onloadmorefiles,
     loadingMoreFiles = false,
   }: Props = $props();
+
+  function includesFilteredOut(relativePath: string, checked: boolean): boolean {
+    return checked && Boolean(filteredOut?.within(relativePath) && filteredOut.selected(relativePath));
+  }
+  function folderTitle(relativePath: string, checked: boolean): string | undefined {
+    if (!filteredOut?.within(relativePath)) return undefined;
+    if (!checked) return 'Select matching files';
+    return filteredOut.selected(relativePath) ? 'Includes files hidden by the filter. Click to deselect.'
+      : 'Matching files selected. Click again to include files hidden by the filter.';
+  }
+  /** Nothing, the matching files, then also the files the filter hides. */
+  function toggleFolder(relativePath: string, checked: boolean, toggle: (selected: boolean) => void): void {
+    if (checked && filteredOut?.within(relativePath) && !filteredOut.selected(relativePath)) filteredOut.include(relativePath);
+    else toggle(!checked);
+  }
 
   let transferDirectionClass = $derived(transfer?.direction ? `transfer-${transfer.direction}` : '');
 
@@ -205,16 +227,17 @@
   <div class="folder-item-summary folder-result-summary" class:folder-transfer-summary={Boolean(transfer)}>
     <div class="folder-heading-primary">
       {#if selectable && !locked}
-        <label class="folder-summary-select-target clickable" data-range-toggle>
+        <label class="folder-summary-select-target clickable" data-range-toggle title={folderTitle('', selected)}>
           <input
             type="checkbox"
+            class:check-all={includesFilteredOut('', selected)}
             checked={selected}
             aria-label={`Select all files in ${basename(path)}`}
             indeterminate={partial}
             onchange={(event) => {
               event.currentTarget.checked = selected;
               event.currentTarget.indeterminate = partial;
-              onselectall?.(!selected);
+              toggleFolder('', selected, (checked) => onselectall?.(checked));
             }}
           />
           {@render folderIdentity()}
@@ -268,6 +291,7 @@
           data-selection-folder={keyboardChildren && fileLayout === 'tree' || undefined}
           data-range-disabled={row.node.selectableFileCount === 0 || undefined}
           tabindex={keyboardChildren && fileLayout === 'tree' ? -1 : undefined}
+          title={selectableFolder ? folderTitle(row.relativePath, rowSelected) : undefined}
           class="folder-subfolder-row"
           class:clickable={selectableFolder}
         >
@@ -276,14 +300,17 @@
           {:else if selectableFolder}
             <input
               type="checkbox"
+              class:check-all={includesFilteredOut(row.relativePath, rowSelected)}
               checked={rowSelected}
               aria-label={`Select all matching files in ${row.name}`}
               indeterminate={rowPartial}
               onchange={(event) => {
                 event.currentTarget.checked = rowSelected;
                 event.currentTarget.indeterminate = rowPartial;
-                if (onselectfolder) onselectfolder(row.relativePath, !rowSelected, rowPartial);
-                else onselectfiles?.(subfolderFiles(row.node, !rowSelected), !rowSelected);
+                toggleFolder(row.relativePath, rowSelected, (checked) => {
+                  if (onselectfolder) onselectfolder(row.relativePath, checked);
+                  else onselectfiles?.(subfolderFiles(row.node, checked), checked);
+                });
               }}
             />
           {:else}

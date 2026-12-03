@@ -1,4 +1,4 @@
-import { test, expect, selectByDragging, jobRequest } from './fixtures';
+import { test, expect, selectByDragging, jobRequest, chooseSearchMode } from './fixtures';
 import type { Page, Request } from '@playwright/test';
 import { readFile, stat } from 'node:fs/promises';
 import { basename, dirname, join, win32 } from 'node:path';
@@ -12,8 +12,7 @@ for (const mode of [
 ] as const) {
   test(`${mode.label} keeps the artist meaning when switching input layouts`, async ({ page }) => {
     await page.goto('/overview');
-    await page.getByRole('button', { name: /Search result mode:.*Choose mode/ }).click();
-    await page.getByRole('menuitemradio', { name: mode.label, exact: true }).click();
+    await chooseSearchMode(page, mode.label);
     const input = page.locator('#global-search-simple');
     await input.fill('Casiopea');
     await page.getByRole('button', { name: 'split', exact: true }).click();
@@ -34,8 +33,7 @@ for (const mode of [
 }
 
 async function chooseFileSearch(page: Page): Promise<void> {
-  await page.getByRole('button', { name: /Search result mode:.*Choose mode/ }).click();
-  await page.getByRole('menuitemradio', { name: 'File Search', exact: true }).click();
+  await chooseSearchMode(page, 'File Search');
 }
 
 async function sortWithoutCreatingView(page: Page, value: string, order: Schema<'SearchViewSortOrder'>) {
@@ -64,8 +62,7 @@ async function sortWithoutCreatingView(page: Page, value: string, order: Schema<
     await daemon.command('bare-filename-search');
     await daemon.command('hold-download');
     await page.goto('/jobs');
-    await page.getByRole('button', { name: /Search result mode:.*Choose mode/ }).click();
-    await page.getByRole('menuitemradio', { name: 'File Search', exact: true }).click();
+    await chooseSearchMode(page, 'File Search');
     await page.locator('#global-search-simple').fill('Bare');
     const creation = page.waitForResponse(response => response.ok() && response.request().method() === 'POST'
       && /\/api\/jobs\/[^/]+\/search-views$/.test(new URL(response.url()).pathname));
@@ -210,21 +207,36 @@ for (const surface of ['File Search', 'peer Shares'] as const) {
       await filter.fill(search ? 'Unselected' : 'DeepOne');
       if (search) await expect(page.locator('.folder-file-row')).toHaveCount(1);
       else await expect(page.locator('.shares-filter-count:visible')).toHaveText('1 matching file');
+      // With a filter, File Search adds the hidden files on a second click; share trees do it from the row's menu.
+      const selectFull = async () => {
+        if (search) return box.click();
+        await page.locator('.share-tree-row.folder').filter({ has: box }).locator('[data-action="share-row-menu"]').click();
+        await page.locator('[data-action="select-full-folder"]').click();
+      };
       await box.click();
-      await expect(box).toHaveJSProperty('indeterminate', true);
-      await expect(box).toHaveJSProperty('checked', false);
+      await expect(box).toHaveJSProperty('indeterminate', false);
+      await expect(box).toBeChecked();
       await expect(download(1)).toBeEnabled();
-      if (full) {
+      await expect(box).not.toHaveClass(/check-all/);
+      if (!search) {
         await box.click();
+        await expect(box).not.toBeChecked();
+        await expect(download(1)).toHaveCount(0);
+        await box.click();
+        await expect(download(1)).toBeEnabled();
+      }
+      if (full) {
+        await selectFull();
         await expect(box).toHaveJSProperty('indeterminate', false);
         await expect(box).toBeChecked();
+        await expect(box).toHaveClass(/check-all/);
         await expect(download(all)).toBeEnabled();
         await box.click();
         await expect(box).not.toBeChecked();
         await expect(box).toHaveJSProperty('indeterminate', false);
         await box.click();
-        await expect(box).toHaveJSProperty('indeterminate', true);
-        await box.click();
+        await expect(download(1)).toBeEnabled();
+        await selectFull();
       }
       const accepted = page.waitForResponse(response => response.request().method() === 'POST'
         && new URL(response.url()).pathname.endsWith(search ? '/commit' : '/downloads'));
@@ -250,7 +262,7 @@ for (const surface of ['File Search', 'peer Shares'] as const) {
   }
 }
 
-test('a filtered File Search subfolder can be promoted independently of its parent', async ({ page, daemon }) => {
+test('a filtered File Search subfolder includes filtered-out files independently of its parent', async ({ page, daemon }) => {
   await daemon.command('directory-selection-search');
   await daemon.command('staged-search');
   await page.goto('/jobs');
@@ -269,19 +281,24 @@ test('a filtered File Search subfolder can be promoted independently of its pare
   const nested = page.getByRole('checkbox', { name: 'Select all matching files in Nested', exact: true });
   const count = (n: number) => page.getByRole('button', { name: `Download ${n}`, exact: true });
   await nested.click();
-  await expect(nested).toBeChecked({ indeterminate: true });
+  await expect(nested).toBeChecked();
   await expect(count(1)).toBeEnabled();
   await nested.click();
   await expect(nested).toBeChecked();
+  await expect(nested).toHaveClass(/check-all/);
   await expect(count(4)).toBeEnabled();
   await expect(root).toBeChecked({ indeterminate: true });
+  // A partly selected folder starts over with its matches.
   await root.click();
+  await expect(count(2)).toBeEnabled();
+  await root.click();
+  await expect(root).toHaveClass(/check-all/);
   await expect(count(7)).toBeEnabled();
   await nested.click();
   await expect(count(3)).toBeEnabled();
   await nested.click();
-  await expect(nested).toBeChecked({ indeterminate: true });
-  await expect(root).toBeChecked({ indeterminate: true });
+  await expect(nested).toBeChecked();
+  await expect(nested).not.toHaveClass(/check-all/);
   await expect(count(4)).toBeEnabled();
 });
 
@@ -397,8 +414,7 @@ test('applies projection-only sort and live track conditions through an all-exce
     if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/jobs')
       trackSubmissions++;
   });
-  await page.getByRole('button', { name: /Search result mode:.*Choose mode/ }).click();
-  await page.getByRole('menuitemradio', { name: 'Track Search', exact: true }).click();
+  await chooseSearchMode(page, 'Track Search');
   await page.locator('#global-search-simple').fill('Track');
   await page.locator('#global-search-simple').press('Enter');
   await expect(page.locator('.file-item-card')).toHaveCount(2);
@@ -700,8 +716,7 @@ test('keeps a grouped track choice and all-except plan through live group reorde
   await daemon.command('local-group-library');
   await daemon.command('staged-rich-group-search');
   await page.goto('/jobs');
-  await page.getByRole('button', { name: /Search result mode:.*Choose mode/ }).click();
-  await page.getByRole('menuitemradio', { name: 'Song Groups', exact: true }).click();
+  await chooseSearchMode(page, 'Song Groups');
   await page.locator('#global-search-simple').fill('Fixture');
   await page.getByRole('button', { name: 'split', exact: true }).click();
   await page.locator('#global-search-artist').press('Enter');
@@ -834,8 +849,7 @@ test('downloads only checked public files from a mixed chosen group album folder
   await daemon.command('local-group-library');
   await daemon.command('mixed-album-group-search');
   await page.goto('/jobs');
-  await page.getByRole('button', { name: /Search result mode:.*Choose mode/ }).click();
-  await page.getByRole('menuitemradio', { name: 'Album Groups', exact: true }).click();
+  await chooseSearchMode(page, 'Album Groups');
   await page.locator('#global-search-simple').fill('Fixture Album');
   await page.locator('#global-search-simple').press('Enter');
   await expect(page.locator('.search-results-summary')).toContainText('4 files');
@@ -973,8 +987,7 @@ test('downloads only checked public files from a mixed chosen group album folder
 test('pages album alternative files without hiding the card picker', async ({ page, daemon }) => {
   await daemon.command('paged-album-group-search');
   await page.goto('/jobs');
-  await page.getByRole('button', { name: /Search result mode:.*Choose mode/ }).click();
-  await page.getByRole('menuitemradio', { name: 'Album Groups', exact: true }).click();
+  await chooseSearchMode(page, 'Album Groups');
   await page.locator('#global-search-simple').fill('Fixture Album');
   await page.locator('#global-search-simple').press('Enter');
   await page.locator('.group-options-button').click();
@@ -1074,8 +1087,7 @@ test('preserves an independent global draft when opening a retained search', asy
   await page.getByRole('button', { name: 'split', exact: true }).click();
   await page.locator('#global-search-artist').fill('Fixture');
   await expect(page.locator('#global-search-title')).toHaveValue('');
-  await page.getByRole('button', { name: /Search result mode:.*Choose mode/ }).click();
-  await page.getByRole('menuitemradio', { name: 'Album Groups', exact: true }).click();
+  await chooseSearchMode(page, 'Album Groups');
   await page.locator('.search-history-open').filter({ hasText: 'Fixture Album' }).click();
   await expect(page.locator('.folder-item-card')).toHaveCount(2);
   await expect(page.locator('#global-search-artist')).toHaveValue('Fixture');
@@ -1160,6 +1172,21 @@ test('distinguishes waiting for peers from a completed search with no returned f
   await expect(page.locator('.search-results-empty')).toHaveText('No resultsNo files were returned by peers.');
 });
 
+test('explains search modes once, until the mode menu is found', async ({ page }) => {
+  // The query keeps the fixtures from marking the hint as seen.
+  await page.goto('/jobs?search-modes-hint');
+  const hint = page.getByTestId('search-modes-hint');
+  await expect(hint).toHaveCount(0);
+  await page.locator('#global-search-simple').focus();
+  await expect(hint).toContainText('Album Search');
+  await page.getByRole('button', { name: /Search result mode:.*Choose mode/ }).click();
+  await expect(hint).toHaveCount(0);
+  await page.reload();
+  await page.locator('#global-search-simple').focus();
+  await expect(page.locator('#global-search-simple')).toBeFocused();
+  await expect(hint).toHaveCount(0);
+});
+
 test('cycles search modes from focused inputs', async ({ page }) => {
   await page.goto('/jobs');
   await chooseFileSearch(page);
@@ -1171,12 +1198,16 @@ test('cycles search modes from focused inputs', async ({ page }) => {
   await expect(page.getByLabel('Search bar shortcuts')).toBeVisible();
   await page.keyboard.press('ArrowUp');
   await expect(mode).toHaveAttribute('aria-label', /Album Groups/);
-  await page.getByRole('menuitemradio', { name: 'Album Groups', exact: true }).click();
+  const group = page.getByRole('menuitemcheckbox', { name: 'Group copies', exact: true });
+  await expect(group).toBeChecked();
+  await group.click();
+  await expect(mode).toHaveAttribute('aria-label', /Album Search/);
   await expect(simple).toBeFocused();
-  await simple.press('ArrowDown');
-  await expect(mode).toHaveAttribute('aria-label', /File Search/);
-  await simple.press('ArrowDown');
-  await expect(mode).toHaveAttribute('aria-label', /Track Search/);
+  await mode.click();
+  for (const next of [/Song Groups/, /Album Groups/, /File Search/, /Track Search/]) {
+    await simple.press('ArrowDown');
+    await expect(mode).toHaveAttribute('aria-label', next);
+  }
   await simple.fill('Artist - Title');
   const title = page.locator('#global-search-title');
   await expect(title).toBeFocused();
@@ -1191,9 +1222,9 @@ test('cycles search modes from focused inputs', async ({ page }) => {
   const user = page.locator('#global-user-search');
   await user.focus();
   await user.press('ArrowDown');
-  await expect(page.getByRole('button', { name: /User browse mode: Shares/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /User browse mode: Files/ })).toBeVisible();
   await user.press('ArrowUp');
-  await expect(page.getByRole('button', { name: /User browse mode: User/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /User browse mode: Profile/ })).toBeVisible();
 });
 
 test('manual-search auto-profiles set per-mode search defaults and leave automatic jobs at their configured defaults', async ({ page, daemon }) => {
@@ -1206,8 +1237,7 @@ test('manual-search auto-profiles set per-mode search defaults and leave automat
     ['Track Search', '768'], ['Album Search', '320'], ['Song Groups', '768'],
     ['Album Groups', '320'], ['File Search', '768'],
   ] as const) {
-    await modePicker.click();
-    await page.getByRole('menuitemradio', { name: mode, exact: true }).click();
+    await chooseSearchMode(page, mode);
     await config.click();
     await expect(panel.getByLabel('Min bitrate kbps'), mode).toHaveValue('192');
     await expect(panel.getByLabel('Max bitrate kbps'), mode).toHaveValue(maxBitrate);
@@ -1230,8 +1260,7 @@ test('manual-search auto-profiles set per-mode search defaults and leave automat
 
 test('applies named profiles to a search and refines its results independently', async ({ page, daemon }) => {
   await page.goto('/jobs');
-  await page.getByRole('button', { name: /Search result mode:.*Choose mode/ }).click();
-  await page.getByRole('menuitemradio', { name: 'Track Search', exact: true }).click();
+  await chooseSearchMode(page, 'Track Search');
   const query = page.locator('#global-search-simple');
   await query.fill('Fixture');
   await page.getByTestId('search-config-toggle').click();
@@ -1332,8 +1361,7 @@ test('merges empty album and artist fields without losing input or focus', async
   await page.locator('#global-search-artist').press('Backspace');
   await expect(input).toHaveValue('Retained album');
   await expect(input).toBeFocused();
-  await page.getByRole('button', { name: /Search result mode:.*Choose mode/ }).click();
-  await page.getByRole('menuitemradio', { name: 'Album Groups', exact: true }).click();
+  await chooseSearchMode(page, 'Album Groups');
   await page.getByRole('button', { name: 'split', exact: true }).click();
   await page.locator('#global-search-title').press('Backspace');
   await expect(input).toHaveValue('Retained album');
@@ -1672,7 +1700,7 @@ test('retrieves complete folder contents with retry while preserving selection',
   await page.reload();
   await expect(facts.locator('dd')).toHaveText(['fixture-peer', 'Fixture']);
   await facts.getByRole('button', { name: 'Actions for fixture-peer', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Shares', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Files', exact: true }).click();
   await expect(page).toHaveURL(/\/shares\/fixture-peer$/);
 });
 
@@ -1917,8 +1945,7 @@ test('navigates result pages by keyboard without stealing editing or modal contr
   await page.keyboard.press('1');
   await expect(page.getByRole('heading', { name: 'Searches', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: /Search result mode:.*Choose mode/ }).click();
-  await page.getByRole('menuitemradio', { name: 'Song Groups', exact: true }).click();
+  await chooseSearchMode(page, 'Song Groups');
   await input.fill('Fixture');
   await page.getByRole('button', { name: 'split', exact: true }).click();
   await page.locator('#global-search-artist').press('Enter');
@@ -2045,8 +2072,7 @@ test('retrieves selected folders with R and downloads only with Ctrl+Enter', asy
 test('highlights a pill\'s setting on its own tab once, not on later reopens', async ({ page, daemon }) => {
   await daemon.command('staged-conditioned-music-search');
   await page.goto('/jobs');
-  await page.getByRole('button', { name: /Search result mode:.*Choose mode/ }).click();
-  await page.getByRole('menuitemradio', { name: 'Track Search', exact: true }).click();
+  await chooseSearchMode(page, 'Track Search');
   await page.locator('#global-search-simple').fill('Track');
   await page.locator('#global-search-simple').press('Enter');
   await expect(page.locator('.file-item-card')).toHaveCount(2);
