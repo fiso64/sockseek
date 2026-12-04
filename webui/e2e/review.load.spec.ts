@@ -221,7 +221,7 @@ test(`reviews 10k CSV rows and durably accepts ${allExcept ? 'all except one' : 
       const queuedRoot = await measureApi(daemon.url, `/api/jobs/${acceptedRootJobId}`);
       expect(queuedRoot.ok, queuedRoot.body).toBe(true);
       const queuedDetail = JSON.parse(queuedRoot.body) as Schema<'JobDetailDto'>;
-      expect(queuedDetail.childCount, 'Known members must be visible while the first execution window is held.').toBe(expectedCount);
+      expect(queuedDetail.childCount, 'Known members must be visible while the first files are held.').toBe(expectedCount);
       const queuedRootApiMs = queuedRoot.elapsedMs;
       expect(queuedRootApiMs).toBeLessThan(100);
       const queuedPage = await measureApi(daemon.url, `/api/jobs?parentJobId=${acceptedRootJobId}&includeAll=false&limit=100`);
@@ -245,7 +245,7 @@ test(`reviews 10k CSV rows and durably accepts ${allExcept ? 'all except one' : 
       await queuedRow.scrollIntoViewIfNeeded();
       const queuedScreenshot = testInfo.outputPath('queued-members.png');
       await page.screenshot({ path: queuedScreenshot, animations: 'disabled' });
-      await testInfo.attach('members beyond the active execution window', { path: queuedScreenshot, contentType: 'image/png' });
+      await testInfo.attach('members waiting behind the active files', { path: queuedScreenshot, contentType: 'image/png' });
       const queuedCancellation = page.waitForResponse(response => response.request().method() === 'POST'
         && new URL(response.url()).pathname === `/api/jobs/${queuedChild.jobId}/cancel`);
       await queuedRow.hover();

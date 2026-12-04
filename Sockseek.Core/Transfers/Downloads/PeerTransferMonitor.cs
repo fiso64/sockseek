@@ -9,13 +9,17 @@ namespace Sockseek.Core.Services;
 /// Watches each Soulseek peer-transfer call while it runs. It ends a transfer
 /// that has gone stale, and asks the peer where each remotely queued download
 /// stands, which is both the position to show and, for a hand-picked file,
-/// the confirmation that lets it keep waiting.
+/// the confirmation that lets it keep waiting. It also holds the hand-picked
+/// files of a peer that cannot serve them for now, and decides when the peer
+/// is asked again.
 /// </summary>
 internal sealed class PeerTransferMonitor
 {
     private readonly ActiveDownloadTracker activeDownloads;
     private readonly TimeProvider timeProvider;
     private readonly ILogger<PeerTransferMonitor> logger;
+    // Whether our own Soulseek session has failed for good.
+    private readonly Func<bool> sessionEnded;
     private readonly object gate = new();
     private readonly Dictionary<Guid, Attempt> attempts = new();
     // Keep recent peer activity after an attempt completes, so queued same-user
@@ -25,14 +29,28 @@ internal sealed class PeerTransferMonitor
     // deadlines and waiting. Bursts update attempt facts without allocating a
     // completion source or leaving an old timeout armed for every update.
     private readonly SemaphoreSlim deadlinesChanged = new(0, 1);
+    // When the scheduler will next look, as far as it knows. Thousands of
+    // files can wait at once, and every look visits all of them, so the
+    // scheduler is woken only for a deadline earlier than this one.
+    private long? scheduledLook;
     // Nicotine+ asks for the position of every queued download at this rate.
     internal static readonly TimeSpan QueuePositionInterval = TimeSpan.FromMinutes(5);
+    // Positions due within this time of each other are asked together, so that
+    // thousands of queued files do not wake the scheduler one by one.
+    private static readonly TimeSpan QueuePositionSlack = TimeSpan.FromSeconds(5);
+    // How often a held peer is asked again, as in Nicotine+.
+    internal static readonly TimeSpan PeerRetryInterval = TimeSpan.FromMinutes(3);
+    // The fewest files asked of a peer whose queue had no room, as in Nicotine+.
+    private const int MinQueueFullBatch = 5;
+    private readonly Dictionary<string, PeerHold> holds = new(StringComparer.Ordinal);
 
     public PeerTransferMonitor(
         ActiveDownloadTracker activeDownloads,
         TimeProvider? timeProvider = null,
-        ILogger<PeerTransferMonitor>? logger = null)
+        ILogger<PeerTransferMonitor>? logger = null,
+        Func<bool>? sessionEnded = null)
     {
+        this.sessionEnded = sessionEnded ?? (static () => false);
         this.activeDownloads = activeDownloads;
         this.timeProvider = timeProvider ?? TimeProvider.System;
         this.logger = logger ?? NullLogger<PeerTransferMonitor>.Instance;
@@ -40,17 +58,20 @@ internal sealed class PeerTransferMonitor
 
     // Arms stale detection only for the Soulseek peer-transfer call. Search,
     // setup, fallback, organization, and on-complete work must stay outside this scope.
+    // A stale transfer is cancelled as a whole, unless its caller ends the
+    // request itself with endStaleRequest and keeps the download.
     internal async Task<T> WatchPeerTransferAsync<T>(
         ActiveDownload download,
         int maxStaleTimeMs,
         Func<PeerTransferActivity, Task<T>> transfer,
         ISoulseekClient? client = null,
-        Action<int>? queuePositionChanged = null)
+        Action<int>? queuePositionChanged = null,
+        Action? endStaleRequest = null)
     {
         ArgumentNullException.ThrowIfNull(download);
         ArgumentNullException.ThrowIfNull(transfer);
 
-        var attemptId = BeginPeerTransfer(download, maxStaleTimeMs, client, queuePositionChanged);
+        var attemptId = BeginPeerTransfer(download, maxStaleTimeMs, client, queuePositionChanged, endStaleRequest);
         try
         {
             return await transfer(new PeerTransferActivity(this, attemptId));
@@ -62,7 +83,7 @@ internal sealed class PeerTransferMonitor
     }
 
     private Guid BeginPeerTransfer(ActiveDownload download, int maxStaleTimeMs, ISoulseekClient? client,
-        Action<int>? queuePositionChanged)
+        Action<int>? queuePositionChanged, Action? endStaleRequest)
     {
         Attempt attempt;
         lock (gate)
@@ -71,11 +92,11 @@ internal sealed class PeerTransferMonitor
             if (!peers.TryGetValue(username, out var peer)) peers.Add(username, peer = new PeerActivity());
             peer.AttemptCount++;
             peer.LastActivityTimestamp = timeProvider.GetTimestamp();
-            attempt = new Attempt(Guid.NewGuid(), download, Math.Max(0, maxStaleTimeMs), peer, client, queuePositionChanged);
+            attempt = new Attempt(Guid.NewGuid(), download, Math.Max(0, maxStaleTimeMs), peer, client, queuePositionChanged, endStaleRequest);
             attempts.Add(attempt.Id, attempt);
+            LookByLocked(TimeSpan.FromMilliseconds(attempt.MaxStaleTimeMs));
         }
 
-        SignalDeadlinesChanged();
         return attempt.Id;
     }
 
@@ -87,102 +108,239 @@ internal sealed class PeerTransferMonitor
 
     private void CompletePeerTransfer(Guid attemptId)
     {
-        bool removed;
         lock (gate)
-            removed = RemoveAttemptLocked(attemptId);
-
-        if (removed)
-            SignalDeadlinesChanged();
+            RemoveAttemptLocked(attemptId);
     }
 
     private bool RemoveAttemptLocked(Guid attemptId)
     {
         if (!attempts.Remove(attemptId, out var removed)) return false;
+        string username = removed.Download.Target.Username;
+        if (IsQueuedRemotely(removed)) removed.Peer.Queued--;
         // Preserve completed sibling activity only while this peer has queued work.
         if (--removed.Peer.AttemptCount == 0)
-            peers.Remove(removed.Download.Target.Username);
+            peers.Remove(username);
+        // A file the peer sent made room. One that left its queue unsent did
+        // not show any: a refusal must not let the next file ask at once.
+        if (removed.Peer.Queued == 0 && removed.Received) PeerHasRoomLocked(username);
         return true;
     }
 
-    // The first pause before asking a peer again, as in Nicotine+. Pauses double
-    // up to the limit, so a peer that never recovers costs little.
-    internal static readonly TimeSpan PeerRetryInterval = TimeSpan.FromMinutes(3);
-    internal static readonly TimeSpan PeerRetryLimit = TimeSpan.FromHours(1);
-    private readonly Dictionary<string, PresencePoll> presencePolls = new(StringComparer.Ordinal);
-
-    private sealed class PresencePoll
-    {
-        public readonly CancellationTokenSource Stop = new();
-        public Task Online = Task.CompletedTask;
-        public int Waiters;
-    }
-
     /// <summary>
-    /// Waits until a peer that could not serve a download is worth asking
-    /// again: until it is online, or for a pause that grows with each wait.
+    /// A peer whose hand-picked files are not requested for now. They wait
+    /// here together, in the order they came, behind one timer for the peer.
+    /// The hold lasts until the peer answers or nothing waits for it any more.
     /// </summary>
-    public async Task WaitForPeerAsync(ISoulseekClient client, string username, bool untilOnline, int earlierWaits,
-        CancellationToken cancellationToken)
+    private sealed class PeerHold(PeerWait reason, long started)
     {
-        // A peer reported online that still cannot be reached must not be asked
-        // in a tight loop: every wait after the first begins with a pause.
-        if (!untilOnline || earlierWaits > 0)
+        public readonly string Id = Guid.NewGuid().ToString("N")[..8];
+        public readonly long Started = started;
+        public readonly CancellationTokenSource Stop = new();
+        public readonly Queue<TaskCompletionSource> Parked = new();
+        public PeerWait Reason = reason;
+        /// <summary>How many files to ask for at the next opportunity.</summary>
+        public int Batch = 1;
+
+        /// <summary>Whether a file still waits; drops the waits that were cancelled.</summary>
+        public bool HasWaiters()
         {
-            var pause = PeerRetryInterval * Math.Pow(2, Math.Min(untilOnline ? earlierWaits - 1 : earlierWaits, 10));
-            await Task.Delay(pause < PeerRetryLimit ? pause : PeerRetryLimit, timeProvider, cancellationToken)
-                .ConfigureAwait(false);
-            if (!untilOnline) return;
+            while (Parked.TryPeek(out var first) && first.Task.IsCompleted) Parked.Dequeue();
+            return Parked.Count > 0;
         }
 
-        // One poll per peer, however many of their files are waiting.
-        PresencePoll poll;
-        lock (presencePolls)
+        public void Release(int count)
         {
-            if (!presencePolls.TryGetValue(username, out poll!))
-            {
-                presencePolls.Add(username, poll = new PresencePoll());
-                poll.Online = PollUntilOnlineAsync(client, username, poll);
-            }
-            poll.Waiters++;
-        }
-        try
-        {
-            await poll.Online.WaitAsync(cancellationToken).ConfigureAwait(false);
-        }
-        finally
-        {
-            lock (presencePolls)
-                if (--poll.Waiters == 0) poll.Stop.Cancel();
+            while (count > 0 && Parked.TryDequeue(out var wait))
+                if (wait.TrySetResult()) count--;
         }
     }
 
-    private async Task PollUntilOnlineAsync(ISoulseekClient client, string username, PresencePoll poll)
+    /// <summary>One hand-picked file's place among the files waiting for its peer.</summary>
+    public PeerTurn TurnFor(ISoulseekClient client, string username) => new(this, client, username);
+
+    internal sealed class PeerTurn(PeerTransferMonitor monitor, ISoulseekClient client, string username)
+    {
+        // The hold this file last waited in, until the peer has its request:
+        // released from it, the file asks instead of waiting in it again.
+        private PeerHold? releasedBy;
+        private Task? wait;
+
+        /// <summary>The wait that <see cref="Hold"/> began, if this file has not taken it yet.</summary>
+        public Task? TakeWait()
+        {
+            lock (monitor.gate)
+            {
+                var taken = wait;
+                wait = null;
+                return taken;
+            }
+        }
+
+        /// <summary>
+        /// The wait for this file's turn if its peer is held, else null. Called
+        /// when the file's turn to ask has come, so that files in line behind
+        /// a refused one find the peer held.
+        /// </summary>
+        public Task? WaitIfHeld(CancellationToken cancellationToken)
+        {
+            lock (monitor.gate)
+            {
+                if (!monitor.holds.TryGetValue(username, out var hold) || hold == releasedBy) return null;
+                releasedBy = hold;
+                return monitor.ParkLocked(username, hold, cancellationToken);
+            }
+        }
+
+        /// <summary>
+        /// Holds the peer's hand-picked files after it could not serve this
+        /// one, which waits with the others from this moment. A peer whose
+        /// queue is full is asked for a few files when ours have left its
+        /// queue, as Nicotine+ does; one that is offline or unreachable is
+        /// tried with a single file every <see cref="PeerRetryInterval"/>,
+        /// for as long as files wait for it.
+        /// </summary>
+        public void Hold(PeerWait reason, CancellationToken cancellationToken)
+        {
+            lock (monitor.gate)
+            {
+                if (!monitor.holds.TryGetValue(username, out var hold))
+                {
+                    monitor.holds.Add(username, hold = new PeerHold(reason, monitor.timeProvider.GetTimestamp()));
+                    monitor.logger.LogDebug("Peer hold {HoldId} started: {Reason}", hold.Id, reason);
+                    _ = monitor.RunHoldAsync(client, username, hold);
+                }
+                hold.Reason = reason;
+                hold.Batch = reason == PeerWait.QueueFull
+                    ? Math.Max(MinQueueFullBatch, monitor.peers.GetValueOrDefault(username)?.Queued ?? 0) : 1;
+                releasedBy = hold;
+                wait = monitor.ParkLocked(username, hold, cancellationToken);
+            }
+        }
+
+        /// <summary>The peer has this file's request: a later failure is a new one.</summary>
+        public void PeerHasRequest()
+        {
+            lock (monitor.gate) releasedBy = null;
+        }
+    }
+
+    private Task ParkLocked(string username, PeerHold hold, CancellationToken cancellationToken)
+    {
+        var parked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        hold.Parked.Enqueue(parked);
+        return WaitAsync();
+
+        async Task WaitAsync()
+        {
+            using var registration = cancellationToken.Register(() =>
+            {
+                parked.TrySetCanceled(cancellationToken);
+                lock (gate)
+                {
+                    if (holds.GetValueOrDefault(username) == hold && !hold.HasWaiters())
+                        EndHoldLocked(username, hold, "no files wait");
+                }
+            });
+            await parked.Task.ConfigureAwait(false);
+        }
+    }
+
+    private void EndHoldLocked(string username, PeerHold hold, string outcome)
+    {
+        if (holds.GetValueOrDefault(username) != hold) return;
+        holds.Remove(username);
+        hold.Stop.Cancel();
+        hold.Release(int.MaxValue);
+        logger.LogDebug("Peer hold {HoldId} ended after {Duration}: {Outcome}",
+            hold.Id, timeProvider.GetElapsedTime(hold.Started), outcome);
+    }
+
+    /// <summary>The peer replied to a request, whatever its answer: it is not unreachable.</summary>
+    public void PeerAnswered(string username)
+    {
+        lock (gate) PeerAnsweredLocked(username);
+    }
+
+    // Files waiting for room in the peer's queue keep waiting.
+    private void PeerAnsweredLocked(string username)
+    {
+        if (holds.TryGetValue(username, out var hold) && (hold.Reason != PeerWait.QueueFull || !hold.HasWaiters()))
+            EndHoldLocked(username, hold, "the peer answered");
+    }
+
+    // Our files left the peer's queue, or one finished: there may be room.
+    private void PeerHasRoomLocked(string username)
+    {
+        if (holds.TryGetValue(username, out var hold) && hold.Reason == PeerWait.QueueFull)
+            hold.Release(hold.Batch);
+    }
+
+    private async Task RunHoldAsync(ISoulseekClient client, string username, PeerHold hold)
     {
         await Task.Yield();
+        var stop = hold.Stop.Token;
         try
         {
+            bool firstLook = true;
             while (true)
             {
-                try
+                bool offline;
+                lock (gate) offline = hold.Reason == PeerWait.Offline;
+                // A peer reported offline may be back already: the hold's first
+                // look at it has no pause. Every later one has.
+                if (!firstLook || !offline) await Task.Delay(PeerRetryInterval, timeProvider, stop).ConfigureAwait(false);
+                firstLook = false;
+                if (!client.State.HasFlag(SoulseekClientStates.LoggedIn))
                 {
-                    var status = await client.GetUserStatusAsync(username, poll.Stop.Token).ConfigureAwait(false);
-                    if (status.Presence != UserPresence.Offline) return;
+                    // While our own session is down nothing can be asked. Once it
+                    // has failed for good, the files end with its error.
+                    if (!sessionEnded()) continue;
+                    lock (gate) EndHoldLocked(username, hold, "our session ended");
+                    return;
                 }
-                catch (Exception e) when (e is not OperationCanceledException)
+                lock (gate)
                 {
-                    // Not logged in, or the server did not answer: ask again later.
+                    if (stop.IsCancellationRequested) return;
+                    if (!hold.HasWaiters())
+                    {
+                        EndHoldLocked(username, hold, "no files wait");
+                        return;
+                    }
+                    offline = hold.Reason == PeerWait.Offline;
                 }
-                await Task.Delay(PeerRetryInterval, timeProvider, poll.Stop.Token).ConfigureAwait(false);
+                if (offline && await IsOnlineAsync(client, username, stop).ConfigureAwait(false) != true) continue;
+
+                lock (gate)
+                {
+                    if (stop.IsCancellationRequested) return;
+                    // Files waiting for room wait on while ours are still in the peer's queue.
+                    if (hold.Reason != PeerWait.QueueFull || (peers.GetValueOrDefault(username)?.Queued ?? 0) == 0)
+                        hold.Release(hold.Batch);
+                }
             }
         }
-        catch (OperationCanceledException) when (poll.Stop.IsCancellationRequested)
+        catch (Exception) when (stop.IsCancellationRequested)
         {
-            // Nobody is waiting for this peer any more.
+            // The hold ended.
         }
-        finally
+        catch (Exception ex)
         {
-            lock (presencePolls)
-                if (presencePolls.GetValueOrDefault(username) == poll) presencePolls.Remove(username);
+            logger.LogError(ex, "Peer hold {HoldId} failed", hold.Id);
+            lock (gate) EndHoldLocked(username, hold, "failed");
+        }
+    }
+
+    /// <summary>Whether the server reports the peer online, or null if it could not be asked.</summary>
+    private static async Task<bool?> IsOnlineAsync(ISoulseekClient client, string username, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var status = await client.GetUserStatusAsync(username, cancellationToken).ConfigureAwait(false);
+            return status.Presence != UserPresence.Offline;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            return null;
         }
     }
 
@@ -201,8 +359,7 @@ internal sealed class PeerTransferMonitor
 
                 if (delay <= TimeSpan.Zero)
                 {
-                    CancelStaleDownloads();
-                    RequestDueQueuePositions();
+                    RunDueChecks();
                     continue;
                 }
 
@@ -225,30 +382,32 @@ internal sealed class PeerTransferMonitor
         }
     }
 
+    /// <summary>Ends what has gone stale and asks the queue positions that are due. Returns how many it ended.</summary>
+    internal int RunDueChecks()
+    {
+        int ended = CancelStaleDownloads();
+        RequestDueQueuePositions();
+        return ended;
+    }
+
     public int CancelStaleDownloads()
     {
         var now = timeProvider.GetTimestamp();
         List<Attempt> expired = [];
-        List<Attempt> checkQueue = [];
         lock (gate)
         {
             foreach (var attempt in attempts.Values)
             {
-                if (AwaitsQueueConfirmation(attempt) || !IsStale(attempt, now)) continue;
-                // A hand-picked file can wait in its peer’s queue. Automated
-                // jobs need the deadline to release the slot and try another candidate.
-                if (CanWaitInQueue(attempt))
-                {
-                    attempt.QueueRequestPending = true;
-                    checkQueue.Add(attempt);
-                }
-                else expired.Add(attempt);
+                // A hand-picked file can wait in its peer’s queue: its position
+                // requests decide whether it still does. Automated jobs need the
+                // deadline to release the slot and try another candidate.
+                if (CanWaitInQueue(attempt) || !IsStale(attempt, now)) continue;
+                expired.Add(attempt);
             }
             foreach (var attempt in expired) RemoveAttemptLocked(attempt.Id);
         }
 
-        foreach (var attempt in expired) Cancel(attempt);
-        foreach (var attempt in checkQueue) _ = RequestQueuePositionAsync(attempt);
+        foreach (var attempt in expired) Cancel(attempt, requestOnly: true);
         return expired.Count;
     }
 
@@ -262,7 +421,7 @@ internal sealed class PeerTransferMonitor
         {
             foreach (var attempt in attempts.Values)
             {
-                if (QueuePositionDelay(attempt, now) is not { } delay || delay > TimeSpan.Zero) continue;
+                if (QueuePositionDelay(attempt, now) is not { } delay || delay > QueuePositionSlack) continue;
                 attempt.QueueRequestPending = true;
                 due.Add(attempt);
             }
@@ -282,10 +441,6 @@ internal sealed class PeerTransferMonitor
     private static bool CanWaitInQueue(Attempt attempt)
         => attempt.Download.Owner.IsHandPicked && attempt.Client != null && IsQueuedRemotely(attempt);
 
-    // A hand-picked file is not stale while its peer is being asked.
-    private static bool AwaitsQueueConfirmation(Attempt attempt)
-        => attempt.QueueRequestPending && CanWaitInQueue(attempt);
-
     private static bool IsQueuedRemotely(Attempt attempt)
     {
         const TransferStates queued = TransferStates.Queued | TransferStates.Remotely;
@@ -294,24 +449,32 @@ internal sealed class PeerTransferMonitor
 
     // One request serves both purposes: the answer is the position to show,
     // and for a hand-picked file it also confirms that the peer still queues it.
+    // A file whose peer does not answer, and has sent nothing else for the
+    // stale time either, has lost its place: it waits for a peer that went
+    // offline, and fails otherwise. While our own session is down nobody can
+    // be asked, and silence says nothing.
     private async Task RequestQueuePositionAsync(Attempt attempt)
     {
         int? position = null;
+        bool asked = attempt.Client!.State.HasFlag(SoulseekClientStates.LoggedIn);
         try
         {
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(attempt.Download.Cts.Token);
-            timeout.CancelAfter(TimeSpan.FromMilliseconds(attempt.MaxStaleTimeMs));
-            var target = attempt.Download.Target;
-            int place = await attempt.Client!.GetDownloadPlaceInQueueAsync(target.Username, target.Filename, timeout.Token)
-                .ConfigureAwait(false);
-            if (place >= 0) position = place;
+            if (asked)
+            {
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(attempt.Download.Cts.Token);
+                timeout.CancelAfter(TimeSpan.FromMilliseconds(attempt.MaxStaleTimeMs));
+                var target = attempt.Download.Target;
+                int place = await attempt.Client!.GetDownloadPlaceInQueueAsync(target.Username, target.Filename, timeout.Token)
+                    .ConfigureAwait(false);
+                if (place >= 0) position = place;
+            }
         }
         catch (Exception ex)
         {
             logger.LogDebug(ex, "Could not read the queue position for transfer {TransferId}", attempt.Download.TransferId);
         }
 
-        bool expired = false;
+        bool lost = false;
         bool report = false;
         lock (gate)
         {
@@ -319,6 +482,7 @@ internal sealed class PeerTransferMonitor
             attempt.QueueRequestPending = false;
             var now = timeProvider.GetTimestamp();
             attempt.LastQueueRequestTimestamp = now;
+            LookByLocked(QueuePositionInterval);
             if (IsQueuedRemotely(attempt))
             {
                 report = position.HasValue;
@@ -326,19 +490,41 @@ internal sealed class PeerTransferMonitor
                 if (CanWaitInQueue(attempt))
                 {
                     if (position.HasValue) attempt.LastOwnActivityTimestamp = now;
-                    else if (IsStale(attempt, now) && !attempt.Download.Cts.IsCancellationRequested)
-                        expired = RemoveAttemptLocked(attempt.Id);
+                    else lost = asked && IsStale(attempt, now);
                 }
             }
         }
-        if (expired) Cancel(attempt);
-        else if (report) attempt.QueuePositionChanged?.Invoke(position!.Value);
-        SignalDeadlinesChanged();
+        if (report) attempt.QueuePositionChanged?.Invoke(position!.Value);
+        if (!lost) return;
+
+        bool peerOffline;
+        try
+        {
+            peerOffline = attempt.EndStaleRequest != null
+                && await IsOnlineAsync(attempt.Client, attempt.Download.Target.Username, attempt.Download.Cts.Token)
+                    .ConfigureAwait(false) == false;
+        }
+        catch (OperationCanceledException) { return; }
+        lock (gate)
+        {
+            // The peer may have sent something while the server was asked.
+            if (!attempts.ContainsKey(attempt.Id) || !CanWaitInQueue(attempt)
+                || !IsStale(attempt, timeProvider.GetTimestamp()) || attempt.Download.Cts.IsCancellationRequested)
+                return;
+            RemoveAttemptLocked(attempt.Id);
+        }
+        Cancel(attempt, requestOnly: peerOffline);
     }
 
-    private void Cancel(Attempt attempt)
+    private void Cancel(Attempt attempt, bool requestOnly)
     {
         var download = attempt.Download;
+        if (requestOnly && attempt.EndStaleRequest is { } endRequest)
+        {
+            // The request may have ended on its own meanwhile.
+            try { endRequest(); } catch (ObjectDisposedException) { }
+            return;
+        }
         download.MarkStaleCancelled(attempt.MaxStaleTimeMs);
         try { download.Cts.Cancel(); } catch (Exception ex) { logger.LogDebug(ex, "Stale transfer {TransferId} cancellation failed", download.TransferId); }
         activeDownloads.TryRemove(download.TransferId, out _);
@@ -347,7 +533,7 @@ internal sealed class PeerTransferMonitor
     private void ReportActivity(Guid attemptId, Transfer transfer)
     {
         Attempt? attempt;
-        bool changed;
+        bool askPosition = false;
 
         lock (gate)
         {
@@ -358,23 +544,68 @@ internal sealed class PeerTransferMonitor
 
             var stateChanged = attempt.State != transfer.State;
             var bytesChanged = attempt.BytesTransferred != transfer.BytesTransferred;
-            changed = stateChanged || bytesChanged;
+            bool wasQueued = IsQueuedRemotely(attempt);
 
             attempt.State = transfer.State;
             attempt.BytesTransferred = transfer.BytesTransferred;
+            if (stateChanged)
+            {
+                string username = attempt.Download.Target.Username;
+                bool queued = IsQueuedRemotely(attempt);
+                if (queued || IsInProgress(attempt.State)) PeerAnsweredLocked(username);
+                attempt.Received |= IsInProgress(attempt.State);
+                if (queued != wasQueued)
+                {
+                    attempt.Peer.Queued += queued ? 1 : -1;
+                    if (attempt.Peer.Queued == 0 && !transfer.State.HasFlag(TransferStates.Completed))
+                        PeerHasRoomLocked(username);
+                }
+            }
             // Each wait in the peer's queue asks for its position afresh.
             if (stateChanged && !IsQueuedRemotely(attempt)) attempt.LastQueueRequestTimestamp = null;
 
-            if (changed)
+            if (stateChanged || bytesChanged)
             {
                 var now = timeProvider.GetTimestamp();
                 attempt.LastOwnActivityTimestamp = now;
                 attempt.Peer.LastActivityTimestamp = now;
+                // Activity only moves deadlines later, so the scheduler need not
+                // look. A new state can bring one: the stale time counts again
+                // for a file that left its queue, and one that entered asks now.
+                if (stateChanged)
+                {
+                    LookByLocked(TimeSpan.FromMilliseconds(attempt.MaxStaleTimeMs));
+                    askPosition = QueuePositionDelay(attempt, now) <= TimeSpan.Zero;
+                }
             }
         }
 
-        if (changed)
-            SignalDeadlinesChanged();
+        if (askPosition) _ = AskOnceQueuedAsync(attempt);
+    }
+
+    // A peer that sends at once passes through the queued state on its way:
+    // ask only if the file is still queued when the report has returned.
+    private async Task AskOnceQueuedAsync(Attempt attempt)
+    {
+        await Task.Yield();
+        lock (gate)
+        {
+            if (!attempts.ContainsKey(attempt.Id)
+                || QueuePositionDelay(attempt, timeProvider.GetTimestamp()) is not { } delay || delay > TimeSpan.Zero)
+                return;
+            attempt.QueueRequestPending = true;
+        }
+        await RequestQueuePositionAsync(attempt).ConfigureAwait(false);
+    }
+
+    /// <summary>Wakes the scheduler if it would otherwise look later than <paramref name="delay"/> from now.</summary>
+    private void LookByLocked(TimeSpan delay)
+    {
+        long deadline = timeProvider.GetTimestamp() + (long)(delay.TotalSeconds * timeProvider.TimestampFrequency);
+        if (scheduledLook is { } scheduled && scheduled <= deadline) return;
+        scheduledLook = deadline;
+        if (deadlinesChanged.CurrentCount == 0)
+            deadlinesChanged.Release();
     }
 
     private TimeSpan? GetDelayUntilNextStaleCheck()
@@ -387,6 +618,7 @@ internal sealed class PeerTransferMonitor
             // Consume their pending notification; later activity retains a wake.
             deadlinesChanged.Wait(0);
             var now = timeProvider.GetTimestamp();
+            scheduledLook = null;
             if (attempts.Count == 0)
                 return null;
 
@@ -394,7 +626,7 @@ internal sealed class PeerTransferMonitor
             {
                 if (QueuePositionDelay(attempt, now) is { } positionDelay && (nextDelay == null || positionDelay < nextDelay))
                     nextDelay = positionDelay;
-                if (AwaitsQueueConfirmation(attempt)) continue;
+                if (CanWaitInQueue(attempt)) continue;
                 var referenceTimestamp = GetReferenceTimestamp(attempt);
                 var elapsed = timeProvider.GetElapsedTime(referenceTimestamp, now);
                 var remaining = TimeSpan.FromMilliseconds(attempt.MaxStaleTimeMs) - elapsed;
@@ -402,9 +634,13 @@ internal sealed class PeerTransferMonitor
                 if (nextDelay == null || remaining < nextDelay)
                     nextDelay = remaining;
             }
+
+            if (nextDelay < TimeSpan.Zero) nextDelay = TimeSpan.Zero;
+            if (nextDelay is { } delay)
+                scheduledLook = now + (long)(delay.TotalSeconds * timeProvider.TimestampFrequency);
         }
 
-        return nextDelay < TimeSpan.Zero ? TimeSpan.Zero : nextDelay;
+        return nextDelay;
     }
 
     private bool IsStale(Attempt attempt, long now)
@@ -448,15 +684,18 @@ internal sealed class PeerTransferMonitor
     private sealed class PeerActivity
     {
         public int AttemptCount { get; set; }
+        /// <summary>How many of our files wait in this peer's queue.</summary>
+        public int Queued { get; set; }
         public long LastActivityTimestamp { get; set; }
     }
 
     private sealed class Attempt
     {
         public Attempt(Guid id, ActiveDownload download, int maxStaleTimeMs, PeerActivity peer, ISoulseekClient? client,
-            Action<int>? queuePositionChanged)
+            Action<int>? queuePositionChanged, Action? endStaleRequest)
         {
             QueuePositionChanged = queuePositionChanged;
+            EndStaleRequest = endStaleRequest;
             Id = id;
             Download = download;
             MaxStaleTimeMs = maxStaleTimeMs;
@@ -466,8 +705,11 @@ internal sealed class PeerTransferMonitor
         }
 
         public bool QueueRequestPending { get; set; }
+        /// <summary>Whether the peer started to send the file.</summary>
+        public bool Received { get; set; }
         public long? LastQueueRequestTimestamp { get; set; }
         public Action<int>? QueuePositionChanged { get; }
+        public Action? EndStaleRequest { get; }
         public ISoulseekClient? Client { get; }
         public PeerActivity Peer { get; }
         public Guid Id { get; }
@@ -477,6 +719,16 @@ internal sealed class PeerTransferMonitor
         public TransferStates? State { get; set; }
         public long? BytesTransferred { get; set; }
     }
+}
+
+/// <summary>Why a peer that could not serve a hand-picked file is worth waiting for.</summary>
+internal enum PeerWait
+{
+    Offline,
+    /// <summary>Online, but no connection could be made.</summary>
+    Unreachable,
+    /// <summary>The peer's own queue limits refused the file.</summary>
+    QueueFull,
 }
 
 public sealed class StaleDownloadException : TimeoutException

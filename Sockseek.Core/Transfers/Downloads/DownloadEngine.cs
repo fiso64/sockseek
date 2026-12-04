@@ -196,9 +196,8 @@ public class DownloadEngine : IDisposable, IAsyncDisposable
     public async Task<RetrieveFolderJob> ProcessFolderRetrieval(
         AlbumFolder folder,
         Job parentJob,
-        string? statusMessage = null,
-        bool consumeJobSlot = true)
-        => await _orchestrator.ProcessFolderRetrieval(folder, parentJob, statusMessage, consumeJobSlot);
+        string? statusMessage = null)
+        => await _orchestrator.ProcessFolderRetrieval(folder, parentJob, statusMessage);
 
     /// <summary>Signals that no more jobs will be enqueued. <see cref="RunAsync"/> will drain and exit.</summary>
     public void CompleteEnqueue() => _jobQueue.Complete();
@@ -349,7 +348,8 @@ public class DownloadEngine : IDisposable, IAsyncDisposable
         _peerTransfers = new PeerTransferMonitor(
             _activeDownloads,
             timeProvider,
-            this.loggerFactory.CreateLogger<PeerTransferMonitor>());
+            this.loggerFactory.CreateLogger<PeerTransferMonitor>(),
+            () => clientManager.HasFatalError);
         _jobs = new DownloadJobTracker(Events);
         _commandTargets = new DownloadCommandTargetResolver(_jobs, _activeDownloads);
         _autoProfiles = new AutoProfileWorkflowReporter(Events);
@@ -468,7 +468,7 @@ public class DownloadEngine : IDisposable, IAsyncDisposable
         }
     }
 
-    internal int RunStaleDownloadCheckForTesting() => _peerTransfers.CancelStaleDownloads();
+    internal int RunPeerTransferChecksForTesting() => _peerTransfers.RunDueChecks();
 
     internal DownloadEngineRetainedStateCounts RetainedStateCounts
     {
@@ -518,9 +518,10 @@ public class DownloadEngine : IDisposable, IAsyncDisposable
         DownloadLogMessages.EngineStage(logger, engineId, "waiting for jobs");
         try
         {
-            await BoundedAsync.ForEachAsync(
+            // Roots are not limited: one can wait on its peers for days. What
+            // each root does is bounded by the slots its jobs take.
+            await DownloadSlots.RunAllAsync(
                 ReadPreparedRootJobs(_runtime.Token),
-                _runtime.ConcurrentSchedulingLimit,
                 ProcessPreparedRootJob,
                 _runtime.Token).ConfigureAwait(false);
         }

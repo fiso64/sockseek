@@ -96,7 +96,7 @@ internal sealed class AlbumDownloadExecutor
         var folder = job.ResolvedTarget!;
         organizer.SetremoteBaseDir(folder.FolderPath);
         job.BeginAlbumTransferAttempt(folder);
-        await BoundedAsync.ForEachAsync(job.TrackJobs, context.Runtime.ConcurrentJobLimit, async song =>
+        await RunTracks(job.TrackJobs, async song =>
         {
             if (job.Retry!.RestoreOrDefer(song, song.ResolvedTarget!.Target))
             {
@@ -388,8 +388,7 @@ internal sealed class AlbumDownloadExecutor
         if (mustBrowseBeforeDownload && !state.RetrievedFolders.Contains(chosenFolder.FolderPath))
         {
             var retrieval = await jobs.ProcessFolderRetrieval(chosenFolder, job,
-                "Verifying album track count.\n    Retrieving full folder contents...",
-                consumeJobSlot: false);
+                "Verifying album track count.\n    Retrieving full folder contents...");
             if (retrieval.RetrievalCompleted)
                 state.RetrievedFolders.Add(chosenFolder.FolderPath);
             else
@@ -455,8 +454,7 @@ internal sealed class AlbumDownloadExecutor
             && !state.RetrievedFolders.Contains(chosenFolder.FolderPath))
         {
             var retrieval = await jobs.ProcessFolderRetrieval(chosenFolder, job,
-                "Verifying strict album quality.\n    Retrieving full folder contents...",
-                consumeJobSlot: false);
+                "Verifying strict album quality.\n    Retrieving full folder contents...");
             if (retrieval.RetrievalCompleted)
                 state.RetrievedFolders.Add(chosenFolder.FolderPath);
             else
@@ -504,7 +502,7 @@ internal sealed class AlbumDownloadExecutor
             && !chosenFolder.IsFullyRetrieved
             && !state.RetrievedFolders.Contains(chosenFolder.FolderPath))
         {
-            var retrieval = await jobs.ProcessFolderRetrieval(chosenFolder, job, consumeJobSlot: false);
+            var retrieval = await jobs.ProcessFolderRetrieval(chosenFolder, job);
             if (retrieval.RetrievalCompleted)
                 state.RetrievedFolders.Add(chosenFolder.FolderPath);
         }
@@ -566,9 +564,8 @@ internal sealed class AlbumDownloadExecutor
         // folder has no alternative: its other files still download, and the
         // folder retry covers the rest.
         bool failFast = !job.IsHandPicked;
-        await BoundedAsync.ForEachAsync(
+        await RunTracks(
             job.EnsureTrackJobs(folder),
-            context.Runtime.ConcurrentJobLimit,
             async af =>
             {
                 if (af.LifecycleState != JobLifecycleState.Pending) return;
@@ -584,6 +581,13 @@ internal sealed class AlbumDownloadExecutor
                     finalizePlacement: !af.IsNotAudio);
             });
     }
+
+    /// <summary>
+    /// Asks the peer for every file of the folder, a few requests at a time.
+    /// Files the peer has queued do not hold the others back.
+    /// </summary>
+    private Task RunTracks(IEnumerable<SongJob> tracks, Func<SongJob, Task> download)
+        => context.Runtime.Slots.ForEachFileAsync(tracks, track => track, download);
 
     AlbumAudioDownloadResult ReturnSelectedFolderToManualPicker(
         AlbumJob job,

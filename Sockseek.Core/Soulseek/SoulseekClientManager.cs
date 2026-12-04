@@ -635,8 +635,39 @@ public class SoulseekClientManager : IDisposable, IAsyncDisposable
             placeInQueueResolver: queueResolver,
             autoAcknowledgePrivateMessages: false,
             acceptPrivateRoomInvitations: true,
-            startingToken: startingToken
+            startingToken: startingToken,
+            userEndPointCache: new RecentUserEndPoints()
         );
+    }
+
+    /// <summary>
+    /// Peer addresses the server told us a moment ago. Every request to a peer
+    /// starts by asking the server for its address, so thousands of files of
+    /// one peer would otherwise ask thousands of times. The time is short: a
+    /// peer that reconnects elsewhere, or logs off, is noticed soon.
+    /// </summary>
+    private sealed class RecentUserEndPoints : IUserEndPointCache
+    {
+        private const long LifetimeMilliseconds = 60_000;
+        private const int PruneAbove = 1024;
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (System.Net.IPEndPoint EndPoint, long Expires)> entries
+            = new(StringComparer.Ordinal);
+
+        public bool TryGet(string username, out System.Net.IPEndPoint endPoint)
+        {
+            bool found = entries.TryGetValue(username, out var entry) && entry.Expires > Environment.TickCount64;
+            endPoint = found ? entry.EndPoint : null!;
+            return found;
+        }
+
+        public void AddOrUpdate(string username, System.Net.IPEndPoint endPoint)
+        {
+            long now = Environment.TickCount64;
+            if (entries.Count > PruneAbove)
+                foreach (var entry in entries)
+                    if (entry.Value.Expires <= now) entries.TryRemove(entry);
+            entries[username] = (endPoint, now + LifetimeMilliseconds);
+        }
     }
 
     /// <summary>

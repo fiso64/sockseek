@@ -63,7 +63,8 @@ internal sealed class RemoteDirectoryDownloadExecutor
 
         job.BeginDirectoryResolution();
         job.UpdateActivity(JobActivityPhase.RetrievingFolder);
-        var snapshot = await context.Runtime.Searcher.RetrieveDirectory(peer.Directory, job.Cts!.Token);
+        var snapshot = await context.Runtime.Slots.WithPeerRequestSlotAsync(job.Cts!.Token,
+            () => context.Runtime.Searcher.RetrieveDirectory(peer.Directory, job.Cts!.Token));
         job.ResolvedDirectory = snapshot;
         // A complete directory with every file explicitly deselected is valid
         // empty work, not a failed download. Incomplete/empty peer responses still

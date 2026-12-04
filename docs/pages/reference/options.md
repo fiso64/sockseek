@@ -23,7 +23,6 @@ These are general options and options for one-shot downloads. Daemon, WebUI and 
 -c, --config <path>             Set config file location. Set to 'none' to ignore config
 --no-config                     Ignore any config file
 --profile <names>               Configuration profile(s) to use. See `--help config`.
---concurrent-jobs <num>         Max concurrent leaf jobs (default: 20)
 --concurrent-searches <num>     Max concurrent Soulseek searches (default: 2)
 --concurrent-extractors <num>   Max concurrent input extractors (default: 4)
 ```

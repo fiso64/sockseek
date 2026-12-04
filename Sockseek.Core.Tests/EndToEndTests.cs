@@ -2240,7 +2240,7 @@ namespace Tests.EndToEnd
                         && change.ActivityPhase == JobActivityPhase.Searching)
                         songSearchesStarted++;
                 };
-                app.Events.DownloadStarted += _ => downloadsStarted++;
+                app.Events.DownloadStarted += _ => Interlocked.Increment(ref downloadsStarted);
                 app.Enqueue(songGroupsJob, rootSettings);
                 app.CompleteEnqueue();
 

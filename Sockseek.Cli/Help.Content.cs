@@ -35,7 +35,6 @@ Configuration and Profiles
   -c, --config <path>             Set config file location. Set to 'none' to ignore config
   --no-config                     Ignore any config file
   --profile <names>               Configuration profile(s) to use. See `--help config`.
-  --concurrent-jobs <num>         Max concurrent leaf jobs (default: 20)
   --concurrent-searches <num>     Max concurrent Soulseek searches (default: 2)
   --concurrent-extractors <num>   Max concurrent input extractors (default: 4)
 
@@ -804,7 +803,7 @@ Configuration
     manual CLI options still take precedence.
     To list all configured profiles, run --profile help.
     Some settings apply to the whole Sockseek process rather than to one download, for example
-    user-description, user-picture, concurrent-jobs and log-file. They take effect only when the
+    user-description, user-picture, concurrent-searches and log-file. They take effect only when the
     profile is chosen at startup with --profile. A profile containing them cannot be an auto-profile
     or be selected for a single download in the WebUI or remote CLI.
 

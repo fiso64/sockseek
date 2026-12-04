@@ -15,7 +15,6 @@
   "browse-folder": {"type":"flag","description":"Automatically browse user shares to get all files in the selected album folder (default)"},
   "chat-room": {"type":"list","description":"Join these rooms on connect. Separate names with commas. Prefix with '+ ' to append one exact name.","restartRequired":true,"defaultOnly":true},
   "concurrent-extractors": {"type":"int","description":"Max concurrent input extractors (default: 4)","restartRequired":true},
-  "concurrent-jobs": {"type":"int","description":"Max concurrent leaf jobs (default: 20)","restartRequired":true},
   "concurrent-searches": {"type":"int","description":"Max concurrent Soulseek searches (default: 2)","restartRequired":true},
   "cond": {"type":"string","description":"Semicolon-delimited required conditions"},
   "connect-timeout": {"type":"int","description":"Timeout used when logging in to Soulseek (default: 20000ms)","restartRequired":true},

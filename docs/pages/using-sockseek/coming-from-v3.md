@@ -22,6 +22,7 @@ Your config file is read from the same place, and inputs, file conditions, name 
 These options no longer exist:
 
 - **`--extract-max-track-count`**: this is now the default; see below.
+- **`--concurrent-jobs`**: Use `--concurrent-searches` to pace a large download.
 - **`--shared-files` and `--shared-folders`**: they only set the numbers reported to the Soulseek server. The daemon now [shares real folders](./daemon.md) and reports their actual counts.
 
 ## Changed defaults

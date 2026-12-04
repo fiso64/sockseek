@@ -308,8 +308,6 @@ public sealed class RemoteDirectoryJobTests
                 Assert.IsNotNull(child.Cts);
                 Assert.AreEqual(job.WorkflowId, child.WorkflowId);
             }
-            Assert.IsTrue(job.FileJobs[1].IsPending);
-            Assert.AreEqual(1, downloadGate.StartedCount);
             downloadGate.Open();
             await running.WaitAsync(TimeSpan.FromSeconds(5));
 
@@ -374,6 +372,59 @@ public sealed class RemoteDirectoryJobTests
         engine.Enqueue(job, settings);
         engine.CompleteEnqueue();
         await engine.RunAsync(CancellationToken.None);
+    }
+
+    [TestMethod]
+    [TestCategory("Load")]
+    [DataRow(5000)]
+    public async Task ChosenFolder_QueuesEveryFileAtItsPeerWithoutHoldingFiles(int fileCount)
+    {
+        string output = Directory.CreateTempSubdirectory("sockseek-large-selection-").FullName;
+        var files = Enumerable.Range(0, fileCount)
+            .Select(i => TestHelpers.CreateSlFile($@"Share\Folder\{i:D5}.bin", size: 64)).ToList();
+        var client = new MockSoulseekClient([new Soulseek.SearchResponse("peer", 1, true, 100_000, 0, files)]);
+        var gate = new TestHelpers.DownloadGate();
+        client.BeforeDownloadCompletesAsync = gate.BlockAsync;
+        var plan = new DirectoryTransferPlan("Folder", files.Select(file => new DirectoryTransferEntry(
+            new PeerFileTarget(new PeerFileIdentity("peer", file.Filename), file.Size, ".bin"), [])).ToArray());
+        var job = new RemoteDirectoryJob(new RemoteDirectorySource.Resolved(plan))
+            { SelectionSource = JobSelectionSource.PeerShares };
+        var engineSettings = new EngineSettings { Username = "test", Password = "test" };
+        var settings = new DownloadSettings { Output = { ParentDir = output, NameFormat = "", WriteIndex = false } };
+        await using var engine = new DownloadEngine(engineSettings, TestHelpers.CreateMockClientManager(client, engineSettings));
+        int visible = 0;
+        var allVisible = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        engine.Events.DownloadStarted += _ =>
+        {
+            if (Interlocked.Increment(ref visible) == fileCount) allVisible.TrySetResult();
+        };
+        try
+        {
+            long memoryBefore = GC.GetTotalMemory(forceFullCollection: true);
+            long started = System.Diagnostics.Stopwatch.GetTimestamp();
+            engine.Enqueue(job, settings);
+            engine.CompleteEnqueue();
+            Task running = engine.RunAsync(CancellationToken.None);
+
+            await allVisible.Task.WaitAsync(TimeSpan.FromSeconds(60));
+            double visibleMs = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+            await gate.WaitForStartedCountAsync(1);
+            long memoryWaiting = GC.GetTotalMemory(forceFullCollection: true);
+            int onDisk = Directory.EnumerateFiles(output, "*", SearchOption.AllDirectories).Count();
+            Console.WriteLine($"{fileCount} files visible after {visibleMs:F0} ms; "
+                + $"{(memoryWaiting - memoryBefore) / 1024.0 / fileCount:F1} KiB per waiting file; {onDisk} files on disk.");
+            Assert.IsLessThanOrEqualTo(1, onDisk, "Only the file being sent may exist while the others wait.");
+
+            gate.Open();
+            await running.WaitAsync(TimeSpan.FromSeconds(120));
+            Console.WriteLine($"All files finished after {System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:F0} ms.");
+            Assert.AreEqual(JobTerminalOutcome.Succeeded, job.TerminalOutcome);
+        }
+        finally
+        {
+            gate.Open();
+            Directory.Delete(output, recursive: true);
+        }
     }
 
     private static string CreateTempDirectory(string suffix)

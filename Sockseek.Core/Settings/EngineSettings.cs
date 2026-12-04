@@ -46,17 +46,15 @@ public class EngineSettings
 
     // ── Concurrency ───────────────────────────────────────────────────────────
 
-    /// Global limit for concurrent leaf work. Counts direct song jobs, album jobs,
-    /// group child song jobs, album-groups child album jobs, and standalone
-    /// folder retrievals. Does not count extractor jobs or song jobs inside albums.
-    [SettingOption("--cj", "--concurrent-jobs")]
-    public int ConcurrentJobs { get; set; } = 20;
-
     [SettingOption("--cs", "--concurrent-searches")]
     public int ConcurrentSearches { get; set; } = 2;
 
     [SettingOption("--ce", "--concurrent-extractors")]
     public int ConcurrentExtractors { get; set; } = 4;
+
+    /// The size of the job and peer-request pools (see DownloadSlots). Not a
+    /// user option; tests lower it.
+    internal int ConcurrentJobs { get; set; } = 20;
 
     [SettingOption("--spt", "--searches-per-time")]
     public int SearchesPerTime { get; set; } = 34;

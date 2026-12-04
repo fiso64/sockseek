@@ -320,6 +320,11 @@ public sealed class TransferReadSnapshot
             projected is null ? previous.wireFields | changed : changed);
     }
 
+    /// <summary>Whether nothing but the place in the peer's queue differs from <paramref name="previous"/>.</summary>
+    internal bool DiffersOnlyInQueuePosition(TransferReadSnapshot previous)
+        => !IsReplacement && ChangedFields == TransferFields.Status
+            && Status == previous.Status with { QueuePosition = QueuePosition };
+
     internal bool Replaces(TransferReadSnapshot previous)
         => JobId != previous.JobId || WorkflowId != previous.WorkflowId
             || RequestedAtUtc?.ToUnixTimeMilliseconds() != previous.RequestedAtUtc?.ToUnixTimeMilliseconds()

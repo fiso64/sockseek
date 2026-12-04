@@ -61,6 +61,7 @@ public sealed class ExactPeerFileTransferRunner
     private readonly DownloadEvents events;
     private readonly PeerTransferMonitor peerTransfers;
     private readonly DownloadFileOperations fileOperations;
+    private readonly DownloadSlots slots;
     private readonly ILogger<ExactPeerFileTransferRunner> logger;
 
     private readonly CancellationToken shutdown;
@@ -71,6 +72,7 @@ public sealed class ExactPeerFileTransferRunner
                         DownloadEvents events,
                         PeerTransferMonitor peerTransfers,
                         DownloadFileOperations fileOperations,
+                        DownloadSlots slots,
                         ILogger<ExactPeerFileTransferRunner>? logger = null, CancellationToken shutdown = default)
     {
         this.shutdown = shutdown;
@@ -80,6 +82,7 @@ public sealed class ExactPeerFileTransferRunner
         this.events = events;
         this.peerTransfers = peerTransfers;
         this.fileOperations = fileOperations;
+        this.slots = slots;
         this.logger = logger ?? NullLogger<ExactPeerFileTransferRunner>.Instance;
     }
 
@@ -115,30 +118,26 @@ public sealed class ExactPeerFileTransferRunner
         // Interactive selections settle filename collisions with the finished bytes.
         bool selectionLayout = owner.IsHandPicked || parentJob?.IsHandPicked == true;
         CancellationToken cancellationToken = ct ?? CancellationToken.None;
+        // The slot covers asking the peer and nothing else: every wait below
+        // gives it up, and each request takes it again. A file in a fan-out
+        // arrives with its place in line already reserved.
+        using var requestSlot = owner.RequestSlot ?? slots.NewPeerRequestSlot();
+        requestSlot.Reserve();
         using var outputClaim = await fileOperations.ClaimOutputPathAsync(
             outputPath,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken,
+            beforeWaiting: requestSlot.Release).ConfigureAwait(false);
 
         var transferId = TransferIds.New();
         string directory = Path.GetDirectoryName(outputPath)!;
         string incompleteOutputPath = IncompletePath(outputPath, transfer.NoIncompleteExt, selectionLayout ? transferId : null);
-        DownloadFileOperations.DownloadOutput preparedOutput;
         try
         {
-            // Cached work remains usable while disconnected. The cheap presence
-            // probe is only an optimization; PrepareAsync rechecks under the owner.
-            if (!clientManager.IsConnectedAndLoggedIn || (allowReuse && fileOperations.MayHaveReusable(target, owner.WorkflowId)))
-            {
-                var reused = await fileOperations.TryReuseAsync(target, outputPath, owner.Id, owner.WorkflowId,
-                    publishToDuplicateCache, allowOverwrite, allowReuse, owner as SongJob, selectionLayout);
-                if (reused != null) return reused;
-            }
-
-            await clientManager.WaitUntilReadyAsync(cancellationToken);
-            var prepared = await fileOperations.PrepareAsync(target, outputPath, incompleteOutputPath, owner.Id, owner.WorkflowId,
-                publishToDuplicateCache, allowOverwrite, allowReuse, owner as SongJob, selectionLayout);
-            if (prepared.Reused != null) return prepared.Reused;
-            preparedOutput = prepared.Output!;
+            // Decided before the peer is asked, and while disconnected: a file
+            // that exists or was already fetched needs no transfer.
+            var reused = await fileOperations.TryReuseAsync(target, outputPath, owner.Id, owner.WorkflowId,
+                publishToDuplicateCache, allowOverwrite, allowReuse, owner as SongJob, selectionLayout, incompleteOutputPath);
+            if (reused != null) return reused;
         }
         catch (DownloadDestinationException ex)
         {
@@ -146,18 +145,53 @@ public sealed class ExactPeerFileTransferRunner
                 TransferFailureReason.LocalStorageError, ex);
             throw;
         }
-        incompleteOutputPath = preparedOutput.Path;
+        if (!clientManager.IsConnectedAndLoggedIn) requestSlot.Release();
+        await clientManager.WaitUntilReadyAsync(cancellationToken);
+
+        // The file is opened when the peer starts to send it: one waiting in a
+        // queue holds no handle and leaves nothing on disk. A destination that
+        // looked free above is therefore only known to be writable at that point.
+        DownloadFileOperations.DownloadOutput? output = null;
+        ExactFileTransferOutcome? reusedAtOpen = null;
+        DownloadDestinationException? openFailure = null;
+        async Task<Stream> OpenOutputAsync()
+        {
+            if (output != null) return output.Stream;
+            try
+            {
+                // The wait may have been long: the same file can have arrived meanwhile.
+                var prepared = await fileOperations.PrepareAsync(target, outputPath, incompleteOutputPath, owner.Id, owner.WorkflowId,
+                    publishToDuplicateCache, allowOverwrite, allowReuse, owner as SongJob, selectionLayout);
+                if (prepared.Reused != null)
+                {
+                    reusedAtOpen = prepared.Reused;
+                    throw new OperationCanceledException("The file no longer needs to be transferred.");
+                }
+                output = prepared.Output!;
+                incompleteOutputPath = output.Path;
+                return output.Stream;
+            }
+            catch (DownloadDestinationException ex)
+            {
+                openFailure = ex;
+                throw;
+            }
+        }
         int attemptCount = 0;
         Guid currentAttemptId = Guid.Empty;
+        Guid waitedAttemptId = Guid.Empty;
         long totalBytes = target.Size ?? 0;
         long lastProgressPublished = long.MinValue;
+        // Whether the peer has answered the current request. One that could not
+        // be reached is not asked again at once, by this file or the next.
+        bool peerAnswered = false;
+        var peerTurn = peerTransfers.TurnFor(client, target.Username);
 
         PeerTransferMonitor.PeerTransferActivity? staleActivity = null;
         var transferOptions = new TransferOptions(
             disposeOutputStreamOnCompletion: false,
             stateChanged: (state) =>
             {
-                staleActivity?.ReportState(state.Transfer);
                 if (state.Transfer.Size is { } negotiatedSize && negotiatedSize >= 0)
                 {
                     totalBytes = negotiatedSize;
@@ -171,6 +205,7 @@ public sealed class ExactPeerFileTransferRunner
                     if (owner.BytesTransferred > 0)
                         events.RaiseDownloadProgress(transferId, owner, target, outputPath,
                             owner.BytesTransferred, totalBytes, state.Transfer.AverageSpeed);
+                    staleActivity?.ReportState(state.Transfer);
                     return;
                 }
                 events.RaiseDownloadStateChanged(
@@ -182,6 +217,17 @@ public sealed class ExactPeerFileTransferRunner
                     state.Transfer.BytesTransferred,
                     totalBytes,
                     state.Transfer.AverageSpeed);
+                // After the event: a queue position asked for now is reported after the queued state.
+                staleActivity?.ReportState(state.Transfer);
+                // The peer has the request: it now sends the file or keeps it queued.
+                // The next file in line asks once the monitor knows of this one.
+                if (state.Transfer.State.HasFlag(TransferStates.Queued | TransferStates.Remotely)
+                    || (state.Transfer.State & (TransferStates.Initializing | TransferStates.InProgress)) != 0)
+                {
+                    peerAnswered = true;
+                    peerTurn.PeerHasRequest();
+                    requestSlot.Release();
+                }
             },
             progressUpdated: (progress) =>
             {
@@ -209,8 +255,13 @@ public sealed class ExactPeerFileTransferRunner
         ActiveDownload? activeDownload = null;
         async ValueTask DeleteIncompleteDownloadAfterFailureAsync()
         {
+            // Nothing was written unless the peer started sending.
+            if (output == null) return;
             try
             {
+                // A close that fails, as on a full disk, must not keep the partial file.
+                try { await output.DisposeAsync(); }
+                catch (IOException) { }
                 await fileOperations.DeleteIncompleteAsync(
                     incompleteOutputPath, CleanupRootForIncompletePath(incompleteOutputPath, parentDir));
             }
@@ -224,8 +275,12 @@ public sealed class ExactPeerFileTransferRunner
         }
 
         void CancelAttempt(TransferCancellationReason reason)
-            => events.RaiseTransferAttemptCancelled(transferId, currentAttemptId, Math.Max(attemptCount, 1),
+        {
+            // A file that was still waiting for its turn has asked no peer.
+            if (currentAttemptId == Guid.Empty) return;
+            events.RaiseTransferAttemptCancelled(transferId, currentAttemptId, Math.Max(attemptCount, 1),
                 owner, target, outputPath, reason);
+        }
 
         void FailTransfer(TransferFailureReason reason, Exception exception)
             => events.RaiseTransferFailed(transferId, owner, target, outputPath, owner.BytesTransferred,
@@ -244,9 +299,6 @@ public sealed class ExactPeerFileTransferRunner
                 ? CancellationTokenSource.CreateLinkedTokenSource((CancellationToken)ct)
                 : new CancellationTokenSource();
 
-            await using var output = preparedOutput;
-            Stream outputStream = output.Stream;
-
             owner.UpdateActivity(JobActivityPhase.Downloading);
             owner.FileSize = target.Size;
             activeDownload = new ActiveDownload(transferId, owner, target, outputPath, downloadCts, parentJob);
@@ -256,13 +308,48 @@ public sealed class ExactPeerFileTransferRunner
 
             int maxRetries = checked(transfer.UnknownErrorRetries + 1);
             bool correctedSize = false;
-            int peerWaits = 0;
             while (true)
             {
+                // A hand-picked file has no other source: while its peer is
+                // held it waits with the peer's other files. A file that just
+                // failed is waiting already. Any other looks with the slot in
+                // hand, so that files in line behind a refused one find the
+                // peer held.
+                while (owner.IsHandPicked)
+                {
+                    var wait = peerTurn.TakeWait();
+                    if (wait == null)
+                    {
+                        await requestSlot.AcquireAsync(downloadCts.Token);
+                        wait = peerTurn.WaitIfHeld(downloadCts.Token);
+                        if (wait == null) break;
+                    }
+                    requestSlot.Release();
+                    events.RaiseDownloadWaitingForPeer(transferId, owner, target, outputPath);
+                    await wait;
+                }
+                // The turn to ask can come hours after the last look at our own session.
+                if (!clientManager.IsConnectedAndLoggedIn)
+                {
+                    requestSlot.Release();
+                    await clientManager.WaitUntilReadyAsync(downloadCts.Token);
+                }
                 try
                 {
-                    attemptCount++;
-                    currentAttemptId = TransferAttemptIds.New();
+                    await requestSlot.AcquireAsync(downloadCts.Token);
+                    // Ends this request alone when the peer has gone silent.
+                    using var request = CancellationTokenSource.CreateLinkedTokenSource(downloadCts.Token);
+                    var requestToken = request.Token;
+                    peerAnswered = false;
+                    // Asking again after waiting for the peer continues the attempt
+                    // that waited: however long the wait, it is one attempt.
+                    if (waitedAttemptId != Guid.Empty) currentAttemptId = waitedAttemptId;
+                    else
+                    {
+                        attemptCount++;
+                        currentAttemptId = TransferAttemptIds.New();
+                    }
+                    waitedAttemptId = Guid.Empty;
                     events.RaiseTransferAttemptStarted(
                         transferId,
                         currentAttemptId,
@@ -282,11 +369,23 @@ public sealed class ExactPeerFileTransferRunner
                                 // Resume from the same peer to preserve progress. We accept that
                                 // a same-size replacement at this path can mix two revisions.
                                 return await client.DownloadAsync(target.Username, target.Filename,
-                                    () => Task.FromResult((Stream)outputStream),
+                                    OpenOutputAsync,
                                     target.Size,
-                                    startOffset: outputStream.Position,
+                                    startOffset: output?.Stream.Position ?? 0,
                                     options: transferOptions,
-                                    cancellationToken: downloadCts.Token);
+                                    cancellationToken: requestToken);
+                            }
+                            catch (OperationCanceledException) when (requestToken.IsCancellationRequested
+                                && !downloadCts.IsCancellationRequested && reusedAtOpen == null)
+                            {
+                                throw new TimeoutException(
+                                    $"Peer '{target.Username}' sent nothing for {maxStaleTimeMs / 1000} seconds.");
+                            }
+                            catch (Exception) when (openFailure != null)
+                            {
+                                // The transport wraps what the open threw; callers act on the original.
+                                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(openFailure);
+                                throw;
                             }
                             catch (Exception ex) when (ex is not OperationCanceledException && FailureReason(ex) == TransferFailureReason.Denied)
                             {
@@ -297,16 +396,21 @@ public sealed class ExactPeerFileTransferRunner
                                 staleActivity = null;
                             }
                         }, client, position => events.RaiseDownloadQueuePosition(
-                            transferId, owner, target, outputPath, position));
+                            transferId, owner, target, outputPath, position),
+                        // A hand-picked file whose peer has gone silent waits for the peer.
+                        endStaleRequest: owner.IsHandPicked ? request.Cancel : null);
+                    requestSlot.Release();
                     if (completed.Size is { } completedSize && completedSize != target.Size)
                     {
                         target = target.WithSize(completedSize);
                         owner.FileSize = totalBytes = completedSize;
                     }
-                    if (target.Size is >= 0 && outputStream.Position != target.Size.Value)
+                    long received = output?.Stream.Position ?? 0;
+                    if (target.Size is >= 0 && received != target.Size.Value)
                         throw new EndOfStreamException(
-                            $"Received {outputStream.Position} of {target.Size.Value} expected bytes.");
-                    await output.DisposeAsync();
+                            $"Received {received} of {target.Size.Value} expected bytes.");
+                    // The transport opens the output before any transfer can succeed.
+                    await output!.DisposeAsync();
                     events.RaiseTransferAttemptCompleted(
                         transferId,
                         currentAttemptId,
@@ -316,20 +420,35 @@ public sealed class ExactPeerFileTransferRunner
                         outputPath);
                     break;
                 }
-                catch (Exception e) when (e is not OperationCanceledException)
+                catch (Exception e) when (e is not OperationCanceledException && reusedAtOpen == null)
                 {
                     var sizeChange = e as TransferSizeMismatchException;
                     bool correctSize = !correctedSize && sizeChange is { RemoteSize: > 0 }
                         && sizeChange.RemoteSize != target.Size;
                     if (correctSize) maxRetries = checked(maxRetries + 1);
-                    bool canRetry = correctSize || IsRetryableTransferFailure(e)
+                    // A request our own lost session ended says nothing about the
+                    // peer: a hand-picked file asks again when we are back.
+                    bool sessionLost = owner.IsHandPicked && !clientManager.IsConnectedAndLoggedIn
+                        && IsRetryableTransferFailure(e);
+                    bool canRetry = correctSize || sessionLost || IsRetryableTransferFailure(e)
                         && attemptCount < maxRetries;
-                    // A download someone chose from this peer has no other source
-                    // to fall back on. While the peer may still serve it, keep it
-                    // and ask again later, as other clients do.
-                    PeerWait wait = !correctSize && owner.IsHandPicked
-                        ? PeerMayServeLater(e, retriesLeft: canRetry, peerWaits) : PeerWait.None;
-                    canRetry |= wait != PeerWait.None;
+                    // Ordinary retries are for a transfer the peer had begun.
+                    PeerWait? wait = !correctSize && !sessionLost && owner.IsHandPicked
+                        ? PeerMayServeLater(e, retriesLeft: canRetry && peerAnswered) : null;
+                    // TODO: Think about a back-off for a peer that answers but whose
+                    // transfers always fail. It is asked again every interval, and
+                    // sooner whenever it answers, for as long as files wait. Nicotine+
+                    // does the same.
+                    if (wait is { } reason)
+                    {
+                        peerTurn.Hold(reason, downloadCts.Token);
+                        waitedAttemptId = currentAttemptId;
+                    }
+                    else if (e is TransferRejectedException)
+                        peerTransfers.PeerAnswered(target.Username);
+                    canRetry |= wait != null;
+                    // Given up only now, so that the next file in line finds the peer held.
+                    requestSlot.Release();
 
                     DownloadLogMessages.TransferAttemptFailed(
                         logger,
@@ -347,6 +466,8 @@ public sealed class ExactPeerFileTransferRunner
                         outputPath,
                         e, FailureReason(e));
                     events.RaiseDownloadAttemptFailed(transferId, owner, target, outputPath, incompleteOutputPath, attemptCount, maxRetries, e);
+                    // The attempt has ended: a later cancellation is not its end.
+                    currentAttemptId = Guid.Empty;
 
                     if (!canRetry)
                         throw;
@@ -364,27 +485,29 @@ public sealed class ExactPeerFileTransferRunner
                         // case; we need upstream negotiation support to do so safely.
                         target = target.WithSize(sizeChange!.RemoteSize);
                         owner.FileSize = totalBytes = sizeChange.RemoteSize;
-                        await fileOperations.ResetPartialAsync(outputStream);
+                        if (output != null) await fileOperations.ResetPartialAsync(output.Stream);
                         owner.BytesTransferred = 0;
                         lastProgressPublished = long.MinValue;
                         correctedSize = true;
                     }
-
-                    if (wait != PeerWait.None)
-                    {
-                        // TODO [BEHAVIOUR]: A waiting download keeps its job slot, as one
-                        // queued remotely does. Twenty files waiting for one peer stall
-                        // every other download; waiting should not count against
-                        // ConcurrentJobs.
-                        events.RaiseDownloadWaitingForPeer(transferId, owner, target, outputPath);
-                        await peerTransfers.WaitForPeerAsync(client, target.Username,
-                            untilOnline: wait == PeerWait.UntilOnline, peerWaits++, downloadCts.Token);
-                    }
-
-                    if (!clientManager.IsConnectedAndLoggedIn)
-                        await clientManager.WaitUntilReadyAsync(downloadCts.Token);
                 }
             }
+        }
+        catch (Exception) when (reusedAtOpen != null)
+        {
+            // The file is in place without this request: the request ends, and
+            // the download is complete with the copy that was found.
+            activeDownloads.TryRemove(transferId, out _);
+            CancelAttempt(TransferCancellationReason.OwningJob);
+            string reusedPath = reusedAtOpen.Result!.OutputPath;
+            long reusedBytes = File.Exists(reusedPath) ? new FileInfo(reusedPath).Length : totalBytes;
+            owner.BytesTransferred = reusedBytes;
+            // A caller that completes the transfer itself gets it as its own, like a sent file.
+            if (deferTerminalCompletion && reusedAtOpen.Status == ExactFileTransferStatus.Completed)
+                return ExactFileTransferOutcome.Completed(
+                    new ExactFileTransferResult(reusedPath, target, transferId, Math.Max(attemptCount, 1)));
+            events.RaiseTransferCompleted(transferId, owner, target, reusedPath, reusedBytes, Math.Max(attemptCount, 1));
+            return reusedAtOpen;
         }
         catch (OperationCanceledException) when (activeDownload?.IsStaleCancelled == true)
         {
@@ -530,36 +653,23 @@ public sealed class ExactPeerFileTransferRunner
         return reason;
     }
 
-    private enum PeerWait
-    {
-        /// <summary>Waiting cannot help, or ordinary retries remain.</summary>
-        None,
-        UntilOnline,
-        /// <summary>Pause, then ask again.</summary>
-        Pause,
-    }
-
-    /// <summary>Whether a failed attempt should wait for the peer instead of ending the download.</summary>
-    private static PeerWait PeerMayServeLater(Exception exception, bool retriesLeft, int earlierWaits)
+    /// <summary>Why a failed attempt should wait for the peer instead of ending the download, if it should.</summary>
+    private static PeerWait? PeerMayServeLater(Exception exception, bool retriesLeft)
     {
         for (Exception? cause = exception; cause is not null; cause = cause.InnerException)
         {
-            if (cause is UserOfflineException) return PeerWait.UntilOnline;
+            if (cause is UserOfflineException) return PeerWait.Offline;
             // The peer's own queue limits, in the words clients send them.
             if (cause is TransferRejectedException && (cause.Message.Contains("Too many files", StringComparison.OrdinalIgnoreCase)
                 || cause.Message.Contains("Too many megabytes", StringComparison.OrdinalIgnoreCase)
                 || cause.Message.Contains("User limit of", StringComparison.OrdinalIgnoreCase)
                 || cause.Message.Contains("Pending shutdown", StringComparison.OrdinalIgnoreCase)))
-                return PeerWait.Pause;
+                return PeerWait.QueueFull;
         }
-        // A peer that is online but cannot be reached may never be: give its
-        // connection a limited number of further chances (about an hour and a half).
-        return !retriesLeft && earlierWaits < UnreachablePeerWaits && IsRetryableTransferFailure(exception)
+        return !retriesLeft && IsRetryableTransferFailure(exception)
             && FailureReason(exception) is TransferFailureReason.ConnectionFailed or TransferFailureReason.TimedOut
-            ? PeerWait.Pause : PeerWait.None;
+            ? PeerWait.Unreachable : null;
     }
-
-    private const int UnreachablePeerWaits = 5;
 
     private static bool IsRetryableTransferFailure(Exception exception)
     {

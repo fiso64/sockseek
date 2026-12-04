@@ -60,7 +60,10 @@ internal sealed class TransferState
             failureMessage ?? (context is TransferOutputChangedChange ? previous?.FailureMessage : null), previous, retainedHistory: Persistence != null);
         var change = new TransferChange(row);
         UpsertActive(row, change.Added);
-        if (Persistence is { } writer)
+        // A place in a peer's queue is not stored: thousands of queued files
+        // report theirs every few minutes.
+        bool positionOnly = previous is not null && row.DiffersOnlyInQueuePosition(previous);
+        if (Persistence is { } writer && !positionOnly)
         {
             bool metadataOnly = context is TransferOutputChangedChange;
             var occurredAt = context?.OccurredAtUtc ?? completedAt ?? source.LastProgressAtUtc

@@ -371,7 +371,8 @@ internal sealed class DiscoveryCoordinator
         return null;
     }
 
-    public async Task<JobOutcome> ProcessAlbumGroupsDiscovery(AlbumGroupsJob job, JobContext ctx, CancellationToken parentToken)
+    public async Task<JobOutcome> ProcessAlbumGroupsDiscovery(AlbumGroupsJob job, JobContext ctx, CancellationToken parentToken,
+        WorkSlot? slot)
     {
         await context.ClientManager.WaitUntilReadyAsync(job.Cts!.Token);
 
@@ -411,6 +412,8 @@ internal sealed class DiscoveryCoordinator
         var albumList = context.PrepareGroupChildren(job, albums, ctx);
 
         job.UpdateActivity(JobActivityPhase.RunningChildren);
+        // The group's slot covers its search. Its albums take their own.
+        slot?.Release();
         await jobs.ProcessJob(albumList, job.Cts!.Token, job);
 
         var finalOutcome = DeriveAlbumGroupsOutcome(job, albumList);
@@ -457,8 +460,7 @@ internal sealed class DiscoveryCoordinator
     public async Task<RetrieveFolderJob> ProcessFolderRetrieval(
         AlbumFolder folder,
         Job parentJob,
-        string? customMessage = null,
-        bool consumeJobSlot = true)
+        string? customMessage = null)
     {
         var rfJob = new RetrieveFolderJob(folder.DirectoryIdentity)
         {
@@ -504,9 +506,7 @@ internal sealed class DiscoveryCoordinator
                 return Searcher.ApplyDirectorySnapshot(folder, snapshot);
             }
 
-            count = consumeJobSlot
-                ? await context.Runtime.WithJobSlot(retrievalToken, CompleteFolder)
-                : await CompleteFolder();
+            count = await context.Runtime.Slots.WithPeerRequestSlotAsync(retrievalToken, CompleteFolder);
             rfJob.NewFilesFoundCount = count;
             rfJob.RetrievalOutcome = FolderRetrievalOutcome.Completed;
             JobOutcomeCommitter.Commit(rfJob, JobOutcome.Done());
