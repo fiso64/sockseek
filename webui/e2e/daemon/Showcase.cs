@@ -194,12 +194,12 @@ static class Showcase
         for (int daysAgo = 29; daysAgo >= 0; daysAgo--)
         {
             long midnight = (now - daysAgo * day) / day * day;
-            // Downloads: a few albums every day, at different times. Hi-res albums are
-            // left out: at a gigabyte each they would dwarf everything else.
-            int albums = 1 + random.Next(3);
-            for (int index = 0; index < albums; index++)
+            // Downloads: an album every four hours or so, which keeps the chart's points
+            // comparable. Hi-res albums are left out: at a gigabyte each they would
+            // dwarf everything else.
+            for (int index = 0; index < 6; index++)
             {
-                long time = midnight + (9 + random.Next(14)) * 3_600_000L + random.Next(3_600_000);
+                long time = midnight + index * 14_400_000L + random.Next(14_400_000);
                 {
                     Peer peer = Peers[new[] { 0, 2, 3, 4, 5, 6 }[random.Next(6)]];
                     Album album = Library[random.Next(Library.Length)];
@@ -212,11 +212,10 @@ static class Showcase
                     }
                 }
             }
-            // Uploads: people browsing the operator's library, spread through the day.
-            int uploads = 1 + random.Next(3);
-            for (int index = 0; index < uploads; index++)
+            // Uploads: people browsing the operator's library, an album every four hours or so.
+            for (int index = 0; index < 6; index++)
             {
-                long time = midnight + random.Next(24) * 3_600_000L + random.Next(3_600_000);
+                long time = midnight + index * 14_400_000L + random.Next(14_400_000);
                 Album album = Library[random.Next(Library.Length)];
                 string downloader = Downloaders[random.Next(Downloaders.Length)];
                 foreach (Soulseek.File file in AlbumFiles(own, album, fullPath: true).Where(file => file.Extension == ".flac"))
