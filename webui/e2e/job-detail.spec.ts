@@ -391,7 +391,7 @@ test('shows the accepted remote-directory files and keeps them after completion'
   expect(response.status()).toBe(202);
   const root = await response.json() as Schema<'JobSummaryDto'>;
   await page.goto(`/jobs/${root.jobId}`);
-  await expect(page.locator('[data-testid="job-row"] [data-testid="job-stats"]')).toHaveText('0 / 2');
+  await expect(page.locator('[data-testid="job-row"] [data-testid="job-stats"]')).toContainText('0 / 2');
   await expect(page.locator('[data-testid="job-row"] [data-testid="job-progress"]')).toHaveAttribute('aria-valuenow', /\d+/);
   await page.locator('[data-testid="job-open"]').filter({ hasText: 'Fixture' }).click();
   await expect(page.locator('.job-detail-meta')).toContainText('Remote Directory');

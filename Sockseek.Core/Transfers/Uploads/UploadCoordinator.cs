@@ -120,7 +120,7 @@ public sealed class SoulseekUploadProtocolInvoker(
     {
         ISoulseekClient client = clientProvider()
             ?? throw new InvalidOperationException("Soulseek client is unavailable.");
-        // TODO: Upgrade when Soulseek.NET releases its upload-linger fix
+        // TODO [UPSTREAM-BUG]: Upgrade when Soulseek.NET releases its upload-linger fix
         // (cf30b1bc + c97972ca). In 10.0.2, MaximumLingerTime does not interrupt
         // the final read: a peer keeping the connection open can retain this slot
         // until transfer inactivity timeout or cancellation. Do not force an early
@@ -153,7 +153,7 @@ public sealed class SoulseekUploadProtocolInvoker(
         catch (TransferRejectedException rejected) when (rejected.Message.EndsWith("Complete", StringComparison.Ordinal))
         {
             // The official client answers "Complete" for a file it has in full.
-            // TODO: Soulseek.NET 10.0.2 still tells the peer the upload
+            // TODO [UPSTREAM-BUG]: Soulseek.NET 10.0.2 still tells the peer the upload
             // failed after any rejection, which makes some clients ask again.
             // That message cannot be suppressed from here.
             return UploadProtocolOutcome.PeerHasFile;
@@ -208,7 +208,7 @@ public sealed class UploadCoordinator : IAsyncDisposable
     // Soulseek.NET can wait without limit before the first byte (seen in production
     // for hours). Nicotine+ gives up after its 45-second transfer response and
     // 20-second connection waits plus a 60-second idle limit, and asks again later.
-    // TODO: Report to Soulseek.NET (as of 10.0.2, unchanged on master): a peer
+    // TODO [UPSTREAM-BUG]: Report to Soulseek.NET (as of 10.0.2, unchanged on master): a peer
     // message connection's write lock leaked. A process dump showed UploadFromStreamAsync
     // waiting in Connection.WriteInternalAsync on WriteSemaphore for hours, with no other
     // write pending on that connection. Every later write to that peer waits on it, and the

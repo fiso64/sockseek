@@ -68,7 +68,15 @@
         {/each}
       </span>
     {:else}
-      <span data-testid="job-stats" class="search-history-stats" class:quiet={['pending', 'complete'].includes(statusClass)} title={factDetail}>{fact}</span>
+      <!-- While it runs, the number column carries the progress, so the row keeps its height. -->
+      <span data-testid="job-stats" class="search-history-stats" class:quiet={['pending', 'complete'].includes(statusClass)}
+        class:job-row-meter={percent !== undefined} title={factDetail}>
+        {#if percent !== undefined}
+          <span class="job-row-meter-label">{Math.round(percent)}%{#if fact}<span class="job-row-meter-fact">{fact}</span>{/if}</span>
+          <span data-testid="job-progress" class="progress-track job-row-progress" role="progressbar" aria-label="Job progress"
+            aria-valuenow={Math.round(percent)} aria-valuemin="0" aria-valuemax="100"><i style={`width:${percent}%`}></i></span>
+        {:else}{fact}{/if}
+      </span>
     {/if}
     <!-- Download statuses share one column; a search shows one only while it is not complete. -->
     {#if showStatus}
@@ -84,9 +92,5 @@
     <button type="button" data-testid="job-remove" class="button quiet danger search-history-remove" disabled={deleting} aria-label={`Delete ${title} submission from history`} title="Delete submission from history" onclick={() => ondelete?.(identity)}><Icon name="trash" /></button>
   {:else}
     <span class="automatic-history-action-space" aria-hidden="true"></span>
-  {/if}
-  {#if percent !== undefined}
-    <span data-testid="job-progress" class="progress-track job-row-progress" role="progressbar" aria-label="Job progress"
-      aria-valuenow={Math.round(percent)} aria-valuemin="0" aria-valuemax="100"><i style={`width:${percent}%`}></i></span>
   {/if}
 </div>

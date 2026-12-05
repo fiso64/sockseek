@@ -45,7 +45,7 @@ let
       ../webui
       ../docs/openapi.json
     ];
-    hash = "sha256-aN3ANl3PhZ/VPC5I3bhGR8/Ef4fPElkbjjtbO1QEU1k=";
+    hash = "sha256-dBLjTUcsLu2Pieog9woFMXLg3lAs3VZIR4/sCUwsz7s=";
     dist = "dist";
   };
   manual = assets {
