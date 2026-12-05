@@ -6,20 +6,18 @@
   interface Props {
     value: DownloadOptions;
     capabilities: DownloadOptionCapabilities;
-    compact?: boolean;
-    separators?: boolean;
     mixedFields?: ReadonlySet<keyof DownloadOptions>;
     onfieldchange?: (field: keyof DownloadOptions) => void;
   }
 
-  let { value = $bindable(), capabilities, compact = false, separators = true, mixedFields = new Set(), onfieldchange }: Props = $props();
+  let { value = $bindable(), capabilities, mixedFields = new Set(), onfieldchange }: Props = $props();
   const nameFormatId = $props.id();
 </script>
 
-<div class:compact class:seamless={!separators} class="download-options-panel">
-  <section class="download-options-section">
+<div class="config-sections">
+  <section class="panel subtle config-section">
     <h3>Output</h3>
-    <div class="download-options-fields">
+    <div class="config-grid text-fields">
       <label>
         <span>Output directory</span>
         <input class="field" type="text" bind:value={value.outputParentDir} placeholder={mixedFields.has('outputParentDir') ? 'Mixed defaults' : 'Default'} oninput={() => onfieldchange?.('outputParentDir')} />
@@ -34,7 +32,7 @@
     </div>
   </section>
 
-  <section class="download-options-section">
+  <section class="panel subtle config-section">
     <h3>Behavior</h3>
     <label class="config-check"><input type="checkbox" bind:checked={value.skipExisting} indeterminate={mixedFields.has('skipExisting')} onchange={() => onfieldchange?.('skipExisting')} /> Skip existing downloads{#if mixedFields.has('skipExisting')} <small>(mixed defaults)</small>{/if}</label>
     {#if capabilities.albumFolderEnrichment}

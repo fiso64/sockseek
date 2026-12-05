@@ -36,8 +36,6 @@ interface KeyboardListOptions {
   revision: unknown;
   /** Capture the starting selection once so reversing direction can shrink a range. */
   beginRange?: (additive: boolean) => ApplyRange;
-  /** Rows are independent choices: a plain click toggles one, as Ctrl+click does elsewhere. */
-  toggleOnClick?: boolean;
   retrieve?: () => void;
   horizontal?: (direction: -1 | 1) => void;
   loadPage?: (key: string) => void;
@@ -179,9 +177,8 @@ export function keyboardList(root: HTMLElement, initial: KeyboardListOptions) {
         mark(row, event.detail === 0);
         return;
       }
-      // A plain click selects only this row; on a selected row it deselects it.
-      if (additive || options.toggleOnClick || checked(row)) selectionControl(row)?.click();
-      else options.beginRange?.(false)([row], true);
+      // A click toggles the row like its checkbox; it never clears other rows.
+      selectionControl(row)?.click();
     }
     if (!(event.target instanceof HTMLInputElement)) event.preventDefault();
     event.stopPropagation();

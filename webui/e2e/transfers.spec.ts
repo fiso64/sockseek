@@ -275,10 +275,10 @@ test('groups independent downloads by submission and keeps group actions isolate
   await expect(folder).toHaveCount(0);
   await expect(separate).toBeVisible();
   await daemon.command('release-download');
-  await expect(separate.getByRole('button', { name: 'Complete', exact: true })).toHaveClass(/folder-file-state/);
+  await expect(separate.getByRole('button', { name: 'Complete', exact: true })).toBeVisible();
   await page.reload();
   await expect(folder).toHaveCount(0);
-  await expect(separate.getByRole('button', { name: 'Complete', exact: true })).toHaveClass(/folder-file-state/);
+  await expect(separate.getByRole('button', { name: 'Complete', exact: true })).toBeVisible();
 });
 
 test('groups directory downloads in live and retained transfer views', async ({ page, daemon }) => {
@@ -322,8 +322,9 @@ test('groups directory downloads in live and retained transfer views', async ({ 
   await expectFolderLayoutUnchanged(page);
 
   const widths = [390, 900, 1280];
+  // The state word itself changes width; the columns around it stay put.
   const columns = () => folder.locator('.folder-file-row').filter({ hasText: 'Nested.txt' })
-    .locator('.folder-file-path, .folder-file-audio, .folder-file-length, .folder-file-size, .folder-file-state, .folder-file-action')
+    .locator('.folder-file-path, .folder-file-audio, .folder-file-length, .folder-file-size, .folder-file-action')
     .evaluateAll(cells => cells.map(cell => {
       const { x, width } = cell.getBoundingClientRect();
       return [x, width];

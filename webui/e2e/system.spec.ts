@@ -175,7 +175,8 @@ test('applies configured search defaults and theme before JavaScript, including 
   await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(14, 15, 16)');
   await expect(page.getByRole('button', { name: /^Search result mode:/ })).toHaveAttribute('aria-label', /Album Search/);
 
-  await daemon.command('webui-settings:flat:light:track:upload-speed');
+  await expect(page.locator('.sidebar-nav .nav-icon').first()).toBeHidden();
+  await daemon.command('webui-settings:flat:light:track:upload-speed:false:true');
   // Even the unauthenticated shell renders the configured theme without JS.
   const context = await browser.newContext({ javaScriptEnabled: false, colorScheme: 'dark' });
   let lightBackground: string;
@@ -185,10 +186,12 @@ test('applies configured search defaults and theme before JavaScript, including 
     lightBackground = await shell.locator('body').evaluate(element => getComputedStyle(element).backgroundColor);
     expect(lightBackground).not.toBe(darkBackground);
     await expect(shell.locator('html')).toHaveAttribute('data-search-sort', 'upload-speed');
+    await expect(shell.locator('html')).toHaveAttribute('data-file-type-labels', 'off');
   } finally { await context.close(); }
   await page.reload();
   await expect(page.getByRole('button', { name: /^Search result mode:/ })).toHaveAttribute('aria-label', /Track Search/);
   await expect(page.locator('body')).toHaveCSS('background-color', lightBackground);
+  await expect(page.locator('.sidebar-nav .nav-icon').first()).toBeVisible();
 
   await daemon.command('webui-settings:flat:auto:album-groups:relevance');
   await page.goto('/system');

@@ -31,7 +31,6 @@
   const client = $derived(daemon?.soulseekClient ?? status?.soulseekClient);
   const profile = $derived(status?.profile);
   // Where the daemon's resident memory comes from, largest concern first.
-  // Mapped files are reclaimable, so they are painted as the quiet part.
   const memory = $derived(status?.memory);
   const memoryParts = $derived(memory?.heapBytes == null ? [] : [
     { id: 'heap', label: 'Heap', bytes: Number(memory.heapBytes) },
@@ -85,8 +84,7 @@
 <div class="status-grid">
   <!-- Keep the card's place while status loads, like the other cards' placeholders. -->
   {#if !status || profile}
-    <section class="panel status-card profile-card" aria-labelledby="profile-heading">
-      <h2 id="profile-heading">Your profile</h2>
+    <section class="panel dim status-card profile-card" aria-label="Your profile">
       <div class="profile-body">
         <ProfilePicture src={profile?.pictureUrl ? appPath(profile.pictureUrl) : null} username={client?.username}
           emptyLabel={profile ? 'No picture' : ''} emptyTitle={profile ? 'Set user-picture to show a picture to peers' : undefined} />
@@ -108,7 +106,7 @@
       </div>
     </section>
   {/if}
-  <section class="panel status-card" aria-labelledby="soulseek-heading">
+  <section class="panel dim status-card" aria-labelledby="soulseek-heading">
     <h2 id="soulseek-heading">Soulseek</h2>
     <dl>
       <div><dt>Connection</dt><dd class:healthy={liveStatus === 'connected' && client?.isReady}>{soulseekStatusLabel(client, liveStatus)}</dd></div>
@@ -117,7 +115,7 @@
       <div><dt>Incoming port <HelpPopover title="Incoming port" testId="incoming-port-help">Other Soulseek users connect to this port to download from you and to send you files. If it cannot be reached from the internet, transfers with peers who are also unreachable fail. <ManualLink topic="connectivity">Ports and connectivity</ManualLink></HelpPopover></dt><dd>{connection ? connection.listenPort ?? 'Disabled' : '—'}</dd></div>
     </dl>
   </section>
-  <section class="panel status-card" aria-labelledby="sharing-heading">
+  <section class="panel dim status-card" aria-labelledby="sharing-heading">
     <h2 id="sharing-heading">Sharing</h2>
     <dl>
       <div><dt>Status</dt><dd>{sharing ? humanizeStateValue(sharing.state) : '—'}{sharing?.reason ? ` · ${humanizeStateValue(sharing.reason)}` : ''}</dd></div>
@@ -129,7 +127,7 @@
       {#if sharing?.lastScan}<div><dt>Last scan</dt><dd>{humanizeStateValue(sharing.lastScan.phase)}{sharing.lastScan.errorCount ? ` · ${formatCount(sharing.lastScan.errorCount)} errors` : ''}</dd></div>{/if}
     </dl>
   </section>
-  <section class="panel status-card" aria-labelledby="uploads-heading">
+  <section class="panel dim status-card" aria-labelledby="uploads-heading">
     <h2 id="uploads-heading">Uploads</h2>
     <dl>
       <div><dt>Accepting uploads</dt><dd>{uploads ? uploads.acceptingUploads ? 'Yes' : 'No' : '—'}</dd></div>
@@ -141,7 +139,7 @@
       <div><dt>Blocked users / addresses</dt><dd>{sharing ? `${sharing.uploadBlockedUsernameCount} / ${sharing.uploadBlockedIpAddressCount}` : '—'}</dd></div>
     </dl>
   </section>
-  <section class="panel status-card" aria-labelledby="daemon-heading">
+  <section class="panel dim status-card" aria-labelledby="daemon-heading">
     <h2 id="daemon-heading">Daemon</h2>
     <dl>
       <div><dt>Version</dt><dd>{info?.version ?? '—'}{#if daemon?.update}{' · '}<a class="text-link" href={daemon.update.url} target="_blank" rel="noopener" data-testid="update-available">{daemon.update.version} available</a>{/if}</dd></div>
@@ -153,16 +151,13 @@
         {#if memory}
           {formatBytes(memory.residentBytes)}<span class="memory-note">{memory.peakResidentBytes == null ? '' : ` · peak ${formatBytes(memory.peakResidentBytes)}`}{Number(memory.swappedBytes) > 0 ? ` · ${formatBytes(memory.swappedBytes)} swapped` : ''}</span>
           {#if memoryParts.length}
-            <span class="progress-track memory-line" role="img" aria-label={memoryParts.map(part => `${part.label} ${formatBytes(part.bytes)}`).join(', ')}>
-              {#each memoryParts as part (part.id)}<i class={part.id} style={`width:${part.bytes / Number(memory.residentBytes) * 100}%`} title={`${part.label}: ${formatBytes(part.bytes)}`}></i>{/each}
-            </span>
-            <span class="memory-legend">{#each memoryParts as part (part.id)}<span class={part.id}>{part.label} {formatBytes(part.bytes)}</span>{/each}</span>
+            <span class="memory-legend">{#each memoryParts as part (part.id)}<span>{part.label} {formatBytes(part.bytes)}</span>{/each}</span>
           {/if}
         {:else}—{/if}
       </dd></div>
     </dl>
   </section>
-  <section class="panel status-card" aria-labelledby="storage-heading">
+  <section class="panel dim status-card" aria-labelledby="storage-heading">
     <h2 id="storage-heading">History &amp; storage</h2>
     <dl>
       <div><dt>Status</dt><dd>{persistence ? humanizeStateValue(persistence.state) : '—'}</dd></div>
@@ -185,14 +180,12 @@
   dd { margin: 0; overflow-wrap: anywhere; }
   .healthy { color: var(--success); }
   .memory-note { color: var(--muted); }
-  .memory-line { display: flex; height: 5px; margin-top: 6px; }
-  .memory-line > i { border-radius: 0; transition: none; background-color: var(--part); }
-  .memory-legend { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 6px; color: var(--muted); font-size: var(--font-sm); }
-  .memory-legend > span::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: var(--radius-sm); background-color: var(--part); }
-  .heap { --part: var(--status-active); }
-  .runtime { --part: var(--status-partial); }
-  .files { --part: var(--faint); }
-  .profile-body { --profile-picture-size: 112px; display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 20px; align-items: start; margin-top: 16px; }
+  .memory-legend { display: flex; flex-wrap: wrap; gap: 0 12px; margin-top: 2px; color: var(--faint); font-size: var(--font-sm); }
+  /* The card takes its row's height; a picture fills that height as a square beside the text. */
+  .profile-card { display: flex; flex-direction: column; }
+  /* A size container takes its height from the row without adding to it, so the picture can match it. */
+  .profile-body { --profile-picture-size: 112px; flex: 1; min-height: 112px; container-type: size; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 20px; align-items: start; }
+  .profile-body > :global(.user-profile-picture-button), .profile-body > :global(.user-profile-picture-button) > :global(.user-profile-picture) { width: 100cqh; height: 100cqh; }
   .profile-copy { min-width: 0; }
   .profile-copy strong { font-size: var(--font-xl); font-weight: 600; overflow-wrap: anywhere; }
   .profile-copy p { margin: 8px 0 0; font-size: var(--font-md); line-height: 1.5; }
@@ -200,8 +193,13 @@
   .profile-more { margin: 6px 0 0 -8px; font-size: var(--font-md); }
   .profile-empty { color: var(--muted); }
   .storage-error { color: var(--danger); font-size: var(--font-md); overflow-wrap: anywhere; }
-  @media (max-width: 800px) { .status-grid { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 800px) {
+    .status-grid { grid-template-columns: minmax(0, 1fr); }
+    /* Alone in its row, the card has no height to match: the picture keeps its own size. */
+    .profile-body { container-type: normal; min-height: 0; }
+    .profile-body > :global(.user-profile-picture-button), .profile-body > :global(.user-profile-picture-button) > :global(.user-profile-picture) { width: var(--profile-picture-size); height: var(--profile-picture-size); }
+  }
   @media (max-width: 640px) {
-    .profile-body { --profile-picture-size: 72px; grid-template-columns: 72px minmax(0, 1fr); gap: 12px; }
+    .profile-body { --profile-picture-size: 72px; gap: 12px; }
   }
 </style>

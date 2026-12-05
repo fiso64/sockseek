@@ -1,5 +1,5 @@
 <script module lang="ts">
-  export { matchedText, matchedPath };
+  export { matchedText, matchedPath, matchedFileName };
 
   function foldAccents(value: string): string {
     return value.normalize('NFD').replace(/\p{M}/gu, '');
@@ -32,7 +32,8 @@
       parts.push({ start, end: stop, matched: true });
       end = stop;
     }
-    if (parts.length && end < text.length) parts.push({ start: end, end: text.length, matched: false });
+    if (!parts.length) return;
+    if (end < text.length) parts.push({ start: end, end: text.length, matched: false });
     return parts;
   }
 </script>
@@ -52,7 +53,21 @@
   {@render slice(text, textParts(text, pattern), start, text.length)}
 {/snippet}
 
-{#snippet matchedPath(text: string, pattern: RegExp | undefined, parentLength: number, transfer = false)}
+<!-- A file name whose extension is dimmed behind the name itself.
+     A match across the dot stays one highlight. -->
+{#snippet matchedFileName(text: string, pattern?: RegExp, start = 0, parts = textParts(text, pattern))}
+  {@const dot = text.lastIndexOf('.')}
+  {@const from = dot > start && dot > text.lastIndexOf('/') && dot > text.lastIndexOf('\\') ? dot : text.length}
+  {#each parts ?? [{ start, end: text.length, matched: false }] as part}
+    {#if part.end > start}
+      {@const lo = Math.max(start, part.start)}
+      {#if part.matched}<mark class="filter-match">{text.slice(lo, part.end)}</mark>
+      {:else}{text.slice(lo, Math.max(lo, Math.min(part.end, from)))}{#if part.end > from}<span class="file-extension">{text.slice(Math.max(lo, from), part.end)}</span>{/if}{/if}
+    {/if}
+  {/each}
+{/snippet}
+
+{#snippet matchedPath(text: string, pattern: RegExp | undefined, parentLength: number, transfer = false, file = false)}
   {@const parts = textParts(text, pattern)}
-  <span class="folder-path-ancestors"><bdi dir="ltr">{@render slice(text, parts, 0, parentLength)}</bdi></span><b class:folder-transfer-name={transfer}>{@render slice(text, parts, parentLength, text.length)}</b>
+  <span class="folder-path-ancestors"><bdi dir="ltr">{@render slice(text, parts, 0, parentLength)}</bdi></span><b class:folder-transfer-name={transfer}>{#if file}{@render matchedFileName(text, pattern, parentLength, parts)}{:else}{@render slice(text, parts, parentLength, text.length)}{/if}</b>
 {/snippet}

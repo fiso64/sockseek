@@ -25,7 +25,7 @@ test('uses filtering and output settings for a direct Start download', async ({ 
     await button.click();
     await expect(button).toHaveCount(0);
   }
-  await filtering.getByRole('button', { name: 'custom…', exact: true }).click();
+  await filtering.getByRole('button', { name: 'Custom…', exact: true }).click();
   await filtering.getByRole('textbox', { name: 'Comma-separated required formats' }).fill('flac, ape, flac');
   await filtering.getByRole('button', { name: 'buttons', exact: true }).click();
   await expect(filtering.getByRole('button', { name: 'FLAC', exact: true })).toHaveCount(1);
@@ -72,7 +72,7 @@ test('uses filtering and output settings for a direct Start download', async ({ 
   await expect(page.locator('.automatic-job-detail h1')).toHaveText('Fixture song');
   await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button', { name: 'Downloads', exact: true }).click();
   await page.getByRole('tab', { name: 'Files', exact: true }).click();
-  await expect(page.locator('.folder-item-card').getByRole('button', { name: 'Complete', exact: true })).toHaveClass(/folder-file-state/);
+  await expect(page.locator('.folder-item-card').getByRole('button', { name: 'Complete', exact: true })).toBeVisible();
   const transfersResponse = await page.request.get('/api/transfers?direction=download&limit=500');
   expect(transfersResponse.ok(), await transfersResponse.text()).toBe(true);
   const transfers = (await transfersResponse.json() as Schema<'TransferTimelinePageDto'>).items;
@@ -393,9 +393,9 @@ test('uploads and reviews a CSV with custom column mapping', async ({ page, daem
   await expect(mappingHelp).toBeFocused();
   await mappingHelp.press('Enter');
   await expect(mappingExplanation).toBeVisible();
-  await page.locator('.new-job-csv-grid').getByLabel('Artist', { exact: true }).click();
-  await page.locator('.new-job-csv-grid').getByLabel('Artist', { exact: true }).fill('performer');
+  await page.locator('.new-job-csv-grid').getByLabel('Length', { exact: true }).click();
   await expect(mappingExplanation).toHaveCount(0);
+  await page.locator('.new-job-csv-grid').getByLabel('Artist', { exact: true }).fill('performer');
   await page.getByTestId('new-job-options-reset').click();
   await expect(page.getByLabel('Offset', { exact: true })).toHaveValue('2');
   await expect(page.locator('.new-job-csv-grid').getByLabel('Artist', { exact: true })).toHaveValue(defaultArtistColumn);

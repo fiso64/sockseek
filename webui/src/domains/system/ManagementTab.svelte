@@ -45,7 +45,7 @@
   }
 </script>
 
-<section class="panel management-actions" aria-label="Management actions">
+<section class="panel dim management-actions" aria-label="Management actions">
   <header>
     <h2>Cleanup</h2>
   </header>

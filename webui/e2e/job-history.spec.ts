@@ -35,12 +35,12 @@ test('separates search and download tabs with narrow rows, retained jobs and bro
     releaseSnapshot();
     const searchRow = page.locator('.search-history-row').filter({ hasText: 'Fixture' }).filter({ has: page.getByRole('img', { name: 'File Search' }) });
     await expect(searchRow.getByRole('img', { name: 'File Search' })).toHaveAttribute('title', 'File Search');
-    await expect(searchRow.locator('.search-history-stats')).toContainText('1 file');
-    await expect(searchRow.locator('.search-history-stats')).toContainText('1 peer');
+    await expect(searchRow.getByTestId('job-stats')).toContainText('1 file');
+    await expect(searchRow.getByTestId('job-stats')).toContainText('1 peer');
     await expect(page.locator('.search-history-row')).toHaveCount(1);
     expect(historyReads).toBe(0);
     // On narrow screens the metadata can move below the title, but must remain readable.
-    const layout = await searchRow.locator('.search-history-stats').evaluate(element => ({
+    const layout = await searchRow.getByTestId('job-stats').evaluate(element => ({
       width: element.clientWidth,
       contentWidth: element.scrollWidth,
     }));

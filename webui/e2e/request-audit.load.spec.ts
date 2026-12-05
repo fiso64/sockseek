@@ -34,8 +34,8 @@ test('measures common UI requests and a 10k-file search @Load', async ({ page, d
 
   const overviewStart = performance.now();
   await page.goto('/overview');
-  await expect(page.locator('.overview-metric-card').first()).toBeVisible();
-  await expect(page.locator('.overview-metric-card').first().locator('strong')).toHaveText('0 B');
+  await expect(page.getByTestId('overview-downloaded')).toBeVisible();
+  await expect(page.getByTestId('overview-downloaded').locator('strong')).toHaveText('0 B');
   const overviewMs = performance.now() - overviewStart;
   // Diagnostic API calls are separate from browser UI request counts. Compare
   // first-use costs with repeated reads, rather than calling cold JIT time SQL.

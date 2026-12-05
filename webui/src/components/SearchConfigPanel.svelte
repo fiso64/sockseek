@@ -194,7 +194,7 @@
 
 <!-- Keep placement stable while editing: only album-group filtering puts Grouping below Peers. -->
 {#snippet grouping()}
-  <section class="panel subtle search-config-section">
+  <section class="panel subtle config-section">
     <h3>Grouping</h3>
     <div class="config-grid">
       <label data-config-field="minShares"><span>{fields.minShares.conditions.label}</span><IntegerInput bind:value={conditions.group.minShares} /></label>
@@ -220,7 +220,7 @@
       <div class="search-config-header-tools">
         {#if profiles}<ProfilePicker {...profiles} quiet />{/if}
         {#if showActions}
-          <div class="search-config-actions">
+          <div class="search-config-actions quiet-buttons">
             <button class="button secondary" type="button" data-testid="search-config-clear" disabled={resetting} onclick={clearActiveTab}>Clear</button>
             <button class="button secondary" type="button" data-testid="search-config-reset" disabled={resetting} onclick={resetActiveTab}>Reset</button>
           </div>
@@ -238,7 +238,7 @@
 
 {#if activeTab === 'conditions'}
   <div class="search-config-flow" data-tab="conditions" bind:this={flow}>
-    <section class="panel subtle search-config-section">
+    <section class="panel subtle config-section">
       <h3>{genericMode ? 'File conditions' : 'Audio quality'}</h3>
       <div data-config-field="formats"><SearchFormatControl
         bind:values={conditions.common.formats}
@@ -268,7 +268,7 @@
     <div class="search-config-columns">
       <div class="search-config-column search-config-column-primary">
         {#if !genericMode}
-          <section class="panel subtle search-config-section">
+          <section class="panel subtle config-section">
             <h3>Matching</h3>
             <div class="config-check-with-help">
               <label class="config-check" data-config-field="strictArtist"><input type="checkbox" bind:checked={conditions.common.strictArtist} /> {fields.strictArtist.conditions.label}</label>
@@ -308,7 +308,7 @@
         {/if}
 
         {#if family === 'album' || family === 'mixed'}
-          <section class="panel subtle search-config-section">
+          <section class="panel subtle config-section">
             <h3>Album structure</h3>
             <div data-config-field="trackCount" class="config-grid track-count-grid" class:split={trackCountSplitShown}>
               {#if trackCountSplitShown}
@@ -359,7 +359,7 @@
       </div>
 
       <div class="search-config-column search-config-column-secondary">
-        <section class="panel subtle search-config-section peer-config-section">
+        <section class="panel subtle config-section peer-config-section">
           <h3>Peers</h3>
           <div class="config-grid peer-config-grid">
             <label data-config-field="allowedUsers"><span>{fields.allowedUsers.conditions.label}</span><input class="field" type="text" bind:value={conditions.common.allowedUsers} placeholder="e.g. user1, user2" /></label>
@@ -377,7 +377,7 @@
   </div>
 {:else if activeTab === 'ranking'}
   <div class="search-config-flow" data-tab="ranking" bind:this={flow}>
-    <section class="panel subtle search-config-section">
+    <section class="panel subtle config-section">
       <h3>{genericMode ? 'File ranking' : 'Audio ranking'}</h3>
       <div data-config-field="formats"><SearchFormatControl
         bind:values={conditions.ranking.common.formats}
@@ -394,7 +394,7 @@
     <div class="search-config-columns">
       <div class="search-config-column search-config-column-primary">
         {#if !genericMode}
-          <section class="panel subtle search-config-section">
+          <section class="panel subtle config-section">
             <h3>Matching</h3>
             <div class="config-check-with-help">
               <label class="config-check" data-config-field="strictArtist"><input type="checkbox" bind:checked={conditions.ranking.common.strictArtist} /> {fields.strictArtist.ranking.label}</label>
@@ -423,7 +423,7 @@
       </div>
 
       <div class="search-config-column search-config-column-secondary">
-        <section class="panel subtle search-config-section peer-config-section">
+        <section class="panel subtle config-section peer-config-section">
           <h3>Peers</h3>
           <div class="config-grid peer-config-grid">
             <label data-config-field="allowedUsers"><span>{fields.allowedUsers.ranking.label}</span><input class="field" type="text" bind:value={conditions.ranking.common.allowedUsers} placeholder="e.g. user1, user2" /></label>

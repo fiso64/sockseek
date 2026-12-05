@@ -12,9 +12,7 @@
   import type { BrowseDirectoryEntryDto, BrowseFileEntryDto, BrowseSearchPageDto, Schema } from '../../api/types';
   import { formatBytes, formatCount } from '../../app/format';
   import Icon from '../../components/Icon.svelte';
-  import UsernameLink from '../../components/UsernameLink.svelte';
   import RelativeTime from '../../components/RelativeTime.svelte';
-  import type { UserLinkActions } from '../../app/navigation';
   import LockedIndicator from '../../components/LockedIndicator.svelte';
   import ResultFilterControl from '../../components/ResultFilterControl.svelte';
   import SelectionToolbar from '../../components/SelectionToolbar.svelte';
@@ -22,7 +20,9 @@
   import { notify } from '../../lib/notifications.svelte';
   import { anchoredMenu } from '../../lib/anchored-menu';
   import { copySoulseekLink, formatSoulseekLink } from './soulseek-link';
-  import { fileTypeIcon } from '../presentation/file-types';
+  import { fileTypeMark as typeMark } from '../presentation/file-types';
+  import { fileTypeMark } from '../../components/items/FileTypeMark.svelte';
+  import { matchedFileName } from '../../components/MatchedText.svelte';
   import { filteredTreeRows } from './filter-tree';
   import { inheritedSelection, projectSelection, type SelectionSize } from '../../app/tree-selection';
 
@@ -35,7 +35,7 @@
   interface TreeRowPage { kind: 'page'; parentKey: string; page: PageState; depth: number; }
   type TreeRow = TreeRowDirectory | TreeRowFile | TreeRowPage;
 
-  let { source: input, session = {}, position, connected = true, configurationRevision, fetchedAt, userActions, onopenjob, onleavelink }: {
+  let { source: input, session = {}, position, connected = true, configurationRevision, fetchedAt, onopenjob, onleavelink }: {
     /** When reused shares were fetched; shown so stored shares are not taken for current ones. */
     fetchedAt?: string | null;
     source: ShareBrowserSource; session?: ShareBrowserSession; position?: ShareBrowserPosition; connected?: boolean; configurationRevision?: number;
@@ -44,7 +44,6 @@
     /** Opens the job a download request created. */
     onopenjob?: (jobId: string) => void;
     /** Makes a peer's name the usual username link; the daemon's own shares have none. */
-    userActions?: UserLinkActions;
   } = $props();
   // The parent keys the browser by immutable generation.
   const source = untrack(() => input);
@@ -638,18 +637,28 @@
   function isSelectionChecked(key: string): boolean {
     if (selectionCount(key) === 0) return false;
     if (!key.startsWith('d:')) return !excludedSelection.has(key) && (selected.has(key) || hasSelectedAncestor(key));
-    const total = selectionCount(key);
-    return total > 0 && selectionProjection.subtreeCount(key) === total;
+    return inSelectedFolder(key) && selectionProjection.subtreeCount(key) === selectionCount(key);
   }
 
-  /** Under a filter a folder is checked once its matches are, whatever else it contains. */
+  /** A selected folder keeps its name in the download, and individually selected
+   * files land flat, so a folder reads as checked only when it or a folder above
+   * it was selected, not when its files were all picked one by one. */
+  function inSelectedFolder(key: string): boolean {
+    const visited = new Set<string>();
+    for (let current: string | null = key; current !== null && !visited.has(current); current = selectionParent(current)) {
+      if (selected.has(current)) return true;
+      visited.add(current);
+    }
+    return false;
+  }
+
+  /** Under a filter a selected folder is checked once its matches are, whatever else it contains. */
   function isFilteredFolderChecked(key: string, matching: number): boolean {
-    return isSelectionChecked(key) || (matching > 0 && selectedMatches.get(key) === matching);
+    return isSelectionChecked(key) || (matching > 0 && selectedMatches.get(key) === matching && inSelectedFolder(key));
   }
 
   function isFolderPartial(key: string): boolean {
-    const count = selectionProjection.subtreeCount(key);
-    return count > 0 && count < selectionCount(key);
+    return selectionProjection.subtreeCount(key) > 0 && !isSelectionChecked(key);
   }
 
   function beginRange() {
@@ -724,8 +733,6 @@
   enabled: true,
   revision: [treeRows, filteredRows, filterLoading],
   beginRange: source.download && !requesting ? beginRange : undefined,
-  // File rows and checkboxes toggle, so a click beside a folder's checkbox must not replace the selection.
-  toggleOnClick: true,
   loadPage: key => {
     if (filterQuery) {
       if (browse) void loadFilter(browse.browseId, filterQuery, filterPage?.nextCursor ?? null, false);
@@ -738,19 +745,22 @@
             : 'These shares have expired. Refresh to choose files from the current list.')
           : availabilityError.message}</Notice>
       {/if}
-      <div class="shares-overview">
+      <!-- One panel: who and how much on the left, the filter on the right, the tree below. -->
+      <div class="panel dim shares-overview">
         <div class="shares-title-row">
-          <div>
-            <span class:peer-identity={Boolean(userActions)} data-testid="shares-username">{#if userActions}<UsernameLink username={browse.username} actions={userActions} />{:else}<span class="shares-username">{browse.username}</span>{/if}</span>
-            <strong>{formatBytes(browse.totalFileBytes)} shared</strong>
-            {#if fetchedAt}<span class="shares-fetched" data-testid="shares-fetched">Fetched <RelativeTime timestamp={fetchedAt} lowercase /></span>{/if}
+          <div class="shares-identity">
+            <span class="shares-username" data-testid="shares-username">{browse.username}</span>
+            <span class="shares-identity-facts">
+              <span>{formatBytes(browse.totalFileBytes)} shared</span>
+              {#if fetchedAt}<span class="shares-fetched" data-testid="shares-fetched">Fetched <RelativeTime timestamp={fetchedAt} lowercase /></span>{/if}
+            </span>
           </div>
           <!-- The count sits left of the field when there is room, else inside it;
                either way the field never changes size. -->
           {#snippet matchCount(placement: string)}
             {#if filterQuery && filterPage && !filterLoading}
               {@const matchingCount = Number(filterPage.publicMatchingFileCount) + Number(filterPage.lockedMatchingFileCount)}
-              <span class={`shares-filter-count ${placement}`} data-testid={`shares-filter-count-${placement}`}>{formatCount(matchingCount)} matching {matchingCount === 1 ? 'file' : 'files'}</span>
+              <span class={`shares-filter-count ${placement}`} data-testid={`shares-filter-count-${placement}`}>{formatCount(matchingCount)} {matchingCount === 1 ? 'file' : 'files'}</span>
             {/if}
           {/snippet}
           <div class="shares-filter">
@@ -764,11 +774,11 @@
 
         {#if source.download && selectedCount && optionsOpen}
           <button type="button" class="floating-options-backdrop" aria-label="Close download options" onclick={() => optionsOpen = false}></button>
-          <section class="popover-panel floating-download-options-popover" data-shortcuts-blocked="true" inert={requesting} aria-label="Download options">
-            <header><strong>Download options</strong><div class="download-options-actions"><ProfilePicker value={profileNames} applied={appliedProfiles} onchange={(names) => { profileNames = names; void loadOptions(); }} /><button type="button" aria-label="Close download options" onclick={() => optionsOpen = false}>×</button></div></header>
+          <section class="popover-panel form floating-download-options-popover" data-shortcuts-blocked="true" inert={requesting} aria-label="Download options">
+            <header><strong>Download options</strong><div class="download-options-actions"><ProfilePicker value={profileNames} applied={appliedProfiles} onchange={(names) => { profileNames = names; void loadOptions(); }} quiet /><button type="button" aria-label="Close download options" onclick={() => optionsOpen = false}>×</button></div></header>
             {#if optionsLoading}<LoadingIndicator label="Loading download settings" />
             {:else if optionsError}<p role="alert">{optionsError}</p><button type="button" onclick={() => void loadOptions()}>Retry</button>
-            {:else if downloadValues}<DownloadOptionsPanel bind:value={downloadValues} {capabilities} compact />{/if}
+            {:else if downloadValues}<DownloadOptionsPanel bind:value={downloadValues} {capabilities} />{/if}
           </section>
         {/if}
 
@@ -789,7 +799,7 @@
           {/if}
           {#if collectingMatches}<LoadingIndicator label="Selecting matching files" />{/if}
           {#if filterItems.length}
-            <div class="panel inset share-tree" class:refreshing={filterLoading} inert={collectingMatches || filterLoading} aria-busy={collectingMatches || filterLoading} aria-label={`${browse.username} filtered shared files`}>
+            <div class="share-tree" class:refreshing={filterLoading} inert={collectingMatches || filterLoading} aria-busy={collectingMatches || filterLoading} aria-label={`${browse.username} filtered shared files`}>
               {#each filteredRows as { entry: item, depth } (`${item.kind}:${item.entryId}`)}
                 {@const key = `${item.kind === 'Directory' ? 'd' : 'f'}:${item.entryId}`}
                 {#if item.kind === 'Directory'}
@@ -811,7 +821,6 @@
                     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
                     <div class="share-tree-folder-body" data-keyboard-disclosure-area onclick={() => toggleFilteredDirectory(String(item.entryId))}>
                       <button type="button" class="share-tree-toggle" class:expanded={!collapsedFiltered.has(String(item.entryId))} data-keyboard-disclosure aria-label={`${collapsedFiltered.has(String(item.entryId)) ? 'Expand' : 'Collapse'} ${item.name}`} aria-expanded={!collapsedFiltered.has(String(item.entryId))}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg></button>
-                      <span class="share-tree-icon"><Icon name="folder"/></span>
                       <strong class="share-tree-name" title={item.displayPath}>{item.name}</strong>
                       {#if item.visibility === 'Mixed'}<span class="share-visibility mixed">Mixed</span>{/if}
                       <span class="share-tree-folder-meta">{formatCount(count)} {item.totalSubtreeFileCount == null ? 'public ' : ''}{count === 1 ? 'file' : 'files'}</span>
@@ -823,8 +832,8 @@
                   <label data-keyboard-item={key} data-range-toggle data-range-disabled={selectionCount(key) === 0 || undefined} tabindex="-1" class="share-tree-row file" style={`--share-depth:${depth}`} title={isInheritedSelection(key) && isSelectionChecked(key) ? 'Included by a selected parent folder' : undefined}>
                     {#if item.visibility === 'Locked'}<LockedIndicator />{:else if source.download}<input type="checkbox" checked={isSelectionChecked(key)}  onchange={(event) => setSelection([key], (event.currentTarget as HTMLInputElement).checked)}/>{/if}
                     <span class="share-tree-toggle-spacer"></span>
-                    <span class="share-tree-icon"><Icon name={fileTypeIcon({ extension: item.extension, filename: item.name })}/></span>
-                    <strong class="share-tree-name" title={item.displayPath}>{item.name}</strong>
+                    <span class="share-tree-icon">{@render fileTypeMark(typeMark({ extension: item.extension, filename: item.name }))}</span>
+                    <strong class="share-tree-name" title={item.displayPath}>{@render matchedFileName(item.name)}</strong>
                     {#if item.visibility === 'Mixed'}<span class="share-visibility mixed">Mixed</span>{/if}
                     <span class="share-tree-size">{formatBytes(item.fileSize)}</span>
                     <button type="button" class="share-row-more" tabindex="-1" aria-label="More actions" aria-haspopup="menu" data-action="share-row-menu" onclick={openRowMenu}></button>
@@ -838,7 +847,7 @@
           {/if}
           {#if filterPage?.nextCursor}<div data-keyboard-page="filter" data-loading={filterLoading} data-failed={Boolean(filterError)}><LoadMoreButton loading={filterLoading} onclick={() => browse && void loadFilter(browse.browseId, filterQuery, filterPage?.nextCursor ?? null, false)}/></div>{/if}
         {:else if treeRows.length}
-          <div class="panel inset share-tree" aria-label={`${browse.username} shared files`}>
+          <div class="share-tree" aria-label={`${browse.username} shared files`}>
             {#each treeRows as row (row.kind === 'page' ? `p:${row.parentKey}` : row.kind === 'directory' ? `d:${row.entry.directoryId}` : `f:${row.entry.fileId}`)}
               {#if row.kind === 'directory'}
                 {@const id = String(row.entry.directoryId)}
@@ -855,7 +864,6 @@
                       aria-label={`${expanded.has(id) ? 'Collapse' : 'Expand'} ${row.entry.name}`} aria-expanded={expanded.has(id)}>
                       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg>
                     </button>
-                    <span class="share-tree-icon"><Icon name="folder"/></span>
                     <strong class="share-tree-name" title={row.entry.displayPath}>{row.entry.name}</strong>
                     {#if row.entry.visibility === 'Mixed'}
                       <span class="share-visibility mixed">Mixed</span>
@@ -886,9 +894,9 @@
                     onchange={(event) => setSelection([key], (event.currentTarget as HTMLInputElement).checked)}/>{/if}
                   <span class="share-tree-toggle-spacer"></span>
                   <span class="share-tree-icon">
-                    <Icon name={fileTypeIcon({ extension: row.entry.file.extension, filename: row.entry.file.name })}/>
+                    {@render fileTypeMark(typeMark({ extension: row.entry.file.extension, filename: row.entry.file.name }))}
                   </span>
-                  <strong class="share-tree-name" title={row.path}>{row.entry.file.name}</strong>
+                  <strong class="share-tree-name" title={row.path}>{@render matchedFileName(row.entry.file.name)}</strong>
                   <span class="share-tree-size">{formatBytes(row.entry.file.size)}</span>
                   <button type="button" class="share-row-more" tabindex="-1" aria-label="More actions" aria-haspopup="menu" data-action="share-row-menu" onclick={openRowMenu}></button>
                 </label>

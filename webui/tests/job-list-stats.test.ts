@@ -4,84 +4,54 @@ import { expect, test, vi } from 'vitest';
 import { JobListController, jobsTabQuery } from '../src/domains/jobs/job-list.svelte';
 import type { DaemonLiveClient } from '../src/api/live';
 import type { JobSummaryDto, Schema } from '../src/api/types';
-import { automaticJobListStats, automaticJobProgressPercent } from '../src/domains/jobs/list-stats';
+import { automaticJobProgressPercent, jobRowFact } from '../src/domains/jobs/list-stats';
+import { jobOutcomeDetail } from '../src/domains/jobs/status';
 
 function row(kind: JobSummaryDto['display']['kind'], stats?: JobSummaryDto['stats'], lifecycleState?: JobSummaryDto['lifecycle']['lifecycleState']): JobSummaryDto {
   return jobSummary({ stats, display: { kind }, lifecycle: { lifecycleState: lifecycleState ?? 'Running' } });
 }
 
-test('shows daemon-owned container progress and failure counts without reading children', () => {
-  expect(automaticJobListStats(row('JobList', {
-    memberCount: 12, completedMemberCount: 8, failedMemberCount: 1,
-  }))).toEqual(['8 / 12 jobs finished', '1 unsuccessful']);
-  expect(automaticJobListStats(row('AlbumGroups', {
-    memberCount: 5, completedMemberCount: 2, failedMemberCount: 0,
-  }))).toEqual(['2 / 5 albums finished']);
-  expect(automaticJobListStats(row('Album', {
-    memberCount: 9, completedMemberCount: 3, failedMemberCount: 0,
-    folderCount: 7, fileCount: 9,
-  }))).toEqual(['3 / 9 files finished']);
+test('shows one fact per row: progress while running, extent while waiting', () => {
+  expect(jobRowFact(row('JobList', { memberCount: 12, completedMemberCount: 8, failedMemberCount: 1 }))).toBe('8 / 12');
+  expect(jobRowFact(row('Album', { memberCount: 9, completedMemberCount: 3, folderCount: 7, fileCount: 9 }))).toBe('3 / 9');
+  for (const [kind, noun] of [['JobList', 'jobs'], ['SongGroups', 'songs'], ['AlbumGroups', 'albums'], ['RemoteDirectory', 'files']] as const)
+    expect(jobRowFact(row(kind, { memberCount: 10 }, 'Pending'))).toBe(`10 ${noun}`);
+  expect(jobRowFact(row('RemoteFile', { knownBytes: 12_000_000 }))).toBe('12.0 MB');
+  expect(jobRowFact(row('RetrieveFolder', { newFilesFoundCount: 3 }))).toBe('3 new files');
+  expect(jobRowFact(row('JobList'))).toBe('');
 });
 
-test('handles unavailable summary statistics without inventing progress', () => {
-  expect(automaticJobListStats(row('SongGroups', {
-    memberCount: 3, completedMemberCount: null, failedMemberCount: null,
-  }))).toEqual(['3 songs']);
-  expect(automaticJobListStats(row('JobList'))).toEqual([]);
-});
-
-test('keeps kind-specific single-job stats', () => {
-  expect(automaticJobListStats(jobSummary({ lifecycle: { activityPhase: 'Searching' } }, row('Song', { candidateCount: 2 })))).toEqual(['2 candidates']);
-  expect(automaticJobListStats(row('RemoteFile', { knownBytes: 12_000_000 }))).toEqual(['12.0 MB']);
-  expect(automaticJobListStats(row('RemoteDirectory', { fileCount: 4 }))).toEqual(['4 files']);
-  expect(automaticJobListStats(row('RetrieveFolder', { newFilesFoundCount: 3 }))).toEqual(['3 new files']);
-});
-
-test('discovery counts yield to execution progress and terminal outcomes', () => {
-  for (const kind of ['Song', 'Album'] as const) {
-    const job = jobSummary({ stats: { candidateCount: 20, folderCount: 30, memberCount: 10,
-      completedMemberCount: 0, downloadedMemberCount: 0, skippedMemberCount: 0, failedMemberCount: 0 }, display: { kind } });
-    const discovery = automaticJobListStats(jobSummary({ lifecycle: { lifecycleState: 'Running', activityPhase: 'Searching' } }, job));
-    expect(discovery).toHaveLength(1);
-    expect(automaticJobListStats(jobSummary({ lifecycle: { lifecycleState: 'AwaitingSelection' } }, job))).toEqual(discovery);
-    expect(automaticJobListStats(jobSummary({ lifecycle: { lifecycleState: 'Running', activityPhase: 'Downloading' } }, job))).not.toEqual(discovery);
-    for (const terminalOutcome of ['Succeeded', 'Failed', 'Skipped', 'Cancelled', 'PartialSuccess'] as const) {
-      expect(automaticJobListStats(jobSummary({ lifecycle: { lifecycleState: 'Terminal', terminalOutcome, activityPhase: 'Searching' } }, job))).not.toEqual(discovery);
-    }
-  }
-});
-
-test('keeps finished work distinct from successful work, including cancellation', () => {
-  const stats = { memberCount: 10, completedMemberCount: 4, failedMemberCount: 1,
-    skippedMemberCount: 1, downloadedMemberCount: 1, reusedMemberCount: 1 };
-  expect(automaticJobListStats(jobSummary({ stats, display: { kind: 'RemoteDirectory' }, lifecycle: { lifecycleState: 'Terminal', terminalOutcome: 'Cancelled' } })))
-    .toEqual(['4 / 10 files finished', '1 downloaded', '1 reused', '1 skipped', '1 unsuccessful']);
-  for (const [kind, noun] of [['JobList', 'jobs'], ['SongGroups', 'songs'], ['AlbumGroups', 'albums']] as const) {
-    expect(automaticJobListStats(jobSummary({ stats, display: { kind }, lifecycle: { lifecycleState: 'Terminal', terminalOutcome: 'PartialSuccess' } })))
-      .toEqual([`4 / 10 ${noun} finished`, '2 succeeded', '1 skipped', '1 unsuccessful']);
-    expect(automaticJobListStats(jobSummary({ stats, display: { kind }, lifecycle: { lifecycleState: 'Pending' } }))).toEqual([`10 ${noun}`]);
-  }
-});
-
-test('does not infer zero work or successful downloads from missing or unfinished facts', () => {
+test('does not count discovery or a plan that is not known yet', () => {
+  const job = row('Album', { candidateCount: 20, folderCount: 30, memberCount: 10, completedMemberCount: 0 });
+  expect(jobRowFact(jobSummary({ lifecycle: { lifecycleState: 'Running', activityPhase: 'Searching' } }, job))).toBe('');
   for (const kind of ['Song', 'Album', 'SongGroups', 'AlbumGroups', 'Extract', 'RemoteDirectory'] as const) {
-    expect(automaticJobListStats(jobSummary({ stats: { memberCount: 0 }, display: { kind }, lifecycle: { lifecycleState: 'Pending' } }))).toEqual([]);
-    expect(automaticJobListStats(jobSummary({ stats: { memberCount: 0 }, display: { kind }, lifecycle: { lifecycleState: 'Running' } }))).toEqual([]);
+    expect(jobRowFact(row(kind, { memberCount: 0 }, 'Pending'))).toBe('');
+    expect(jobRowFact(row(kind, { memberCount: 0 }))).toBe('');
   }
-  expect(automaticJobListStats(jobSummary({ stats: { memberCount: 9, completedMemberCount: 9 }, display: { kind: 'Album' }, lifecycle: { lifecycleState: 'Terminal', terminalOutcome: 'Succeeded' } }))).toEqual(['9 files']);
-  expect(automaticJobListStats(jobSummary({ stats: { memberCount: 0, completedMemberCount: 0 }, display: { kind: 'JobList' }, lifecycle: { lifecycleState: 'Terminal', terminalOutcome: 'Succeeded' } }))).toEqual(['0 jobs']);
-  expect(automaticJobListStats(jobSummary({ stats: { knownBytes: 0 }, display: { kind: 'RemoteFile' } }))).toHaveLength(1);
+});
+
+test('finished rows show the size or extent on success, what succeeded otherwise, nothing when stopped', () => {
+  const terminal = (kind: JobSummaryDto['display']['kind'], terminalOutcome: Schema<'JobTerminalOutcome'>, stats: JobSummaryDto['stats']) =>
+    jobRowFact(jobSummary({ stats, display: { kind }, lifecycle: { lifecycleState: 'Terminal', terminalOutcome } }));
+  expect(terminal('Album', 'Succeeded', { memberCount: 9, completedMemberCount: 9, knownBytes: 412_000_000 })).toBe('412 MB');
+  expect(terminal('Album', 'Succeeded', { memberCount: 9, completedMemberCount: 9 })).toBe('9 files');
+  expect(terminal('JobList', 'Succeeded', { memberCount: 0, completedMemberCount: 0 })).toBe('0 jobs');
+  const stats = { memberCount: 10, completedMemberCount: 4, failedMemberCount: 1, skippedMemberCount: 1 };
+  expect(terminal('RemoteDirectory', 'PartialSuccess', stats)).toBe('3 / 10');
+  expect(terminal('JobList', 'Failed', stats)).toBe('3 / 10');
+  expect(terminal('RemoteDirectory', 'Cancelled', stats)).toBe('');
+  expect(terminal('Album', 'Failed', { memberCount: 0 })).toBe('');
 });
 
 test('terminal reasons work without statistics and do not leak into active jobs', () => {
   for (const kind of ['Song', 'Album', 'SongGroups', 'AlbumGroups', 'JobList', 'Extract', 'RemoteFile', 'RemoteDirectory'] as const) {
     const job = jobSummary({ display: { kind }, lifecycle: { failureReason: 'NoMatchingResults' as const, skipReason: 'AlreadyExists' as const } });
-    expect(automaticJobListStats(jobSummary({ lifecycle: { lifecycleState: 'Terminal', terminalOutcome: 'Failed' } }, job))).toEqual(['No matching results']);
-    expect(automaticJobListStats(jobSummary({ lifecycle: { lifecycleState: 'Terminal', terminalOutcome: 'Skipped' } }, job))).toEqual(['Already exists']);
-    expect(automaticJobListStats(jobSummary({ lifecycle: { lifecycleState: 'Running' } }, job))).toEqual([]);
+    expect(jobOutcomeDetail(jobSummary({ lifecycle: { lifecycleState: 'Terminal', terminalOutcome: 'Failed' } }, job))).toBe('No matching results');
+    expect(jobOutcomeDetail(jobSummary({ lifecycle: { lifecycleState: 'Terminal', terminalOutcome: 'Skipped' } }, job))).toBe('Already exists');
+    expect(jobOutcomeDetail(jobSummary({ lifecycle: { lifecycleState: 'Running' } }, job))).toBe('');
   }
-  expect(automaticJobListStats(jobSummary({ display: { kind: 'RemoteFile' }, lifecycle: { lifecycleState: 'Terminal', terminalOutcome: 'Failed', failureMessage: 'Size mismatch' } }))).toEqual(['Size mismatch']);
-  expect(automaticJobListStats(jobSummary({ display: { kind: 'Extract' }, lifecycle: { lifecycleState: 'Terminal', terminalOutcome: 'Succeeded' } }))).toEqual(['No job produced']);
+  expect(jobOutcomeDetail(jobSummary({ display: { kind: 'RemoteFile' }, lifecycle: { lifecycleState: 'Terminal', terminalOutcome: 'Failed', failureMessage: 'Size mismatch' } }))).toBe('Size mismatch');
+  expect(jobOutcomeDetail(jobSummary({ display: { kind: 'Extract' }, lifecycle: { lifecycleState: 'Terminal', terminalOutcome: 'Succeeded' } }))).toBe('No job produced');
 });
 
 test('uses byte progress for directories and count progress for running containers', () => {

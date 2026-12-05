@@ -780,6 +780,8 @@ static async Task RunScenarioAsync(string distribution, ScenarioOptions scenario
                     {
                         Theme = parts[1], ColorScheme = parts[2], DefaultSearchMode = parts[3],
                         DefaultSort = parts[4],
+                        FileTypeLabels = parts.Length < 6 || bool.Parse(parts[5]),
+                        SidebarIcons = parts.Length > 6 && bool.Parse(parts[6]),
                     };
                     break;
                 }

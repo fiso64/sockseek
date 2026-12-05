@@ -5,11 +5,11 @@
   import type { LiveConnectionStatus } from '../../api/live';
   import type { UserLinkActions } from '../../app/navigation';
   import { daemonApi } from '../../api/client';
-  import { formatBytes as formatKnownBytes, formatCount as formatKnownCount, formatCountWithNoun, humanizeStateValue, soulseekStatusLabel } from '../../app/format';
+  import { formatBytes as formatKnownBytes, formatCount as formatKnownCount, formatCountWithNoun, humanizeStateValue } from '../../app/format';
   import UsernameLink from '../../components/UsernameLink.svelte';
-  import Icon from '../../components/Icon.svelte';
   import LoadingIndicator from '../../components/LoadingIndicator.svelte';
-  import { availableOverviewSummary, overviewByteAxis, overviewChartLabels, overviewTransferRate, shareRatioDelta } from './presentation';
+  import { basename, parentPath } from '../presentation/items';
+  import { availableOverviewSummary, overviewChartLabels, overviewChartTickIndexes, overviewChartValueLabel, overviewChartValueTicks, overviewTransferRate, shareRatioDelta } from './presentation';
 
   const rangeIds = ['24h', '7d', '30d', '90d', '1y', 'all'] as const;
   type RangeId = (typeof rangeIds)[number];
@@ -22,19 +22,16 @@
   interface Props {
     liveStatus: LiveConnectionStatus;
     terminalTransferCommitRevision: number;
-    soulseek?: import('../../api/types').Schema<'SoulseekClientStatusDto'> | null;
     activity: Readonly<LiveActivitySummary>;
     userActions: UserLinkActions;
   }
 
-  let { liveStatus, terminalTransferCommitRevision, soulseek = null, activity, userActions }: Props = $props();
+  let { liveStatus, terminalTransferCommitRevision, activity, userActions }: Props = $props();
   const chartId = $props.id();
   let range = $state<RangeId>('30d');
-  let rankingTab = $state<'transfers' | 'content' | 'errors'>('transfers');
   let data = $state<TransferAnalyticsDto | null>(null);
   let loading = $state(true);
   let error = $state<Error | null>(null);
-  let apiLatencyMs = $state<number | null>(null);
   let retryRevision = $state(0);
   let refreshRevision = $state(0);
   let fetchedRange: RangeId | null = null;
@@ -67,17 +64,14 @@
     if (fetchedRange !== selected) data = null;
     loading = true;
     error = null;
-    const startedAt = performance.now();
     void daemonApi.getTransferAnalytics(selected, request.signal).then((value) => {
       if (!request.signal.aborted && selected === range) {
         data = value;
         fetchedRange = selected;
-        apiLatencyMs = Math.max(0, Math.round(performance.now() - startedAt));
       }
     }).catch((cause: unknown) => {
       if (!request.signal.aborted) {
         error = cause instanceof Error ? cause : new Error(String(cause));
-        apiLatencyMs = null;
       }
     }).finally(() => {
       if (!request.signal.aborted && selected === range) loading = false;
@@ -87,7 +81,8 @@
 
   let downloadBytes = $derived(data?.bandwidth.map((bucket) => Number(bucket.downloadBytes)) ?? []);
   let uploadBytes = $derived(data?.bandwidth.map((bucket) => Number(bucket.uploadBytes)) ?? []);
-  let activityAxis = $derived(overviewByteAxis(downloadBytes, uploadBytes));
+  // The busiest interval in either direction fills its half of the chart.
+  let chartMax = $derived(Math.max(1, ...downloadBytes, ...uploadBytes));
   let hasDownloadHistory = $derived(downloadBytes.some((value) => value > 0) || Number(summary?.downloadedFiles ?? 0) > 0);
   let hasUploadHistory = $derived(uploadBytes.some((value) => value > 0) || Number(summary?.uploadedFiles ?? 0) > 0);
   let hasHistory = $derived(hasDownloadHistory || hasUploadHistory);
@@ -106,24 +101,47 @@
     return value == null ? '— files' : formatCountWithNoun(value, 'file');
   }
 
-  function chartY(value: number): number { return 150 - value / activityAxis.maxBytes * 138; }
-
-  function chartPath(values: number[], width = 760): string {
-    const step = width / Math.max(1, values.length - 1);
-    const points = values.map((value, index) => ({ x: index * step, y: chartY(value) }));
-    const first = points[0];
-    if (!first) return '';
-    if (points.length === 1) return `M ${first.x.toFixed(1)} ${first.y.toFixed(1)}`;
-    const handle = step * 0.42;
-    return points.slice(1).reduce((path, point, index) => {
-      const previous = points[index]!;
-      return `${path} C ${(previous.x + handle).toFixed(1)} ${previous.y.toFixed(1)}, ${(point.x - handle).toFixed(1)} ${point.y.toFixed(1)}, ${point.x.toFixed(1)} ${point.y.toFixed(1)}`;
-    }, `M ${first.x.toFixed(1)} ${first.y.toFixed(1)}`);
+  // Downloads rise above the middle line and uploads fall below it. A
+  // direction with nothing in the range gives its half to the other.
+  let chartMiddle = $derived(!uploadBytes.some((value) => value > 0) ? 192 : !downloadBytes.some((value) => value > 0) ? 8 : 100);
+  function chartY(value: number, direction: 'download' | 'upload'): number {
+    const room = direction === 'download' ? chartMiddle - 8 : 192 - chartMiddle;
+    const offset = value / chartMax * room;
+    return direction === 'download' ? chartMiddle - offset : chartMiddle + offset;
   }
 
-  let downloadPath = $derived(chartPath(downloadBytes));
-  let uploadPath = $derived(chartPath(uploadBytes));
+  /** A curve through every point that never crosses to the other direction's side of the middle line. */
+  function chartPath(values: number[], direction: 'download' | 'upload', width = 760): string {
+    const step = width / Math.max(1, values.length - 1);
+    const points = values.map((value, index) => ({ x: index * step, y: chartY(value, direction) }));
+    const first = points[0];
+    if (!first) return '';
+    const side = (y: number) => direction === 'download' ? Math.min(y, chartMiddle) : Math.max(y, chartMiddle);
+    const at = (index: number) => points[Math.max(0, Math.min(points.length - 1, index))]!;
+    let path = `M ${first.x.toFixed(1)} ${first.y.toFixed(1)}`;
+    for (let index = 1; index < points.length; index++) {
+      // Catmull-Rom: each control point follows the line through the neighbours.
+      const [before, from, to, after] = [at(index - 2), at(index - 1), at(index), at(index + 1)];
+      const c1 = { x: from.x + (to.x - before.x) / 6, y: side(from.y + (to.y - before.y) / 6) };
+      const c2 = { x: to.x - (after.x - from.x) / 6, y: side(to.y - (after.y - from.y) / 6) };
+      path += ` C ${c1.x.toFixed(1)} ${c1.y.toFixed(1)}, ${c2.x.toFixed(1)} ${c2.y.toFixed(1)}, ${to.x.toFixed(1)} ${to.y.toFixed(1)}`;
+    }
+    return path;
+  }
+
+  let downloadPath = $derived(chartPath(downloadBytes, 'download'));
+  let uploadPath = $derived(chartPath(uploadBytes, 'upload'));
   let labels = $derived(data ? overviewChartLabels(data.bandwidth, range, data.range.endUtc, Number(data.range.bucketSeconds)) : []);
+  // Each time label sits at its bucket; a themed grid draws lines there and at round amounts.
+  let labelPositions = $derived(overviewChartTickIndexes(downloadBytes.length).map((index) => index / Math.max(1, downloadBytes.length - 1)));
+  let valueTicks = $derived(overviewChartValueTicks(chartMax).flatMap((value) => [
+    ...(downloadBytes.some((bytes) => bytes > 0) ? [{ value, direction: 'download', y: chartY(value, 'download') }] : []),
+    ...(uploadBytes.some((bytes) => bytes > 0) ? [{ value, direction: 'upload', y: chartY(value, 'upload') }] : []),
+  ]));
+  let chartGrid = $derived([
+    ...labelPositions.slice(1, -1).map((x) => `M ${x * 760} 0 V 200`),
+    ...valueTicks.map((tick) => `M 0 ${tick.y} H 760`),
+  ].join(' '));
   let hoveredIndex = $state<number | null>(null);
   let tooltipWidth = $state(0);
   let hoveredBucket = $derived(hoveredIndex == null ? null : data?.bandwidth[hoveredIndex]);
@@ -146,19 +164,36 @@
 
   function ratioContext(): string {
     if (!hasHistory) return '—';
-    if (range === 'all') return 'All history';
-    const delta = ratioDelta();
-    return delta === '—' ? '—' : `${delta} vs previous range`;
+    const peers = formatCountWithNoun(summary?.distinctPeers ?? 0, 'peer');
+    const delta = range === 'all' ? '—' : ratioDelta();
+    return delta === '—' ? peers : `${peers} · ${delta} vs previous range`;
   }
 
-  function age(timestamp: string): string {
-    const seconds = Math.max(0, Math.floor((Date.now() - Date.parse(timestamp)) / 1000));
-    if (seconds < 60) return `${seconds}s ago`;
-    if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
-    if (seconds < 86_400) return `${Math.floor(seconds / 3600)}h ago`;
-    return `${Math.floor(seconds / 86_400)}d ago`;
+  /** A share of the largest value in a list, for its bar. */
+  function barShare(value: number, max: number): string {
+    return `${Math.max(2, value / Math.max(1, max) * 100)}%`;
   }
+
 </script>
+
+{#snippet peerCard(direction: 'download' | 'upload')}
+  {@const rows = direction === 'download' ? data?.downloadPeers ?? [] : data?.uploadPeers ?? []}
+  {@const title = direction === 'download' ? 'Downloaded from' : 'Uploaded to'}
+  {@const largest = Math.max(0, ...rows.map((row) => Number(row.transferredBytes)))}
+  <section class={`panel dim overview-panel overview-list-panel ${direction}`} aria-label={title} data-testid={`overview-${direction}-peers`}>
+    <h2 class="overview-list-heading">{title}</h2>
+    {#each rows as peer}
+      <div class="overview-list-row peer-row">
+        <span class="overview-peer-name"><UsernameLink username={peer.username} actions={userActions}/></span>
+        <span class="overview-bar"><i style:width={barShare(Number(peer.transferredBytes), largest)}></i></span>
+        <span>{formatBytes(peer.transferredBytes)}</span>
+        <small>{formatFiles(peer.successfulFileCount)}</small>
+      </div>
+    {:else}
+      <p class="overview-list-empty">{direction === 'download' ? 'No downloads' : 'No uploads'} in this range</p>
+    {/each}
+  </section>
+{/snippet}
 
 <section class="page overview-page">
   <header class="page-heading overview-heading">
@@ -186,73 +221,60 @@
     </div>
   {/if}
 
-  <div class="panel overview-metrics">
-    <article class="overview-metric-card">
-      <div class="metric-label download"><Icon name="download" /> Downloaded</div>
+  <div class="overview-balance">
+    <div class="overview-total download" data-testid="overview-downloaded">
+      <span>Downloaded</span>
       <strong>{formatBytes(summary?.downloadedBytes)}</strong>
       <small>{formatFiles(summary?.downloadedFiles)}</small>
-    </article>
-    <article class="overview-metric-card">
-      <div class="metric-label upload"><Icon name="upload" /> Uploaded</div>
-      <strong>{formatBytes(summary?.uploadedBytes)}</strong>
-      <small>{formatFiles(summary?.uploadedFiles)}</small>
-    </article>
-    <article class="overview-metric-card">
-      <div class="metric-label"><Icon name="refresh" /> Share ratio</div>
+    </div>
+    <div class="overview-total ratio" data-testid="overview-ratio">
+      <span>Share ratio</span>
       <strong>{summary?.shareRatio == null ? '—' : Number(summary.shareRatio).toFixed(2)}</strong>
       <small>{ratioContext()}</small>
-    </article>
-    <article class="overview-metric-card">
-      <div class="metric-label"><Icon name="user" /> Distinct peers</div>
-      <strong>{formatCount(summary?.distinctPeers)}</strong>
-      <small>across transfers</small>
-    </article>
+    </div>
+    <div class="overview-total upload" data-testid="overview-uploaded">
+      <span>Uploaded</span>
+      <strong>{formatBytes(summary?.uploadedBytes)}</strong>
+      <small>{formatFiles(summary?.uploadedFiles)}</small>
+    </div>
+    <div class="overview-split" aria-hidden="true">
+      {#if Number(summary?.downloadedBytes ?? 0) > 0}<i class="download" style:flex-grow={Number(summary?.downloadedBytes)}></i>{/if}
+      {#if Number(summary?.uploadedBytes ?? 0) > 0}<i class="upload" style:flex-grow={Number(summary?.uploadedBytes)}></i>{/if}
+    </div>
   </div>
 
-  <section class="panel overview-panel activity-panel" data-bucket-seconds={data?.range.bucketSeconds}>
+  <section class="panel dim overview-panel activity-panel" data-bucket-seconds={data?.range.bucketSeconds}>
     <div class="overview-panel-heading">
-      <h2>Transfer activity</h2>
+      <span class="chart-legend"><span><i class="download"></i>Downloads</span><span><i class="upload"></i>Uploads</span></span>
       <span class="panel-context">{rangeContext[range]}</span>
     </div>
-    <div class="well activity-chart">
-      <div class="chart-y-labels">
-        {#each activityAxis.labels as tick}
-          <span>{formatBytes(tick)}</span>
-        {/each}
-      </div>
+    <div class="activity-chart">
       <div class="chart-canvas">
-        <svg viewBox="0 0 760 150" preserveAspectRatio="none" role="img" aria-label={`Bytes transferred per interval for ${range}`} onpointermove={hoverActivity} onpointerleave={() => hoveredIndex = null}>
-          <g class="chart-grid">
-            <line x1="0" y1="12" x2="760" y2="12"/>
-            <line x1="0" y1="58" x2="760" y2="58"/>
-            <line x1="0" y1="104" x2="760" y2="104"/>
-            <line x1="0" y1="149" x2="760" y2="149"/>
-            <line x1="126" y1="0" x2="126" y2="150"/>
-            <line x1="253" y1="0" x2="253" y2="150"/>
-            <line x1="380" y1="0" x2="380" y2="150"/>
-            <line x1="506" y1="0" x2="506" y2="150"/>
-            <line x1="633" y1="0" x2="633" y2="150"/>
-          </g>
+        <svg viewBox="0 0 760 200" preserveAspectRatio="none" role="img" aria-label={`Bytes transferred per interval for ${range}`} onpointermove={hoverActivity} onpointerleave={() => hoveredIndex = null}>
           <defs>
-            <!-- Themes set how strongly each area fades from its line down. -->
-            {#each ['download', 'upload'] as series}
-              <linearGradient id={`${chartId}-${series}`} class={`chart-gradient ${series}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" /><stop offset="1" /></linearGradient>
-            {/each}
+            <!-- Themes set how strongly each area fades from its line to the middle. -->
+            <linearGradient id={`${chartId}-download`} class="chart-gradient download" x1="0" y1="0" x2="0" y2="1"><stop offset="0" /><stop offset="1" /></linearGradient>
+            <linearGradient id={`${chartId}-upload`} class="chart-gradient upload" x1="0" y1="1" x2="0" y2="0"><stop offset="0" /><stop offset="1" /></linearGradient>
           </defs>
           {#if hasHistory}
-            <path class="chart-area download" fill={`url(#${chartId}-download)`} d={`${downloadPath} L 760 150 L 0 150 Z`}/>
+            <path class="chart-grid" d={chartGrid} />
+            <path class="chart-area download" fill={`url(#${chartId}-download)`} d={`${downloadPath} L 760 ${chartMiddle} L 0 ${chartMiddle} Z`}/>
+            <path class="chart-area upload" fill={`url(#${chartId}-upload)`} d={`${uploadPath} L 760 ${chartMiddle} L 0 ${chartMiddle} Z`}/>
             <path class="chart-line download" d={downloadPath}/>
-            <path class="chart-area upload" fill={`url(#${chartId}-upload)`} d={`${uploadPath} L 760 150 L 0 150 Z`}/>
             <path class="chart-line upload" d={uploadPath}/>
           {/if}
-          {#if hoveredBucket}<line class="chart-hover-line" x1={hoveredX * 760} x2={hoveredX * 760} y1="0" y2="150" />{/if}
+          <line class="chart-axis" x1="0" x2="760" y1={chartMiddle} y2={chartMiddle} />
+          {#if hoveredBucket}<line class="chart-hover-line" x1={hoveredX * 760} x2={hoveredX * 760} y1="0" y2="200" />{/if}
         </svg>
+        {#if hasHistory}
+          {#each valueTicks as tick}<span class={`chart-value-label ${tick.direction}`} style:top={`${tick.y}px`}>{overviewChartValueLabel(tick.value)}</span>{/each}
+        {/if}
         {#if hoveredBucket}
-          <span class="chart-hover-dot download" style:left={`${hoveredX * 100}%`} style:top={`${chartY(Number(hoveredBucket.downloadBytes))}px`}></span>
-          <span class="chart-hover-dot upload" style:left={`${hoveredX * 100}%`} style:top={`${chartY(Number(hoveredBucket.uploadBytes))}px`}></span>
+          <span class="chart-hover-dot download" style:left={`${hoveredX * 100}%`} style:top={`${chartY(Number(hoveredBucket.downloadBytes), 'download')}px`}></span>
+          <span class="chart-hover-dot upload" style:left={`${hoveredX * 100}%`} style:top={`${chartY(Number(hoveredBucket.uploadBytes), 'upload')}px`}></span>
         {/if}
         <div class="chart-x-labels">
-          {#each labels as label}<span>{label}</span>{/each}
+          {#each labels as label, index}<span style:left={`${(labelPositions[index] ?? 0) * 100}%`}>{label}</span>{/each}
         </div>
         {#if hoveredBucket}
           <div class="popover-panel chart-tooltip" role="tooltip" bind:offsetWidth={tooltipWidth}
@@ -267,111 +289,45 @@
         {/if}
       </div>
     </div>
-    <div class="chart-legend">
-      <span><i class="download"></i>Download</span>
-      <span><i class="upload"></i>Upload</span>
-    </div>
   </section>
 
+  <!-- Every card keeps its place in every range: the two peer lists side by side, then the folders and Now. -->
   <div class="overview-lower-area">
-    <section class="panel overview-panel ranking-panel">
-      <div class="ranking-tabs" role="tablist" aria-label="Overview ranking">
-        <button type="button" class:active={rankingTab === 'transfers'} onclick={() => (rankingTab = 'transfers')}>Transfers</button>
-        <button type="button" class:active={rankingTab === 'content'} onclick={() => (rankingTab = 'content')}>Content</button>
-        <button type="button" class:active={rankingTab === 'errors'} onclick={() => (rankingTab = 'errors')}>Errors</button>
-        <span>{rangeContext[range]}</span>
-      </div>
-      {#if rankingTab === 'transfers'}
-        <div class="overview-peer-rankings">
-          {#each ['downloads', 'uploads'] as direction}
-            {@const rows = direction === 'downloads' ? data?.downloadPeers ?? [] : data?.uploadPeers ?? []}
-            <div class="overview-ranking-table peers-table" aria-label={direction === 'downloads' ? 'Downloads' : 'Uploads'}>
-              <h3 class="overview-peer-heading"><Icon name={direction === 'downloads' ? 'download' : 'upload'}/>{direction === 'downloads' ? 'Downloads' : 'Uploads'}</h3>
-              <div class="overview-ranking-row heading">
-                <span>#</span><span>User</span><span>{direction === 'downloads' ? 'Downloaded' : 'Uploaded'}</span><span>Files</span>
-              </div>
-              {#each rows as peer, index}
-                <div class="overview-ranking-row">
-                  <span>{index + 1}</span>
-                  <span class="overview-peer-name"><UsernameLink username={peer.username} actions={userActions}/></span>
-                  <span>{formatBytes(peer.transferredBytes)}</span>
-                  <span>{formatCount(peer.successfulFileCount)}</span>
-                </div>
-              {/each}
-            </div>
-          {/each}
-        </div>
-      {:else if rankingTab === 'content'}
-        <div class="overview-ranking-table content-table">
-          <div class="overview-ranking-row heading">
-            <span>#</span><span>Folder</span><span>Peers</span><span>Uploads</span>
-          </div>
-          {#each data?.content ?? [] as item, index}
-            <div class="overview-ranking-row">
-              <span>{index + 1}</span>
-              <span title={item.displayPath}>{item.displayPath}</span>
-              <span>{formatCount(item.distinctPeerCount)}</span>
-              <span>{formatCount(item.downloadCount)}</span>
-            </div>
-          {/each}
+    {@render peerCard('download')}
+    {@render peerCard('upload')}
+    <section class="panel dim overview-panel overview-list-panel" aria-label="Most uploaded folders" data-testid="overview-content">
+      <h2 class="overview-list-heading">Most uploaded folders</h2>
+      {#each data?.content ?? [] as item}
+        <div class="overview-list-row content-row">
+          <span class="overview-folder-path" title={item.displayPath}><bdi dir="ltr"><span class="overview-folder-parent">{parentPath(item.displayPath)}</span>{basename(item.displayPath)}</bdi></span>
+          <small>{formatCountWithNoun(item.distinctPeerCount, 'peer')}</small>
+          <span>{formatCountWithNoun(item.downloadCount, 'upload')}</span>
         </div>
       {:else}
-        <div class="overview-ranking-table errors-table">
-          <div class="overview-ranking-row heading">
-            <span>#</span><span>Error</span><span>Count</span><span>Last seen</span>
-          </div>
-          {#each data?.errors ?? [] as item, index}
-            <div class="overview-ranking-row">
-              <span>{index + 1}</span>
-              <span title={item.reason}>{humanizeStateValue(item.reason)}</span>
-              <span>{formatCount(item.count)}</span>
-              <span>{age(item.lastSeenUtc)}</span>
-            </div>
-          {/each}
-        </div>
-      {/if}
+        <p class="overview-list-empty">No uploads in this range</p>
+      {/each}
     </section>
-
-    <div class="overview-bottom-grid">
-      <section class="panel overview-panel current-transfer-panel">
-        <div class="overview-panel-heading compact"><h2>Transfer rates</h2></div>
-        <div class="summary-metrics">
-          <div>
-            <span>Download</span>
-            <strong class="rate-value download"><i aria-hidden="true">↓</i>{overviewTransferRate(activity.downloadRate)}</strong>
-          </div>
-          <div>
-            <span>Upload</span>
-            <strong class="rate-value upload"><i aria-hidden="true">↑</i>{overviewTransferRate(activity.uploadRate)}</strong>
-          </div>
-          <div data-testid="overview-active-downloads">
-            <span>Active downloads</span>
-            <strong>{formatCount(activity.downloads)}</strong>
-          </div>
-          <div data-testid="overview-active-uploads">
-            <span>Active uploads</span>
-            <strong>{formatCount(activity.uploads)}</strong>
-          </div>
-          <div data-testid="overview-running-jobs">
-            <span>Running / Pending jobs</span>
-            <strong>{formatCount(activity.runningJobCount)} / {formatCount(activity.pendingJobCount)}</strong>
-          </div>
+    <section class="panel dim overview-panel overview-list-panel overview-now" aria-label="Now">
+      <div class="overview-panel-heading">
+        <h2 class="overview-list-heading">Now</h2>
+        {#if !daemonReachable}
+          <span class:offline={!connectionPending} class="badge health-badge">{connectionPending ? humanizeStateValue(liveStatus) : 'Offline'}</span>
+        {/if}
+      </div>
+      <div class="overview-now-rates">
+        <div>
+          <strong class="rate-value download"><i aria-hidden="true">↓</i>{overviewTransferRate(activity.downloadRate)}</strong>
+          <small data-testid="overview-active-downloads">{formatCount(activity.downloads)} downloading</small>
         </div>
-      </section>
-      <section class="panel overview-panel health-panel">
-        <div class="overview-panel-heading compact">
-          <h2>Daemon health</h2>
-          {#if !daemonReachable}
-            <span class:offline={!connectionPending} class="badge health-badge"><i></i>{connectionPending ? humanizeStateValue(liveStatus) : 'Offline'}</span>
-          {/if}
+        <div>
+          <strong class="rate-value upload"><i aria-hidden="true">↑</i>{overviewTransferRate(activity.uploadRate)}</strong>
+          <small data-testid="overview-active-uploads">{formatCount(activity.uploads)} uploading</small>
         </div>
-        <div class="health-list">
-          <div><span>Soulseek</span><strong>{soulseekStatusLabel(soulseek, liveStatus)}</strong></div>
-          <div><span>Daemon</span><strong>{humanizeStateValue(liveStatus)}</strong></div>
-          <div><span>Transfer errors</span><strong>{activity.failed} recent</strong></div>
-          <div><span>API latency</span><strong>{daemonReachable && apiLatencyMs !== null ? `${apiLatencyMs} ms` : '—'}</strong></div>
+        <div data-testid="overview-running-jobs">
+          <strong class="rate-value">{formatCount(activity.runningJobCount)}{#if activity.pendingJobCount > 0}<span class="overview-pending-jobs">&nbsp;/ {formatCount(activity.pendingJobCount)}</span>{/if}</strong>
+          <small>{activity.pendingJobCount > 0 ? 'jobs running / pending' : 'jobs'}</small>
         </div>
-      </section>
-    </div>
+      </div>
+    </section>
   </div>
 </section>

@@ -1,12 +1,10 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
-  import type { AppIconName } from '../app/icons';
   import { anchoredMenu } from '../lib/anchored-menu';
 
   export type ModeIconOption = {
     value: string;
     label: string;
-    icon: AppIconName;
   };
 
   interface Props {
@@ -18,7 +16,7 @@
     onhelp?: () => void;
     /** Shown on the button when the chosen mode is a variant of a listed option. */
     current?: ModeIconOption;
-    toggle?: { label: string; icon: AppIconName; checked: boolean; disabled: boolean; onchange: (checked: boolean) => void };
+    toggle?: { label: string; checked: boolean; disabled: boolean; onchange: (checked: boolean) => void };
     open: boolean;
   }
 
@@ -26,6 +24,9 @@
   let root = $state<HTMLDivElement | null>(null);
 
   let current = $derived(shown ?? options.find((option) => option.value === value) ?? options[0]);
+
+  /** "Album Search" reads as "Album" on the pill; group modes keep both words. */
+  const modeWord = (label: string) => label.replace(/ Search$/, '').replace(/ Groups$/, ' groups');
 
   function choose(nextValue: string): void {
     onchange(nextValue);
@@ -58,9 +59,7 @@
     onpointerdown={(event) => event.preventDefault()}
     onclick={toggleMenu}
   >
-    {#if current}
-      <Icon name={current.icon} />
-    {/if}
+    {current ? modeWord(current.label) : value}<Icon name="chevron-down" />
   </button>
 
   {#if open}
@@ -75,7 +74,6 @@
             onpointerdown={(event) => event.preventDefault()}
             onclick={() => choose(option.value)}
           >
-            <span class="mode-menu-icon" aria-hidden="true"><Icon name={option.icon} /></span>
             <span>{option.label}</span>
             <span class="mode-menu-check" aria-hidden="true">{option.value === value ? '✓' : ''}</span>
           </button>
@@ -90,7 +88,6 @@
             onpointerdown={(event) => event.preventDefault()}
             onclick={() => { toggle.onchange(!toggle.checked); onfocussearch(); }}
           >
-            <span class="mode-menu-icon" aria-hidden="true"><Icon name={toggle.icon} /></span>
             <span>{toggle.label}</span>
             <span class="switch" class:on={toggle.checked} aria-hidden="true"></span>
           </button>

@@ -12,6 +12,38 @@ export function mergeMessages(left: ChatMessageDto[], right: ChatMessageDto[]): 
   });
 }
 
+function localDay(date: Date): number {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+}
+
+/** Whether two instants fall on different local calendar days. */
+export function startsNewDay(previous: string | undefined, current: string): boolean {
+  return previous === undefined || localDay(new Date(previous)) !== localDay(new Date(current));
+}
+
+// Building a formatter costs far more than using one; a long history has a heading per day.
+const dayFormats = new Map<string, Intl.DateTimeFormat>();
+function dayFormat(locale: string | undefined, style: 'weekday' | 'date' | 'dated-year'): Intl.DateTimeFormat {
+  const key = `${locale ?? ''}|${style}`;
+  let format = dayFormats.get(key);
+  if (!format) {
+    format = new Intl.DateTimeFormat(locale, style === 'weekday' ? { weekday: 'long' }
+      : { weekday: 'short', month: 'short', day: 'numeric', year: style === 'dated-year' ? 'numeric' : undefined });
+    dayFormats.set(key, format);
+  }
+  return format;
+}
+
+/** The heading over a day's messages: Today, Yesterday, a weekday this week, else the date. */
+export function chatDayLabel(timestamp: string, now = new Date(), locale?: string): string {
+  const date = new Date(timestamp);
+  const days = Math.round((localDay(now) - localDay(date)) / 86_400_000);
+  if (days === 0) return 'Today';
+  if (days === 1) return 'Yesterday';
+  if (days > 1 && days < 7) return dayFormat(locale, 'weekday').format(date);
+  return dayFormat(locale, date.getFullYear() === now.getFullYear() ? 'date' : 'dated-year').format(date);
+}
+
 /** A bounded live snapshot cannot prove continuity beyond this paged boundary. */
 export function snapshotNeedsHistory(boundary: ChatMessageDto | undefined, tail: ChatMessageDto[]): boolean {
   if (!tail.length) return false;

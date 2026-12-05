@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { availableOverviewSummary, overviewByteAxis, overviewChartLabel, overviewChartLabels, overviewTransferRate, shareRatioDelta } from '../src/domains/overview/presentation';
+import { availableOverviewSummary, overviewChartLabel, overviewChartLabels, overviewTransferRate, shareRatioDelta } from '../src/domains/overview/presentation';
 import type { TransferAnalyticsDto } from '../src/api/types';
 
 function analytics(current: number | null, previous: number | null): TransferAnalyticsDto {
@@ -65,14 +65,6 @@ describe('overview presentation', () => {
     expect(overviewTransferRate(1_000_000)).toBe('1.00 MB/s');
     expect(overviewTransferRate(12_345_678)).toBe('12.35 MB/s');
   });
-  it('scales both byte series together without treating totals as rates', () => {
-    const axis = overviewByteAxis([120_000_000, 30_000_000], [80_000_000]);
-    expect(axis).toEqual({ maxBytes: 120_000_000, labels: [120_000_000, 80_000_000, 40_000_000, 0] });
-    expect(overviewByteAxis([128], [256]).maxBytes).toBeGreaterThanOrEqual(256);
-    expect(overviewByteAxis([], []).maxBytes).toBeGreaterThan(0);
-    expect(overviewByteAxis([Number.NaN], [0]).labels.every(Number.isFinite)).toBe(true);
-  });
-
   it('distinguishes unknown ratios and incomplete coverage from a real zero', () => {
     expect(shareRatioDelta(analytics(2, 0))).toBe('+2.00');
     expect(shareRatioDelta(analytics(2, null))).toBe('—');

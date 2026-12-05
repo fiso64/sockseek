@@ -33,6 +33,12 @@
   }: Props = $props();
 
   let toolbarHeight = $state(0);
+  // Popovers that open from the bar sit above it, however many rows it wraps to.
+  $effect(() => {
+    const root = document.documentElement.style;
+    root.setProperty('--selection-toolbar-height', `${toolbarHeight}px`);
+    return () => root.removeProperty('--selection-toolbar-height');
+  });
   let canSelectAll = $derived(Boolean(onselectall));
   let display = $state.raw({ visible: false, label: '', selectAll: false, counting: false });
   $effect(() => {
@@ -58,7 +64,7 @@
 
 {#if display.visible}
   <div class="selection-space" style:height={`${toolbarHeight}px`} aria-hidden="true"></div>
-  <div class="floating-selection-actions" aria-label="Selection actions" bind:clientHeight={toolbarHeight}>
+  <div class="popover-panel floating-selection-actions quiet-buttons" aria-label="Selection actions" bind:clientHeight={toolbarHeight}>
     {#if detail}<span class="floating-selection-detail"><span>{detail}</span></span>{/if}
     {#if display.selectAll}<button type="button" class="button floating-select-action" onclick={onselectall}>Select all</button>{/if}
     <button type="button" class="button floating-deselect-action" onclick={onclear}>Deselect all</button>
@@ -78,8 +84,7 @@
     {/if}
     <button type="button" class="button primary floating-download-action" class:recounting={countPending && !display.counting && !actionDisabled}
       aria-keyshortcuts="Control+Enter" aria-busy={countPending || undefined} disabled={downloadDisabled} onclick={onaction}>
-      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9M6.5 8.5L10 12l3.5-3.5M4 15.5h12" /></svg>
-      <span>{display.label}</span><kbd aria-hidden="true">Ctrl+↵</kbd>
+      <span>{display.label}</span><kbd aria-hidden="true">Ctrl+Enter</kbd>
     </button>
   </div>
 {/if}

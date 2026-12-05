@@ -104,7 +104,7 @@
   <div role="dialog" aria-modal="true" tabindex="-1" class="popover-panel modal" bind:this={dialog} class:wide class:compact aria-label={label}>
     <header class="panel-header">
       <h2 bind:this={heading} tabindex="-1">{title}</h2>
-      <button bind:this={closeButton} type="button" class="button modal-close" aria-label={closeLabel} disabled={locked} onclick={dismiss}><Icon name="x" /></button>
+      <button bind:this={closeButton} type="button" class="button quiet modal-close" aria-label={closeLabel} disabled={locked} onclick={dismiss}><Icon name="x" /></button>
     </header>
     <div class="modal-body">{@render children()}</div>
   </div>

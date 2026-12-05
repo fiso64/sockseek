@@ -44,8 +44,8 @@
 {#if names.length || error}
   <div class="profile-picker">
     <button type="button" class="button profile-trigger" class:quiet data-testid="profile-picker" {disabled} popovertarget={id}
-      aria-expanded={open} onclick={positionPopout}>
-      <Icon name="sliders" />Profiles
+      aria-label="Profiles" aria-expanded={open} onclick={positionPopout}>
+      <Icon name="sliders" /><span class="profile-trigger-label">Profiles</span>
       {#if value.length || inherited.length}<i class="settings-disclosure-customized" aria-hidden="true"></i>{/if}
     </button>
     <div bind:this={popout} {id} popover="auto" class="popover-panel profile-popout" style={position}

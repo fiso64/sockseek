@@ -35,7 +35,7 @@ public sealed class ServerOptions
 }
 
 public sealed record WebUiOptions(string Theme = "flat", string ColorScheme = "dark", string DefaultSearchMode = "album",
-    string DefaultSort = "relevance");
+    string DefaultSort = "relevance", bool FileTypeLabels = true, bool SidebarIcons = false);
 
 public sealed class ServerPersistenceOptions
 {

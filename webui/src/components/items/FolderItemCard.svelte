@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { matchedText, matchedPath } from '../MatchedText.svelte';
+  import { matchedText, matchedPath, matchedFileName } from '../MatchedText.svelte';
+  import { fileTypeMark } from './FileTypeMark.svelte';
   import type { Snippet } from 'svelte';
   import Icon from '../Icon.svelte';
   import LockedIndicator from '../LockedIndicator.svelte';
@@ -13,7 +14,7 @@
   import type { FolderItemFile, TransferPresentation } from '../../domains/presentation/items';
   import { audioSummary, basename, formatBytes, formatLength, isBusyTransfer, isTerminalTransfer, parentPath } from '../../domains/presentation/items';
   import { buildFolderTreeRows, type FolderTreeNode } from '../../domains/presentation/folder-tree';
-  import { fileTypeIcon } from '../../domains/presentation/file-types';
+  import { fileTypeMark as typeMark } from '../../domains/presentation/file-types';
 
   interface Props {
     highlight?: RegExp;
@@ -23,7 +24,6 @@
     totalFileCount?: number | null;
     filesComplete?: boolean;
     fileLayout?: 'sections' | 'tree';
-    showFileIcons?: boolean;
     dataStateLabel?: string;
     contentsState?: 'partial' | 'retrieving' | 'complete' | 'failed';
     locked?: boolean;
@@ -65,7 +65,6 @@
     totalFileCount = files.length,
     filesComplete = true,
     fileLayout = 'sections',
-    showFileIcons = true,
     dataStateLabel,
     contentsState,
     locked = false,
@@ -114,15 +113,13 @@
     (event.currentTarget as HTMLElement).querySelector<HTMLButtonElement>('.status-label')?.click();
   }
 
-  function transferIcon(value?: TransferPresentation): AppIconName {
-    if (value?.tone === 'complete') return 'check';
-    if (value?.tone === 'active') return value.direction === 'upload' ? 'upload' : 'download';
-    if (value?.tone === 'failed' || value?.tone === 'cancelled') return 'x';
-    return value ? 'clock' : 'file';
+  function transferIcon(value: TransferPresentation): AppIconName {
+    return value.direction === 'upload' ? 'upload' : 'download';
   }
 
+  // A moving transfer shows its bar; its state shrinks to a spinner beside it.
   function usesCircularTransferState(value: TransferPresentation): boolean {
-    return value.tone === 'complete' || value.tone === 'active' || value.tone === 'queued';
+    return value.tone === 'active';
   }
 
   function showsInlineTransferProgress(value: TransferPresentation): boolean {
@@ -161,7 +158,7 @@
 
 {#snippet rowIcon(name: keyof typeof folderItemIconPaths)}
   <svg
-    class="app-icon folder-row-icon" class:audio={name === 'track'} aria-hidden="true"
+    class="app-icon folder-row-icon" aria-hidden="true"
     viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
   >
     <path d={folderItemIconPaths[name]} />
@@ -327,7 +324,8 @@
         {@const file = row.file}
         {@const matchPath = highlight && file.sourcePath?.endsWith(row.displayName) ? file.sourcePath : row.displayName}
         {@const fileDirectionClass = file.transfer?.direction ? `transfer-${file.transfer.direction}` : ''}
-        {@const icon = showFileIcons && fileTypeIcon({ filename: row.displayName, hasAudioMetadata: Boolean(file.audio) })}
+        {@const canRetry = Boolean(onretryfile && file.transfer?.record?.status.canRetry)}
+        {@const mark = typeMark({ filename: row.displayName, hasAudioMetadata: Boolean(file.audio) })}
         {#snippet dialogActions()}{@render fileActions?.(file)}{/snippet}
         <!-- A tap on a transfer row opens its details, as the status label does; the label stays the keyboard path. -->
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -351,12 +349,12 @@
               checked={selectedFileIds.has(file.id)}
               onchange={(event) => onselectfiles?.([file], (event.currentTarget as HTMLInputElement).checked)}
             />
-          {:else if icon}
-            {@render rowIcon(icon)}
+          {:else}
+            {@render fileTypeMark(mark, 'folder-row-icon')}
           {/if}
           <span class="folder-file-path" title={file.sourcePath ?? file.relativePath} style:--folder-tree-depth={row.depth || undefined}>
-            {#if icon && (selectable || file.locked)}{@render rowIcon(icon)}{/if}
-            <strong><bdi dir="ltr">{#if highlight}{@render matchedText(matchPath, highlight, matchPath.length - row.displayName.length)}{:else}{row.displayName}{/if}</bdi></strong>
+            {#if selectable || file.locked}{@render fileTypeMark(mark, 'folder-row-icon')}{/if}
+            <strong><bdi dir="ltr">{@render matchedFileName(matchPath, highlight, matchPath.length - row.displayName.length)}</bdi></strong>
           </span>
           {#if file.audio}
             <span class="folder-file-audio">{audioSummary(file.audio)}</span>
@@ -366,6 +364,7 @@
           {#if file.transfer}
             {@const secondaryTransferText = fileTransferSecondary(file.transfer)}
             {@const showProgress = showsInlineTransferProgress(file.transfer)}
+            {@const circular = usesCircularTransferState(file.transfer)}
             <span class="folder-file-transfer-strip">
               {#if showProgress}
                 <span class="folder-file-progress-group">
@@ -381,24 +380,19 @@
               {#if secondaryTransferText}
                 <small class="folder-file-transfer-detail" class:attempt={!file.transfer.speed && !file.transfer.eta} title={secondaryTransferText}>{#if file.transfer.speed || file.transfer.eta}<TransferRate speed={file.transfer.speed} eta={file.transfer.eta} />{:else}{secondaryTransferText}{/if}</small>
               {/if}
-              {#if usesCircularTransferState(file.transfer)}
-                <TransferStateLabel transfer={file.transfer} path={file.sourcePath ?? file.relativePath}
-                  sizeBytes={file.sizeUnknown ? null : file.sizeBytes} circular actions={fileActions ? dialogActions : undefined}>
-                  {#if !isBusyTransfer(file.transfer)}<Icon name={transferIcon(file.transfer)} />{/if}
-                </TransferStateLabel>
-              {:else}
-                <span class="folder-file-transfer-label">
-                  {#if onretryfile && file.transfer.record?.status.canRetry}
-                    <TransferItemActionButton kind="retry" label={`Retry ${file.relativePath}`} disabled={actionsDisabled} onclick={() => onretryfile(file)} />
-                  {/if}
-                  <TransferStateLabel transfer={file.transfer} path={file.sourcePath ?? file.relativePath}
-                    sizeBytes={file.sizeUnknown ? null : file.sizeBytes} actions={fileActions ? dialogActions : undefined} />
-                </span>
-              {/if}
+              <!-- One label across states, so its open details dialog survives a state change. -->
+              <TransferStateLabel transfer={file.transfer} path={file.sourcePath ?? file.relativePath}
+                sizeBytes={file.sizeUnknown ? null : file.sizeBytes} {circular} class="folder-file-state" actions={fileActions ? dialogActions : undefined}>
+                {#if circular && !isBusyTransfer(file.transfer)}<Icon name={transferIcon(file.transfer)} />{:else if !circular}{file.transfer.state}{/if}
+              </TransferStateLabel>
             </span>
           {/if}
-          {#if fileActions}
-            <span class="folder-file-action">{@render fileActions(file)}</span>
+          <!-- Retry sits with the row's actions, under the folder's own retry. -->
+          {#if fileActions || canRetry}
+            <span class="folder-file-action">
+              {#if canRetry}<TransferItemActionButton kind="retry" label={`Retry ${file.relativePath}`} disabled={actionsDisabled} onclick={() => onretryfile!(file)} />{/if}
+              {@render fileActions?.(file)}
+            </span>
           {/if}
         </svelte:element>
       {/if}

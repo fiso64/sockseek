@@ -10,7 +10,7 @@
 <span class="peer-stats">
   {#if peer.hasFreeUploadSlot != null}
     <span title="Slot availability when the peer answered the search" class="peer-slot" class:available={peer.hasFreeUploadSlot} class:unavailable={!peer.hasFreeUploadSlot}>
-      <i aria-hidden="true"></i>{peer.hasFreeUploadSlot ? 'Free slot' : 'No free slot'}
+      {peer.hasFreeUploadSlot ? 'Free slot' : 'No free slot'}
     </span>
   {/if}
   {#if speed}

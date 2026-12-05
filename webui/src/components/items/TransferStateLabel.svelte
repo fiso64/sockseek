@@ -2,7 +2,6 @@
   import type { Snippet } from 'svelte';
   import { daemonApi } from '../../api/client';
   import AppliedProfiles from '../AppliedProfiles.svelte';
-  import Icon from '../Icon.svelte';
   import Modal from '../Modal.svelte';
   import { jobSkipExplanation, rejectionLines } from '../../domains/jobs/status';
   import { folderSources, isBusyTransfer, type FolderItemFile, type TransferPresentation } from '../../domains/presentation/items';
@@ -30,7 +29,7 @@
     ? daemonApi.getJob(transfer.job.jobId).then(detail => rejectionLines(detail.payload), () => []) : undefined);
   // A long queue is still one short badge.
   let queuePosition = $derived(transfer.queuePosition ? transfer.queuePosition > 999 ? '999+' : String(transfer.queuePosition) : '');
-  let classes = $derived(`status-label ${circular ? 'status-label-icon folder-file-state' : 'transfer-state'} ${transfer.tone ?? ''} ${isBusyTransfer(transfer) ? 'busy' : ''} ${queuePosition ? 'with-count' : ''} transfer-${transfer.direction ?? 'download'} ${extraClass}`);
+  let classes = $derived(`status-label ${circular ? 'status-label-icon' : 'transfer-state'} ${transfer.tone ?? ''} ${isBusyTransfer(transfer) ? 'busy' : ''} ${queuePosition ? 'with-count' : ''} transfer-${transfer.direction ?? 'download'} ${extraClass}`);
 
   type Field = [string, string | undefined];
   function date(value?: string | null): string | undefined {
@@ -114,7 +113,6 @@
   aria-label={circular ? queuePosition ? `${transfer.state}, position ${transfer.queuePosition}` : transfer.state : undefined} aria-haspopup="dialog" title={transfer.tone === 'failed' && message ? message : 'Show transfer details'}>
   {#if children}{@render children()}{:else}{transfer.state}{/if}
   {#if queuePosition}<span class="status-label-count" data-testid="queue-position">{circular ? '' : '#'}{queuePosition}</span>{/if}
-  {#if !circular}<Icon name="info" class="status-details-icon" />{/if}
 </button>
 {#if open}
   <Modal title="Transfer details" closeLabel="Close transfer details" onclose={() => { open = false; expanded = false; }}>

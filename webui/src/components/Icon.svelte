@@ -62,12 +62,10 @@
   {:else if name === 'sort'}
     <path d="M7 20V4M3.5 7.5 7 4l3.5 3.5M17 4v16M13.5 16.5 17 20l3.5-3.5" />
   {:else if name === 'sliders'}
-    <path d="M4 6h4M12 6h8" />
-    <circle cx="10" cy="6" r="2" />
-    <path d="M4 12h10M18 12h2" />
-    <circle cx="16" cy="12" r="2" />
-    <path d="M4 18h2M10 18h10" />
-    <circle cx="8" cy="18" r="2" />
+    <path d="M4 8h9M18 8h2" />
+    <circle cx="15.5" cy="8" r="2.5" />
+    <path d="M4 16h2M11 16h9" />
+    <circle cx="8.5" cy="16" r="2.5" />
   {:else if name === 'trash'}
     <path d="M5 7h14" />
     <path d="M9 7V4.5h6V7" />
@@ -78,6 +76,10 @@
   {:else if name === 'clock'}
     <circle cx="12" cy="12" r="8" />
     <path d="M12 7.5V12l3 2" />
+  {:else if name === 'chevron-down'}
+    <path d="m6 9.5 6 6 6-6" />
+  {:else if name === 'arrow-left'}
+    <path d="M20 12H4m6-6-6 6 6 6" />
   {:else if name === 'x'}
     <path d="m7.5 7.5 9 9" />
     <path d="m16.5 7.5-9 9" />

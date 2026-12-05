@@ -51,7 +51,7 @@
   }
 </script>
 
-<div class="config-label">{label}</div>
+{#if label}<div class="config-label">{label}</div>{/if}
 {#if view === 'buttons'}
   <div class="format-control-row">
     <div class="format-buttons">
@@ -60,7 +60,7 @@
         <button class="button option" type="button" class:active={values.includes(format)} aria-pressed={values.includes(format)} onclick={() => toggleFormat(format)}>{format}</button>
       {/each}
     </div>
-    <button type="button" class="button option format-view-button" onclick={showCustomFormats}>custom…</button>
+    <button type="button" class="button option format-view-button" onclick={showCustomFormats}>Custom…</button>
   </div>
 {:else}
   <div class="custom-format-row">

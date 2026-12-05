@@ -60,7 +60,7 @@
 
 </script>
 
-  <section class="panel settings-section" aria-labelledby="keys-heading">
+  <section class="panel dim settings-section" aria-labelledby="keys-heading">
     <div class="section-heading key-heading">
       <div><h2 id="keys-heading">API keys</h2><p>Connect the remote CLI or other integrations. Each key grants full access. <ManualLink topic="remoteCli">Using the remote CLI</ManualLink></p></div>
       <button class="button auth-button primary" disabled={loading || pending} onclick={() => { name = ''; created = null; error = null; creating = true; }}>Create API key</button>

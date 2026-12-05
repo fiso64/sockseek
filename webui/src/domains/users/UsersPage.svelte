@@ -295,7 +295,7 @@
           items={[{ id: 'user', label: 'Profile' }, { id: 'shares', label: 'Files' }]} />
       </div>
     </div>
-    <div class="user-browser-actions">
+    <div class="user-browser-actions quiet-buttons">
       {#if cancellable}
         <button type="button" class="button danger action-button collapse-narrow" data-testid="cancel-peer-request" title="Cancel"
           onclick={() => void cancelPeerRequest()}><Icon name="x"/><span>Cancel</span></button>
@@ -344,19 +344,20 @@
       <LoadingIndicator label="Loading profile" blocking />
     {/if}
     {#if profile}
-      <article class="panel user-profile-card">
+      <article class="panel dim user-profile-card">
         <div class="user-profile-primary">
           {#if pictureUrl}<ProfilePicture src={pictureUrl} username={profile.username} />{/if}
           <div class="user-profile-copy">
-            <div class="user-profile-name-line">
-              <h2>{profile.username}</h2>
-              <span class={`badge user-presence ${displayedPresence}`} data-presence={displayedPresence}><i></i>{displayedPresence === 'offline' ? 'Offline' : presence.label}</span>
+            <h2 class="user-profile-name">{profile.username}</h2>
+            <!-- Status and capacity read as one line of facts under the name. -->
+            <div class="user-profile-facts">
+              <span class={`user-presence ${displayedPresence}`} data-presence={displayedPresence}>{displayedPresence === 'offline' ? 'Offline' : presence.label}</span>
               {#if profilePending}
                 <span class="user-capacity-inline" role="status" data-testid="profile-pending">Loading details…</span>
               {:else}
               <span class="user-capacity-inline" aria-label="Upload capacity">
                 <span class:available={profile.hasFreeUploadSlot === true}
-                  class:unknown={profile.hasFreeUploadSlot == null} class="slot-state"><i></i>{profile.hasFreeUploadSlot == null ? 'Slot unknown' : profile.hasFreeUploadSlot ? 'Free slot' : 'No free slot'}</span>
+                  class:unknown={profile.hasFreeUploadSlot == null} class="slot-state">{profile.hasFreeUploadSlot == null ? 'Slot unknown' : profile.hasFreeUploadSlot ? 'Free slot' : 'No free slot'}</span>
                 <span><strong>{profile.uploadSlots ?? '—'}</strong> {profile.uploadSlots === 1 ? 'slot' : 'slots'}</span>
                 <span><strong>{profile.queueLength ?? '—'}</strong> queued</span>
                 {#if profile.info.state === 'Available'}<span>Reported <RelativeTime timestamp={profile.observedAtUtc} lowercase /></span>{/if}
@@ -413,7 +414,7 @@
       {/if}
     {/if}
     {#if displayedBrowse}
-      <ShareBrowser {configurationRevision} fetchedAt={reusedBrowse ? displayedBrowse.updatedAtUtc : null} source={peerShareSource(displayedBrowse)} session={session.shares} connected={liveStatus === 'connected' && documentVisible} {userActions} {onopenjob} {onleavelink} />
+      <ShareBrowser {configurationRevision} fetchedAt={reusedBrowse ? displayedBrowse.updatedAtUtc : null} source={peerShareSource(displayedBrowse)} session={session.shares} connected={liveStatus === 'connected' && documentVisible} {onopenjob} {onleavelink} />
     {/if}
   {/if}
   </div>

@@ -30,6 +30,12 @@ public class DaemonSettings
     [Required, RegularExpression("^(relevance|upload-speed|queue-depth)$")]
     public string WebDefaultSort { get; set; } = Defaults.WebUi.DefaultSort;
 
+    [SettingOption("--no-web-file-type-labels", Negate = true, DefaultProfileOnly = true), SettingReloadable]
+    public bool WebFileTypeLabels { get; set; } = Defaults.WebUi.FileTypeLabels;
+
+    [SettingOption("--web-sidebar-icons", DefaultProfileOnly = true), SettingReloadable]
+    public bool WebSidebarIcons { get; set; } = Defaults.WebUi.SidebarIcons;
+
     [SettingOption("--no-docs", Negate = true, DefaultProfileOnly = true), SettingReloadable]
     public bool ServeDocumentation { get; set; } = Defaults.ServeDocumentation;
 
@@ -136,7 +142,7 @@ public class DaemonSettings
     /// </summary>
     public void ApplyReloadable(ServerOptions options)
     {
-        options.WebUi = new(WebTheme, WebColorScheme, WebDefaultSearchMode, WebDefaultSort);
+        options.WebUi = new(WebTheme, WebColorScheme, WebDefaultSearchMode, WebDefaultSort, WebFileTypeLabels, WebSidebarIcons);
         options.ServeDocumentation = ServeDocumentation;
         options.CheckForUpdates = CheckForUpdates;
         options.Authentication.SessionLifetime = WebSessionLifetime;

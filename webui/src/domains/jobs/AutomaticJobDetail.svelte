@@ -33,7 +33,7 @@
   import UsernameLink from '../../components/UsernameLink.svelte';
   import type { UserLinkActions } from '../../app/navigation';
 
-  let { jobId, initialDetail = null, userActions, connected, liveStatus, visible, observeJobs, observeJobList, onback, onopenjob, oneditagain, onsearch, ondelete, deletingSubmissions = new Set<string>(), deleteError = null }: {
+  let { jobId, initialDetail = null, userActions, connected, liveStatus, visible, observeJobs, observeJobList, onback, backLabel, onopenjob, oneditagain, onsearch, ondelete, deletingSubmissions = new Set<string>(), deleteError = null }: {
     jobId: string;
     initialDetail?: Schema<'JobDetailDto'> | null;
     userActions: UserLinkActions;
@@ -43,6 +43,8 @@
     observeJobs: DaemonLiveClient['observeJobs'];
     observeJobList: DaemonLiveClient['observeJobList'];
     onback: () => void;
+    /** Names the list the back link returns to when the job has no parent. */
+    backLabel: string;
     /** `replace` swaps the current history entry, for redirects that must not trap Back. */
     onopenjob: (job: JobSummaryDto | string, detail?: Schema<'JobDetailDto'>, replace?: boolean) => void;
     oneditagain: (start: NewJobStart) => void;
@@ -193,7 +195,7 @@
     });
     return () => request.abort();
   });
-  let parentTitle = $derived(jobName(parent) ?? 'parent job');
+  let parentTitle = $derived(jobName(parent) ?? 'Parent job');
   // A song's album is context when no album job already supplies that breadcrumb.
   let albumContext = $derived(payload?.kind === 'Song' && payload.query.album
     && !ancestors.some(ancestor => ancestor.display.kind === 'Album'
@@ -494,9 +496,7 @@
 
 <section class="page page-search redesigned-search-page automatic-job-detail">
   <header class="detail-heading job-detail-heading">
-    <button type="button" class="button quiet icon-button back-button" aria-label={job?.relationships.parentJobId ? `Back to ${parentTitle}` : 'Back to jobs'} onclick={() => job?.relationships.parentJobId ? onopenjob(parent ?? job.relationships.parentJobId) : onback()}>
-      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4.5L7 10l5.5 5.5M7.5 10H16" /></svg>
-    </button>
+    <button type="button" class="back-link" data-testid="detail-back" onclick={() => job?.relationships.parentJobId ? onopenjob(parent ?? job.relationships.parentJobId) : onback()}><Icon name="arrow-left" />{job?.relationships.parentJobId ? parentTitle : backLabel}</button>
     <div class="detail-heading-title job-detail-title">
       <h1>{detail ? title : 'Job'}</h1>
     </div>
@@ -508,16 +508,15 @@
         {/each}
         {#if albumContext}<span>{albumContext}</span><span aria-hidden="true">/</span>{/if}
         <span>{jobTypeLine(job)}</span>
+        <div class="detail-heading-facts job-detail-heading-summary">
+          {#if job.display.createdAtUtc}<span class="job-detail-age"><RelativeTime timestamp={job.display.createdAtUtc} /></span>{/if}
+          {#if !info && !hasContent}<TransferStateLabel transfer={detailTransfer} class={`search-status-badge ${jobStatusClass(job)}`}>{jobStatusLabel(job)}</TransferStateLabel>{/if}
+        </div>
       </div>
     {/if}
 
     {#if job}
-      {@const statusLabel = jobStatusLabel(job)}
-      <div class="detail-heading-facts job-detail-heading-summary">
-        {#if job.display.createdAtUtc}<span class="job-detail-age"><RelativeTime timestamp={job.display.createdAtUtc} /></span>{/if}
-        {#if !info && !hasContent}<TransferStateLabel transfer={detailTransfer} class={`search-status-badge ${jobStatusClass(job)}`}>{statusLabel}</TransferStateLabel>{/if}
-      </div>
-      <div class="detail-heading-actions">
+      <div class="detail-heading-actions quiet-buttons">
         {#if repeatOptions?.canRunAgain}
           <!-- The main action reads the source as it is now when there is one.
                Replaying the saved items is the alternative, not the default. -->
@@ -531,9 +530,9 @@
             ]} />
         {/if}
         {#if job.lifecycle.canCancel}
-          <button type="button" class="button danger action-button collapse-narrow" aria-label="Cancel" title="Cancel job" onclick={() => void cancel()}><Icon name="x" /><span>Cancel</span></button>
+          <button type="button" class="button quiet danger action-button collapse-narrow" aria-label="Cancel" title="Cancel job" onclick={() => void cancel()}><Icon name="x" /><span>Cancel</span></button>
         {:else if canDeleteSubmission(job)}
-          <button type="button" class="button danger action-button collapse-narrow" data-testid="delete-submission" aria-label="Delete submission" title="Delete submission from history" disabled={deletingSubmissions.has(job.display.submissionId!)} onclick={() => ondelete(job)}><Icon name="trash" /><span>Delete submission</span></button>
+          <button type="button" class="button quiet danger action-button collapse-narrow" data-testid="delete-submission" aria-label="Delete submission" title="Delete submission from history" disabled={deletingSubmissions.has(job.display.submissionId!)} onclick={() => ondelete(job)}><Icon name="trash" /><span>Delete submission</span></button>
         {/if}
       </div>
     {/if}

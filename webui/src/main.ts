@@ -2,6 +2,8 @@ import { mount } from 'svelte';
 import Authentication from './Authentication.svelte';
 import { ignoreClicksThatSelectText } from './lib/text-selection';
 import '@fontsource-variable/inter/wght.css';
+// File type labels only, so just the one weight in Latin.
+import '@fontsource/barlow-condensed/latin-600.css';
 import './themes.css';
 import './ui.css';
 import './app.css';

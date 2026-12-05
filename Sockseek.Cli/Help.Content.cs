@@ -1187,6 +1187,8 @@ Daemon Options
                                     generic, track, album (default), song-groups, album-groups
     --web-default-sort <sort>       Default sort for search results: relevance (default), upload-speed,
                                     queue-depth. Modes without that sort use relevance.
+    --no-web-file-type-labels       Hide the file type labels beside file names in the WebUI
+    --web-sidebar-icons             Show icons beside the pages in the WebUI sidebar
 
   Sharing, Uploads and Chat
 

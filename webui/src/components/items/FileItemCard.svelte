@@ -1,5 +1,7 @@
 <script lang="ts">
   import { matchedPath } from '../MatchedText.svelte';
+  import { fileTypeMark } from './FileTypeMark.svelte';
+  import { fileTypeMark as typeMark } from '../../domains/presentation/file-types';
   import type { Snippet } from 'svelte';
   import TransferStateLabel from './TransferStateLabel.svelte';
   import TransferRate from './TransferRate.svelte';
@@ -23,6 +25,8 @@
     /** Shown left of the transfer state label. */
     retry?: Snippet;
     actions?: Snippet;
+    /** A line above the file, such as the peer that shares it. */
+    header?: Snippet;
     onselect?: (selected: boolean) => void;
   }
 
@@ -39,6 +43,7 @@
     transfer,
     retry,
     actions,
+    header,
     onselect,
   }: Props = $props();
 
@@ -59,6 +64,7 @@
   class:transfer-card={Boolean(transfer)}
   class:has-audio={Boolean(audio)}
 >
+  {#if header}<div class="item-card-header">{@render header()}</div>{/if}
   {#if transfer}
     <div class="file-item-main folder-result-summary file-transfer-summary">
       <div class="folder-heading-primary">
@@ -80,9 +86,7 @@
         </div>
         <div class="folder-heading-actions">
           {#if retry}<span class="item-card-action">{@render retry()}</span>{/if}
-          <TransferStateLabel {transfer} {path} {sizeBytes} circular={transfer.tone === 'complete'}>
-            {#if transfer.tone === 'complete'}<Icon name="check" />{:else}{transfer.state}{/if}
-          </TransferStateLabel>
+          <TransferStateLabel {transfer} {path} {sizeBytes} />
           {#if actions}<span class="item-card-action">{@render actions()}</span>{/if}
         </div>
       </div>
@@ -101,7 +105,8 @@
       {/if}
 
       <div class="item-path-block result-path-block item-name-line result-name-line">
-        <strong class="folder-heading-path" title={path}><bdi dir="ltr">{@render matchedPath(path, highlight, parentLength)}</bdi></strong>
+        {@render fileTypeMark(typeMark({ filename: path, hasAudioMetadata: Boolean(audio) }))}
+        <strong class="folder-heading-path" title={path}><bdi dir="ltr">{@render matchedPath(path, highlight, parentLength, false, true)}</bdi></strong>
       </div>
 
       <strong class="item-detail result-detail item-size-detail">{sizeBytes == null ? '—' : formatBytes(sizeBytes)}</strong>

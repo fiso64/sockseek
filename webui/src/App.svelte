@@ -47,6 +47,7 @@
   let jobsTab = $state<JobsTab>('searches');
   let jobList = $derived(jobLists[jobsTab]);
   const jobsListPath = () => jobsTab === 'downloads' ? '/jobs?tab=downloads' : '/jobs';
+  const jobsListLabel = () => jobsTab === 'downloads' ? 'All requests' : 'All searches';
 
   const jobRoutes = new JobRouteReader(daemonApi, liveClient);
   const transferTimeline = new TransferTimelineController(daemonApi,
@@ -746,7 +747,7 @@
           onchooseoption={(ref, option) => searchController.chooseGroupOption(ref, option)}
           ontogglealbumfile={(groupRef, fileRefs, selected) => searchController.toggleAlbumGroupFile(groupRef, fileRefs, selected)}
           onopendownload={(id) => void openJob(id)}
-          onback={backToJobs}
+          onback={backToJobs} backLabel={jobsListLabel()}
           onsearchagain={() => void rerunActiveSearch()}
         />
       {/snippet}
@@ -759,7 +760,7 @@
             connected={liveStatus === 'connected' && documentVisible}
             {liveStatus} visible={documentVisible}
             {observeJobs} observeJobList={(scope, next, error) => liveClient.observeJobList(scope, next, error)}
-            onback={backToJobs} oneditagain={(start) => { if (!composingJobCommitPending) composer = { start }; }} onsearch={(draft) => void submit(draft)} onopenjob={(job, detail, replace) => void openJob(job, detail, replace)} ondelete={(job) => void deleteOpenedSubmission(job)}
+            onback={backToJobs} backLabel={jobsListLabel()} oneditagain={(start) => { if (!composingJobCommitPending) composer = { start }; }} onsearch={(draft) => void submit(draft)} onopenjob={(job, detail, replace) => void openJob(job, detail, replace)} ondelete={(job) => void deleteOpenedSubmission(job)}
             deletingSubmissions={deletingSubmissionIds} deleteError={mutationError} />
         {/snippet}
       </LazyView>
@@ -787,7 +788,7 @@
     {/key}
     {/if}
   {:else if activePage === 'overview'}
-    <Overview liveStatus={liveStatus} terminalTransferCommitRevision={liveState.daemon?.terminalTransferCommitRevision ?? 0} soulseek={liveState.daemon?.soulseekClient} activity={liveState.activitySummary} {userActions} />
+    <Overview liveStatus={liveStatus} terminalTransferCommitRevision={liveState.daemon?.terminalTransferCommitRevision ?? 0} activity={liveState.activitySummary} {userActions} />
   {:else if activePage === 'downloads'}
     <TransfersPage
       direction="download"

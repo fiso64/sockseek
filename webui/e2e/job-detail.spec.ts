@@ -144,7 +144,7 @@ test('removes a terminal user root from detail, preserving rejected actions and 
   await navigation.getByRole('button', { name: 'Downloads', exact: true }).click();
   await expect(page).toHaveURL(childRoute);
   await expect(page.locator('.job-content-section .job-source-summary')).toContainText('From: fixture-peer');
-  await page.getByRole('button', { name: 'Back to Deletion detail fixture', exact: true }).click();
+  await page.getByTestId('detail-back').filter({ hasText: 'Deletion detail fixture' }).click();
   await navigation.getByRole('button', { name: 'Overview', exact: true }).click();
   await navigation.getByRole('button', { name: 'Downloads', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/jobs/${root.jobId}$`));
@@ -391,7 +391,7 @@ test('shows the accepted remote-directory files and keeps them after completion'
   expect(response.status()).toBe(202);
   const root = await response.json() as Schema<'JobSummaryDto'>;
   await page.goto(`/jobs/${root.jobId}`);
-  await expect(page.locator('[data-testid="job-row"] [data-testid="job-stats"]')).toContainText('0 / 2 files finished');
+  await expect(page.locator('[data-testid="job-row"] [data-testid="job-stats"]')).toHaveText('0 / 2');
   await expect(page.locator('[data-testid="job-row"] [data-testid="job-progress"]')).toHaveAttribute('aria-valuenow', /\d+/);
   await page.locator('[data-testid="job-open"]').filter({ hasText: 'Fixture' }).click();
   await expect(page.locator('.job-detail-meta')).toContainText('Remote Directory');
@@ -436,7 +436,7 @@ test('shows the accepted remote-directory files and keeps them after completion'
     await daemon.command('release-download');
     await rootRefreshed;
     await expect(folder.locator('.folder-file-row').filter({ hasText: 'Selected.txt' })
-      .getByLabel('Complete', { exact: true })).toBeVisible();
+      .getByRole('button', { name: 'Complete', exact: true })).toBeVisible();
     await expect(folder.locator('.folder-file-row').filter({ hasText: 'Nested.jpg' })
       .getByLabel('Downloading', { exact: true })).toBeVisible();
     expect(manifestRequests, 'Live child outcomes do not change the file-page membership.').toBe(0);
@@ -549,12 +549,12 @@ test('isolates a directory file failure and retains both independent outcomes', 
   await expect(folder.locator('.transfer-state').first()).toHaveText('Partial');
   await expect(folder.locator('.progress-track')).toHaveCount(0);
   await expect(folder.locator('.folder-file-row').filter({ hasText: 'Fails.txt' })).toContainText('Failed');
-  await expect(folder.locator('.folder-file-row').filter({ hasText: 'Selected.txt' }).getByLabel('Complete', { exact: true })).toBeVisible();
+  await expect(folder.locator('.folder-file-row').filter({ hasText: 'Selected.txt' }).getByRole('button', { name: 'Complete', exact: true })).toBeVisible();
   await page.reload();
   await expect(folder.locator('.folder-file-row')).toHaveCount(2);
   await expect(folder.locator('.transfer-state').first()).toHaveText('Partial');
   await expect(folder.locator('.folder-file-row').filter({ hasText: 'Fails.txt' })).toContainText('Failed');
-  await expect(folder.locator('.folder-file-row').filter({ hasText: 'Selected.txt' }).getByLabel('Complete', { exact: true })).toBeVisible();
+  await expect(folder.locator('.folder-file-row').filter({ hasText: 'Selected.txt' }).getByRole('button', { name: 'Complete', exact: true })).toBeVisible();
 });
 
 test('retains named album outputs and pages appended artwork through missing history', async ({ page, daemon }, testInfo) => {
@@ -644,10 +644,10 @@ test('retains named album outputs and pages appended artwork through missing his
   await expect(alert).toHaveCount(0);
   await daemon.command('release-art-download');
   await expect(folder.locator('.transfer-state').first()).toHaveText('Complete');
-  await expect(art.getByLabel('Complete', { exact: true })).toBeVisible();
+  await expect(art.getByRole('button', { name: 'Complete', exact: true })).toBeVisible();
   await page.reload();
   await expect(folder.locator('.folder-file-row')).toHaveCount(3);
-  await expect(art.getByLabel('Complete', { exact: true })).toBeVisible();
+  await expect(art.getByRole('button', { name: 'Complete', exact: true })).toBeVisible();
   const finalManifestResponse = await page.request.get(`/api/jobs/${job.jobId}/directory-files`);
   expect(finalManifestResponse.ok(), await finalManifestResponse.text()).toBe(true);
   const finalManifest = await finalManifestResponse.json() as Schema<'DirectoryManifestPageDto'>;
@@ -678,7 +678,7 @@ test('retains named album outputs and pages appended artwork through missing his
   pageState = 'ready';
   await page.reload();
   await expect(folder.locator('.folder-file-row')).toHaveCount(3);
-  await expect(art.getByLabel('Complete', { exact: true })).toBeVisible();
+  await expect(art.getByRole('button', { name: 'Complete', exact: true })).toBeVisible();
   expect(childReads.filter(id => id === job.jobId), 'Folder files already carry their child state in the manifest.').toHaveLength(0);
   expect(detailRequests.filter(path => path === `/api/jobs/${artId}`),
     'Supplemental file targets and state come in the same bounded file page.').toHaveLength(0);

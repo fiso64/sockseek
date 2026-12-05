@@ -62,7 +62,7 @@ test('pages and filters a 100k-file peer share without browser fan-out @Load @Pe
   expect(lifecycleReadsAfterStreaming).toBe(0);
 
   const filter = page.getByRole('textbox', { name: 'Filter user shares', exact: true });
-  const selectiveRender = await observeFilterRender(page, 'Track 099999', '1 matching file', 1);
+  const selectiveRender = await observeFilterRender(page, 'Track 099999', '1 file', 1);
   const selectiveStart = performance.now();
   const selectiveResponse = page.waitForResponse(response => response.ok()
     && new URL(response.url()).pathname.endsWith('/search')
@@ -71,14 +71,14 @@ test('pages and filters a 100k-file peer share without browser fan-out @Load @Pe
   const selective = await (await selectiveResponse).json() as Schema<'BrowseSearchPageDto'>;
   expect(Number(selective.publicMatchingFileCount)).toBe(1);
   const selectiveResponseMs = Math.round(performance.now() - selectiveStart);
-  await expect(page.locator('.shares-filter-count.inside')).toHaveText('1 matching file');
+  await expect(page.locator('.shares-filter-count.inside')).toHaveText('1 file');
   await expect(page.locator('.share-tree-row.file')).toHaveCount(1);
   await expect(page.getByText('Track 099999.flac', { exact: true })).toBeVisible();
   const selectiveMs = Math.round(performance.now() - selectiveStart);
   const selectiveRenderedMs = Math.round(await selectiveRender.evaluate(observed => observed.ready));
   await selectiveRender.dispose();
 
-  const broadRender = await observeFilterRender(page, 'flac', '100,000 matching files', 999);
+  const broadRender = await observeFilterRender(page, 'flac', '100,000 files', 999);
   const broadStart = performance.now();
   const broadResponse = page.waitForResponse(response => response.ok()
     && new URL(response.url()).pathname.endsWith('/search')
@@ -89,7 +89,7 @@ test('pages and filters a 100k-file peer share without browser fan-out @Load @Pe
   const firstResponse = await broadResponse;
   const first = await firstResponse.json() as Schema<'BrowseSearchPageDto'>;
   const broadResponseMs = Math.round(performance.now() - broadStart);
-  await expect(page.locator('.shares-filter-count.inside')).toHaveText('100,000 matching files');
+  await expect(page.locator('.shares-filter-count.inside')).toHaveText('100,000 files');
   await expect(page.locator('.share-tree-row.folder')).toHaveCount(1);
   await expect(page.locator('.share-tree-row.file')).toHaveCount(999);
   await expect(page.getByRole('button', { name: 'Load more', exact: true })).toBeVisible();
@@ -134,7 +134,7 @@ test('pages and filters a 100k-file peer share without browser fan-out @Load @Pe
   await filter.fill('fl');
   const short = await (await shortResponse).json() as Schema<'BrowseSearchPageDto'>;
   await expect(page.locator('.share-tree-row.file')).toHaveCount(999);
-  await expect(page.locator('.shares-filter-count.inside')).toHaveText('100,000 matching files');
+  await expect(page.locator('.shares-filter-count.inside')).toHaveText('100,000 files');
   const shortMs = Math.round(performance.now() - shortStart);
   expect(short.publicMatchingFileCount).toBe(first.publicMatchingFileCount);
   expect(short.publicMatchingBytes).toBe(12_800_000);
@@ -157,7 +157,7 @@ test('pages and filters a 100k-file peer share without browser fan-out @Load @Pe
   expect(Number(warmPage.publicMatchingFileCount)).toBe(1);
   expect(Number(warmPage.publicMatchingBytes)).toBe(128);
   expect(Number(warmPage.items.find(item => item.kind === 'Directory')?.publicSubtreeFileCount)).toBe(100_000);
-  await expect(page.locator('.shares-filter-count.inside')).toHaveText('1 matching file');
+  await expect(page.locator('.shares-filter-count.inside')).toHaveText('1 file');
   await expect(page.locator('.share-tree-row.file .share-tree-name')).toHaveText(['Track 000001.flac']);
   const warmSelectiveMs = Math.round(performance.now() - warmStart);
   expect(requests.filter(item => item.path.includes('/search?'))).toHaveLength(5);
@@ -230,7 +230,7 @@ test('pages and filters a 100k-file peer share without browser fan-out @Load @Pe
     await expect(page.getByRole('button', { name: 'Load more', exact: true })).toHaveCount(0);
   } finally { await daemon.command('release-download'); }
   await expect(page.locator('.job-detail-heading-summary > .search-status-badge')).toHaveCount(0, { timeout: 15_000 });
-  await expect(page.locator('.folder-file-row').getByLabel('Complete', { exact: true })).toHaveCount(501);
+  await expect(page.locator('.folder-file-row').getByRole('button', { name: 'Complete', exact: true })).toHaveCount(501);
   expect(childReadParents.filter(id => id === directoryJobId)).toHaveLength(0);
   const retainedFiles: Schema<'TransferStateDto'>[] = [];
   let cursor: string | null = null;

@@ -372,14 +372,14 @@
           {:else if draft.choice === 'soundcloud'}
             <HelpPopover title="SoundCloud input" testId="soundcloud-input-help">SoundCloud needs an OAuth token in the daemon's config, also for public items. <ManualLink topic="soundcloudInput">Setting up SoundCloud</ManualLink></HelpPopover>
           {/if}</div>
-          <ProfilePicker value={profileNames} applied={appliedProfiles} disabled={Boolean(preview.committing)} onchange={selectProfiles} />
+          <ProfilePicker value={profileNames} applied={appliedProfiles} disabled={Boolean(preview.committing)} onchange={selectProfiles} quiet />
         </header>
         <div class="new-job-config">
           <JobInputs {draft} {fileName} onchange={change} onfile={(file) => void chooseFile(file)} />
           <section class="new-job-job-settings" aria-label="Job settings">
             <div class="new-job-options-header">
               <PageTabs variant="segmented" id="new-job-options" label="Job options" items={optionTabs} value={optionsTab} onchange={(tab) => (optionsTab = tab)} />
-              <div class="search-config-actions">
+              <div class="search-config-actions quiet-buttons">
                 {#if optionsTab === 'filtering' || optionsTab === 'ranking'}
                   <button class="button" type="button" data-testid="search-config-clear" disabled={Boolean(settingsError) || !conditionPanel} onclick={() => conditionPanel?.clearActiveTab()}>Clear</button>
                   <button class="button" type="button" data-testid="search-config-reset" disabled={Boolean(settingsError) || !conditionPanel} onclick={() => conditionPanel?.resetActiveTab()}>Reset</button>
@@ -406,16 +406,18 @@
               {:else if settingsLoading && !downloadBaseline}<LoadingIndicator label="Loading effective settings" />
               {:else if settingsError}<p role="alert">{settingsError.message}</p><button type="button" data-testid="new-job-settings-retry" onclick={() => settingsRetry++}>Retry settings</button>
               {:else if optionsTab === 'import'}
-                <ImportOptionsPanel value={importOptions} onchange={(value) => { invalidatePreview(); importOptions = value; }} />
-                {#if draft.choice === 'csv'}
-                  <CsvMapping value={csvMapping} onchange={(value) => { invalidatePreview(); csvMapping = value; }} />
-                {/if}
+                <div class="config-sections">
+                  <ImportOptionsPanel value={importOptions} onchange={(value) => { invalidatePreview(); importOptions = value; }} />
+                  {#if draft.choice === 'csv'}
+                    <CsvMapping value={csvMapping} onchange={(value) => { invalidatePreview(); csvMapping = value; }} />
+                  {/if}
+                </div>
               {:else if (optionsTab === 'filtering' || optionsTab === 'ranking') && conditionSession}
                 <SearchConfigPanel bind:this={conditionPanel} showActions={false} mode={family === 'album' ? 'album' : 'track'} configurationFamily={family}
                   bind:conditions={conditionSession.values} loadDefaults={() => conditionSession!.baseline}
                   section={optionsTab === 'filtering' ? 'conditions' : 'ranking'} embedded automatic singleItem={family !== 'mixed'} />
               {:else if optionsTab === 'download' && downloadValues}
-                <DownloadOptionsPanel bind:value={downloadValues} capabilities={downloadCapabilities} separators={false} />
+                <DownloadOptionsPanel bind:value={downloadValues} capabilities={downloadCapabilities} />
               {/if}
             </div>
           </section>

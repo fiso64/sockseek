@@ -8,7 +8,7 @@
   import { wireInteger } from '../../api/types';
   import type { DaemonLiveClient, LiveConnectionStatus } from '../../api/live';
   import type { UserLinkActions } from '../../app/navigation';
-  import { formatCount, userInitials } from '../../app/format';
+  import { formatCount } from '../../app/format';
   import { daemonApi, defaultPageSize } from '../../api/client';
   import { DaemonApiError } from '../../api/http';
   import Icon from '../../components/Icon.svelte';
@@ -17,7 +17,7 @@
   import LoadMoreButton from '../../components/LoadMoreButton.svelte';
   import MutationStatus, { type MutationState } from '../../components/MutationStatus.svelte';
   import { anchoredMenu } from '../../lib/anchored-menu';
-  import { type ChatTarget as Target, type createChatDrafts, mergeMessages, snapshotNeedsHistory } from './messages';
+  import { type ChatTarget as Target, type createChatDrafts, mergeMessages, snapshotNeedsHistory, startsNewDay, chatDayLabel } from './messages';
   type ChatList = 'rooms' | 'conversations';
   const chatLists: ChatList[] = ['conversations', 'rooms'];
 
@@ -619,9 +619,9 @@
   }
 
   function preview(message: ChatMessageDto | null | undefined): string { return message?.text.trim() || 'No messages yet'; }
-  const messageTime = new Intl.DateTimeFormat(undefined, {
-    year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'shortOffset',
-  });
+  // Days are headings between messages; a message shows only its time, with the full date on hover.
+  const messageTime = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
+  const messageDateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'full', timeStyle: 'short' });
   function mergeBy<T>(left: T[], right: T[], id: (value: T) => string): T[] { const values = new Map(left.map((item) => [id(item), item])); for (const item of right) values.set(id(item), item); return [...values.values()]; }
   function mergeFirstPage<T extends { revision: number }>(fresh: T[], loaded: T[], id: (value: T) => string): T[] {
     const existing = new Map(loaded.map((item) => [id(item), item]));
@@ -679,6 +679,13 @@
   function asError(cause: unknown): Error { return cause instanceof Error ? cause : new Error(String(cause)); }
 </script>
 
+{#snippet daySeparator(index: number)}
+  {@const message = activeMessages[index]!}
+  {#if startsNewDay(activeMessages[index - 1]?.occurredAtUtc, message.occurredAtUtc)}
+    <div class="chat-day-separator" role="separator"><span>{chatDayLabel(message.occurredAtUtc)}</span></div>
+  {/if}
+{/snippet}
+
 <svelte:document onvisibilitychange={markVisibleMessagesRead} />
 <svelte:window onpopstate={() => (threadOpen = history.state?.chatThread === true)}
   onresize={resizeComposer}
@@ -722,9 +729,8 @@
               class="choice chat-destination room"
               aria-current={target?.kind === 'room' && target.id === room.roomId ? 'page' : undefined}
               onclick={() => { selectTarget({ kind: 'room', id: room.roomId }); showThread(); }}>
-              <span class="room-mark">#</span>
               <span class="chat-destination-copy">
-                <strong>{room.name}</strong>
+                <strong><span class="room-mark" aria-hidden="true">#</span>{room.name}</strong>
                 <small>{room.phase !== 'Joined' ? room.phase : preview(room.lastMessage)}</small>
               </span>
               {#if Number(room.unreadCount) > 0}<span class="unread-count">{room.unreadCount}</span>{/if}
@@ -757,7 +763,6 @@
               <button type="button" class="chat-destination-open"
                 aria-label={`Open new chat with ${username}`} aria-current={active ? 'page' : undefined}
                 onclick={() => { if (!active) openOrCreateConversation(username); showThread(); }}></button>
-              <span class="avatar">{userInitials(username)}</span>
               <span class="chat-destination-copy">
                 <strong>{username}</strong>
                 <small>{active && targetError ? 'History unavailable' : 'New chat'}</small>
@@ -774,7 +779,6 @@
                 aria-label={`Open conversation with ${conversation.username}`}
                 aria-current={target?.kind === 'conversation' && target.id === conversation.conversationId ? 'page' : undefined}
                 onclick={() => { selectTarget(conversationTarget(conversation)); showThread(); }}></button>
-              <span class="avatar">{userInitials(conversation.username)}</span>
               <span class="chat-destination-copy">
                 <strong>{conversation.username}</strong>
                 <small>{preview(conversation.lastMessage)}</small>
@@ -791,19 +795,20 @@
       </section>
     </aside>
 
-    <div class="chat-thread">
+    <div class="panel chat-thread">
       <header class="chat-thread-heading">
         <button type="button" class="button quiet icon-button back-button chat-back-button" aria-label="Back to chats"
           onclick={() => showThread(false)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4.5L7 10l5.5 5.5M7.5 10H16" /></svg></button>
         {#if activeConversation || target?.kind === 'draft'}
-          <span class="avatar" aria-hidden="true">{userInitials(activeUsername ?? '')}</span>
           <div class="chat-thread-identity">
+            {#if !activeUserBlocked && ['Online', 'Away', 'Offline', 'Checking'].includes(presence.state)}
+              <span class={`presence-dot ${presence.state.toLowerCase()}`} aria-hidden="true"></span>
+            {/if}
             <UsernameLink username={activeUsername ?? ''} actions={userActions}/>
             <small class:blocked={activeUserBlocked}
               data-presence={presence.state.toLowerCase()}>{activeUserBlocked ? 'Blocked · ' : ''}{presence.label}</small>
           </div>
         {:else if activeRoom}
-          <span class="room-mark" aria-hidden="true">#</span>
           <div class="chat-thread-identity">
             <strong>#{activeRoom.name}</strong>
             <small>{activeRoom.kind === 'Private' ? 'Private room' : 'Public room'} · {formatCount(activeRoom.memberCount)} users · {activeRoom.rosterComplete ? 'roster complete' : 'roster partial'}{activeRoom.phase !== 'Joined' ? ` · ${activeRoom.phase}` : ''}</small>
@@ -861,7 +866,8 @@
               title={target?.kind === 'draft' ? 'New chat' : target ? 'No messages yet' : 'Choose a room or user'} />
           {/if}
         {:else if activeRoom}
-          {#each activeMessages as message (message.messageId)}
+          {#each activeMessages as message, index (message.messageId)}
+            {@render daySeparator(index)}
             <div class:mine={message.direction === 'Outgoing'}
               class:send-failed={message.state === 'Failed'}
               class="room-message" data-message-id={message.messageId}>
@@ -871,7 +877,7 @@
                 {:else}
                   <UsernameLink username={message.sender} actions={userActions}/>
                 {/if}
-                <time datetime={message.occurredAtUtc}>{messageTime.format(new Date(message.occurredAtUtc))}</time>
+                <time datetime={message.occurredAtUtc} title={messageDateTime.format(new Date(message.occurredAtUtc))}>{messageTime.format(new Date(message.occurredAtUtc))}</time>
                 {#if message.direction === 'Outgoing'}
                   <span class={`message-send-state ${message.state.toLowerCase()}`} title={message.state === 'Sent' ? 'Sent to the Soulseek server; recipient delivery is not confirmed.' : undefined}>{message.state}{message.failureReason ? ` · ${message.failureReason}` : ''}</span>
                 {/if}
@@ -880,14 +886,15 @@
             </div>
           {/each}
         {:else}
-          {#each activeMessages as message (message.messageId)}
+          {#each activeMessages as message, index (message.messageId)}
+            {@render daySeparator(index)}
             <div class:mine={message.direction === 'Outgoing'}
               class:send-failed={message.state === 'Failed'}
               class="direct-message-row" data-message-id={message.messageId}>
               <div class="direct-message-bubble">
                 <div class="message-body"><LinkifiedText text={message.text}/></div>
                 <div class="direct-message-meta">
-                  <time datetime={message.occurredAtUtc}>{messageTime.format(new Date(message.occurredAtUtc))}</time>
+                  <time datetime={message.occurredAtUtc} title={messageDateTime.format(new Date(message.occurredAtUtc))}>{messageTime.format(new Date(message.occurredAtUtc))}</time>
                   {#if message.direction === 'Outgoing'}
                     <span class={`message-send-state ${message.state.toLowerCase()}`} title={message.state === 'Sent' ? 'Sent to the Soulseek server; recipient delivery is not confirmed.' : undefined}>{message.state}{message.failureReason ? ` · ${message.failureReason}` : ''}</span>
                   {/if}
@@ -905,8 +912,8 @@
         {:else if runtime?.state !== 'Ready'}
           <span class="composer-state">Chat {(runtime?.state ?? 'Unavailable').toLowerCase()}{runtime?.reason ? ` · ${runtime.reason}` : ''}</span>
         {/if}
-        <div class="chat-composer-row">
-          <textarea class="field" rows="1" wrap="soft" aria-label="Message"
+        <div class="chat-composer-row field-group">
+          <textarea rows="1" wrap="soft" aria-label="Message"
             placeholder={activeRoom ? `Message #${activeRoom.name}…` : activeUsername ? `Message ${activeUsername}…` : 'Message…'}
             bind:value={() => draft, setDraft} bind:this={composerTextarea} disabled={composerDisabled}
             onpaste={pasteComposerText}
@@ -917,7 +924,7 @@
                 if (event.ctrlKey || event.metaKey) void sendMessage();
               }
             }}></textarea>
-          <button class="button primary" type="button" title="Send (Ctrl+Enter)" disabled={composerDisabled || !draft.trim()}
+          <button class="button quiet" type="button" title="Send (Ctrl+Enter)" disabled={composerDisabled || !draft.trim()}
             onclick={() => void sendMessage()}>Send</button>
         </div>
       </div>
