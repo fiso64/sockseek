@@ -61,7 +61,7 @@ For album downloads, conditions like format, bitrate and sample rate operate bas
 
 ## Setting conditions
 
-See [the options reference](../reference/options.md#filtering-ranking-options) for all filtering and ranking options.
+See [the options reference](../reference/options.md#filtering-ranking) for all filtering and ranking options.
 
 Conditions can also be supplied as a semicolon-delimited string with `--cond` and `--pref`, e.g.:
 

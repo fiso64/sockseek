@@ -65,7 +65,7 @@
     for (const setting of settings?.settings ?? []) {
       if (!result.has(setting.group)) result.set(setting.group, []);
       if (onlyModified && !modified(setting)) continue;
-      const text = `${setting.name} ${title(setting.name)} ${setting.group} ${setting.section} ${setting.description}`.toLowerCase();
+      const text = `${setting.name} ${title(setting)} ${setting.group} ${setting.section} ${setting.description}`.toLowerCase();
       if (words.every(word => text.includes(word))) result.get(setting.group)!.push(setting);
     }
     return result;
@@ -80,10 +80,12 @@
       .map(section => [section, entries.filter(setting => setting.section === section)] as const)));
 
   const words: Record<string, string> = {
-    pref: 'preferred', ip: 'IP', ui: 'UI', kib: 'KiB', dir: 'directory', tol: 'tolerance', cond: 'conditions',
+    pref: 'prefer', ip: 'IP', ui: 'UI', kib: 'KiB', dir: 'directory', tol: 'tolerance', cond: 'conditions',
     str: 'string', ft: 'feat.', webui: 'WebUI', yt: 'yt', dlp: 'dlp',
   };
-  function title(name: string): string {
+  function title(setting: Setting): string {
+    // A card of preferred conditions already says what pref- would.
+    const name = setting.section === 'Preferred' ? setting.name.replace(/^pref-/, '') : setting.name;
     const text = name === 'yt-dlp' || name.startsWith('yt-dlp-') ? name.replace('yt-dlp', 'yt‑dlp').replaceAll('-', ' ')
       : name.split('-').map(word => words[word] ?? word).join(' ');
     return text.charAt(0).toUpperCase() + text.slice(1);
@@ -201,7 +203,7 @@
               }}>
               <div class="setting-about">
                 <div class="setting-title">
-                  <label for={id}>{title(setting.name)}</label>
+                  <label for={id}>{title(setting)}</label>
                   <code>{setting.name}</code>
                   {#if !setting.locked}
                     {#if !modified(setting)}
@@ -224,7 +226,7 @@
                   <span class="setting-readonly" {id} title={lockReasons[setting.locked]}>
                     <span class="setting-lock" role="img" aria-label={lockReasons[setting.locked]}><Icon name="lock" /></span><span class="setting-path"><bdi dir="ltr">{readable(setting)}</bdi></span></span>
                 {:else if setting.type === 'bool' || setting.type === 'flag'}
-                  <button class="choice setting-switch" {id} type="button" role="switch" aria-label={title(setting.name)} aria-checked={isOn(setting)}
+                  <button class="choice setting-switch" {id} type="button" role="switch" aria-label={title(setting)} aria-checked={isOn(setting)}
                     disabled={busy || (setting.type === 'flag' && isOn(setting) && setting.source !== 'stored')} onclick={() => toggle(setting)}>
                     <span class="switch" class:on={isOn(setting)} aria-hidden="true"></span>
                   </button>

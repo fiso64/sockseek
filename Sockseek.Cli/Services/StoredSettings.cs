@@ -243,7 +243,7 @@ public static partial class StoredSettings
         var settings = new List<(int Order, SettingDto Setting)>();
         foreach (var option in Options)
         {
-            var (description, group, order) = OptionDocumentation.For(option);
+            var (description, group, section, order) = OptionDocumentation.For(option);
             var source = SourceOf(option, sources);
             object root = Root(option.RootType, current.Engine, current.Download, current.Daemon);
             SettingValueDto? Visible(OptionValue? shown) => shown == null || option.Secret ? null : new(shown.Text, shown.Items, shown.Append);
@@ -252,7 +252,7 @@ public static partial class StoredSettings
             if (option.IsPresenceOnly)
             {
                 // A flag is shown as the switch it is: on when the setting is in the state the flag gives it.
-                settings.Add((order, new(option.Name, option.Category ?? group, group, shownDescription, "bool", null, restartRequired,
+                settings.Add((order, new(option.Name, group, section, shownDescription, "bool", null, restartRequired,
                     false, source?.Name ?? "default", Locked(option, sources, current.Policy),
                     Visible(Spell(option, root)), Visible(Spell(option, Defaults(option.RootType))), null,
                     stored.ContainsKey(option.Name) ? Visible(Spell(option, root)) : null)));
@@ -262,14 +262,26 @@ public static partial class StoredSettings
             OptionValue? value = source?.Entry.Raw.GetValueOrDefault(option.Name) ?? Spell(option, root);
             var (type, choices) = option.IsAutomaticBool ? ("string", (IReadOnlyList<string>?)["auto", "true", "false"])
                 : (ConfigManager.OptionType(option), option.Choices);
-            settings.Add((order, new(option.Name, option.Category ?? group, group, shownDescription, type, choices,
+            settings.Add((order, new(option.Name, group, section, shownDescription, type, choices,
                 restartRequired, option.Secret, source?.Name ?? "default", Locked(option, sources, current.Policy),
                 Visible(value), Visible(Spell(option, Defaults(option.RootType))),
                 Visible(configured.GetValueOrDefault(option.Name)), Visible(stored.GetValueOrDefault(option.Name)))));
         }
-        return new(SettingParser.EnumName(current.Policy), revision,
-            settings.OrderBy(setting => setting.Order).Select(setting => setting.Setting).ToList());
+        // Groups in the order a person looks for them; within one, settings only the
+        // configuration file can change come after those that can be changed here.
+        int Rank(SettingDto setting) => Array.IndexOf(GroupOrder, setting.Group) is var rank and >= 0 ? rank : GroupOrder.Length;
+        return new(SettingParser.EnumName(current.Policy), revision, settings
+            .OrderBy(entry => Rank(entry.Setting)).ThenBy(entry => entry.Setting.Locked == "operator").ThenBy(entry => entry.Order)
+            .Select(entry => entry.Setting).ToList());
     }
+
+    // The reference pages order sections for reading one page; settings span both.
+    private static readonly string[] GroupOrder =
+    [
+        "Soulseek Account and Session", "WebUI and Access", "Sharing and Uploads", "Chat", "Downloads", "Search",
+        "Filtering & Ranking", "Album Downloads", "Group Downloads", "Skipping Existing Files", "Automatic Downloads",
+        "Extractors", "History Retention", "Daemon", "Logging",
+    ];
 
     // How to write a list in the configuration file, and where the CLI's help is, are not properties of the setting.
     [GeneratedRegex(@"\s*Prefix with '\+ ' to append[^.]*\.|\s*Separate names with commas\.|\s*Comma-separated, unordered\.|,?\s*comma-separated|,?\s*[Ss]ee `--help [\w-]+`\.?")]
@@ -282,31 +294,34 @@ public static partial class StoredSettings
     private static readonly DaemonSettings DefaultDaemon = new();
 }
 
-/// Option descriptions and groups, read from the reference pages that document them.
+/// Option descriptions, read from the reference pages that document them. A
+/// level-two heading is the option's group, the nearest heading its section.
 public static partial class OptionDocumentation
 {
-    private static readonly Lazy<Dictionary<string, (string Description, string Group, int Order)>> Entries = new(Load);
+    public sealed record Entry(string Description, string Group, string Section, int Order);
 
-    public static (string Description, string Group, int Order) For(SettingOption option)
-        => option.Names.Reverse().Select(name => Entries.Value.TryGetValue(name, out var entry) ? entry : default)
-            .FirstOrDefault(entry => entry.Description != null) is { Description: not null } found
-            ? found : ($"Sockseek's --{option.Name} setting.", "Other", int.MaxValue);
+    private static readonly Lazy<Dictionary<string, Entry>> Entries = new(Load);
 
-    private static Dictionary<string, (string, string, int)> Load()
+    public static Entry For(SettingOption option)
+        => option.Names.Reverse().Select(name => Entries.Value.GetValueOrDefault(name)).FirstOrDefault(entry => entry != null)
+            ?? new($"Sockseek's --{option.Name} setting.", "Other", "Other", int.MaxValue);
+
+    private static Dictionary<string, Entry> Load()
     {
-        var entries = new Dictionary<string, (string, string, int)>(StringComparer.Ordinal);
+        var entries = new Dictionary<string, Entry>(StringComparer.Ordinal);
         Assembly assembly = typeof(OptionDocumentation).Assembly;
         foreach (string page in new[] { "daemon-options", "options" })
         {
             using var stream = assembly.GetManifestResourceStream($"docs/reference/{page}.md");
             if (stream == null) continue;
             string[] lines = new StreamReader(stream).ReadToEnd().ReplaceLineEndings("\n").Split('\n');
-            string group = "Other";
+            string group = "Other", section = "Other";
             for (int i = 0; i < lines.Length; i++)
             {
                 if (Heading().Match(lines[i]) is { Success: true } heading)
                 {
-                    group = heading.Groups[1].Value.Replace(" Options", "");
+                    section = heading.Groups[2].Value.Replace(" Options", "");
+                    if (heading.Groups[1].Length == 2) group = section;
                     continue;
                 }
                 // Match the two-column option tables.
@@ -318,13 +333,13 @@ public static partial class OptionDocumentation
                 if (string.IsNullOrWhiteSpace(description)) continue;
                 // --[no-]docs documents --docs.
                 foreach (Match flag in Flag().Matches(columns.Groups["flags"].Value.Replace("[no-]", "")))
-                    entries.TryAdd(flag.Value, (description.Trim(), group, entries.Count));
+                    entries.TryAdd(flag.Value, new(description.Trim(), group, section, entries.Count));
             }
         }
         return entries;
     }
 
-    [GeneratedRegex(@"^#{2,4} (.+)$")]
+    [GeneratedRegex(@"^(#{2,4}) (.+)$")]
     private static partial Regex Heading();
     [GeneratedRegex(@"^(?<flags>-[^\s,]+(?:,\s*-[^\s,]+)*(?:\s+<[^>]+>)?)(?:\s+(?<doc>\S.*))?$")]
     private static partial Regex Columns();

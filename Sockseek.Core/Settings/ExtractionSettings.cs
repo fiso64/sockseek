@@ -66,7 +66,6 @@ public class ExtractionSettings
 }
 
 /// Controls Bandcamp extraction behaviour.
-[SettingCategory("Extractors")]
 public class BandcampSettings
 {
     /// When set, read the page HTML from this local file instead of fetching it from the URL.
@@ -74,7 +73,6 @@ public class BandcampSettings
     public string? HtmlFromFile { get; set; }
 }
 
-[SettingCategory("Extractors")]
 public class CsvSettings
 {
     [SettingOption("--ac", "--artist-col", PerInvocation = true)]
@@ -107,7 +105,6 @@ public class CsvSettings
 }
 
 /// Controls SoundCloud extraction behaviour.
-[SettingCategory("Extractors")]
 public class SoundCloudSettings
 {
     /// OAuth token sent to the SoundCloud api-v2 endpoints.
@@ -116,7 +113,6 @@ public class SoundCloudSettings
     public string? AuthToken { get; set; }
 }
 
-[SettingCategory("Extractors")]
 public class SpotifySettings
 {
     [SettingOption("--si", "--spotify-id")]
@@ -138,7 +134,6 @@ public class SpotifySettings
 }
 
 /// Controls YouTube playlist/video extraction.
-[SettingCategory("Extractors")]
 public class YouTubeSettings
 {
     [SettingOption("--yk", "--youtube-key", Secret = true)]

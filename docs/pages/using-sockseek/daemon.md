@@ -29,7 +29,7 @@ For an automatic download, create a download job in **Searches → New Job**. So
 
 ## Share a folder
 
-Add a directory on the daemon machine to your config, for example `share = /path/to/Music`. Use **System → Rescan shares** to update the catalog, then check **System → Shares** to see what peers can browse. See the [sharing and upload options](../reference/daemon-options.md#sharing-uploads-and-chat).
+Add a directory on the daemon machine to your config, for example `share = /path/to/Music`. Use **System → Rescan shares** to update the catalog, then check **System → Shares** to see what peers can browse. See the [sharing and upload options](../reference/daemon-options.md#sharing-and-uploads).
 
 ## Ports and connectivity
 

@@ -46,13 +46,6 @@ public sealed class SettingOptionAttribute(params string[] names) : Attribute
     public OptionListSyntax ListSyntax { get; init; }
 }
 
-/// Settings pages show the options of this class together under one category.
-[AttributeUsage(AttributeTargets.Class)]
-public sealed class SettingCategoryAttribute(string name) : Attribute
-{
-    public string Name { get; } = name;
-}
-
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Field)]
 public sealed class SettingValidationAttribute(Type validatorType, string method) : Attribute
 {
@@ -85,7 +78,6 @@ public sealed class SettingOption
         names = declaration.Names;
         this.member = member;
         this.method = method;
-        Category = declaringType.GetCustomAttribute<SettingCategoryAttribute>()?.Name;
         formatter = declaration.Formatter == null ? null : declaringType.GetMethod(declaration.Formatter,
             BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
             ?? throw new InvalidOperationException($"Missing option formatter {declaringType.Name}.{declaration.Formatter}");
@@ -106,7 +98,6 @@ public sealed class SettingOption
         declaration = positive.declaration;
         member = positive.member;
         method = positive.method;
-        Category = positive.Category;
         formatter = positive.formatter;
         valueType = positive.valueType;
         parser = positive.parser;
@@ -147,7 +138,6 @@ public sealed class SettingOption
     public bool CredentialFile => declaration.CredentialFile;
     public bool Negated => negate;
     public string? MemberPath => member?.Path;
-    public string? Category { get; }
     /// A yes/no setting whose unset value means "decide automatically".
     public bool IsAutomaticBool => member != null && !IsPresenceOnly && valueType == typeof(bool?);
 

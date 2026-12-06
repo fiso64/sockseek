@@ -669,7 +669,7 @@ static async Task RunScenarioAsync(string distribution, ScenarioOptions scenario
                 {
                     Username = "e2e-local",
                     Password = "e2e-only",
-                    ListenPort = uploadShares ? 49998 : null,
+                    Listen = uploadShares,
                     Sharing = new SharingSettings
                     {
                         Roots = uploadShares
