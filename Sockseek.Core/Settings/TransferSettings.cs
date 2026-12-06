@@ -23,7 +23,7 @@ public class TransferSettings
 public class YtDlpSettings
 {
     /// When true, fall back to yt-dlp for tracks not found on Soulseek.
-    [SettingOption("--yd", "--yt-dlp")]
+    [SettingOption("--yd", "--yt-dlp-fallback")]
     public bool UseYtdlp { get; set; }
 
     public const string DefaultArgument = "\"{id}\" -f bestaudio/best -o \"{savepath-noext}.%(ext)s\" -x";

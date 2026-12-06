@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { onDestroy, tick, untrack } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
   import { DaemonApiError, DaemonHttpClient } from '../../api/http';
   import type { Schema } from '../../api/types';
@@ -37,18 +37,31 @@
   let errors = $state<Record<string, string>>({});
   const pending = new SvelteSet<string>();
 
-  $effect(() => {
-    if (settings?.revision === revision) return;
-    const abort = new AbortController();
+  // One request at a time. A revision that changes meanwhile is fetched after it,
+  // unless the answer already has that revision.
+  const abort = new AbortController();
+  let loading = false;
+  function load(): void {
+    if (loading || settings?.revision === revision) return;
+    loading = true;
+    const requested = revision;
     http.get<Schema<'DaemonSettingsDto'>>('/settings', abort.signal)
       .then(result => { settings = result; loadError = null; disabled = false; })
       .catch(cause => {
         if (abort.signal.aborted) return;
         disabled = cause instanceof DaemonApiError && (cause.code === 'settings-disabled' || cause.code === 'settings-unavailable');
         loadError = message(cause);
+      })
+      .finally(() => {
+        loading = false;
+        if (!abort.signal.aborted && revision !== requested) load();
       });
-    return () => abort.abort();
+  }
+  $effect(() => {
+    void revision;
+    untrack(load);
   });
+  onDestroy(() => abort.abort());
 
   $effect(() => {
     const target = focus;
@@ -356,11 +369,11 @@
   /* Long paths lose their ancestors first. */
   .setting-path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
 
-  .setting-items { display: grid; padding: 2px; }
+  .setting-items { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; padding: 2px; }
   .setting-item { display: flex; align-items: center; gap: 8px; padding: 2px 2px 2px 8px; border-bottom: 1px solid var(--border); }
   .setting-item .setting-path { flex: 1; }
   .setting-item .button { display: grid; place-items: center; flex: none; width: 26px; height: 26px; padding: 0; --app-icon-size: 14px; }
-  .setting-items input { min-height: 30px; padding: 4px 8px; border: 0; background: transparent; color: var(--text); font: inherit; outline: none; }
+  .setting-items input { min-width: 0; min-height: 30px; padding: 4px 8px; border: 0; background: transparent; color: var(--text); font: inherit; outline: none; }
   .setting-items input::placeholder { color: var(--faint); }
 
   @media (max-width: 640px) {

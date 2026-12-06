@@ -186,14 +186,6 @@ These apply when Sockseek searches for a song, album or list and picks the files
                                 could just be an uploader. Note that when downloading a
                                 YouTube playlist via URL, this option is set automatically
                                 on a per-track basis, so it is best kept off in that case.
---fallback-level <0-3>          Try simpler searches when no results are found.
-                                0: normal searches only
-                                1: retry with the first artist, without feat./ft. credits
-                                2: also try each remaining artist (default)
-                                3: also try broader searches for artist/album/title only and
-                                relax length requirements.
---max-fallback-attempts <num>   Maximum fallback searches when no results are found (default: 8)
--d, --desperate                 Equivalent to --fallback-level 3
 ```
 
 ### Choosing Files
@@ -212,10 +204,19 @@ These apply when Sockseek searches for a song, album or list and picks the files
 --fast-search-min-up-speed <n>  Minimum upload speed for fast-search candidates (default: 1)
 ```
 
-### yt-dlp Fallback
+### Fallbacks
 
 ```
---yt-dlp                        Use yt-dlp to download songs that weren't found on
+--fallback-level <0-3>          Try simpler searches when no results are found.
+                                0: normal searches only
+                                1: retry with the first artist, without feat./ft. credits
+                                2: also try each remaining artist (default)
+                                3: also try broader searches for artist/album/title only and
+                                relax length requirements.
+--max-fallback-attempts <num>   Maximum fallback searches when no results are found (default: 8)
+-d, --desperate                 Equivalent to --fallback-level 3
+
+--yt-dlp-fallback               Use yt-dlp to download songs that weren't found on
                                 Soulseek. yt-dlp must be available from the command line.
                                 Works on any input containing songs; albums not supported.
                                 Runs a YouTube search and downloads the first result. For

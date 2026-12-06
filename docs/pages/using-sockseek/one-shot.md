@@ -97,7 +97,7 @@ Album downloads are of course deduplicated; you won't get many copies of an albu
 Sockseek can fall back to downloading song playlists from YouTube using yt-dlp (must be installed separately) when no items are found on Soulseek. It runs a YouTube search first, unless your input is a YouTube playlist, in which case it just downloads directly by ID. Use `--yt-dlp` (and `--yt-dlp-argument` if needed):
 
 ```bash
-sockseek "your-song-playlist" --yt-dlp
+sockseek "your-song-playlist" --yt-dlp-fallback
 ```
 
 You can also use any custom downloader as fallback with [on-complete actions](../downloading/on-complete.md).

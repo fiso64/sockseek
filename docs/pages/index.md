@@ -25,7 +25,7 @@ Install Sockseek with one of these guides. Each one ends with signing in.
 
 Then:
 
-1. At first, Sockseek only accepts connections from the server itself. To use it from your other devices, set `server-ip` and put it behind HTTPS. See [WebUI and access](./reference/daemon-options.md#webui-and-access).
+1. At first, Sockseek only accepts connections from the server itself. To use it from your other devices, set `server-ip` and put it behind HTTPS. See [WebUI access](./reference/daemon-options.md#access).
 2. Forward port 49998 to the server, so other users can connect to you. See [ports and connectivity](./using-sockseek/daemon.md#ports-and-connectivity).
 3. [Share your music](./using-sockseek/sharing.md).
 

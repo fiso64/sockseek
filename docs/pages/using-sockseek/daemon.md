@@ -35,7 +35,7 @@ See [sharing](./sharing.md).
 
 The daemon uses two ports:
 
-- **5030, the WebUI and API.** It accepts connections from the same computer only. To reach it from other devices, set `server-ip` to the address to listen on, and put it behind HTTPS: sign-in over plain HTTP is refused unless you set `allow-http-auth`. See [WebUI and access options](../reference/daemon-options.md#webui-and-access).
+- **5030, the WebUI and API.** It accepts connections from the same computer only. To reach it from other devices, set `server-ip` to the address to listen on, and put it behind HTTPS: sign-in over plain HTTP is refused unless you set `allow-http-auth`. See [WebUI and access options](../reference/daemon-options.md#access).
 - **49998/TCP, the Soulseek peer listener** (`listen-port`). Other Soulseek users connect to it to download from you and to send you files. Sockseek works without it being reachable, but transfers with peers who are also unreachable will fail. If you are behind a router, forward this port to the machine running the daemon, and allow it through that machine's firewall.
 
 ## Remote CLI

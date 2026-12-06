@@ -47,7 +47,9 @@ sockseek daemon                 Start the HTTP/SignalR daemon
 --[no-]update-check             Ask GitHub daily whether a newer release exists (default: on)
 ```
 
-## WebUI and Access
+## WebUI
+
+### Appearance
 
 ```text
 --web-theme <theme>             WebUI theme: flat (default), soft, 2009
@@ -59,7 +61,11 @@ sockseek daemon                 Start the HTTP/SignalR daemon
                                 queue-depth. Modes without that sort use relevance.
 --[no-]web-file-type-labels     Show file type labels beside file names in the WebUI (default: on)
 --web-sidebar-icons             Show icons beside the pages in the WebUI sidebar
+```
 
+### Access
+
+```text
 --[no-]auth                     Require sign-in for the WebUI and API (default: on).
                                 --no-auth grants anonymous full access.
 --web-username <name>           WebUI login name (default: admin)

@@ -78,7 +78,7 @@ public sealed class OutputScope
 
     public static string OutputParentDir(OutputSettings output)
         => string.IsNullOrWhiteSpace(output.ParentDir)
-            ? Directory.GetCurrentDirSnaresectory()
+            ? Directory.GetCurrentDirectory()
             : output.ParentDir;
 
     public string DefaultDirectory(OutputSettings output)

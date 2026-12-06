@@ -185,8 +185,8 @@
   "youtube-key": {"type":"string","description":"YouTube Data API key"},
   "youtube-key-file": {"type":"string","description":"Read the YouTube Data API key from a file"},
   "yt-desc-col": {"type":"string","description":"YouTube description column (improves --yt-parse)"},
-  "yt-dlp": {"type":"bool","description":"Use yt-dlp to download songs that weren't found on Soulseek. yt-dlp must be available from the command line. Works on any input containing songs; albums not supported. Runs a YouTube search and downloads the first result. For YouTube inputs, downloads directly by ID instead."},
   "yt-dlp-argument": {"type":"string","description":"The command line arguments when running yt-dlp. Default: \"{id}\" -f bestaudio/best -o \"{savepath-noext}.%(ext)s\" -x Available vars are: {id}, {savedir}, {savepath}, {savepath-noext}. Note that -x causes yt-dlp to download webms in case ffmpeg is unavailable."},
+  "yt-dlp-fallback": {"type":"bool","description":"Use yt-dlp to download songs that weren't found on Soulseek. yt-dlp must be available from the command line. Works on any input containing songs; albums not supported. Runs a YouTube search and downloads the first result. For YouTube inputs, downloads directly by ID instead."},
   "yt-id-col": {"type":"string","description":"YouTube video id column (improves --yt-parse)"},
   "yt-parse": {"type":"bool","description":"Enable if the CSV contains YouTube video titles and channel names; attempt to parse them into title and artist names."}
 }

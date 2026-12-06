@@ -312,7 +312,7 @@ public static partial class StoredSettings
     // The reference pages order sections for reading one page; settings span both.
     private static readonly string[] GroupOrder =
     [
-        "Soulseek Account and Session", "WebUI and Access", "Sharing and Uploads", "Chat", "Downloads", "Search",
+        "Soulseek Account and Session", "WebUI", "Sharing and Uploads", "Chat", "Downloads", "Search",
         "Filtering & Ranking", "Album Downloads", "Group Downloads", "Skipping Existing Files", "Automatic Downloads",
         "Extractors", "History Retention", "Daemon", "Logging",
     ];

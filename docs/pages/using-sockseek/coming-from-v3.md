@@ -19,6 +19,7 @@ Your config file is read from the same place, and inputs, file conditions, name 
 | `--min-shares-aggregate` | `--min-group-shares` |
 | `--input-type soulseek` | `--input-type soulseek-link` |
 | `--mock-files-no-read-tags` | `--no-mock-files-read-tags` |
+| `--yt-dlp` | `--yt-dlp-fallback` |
 
 These options no longer exist:
 
