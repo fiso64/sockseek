@@ -89,31 +89,44 @@ public sealed class RetentionService(
                 .ConfigureAwait(false);
         }
 
-        var agedJobs = context.Jobs.AsNoTracking().Where(job =>
-            job.LifecycleState == "Terminal"
-            && !context.SearchResults.Any(result => result.SearchJobId == job.Id));
-        if (completedJobCutoff.HasValue || unsuccessfulJobCutoff.HasValue)
-            agedJobs = agedJobs.Where(job =>
-                completedJobCutoff.HasValue && job.TerminalOutcome == "Succeeded" && job.CompletedAtUtc < completedJobCutoff
-                || unsuccessfulJobCutoff.HasValue && job.TerminalOutcome != "Succeeded" && job.CompletedAtUtc < unsuccessfulJobCutoff);
-        else
-            agedJobs = agedJobs.Where(_ => false);
-        var agedJobsToPrune = await agedJobs
-            .OrderBy(job => job.CompletedAtUtc)
-            .Select(job => new { job.Id, job.SubmissionId })
-            .Take(options.BatchSize)
-            .ToListAsync(cancellationToken)
-            .ConfigureAwait(false);
-
+        // Job history expires a whole workflow at a time, as deleting it by
+        // hand does, so no history is left with steps missing. Its top-level
+        // job's outcome picks the age; every job must have finished before
+        // that cutoff, and a workflow keeps everything while any of its
+        // searches still owns stored results.
         int prunedJobs = 0;
-        if (agedJobsToPrune.Count > 0)
+        if (completedJobCutoff.HasValue || unsuccessfulJobCutoff.HasValue)
         {
-            var ids = agedJobsToPrune.Select(job => job.Id).ToArray();
-            prunedJobs = await context.Jobs.Where(job => ids.Contains(job.Id))
-                .ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
-            var submissions = agedJobsToPrune.Where(job => job.SubmissionId.HasValue)
-                .Select(job => job.SubmissionId!.Value).Distinct().ToArray();
-            await SubmissionStore.DeleteEmptyAsync(context, submissions, cancellationToken).ConfigureAwait(false);
+            // Only old finished jobs reach the per-workflow check: the later
+            // cutoff bounds the completion index range.
+            long latestCutoff = Math.Max(completedJobCutoff ?? long.MinValue, unsuccessfulJobCutoff ?? long.MinValue);
+            var expiredWorkflows = await context.Jobs.AsNoTracking()
+                .Where(root => root.LifecycleState == "Terminal" && root.CompletedAtUtc < latestCutoff
+                    && root.ParentJobId == null)
+                .Select(root => new
+                {
+                    root.WorkflowId,
+                    root.CompletedAtUtc,
+                    Cutoff = root.TerminalOutcome == "Succeeded" ? completedJobCutoff : unsuccessfulJobCutoff,
+                })
+                .Where(root => root.Cutoff != null && !context.Jobs.Any(job => job.WorkflowId == root.WorkflowId
+                    && (job.LifecycleState != "Terminal" || job.CompletedAtUtc == null || job.CompletedAtUtc >= root.Cutoff
+                        || context.SearchResults.Any(result => result.SearchJobId == job.Id))))
+                .Select(root => root.WorkflowId)
+                .Distinct()
+                .Take(options.BatchSize)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            if (expiredWorkflows.Count > 0)
+            {
+                var submissions = await context.Jobs.AsNoTracking()
+                    .Where(job => expiredWorkflows.Contains(job.WorkflowId) && job.SubmissionId != null)
+                    .Select(job => job.SubmissionId!.Value).Distinct()
+                    .ToArrayAsync(cancellationToken).ConfigureAwait(false);
+                prunedJobs = await context.Jobs.Where(job => expiredWorkflows.Contains(job.WorkflowId))
+                    .ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+                await SubmissionStore.DeleteEmptyAsync(context, submissions, cancellationToken).ConfigureAwait(false);
+            }
         }
 
         int prunedAttempts = 0;

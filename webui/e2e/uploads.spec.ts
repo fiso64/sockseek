@@ -136,12 +136,12 @@ test('serves a peer upload through live progress and retained history', async ({
   await expect(page.getByRole('menuitem', { name: 'Files', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(card.getByRole('button', { name: 'Complete', exact: true })).toBeVisible();
-  await expect(card.locator('.folder-transfer-footer')).toHaveCount(0);
+  await expect(card.locator('.folder-heading-progress')).toHaveCount(0);
   historyReads = 0;
   await page.reload();
   await expect(page.getByLabel('Connection status')).toContainText('Connected');
   await expect(card.getByRole('button', { name: 'Complete', exact: true })).toBeVisible();
-  await expect(card.locator('.folder-transfer-footer')).toHaveCount(0);
+  await expect(card.locator('.folder-heading-progress')).toHaveCount(0);
   expect(historyReads).toBe(1);
   await card.getByRole('button', { name: 'Complete', exact: true }).click();
   await expect(details.locator('dt').filter({ hasText: /^Transferred$/ }).locator('+ dd')).toHaveText('128 B');
@@ -176,7 +176,7 @@ test('keeps two completed uploads in one retained folder and Content ranking', a
   const details = page.getByRole('dialog', { name: 'Transfer details', exact: true });
   await expect(details).toContainText('Public\\Album\\Queued.txt');
   await details.getByRole('button', { name: 'Close transfer details', exact: true }).click();
-  await expect(folder.locator('.folder-transfer-footer')).toHaveCount(0);
+  await expect(folder.locator('.folder-heading-progress')).toHaveCount(0);
 
   await expectFolderLayoutUnchanged(page);
   await expect(folder).not.toContainText('128 B/s');

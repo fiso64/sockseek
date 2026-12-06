@@ -88,6 +88,9 @@ test('keeps apostrophes inside Soulseek links in text, and copies them escaped',
   // Web links, and Soulseek links hiding direction overrides, show as written.
   expect(linkify('https://example.com/a%20b')[0]).toMatchObject({ value: 'https://example.com/a%20b' });
   expect(linkify('slsk://peer/a%E2%80%AEgpj.exe')[0]).toMatchObject({ value: 'slsk://peer/a%E2%80%AEgpj.exe' });
+  const hrefs = (text: string) => linkify(text).filter(part => part.kind === 'link').map(part => part.href);
+  expect(hrefs('(see https://example.com/a), [www.example.com/b].')).toEqual(['https://example.com/a', 'https://www.example.com/b']);
+  expect(hrefs('(https://en.wikipedia.org/wiki/Foo_(bar))')).toEqual(['https://en.wikipedia.org/wiki/Foo_(bar)']);
   expect(formatSoulseekLink('peer', "Music\\I'm (Live).flac", false)).toBe('slsk://peer/Music/I%27m%20%28Live%29.flac');
 });
 

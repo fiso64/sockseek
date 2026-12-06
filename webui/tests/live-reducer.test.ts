@@ -35,6 +35,7 @@ function job(revision: number, phase: JobSummaryDto['lifecycle']['activityPhase'
       canCancel: false,
     },
     discovery: {
+      resultsRemoved: false,
       rawResultCount: 2,
       lockedFileCount: 0,
       publicFileCount: 2,

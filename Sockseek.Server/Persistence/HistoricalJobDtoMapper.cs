@@ -66,7 +66,8 @@ internal static class HistoricalJobDtoMapper
         => ServerSnapshotMapper.ToJobSummary(snapshot, job.ParentJobId, job.ResultJobId, job.SourceJobId,
             stats: ServerSnapshotMapper.ToJobSummaryStats(snapshot), includeActions: false,
             discoveryCounts: (ToNullableInt(job.DiscoveryPublicFileCount), ToNullableInt(job.DiscoveryLockedFileCount),
-                ToNullableInt(job.DiscoveryObservedPeerCount)), hasFailureDetail: job.HasFailureDetail);
+                ToNullableInt(job.DiscoveryObservedPeerCount)), hasFailureDetail: job.HasFailureDetail,
+            resultsRemoved: job.SearchResultsRemoved);
 
     // A detail/manifest read decodes once and shares that capture between summary,
     // presentation and selected-file mapping. No cache retains database rows.

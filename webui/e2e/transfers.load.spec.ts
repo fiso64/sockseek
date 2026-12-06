@@ -47,7 +47,7 @@ test('pages a 100k-transfer retained timeline and preserves expanded folders thr
       const count = folder.querySelector('.folder-transfer-file-count')?.textContent ?? '';
       if (rows === 500 && count.includes('500/2000')
         && folder.querySelectorAll('.folder-file-state.complete').length === rows
-        && !folder.querySelector('.folder-transfer-footer')) report('initial');
+        && !folder.querySelector('.folder-heading-progress')) report('initial');
       if (reported.has('moreStarted') && rows === 1000 && count.includes('1000/2000')) report('more');
       const arrival = [...document.querySelectorAll('.folder-item-card')]
         .find(card => card.textContent?.includes('New arrival.txt'));
@@ -121,7 +121,7 @@ test('pages a 100k-transfer retained timeline and preserves expanded folders thr
   await expect(folder.locator('.folder-file-row')).toHaveCount(500);
   await expect(folder.locator('.folder-transfer-file-count')).toContainText('500/2000');
   await expect(folder.locator('.folder-file-state.complete')).toHaveCount(500);
-  await expect(folder.locator('.folder-transfer-footer')).toHaveCount(0);
+  await expect(folder.locator('.folder-heading-progress')).toHaveCount(0);
   await expect(folder.locator('.folder-heading-size')).toHaveText('10.00 GB');
   const initialUiMs = Math.round(performance.now() - started);
   const summary = (await (await firstPage).json() as Schema<'TransferTimelineUpdateDto'>).groupSummaries!.items;
@@ -438,7 +438,7 @@ for (const requestedRows of [500, 1000]) test(`downloads 50 folders of 200 tiny 
         card.querySelector('.folder-transfer-file-count')?.textContent?.includes('?')
         || ![...card.querySelectorAll('.folder-transfer-file-count strong')].every(count =>
           countPattern.test(count.textContent ?? ''))
-        || card.querySelector('.folder-transfer-footer'))) return;
+        || card.querySelector('.folder-heading-progress'))) return;
       reported = true;
       void state.__recordDownloadDisplay({ rows: rowsAt, display: lastDomUpdate });
     };
@@ -486,7 +486,7 @@ for (const requestedRows of [500, 1000]) test(`downloads 50 folders of 200 tiny 
   // Check every current label without freezing a separately sampled card count.
   await expect(folder.locator('.folder-transfer-file-count strong')
     .filter({ hasNotText: /^\s*(?:\d+\/)?200\s*$/ })).toHaveCount(0);
-  await expect(folder.locator('.folder-transfer-footer')).toHaveCount(0);
+  await expect(folder.locator('.folder-heading-progress')).toHaveCount(0);
   const folderNames = await folder.locator('.folder-transfer-name').allTextContents();
   expect(folderNames.length).toBeGreaterThan(0);
   expect(new Set(folderNames).size, 'A directory run must appear only once, even while totals refresh.').toBe(folderNames.length);

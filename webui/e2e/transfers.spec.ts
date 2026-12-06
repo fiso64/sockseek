@@ -173,7 +173,9 @@ for (const button of ['file', 'folder']) test(`finishes the selected folder thro
   expect(await readFile(kept.status.localPath!, 'utf8')).toBe('already exported');
   await expect(page.getByTestId('retry-directory')).toHaveCount(0);
   await page.reload();
-  await expect(page.getByText('Completed on retry', { exact: true })).toBeVisible();
+  // Nothing is missing after the reload either, so the folder offers no retry.
+  await expect(page.locator('.folder-file-row').first()).toBeVisible();
+  await expect(page.getByTestId('retry-directory')).toHaveCount(0);
   const duplicate = await page.request.post(`/api/jobs/${failed.identity.groupRef}/retry-directory?memberJobId=${failed.identity.jobId}`);
   expect(duplicate.status()).toBe(409);
   expect(retryLookups).toEqual([]);
@@ -302,7 +304,7 @@ test('groups directory downloads in live and retained transfer views', async ({ 
   await expect(folder.locator('.folder-transfer-file-count')).toContainText('2');
   await expect(folder.locator('.item-data-state')).toHaveCount(0);
   await expect(folder.locator('.folder-transfer-summary .transfer-state')).toHaveCount(0);
-  await expect(folder.locator('.folder-transfer-footer .transfer-progress-track')).toBeVisible();
+  await expect(folder.locator('.folder-heading-progress')).toBeVisible();
   await expect(folder.locator('.folder-transfer-age')).toHaveText(/^(just now|\d+ .+ ago)$/);
   await expect(folder.locator('.folder-transfer-age time')).toHaveAttribute('datetime', /T/);
   await expect(folder.locator('.folder-heading-primary .folder-transfer-path')).toBeVisible();
@@ -336,7 +338,7 @@ test('groups directory downloads in live and retained transfer views', async ({ 
   }
   await daemon.command('release-download');
   await expect(folder.locator('.folder-file-state.complete')).toHaveCount(2);
-  await expect(folder.locator('.folder-transfer-footer')).toHaveCount(0);
+  await expect(folder.locator('.folder-heading-progress')).toHaveCount(0);
   await expect(folder.locator('.folder-file-audio')).toHaveCount(1);
   for (const width of widths) {
     await page.setViewportSize({ width, height: 720 });
@@ -345,7 +347,7 @@ test('groups directory downloads in live and retained transfer views', async ({ 
   }
   await page.reload();
   await expect(folder.locator('.folder-file-row')).toHaveCount(2);
-  await expect(folder.locator('.folder-transfer-footer')).toHaveCount(0);
+  await expect(folder.locator('.folder-heading-progress')).toHaveCount(0);
   const retained = await page.request.get('/api/transfers?direction=download&limit=100');
   expect(retained.ok()).toBeTruthy();
   const rows = (await retained.json() as Schema<'TransferTimelinePageDto'>).items;
@@ -428,7 +430,7 @@ test('groups directory downloads in live and retained transfer views', async ({ 
   await expect(partialFolder.locator('.folder-transfer-file-count')).toContainText('1/2');
   await expect(partialFolder.locator('.item-data-state')).toHaveCount(0);
   await expect(partialFolder.locator('.folder-file-state.complete')).toHaveCount(1);
-  await expect(partialFolder.locator('.folder-transfer-footer')).toHaveCount(0);
+  await expect(partialFolder.locator('.folder-heading-progress')).toHaveCount(0);
   // More of the folder arrives through the same extent, not a member request.
   const memberReads: string[] = [];
   const recordMemberRead = (request: import('@playwright/test').Request) => {

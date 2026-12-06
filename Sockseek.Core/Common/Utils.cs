@@ -7,14 +7,14 @@ namespace Sockseek.Core;
 
 public static partial class Utils
 {
-    // TODO [MEDIA TYPES]: Evaluate the rest of TagLib#'s supported audio extensions with
-    // real fixtures before expanding this classification. Each addition also changes album
-    // track counting, playlist inclusion, failure criticality, and progressive placement;
-    // container extensions such as .webm must not be classified as unconditionally audio.
+    // Audio that TagLib# reads. Each addition also changes album track counting,
+    // playlist inclusion, failure criticality, and progressive placement; container
+    // extensions such as .webm must not be classified as unconditionally audio.
+    // .dff and .tta are left out: TagLib# cannot read them.
     public static IReadOnlySet<string> KnownAudioExtensions { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         ".mp3", ".flac", ".ogg", ".m4a", ".m4b", ".opus", ".wav", ".aac", ".alac",
-        ".aif", ".aiff",
+        ".aif", ".aiff", ".ape", ".wv", ".wma", ".dsf", ".mka", ".mpc",
     };
 
     public static readonly string[] imageExtensions = new string[] { ".jpg", ".png", ".jpeg", ".gif", ".webp" };

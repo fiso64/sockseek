@@ -286,9 +286,7 @@
                   actionsDisabled={mutation.phase === 'pending'} onretryfile={(file) => void retryDownload(() => daemonApi.retryTransfer(file.transfer!.record!.transferId!))}>
                   {#snippet actions()}
                     {#if direction === 'download' && layout.rows[0]?.groupKind === 'Directory' && isTerminalTransfer(entry.transfer) && entry.transfer.tone !== 'complete'}
-                      {#if layout.summary?.folderRetry?.completedOnRetry}
-                        <span class="badge">Completed on retry</span>
-                      {:else if Number(layout.summary?.folderRetry?.missingFiles) > 0}
+                      {#if Number(layout.summary?.folderRetry?.missingFiles) > 0}
                         <TransferItemActionButton kind="retry-folder" missingFiles={Number(layout.summary?.folderRetry?.missingFiles)}
                           disabled={mutation.phase === 'pending'} onclick={() => void retryDownload(() =>
                             daemonApi.retryDirectory(entry.groupRef!, layout.rows[0]?.transfer.record?.identity.jobId ?? undefined))} />

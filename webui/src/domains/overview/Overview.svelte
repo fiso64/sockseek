@@ -101,13 +101,13 @@
     return value == null ? '— files' : formatCountWithNoun(value, 'file');
   }
 
-  // Downloads rise above the middle line and uploads fall below it. A
+  // Uploads rise above the middle line and downloads fall below it. A
   // direction with nothing in the range gives its half to the other.
-  let chartMiddle = $derived(!uploadBytes.some((value) => value > 0) ? 192 : !downloadBytes.some((value) => value > 0) ? 8 : 100);
+  let chartMiddle = $derived(!downloadBytes.some((value) => value > 0) ? 192 : !uploadBytes.some((value) => value > 0) ? 8 : 100);
   function chartY(value: number, direction: 'download' | 'upload'): number {
-    const room = direction === 'download' ? chartMiddle - 8 : 192 - chartMiddle;
+    const room = direction === 'upload' ? chartMiddle - 8 : 192 - chartMiddle;
     const offset = value / chartMax * room;
-    return direction === 'download' ? chartMiddle - offset : chartMiddle + offset;
+    return direction === 'upload' ? chartMiddle - offset : chartMiddle + offset;
   }
 
   /** A curve through every point that never crosses to the other direction's side of the middle line. */
@@ -116,7 +116,7 @@
     const points = values.map((value, index) => ({ x: index * step, y: chartY(value, direction) }));
     const first = points[0];
     if (!first) return '';
-    const side = (y: number) => direction === 'download' ? Math.min(y, chartMiddle) : Math.max(y, chartMiddle);
+    const side = (y: number) => direction === 'upload' ? Math.min(y, chartMiddle) : Math.max(y, chartMiddle);
     const at = (index: number) => points[Math.max(0, Math.min(points.length - 1, index))]!;
     let path = `M ${first.x.toFixed(1)} ${first.y.toFixed(1)}`;
     for (let index = 1; index < points.length; index++) {
@@ -180,8 +180,8 @@
   {@const rows = direction === 'download' ? data?.downloadPeers ?? [] : data?.uploadPeers ?? []}
   {@const title = direction === 'download' ? 'Downloaded from' : 'Uploaded to'}
   {@const largest = Math.max(0, ...rows.map((row) => Number(row.transferredBytes)))}
-  <section class={`panel dim overview-panel overview-list-panel ${direction}`} aria-label={title} data-testid={`overview-${direction}-peers`}>
-    <h2 class="overview-list-heading">{title}</h2>
+  <section class={`panel dim summary-card ${direction}`} aria-label={title} data-testid={`overview-${direction}-peers`}>
+    <h2 class="summary-card-heading">{title}</h2>
     {#each rows as peer}
       <div class="overview-list-row peer-row">
         <span class="overview-peer-name"><UsernameLink username={peer.username} actions={userActions}/></span>
@@ -243,9 +243,9 @@
     </div>
   </div>
 
-  <section class="panel dim overview-panel activity-panel" data-bucket-seconds={data?.range.bucketSeconds}>
+  <section class="panel dim summary-card activity-panel" data-bucket-seconds={data?.range.bucketSeconds}>
     <div class="overview-panel-heading">
-      <span class="chart-legend"><span><i class="download"></i>Downloads</span><span><i class="upload"></i>Uploads</span></span>
+      <span class="chart-legend"><span><i class="upload"></i>Uploads</span><span><i class="download"></i>Downloads</span></span>
       <span class="panel-context">{rangeContext[range]}</span>
     </div>
     <div class="activity-chart">
@@ -253,8 +253,8 @@
         <svg viewBox="0 0 760 200" preserveAspectRatio="none" role="img" aria-label={`Bytes transferred per interval for ${range}`} onpointermove={hoverActivity} onpointerleave={() => hoveredIndex = null}>
           <defs>
             <!-- Themes set how strongly each area fades from its line to the middle. -->
-            <linearGradient id={`${chartId}-download`} class="chart-gradient download" x1="0" y1="0" x2="0" y2="1"><stop offset="0" /><stop offset="1" /></linearGradient>
-            <linearGradient id={`${chartId}-upload`} class="chart-gradient upload" x1="0" y1="1" x2="0" y2="0"><stop offset="0" /><stop offset="1" /></linearGradient>
+            <linearGradient id={`${chartId}-download`} class="chart-gradient download" x1="0" y1="1" x2="0" y2="0"><stop offset="0" /><stop offset="1" /></linearGradient>
+            <linearGradient id={`${chartId}-upload`} class="chart-gradient upload" x1="0" y1="0" x2="0" y2="1"><stop offset="0" /><stop offset="1" /></linearGradient>
           </defs>
           {#if hasHistory}
             <path class="chart-grid" d={chartGrid} />
@@ -283,8 +283,8 @@
               <span>From <time datetime={hoveredBucket.startUtc}>{intervalDateFormat.format(new Date(hoveredBucket.startUtc))}</time></span>
               <span>To <time datetime={hoveredBucket.endUtc}>{intervalDateFormat.format(new Date(hoveredBucket.endUtc))}</time></span>
             </strong>
-            <span class="download">Downloaded <b>{formatBytes(hoveredBucket.downloadBytes)}</b></span>
             <span class="upload">Uploaded <b>{formatBytes(hoveredBucket.uploadBytes)}</b></span>
+            <span class="download">Downloaded <b>{formatBytes(hoveredBucket.downloadBytes)}</b></span>
           </div>
         {/if}
       </div>
@@ -295,8 +295,8 @@
   <div class="overview-lower-area">
     {@render peerCard('download')}
     {@render peerCard('upload')}
-    <section class="panel dim overview-panel overview-list-panel" aria-label="Most uploaded folders" data-testid="overview-content">
-      <h2 class="overview-list-heading">Most uploaded folders</h2>
+    <section class="panel dim summary-card" aria-label="Most uploaded folders" data-testid="overview-content">
+      <h2 class="summary-card-heading">Most uploaded folders</h2>
       {#each data?.content ?? [] as item}
         <div class="overview-list-row content-row">
           <span class="overview-folder-path" title={item.displayPath}><bdi dir="ltr"><span class="overview-folder-parent">{parentPath(item.displayPath)}</span>{basename(item.displayPath)}</bdi></span>
@@ -307,9 +307,9 @@
         <p class="overview-list-empty">No uploads in this range</p>
       {/each}
     </section>
-    <section class="panel dim overview-panel overview-list-panel overview-now" aria-label="Now">
+    <section class="panel dim summary-card overview-now" aria-label="Now">
       <div class="overview-panel-heading">
-        <h2 class="overview-list-heading">Now</h2>
+        <h2 class="summary-card-heading">Now</h2>
         {#if !daemonReachable}
           <span class:offline={!connectionPending} class="badge health-badge">{connectionPending ? humanizeStateValue(liveStatus) : 'Offline'}</span>
         {/if}

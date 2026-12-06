@@ -7,7 +7,7 @@
   import { downloadOptionsFromResolved, buildDownloadOptionsPatch, rebaseOptions, type DownloadOptions } from '../jobs/download-options';
   import { keyboardList } from '../../lib/keyboard';
   import EmptyState from '../../components/EmptyState.svelte';
-  import LoadingIndicator from '../../components/LoadingIndicator.svelte';
+  import LoadingIndicator, { RENDER_SPINNER_DELAY_MS } from '../../components/LoadingIndicator.svelte';
   import { onDestroy, untrack } from 'svelte';
   import type { BrowseDirectoryEntryDto, BrowseFileEntryDto, BrowseSearchPageDto, Schema } from '../../api/types';
   import { formatBytes, formatCount } from '../../app/format';
@@ -58,6 +58,16 @@
   let filesByDirectory = $state<Map<string, BrowseFileEntryDto[]>>(saved?.filesByDirectory ?? new Map());
   let pageStates = $state<Map<string, PageState>>(saved?.pageStates ?? new Map());
   let expanded = $state<Set<string>>(saved?.expanded ?? new Set());
+  // A returning tab's kept tree is expensive to mount. Hold it back until the
+  // header has painted, as the transfer and search pages do with their cards.
+  let treeDeferred = $state(Boolean(saved));
+  $effect(() => {
+    if (!untrack(() => treeDeferred)) return;
+    let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => (treeDeferred = false)); });
+    return () => cancelAnimationFrame(frame);
+  });
+  // A few top-level folders open by themselves; a long list stays a list.
+  const autoExpandLimit = 20;
   let filterText = $state(saved?.filterText ?? previous?.filterText ?? '');
   // Typing only updates the field; the tree and requests follow the settled query,
   // so a burst of keystrokes costs one re-render instead of one per letter.
@@ -345,7 +355,7 @@
 
   let restorePosition = Boolean(previous);
   $effect(() => {
-    if (!restorePosition || !previous) return;
+    if (!restorePosition || !previous || treeDeferred) return;
     // Wait for the new rows before restoring the scroll offset and keyboard focus.
     if (!pageStates.get('root')?.loaded || [...pageStates.values()].some(page => page.loading)) return;
     if (filterQuery && !filterPage && !filterError) return;
@@ -415,7 +425,8 @@
       if (previous) {
         const matches = directoryPage.items.filter(entry => previous.expandedPaths.has(entry.displayPath));
         if (matches.length) expanded = new Set([...expanded, ...matches.map(entry => String(entry.directoryId))]);
-      } else if (parentId === null && expanded.size === 0) expanded = new Set(directoryPage.items.map((entry) => String(entry.directoryId)));
+      } else if (parentId === null && expanded.size === 0 && !directoryPage.nextCursor && directoryPage.items.length <= autoExpandLimit)
+        expanded = new Set(directoryPage.items.map((entry) => String(entry.directoryId)));
       for (const entry of directoryPage.items) {
         if (expanded.has(String(entry.directoryId))) void loadChildren(entry.directoryId);
       }
@@ -782,7 +793,9 @@
           </section>
         {/if}
 
-        {#if filterQuery}
+        {#if treeDeferred}
+          <LoadingIndicator label="Loading shares" delayMs={RENDER_SPINNER_DELAY_MS} />
+        {:else if filterQuery}
           {#if filterError}
             <div class="resource-state-notice unavailable" role="alert">
               <span class="resource-state-dot"></span>

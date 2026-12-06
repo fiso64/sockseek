@@ -29,12 +29,20 @@ test('documentation screenshots', async ({ page, daemon }) => {
   await expect(page.getByText('mossgarden', { exact: true }).first()).toBeVisible({ timeout: 30_000 });
   await capture(page, 'search-results');
 
+  // Downloads list the newest peer first. Request the in-progress hi-res folder
+  // last, once the finished one is listed, so it is always on top.
   await selectFolder(page, 'harbormaster');
-  await selectFolder(page, 'vinylwolf');
   await page.locator('.floating-download-action').click();
   await expect(page.locator('.app-notification')).toContainText('requested');
   await page.goto('/downloads');
-  await expect(page.getByText('vinylwolf', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('harbormaster', { exact: true }).first()).toBeVisible();
+  await page.goBack();
+  await page.locator('.peer-item-group', { hasText: 'harbormaster' }).locator('.folder-item-card input[type="checkbox"]').first().uncheck();
+  await selectFolder(page, 'vinylwolf');
+  await page.locator('.floating-download-action').click();
+  await expect(page.locator('.app-notification').last()).toContainText('requested');
+  await page.goto('/downloads');
+  await expect(page.locator('.peer-item-group').first()).toContainText('vinylwolf');
   await capture(page, 'downloads');
 
   await page.goto('/shares/mossgarden');

@@ -2,6 +2,7 @@ import { wireInteger, type TransferStateDto, type Schema, type WireInteger } fro
 import type { AudioAttributes, FolderItemFile, TransferPresentation } from '../presentation/items';
 import { audioAttributes as audio, isTerminalTransfer, transferPhaseLabel } from '../presentation/items';
 import { formatBytes } from '../../app/format';
+import type { TransferGroupSummary } from './controller.svelte';
 import { compareTransferPosition } from './history';
 
 /** Every transfer card is a folder card; an ungrouped transfer is a one-file
@@ -394,7 +395,7 @@ function combineFolderPresentation(rows: UnifiedTransfer[], direction: 'download
 }
 
 function combineGroupSummary(
-  summary: Schema<'TransferGroupSummaryDto'>,
+  summary: TransferGroupSummary,
   direction: 'download' | 'upload',
   createdAt: string | null,
   rows: readonly UnifiedTransfer[] = [],
@@ -426,7 +427,7 @@ function combineGroupSummary(
   }
   if (!statusParts.length && percent !== undefined) statusParts.push(`${Math.round(percent)}%`);
   const eta = toneValue === 'active' && Number(summary.unknownActiveTotalCount) === 0
-    ? remainingEta(Number(summary.knownRemainingActiveBytes), speedBytes) : undefined;
+    ? remainingEta(Number(summary.knownRemainingActiveBytes), summary.estimateBytesPerSecond ?? speedBytes) : undefined;
   const queuePhase = toneValue === 'queued' ? sharedQueuePhase(rows) : undefined;
   return {
     group: summary,

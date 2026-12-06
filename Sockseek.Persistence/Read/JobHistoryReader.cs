@@ -55,7 +55,8 @@ public sealed record PersistedJob(
     long? DiscoveryObservedPeerCount = null,
     string? SourceDetail = null,
     int PrintOption = 0,
-    string AppliedProfilesJson = "[]");
+    string AppliedProfilesJson = "[]",
+    bool SearchResultsRemoved = false);
 
 public sealed record PersistedJobPage(IReadOnlyList<PersistedJob> Items, string? NextCursor);
 public sealed record PersistedDirectoryManifestEntry(
@@ -413,7 +414,8 @@ public sealed class JobHistoryReader(IDbContextFactory<SockseekDbContext> contex
         // in the same statement: no per-query LINQ compilation or second snapshot.
         var shape = HistoryRowMapping<JobEntity>.For(context);
         return SqliteReadQuery.ReadAsync(context, $"""
-            SELECT {shape.SelectColumns("job", omitProperty: nameof(JobEntity.FailureDetail))},search.result_count,search.locked_file_count,search.observed_peer_count,job.failure_detail IS NOT NULL
+            SELECT {shape.SelectColumns("job", omitProperty: nameof(JobEntity.FailureDetail))},search.result_count,search.locked_file_count,search.observed_peer_count,job.failure_detail IS NOT NULL,
+                search.result_persistence_state IS 'Pruned'
             {from} LEFT JOIN search_jobs search ON job.kind='Search' AND search.job_id=job.id
             {suffix}
             """, parameters, row =>
@@ -421,7 +423,8 @@ public sealed class JobHistoryReader(IDbContextFactory<SockseekDbContext> contex
                 int start = shape.Properties.Length;
                 return Map(shape.Read(row), row.IsDBNull(start) ? null : row.GetInt64(start),
                     row.IsDBNull(start + 1) ? null : row.GetInt64(start + 1),
-                    row.IsDBNull(start + 2) ? null : row.GetInt64(start + 2), row.GetBoolean(start + 3));
+                    row.IsDBNull(start + 2) ? null : row.GetInt64(start + 2), row.GetBoolean(start + 3),
+                    row.GetBoolean(start + 4));
             }, cancellationToken);
     }
 
@@ -458,7 +461,8 @@ public sealed class JobHistoryReader(IDbContextFactory<SockseekDbContext> contex
                 row.GetInt32(3) > 0 ? "Active" : row.GetInt32(4) > 0 ? "Failed" : "Completed",
                 row.GetInt32(2), row.GetInt32(3), row.GetInt32(4), row.GetInt32(5)), cancellationToken);
 
-    private static PersistedJob Map(JobEntity job, long? publicCount, long? lockedCount, long? peerCount, bool hasFailureDetail)
+    private static PersistedJob Map(JobEntity job, long? publicCount, long? lockedCount, long? peerCount, bool hasFailureDetail,
+        bool resultsRemoved)
         => new(
             job.Id, job.DisplayId, job.WorkflowId, job.ParentJobId, job.SourceJobId, job.ResultJobId,
             job.Kind, job.LifecycleState, job.ActivityPhase, FromUnixMilliseconds(job.ActivityUntilUtc),
@@ -467,7 +471,7 @@ public sealed class JobHistoryReader(IDbContextFactory<SockseekDbContext> contex
             DateTimeOffset.FromUnixTimeMilliseconds(job.CreatedAtUtc),
             DateTimeOffset.FromUnixTimeMilliseconds(job.UpdatedAtUtc), FromUnixMilliseconds(job.CompletedAtUtc),
             job.Revision, job.PayloadSchemaVersion, job.PayloadJson, job.SubmissionId, job.SemanticRole,
-            publicCount, lockedCount, peerCount, job.SourceDetail, job.PrintOption, job.AppliedProfilesJson);
+            publicCount, lockedCount, peerCount, job.SourceDetail, job.PrintOption, job.AppliedProfilesJson, resultsRemoved);
 
     private static DateTimeOffset? FromUnixMilliseconds(long? value)
         => value.HasValue ? DateTimeOffset.FromUnixTimeMilliseconds(value.Value) : null;

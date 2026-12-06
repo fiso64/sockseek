@@ -106,7 +106,7 @@
 <div class="status-grid">
   <!-- Keep the card's place while status loads, like the other cards' placeholders. -->
   {#if !status || profile}
-    <section class="panel dim status-card profile-card" aria-label="Your profile">
+    <section class="panel dim summary-card status-card profile-card" aria-label="Your profile">
       {#if profile}<SettingLink section="user-description" class="button quiet icon-button profile-edit" label="Edit profile"><Icon name="pencil" /></SettingLink>{/if}
       <div class="profile-body" class:expanded={descriptionExpanded} bind:this={bodyElement}
         style:--profile-picture-size={expandedPictureSize ? `${expandedPictureSize}px` : undefined}>
@@ -126,8 +126,8 @@
       </div>
     </section>
   {/if}
-  <section class="panel dim status-card" aria-labelledby="soulseek-heading">
-    <h2 id="soulseek-heading">Soulseek</h2>
+  <section class="panel dim summary-card status-card" aria-labelledby="soulseek-heading">
+    <h2 id="soulseek-heading" class="summary-card-heading">Soulseek</h2>
     <dl>
       <div><dt>Connection</dt><dd class:healthy={liveStatus === 'connected' && client?.isReady}>{soulseekStatusLabel(client, liveStatus)}</dd></div>
       <div><dt>Server</dt><dd>{connection?.serverAddress ? `${connection.serverAddress}:${connection.serverPort}` : '—'}</dd></div>
@@ -135,8 +135,8 @@
       <div><dt>Incoming port <HelpPopover title="Incoming port" testId="incoming-port-help">Other Soulseek users connect to this port to download from you and to send you files. If it cannot be reached from the internet, transfers with peers who are also unreachable fail. <ManualLink topic="connectivity">Ports and connectivity</ManualLink></HelpPopover></dt><dd>{connection ? connection.listenPort ?? 'Disabled' : '—'}</dd></div>
     </dl>
   </section>
-  <section class="panel dim status-card" aria-labelledby="sharing-heading">
-    <h2 id="sharing-heading">Sharing</h2>
+  <section class="panel dim summary-card status-card" aria-labelledby="sharing-heading">
+    <h2 id="sharing-heading" class="summary-card-heading">Sharing</h2>
     <dl>
       <div><dt>Status</dt><dd>{sharing ? humanizeStateValue(sharing.state) : '—'}{sharing?.reason ? ` · ${humanizeStateValue(sharing.reason)}` : ''}</dd></div>
       <div><dt>Shared files</dt><dd>{sharing ? formatCount(sharing.catalog.fileCount) : '—'}</dd></div>
@@ -147,8 +147,8 @@
       {#if sharing?.lastScan}<div><dt>Last scan</dt><dd>{humanizeStateValue(sharing.lastScan.phase)}{sharing.lastScan.errorCount ? ` · ${formatCount(sharing.lastScan.errorCount)} errors` : ''}</dd></div>{/if}
     </dl>
   </section>
-  <section class="panel dim status-card" aria-labelledby="uploads-heading">
-    <h2 id="uploads-heading">Uploads</h2>
+  <section class="panel dim summary-card status-card" aria-labelledby="uploads-heading">
+    <h2 id="uploads-heading" class="summary-card-heading">Uploads</h2>
     <dl>
       <div><dt>Accepting uploads</dt><dd>{uploads ? uploads.acceptingUploads ? 'Yes' : 'No' : '—'}</dd></div>
       {#if uploads?.reason}<div><dt>Status</dt><dd>{humanizeStateValue(uploads.reason)}</dd></div>{/if}
@@ -159,8 +159,8 @@
       <div><dt>Blocked users / addresses</dt><dd>{sharing ? `${sharing.uploadBlockedUsernameCount} / ${sharing.uploadBlockedIpAddressCount}` : '—'}</dd></div>
     </dl>
   </section>
-  <section class="panel dim status-card" aria-labelledby="daemon-heading">
-    <h2 id="daemon-heading">Daemon</h2>
+  <section class="panel dim summary-card status-card" aria-labelledby="daemon-heading">
+    <h2 id="daemon-heading" class="summary-card-heading">Daemon</h2>
     <dl>
       <div><dt>Version</dt><dd>{info?.version ?? '—'}{#if daemon?.update}{' · '}<a class="text-link" href={daemon.update.url} target="_blank" rel="noopener" data-testid="update-available">{daemon.update.version} available</a>{/if}</dd></div>
       <div><dt>Started</dt><dd>{date(info?.startedAtUtc)}</dd></div>
@@ -177,8 +177,8 @@
       </dd></div>
     </dl>
   </section>
-  <section class="panel dim status-card" aria-labelledby="storage-heading">
-    <h2 id="storage-heading">History &amp; storage</h2>
+  <section class="panel dim summary-card status-card" aria-labelledby="storage-heading">
+    <h2 id="storage-heading" class="summary-card-heading">History &amp; storage</h2>
     <dl>
       <div><dt>Status</dt><dd>{persistence ? humanizeStateValue(persistence.state) : '—'}</dd></div>
       <div><dt>Database size</dt><dd>{persistence?.databaseSizeBytes == null ? '—' : formatBytes(persistence.databaseSizeBytes)}</dd></div>
@@ -191,10 +191,8 @@
 </div>
 
 <style>
-  .status-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-  .status-card { padding: 20px 24px; border-radius: var(--radius-lg); min-width: 0; }
-  h2 { margin: 0; padding-bottom: 12px; border-bottom: 1px solid var(--border); font-size: var(--font-lg); font-weight: 600; }
-  dl { margin: 12px 0 0; display: grid; gap: 12px; font-size: var(--font-md); line-height: 1.5; }
+  .status-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  dl { margin: 0; display: grid; gap: 12px; font-size: var(--font-md); line-height: 1.5; }
   dl > div { display: grid; grid-template-columns: minmax(100px, .85fr) minmax(0, 1.15fr); gap: 12px; }
   dt { color: var(--muted); }
   dd { margin: 0; overflow-wrap: anywhere; }

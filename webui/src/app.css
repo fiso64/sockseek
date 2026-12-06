@@ -160,18 +160,32 @@ input[type="number"]::-webkit-inner-spin-button { appearance: none; -webkit-appe
   align-self: center; margin-right: 8px; padding: 2px 8px; border: 1px solid var(--border);
   border-radius: var(--radius-md); color: var(--muted); font: var(--font-xs) ui-monospace, SFMono-Regular, Menlo, monospace;
 }
+.search-clear-button {
+  flex: none; align-self: center; width: 28px; height: 28px; display: grid; place-items: center;
+  margin-right: 6px; padding: 0; border: 0; border-radius: var(--radius-md);
+  background: transparent; color: var(--muted);
+  --app-icon-size: 16px;
+}
+.search-clear-button:hover { background: var(--surface-subtle); color: var(--text); }
+.search-clear-button:disabled { visibility: hidden; }
 .search-mode-button {
   flex: 0 0 auto; display: grid; place-items: center; padding: 0 12px; border: 0;
   background: transparent; color: var(--muted);
   --app-icon-size: 18px;
 }
 .search-mode-button:hover { background: var(--surface-subtle); color: var(--text); }
-.search-field { min-width: 0; flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 4px 0; }
+/* Split fields name themselves in a notch of the field's top border, so the
+   values sit exactly where the single query did. The label's upper half lets
+   the top bar show through; its lower half hides the border line. */
+.search-bar.split { overflow: visible; }
+.search-field { position: relative; min-width: 0; flex: 1 1 0; display: flex; }
 .search-field > span {
-  padding: 0 12px 1px; color: var(--faint); text-transform: uppercase;
-  letter-spacing: .06em; font-size: var(--font-2xs); font-weight: 600;
+  position: absolute; top: -6px; left: 8px; padding: 0 4px; pointer-events: none;
+  background: linear-gradient(transparent 4px, var(--well) 4px);
+  color: var(--faint); text-transform: uppercase;
+  letter-spacing: .08em; font-size: var(--font-2xs); font-weight: 600; line-height: 1;
 }
-.search-field input { padding-top: 0; padding-bottom: 0; }
+.search-field:focus-within > span { color: var(--accent); }
 .search-divider { display: grid; place-items: center; flex: 0 0 auto; padding: 0 4px; color: var(--faint); user-select: none; }
 
 
@@ -578,8 +592,6 @@ a.linkified { padding-block: 2px; }
 @media (max-width: 640px) {
   .search-shortcut { display: none; }
   .search-divider { padding-inline: 1px; }
-  .search-field > span { padding-inline: 8px; }
-  .search-field input { padding-inline: 8px; }
   .page-content { padding-inline: 0; }
   .page { --content-gutter: 16px; }
 }
@@ -944,8 +956,9 @@ a.linkified { padding-block: 2px; }
 .overview-split > .download { background: var(--accent); }
 .overview-split > .upload { background: var(--success); }
 
-.overview-panel { border-radius: var(--radius-lg); }
-.activity-panel { margin-top: 28px; padding: 16px 20px 12px; }
+.summary-card { min-width: 0; padding: 16px 20px; border-radius: var(--radius-lg); }
+.summary-card-heading { margin: 0 0 8px; padding: 0; color: var(--muted); font-size: var(--font-sm); font-weight: 600; }
+.activity-panel { margin-top: 28px; padding-bottom: 12px; }
 .overview-panel-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
 .panel-context { color: var(--faint); font-size: var(--font-xs); }
 .activity-chart { container-type: inline-size; position: relative; margin-top: 12px; }
@@ -957,8 +970,8 @@ a.linkified { padding-block: 2px; }
   position: absolute; left: 4px; transform: translateY(-100%); visibility: var(--chart-grid-visibility);
   color: var(--faint); font-size: var(--font-2xs); line-height: 1.4; pointer-events: none;
 }
-/* Upload amounts read downward from the middle, so their labels sit under the line. */
-.chart-value-label.upload { transform: none; }
+/* Download amounts read downward from the middle, so their labels sit under the line. */
+.chart-value-label.download { transform: none; }
 .chart-line { fill: none; stroke: currentColor; stroke-width: var(--chart-line-width); vector-effect: non-scaling-stroke; filter: var(--chart-line-filter); }
 .chart-line.download, .chart-gradient.download stop { color: var(--accent); stop-color: var(--accent); }
 .chart-line.upload, .chart-gradient.upload stop { color: var(--success); stop-color: var(--success); }
@@ -989,8 +1002,6 @@ a.linkified { padding-block: 2px; }
 .overview-lower-area { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 12px; margin-top: 12px; }
 /* The two peer lists share their row's height; no other card is stretched. */
 .overview-lower-area > :is(.download, .upload) { align-self: stretch; }
-.overview-list-panel { min-width: 0; padding: 16px 20px; }
-.overview-list-heading { margin: 0 0 8px; padding: 0; color: var(--muted); font-size: var(--font-sm); font-weight: 600; }
 .overview-list-row { display: grid; gap: 16px; align-items: center; min-height: 30px; font-size: var(--font-sm); font-variant-numeric: tabular-nums; }
 .overview-list-row > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .overview-list-row > :not(:first-child) { text-align: right; }
@@ -1028,6 +1039,7 @@ a.linkified { padding-block: 2px; }
   .overview-lower-area { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 640px) {
+  .summary-card { padding: 14px 12px; }
   .overview-heading { position: relative; align-items: stretch; flex-direction: column; }
   /* The busy indicator sits beside the title so the range buttons span the page. */
   .overview-heading .page-loading { position: absolute; top: 28px; right: 0; }
@@ -1036,7 +1048,6 @@ a.linkified { padding-block: 2px; }
   .overview-range-control { justify-content: space-between; }
   .overview-balance { column-gap: 12px; }
   .overview-total > strong { font-size: var(--font-2xl); }
-  .overview-list-panel { padding: 14px 12px; }
   .peer-row { grid-template-columns: minmax(0, 1fr) 3rem 4.5rem; }
   .peer-row > small { display: none; }
   .chart-x-labels span:nth-child(even) { display: none; }
@@ -1538,8 +1549,16 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
 .folder-heading-path b { color: var(--text); font-weight: 600; }
 .folder-heading-actions { position: relative; flex: 0 0 auto; display: flex; align-items: center; gap: 8px; }
 .folder-heading-actions:empty { display: none; }
-.folder-heading-meta { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-left: auto; text-align: right; color: var(--faint); font-size: var(--font-xs); }
-.folder-heading-meta > span + span { margin-left: 12px; }
+.folder-heading-meta { flex: 0 1 auto; min-width: 0; display: flex; justify-content: flex-end; align-items: baseline; gap: 12px; overflow: hidden; white-space: nowrap; margin-left: auto; color: var(--faint); font-size: var(--font-xs); }
+.folder-heading-meta > * { flex: none; }
+/* Speed and time left give way first when the details do not fit. */
+.folder-heading-meta > .folder-heading-rate { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.folder-heading-percent { min-width: 4ch; text-align: right; color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.folder-heading-progress {
+  position: absolute; inset: auto 0 -1px; z-index: 1; height: 2px;
+  border-radius: 0; background: none; box-shadow: none;
+}
+.folder-heading-progress > i { border-radius: 0; }
 .folder-file-count, .folder-heading-size { white-space: nowrap; }
 .folder-file-count strong, .folder-heading-size, .file-transfer-length, .file-transfer-size { color: var(--muted); font-weight: 500; }
 .folder-transfer-age { white-space: nowrap; }
@@ -1624,7 +1643,7 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
   align-items: center;
   padding: 6px 12px;
   border-bottom: 1px solid var(--result-rule, var(--border));
-  background: color-mix(in srgb, var(--surface-subtle) 70%, var(--surface));
+  background: var(--surface);
   color: var(--muted);
   font-size: var(--font-xs);
 }
@@ -1752,79 +1771,49 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
 .transfer-rate { display: inline-flex; flex-wrap: wrap; max-width: 100%; max-height: 1lh; overflow: hidden; vertical-align: top; }
 .transfer-rate-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .transfer-rate-unit { white-space: nowrap; }
-.folder-transfer-footer { border-top: 1px solid var(--result-rule, var(--border)); }
 .folder-row-icon {
   --app-icon-size: 17px;
   color: var(--muted);
 }
-.folder-file-progress {
-  width: clamp(70px, 6vw, 90px);
-  min-width: 0;
-  height: 3px;
-}
-.folder-file-progress.failed > i { background-color: var(--danger); }
-.folder-file-progress:is(.cancelled, .queued) > i { background-color: var(--muted); }
-.folder-file-progress-group {
-  display: inline-flex;
-  flex: none;
-  /* The bar shrinks to keep its gap to the state icon in the status column. */
-  min-width: 0;
-  max-width: 100%;
-  align-items: center;
-  gap: 4px;
-  margin-inline-end: auto;
-}
+:is(.folder-file-progress, .folder-heading-progress).failed > i { background-color: var(--danger); }
+:is(.folder-file-progress, .folder-heading-progress):is(.cancelled, .queued) > i { background-color: var(--muted); }
 .transfer-files {
   display: grid;
   column-gap: 12px;
   --transfer-column-gap: clamp(22px, 10px + 2vw, 38px);
-  --transfer-status-width: 9rem;
+  --transfer-status-width: 11rem;
   grid-template-columns: var(--folder-lead-width, 34px) minmax(0, 1fr) fit-content(160px) max-content max-content var(--transfer-status-width) max-content;
 }
+/* A file's Retry widens the action column by one button; the status column,
+   whose words sit at its right edge, gives that width back so nothing moves. */
+.transfer-files:has(.folder-file-action > .retry) { --transfer-status-width: calc(11rem - 36px); }
 .transfer-files > :is(.folder-file-row, .folder-subfolder-row) {
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
 }
 @media (min-width: 981px) {
-  .folder-file-row.has-transfer :is(.folder-file-length, .folder-file-size) {
+  .folder-file-row.has-transfer :is(.folder-file-length, .folder-file-size, .folder-file-transfer-strip) {
     margin-inline-start: calc(var(--transfer-column-gap) - 10px);
   }
-  .folder-file-transfer-strip {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 2px 8px;
-  }
-  .folder-file-progress-group { grid-area: 1 / 1; }
-  .folder-file-transfer-strip > .folder-file-state { grid-area: 1 / 2; justify-self: end; }
-  /* The speed or attempt text hangs below the bar without taking a grid row,
-     so the bar and state icon stay on the row's centre line when it appears. */
-  .folder-file-transfer-strip { position: relative; }
-  .folder-file-transfer-detail {
-    position: absolute;
-    grid-area: auto;
-    inset: calc(50% + 8px) 24px auto 0;
-    line-height: 1;
-  }
-  /* Room below the centre line for the status cell's speed or attempt text,
-     so a row keeps its height as its transfer changes state. */
+  /* Room below the centre line for the status cell's bar, so a row keeps
+     its height as its transfer changes state. */
   .folder-file-row.has-transfer, .transfer-peer-list .folder-file-row.has-transfer { min-height: 48px; }
 }
 .folder-file-row .folder-file-transfer-strip { grid-column: 6; }
 .folder-file-row .folder-file-action { grid-column: 7; }
+/* The status cell: its words sit on the row's centre line, and every state
+   (or a moving transfer's percentage) ends at the column's right edge, with
+   its speed or attempt before it. The bar hangs below without moving them. */
 .folder-file-transfer-strip {
+  position: relative;
   min-width: 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 8px;
 }
-.folder-file-transfer-percent {
-  min-width: 4ch;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-  flex: 0 0 auto;
-  color: var(--text);
-  font-size: var(--font-xs);
-  font-weight: 600;
-  white-space: nowrap;
-}
+.folder-file-transfer-strip > .folder-file-transfer-detail { margin-inline-end: auto; }
+.folder-file-progress { position: absolute; inset: calc(100% + 4px) 0 auto; height: 4px; }
 .folder-file-transfer-detail {
   min-width: 0;
   overflow: hidden;
@@ -1857,7 +1846,7 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
 .folder-file-row.has-transfer { cursor: pointer; }
 /* A click anywhere on the row opens the state's details, so the whole row underlines it;
    its own action buttons do something else. */
-.folder-file-row.has-transfer:hover:not(:has(.folder-file-action:hover)) .status-label:not(.status-label-icon) { text-decoration: underline; text-underline-offset: 3px; }
+.folder-file-row.has-transfer:hover:not(:has(.folder-file-action:hover)) .status-label { text-decoration: underline; text-underline-offset: 3px; }
 .transfer-item-action-button.retry,
 .transfer-item-action-button:focus-visible { pointer-events: auto; opacity: 1; }
 .folder-item-summary .item-card-action .transfer-item-action-button.remove,
@@ -1918,8 +1907,6 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
   .transfer-progress-meta { flex-direction: column; gap: 2px; }
   .transfer-progress-meta span:last-child { text-align: left; }
   /* The attempt stays in the details dialog; the details line has no room for it. */
-  .folder-file-transfer-detail.attempt { display: none; }
-  .folder-file-progress { min-width: 56px; max-width: 82px; }
 }
 /* When a card is too narrow for the desktop columns (phones, tablets, half-width
    windows), every file and folder row is a full-width name line followed by a
@@ -1931,7 +1918,9 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
   .folder-heading-path { direction: ltr; white-space: normal; overflow-wrap: anywhere; }
   /* A long ancestor line loses its start, keeping the folders nearest the name. */
   .folder-heading-path .folder-path-ancestors { display: block; overflow: hidden; direction: rtl; text-align: left; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-xs); }
-  .folder-heading-meta { margin-left: 0; text-align: left; }
+  .folder-heading-meta { margin-left: 0; justify-content: flex-start; }
+  /* The line starts at the left here, so the changing speed and time left end it. */
+  .folder-heading-meta > .folder-heading-rate { order: 1; }
   .result-name-line > strong { white-space: normal; overflow-wrap: anywhere; }
   :is(.folder-files-table > .folder-file-row, .folder-files-table > .folder-subfolder-row, .item-card .file-result-row) {
     display: flex;
@@ -1959,7 +1948,9 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
     font-size: var(--font-xs);
     text-align: left;
   }
-  .folder-file-transfer-strip { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+  /* A fixed width keeps the bars equally long. */
+  .folder-file-transfer-strip { flex: 0 0 9.5rem; margin-left: auto; }
+  .folder-file-progress { top: calc(100% + 3px); height: 3px; }
   /* Row actions live in the details dialog that a tap on the row opens;
      Retry stays on the row, after its state. */
   .folder-file-action { display: none; }
@@ -2068,13 +2059,13 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
   padding-bottom: 16px;
 }
 .shares-identity { min-width: 0; display: grid; gap: 4px; }
-.shares-username { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-size: var(--font-2xl); font-weight: 600; letter-spacing: -0.02em; }
+.shares-username { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-size: var(--font-xl); font-weight: 600; letter-spacing: -0.02em; }
 .shares-identity-facts { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--muted); font-size: var(--font-sm); }
 .shares-fetched { white-space: nowrap; }
 .shares-filter { flex: 0 1 36rem; min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: 12px; container: shares-filter / inline-size; }
 .shares-filter .result-filter-control { flex: 1 1 auto; max-width: 27rem; }
 /* The tree is the panel's body: quiet rules, no stripes, its rows reaching the panel's padding. */
-.shares-overview > .share-tree { margin-inline: -12px; border-top: 1px solid var(--border); border-radius: 0; }
+.shares-overview > .share-tree { margin-inline: -20px; border-top: 1px solid var(--border); border-radius: 0; }
 .shares-filter-count { flex: none; color: var(--faint); font-size: var(--font-xs); white-space: nowrap; }
 .shares-filter-count.beside { display: none; }
 @container shares-filter (min-width: 34rem) {
@@ -2091,8 +2082,8 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
   gap: 6px;
   padding-top: 4px;
   padding-bottom: 4px;
-  padding-left: calc(12px + var(--share-depth, 0) * 18px);
-  padding-right: 12px;
+  padding-left: calc(20px + var(--share-depth, 0) * 18px);
+  padding-right: 20px;
   border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
   background-color: transparent;
   font-size: var(--font-md);
@@ -2106,7 +2097,7 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
   gap: 0;
   padding-top: 0;
   padding-bottom: 0;
-  padding-right: 0;
+  padding-right: 8px;
 }
 .share-tree-row:hover { background-color: color-mix(in srgb, var(--surface-raised) 45%, transparent); }
 .share-tree-row.file {
@@ -2115,7 +2106,7 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
   display: grid;
   grid-template-columns: 15px 24px 20px minmax(120px, 1fr) auto 82px 30px;
   grid-template-areas: 'check toggle icon name visibility size more';
-  padding-right: 0;
+  padding-right: 8px;
   cursor: pointer;
 }
 .share-tree-row > :is(input, .locked-icon) { grid-area: check; }
@@ -2143,6 +2134,9 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
   padding: 4px 8px;
   cursor: pointer;
 }
+/* The body covers its row's separator too, so a click there opens the folder
+   instead of reaching the row, which would toggle its selection. */
+.share-tree-row.folder > .share-tree-folder-body { min-height: 41px; margin-bottom: -1px; }
 /* A bare button per row: the dots are a mask, not an icon component, so large
    trees add one element per row. One shared menu serves them all. */
 .share-row-more {
@@ -2211,6 +2205,7 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
   .user-profile-stats > div { border-right: 0; border-bottom: 1px solid var(--border); }
   .user-profile-stats > div:last-child { border-bottom: 0; }
   .shares-overview { padding: 14px 12px 4px; }
+  .shares-overview > .share-tree { margin-inline: -12px; }
   .share-tree-row.folder {
     grid-template-columns: 15px minmax(0, 1fr) 30px;
     grid-template-areas: 'check body more';
@@ -2489,6 +2484,7 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
 .search-mode-help-notes h3 { margin: 0 0 12px; color: var(--text); font-size: var(--font-base); font-weight: 600; }
 .search-mode-help-notes p { margin: 0; }
 .search-mode-help-notes p + p { margin-top: 6px; }
+.search-mode-help-links { display: flex; flex-wrap: wrap; gap: 6px 20px; }
 .mode-menu-check {
   color: var(--accent);
   font-size: var(--font-sm);
@@ -3266,7 +3262,7 @@ body:has(.floating-selection-actions) .app-notifications { bottom: calc(clamp(20
   .floating-download-options-popover { right: 14px; bottom: calc(14px + var(--tab-bar-height) + var(--selection-toolbar-height, 58px) + 12px); width: calc(100vw - 28px); max-height: calc(100dvh - 130px - var(--tab-bar-height)); }
 }
 
-.share-tree-page { padding-left: calc(var(--share-depth) * 20px); }
+.share-tree-page { padding-left: calc(8px + var(--share-depth) * 20px); }
 .share-tree-page .loading-indicator { justify-content: flex-start; padding: 6px 12px; }
 
 @media (max-width: 640px) {

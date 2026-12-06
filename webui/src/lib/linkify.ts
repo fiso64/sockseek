@@ -16,6 +16,22 @@ function readable(href: string): string {
   }
 }
 
+const openers: Record<string, string> = { ')': '(', ']': '[', '}': '{' };
+const count = (text: string, char: string) => text.split(char).length - 1;
+
+/** Drops sentence punctuation after a link, and a closing bracket that has no
+ * opener inside it, as in "(see https://example.com/a)". Wikipedia-style
+ * "Foo_(bar)" keeps its closer. */
+function trimTrailing(raw: string): string {
+  let link = raw;
+  for (;;) {
+    const last = link.at(-1) ?? '';
+    if (".,!?;:'".includes(last)
+      || (last in openers && count(link, last) > count(link, openers[last]!))) link = link.slice(0, -1);
+    else return link;
+  }
+}
+
 /** Splits text into plain runs and web or Soulseek links. */
 export function linkify(value: string): Segment[] {
   const segments: Segment[] = [];
@@ -27,7 +43,7 @@ export function linkify(value: string): Segment[] {
     const index = match.index ?? 0;
     if (index > cursor) segments.push({ kind: 'text', value: value.slice(cursor, index) });
     const raw = match[0];
-    const trimmed = raw.replace(/[.,!?;:']+$/, '');
+    const trimmed = trimTrailing(raw);
     segments.push({ kind: 'link', value: readable(trimmed), href: trimmed.startsWith('www.') ? `https://${trimmed}` : trimmed });
     if (raw.length > trimmed.length) segments.push({ kind: 'text', value: raw.slice(trimmed.length) });
     cursor = index + raw.length;
