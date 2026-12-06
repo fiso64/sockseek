@@ -40,8 +40,6 @@ public sealed record OutputSettingsPatchDto(
     string? IndexFilePath = null,
     IncompleteAlbumActionSettingsPatchDto? IncompleteAlbumAction = null,
     CollectionPatchDto<string>? OnComplete = null,
-    bool? AlbumArtOnly = null,
-    AlbumArtOption? AlbumArtOption = null,
     bool? ClearWriteIndex = null);
 
 public sealed record IncompleteAlbumActionSettingsPatchDto(
@@ -269,14 +267,6 @@ public enum ExtractionMode
     Song = 0,
     Album = 1,
     General = 2,
-}
-
-[JsonConverter(typeof(JsonStringEnumConverter<AlbumArtOption>))]
-public enum AlbumArtOption
-{
-    Default = 0,
-    Most = 1,
-    Largest = 2,
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<SearchSettingsBaselineKind>))]

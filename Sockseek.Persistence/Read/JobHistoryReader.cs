@@ -60,7 +60,7 @@ public sealed record PersistedJob(
 public sealed record PersistedJobPage(IReadOnlyList<PersistedJob> Items, string? NextCursor);
 public sealed record PersistedDirectoryManifestEntry(
     int Ordinal,
-    PeerFileTarget? Target,
+    PeerFileTarget Target,
     IReadOnlyList<string> RelativeDirectoryComponents,
     Guid? ChildJobId,
     PersistedJob? Child = null);
@@ -70,7 +70,6 @@ public sealed record PersistedDirectoryManifestPage(
     int EntryCount,
     long TotalKnownBytes,
     bool ChildrenMaterialized,
-    int SupplementalEntryCount,
     long JobRevision,
     IReadOnlyList<PersistedDirectoryManifestEntry> Items,
     int? NextOrdinal, Guid? RetryJobId = null);
@@ -185,7 +184,7 @@ public sealed class JobHistoryReader(IDbContextFactory<SockseekDbContext> contex
         metadata.Transaction = transaction.GetDbTransaction();
         metadata.CommandText = """
             SELECT attempt_number, display_root, entry_count, total_known_bytes,
-                   children_materialized, json_array_length(supplemental_job_ids_json), job_revision, retry_job_id
+                   children_materialized, job_revision, retry_job_id
             FROM directory_manifests
             WHERE job_id = $job AND attempt_number = COALESCE($attempt, (
                 SELECT json_extract(payload_json, '$.Directory.AttemptNumber')
@@ -206,7 +205,6 @@ public sealed class JobHistoryReader(IDbContextFactory<SockseekDbContext> contex
         int count;
         long bytes;
         bool materialized;
-        int supplementalCount;
         long revision;
         Guid? retryJobId;
         await using (var row = await metadata.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
@@ -218,9 +216,8 @@ public sealed class JobHistoryReader(IDbContextFactory<SockseekDbContext> contex
             count = row.GetInt32(2);
             bytes = row.GetInt64(3);
             materialized = row.GetInt32(4) != 0;
-            supplementalCount = row.GetInt32(5);
-            revision = row.GetInt64(6);
-            retryJobId = row.IsDBNull(7) ? null : row.GetGuid(7);
+            revision = row.GetInt64(5);
+            retryJobId = row.IsDBNull(6) ? null : row.GetGuid(6);
         }
 
         await using var entries = connection.CreateCommand();
@@ -229,21 +226,10 @@ public sealed class JobHistoryReader(IDbContextFactory<SockseekDbContext> contex
             SELECT ordinal, target_json, relative_directory_components_json, child_job_id
             FROM directory_manifest_entries
             WHERE job_id = $job AND attempt_number = $attempt AND ordinal > $after
-            UNION ALL
-            SELECT $count + CAST(supplemental.key AS INTEGER) AS ordinal,
-                   NULL AS target_json, '[]' AS relative_directory_components_json,
-                   supplemental.value AS child_job_id
-            FROM directory_manifests manifest, json_each(manifest.supplemental_job_ids_json) supplemental
-            WHERE manifest.job_id = $job AND manifest.attempt_number = $attempt
-              AND $count + CAST(supplemental.key AS INTEGER) > $after
-              AND NOT EXISTS (
-                  SELECT 1 FROM directory_manifest_entries entry
-                  WHERE entry.job_id = manifest.job_id AND entry.attempt_number = manifest.attempt_number
-                    AND entry.ordinal = $count + CAST(supplemental.key AS INTEGER))
             ORDER BY ordinal LIMIT $limit;
             """;
         foreach (var (name, value) in new (string, object)[] {
-            ("$job", jobKey), ("$attempt", number), ("$after", afterOrdinal), ("$limit", (long)limit + 1), ("$count", count) })
+            ("$job", jobKey), ("$attempt", number), ("$after", afterOrdinal), ("$limit", (long)limit + 1) })
         {
             var parameter = entries.CreateParameter();
             parameter.ParameterName = name;
@@ -257,7 +243,7 @@ public sealed class JobHistoryReader(IDbContextFactory<SockseekDbContext> contex
             {
                 items.Add(new PersistedDirectoryManifestEntry(
                     rows.GetInt32(0),
-                    rows.IsDBNull(1) ? null : JsonSerializer.Deserialize<PeerFileTarget>(rows.GetString(1)),
+                    JsonSerializer.Deserialize<PeerFileTarget>(rows.GetString(1))!,
                     JsonSerializer.Deserialize<string[]>(rows.GetString(2)) ?? [],
                     rows.IsDBNull(3) ? null : Guid.Parse(rows.GetString(3))));
             }
@@ -277,7 +263,7 @@ public sealed class JobHistoryReader(IDbContextFactory<SockseekDbContext> contex
         }
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return new PersistedDirectoryManifestPage(
-            number, root, count, bytes, materialized, supplementalCount, revision,
+            number, root, count, bytes, materialized, revision,
             items, more ? items[^1].Ordinal : null, retryJobId);
     }
 

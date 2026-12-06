@@ -10565,14 +10565,6 @@
           }
         }
       },
-      "AlbumArtOption": {
-        "enum": [
-          "Default",
-          "Most",
-          "Largest",
-          null
-        ]
-      },
       "AlbumFolderDownloadSelectionDto": {
         "type": "object",
         "properties": {
@@ -12808,6 +12800,7 @@
       "DirectoryManifestEntryDto": {
         "required": [
           "ordinal",
+          "target",
           "relativeDirectoryComponents"
         ],
         "type": "object",
@@ -12821,10 +12814,7 @@
               "username",
               "filename"
             ],
-            "type": [
-              "null",
-              "object"
-            ],
+            "type": "object",
             "properties": {
               "username": {
                 "type": "string"
@@ -12930,7 +12920,6 @@
           "entryCount",
           "totalKnownBytes",
           "childrenMaterialized",
-          "supplementalEntryCount",
           "jobRevision",
           "items"
         ],
@@ -12953,10 +12942,6 @@
           },
           "childrenMaterialized": {
             "type": "boolean"
-          },
-          "supplementalEntryCount": {
-            "type": "integer",
-            "format": "int32"
           },
           "jobRevision": {
             "type": "integer",
@@ -19180,22 +19165,6 @@
               },
               {
                 "$ref": "#/components/schemas/CollectionPatchDtoOfstring"
-              }
-            ]
-          },
-          "albumArtOnly": {
-            "type": [
-              "null",
-              "boolean"
-            ]
-          },
-          "albumArtOption": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/AlbumArtOption"
               }
             ]
           },

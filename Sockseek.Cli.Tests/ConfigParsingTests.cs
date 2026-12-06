@@ -844,14 +844,6 @@ namespace Tests.ConfigParsingTests
         }
 
         [TestMethod]
-        public void AlbumArtOnly_PreservesConditions()
-        {
-            var (_, dl, _) = Bind("x", "--album-art-only", "--pref-format", "flac");
-            CollectionAssert.AreEqual(SearchDefaults.Formats.ToArray(), dl.Search.NecessaryCond.Formats);
-            CollectionAssert.AreEqual(new[] { "flac" }, dl.Search.PreferredCond.Formats);
-        }
-
-        [TestMethod]
         public void WriteIndex_EnablesIndexExplicitly()
         {
             var (_, dl, _) = Bind("x", "--write-index");

@@ -12,32 +12,6 @@ namespace Sockseek.Server.Tests;
 public sealed class HistoricalDirectoryPayloadTests
 {
     [TestMethod]
-    public void SupplementalFileTargetsResolveFromRetainedSongAndExactFileShapes()
-    {
-        var target = new PeerFileTarget(new PeerFileIdentity("Art Peer", @"Other\Cover.jpg"), 128, ".jpg");
-        var candidate = new FileCandidateSnapshot(target.Username, target.Filename,
-            new(target.Username, null, null), 128, null, null, null, null, ".jpg", null);
-        var song = new SongJobSnapshotPayload(new(null, null, null, null, null, false),
-            null, null, null, SongDownloadSource.None, new(null, 0, null), null);
-        foreach ((string kind, JobSnapshotPayload payload) in new (string, JobSnapshotPayload)[]
-        {
-            ("Song", song with { ResolvedTarget = candidate }),
-            ("Song", song with { ExactTarget = target }),
-            ("Song", song with { LastAttemptedCandidate = candidate }),
-            ("RemoteFile", new RemoteFileJobSnapshotPayload(target, new(["Cover.jpg"]), new(null, 0, null))),
-        })
-        {
-            var selected = HistoricalJobDtoMapper.ToSelectedFileTarget(Job(payload) with { Kind = kind });
-            Assert.IsNotNull(selected, kind);
-            Assert.AreEqual("Art Peer", selected.Username);
-            Assert.AreEqual(@"Other\Cover.jpg", selected.Filename);
-            Assert.AreEqual(128L, selected.Size);
-            Assert.AreEqual(".jpg", selected.Extension);
-        }
-        Assert.IsNull(HistoricalJobDtoMapper.ToSelectedFileTarget(Job(song) with { Kind = "Song" }));
-    }
-
-    [TestMethod]
     public void RejectionTally_IsCarriedByLiveAndRetainedPayloadsOnlyForAJobThatMatchedNothing()
     {
         foreach (Job job in new Job[] { new SongJob(new SongQuery { Title = "Track" }), new AlbumJob(new AlbumQuery { Album = "Album" }) })

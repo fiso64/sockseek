@@ -78,7 +78,7 @@ public sealed class OutputScope
 
     public static string OutputParentDir(OutputSettings output)
         => string.IsNullOrWhiteSpace(output.ParentDir)
-            ? Directory.GetCurrentDirectory()
+            ? Directory.GetCurrentDirSnaresectory()
             : output.ParentDir;
 
     public string DefaultDirectory(OutputSettings output)
@@ -122,14 +122,6 @@ public class FileManager
     readonly HashSet<object> organized = new();
     readonly Lock sync = new();
     public string? remoteBaseDir { get; private set; }
-    public string? remoteImagesCommonDir { get; private set; }
-    public string? defaultFolderName { get; private set; }
-    private bool downloadingAdditionalImagesValue = false;
-    public bool downloadingAdditionalImages
-    {
-        get { lock (sync) return downloadingAdditionalImagesValue; }
-        set { lock (sync) downloadingAdditionalImagesValue = value; }
-    }
     private readonly OutputSettings output;
     private readonly ExtractionSettings extraction;
     private readonly OutputScope outputScope;
@@ -162,13 +154,13 @@ public class FileManager
     {
         lock (sync)
         {
-            string? rcd = downloadingAdditionalImagesValue ? remoteImagesCommonDir : remoteBaseDir;
+            string? rcd = remoteBaseDir;
             string parent = DefaultOutputDir;
             string name = Utils.GetFileNameWithoutExtSlsk(sourceFname);
 
             if (job is AlbumJob && !string.IsNullOrEmpty(rcd))
             {
-                string dirname = defaultFolderName ?? Path.GetFileName(rcd);
+                string dirname = Path.GetFileName(rcd);
                 string normFname = Utils.NormalizedPath(sourceFname);
                 string relpath = normFname.StartsWith(rcd) ? Path.GetRelativePath(rcd, normFname) : "";
                 parent = Path.Join(parent, dirname, Path.GetDirectoryName(relpath) ?? "");
@@ -189,20 +181,8 @@ public class FileManager
             this.remoteBaseDir = dir != null ? Utils.NormalizedPath(dir) : null;
     }
 
-    public void SetRemoteCommonImagesDir(string? dir)
-    {
-        lock (sync)
-            this.remoteImagesCommonDir = dir != null ? Utils.NormalizedPath(dir) : null;
-    }
-
-    public void SetDefaultFolderName(string? name)
-    {
-        lock (sync)
-            this.defaultFolderName = name != null ? Utils.NormalizedPath(name) : null;
-    }
-
     // Organizes all files in a completed album download.
-    public void OrganizeAlbum(Job albumJob, List<SongJob> allFiles, List<SongJob>? additionalImages, bool remainingOnly = true, PlaceDownloadedFile? placeFile = null)
+    public void OrganizeAlbum(Job albumJob, List<SongJob> allFiles, bool remainingOnly = true, PlaceDownloadedFile? placeFile = null)
     {
         lock (sync)
         {
@@ -213,11 +193,11 @@ public class FileManager
                 OrganizeDownloadedFile(file, placeFile);
             }
 
-            var nonAudioToOrganize = string.IsNullOrEmpty(output.NameFormat)
-                ? additionalImages
-                : (IEnumerable<SongJob>)allFiles.Where(f => f.IsNotAudio);
-
-            if (nonAudioToOrganize == null || !nonAudioToOrganize.Any())
+            // Without a name format, non-audio files already sit where the peer's layout put them.
+            if (string.IsNullOrEmpty(output.NameFormat))
+                return;
+            var nonAudioToOrganize = allFiles.Where(f => f.IsNotAudio).ToList();
+            if (nonAudioToOrganize.Count == 0)
                 return;
 
             var completedAudioPaths = allFiles
@@ -231,7 +211,7 @@ public class FileManager
             {
                 if (remainingOnly && organized.Contains(file))
                     continue;
-                OrganizeNonAudio(file, parent, additionalImages?.Contains(file) == true, placeFile);
+                OrganizeNonAudio(file, parent, placeFile);
             }
         }
     }
@@ -271,13 +251,13 @@ public class FileManager
         }
     }
 
-    private void OrganizeNonAudio(SongJob file, string parent, bool isAdditionalImage, PlaceDownloadedFile? placeFile)
+    private void OrganizeNonAudio(SongJob file, string parent, PlaceDownloadedFile? placeFile)
     {
         if (string.IsNullOrEmpty(file.DownloadPath))
             return;
 
         string? part = null;
-        string? rcd = isAdditionalImage ? remoteImagesCommonDir : remoteBaseDir;
+        string? rcd = remoteBaseDir;
         string filename = file.ResolvedTarget?.Filename ?? file.DownloadPath;
 
         if (rcd != null && Utils.IsInDirectory(Utils.GetDirectoryNameSlsk(filename), rcd, true))

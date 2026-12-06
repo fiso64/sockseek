@@ -1,8 +1,6 @@
 {
   "accept-no-length": {"type":"bool","description":"Accept files of unknown length when a length tolerance is set (default: on)"},
   "album": {"type":"bool","description":"Album mode for string input and string lines in list files."},
-  "album-art": {"type":"string","description":"Retrieve additional images after downloading the album: 'default': No additional images 'largest': Download from the folder with the largest image 'most': Download from the folder containing the most images"},
-  "album-art-only": {"type":"bool","description":"Only download album art for the provided album; implies album-art=largest when album-art is default"},
   "album-col": {"type":"string","description":"Album column name"},
   "album-track-count": {"type":"string","description":"Specify the exact number of tracks in the album. Add a + or - for inequalities, e.g '5+' for five or more tracks. Spotify/Bandcamp inputs automatically set album-track-count to n+."},
   "album-track-count-col": {"type":"string","description":"Album track count column name (sets --album-track-count)"},

@@ -238,33 +238,13 @@ public class SearchSettings
     [SettingOption("--alt", "--aggregate-length-tol", "--group-length-tol")]
     public int GroupLengthTol { get; set; } = 3;
 
-    internal bool AudioConditionsIgnored { get; private set; }
-
     /// Resolve execution context without rewriting configured conditions or defaults.
-    internal SearchSettings Resolve(bool artworkOnly, int defaultMinShares)
+    internal SearchSettings Resolve(int defaultMinShares)
     {
-        if (AudioConditionsIgnored == artworkOnly && defaultMinGroupShares == defaultMinShares)
+        if (defaultMinGroupShares == defaultMinShares)
             return this;
         var result = (SearchSettings)MemberwiseClone();
         result.defaultMinGroupShares = defaultMinShares;
-        if (artworkOnly)
-        {
-            result.NecessaryCond = WithoutAudioConditions(NecessaryCond);
-            result.PreferredCond = WithoutAudioConditions(PreferredCond);
-            result.NecessaryFolderCond = new();
-            result.PreferredFolderCond = new();
-            result.StrictAlbumQuality = false;
-            result.PreferCommonTrackCount = false;
-            result.AudioConditionsIgnored = true;
-        }
-        return result;
-    }
-
-    private static FileConditions WithoutAudioConditions(FileConditions conditions)
-    {
-        var result = conditions.WithoutAlbumTrackConditions();
-        result.LengthTolerance = null;
-        result.AcceptNoLength = true;
         return result;
     }
 }

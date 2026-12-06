@@ -282,7 +282,6 @@ namespace Sockseek.Api;
 [JsonSerializable(typeof(IncompleteAlbumActionSettingsPatchDto))]
 [JsonSerializable(typeof(ServerPrintOption))]
 [JsonSerializable(typeof(IncompleteAlbumActionKind))]
-[JsonSerializable(typeof(AlbumArtOption))]
 [JsonSerializable(typeof(SkipMatch))]
 [JsonSerializable(typeof(SkipCheck))]
 [JsonSerializable(typeof(ServerInputType))]

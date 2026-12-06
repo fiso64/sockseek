@@ -82,15 +82,6 @@ public class OutputSettings
     [SettingOption("--oc", "--on-complete", ListSyntax = OptionListSyntax.SingleItem)]
     [SettingValidation(typeof(OnCompleteExecutor), nameof(OnCompleteExecutor.ValidateCommands))]
     public List<string>? OnComplete { get; set; }
-
-    [SettingOption("--aa", "--album-art")]
-    public AlbumArtOption AlbumArtOption { get; set; } = AlbumArtOption.Default;
-
-    [SettingOption("--aao", "--aa-only", "--album-art-only", PerInvocation = true)]
-    public bool AlbumArtOnly { get; set; }
-
-    public AlbumArtOption EffectiveAlbumArtOption => AlbumArtOnly && AlbumArtOption == AlbumArtOption.Default
-        ? AlbumArtOption.Largest : AlbumArtOption;
 }
 
 public class IncompleteAlbumActionSettings

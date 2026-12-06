@@ -459,8 +459,8 @@ public static class CoreSnapshotFactory
             progress.SuccessfulFileCount,
             progress.FailedFileCount,
             progress.BytesTransferred,
-            plannedBytes + progress.SupplementalKnownBytes,
-            (job.ActiveAttempt?.Plan.UnknownFileSizeCount ?? 0) + progress.SupplementalUnknownCount,
+            plannedBytes,
+            job.ActiveAttempt?.Plan.UnknownFileSizeCount ?? 0,
             progress.GetProgress(plannedBytes), job.ExistingFileSource,
             progress.SkippedFileCount, progress.DownloadedFileCount, progress.ReusedFileCount);
     }
@@ -499,19 +499,11 @@ public static class CoreSnapshotFactory
         DirectoryTransferAttempt? attempt = job.ActiveAttempt;
         if (attempt == null)
             return null;
-        int plannedChildren = attempt.ChildrenMaterialized ? attempt.FileJobs.Count : 0;
         return new DirectoryManifestSnapshot(
             attempt.AttemptNumber,
             existingPlan ?? CreateDirectoryTransferPlan(attempt.Plan),
             attempt.ChildrenMaterialized,
-            SnapshotCollections.Freeze(attempt.FileJobs.Select(child => child.Id)),
-            SnapshotCollections.Freeze(job.FileJobs.Skip(plannedChildren).Select(child => child.Id)),
-            SnapshotCollections.Freeze(job.FileJobs.Skip(plannedChildren).Select(child => child switch
-            {
-                SongJob { ResolvedPeerTarget: { } target } => target,
-                RemoteFileJob remote => remote.Target,
-                _ => null,
-            })));
+            SnapshotCollections.Freeze(attempt.FileJobs.Select(child => child.Id)));
     }
 
     private static AlbumFileSnapshot CreateAlbumFile(AlbumFile file)

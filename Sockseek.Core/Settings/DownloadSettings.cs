@@ -87,7 +87,7 @@ public class DownloadSettings
 
     /// Resolve mode-specific search behavior without rewriting configured conditions.
     public SearchSettings ResolveSearchSettings(SearchSettings? search = null)
-        => (search ?? Search).Resolve(Output.AlbumArtOnly, DefaultMinGroupShares);
+        => (search ?? Search).Resolve(DefaultMinGroupShares);
 
     /// <summary>
     /// A hand-picked folder (<see cref="Sockseek.Core.Jobs.Job.IsHandPicked"/>) stays in

@@ -13,6 +13,7 @@ public sealed class SkipSettingsListMusicFolders : Migration
     // flags are one SkipCheck. An output directory that was scanned by name or tag
     // joins the folder list. Retained settings are JSON strings inside the
     // specification, at any depth; each one holding a skip object is rewritten.
+    // Concatenation keeps the rewritten settings a string rather than nested JSON.
     protected override void Up(MigrationBuilder migration) => migration.Sql("""
         UPDATE submission_specifications AS stored
         SET specification_json = (
@@ -45,7 +46,7 @@ public sealed class SkipSettingsListMusicFolders : Migration
             rewritten(position, document) AS (
                 SELECT 0, stored.specification_json
                 UNION ALL
-                SELECT rewritten.position + 1, json_set(rewritten.document, converted.path, converted.settings)
+                SELECT rewritten.position + 1, json_set(rewritten.document, converted.path, converted.settings || '')
                 FROM rewritten JOIN converted ON converted.position = rewritten.position + 1)
             SELECT document FROM rewritten ORDER BY position DESC LIMIT 1)
         WHERE instr(specification_json, 'skipMode') > 0 AND json_valid(specification_json);

@@ -48,7 +48,7 @@ internal sealed class SkipEvaluationCoordinator
         if (!job.CanBeSkipped || OnCompleteExecutor.HasUnfinishedExport(job, job as SongJob, ctx))
             return null;
         var skipCtx = TrackSkipperContext.From(ctx, job.Config.Skip, job.Config.ResolveSearchSettings());
-        if (job is not (SongJob or AlbumJob) || job is AlbumJob && job.Config.Output.AlbumArtOnly) return null;
+        if (job is not (SongJob or AlbumJob)) return null;
         var match = await FindExistingAsync(job, ctx, job, skipCtx);
         if (match == null)
             return null;
@@ -158,7 +158,7 @@ internal sealed class SkipEvaluationCoordinator
         => job switch
         {
             SongJob song => indexEditor.PreviousRunResult(song),
-            AlbumJob album when !album.Config.Output.AlbumArtOnly => indexEditor.PreviousRunResult(album),
+            AlbumJob album => indexEditor.PreviousRunResult(album),
             _ => null,
         };
 

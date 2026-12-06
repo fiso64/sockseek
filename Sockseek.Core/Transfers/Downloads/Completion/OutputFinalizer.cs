@@ -92,14 +92,10 @@ internal sealed class OutputFinalizer
         AlbumJob album,
         FileManager organizer,
         List<SongJob>? chosenFiles,
-        List<SongJob>? additionalImages,
         JobOutcome outcome,
         bool allowOverwrite)
     {
-        var filesToOrganize = (chosenFiles ?? [])
-            .Concat(additionalImages ?? [])
-            .Distinct()
-            .ToList();
+        var filesToOrganize = (chosenFiles ?? []).Distinct().ToList();
         if (filesToOrganize.Count == 0)
             return ValueTask.FromResult(OutputFinalizationResult.Completed(outcome));
 
@@ -109,22 +105,21 @@ internal sealed class OutputFinalizer
             try
             {
                 if (!string.IsNullOrEmpty(album.DownloadPath))
-                    organizer.OrganizeAlbum(album, filesToOrganize, additionalImages,
+                    organizer.OrganizeAlbum(album, filesToOrganize,
                         placeFile: (file, destination, cleanupRoot) =>
                         {
                             string path = PlaceFile(cache, file, destination, cleanupRoot, album, allowOverwrite, out bool skipped);
                             if (skipped) JobOutcomeCommitter.Commit(file, JobOutcome.AlreadyExists(path));
                             return path;
                         });
-                EnsureAlbumFilesLeftStaging(album, chosenFiles, additionalImages, outcome);
+                EnsureAlbumFilesLeftStaging(album, chosenFiles, outcome);
                 RefreshSuccessfulAlbumPath(album, filesToOrganize, outcome);
                 PublishDownloadedFileCache(cache, chosenFiles);
-                PublishDownloadedFileCache(cache, additionalImages);
                 return OutputFinalizationResult.Completed(outcome);
             }
             catch (Exception ex)
             {
-                var strandedPath = SuccessfulFiles(chosenFiles, additionalImages)
+                var strandedPath = SuccessfulFiles(chosenFiles)
                     .Select(file => file.DownloadPath)
                     .FirstOrDefault(path => OutputStaging.Contains(path, album.Config.Output));
                 var organizationException = AsOrganizationException(ex, strandedPath, album.DownloadPath);
@@ -326,13 +321,12 @@ internal sealed class OutputFinalizer
     private static void EnsureAlbumFilesLeftStaging(
         AlbumJob album,
         IEnumerable<SongJob>? chosenFiles,
-        IEnumerable<SongJob>? additionalImages,
         JobOutcome outcome)
     {
         if (outcome.TerminalOutcome != JobTerminalOutcome.Succeeded)
             return;
 
-        var stranded = SuccessfulFiles(chosenFiles, additionalImages)
+        var stranded = SuccessfulFiles(chosenFiles)
             .FirstOrDefault(file => OutputStaging.Contains(file.DownloadPath, album.Config.Output));
         if (stranded == null)
             return;
@@ -344,11 +338,8 @@ internal sealed class OutputFinalizer
             new InvalidOperationException("A successful album cannot retain a successfully downloaded child in staging."));
     }
 
-    private static IEnumerable<SongJob> SuccessfulFiles(
-        IEnumerable<SongJob>? chosenFiles,
-        IEnumerable<SongJob>? additionalImages)
+    private static IEnumerable<SongJob> SuccessfulFiles(IEnumerable<SongJob>? chosenFiles)
         => (chosenFiles ?? [])
-            .Concat(additionalImages ?? [])
             .Where(file => file.TerminalOutcome == JobTerminalOutcome.Succeeded)
             .Distinct();
 

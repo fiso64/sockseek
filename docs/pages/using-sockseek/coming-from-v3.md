@@ -27,6 +27,7 @@ These options no longer exist:
 - **`--shared-files` and `--shared-folders`**: they only set the numbers reported to the Soulseek server. The daemon now [shares real folders](./daemon.md) and reports their actual counts.
 - **`--skip-mode-output-dir` and `--skip-mode-music-dir`**: inputs that keep an index skip what it records unless `--no-skip-existing` is set. To match files in the download folder by name or tag, list it with `--skip-music-dir`, which now takes several folders, and choose the match with `--skip-match name|tag`.
 - **`--skip-check-cond` and `--skip-check-pref-cond`**: use `--skip-check required` or `--skip-check preferred`.
+- **`--album-art` and `--album-art-only`**: albums are downloaded with the images in their folder.
 
 Downloads no longer open a Spotify login in the browser, and `--spotify-token` is gone. Log in once with `sockseek spotify-login` and set `spotify-refresh` to the token it prints. See [setting up Spotify](../downloading/auto-downloads.md#setting-up-spotify).
 

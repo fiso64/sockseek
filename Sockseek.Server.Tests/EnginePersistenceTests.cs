@@ -561,7 +561,6 @@ public sealed class EnginePersistenceTests
         var fallbackPayload = (SongJobPayloadDto)HistoricalJobDtoMapper.ToPayload(retainedFallback);
         Assert.AreEqual(new FallbackSourceDto("Other provider", "Source title", "source-reference"), fallbackPayload.Fallback);
         Assert.AreEqual("/music/actual.opus", fallbackPayload.File.DownloadPath);
-        Assert.IsNull(HistoricalJobDtoMapper.ToSelectedFileTarget(retainedFallback));
 
         var cancelledPayload = (SongJobPayloadDto)HistoricalJobDtoMapper.ToPayload(
             ToPersistedJob(mutations[cancelledSong.Id]));

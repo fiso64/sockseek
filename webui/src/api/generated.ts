@@ -9727,8 +9727,6 @@ export interface components {
         AddRoomMemberRequestDto: {
             username: string;
         };
-        /** @enum {unknown} */
-        AlbumArtOption: "Default" | "Most" | "Largest" | null;
         AlbumFolderDownloadSelectionDto: {
             files?: null | components["schemas"]["FileCandidateRefDto"][];
             /** @default false */
@@ -10364,7 +10362,7 @@ export interface components {
         DirectoryManifestEntryDto: {
             /** Format: int32 */
             ordinal: number;
-            target?: null | {
+            target: {
                 username: string;
                 filename: string;
                 /** Format: int64 */
@@ -10395,8 +10393,6 @@ export interface components {
             /** Format: int64 */
             totalKnownBytes: number;
             childrenMaterialized: boolean;
-            /** Format: int32 */
-            supplementalEntryCount: number;
             /** Format: int64 */
             jobRevision: number;
             items: components["schemas"]["DirectoryManifestEntryDto"][];
@@ -11949,8 +11945,6 @@ export interface components {
             indexFilePath?: null | string;
             incompleteAlbumAction?: null | components["schemas"]["IncompleteAlbumActionSettingsPatchDto"];
             onComplete?: null | components["schemas"]["CollectionPatchDtoOfstring"];
-            albumArtOnly?: null | boolean;
-            albumArtOption?: null | components["schemas"]["AlbumArtOption"];
             clearWriteIndex?: null | boolean;
         };
         PageDtoOfBrowseDirectoryEntryDto: {

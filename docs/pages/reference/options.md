@@ -244,15 +244,9 @@ These apply when Sockseek searches for a song, album or list and picks the files
                                 - for inequalities, e.g '5+' for five or more tracks.
                                 Spotify/Bandcamp inputs automatically set album-track-count
                                 to n+.
---album-art-only                Only download album art for the provided album; implies
-                                album-art=largest when album-art is default
 
 --[no-]browse-folder            Automatically browse user shares to get all files in the
                                 selected album folder (default: on)
---album-art <option>            Retrieve additional images after downloading the album:
-                                'default': No additional images
-                                'largest': Download from the folder with the largest image
-                                'most': Download from the folder containing the most images
 --incomplete-album-action <a>   What to do with completed album files when the album
                                 does not complete. Values: 'move' to move to {configured
                                 output dir}/failed, 'move:<path>' to move to a custom path,

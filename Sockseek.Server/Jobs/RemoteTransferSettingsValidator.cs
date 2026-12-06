@@ -58,8 +58,6 @@ public static class RemoteTransferSettingsValidator
             if (output.M3uFilePath != null) invalid.Add("Output.M3uFilePath");
             if (output.IndexFilePath != null) invalid.Add("Output.IndexFilePath");
             if (output.IncompleteAlbumAction != null) invalid.Add("Output.IncompleteAlbumAction");
-            if (output.AlbumArtOnly != null) invalid.Add("Output.AlbumArtOnly");
-            if (output.AlbumArtOption != null) invalid.Add("Output.AlbumArtOption");
         }
 
         if (invalid.Count > 0)

@@ -60,9 +60,7 @@ internal static class EffectiveSettingsMapper
                 settings.Output.IndexFilePath,
                 new IncompleteAlbumActionSettingsPatchDto(
                     incompleteAlbum.Kind, incompleteAlbum.Path),
-                OnComplete: null,
-                settings.Output.AlbumArtOnly,
-                settings.Output.EffectiveAlbumArtOption),
+                OnComplete: null),
             Search: ToSearchSettings(settings.ResolveSearchSettings()),
             Skip: new SkipSettingsPatchDto(
                 settings.Skip.SkipExisting,

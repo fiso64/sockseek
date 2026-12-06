@@ -196,7 +196,6 @@ public class OpenApiContractTests
     {
         ServerPrintOption combinedPrint = ServerPrintOption.Jobs | ServerPrintOption.Full;
         var settings = new DownloadSettingsPatchDto(
-            Output: new OutputSettingsPatchDto(AlbumArtOption: AlbumArtOption.Largest),
             Skip: new SkipSettingsPatchDto(SkipCheck: SkipCheck.Preferred),
             Extraction: new ExtractionSettingsPatchDto(
                 InputType: ServerInputType.SoulseekLink,
@@ -212,7 +211,6 @@ public class OpenApiContractTests
 
         Assert.AreEqual(JsonValueKind.Number, settingsJson.RootElement.GetProperty("printOption").ValueKind);
         Assert.AreEqual((int)combinedPrint, settingsJson.RootElement.GetProperty("printOption").GetInt32());
-        Assert.AreEqual("Largest", settingsJson.RootElement.GetProperty("output").GetProperty("albumArtOption").GetString());
         Assert.AreEqual("Preferred", settingsJson.RootElement.GetProperty("skip").GetProperty("skipCheck").GetString());
         Assert.AreEqual("SoulseekLink", settingsJson.RootElement.GetProperty("extraction").GetProperty("inputType").GetString());
         Assert.AreEqual("General", settingsJson.RootElement.GetProperty("extraction").GetProperty("requestedMode").GetString());

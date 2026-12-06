@@ -275,10 +275,8 @@
   let liveTransfersByJob = $derived(new Map(liveTransfers
     .filter((transfer) => transfer.identity.jobId && !transfer.status.isTerminal)
     .map((transfer) => [transfer.identity.jobId!, transfer])));
-  let fileStatesPending = $derived(manifestEntries.some(entry => entry.childJobId && !entry.target
-    && !entry.child && !liveJobsById.has(entry.childJobId)));
   let moreFolderFiles = $derived(manifestNext != null);
-  let folderFileCount = $derived(manifest ? Number(manifest.entryCount) + Number(manifest.supplementalEntryCount) : null);
+  let folderFileCount = $derived(manifest ? Number(manifest.entryCount) : null);
   let folderFiles = $derived(manifestEntries.map(entry => directoryManifestFileRow(entry, {
     child: entry.childJobId && liveJobsById.has(entry.childJobId)
       ? liveJobsById.get(entry.childJobId)! : entry.child,
@@ -379,11 +377,9 @@
         }
         // Child registration/outcomes already arrive on the live stream. Only
         // membership, an attempt change or retirement needs another file page.
-        const membershipChanged = manifest && directory && Number(directory.fileCount)
-          !== Number(manifest.entryCount) + Number(manifest.supplementalEntryCount);
+        const membershipChanged = manifest && directory && Number(directory.fileCount) !== Number(manifest.entryCount);
         if (attempt !== null && (manifest && (Number(manifest.attemptNumber) !== attempt || membershipChanged || lifecycleChanged
-          || outcomesChanged && !liveRoot
-          || fileStatesPending && next.summary.lifecycle.lifecycleState !== 'Terminal' && Date.now() - manifestCheckedAt >= 2_000)
+          || outcomesChanged && !liveRoot)
           || (!manifest || !manifest.childrenMaterialized) && Date.now() - manifestCheckedAt >= 2_000)) {
           if (manifest && Number(manifest.attemptNumber) !== attempt) {
             manifest = null;

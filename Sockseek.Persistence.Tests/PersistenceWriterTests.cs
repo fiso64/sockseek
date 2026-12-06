@@ -336,7 +336,7 @@ public sealed class PersistenceWriterTests
     {
         var inbox = new PersistenceInbox(new(), new());
         var job = Job(Guid.NewGuid(), Guid.NewGuid(), 1, PersistenceMutationPriority.Ordinary);
-        DirectoryManifestSnapshot Manifest(int attempt) => new(attempt, new("Folder", [], 0), false, [], []);
+        DirectoryManifestSnapshot Manifest(int attempt) => new(attempt, new("Folder", [], 0), false, []);
         var first = job with { DirectoryManifest = Manifest(1) };
         var second = job with { Revision = 2, DirectoryManifest = Manifest(2) };
         foreach (var mutation in new[] { first, second, job with { Revision = 4 } })
@@ -672,14 +672,14 @@ public sealed class PersistenceWriterTests
         ], 10);
         var first = Job(runtime.RuntimeId, jobId, 1, PersistenceMutationPriority.Structural, kind: "RemoteDirectory") with
         {
-            DirectoryManifest = new DirectoryManifestSnapshot(1, Plan("First"), false, [], []),
+            DirectoryManifest = new DirectoryManifestSnapshot(1, Plan("First"), false, []),
             PayloadJson = new(() => "{\"Directory\":{\"AttemptNumber\":1}}"),
         };
         var second = first with
         {
             Revision = 2,
             Sequence = 2,
-            DirectoryManifest = new DirectoryManifestSnapshot(2, Plan("Second"), false, [], []),
+            DirectoryManifest = new DirectoryManifestSnapshot(2, Plan("Second"), false, []),
             PayloadJson = new(() => "{\"Directory\":{\"AttemptNumber\":2}}"),
         };
         var sibling = Job(runtime.RuntimeId, Guid.NewGuid(), 3, PersistenceMutationPriority.Structural);
@@ -691,7 +691,7 @@ public sealed class PersistenceWriterTests
                 WHEN NEW.display_root = 'Rejected'
                 BEGIN SELECT RAISE(ABORT, 'rejected manifest'); END;
                 """);
-            sibling = sibling with { DirectoryManifest = new(1, Plan("Rejected"), false, [], []) };
+            sibling = sibling with { DirectoryManifest = new(1, Plan("Rejected"), false, []) };
         }
         else sibling = sibling with { DisplayId = 0 };
         var health = await RunCompletedWriterAsync(database, failureStage == "none"
@@ -711,80 +711,17 @@ public sealed class PersistenceWriterTests
     }
 
     [TestMethod]
-    [DataRow(false)]
-    [DataRow(true)]
-    public async Task DirectoryManifest_PagesSupplementalFilesWithMissingChildrenAndAppendOnlyOrdinals(bool retainTargets)
-    {
-        await using var database = new WriterDatabase();
-        var session = new PersistenceRuntimeSession(database.Factory);
-        var runtime = (await session.StartAsync("supplemental-manifest-test")).Runtime;
-        Guid jobId = Guid.NewGuid();
-        Guid[] supplemental = Enumerable.Range(0, 501).Select(_ => Guid.NewGuid()).ToArray();
-        var plan = new DirectoryTransferPlanSnapshot("Album", [
-            new(new(new("Peer", @"Album\Track.flac"), 123, ".flac", null, null, null, null, null), []),
-        ], 123);
-        PeerFileTarget[] targets = Enumerable.Range(0, 501).Select(index => new PeerFileTarget(
-            new("ArtworkPeer", $@"Other\Artwork\{index:D3}.jpg"), 128, ".jpg", null, null, null, null, null)).ToArray();
-        var owner = Job(runtime.RuntimeId, jobId, 1, PersistenceMutationPriority.Structural, kind: "Album") with
-        {
-            DirectoryManifest = new DirectoryManifestSnapshot(1, plan, true, [Guid.NewGuid()], supplemental, retainTargets ? targets : null),
-            PayloadJson = new(() => "{\"Directory\":{\"AttemptNumber\":1}}"),
-        };
-        var lastChild = Job(runtime.RuntimeId, supplemental[^1], 2, PersistenceMutationPriority.Terminal,
-            terminal: true, kind: "Song") with { ParentJobId = jobId, WorkflowId = owner.WorkflowId };
-        await RunCompletedWriterAsync(database, [owner, lastChild]);
-        var reader = new JobHistoryReader(database.Factory);
-        var first = (await reader.GetDirectoryManifestAsync(jobId, 1, -1, 500))!;
-        Assert.AreEqual(1, first.EntryCount);
-        Assert.AreEqual(501, first.SupplementalEntryCount);
-        Assert.AreEqual(500, first.Items.Count);
-        Assert.AreEqual(499, first.NextOrdinal);
-        Assert.IsNotNull(first.Items[0].Target);
-        Assert.AreEqual(supplemental[0], first.Items[1].ChildJobId);
-        Assert.AreEqual(retainTargets ? @"Other\Artwork\000.jpg" : null, first.Items[1].Target?.Identity.Filename);
-        Assert.IsNull(first.Items[1].Child);
-        var tail = (await reader.GetDirectoryManifestAsync(jobId, 1, first.NextOrdinal!.Value, 500))!;
-        CollectionAssert.AreEqual(new[] { 500, 501 }, tail.Items.Select(item => item.Ordinal).ToArray());
-        Assert.AreEqual(supplemental[^1], tail.Items[^1].ChildJobId);
-        Assert.AreEqual("Succeeded", tail.Items[^1].Child?.TerminalOutcome);
-        Assert.IsNull(tail.NextOrdinal);
-        await using (var context = await database.Factory.CreateDbContextAsync())
-            await context.Jobs.Where(row => row.Id == supplemental[500]).ExecuteDeleteAsync();
-        var pruned = (await reader.GetDirectoryManifestAsync(jobId, 1, 499, 500))!;
-        Assert.AreEqual(501, pruned.SupplementalEntryCount);
-        Assert.AreEqual(supplemental[^1], pruned.Items[^1].ChildJobId);
-        Assert.IsNull(pruned.Items[^1].Child);
-        Assert.AreEqual(retainTargets ? @"Other\Artwork\500.jpg" : null, pruned.Items[^1].Target?.Identity.Filename);
-
-        Guid appended = Guid.NewGuid();
-        await RunCompletedWriterAsync(database, [owner with
-        {
-            Sequence = 3, Revision = 3,
-            DirectoryManifest = owner.DirectoryManifest! with
-            {
-                SupplementalJobIds = [.. supplemental, appended],
-                SupplementalTargets = retainTargets ? [.. targets, new(new("ArtworkPeer", @"Other\New.jpg"), 64, ".jpg", null, null, null, null, null)] : null,
-            },
-        }]);
-        var added = (await reader.GetDirectoryManifestAsync(jobId, 1, 501, 500))!;
-        Assert.AreEqual(502, added.SupplementalEntryCount);
-        Assert.AreEqual(502, added.Items.Single().Ordinal);
-        Assert.AreEqual(appended, added.Items.Single().ChildJobId);
-        Assert.IsNull(added.NextOrdinal);
-    }
-
-    [TestMethod]
-    public async Task Restart_ReconcilesInterruptedFolderFromCurrentAttemptIncludingSupplementalFiles()
+    public async Task Restart_ReconcilesInterruptedFolderFromCurrentAttempt()
     {
         await using var database = new WriterDatabase();
         var runtime = (await new PersistenceRuntimeSession(database.Factory).StartAsync("before")).Runtime;
         Guid folder = Guid.NewGuid();
         Guid downloaded = Guid.NewGuid(), skipped = Guid.NewGuid(), interrupted = Guid.NewGuid(), reused = Guid.NewGuid();
         var target = new PeerFileTarget(new("Peer", "Disc/track"), 100, ".flac", null, null, null, null, null);
-        var plan = new DirectoryTransferPlanSnapshot("Disc", [new(target, []), new(target, []), new(target, [])], 300);
+        var plan = new DirectoryTransferPlanSnapshot("Disc", [new(target, []), new(target, []), new(target, []), new(target, [])], 400);
         var parent = Job(runtime.RuntimeId, folder, 1, PersistenceMutationPriority.Structural, kind: "Album") with
         {
-            DirectoryManifest = new(2, plan, true, [downloaded, skipped, interrupted], [reused]),
+            DirectoryManifest = new(2, plan, true, [downloaded, skipped, interrupted, reused]),
             PayloadJson = new(() => """{"Directory":{"AttemptNumber":2}}"""),
         };
         JobPersistenceMutation Member(Guid id, string outcome, long bytes, bool reuse = false) =>
@@ -832,7 +769,7 @@ public sealed class PersistenceWriterTests
         ], 579);
         var first = Job(runtime.RuntimeId, jobId, 1, PersistenceMutationPriority.Structural, kind: "RemoteDirectory") with
         {
-            DirectoryManifest = new DirectoryManifestSnapshot(1, plan, false, [], []),
+            DirectoryManifest = new DirectoryManifestSnapshot(1, plan, false, []),
             PayloadJson = new(() => "{\"Directory\":{\"AttemptNumber\":1}}"),
         };
         await RunCompletedWriterAsync(database, [first]);
@@ -850,7 +787,7 @@ public sealed class PersistenceWriterTests
         {
             Sequence = 2,
             Revision = 2,
-            DirectoryManifest = new DirectoryManifestSnapshot(1, plan, true, [childId, Guid.NewGuid()], []),
+            DirectoryManifest = new DirectoryManifestSnapshot(1, plan, true, [childId, Guid.NewGuid()]),
         };
         var child = Job(runtime.RuntimeId, childId, 1, PersistenceMutationPriority.Terminal, terminal: true, kind: "RemoteFile") with
         {
@@ -1124,14 +1061,14 @@ public sealed class PersistenceWriterTests
             ? Job(runtimeId, Guid.NewGuid(), 1, PersistenceMutationPriority.Structural)
             : Job(runtimeId, Guid.NewGuid(), 1, PersistenceMutationPriority.Ordinary) with
             {
-                DirectoryManifest = new(1, new("Folder", [], 0), false, [], []),
+                DirectoryManifest = new(1, new("Folder", [], 0), false, []),
             };
         PersistenceMutation second = critical
             ? Job(runtimeId, Guid.NewGuid(), 1, PersistenceMutationPriority.Terminal, terminal: true)
             : ((JobPersistenceMutation)first) with
             {
                 Revision = 2,
-                DirectoryManifest = new(2, new("Folder", [], 0), false, [], []),
+                DirectoryManifest = new(2, new("Folder", [], 0), false, []),
             };
         Assert.IsTrue(inbox.TryEnqueue(first));
         ValueTask<bool> admission = inbox.EnqueueAsync(second);
@@ -3640,7 +3577,7 @@ public sealed class PersistenceWriterTests
         var plan = new DirectoryTransferPlanSnapshot("曲", entries, entries.Sum(entry => entry.Target.Size!.Value));
         var accepted = Job(runtime.RuntimeId, jobId, 1, PersistenceMutationPriority.Structural, kind: "RemoteDirectory") with
         {
-            DirectoryManifest = new DirectoryManifestSnapshot(1, plan, false, [], []),
+            DirectoryManifest = new DirectoryManifestSnapshot(1, plan, false, []),
             PayloadJson = new(() => "{\"Directory\":{\"AttemptNumber\":1}}"),
         };
         var watch = Stopwatch.StartNew();
@@ -3659,7 +3596,7 @@ public sealed class PersistenceWriterTests
         var materialized = accepted with
         {
             Sequence = 2, Revision = 2,
-            DirectoryManifest = new DirectoryManifestSnapshot(1, plan, true, children, []),
+            DirectoryManifest = new DirectoryManifestSnapshot(1, plan, true, children),
         };
         watch.Restart();
         Assert.AreEqual(0L, (await RunCompletedWriterAsync(database, [materialized])).PermanentlyFailedMutationCount);
