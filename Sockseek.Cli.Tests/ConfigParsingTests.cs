@@ -606,6 +606,7 @@ namespace Tests.ConfigParsingTests
         [DataRow("|\n\tfirst\n\tsecond", "first\nsecond\n")]
         [DataRow("|", "|")]
         [DataRow("\"|\"", "|")]
+        [DataRow("\"\"", "")]
         public void TextBlockPreservesScalarWhitespace(string source, string expected)
         {
             var file = ConfigManager.ParseConfigText("text.conf", "user-description = " + source);

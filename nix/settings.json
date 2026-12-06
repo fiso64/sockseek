@@ -164,7 +164,7 @@
   "upload-blocked-user": {"type":"list","description":"Block these users' access to your shares. Separate names with commas. Prefix with '+ ' to append one exact name.","defaultOnly":true},
   "upload-slots": {"type":"int","description":"Maximum concurrent uploads (default: 10)","defaultOnly":true},
   "upload-speed-limit-kib": {"type":"int","description":"Aggregate upload limit in KiB/s (default: unlimited)","defaultOnly":true},
-  "user-description": {"type":"string","description":"Soulseek profile description"},
+  "user-description": {"type":"string","description":"Soulseek profile description (default: a link to Sockseek)"},
   "user-picture": {"type":"string","description":"Soulseek profile picture (local image file)"},
   "username": {"type":"string","description":"Soulseek username (required)","restartRequired":true},
   "verbose": {"type":"bool","description":"Print debug logs","restartRequired":true},
