@@ -83,16 +83,8 @@ public class OutputSettings
     [SettingValidation(typeof(OnCompleteExecutor), nameof(OnCompleteExecutor.ValidateCommands))]
     public List<string>? OnComplete { get; set; }
 
-    [SettingOption("--aa", "--album-art", Parser = nameof(ParseAlbumArt))]
+    [SettingOption("--aa", "--album-art")]
     public AlbumArtOption AlbumArtOption { get; set; } = AlbumArtOption.Default;
-
-    private static AlbumArtOption ParseAlbumArt(string value, string flag) => value.ToLower().Trim() switch
-    {
-        "default" => AlbumArtOption.Default,
-        "largest" => AlbumArtOption.Largest,
-        "most" => AlbumArtOption.Most,
-        var invalid => throw new ArgumentException($"Input error: Invalid album art option '{invalid}'"),
-    };
 
     [SettingOption("--aao", "--aa-only", "--album-art-only", PerInvocation = true)]
     public bool AlbumArtOnly { get; set; }

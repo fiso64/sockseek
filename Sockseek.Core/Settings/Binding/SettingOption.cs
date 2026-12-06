@@ -177,7 +177,18 @@ public sealed class SettingOption
     {
         get
         {
-            if (parser != null || IsList || IsPresenceOnly) return null;
+            if (IsList || IsPresenceOnly) return null;
+            if (parser != null)
+            {
+                // A custom parser for a choice offers the values of its type that it accepts.
+                Type type = Nullable.GetUnderlyingType(valueType) ?? valueType;
+                if (!type.IsEnum) return null;
+                return Enum.GetNames(type).Select(SettingParser.EnumName).Where(name =>
+                {
+                    try { Invoke(parser, [name, Name]); return true; }
+                    catch (Exception) { return false; }
+                }).ToArray();
+            }
             if (ConfigValueType.IsEnum) return Enum.GetNames(ConfigValueType).Select(SettingParser.EnumName).ToArray();
             string? pattern = member?.Attribute<System.ComponentModel.DataAnnotations.RegularExpressionAttribute>()?.Pattern;
             return pattern is ['^', '(', .., ')', '$'] && pattern.IndexOfAny(['(', ')'], 2, pattern.Length - 4) < 0

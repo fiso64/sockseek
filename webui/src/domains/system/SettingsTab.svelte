@@ -5,6 +5,7 @@
   import type { Schema } from '../../api/types';
   import EmptyState from '../../components/EmptyState.svelte';
   import Icon from '../../components/Icon.svelte';
+  import SettingLink from '../../components/SettingLink.svelte';
   import ResultFilterControl from '../../components/ResultFilterControl.svelte';
   import LoadingIndicator from '../../components/LoadingIndicator.svelte';
   import type { SettingTarget } from '../../components/SettingLink.svelte';
@@ -115,6 +116,13 @@
     const text = name === 'yt-dlp' || name.startsWith('yt-dlp-') ? name.replace('yt-dlp', 'yt‑dlp').replaceAll('-', ' ')
       : name.split('-').map(word => words[word] ?? word).join(' ');
     return text.charAt(0).toUpperCase() + text.slice(1);
+  }
+  // Descriptions are shared with the command line and spell other settings as flags. Here those
+  // become links to the setting; flags that only exist on the command line stay as written.
+  const names = $derived(new Set(settings?.settings.map(setting => setting.name)));
+  function describe(text: string): { text: string; setting?: string }[] {
+    return text.split(/(--[a-z][a-z0-9-]*)/).filter(Boolean)
+      .map(part => names.has(part.slice(2)) && part.startsWith('--') ? { text: part.slice(2), setting: part.slice(2) } : { text: part });
   }
   function message(cause: unknown): string { return cause instanceof Error ? cause.message : 'Request failed.'; }
 
@@ -249,7 +257,7 @@
                     <button class="text-link" type="button" data-action="reset" disabled={busy} onclick={() => void store(setting, { unset: true })}>Reset</button>
                   {/if}
                 </div>
-                <p>{setting.description}</p>
+                <p>{#each describe(setting.description) as part, index (index)}{#if part.setting}<SettingLink setting={part.setting}><code>{part.text}</code></SettingLink>{:else}{part.text}{/if}{/each}</p>
                 {#if note(setting)}<p class="setting-note">{note(setting)}</p>{/if}
                 {#if errors[setting.name]}<p class="setting-error" role="alert">{errors[setting.name]}</p>{/if}
               </div>
@@ -327,6 +335,7 @@
   .setting-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
   .setting-title label { font-weight: 600; color: var(--text); }
   code { color: var(--faint); font-size: var(--font-sm); }
+  p :global(.text-link code) { color: inherit; white-space: nowrap; }
   .setting-title .text-link { font-size: var(--font-sm); }
   .setting-configured { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   p { margin: 2px 0 0; color: var(--muted); line-height: 1.5; overflow-wrap: anywhere; }
