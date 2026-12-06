@@ -10498,7 +10498,6 @@ export interface components {
             regexRuleCount: number;
             spotifyClientIdConfigured: boolean;
             spotifyClientSecretConfigured: boolean;
-            spotifyTokenConfigured: boolean;
             spotifyRefreshConfigured: boolean;
             youTubeApiKeyConfigured: boolean;
             ytDlpArgumentConfigured: boolean;

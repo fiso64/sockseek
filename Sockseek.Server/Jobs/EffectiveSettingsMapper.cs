@@ -40,7 +40,6 @@ internal static class EffectiveSettingsMapper
                 settings.Preprocess.Regex?.Count ?? 0,
                 !string.IsNullOrEmpty(settings.Spotify.ClientId),
                 !string.IsNullOrEmpty(settings.Spotify.ClientSecret),
-                !string.IsNullOrEmpty(settings.Spotify.Token),
                 !string.IsNullOrEmpty(settings.Spotify.Refresh),
                 !string.IsNullOrEmpty(settings.YouTube.ApiKey),
                 !string.IsNullOrEmpty(settings.YtDlp.YtdlpArgument),

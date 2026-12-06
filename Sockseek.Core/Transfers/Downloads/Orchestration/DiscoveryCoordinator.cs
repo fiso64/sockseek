@@ -65,8 +65,7 @@ internal sealed class DiscoveryCoordinator
                     ExtractorContext.ForJob(
                         job,
                         context.Events,
-                        (job.InputType ?? InputType.None).ToInputName(),
-                        context.SensitiveOutput),
+                        (job.InputType ?? InputType.None).ToInputName()),
                     job.Cts.Token).ConfigureAwait(false);
             });
         }

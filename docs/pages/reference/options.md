@@ -312,8 +312,7 @@ Extractors read inputs such as playlists and CSV files.
 --spotify-id <id>               Spotify client ID
 --spotify-secret <secret>       Spotify client secret
 --spotify-secret-file <path>    Read the Spotify client secret from a file
---spotify-token <token>         Spotify access token
---spotify-refresh <token>       Spotify refresh token
+--spotify-refresh <token>       Spotify refresh token, from sockseek spotify-login
 ```
 
 ### YouTube

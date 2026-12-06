@@ -717,7 +717,6 @@ public sealed record SubmissionSpecification(
         var bindings = new List<string>();
         if (!string.IsNullOrEmpty(effectiveSettings.Spotify.ClientId)) bindings.Add("spotify.client-id");
         if (!string.IsNullOrEmpty(effectiveSettings.Spotify.ClientSecret)) bindings.Add("spotify.client-secret");
-        if (!string.IsNullOrEmpty(effectiveSettings.Spotify.Token)) bindings.Add("spotify.token");
         if (!string.IsNullOrEmpty(effectiveSettings.Spotify.Refresh)) bindings.Add("spotify.refresh");
         if (!string.IsNullOrEmpty(effectiveSettings.YouTube.ApiKey)) bindings.Add("youtube.api-key");
         if (!string.IsNullOrEmpty(effectiveSettings.SoundCloud.AuthToken)) bindings.Add("soundcloud.auth-token");
@@ -745,8 +744,6 @@ public sealed record SubmissionSpecification(
             settings.Spotify.ClientId = credentialSource.Spotify.ClientId;
         if (credentialBindings.Contains("spotify.client-secret"))
             settings.Spotify.ClientSecret = credentialSource.Spotify.ClientSecret;
-        if (credentialBindings.Contains("spotify.token"))
-            settings.Spotify.Token = credentialSource.Spotify.Token;
         if (credentialBindings.Contains("spotify.refresh"))
             settings.Spotify.Refresh = credentialSource.Spotify.Refresh;
         if (credentialBindings.Contains("youtube.api-key"))

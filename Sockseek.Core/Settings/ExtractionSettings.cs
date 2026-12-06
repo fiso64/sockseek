@@ -124,10 +124,6 @@ public class SpotifySettings
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWriting)]
     public string? ClientSecret { get; set; }
 
-    [SettingOption("--stk", "--spotify-token", Secret = true)]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWriting)]
-    public string? Token { get; set; }
-
     [SettingOption("--str", "--spotify-refresh", Secret = true)]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWriting)]
     public string? Refresh { get; set; }

@@ -201,7 +201,6 @@ public sealed record EffectiveDownloadSettingsDto(
     int RegexRuleCount,
     bool SpotifyClientIdConfigured,
     bool SpotifyClientSecretConfigured,
-    bool SpotifyTokenConfigured,
     bool SpotifyRefreshConfigured,
     bool YouTubeApiKeyConfigured,
     bool YtDlpArgumentConfigured,

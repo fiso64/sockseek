@@ -12,6 +12,8 @@ internal enum ConfiguredCommandOptions
     Remote = 1,
     DataDirectory = 2,
     Authentication = 4,
+    // Every option is a setting: for commands that take nothing else.
+    Settings = 8,
 }
 
 /// <summary>
@@ -50,6 +52,10 @@ internal static class ConfiguredCommandDispatcher
                 return await SettingsCommands.RunAsync(ConfiguredCommandInvocation.Create(args,
                     ConfiguredCommandOptions.Remote | ConfiguredCommandOptions.DataDirectory), cancellationToken).ConfigureAwait(false);
             }
+
+            if (command == "spotify-login")
+                return await SpotifyCommands.LogInAsync(ConfiguredCommandInvocation.Create(args, ConfiguredCommandOptions.Settings),
+                    cancellationToken).ConfigureAwait(false);
 
             if (command == "database")
             {
@@ -137,6 +143,7 @@ internal sealed record ConfiguredCommandInvocation(
     EngineSettings Engine,
     DaemonSettings Daemon,
     RemoteSettings Remote,
+    DownloadSettings Download,
     string? ProfileName)
 {
     public static ConfiguredCommandInvocation Create(
@@ -148,6 +155,11 @@ internal sealed record ConfiguredCommandInvocation(
 
         for (int index = 0; index < args.Count; index++)
         {
+            if (index > 0 && options.HasFlag(ConfiguredCommandOptions.Settings))
+            {
+                bindingArguments.Add(args[index]);
+                continue;
+            }
             string original = args[index];
             SplitOption(original, out string option, out string? attachedValue);
             bool valueless = option is "--nc" or "--no-config";
@@ -182,9 +194,9 @@ internal sealed record ConfiguredCommandInvocation(
 
         var invocation = ConfigManager.ParseInvocation(bindingArguments);
         var configFile = ConfigManager.Load(ConfigManager.GetConfigPath(invocation));
-        var (engine, _, _, daemon, remote) = ConfigManager.BindAll(configFile, invocation);
+        var (engine, download, _, daemon, remote) = ConfigManager.BindAll(configFile, invocation);
         return new ConfiguredCommandInvocation(
-            commandArguments.ToArray(), configFile, engine, daemon, remote, invocation.ProfileName);
+            commandArguments.ToArray(), configFile, engine, daemon, remote, download, invocation.ProfileName);
     }
 
     private static void SplitOption(

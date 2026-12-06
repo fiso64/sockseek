@@ -95,21 +95,14 @@ namespace Sockseek.Core.Extractors;
             SourceKind? sourceKind = ClassifyInput(input);
             if (sourceKind == SourceKind.Track)
                 throw new NotSupportedException("Spotify track URLs are not supported. Use a playlist or album URL, or search by artist and song title.");
-            bool needLogin = sourceKind is SourceKind.LikedSongs or SourceKind.LikedAlbums
-                || extraction.RemoveTracksFromSource;
+            // Spotify returns a playlist's tracks only to a user who owns it or collaborates on it.
+            bool needLogin = sourceKind is not SourceKind.Album || extraction.RemoveTracksFromSource;
 
             if (string.IsNullOrEmpty(_spotify.ClientId) || string.IsNullOrEmpty(_spotify.ClientSecret))
                 throw new Exception("Spotify client ID and secret are required. Create a Spotify developer app and set spotify-id and spotify-secret.");
 
-            using var spotifySession = new Spotify(
-                _spotify.ClientId ?? "",
-                _spotify.ClientSecret ?? "",
-                _spotify.Token ?? "",
-                _spotify.Refresh ?? "",
-                context.Log,
-                context.SensitiveOutput);
-            spotifyClient = spotifySession;
-            await spotifyClient.Authorize(needLogin, extraction.RemoveTracksFromSource);
+            spotifyClient = new Spotify(_spotify, context.Log);
+            await spotifyClient.Authorize(needLogin);
 
             Job result;
 
@@ -140,30 +133,11 @@ namespace Sockseek.Core.Extractors;
             }
             else
             {
-                var songs = new List<SongJob>();
-                string? playlistName = null;
-
-                try
-                {
-                    context.Log.Info("Loading playlist");
-                    (playlistName, playlistUri, songs) = await spotifyClient.GetPlaylist(input, max, off);
-                }
-                catch (APIException ex)
-                {
-                    if (!needLogin)
-                    {
-                        await spotifyClient.Authorize(true, extraction.RemoveTracksFromSource);
-                        try
-                        {
-                            (playlistName, playlistUri, songs) = await spotifyClient.GetPlaylist(input, max, off);
-                        }
-                        catch (APIException retryEx)
-                        {
-                            throw SpotifyApiRequestException.Create("Spotify playlist request after user authorization", retryEx);
-                        }
-                    }
-                    else throw SpotifyApiRequestException.Create("Spotify playlist request", ex);
-                }
+                context.Log.Info("Loading playlist");
+                List<SongJob> songs;
+                string playlistName;
+                try { (playlistName, playlistUri, songs) = await spotifyClient.GetPlaylist(input, max, off); }
+                catch (APIException ex) { throw SpotifyApiRequestException.Create("Spotify playlist request", ex); }
 
                 if (!string.IsNullOrWhiteSpace(playlistUri))
                 {
@@ -256,166 +230,86 @@ namespace Sockseek.Core.Extractors;
     }
 
 
-    public class Spotify : IDisposable
+    public class Spotify
     {
-        private EmbedIOAuthServer? _server;
-        private readonly string _clientId;
-        private readonly string _clientSecret;
-        private string _clientToken;
-        private string _clientRefreshToken;
+        public const string CallbackUrl = "http://127.0.0.1:48721/callback";
+
+        private readonly SpotifySettings _settings;
         private SpotifyClient? _client;
         private readonly IJobLog _log;
-        private readonly ISensitiveOutput _sensitiveOutput;
         private bool loggedIn = false;
 
-        public Spotify(
-            string clientId = "",
-            string clientSecret = "",
-            string token = "",
-            string refreshToken = "",
-            IJobLog? log = null,
-            ISensitiveOutput? sensitiveOutput = null)
+        public Spotify(SpotifySettings settings, IJobLog? log = null)
         {
-            _clientId           = clientId ?? "";
-            _clientSecret       = clientSecret ?? "";
-            _clientToken        = token ?? "";
-            _clientRefreshToken = refreshToken ?? "";
-            _log                = log ?? ExtractorContext.None.Log;
-            _sensitiveOutput    = sensitiveOutput ?? NullSensitiveOutput.Instance;
+            _settings = settings;
+            _log      = log ?? ExtractorContext.None.Log;
         }
 
-        public async Task Authorize(bool login = false, bool needModify = false)
+        /// <summary>
+        /// Connects as the app alone, or as the user whose token the settings hold. Logging in to
+        /// get that token is a step of its own (<see cref="LogInAsync"/>): a job never waits on a browser.
+        /// </summary>
+        public async Task Authorize(bool asUser = false)
         {
             _client = null;
-            _log.Debug($"Authorizing (login={login}, modify={needModify})");
+            _log.Debug($"Authorizing (user={asUser})");
+            var config = SpotifyClientConfig.CreateDefault();
 
-            if (!login)
+            if (!asUser)
             {
-                var config   = SpotifyClientConfig.CreateDefault();
-                var request  = new ClientCredentialsRequest(_clientId, _clientSecret);
-                var response = await new OAuthClient(config).RequestToken(request);
+                var response = await new OAuthClient(config).RequestToken(
+                    new ClientCredentialsRequest(_settings.ClientId ?? "", _settings.ClientSecret ?? ""));
                 _client = new SpotifyClient(config.WithToken(response.AccessToken));
+                return;
             }
-            else
+
+            if (string.IsNullOrEmpty(_settings.Refresh))
+                throw new InvalidOperationException(
+                    "Spotify needs a login for this. Run 'sockseek spotify-login' on a computer with a browser, then set spotify-refresh to the token it prints.");
+
+            try
             {
-                Swan.Logging.Logger.NoLogging();
-                _server = new EmbedIOAuthServer(new Uri("http://127.0.0.1:48721/callback"), 48721);
-                await _server.Start();
-                _log.Debug("Auth server started");
-
-                var existingOk = false;
-                if (_clientToken.Length != 0 || _clientRefreshToken.Length != 0)
-                {
-                    existingOk = await this.TryExistingToken();
-                    loggedIn   = true;
-                }
-
-                if (!existingOk)
-                {
-                    _server.AuthorizationCodeReceived += OnAuthorizationCodeReceived;
-                    _server.ErrorReceived             += OnErrorReceived;
-
-                    var scope = new List<string>
-                    {
-                        Scopes.UserLibraryRead, Scopes.PlaylistReadPrivate, Scopes.PlaylistReadCollaborative
-                    };
-
-                    if (needModify)
-                    {
-                        scope.Add(Scopes.PlaylistModifyPublic);
-                        scope.Add(Scopes.PlaylistModifyPrivate);
-                    }
-
-                    var request = new LoginRequest(_server.BaseUri, _clientId, LoginRequest.ResponseType.Code) { Scope = scope };
-                    try { BrowserUtil.Open(request.ToUri()); }
-                    catch (Exception) { _log.Info($"Unable to open URL, manually open: {request.ToUri()}"); }
-                }
-
-                await IsClientReady();
+                var response = await new OAuthClient(config).RequestToken(new AuthorizationCodeRefreshRequest(
+                    _settings.ClientId ?? "", _settings.ClientSecret ?? "", _settings.Refresh));
+                (_client, loggedIn) = (new SpotifyClient(config.WithToken(response.AccessToken)), true);
+            }
+            catch (APIException ex)
+            {
+                throw new InvalidOperationException(
+                    $"Spotify did not accept spotify-refresh ({ex.Message}). Run 'sockseek spotify-login' again and set the new token.", ex);
             }
         }
 
-        private async Task<bool> TryExistingToken()
+        /// <summary>
+        /// Logs in through the browser and returns the refresh token. Spotify sends the browser back to
+        /// <see cref="CallbackUrl"/>, so the browser must run on this machine.
+        /// </summary>
+        public static async Task<string> LogInAsync(SpotifySettings settings, Action<Uri> open, CancellationToken cancellationToken)
         {
-            if (_clientToken.Length != 0)
+            Swan.Logging.Logger.NoLogging();
+            var callback = new Uri(CallbackUrl);
+            using var server = new EmbedIOAuthServer(callback, callback.Port);
+            var code = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            server.AuthorizationCodeReceived += (_, response) => { code.TrySetResult(response.Code); return Task.CompletedTask; };
+            server.ErrorReceived += (_, error, _) =>
             {
-                _log.Debug("Testing access with existing token...");
-                var client = new SpotifyClient(_clientToken);
-                try
-                {
-                    var me = await client.UserProfile.Current();
-                    _log.Debug("Access is good!");
-                    _client = client;
-                    return true;
-                }
-                catch (Exception ex)
-                {
-                    _log.Info($"Could not make an API call with existing token: {ex.Message}");
-                }
-            }
-
-            if (_clientRefreshToken.Length != 0)
+                code.TrySetException(new InvalidOperationException($"Spotify login failed: {error}"));
+                return Task.CompletedTask;
+            };
+            await server.Start();
+            try
             {
-                _log.Info("Trying to renew access with refresh token...");
-                var refreshRequest = new AuthorizationCodeRefreshRequest(_clientId, _clientSecret, _clientRefreshToken);
-                try
+                // One login serves every Spotify input, removing tracks from playlists included.
+                open(new LoginRequest(callback, settings.ClientId ?? "", LoginRequest.ResponseType.Code)
                 {
-                    var oauthClient    = new OAuthClient();
-                    var refreshResponse = await oauthClient.RequestToken(refreshRequest);
-                    _log.Debug("Received refreshed access token.");
-                    _clientToken = refreshResponse.AccessToken;
-                    _client      = new SpotifyClient(_clientToken);
-                    return true;
-                }
-                catch (Exception ex)
-                {
-                    _log.Info($"Could not refresh access token with refresh token: {ex}");
-                }
+                    Scope = [Scopes.UserLibraryRead, Scopes.PlaylistReadPrivate, Scopes.PlaylistReadCollaborative,
+                        Scopes.PlaylistModifyPublic, Scopes.PlaylistModifyPrivate],
+                }.ToUri());
+                var response = await new OAuthClient(SpotifyClientConfig.CreateDefault()).RequestToken(new AuthorizationCodeTokenRequest(
+                    settings.ClientId ?? "", settings.ClientSecret ?? "", await code.Task.WaitAsync(cancellationToken), callback));
+                return response.RefreshToken;
             }
-            else
-            {
-                _log.Info("No refresh token present, cannot refresh existing access");
-            }
-
-            _log.Info("Not possible to access API without login! Falling back to login flow...");
-            return false;
-        }
-
-        private async Task OnAuthorizationCodeReceived(object sender, AuthorizationCodeResponse response)
-        {
-            _log.Debug("Authorization code received");
-            if (_server != null)
-                await _server.Stop();
-
-            var config        = SpotifyClientConfig.CreateDefault();
-            _log.Debug("Getting token response..");
-            var tokenResponse = await new OAuthClient(config).RequestToken(
-                new AuthorizationCodeTokenRequest(_clientId, _clientSecret, response.Code, new Uri("http://127.0.0.1:48721/callback")));
-
-            _log.Debug("Got token");
-            _sensitiveOutput.WriteLine("spotify-token=" + tokenResponse.AccessToken);
-            _clientToken = tokenResponse.AccessToken;
-            _sensitiveOutput.WriteLine("");
-            _sensitiveOutput.WriteLine("spotify-refresh=" + tokenResponse.RefreshToken);
-            _sensitiveOutput.WriteLine("");
-            _clientRefreshToken = tokenResponse.RefreshToken;
-            _client             = new SpotifyClient(tokenResponse.AccessToken);
-            loggedIn            = true;
-        }
-
-        private async Task OnErrorReceived(object sender, string error, string? state)
-        {
-            _log.Debug($"Auth error: {error}");
-            if (_server != null)
-                await _server.Stop();
-            throw new Exception($"Aborting authorization, error received: {error}");
-        }
-
-        public async Task<bool> IsClientReady()
-        {
-            while (_client == null)
-                await Task.Delay(1000);
-            return true;
+            finally { await server.Stop(); }
         }
 
         private SpotifyClient RequireClient()
@@ -586,6 +480,9 @@ namespace Sockseek.Core.Extractors;
                 var tracks = await client.Playlists.GetPlaylistItems(playlistId, new PlaylistGetItemsRequest { Limit = limit, Offset = offset });
 
                 var items = tracks.Items;
+                // Spotify leaves the tracks out of playlists the user neither owns nor collaborates on.
+                if (items == null && songs.Count == 0)
+                    throw new InvalidOperationException("Spotify only lists the tracks of your own playlists and ones you collaborate on.");
                 if (items == null)
                     break;
 
@@ -640,11 +537,5 @@ namespace Sockseek.Core.Extractors;
             var uri      = new Uri(url);
             var segments = uri.Segments;
             return segments[^1].TrimEnd('/');
-        }
-
-        public void Dispose()
-        {
-            _server?.Dispose();
-            GC.SuppressFinalize(this);
         }
     }

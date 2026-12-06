@@ -26,6 +26,8 @@ These options no longer exist:
 - **`--concurrent-jobs`**: Use `--concurrent-searches` to pace a large download.
 - **`--shared-files` and `--shared-folders`**: they only set the numbers reported to the Soulseek server. The daemon now [shares real folders](./daemon.md) and reports their actual counts.
 
+Downloads no longer open a Spotify login in the browser, and `--spotify-token` is gone. Log in once with `sockseek spotify-login` and set `spotify-refresh` to the token it prints. See [setting up Spotify](../downloading/auto-downloads.md#setting-up-spotify).
+
 ## Changed defaults
 
 - **Album track counts from the source are enforced.** When a source such as Spotify or MusicBrainz says how many tracks an album has, a folder must have exactly that many audio files to match. In 3.x only the minimum was applied unless you opted in. Turn either limit off with `--no-extract-min-tracks` or `--no-extract-max-tracks`.

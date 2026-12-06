@@ -315,8 +315,7 @@ internal static partial class Program
             engineSettings,
             clientManager,
             localSubmissionOptionsResolver,
-            loggerFactory: loggerFactory,
-            sensitiveOutput: new CliSensitiveOutput(output));
+            loggerFactory: loggerFactory);
         await using var backend = new LocalCliBackend(
             engine,
             rootSettings,

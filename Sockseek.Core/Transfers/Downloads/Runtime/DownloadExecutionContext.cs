@@ -41,8 +41,7 @@ internal sealed class DownloadExecutionContext
         AutoProfileWorkflowReporter autoProfiles,
         SkipEvaluationCoordinator skipEvaluation,
         DownloadRunScope runtime,
-        ILoggerFactory loggerFactory,
-        ISensitiveOutput sensitiveOutput)
+        ILoggerFactory loggerFactory)
     {
         EngineSettings = engineSettings;
         ClientManager = clientManager;
@@ -60,7 +59,6 @@ internal sealed class DownloadExecutionContext
         SkipEvaluation = skipEvaluation;
         Runtime = runtime;
         LoggerFactory = loggerFactory;
-        SensitiveOutput = sensitiveOutput;
     }
 
     public EngineSettings EngineSettings { get; }
@@ -79,7 +77,6 @@ internal sealed class DownloadExecutionContext
     public SkipEvaluationCoordinator SkipEvaluation { get; }
     public DownloadRunScope Runtime { get; }
     public ILoggerFactory LoggerFactory { get; }
-    public ISensitiveOutput SensitiveOutput { get; }
     public ConcurrentDictionary<Guid, PendingTerminalTransfer> PendingTerminalTransfers { get; } = new();
 
     public JobContext Ctx(Job job) => Contexts.Get(job);

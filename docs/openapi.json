@@ -13421,7 +13421,6 @@
           "regexRuleCount",
           "spotifyClientIdConfigured",
           "spotifyClientSecretConfigured",
-          "spotifyTokenConfigured",
           "spotifyRefreshConfigured",
           "youTubeApiKeyConfigured",
           "ytDlpArgumentConfigured",
@@ -13444,9 +13443,6 @@
             "type": "boolean"
           },
           "spotifyClientSecretConfigured": {
-            "type": "boolean"
-          },
-          "spotifyTokenConfigured": {
             "type": "boolean"
           },
           "spotifyRefreshConfigured": {

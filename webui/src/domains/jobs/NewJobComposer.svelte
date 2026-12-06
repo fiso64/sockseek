@@ -369,7 +369,7 @@
           {:else if draft.choice === 'list'}
             <HelpPopover title="List file" testId="list-input-help">One input per line: a search string, a URL or the path of another file. Conditions for that line can follow it, separated by at least two spaces or a tab. <ManualLink topic="listInput">List files</ManualLink></HelpPopover>
           {:else if draft.choice === 'spotify'}
-            <HelpPopover title="Spotify input" testId="spotify-input-help"><span>Liked songs and albums use the <SettingLink section="spotify-id">Spotify account set in Settings</SettingLink>.</span> <ManualLink topic="spotifyInput">Setting up Spotify</ManualLink></HelpPopover>
+            <HelpPopover title="Spotify input" testId="spotify-input-help"><span>Uses the <SettingLink section="spotify-id">Spotify app set in Settings</SettingLink>. Playlists and liked music also need a one-time login, and playlists must be your own or ones you collaborate on.</span> <ManualLink topic="spotifyInput">Setting up Spotify</ManualLink></HelpPopover>
           {:else if draft.choice === 'soundcloud'}
             <HelpPopover title="SoundCloud input" testId="soundcloud-input-help"><span>SoundCloud needs an <SettingLink setting="soundcloud-token">OAuth token</SettingLink>, also for public items.</span> <ManualLink topic="soundcloudInput">Setting up SoundCloud</ManualLink></HelpPopover>
           {/if}</div>
