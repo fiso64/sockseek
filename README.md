@@ -18,7 +18,7 @@ Sockseek is a self-hosted Soulseek client. Run the daemon to search, download, s
 - Search results are ranked by relevance by default, so the album or song you searched for appears above results that only happen to contain the same words. You can tell it what you prefer, like FLAC over MP3. Nothing is hidden by the ranking, and you can sort by speed or size instead.
 - Search has modes for songs, albums and plain files. Group mode combines copies of the same album or song into one entry, so an artist search reads like a discography.
 - Downloads are named and sorted into folders by a format you can define.
-- The same ranking can pick files for you, for bulk downloads from a playlist, CSV or list (if you want).
+- Supports bulk downloads from a playlist (e.g., from Spotify or YouTube), or a CSV file.
 
 > [!NOTE]
 > This is the 4.0 beta. Its manual is published at [fiso64.github.io/sockseek](https://fiso64.github.io/sockseek/).
