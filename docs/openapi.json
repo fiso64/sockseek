@@ -20597,12 +20597,6 @@
             ],
             "format": "double"
           },
-          "desperateSearch": {
-            "type": [
-              "null",
-              "boolean"
-            ]
-          },
           "noRemoveSpecialChars": {
             "type": [
               "null",

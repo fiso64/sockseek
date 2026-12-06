@@ -117,6 +117,8 @@
     const reset = value === '' && (setting.type !== 'string' || setting.secret || !underneath(setting)?.text);
     if (reset) { if (modified(setting)) void store(setting, { unset: true }); }
     else if (value !== text(setting) || setting.secret) void store(setting, { text: value });
+    // Back to the value in effect: the error was about a value that is gone.
+    else delete errors[setting.name];
   }
   function storeItems(setting: Setting, next: string[]): void {
     if (!next.length && !underneath(setting)?.items?.length) void store(setting, { unset: true });

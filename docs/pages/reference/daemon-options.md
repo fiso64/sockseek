@@ -68,7 +68,8 @@ sockseek daemon                 Start the HTTP/SignalR daemon
 --web-theme <theme>             WebUI theme: flat (default), soft, 2009
 --web-color-scheme <scheme>     WebUI color scheme: dark (default), light, auto (follow the browser)
 --web-default-search-mode <mode>
-                                generic, track, album (default), song-groups, album-groups
+                                Default search mode in the WebUI: generic, track, album
+                                (default), song-groups, album-groups
 --web-default-sort <sort>       Default sort for search results: relevance (default), upload-speed,
                                 queue-depth. Modes without that sort use relevance.
 --no-web-file-type-labels       Hide the file type labels beside file names in the WebUI

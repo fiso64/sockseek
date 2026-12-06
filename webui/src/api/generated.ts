@@ -12344,7 +12344,6 @@ export interface components {
             fastSearchDelay?: null | number;
             /** Format: double */
             fastSearchMinUpSpeed?: null | number;
-            desperateSearch?: null | boolean;
             noRemoveSpecialChars?: null | boolean;
             removeSingleCharSearchTerms?: null | boolean;
             noBrowseFolder?: null | boolean;

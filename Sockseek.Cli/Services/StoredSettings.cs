@@ -163,16 +163,21 @@ public static partial class StoredSettings
             }
             else values[option.Name] = new((change.Text ?? "").ReplaceLineEndings("\n"));
 
-            // A stored value says "different from the configuration". One that repeats what the
+            // A stored value says "different from the configuration". One that means what the
             // setting would be anyway only pins it against later changes to the file, unseen.
-            var underneath = current.File.Profiles.GetValueOrDefault("default")?.Raw.GetValueOrDefault(option.Name)
-                ?? Spell(option, Defaults(option.RootType));
             var stored = values[option.Name];
-            if (!option.Secret && underneath is { Append: false } && stored.Text == underneath.Text
-                && (stored.Items ?? []).SequenceEqual(underneath.Items ?? []))
+            var (fileEngine, fileDownload, _, fileDaemon, _) = ConfigManager.BindAll(current.File, invocation);
+            object fileRoot = Root(option.RootType, fileEngine, fileDownload, fileDaemon);
+            if (option.IsAutomaticBool && stored.Text == "auto")
+            {
+                if (Spell(option, fileRoot)?.Text != "auto")
+                    throw new ArgumentException($"'{option.Name}' is set in the configuration file: it can be turned on or off here, but not back to automatic.");
                 values.Remove(option.Name);
-            else if (option.IsAutomaticBool && stored.Text == "auto")
-                throw new ArgumentException($"'{option.Name}' is set in the configuration file: it can be turned on or off here, but not back to automatic.");
+            }
+            // Also what is shown already: "2" where unset shows as the default 2.
+            else if (!option.Secret && (!option.Changes(fileRoot, stored)
+                || stored.Items == null && Spell(option, fileRoot) is { Items: null } shown && shown.Text == stored.Text))
+                values.Remove(option.Name);
         }
         return Render(values);
     }

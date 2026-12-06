@@ -130,7 +130,6 @@ internal static class EffectiveSettingsMapper
             FastSearch: settings.FastSearch,
             FastSearchDelay: settings.FastSearchDelay,
             FastSearchMinUpSpeed: settings.FastSearchMinUpSpeed,
-            DesperateSearch: settings.DesperateSearch,
             NoRemoveSpecialChars: settings.NoRemoveSpecialChars,
             RemoveSingleCharSearchTerms: settings.RemoveSingleCharSearchTerms,
             NoBrowseFolder: settings.NoBrowseFolder,

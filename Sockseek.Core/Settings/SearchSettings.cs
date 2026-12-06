@@ -9,10 +9,14 @@ public class SearchSettings
 {
     public const int DefaultMinShares = 2;
 
+    // No tolerance and -1 both disable the length check.
+    private static string FormatLengthTolerance(int? tolerance)
+        => (tolerance ?? -1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
     // ── Conditions ────────────────────────────────────────────────────────────
 
     [SettingOption("--af", "--format", Member = "Formats", ListSyntax = OptionListSyntax.PlainCommaSeparated, Parser = nameof(ParseFormat))]
-    [SettingOption("--lt", "--tolerance", "--length-tolerance", "--length-tol", Member = "LengthTolerance")]
+    [SettingOption("--lt", "--tolerance", "--length-tolerance", "--length-tol", Member = "LengthTolerance", Formatter = nameof(FormatLengthTolerance))]
     [SettingOption("--mbr", "--min-bitrate", Member = "MinBitrate")]
     [SettingOption("--Mbr", "--max-bitrate", Member = "MaxBitrate")]
     [SettingOption("--msr", "--min-samplerate", Member = "MinSampleRate")]
@@ -32,7 +36,7 @@ public class SearchSettings
     };
 
     [SettingOption("--paf", "--pf", "--pref-format", Member = "Formats", ListSyntax = OptionListSyntax.PlainCommaSeparated, Parser = nameof(ParseFormat))]
-    [SettingOption("--plt", "--pref-tolerance", "--pref-length-tolerance", "--pref-length-tol", Member = "LengthTolerance")]
+    [SettingOption("--plt", "--pref-tolerance", "--pref-length-tolerance", "--pref-length-tol", Member = "LengthTolerance", Formatter = nameof(FormatLengthTolerance))]
     [SettingOption("--pmbr", "--pref-min-bitrate", Member = "MinBitrate")]
     [SettingOption("--pMbr", "--pref-max-bitrate", Member = "MaxBitrate")]
     [SettingOption("--pmsr", "--pref-min-samplerate", Member = "MinSampleRate")]
@@ -179,22 +183,16 @@ public class SearchSettings
 
     // ── Search strategy ───────────────────────────────────────────────────────
 
-    [SettingOption("-d", "--desperate")]
-    public bool DesperateSearch { get; set; }
-
     /// Fallbacks: 0 normal, 1 first artist without credits, 2 other artists,
-    /// 3 legacy desperate searches. DesperateSearch also enables level 3.
-    [Range(0, 3)]
+    /// 3 legacy desperate searches.
+    [SettingOption("--fallback-level")]
+    [Range(0, 3, ErrorMessage = "{0} must be between 0 and 3.")]
     public int FallbackLevel { get; set; } = 2;
 
-    [SettingOption("--fallback-level")]
-    private static void ConfigureFallbackLevel(SettingWriter changes, string value)
+    [SettingOption("-d", "--desperate", Shorthand = true)]
+    private static void ConfigureDesperate(SettingWriter changes, bool value)
     {
-        int level = SettingParser.Integer(value, changes.Flag);
-        if (level is < 0 or > 3)
-            throw new Exception($"Input error: Option '{changes.Flag}' must be between 0 and 3");
-        changes.Set(nameof(FallbackLevel), level);
-        changes.Set(nameof(DesperateSearch), false);
+        if (value) changes.Set(nameof(FallbackLevel), 3);
     }
 
     /// Maximum additional searches after deduplication; normal searches do not count.
@@ -230,8 +228,11 @@ public class SearchSettings
     public bool GroupResults { get; set; }
 
     /// Minimum distinct sharers for group results. Null uses the backend default.
-    [SettingOption("--msa", "--min-shares-aggregate", "--min-group-shares")]
+    [SettingOption("--msa", "--min-shares-aggregate", "--min-group-shares", Formatter = nameof(FormatMinGroupShares))]
     public int? MinGroupShares { get; set; }
+
+    private static string FormatMinGroupShares(int? shares)
+        => (shares ?? DefaultMinShares).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     private int defaultMinGroupShares = DefaultMinShares;
     public int EffectiveMinGroupShares => MinGroupShares ?? defaultMinGroupShares;

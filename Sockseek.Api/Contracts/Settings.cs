@@ -62,7 +62,6 @@ public sealed record SearchSettingsPatchDto(
     bool? FastSearch = null,
     int? FastSearchDelay = null,
     double? FastSearchMinUpSpeed = null,
-    bool? DesperateSearch = null,
     bool? NoRemoveSpecialChars = null,
     bool? RemoveSingleCharSearchTerms = null,
     bool? NoBrowseFolder = null,

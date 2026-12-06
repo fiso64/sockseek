@@ -26,7 +26,12 @@ public class YtDlpSettings
     [SettingOption("--yd", "--yt-dlp")]
     public bool UseYtdlp { get; set; }
 
+    public const string DefaultArgument = "\"{id}\" -f bestaudio/best -o \"{savepath-noext}.%(ext)s\" -x";
+
     /// Command-line arguments passed to yt-dlp. Supports {id} and {savepath-noext} placeholders.
-    [SettingOption("--yda", "--yt-dlp-argument")]
+    /// Unset uses <see cref="DefaultArgument"/>.
+    [SettingOption("--yda", "--yt-dlp-argument", Formatter = nameof(FormatArgument))]
     public string? YtdlpArgument { get; set; }
+
+    private static string FormatArgument(string? argument) => string.IsNullOrEmpty(argument) ? DefaultArgument : argument;
 }

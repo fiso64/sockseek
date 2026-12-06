@@ -45,7 +45,8 @@ Input and Output Options
   --input-type <type>             [csv|youtube|spotify|bandcamp|string|list|soulseek-link|
                                   musicbrainz] (default: auto)
   -s, --song                      Song mode for string input
-  --name-format <format>          Name format for downloaded tracks. See `--help name-format`
+  --name-format <format>          Name format for downloaded tracks; empty uses the built-in
+                                  layout. See `--help name-format`
   --invalid-replace-str <str>     Replacement string for invalid path characters (default: space)
 
   --concurrent-extractors <num>   Max concurrent input extractors (default: 4)
@@ -105,7 +106,7 @@ Search Options
                                   2: also try each remaining artist (default)
                                   3: also try broader searches for artist/album/title only and
                                   relax length requirements.
-  --max-fallback-attempts <num>   Maximum fallback searches when no results are found (def: 8)
+  --max-fallback-attempts <num>   Maximum fallback searches when no results are found (default: 8)
   -d, --desperate                 Equivalent to --fallback-level 3
   --no-remove-special-chars       Keep special characters in Soulseek search terms
   --max-retries <num>             Max download retries per item (default: 10)
@@ -134,7 +135,8 @@ Search Options
   --concurrent-searches <num>     Max concurrent Soulseek searches (default: 2)
   --searches-per-time <num>       Max searches per time interval. Higher values may cause
                                   30-minute bans, see `--help notes`. (default: 34)
-  --searches-renew-time <sec>     Controls how often available searches are replenished.
+  --searches-renew-time <sec>     Seconds after which the searches allowed by
+                                  --searches-per-time are available again.
                                   See `--help notes`. (default: 220)
 
 Spotify Options
@@ -266,11 +268,11 @@ Album Download Options
                                   the folder
   --incomplete-album-action <a>   What to do with completed album files when the album
                                   does not complete. Values: 'move' to move to {configured
-                                  output dir}/failed (default), 'move:<path>' to move to a
-                                  custom path, 'delete' to delete them, or 'keep' to leave
-                                  them where they are.
-                                  A folder downloaded from search results or a peer's
-                                  shares defaults to 'keep'; --interactive picks do not.
+                                  output dir}/failed, 'move:<path>' to move to a custom path,
+                                  'delete' to delete them, 'keep' to leave them where they
+                                  are, or 'auto' (default) to keep a folder downloaded from
+                                  search results or a peer's shares and move the rest.
+                                  --interactive picks are moved.
 
 Group Download Options
 
@@ -1200,7 +1202,8 @@ Daemon Options
     --web-theme <theme>             WebUI theme: flat (default), soft, 2009
     --web-color-scheme <scheme>     WebUI color scheme: dark (default), light, auto (follow the browser)
     --web-default-search-mode <mode>
-                                    generic, track, album (default), song-groups, album-groups
+                                    Default search mode in the WebUI: generic, track, album
+                                    (default), song-groups, album-groups
     --web-default-sort <sort>       Default sort for search results: relevance (default), upload-speed,
                                     queue-depth. Modes without that sort use relevance.
     --no-web-file-type-labels       Hide the file type labels beside file names in the WebUI

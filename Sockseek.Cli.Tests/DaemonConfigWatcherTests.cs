@@ -1,3 +1,4 @@
+using Sockseek.Core.Settings;
 using Microsoft.Extensions.Options;
 using Sockseek.Api;
 using Sockseek.Cli;
@@ -74,6 +75,24 @@ public sealed class DaemonConfigWatcherTests
             await fixture.Store("upload-slots", "2");
             await fixture.Store("no-docs", "true");
             await fixture.Store("no-docs", "false");
+            await fixture.Store("skip-mode-output-dir", "INDEX");
+            Assert.AreEqual("index", fixture.Setting("skip-mode-output-dir").Value!.Text);
+            Assert.IsNull(fixture.Setting("skip-mode-output-dir").Stored);
+            // Values a parser builds are shown in option syntax, and stored only when they differ.
+            Assert.AreEqual(("2", "auto"), (fixture.Setting("fallback-level").Value!.Text, fixture.Setting("incomplete-album-action").Value!.Text));
+            await fixture.Store("incomplete-album-action", "move:/tmp/failed");
+            Assert.AreEqual("move:/tmp/failed", fixture.Setting("incomplete-album-action").Value!.Text);
+            await fixture.Store("incomplete-album-action", "auto");
+            Assert.AreEqual(("2", "forever", "off"), (fixture.Setting("min-group-shares").Value!.Text,
+                fixture.Setting("successful-job-retention-days").Value!.Text, fixture.Setting("share-rescan-interval").Value!.Text));
+            await fixture.Store("min-group-shares", "2");
+            await fixture.Store("successful-job-retention-days", "forever");
+            Assert.IsNull(fixture.Setting("min-group-shares").Stored);
+            Assert.IsNull(fixture.Setting("successful-job-retention-days").Stored);
+            Assert.AreEqual(("-1", YtDlpSettings.DefaultArgument), (fixture.Setting("length-tol").Value!.Text, fixture.Setting("yt-dlp-argument").Value!.Text));
+            await fixture.Store("fallback-level", "2");
+            Assert.IsNull(fixture.Setting("incomplete-album-action").Stored);
+            Assert.IsNull(fixture.Setting("fallback-level").Stored);
             Assert.IsNull(fixture.Setting("upload-slots").Stored);
             Assert.IsNull(fixture.Setting("no-docs").Stored);
 
@@ -87,10 +106,8 @@ public sealed class DaemonConfigWatcherTests
             Assert.IsFalse(fixture.Watcher.Read().Settings.Any(setting => setting.Name == "no-browse-folder"));
             // Every switch shows its state, whatever kind of option sets it.
             Assert.IsFalse(fixture.Watcher.Read().Settings.Any(setting => setting.Type == "bool" && setting.Value == null));
-            await fixture.Store("verbose", "true");
-            Assert.AreEqual(("true", "false"), (fixture.Setting("verbose").Value!.Text, fixture.Setting("trace").Value!.Text));
             await fixture.Store("trace", "true");
-            Assert.AreEqual(("false", "true"), (fixture.Setting("verbose").Value!.Text, fixture.Setting("trace").Value!.Text));
+            Assert.AreEqual("true", fixture.Setting("trace").Value!.Text);
             await fixture.Store("trace", "false");
             await fixture.Store("strict-conditions", "true");
             Assert.AreEqual("true", fixture.Setting("strict-conditions").Value!.Text);
@@ -98,7 +115,7 @@ public sealed class DaemonConfigWatcherTests
             Assert.AreEqual("auto", fixture.Setting("write-index").Value!.Text);
             await fixture.Store("write-index", "false");
             await fixture.Store("write-index", "auto");
-            foreach (string name in new[] { "verbose", "trace", "strict-conditions", "write-index" })
+            foreach (string name in new[] { "trace", "strict-conditions", "write-index" })
                 Assert.IsNull(fixture.Setting(name).Stored, name);
 
             // An invalid or locked edit stores nothing, also when sent with a valid one.
@@ -114,8 +131,8 @@ public sealed class DaemonConfigWatcherTests
             // Options that describe one invocation, or repeat another, are not daemon settings.
             await Assert.ThrowsExactlyAsync<ArgumentException>(() => fixture.Store("input-type", "csv"));
             var names = fixture.Watcher.Read().Settings.Select(setting => setting.Name).ToHashSet();
-            Assert.IsFalse(names.Overlaps(["input", "print-json", "album", "password-file", "skip-existing", "cond", "pref"]));
-            Assert.IsTrue(names.IsSupersetOf(["no-skip-existing", "password", "verbose", "no-listen"]));
+            Assert.IsFalse(names.Overlaps(["input", "print-json", "album", "password-file", "skip-existing", "cond", "pref", "album-track-count", "desperate", "verbose"]));
+            Assert.IsTrue(names.IsSupersetOf(["no-skip-existing", "password", "trace", "no-listen"]));
 
             // Secrets are stored but never reported; startup-only settings ask for a restart.
             await fixture.Store("pass", "hunter2");

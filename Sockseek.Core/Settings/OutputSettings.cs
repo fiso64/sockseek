@@ -44,8 +44,8 @@ public class OutputSettings
     public string? IndexFilePath { get; set; }
 
     /// Controls what happens to completed files when another file in the album fails.
-    /// Unset means move to {ParentDir}/failed.
-    [SettingOption("--iaa", "--incomplete-album-action", Parser = nameof(ParseIncompleteAlbumAction))]
+    /// Unset (auto) keeps hand-picked folders and moves the rest to {ParentDir}/failed.
+    [SettingOption("--iaa", "--incomplete-album-action", Parser = nameof(ParseIncompleteAlbumAction), Formatter = nameof(FormatIncompleteAlbumAction))]
     public IncompleteAlbumActionSettings IncompleteAlbumAction { get; set; } = new();
 
     private static IncompleteAlbumActionSettings ParseIncompleteAlbumAction(string value, string flag)
@@ -63,6 +63,7 @@ public class OutputSettings
         {
             action.Kind = text.ToLowerInvariant() switch
             {
+                "auto" => null,
                 "move" => IncompleteAlbumActionKind.Move,
                 "delete" => IncompleteAlbumActionKind.Delete,
                 "keep" => IncompleteAlbumActionKind.Keep,
@@ -71,6 +72,14 @@ public class OutputSettings
         }
         return action;
     }
+
+    private static string FormatIncompleteAlbumAction(IncompleteAlbumActionSettings action) => action.Kind switch
+    {
+        IncompleteAlbumActionKind.Delete => "delete",
+        IncompleteAlbumActionKind.Keep => "keep",
+        IncompleteAlbumActionKind.Move => action.Path is { } path ? "move:" + path : "move",
+        _ => "auto",
+    };
 
     [SettingOption("--oc", "--on-complete", ListSyntax = OptionListSyntax.SingleItem)]
     [SettingValidation(typeof(OnCompleteExecutor), nameof(OnCompleteExecutor.ValidateCommands))]

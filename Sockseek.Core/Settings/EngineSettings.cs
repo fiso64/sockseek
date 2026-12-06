@@ -66,7 +66,8 @@ public class EngineSettings
 
     /// Verbosity level for the engine's own log output.
     /// The CLI reads this to configure the console logger.
-    [SettingOption("-v", "--debug", "--verbose", FixedValue = "Debug")]
+    // The daemon always logs debug messages: only trace changes anything there.
+    [SettingOption("-v", "--debug", "--verbose", FixedValue = "Debug", PerInvocation = true)]
     [SettingOption("-vv", "--trace", FixedValue = "Trace")]
     public Microsoft.Extensions.Logging.LogLevel LogLevel { get; set; } = LogLevel.Information;
 

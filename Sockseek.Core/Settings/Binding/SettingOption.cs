@@ -23,6 +23,9 @@ public sealed class SettingOptionAttribute(params string[] names) : Attribute
     public string[] Names { get; } = names;
     public string? Member { get; init; }
     public string? Parser { get; init; }
+    /// Writes the setting back in this option's syntax, for values a parser builds:
+    /// a static method taking the setting's value, or for a compound option its settings group.
+    public string? Formatter { get; init; }
     public string? FixedValue { get; init; }
     public bool Clear { get; init; }
     public bool Negate { get; init; }
@@ -68,6 +71,7 @@ public sealed class SettingOption
     private readonly string prefix;
     private readonly Type valueType;
     private readonly MethodInfo? parser;
+    private readonly MethodInfo? formatter;
 
     internal SettingOption(Type rootType, string prefix, SettingOptionAttribute declaration,
         SettingMember? member, MethodInfo? method, Type declaringType)
@@ -78,6 +82,9 @@ public sealed class SettingOption
         this.member = member;
         this.method = method;
         Category = declaringType.GetCustomAttribute<SettingCategoryAttribute>()?.Name;
+        formatter = declaration.Formatter == null ? null : declaringType.GetMethod(declaration.Formatter,
+            BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException($"Missing option formatter {declaringType.Name}.{declaration.Formatter}");
         valueType = member?.ValueType ?? method!.GetParameters()[1].ParameterType;
         parser = declaration.Parser == null ? null : declaringType.GetMethod(declaration.Parser,
             BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
@@ -110,6 +117,22 @@ public sealed class SettingOption
     /// Whether this option, given as on, would leave the settings as they are: for flags
     /// (including ones that set an enum or clear a value) and on/off options that set
     /// several fields. Null for any other option.
+    /// Whether giving this option <paramref name="value"/> would leave the settings as they are.
+    /// Compares what the value means, not how it is written: "INDEX" and "index", "200" and "0200".
+    public bool Changes(object root, OptionValue value)
+    {
+        var changes = new SettingsPatchBuilder();
+        try
+        {
+            if (value.Items is { } items) BindList(changes, items, "--" + Name, value.Append);
+            else Bind(changes, value.Text ?? "", "--" + Name);
+            var copy = SettingsSchema.CopyValue(root)!;
+            changes.Build().ApplyTo(copy);
+            return !SettingsSchema.ValuesEqual(copy, root);
+        }
+        catch (Exception) { return true; } // An invalid value is reported where it is stored.
+    }
+
     public bool? SwitchState(object root)
     {
         if (IsList || !(IsPresenceOnly && member != null || member == null && ConfigValueType == typeof(bool))) return null;
@@ -139,6 +162,12 @@ public sealed class SettingOption
     /// the option cannot express it (custom parsers, compound and presence-only options).
     public OptionValue? Format(object root)
     {
+        if (formatter != null)
+        {
+            object? subject = member != null ? member.Get(root)
+                : prefix.Length == 0 ? root : SettingsSchema.For(RootType).GetMember(prefix.TrimEnd('.')).Get(root);
+            return Invoke(formatter, [subject]) is string text ? new(text) : null;
+        }
         if (member == null || IsPresenceOnly || declaration.CredentialFile) return null;
         object? value = member.Get(root);
         if (IsList)
@@ -146,11 +175,14 @@ public sealed class SettingOption
         if (parser != null)
         {
             // A custom parser has no formatter: offer the usual spellings and keep the one it reads back.
-            if (value == null) return null;
             static string Number(double number) => number.ToString(CultureInfo.InvariantCulture);
-            string[] spellings = value is TimeSpan time
-                ? [time.ToString("c"), Number(time.TotalDays), Number(time.TotalHours), Number(time.TotalMinutes), Number(time.TotalSeconds)]
-                : [Convert.ToString(value, CultureInfo.InvariantCulture) ?? ""];
+            string[] spellings = value switch
+            {
+                null => ["off", "forever", "none", "auto"],
+                TimeSpan time => [time.ToString("c"), Number(time.TotalDays), Number(time.TotalHours), Number(time.TotalMinutes), Number(time.TotalSeconds)],
+                Enum choice => [SettingParser.EnumName(choice), choice.ToString()],
+                _ => [Convert.ToString(value, CultureInfo.InvariantCulture) ?? ""],
+            };
             foreach (string spelling in spellings)
             {
                 try { if (SettingsSchema.ValuesEqual(Invoke(parser, [spelling, Name]), value)) return new(spelling); }

@@ -153,7 +153,7 @@ namespace Tests.Unit
                 "Fixed automatic discovery must not retain rejected hits or count them against fallback eligibility.");
             Assert.AreEqual(1, client.SearchCallCount);
 
-            settings.Search.DesperateSearch = true;
+            settings.Search.FallbackLevel = 3;
             var relaxed = await Discover();
             Assert.AreEqual(1, relaxed.Job.SearchObservationSession?.RawSnapshot().Count);
             Assert.AreEqual(1, relaxed.Candidates, "Projection must preserve candidates admitted by a deliberately relaxed fallback.");

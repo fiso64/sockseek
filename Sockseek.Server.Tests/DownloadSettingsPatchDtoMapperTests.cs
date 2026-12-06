@@ -35,7 +35,7 @@ public sealed class DownloadSettingsPatchDtoMapperTests
             // How the network search runs.
             nameof(SearchSettings.SearchTimeout), nameof(SearchSettings.ResponseLimit), nameof(SearchSettings.MaxStaleTime),
             nameof(SearchSettings.FastSearch), nameof(SearchSettings.FastSearchDelay), nameof(SearchSettings.FastSearchMinUpSpeed),
-            nameof(SearchSettings.DesperateSearch), nameof(SearchSettings.FallbackLevel), nameof(SearchSettings.MaxFallbackAttempts),
+            nameof(SearchSettings.FallbackLevel), nameof(SearchSettings.MaxFallbackAttempts),
             nameof(SearchSettings.NoRemoveSpecialChars), nameof(SearchSettings.RemoveSingleCharSearchTerms),
             // How a chosen result is downloaded.
             nameof(SearchSettings.NoBrowseFolder),
