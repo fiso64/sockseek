@@ -8,7 +8,7 @@ const base: JobSummaryDto = {
   display: { displayId: 1, workflowId: 'workflow', kind: 'Generic', appliedProfiles: [], printOption: 0, role: 'UserRoot' },
   lifecycle: { lifecycleState: 'Pending', activityPhase: 'None', terminalOutcome: 'None', skipReason: 'None',
     hasFailureDetail: false, cancellationSource: 'None', canCancel: false },
-  discovery: {}, relationships: {},
+  discovery: { resultsRemoved: false }, relationships: {},
 };
 
 export function jobSummary(fields: JobFields = {}, previous = base): JobSummaryDto {

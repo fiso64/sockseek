@@ -10798,6 +10798,8 @@ export interface components {
             publicFileCount?: null | number;
             /** Format: int32 */
             observedPeerCount?: null | number;
+            /** @default false */
+            resultsRemoved: boolean;
         };
         JobDisplayFieldsDto: {
             /** Format: int32 */
@@ -11215,6 +11217,8 @@ export interface components {
                             publicFileCount?: null | number;
                             /** Format: int32 */
                             observedPeerCount?: null | number;
+                            /** @default false */
+                            resultsRemoved: boolean;
                         };
                         relationships: {
                             /** Format: uuid */
@@ -11304,6 +11308,8 @@ export interface components {
                         publicFileCount?: null | number;
                         /** Format: int32 */
                         observedPeerCount?: null | number;
+                        /** @default false */
+                        resultsRemoved: boolean;
                     };
                     relationships?: {
                         /** Format: uuid */
@@ -13229,6 +13235,8 @@ export interface components {
                         publicFileCount?: null | number;
                         /** Format: int32 */
                         observedPeerCount?: null | number;
+                        /** @default false */
+                        resultsRemoved: boolean;
                     };
                     relationships: {
                         /** Format: uuid */
@@ -13318,6 +13326,8 @@ export interface components {
                     publicFileCount?: null | number;
                     /** Format: int32 */
                     observedPeerCount?: null | number;
+                    /** @default false */
+                    resultsRemoved: boolean;
                 };
                 relationships?: {
                     /** Format: uuid */
@@ -13969,6 +13979,8 @@ export interface components {
                             publicFileCount?: null | number;
                             /** Format: int32 */
                             observedPeerCount?: null | number;
+                            /** @default false */
+                            resultsRemoved: boolean;
                         };
                         relationships: {
                             /** Format: uuid */
@@ -14058,6 +14070,8 @@ export interface components {
                         publicFileCount?: null | number;
                         /** Format: int32 */
                         observedPeerCount?: null | number;
+                        /** @default false */
+                        resultsRemoved: boolean;
                     };
                     relationships?: {
                         /** Format: uuid */

@@ -113,6 +113,28 @@ it('displays changed whole-folder totals in the same update without another requ
   f.controller.stop();
 });
 
+it('keeps a folder\'s time-left rate through the pause between files', async () => {
+  const now = vi.spyOn(performance, 'now').mockReturnValue(0);
+  const f = fixture([row('1', 'Folder')]);
+  await f.controller.load('download', true);
+  f.controller.observe('download');
+  const moving = (bytes: number, speed: number, sequence: number) => f.update({
+    groupSummaries: groups([{ ...totals('Folder'), transferredBytes: bytes, speedBytesPerSecond: speed }], sequence) });
+  moving(0, 1000, 11);
+  for (let second = 1; second <= 10; second++) {
+    now.mockReturnValue(second * 1000);
+    moving(second * 1000, 1000, 11 + second);
+  }
+  // One file finished and the next has not reported yet: no live speed, no new bytes.
+  now.mockReturnValue(12_000);
+  moving(10_000, 0, 30);
+  const rate = f.controller.timeline.download.summaries[0]?.estimateBytesPerSecond ?? 0;
+  expect(rate).toBeGreaterThan(700);
+  expect(rate).toBeLessThan(1000);
+  f.controller.stop();
+  now.mockRestore();
+});
+
 it('moves new folders and their exact totals together and removes departed totals', async () => {
   const f = fixture([row('1', 'First')]);
   await f.controller.load('download', true);

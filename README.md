@@ -14,11 +14,12 @@ Sockseek is a self-hosted Soulseek client. Run the daemon to search, download, s
 
 ## Why Sockseek
 
-- It stays fast with a large library and long transfer lists. Sharing and answering searches costs little CPU, and pages with thousands of rows load without stalling.
-- Search results are ranked by relevance by default, so the album or song you searched for appears above results that only happen to contain the same words. You can tell it what you prefer, like FLAC over MP3. Nothing is hidden by the ranking, and you can sort by speed or size instead.
-- Search has modes for songs, albums and plain files. Group mode combines copies of the same album or song into one entry, so an artist search reads like a discography.
-- Downloads are named and sorted into folders by a format you can define.
+- Works like a classic Soulseek client when you want to browse and pick files yourself, and adds tools that make finding and downloading music easier.
+- It's fast. Sharing and answering searches costs little CPU even on large libraries, and pages with many rows load without stalling.
+- Search results can be ranked by relevance, so the album or song you searched for appears above results that only happen to contain the same words. You can tell it what you prefer, like FLAC over MP3.
+- Search has modes for songs, albums and plain files. The group search mode combines copies of the same album or song into one entry, so an artist search reads like a discography.
 - Supports bulk downloads from a playlist (e.g., from Spotify or YouTube), or a CSV file.
+- Very configurable. For example, downloads can be organized into folders by a format you define.
 
 > [!NOTE]
 > This is the 4.0 beta. Its manual is published at [fiso64.github.io/sockseek](https://fiso64.github.io/sockseek/).
@@ -27,8 +28,6 @@ Sockseek is a self-hosted Soulseek client. Run the daemon to search, download, s
 ## Getting started
 
 The [getting started guide](https://fiso64.github.io/sockseek/) covers both the daemon and the local CLI.
-
-The manual for your installed version is also available at `/docs/` on your daemon, with built-in search.
 
 ## Desktop UI
 
@@ -49,6 +48,17 @@ sockseek "Artist - Album Title" -t
 ```
 
 See [one-shot downloads](https://fiso64.github.io/sockseek/using-sockseek/one-shot), [configuration](https://fiso64.github.io/sockseek/using-sockseek/configuration), or the [CLI options](https://fiso64.github.io/sockseek/reference/options). Run `sockseek --help` for terminal help.
+
+## Soon
+
+Upcoming features:
+
+- Search completions for albums and songs when typing in the search bar.
+- Wishlists that can search periodically and download automatically.
+- A proper desktop app.
+- Soulseek protocol extensions. For example, [shared playlists](https://github.com/fiso64/sockseek/discussions/199).
+
+More details [here](https://github.com/users/fiso64/projects/1/views/7).
 
 ## Old names
 

@@ -305,6 +305,11 @@
 
   function splitQuery(query: string, delimiter = searchDelimiter(query)): void {
     const loneTitle = !delimiter && !isGroupSearchMode(value.resultMode);
+    const typed = searchRoot?.querySelector<HTMLInputElement>('#global-search-simple');
+    const from = delimiter && typed ? {
+      divider: (textX(typed, query.slice(0, delimiter.index)) + textX(typed, query.slice(0, delimiter.index + delimiter.length))) / 2,
+      title: textX(typed, query.slice(0, delimiter.index + delimiter.length)),
+    } : null;
     if (delimiter) setSplit(query.slice(0, delimiter.index), query.slice(delimiter.index + delimiter.length));
     else if (loneTitle) setSplit('', query);
     else setSplit(query, '');
@@ -312,7 +317,36 @@
     const field = loneTitle && query.trim() ? 'artist' : 'title';
     // The inputs only need the DOM update, not a later paint. A queued frame
     // could steal focus after the user has already chosen the artist field.
-    void tick().then(() => searchRoot?.querySelector<HTMLInputElement>(`#global-search-${field}`)?.focus());
+    void tick().then(() => {
+      const input = searchRoot?.querySelector<HTMLInputElement>(`#global-search-${field}`);
+      input?.focus();
+      if (from) slideSplit(from);
+    });
+  }
+
+  let measure: CanvasRenderingContext2D | null = null;
+
+  /** Where `text` ends inside the input, in viewport pixels. */
+  function textX(input: HTMLInputElement, text: string): number {
+    const style = getComputedStyle(input);
+    measure ??= document.createElement('canvas').getContext('2d');
+    if (measure) measure.font = style.font;
+    return input.getBoundingClientRect().left + parseFloat(style.paddingLeft) - input.scrollLeft
+      + (measure?.measureText(text).width ?? 0);
+  }
+
+  /** The divider grows out of the typed delimiter and the title glides from
+   * where it was typed, so splitting reads as one motion rather than a jump. */
+  function slideSplit(from: { divider: number; title: number }): void {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const divider = searchRoot?.querySelector<HTMLElement>('.search-divider');
+    const title = searchRoot?.querySelector<HTMLInputElement>('#global-search-title');
+    const field = title?.closest<HTMLElement>('.search-field');
+    if (!divider || !title || !field) return;
+    const rect = divider.getBoundingClientRect();
+    const timing = { duration: 160, easing: 'cubic-bezier(.2, .7, .3, 1)' };
+    divider.animate([{ transform: `translateX(${from.divider - rect.left - rect.width / 2}px)` }, { transform: 'none' }], timing);
+    field.animate([{ transform: `translateX(${from.title - textX(title, '')}px)` }, { transform: 'none' }], timing);
   }
 
   function focusSearch(): void {
@@ -321,6 +355,12 @@
       if (!(document.activeElement instanceof HTMLInputElement && bar?.contains(document.activeElement)))
         bar?.querySelector<HTMLInputElement>('input')?.focus();
     });
+  }
+
+  function clear(): void {
+    suppressAutoSplit = false;
+    setSimple('');
+    void tick().then(() => searchRoot?.querySelector<HTMLInputElement>('#global-search-simple')?.focus());
   }
 
   let canMerge = $derived(!(isGroupSearchMode(value.resultMode)
@@ -442,7 +482,11 @@
         <ModeIconToggle value={userValue.mode} options={userModes} ariaLabel="User browse mode" onchange={(mode) => { if (mode === 'user' || mode === 'shares') onuserchange({ ...userValue, mode }); }} bind:open={modeMenuOpen} onfocussearch={focusSearch} />
         <div class="field-group search-bar simple has-mode-picker user-browser-global-search">
           <input id="global-user-search" value={userValue.query} placeholder={userValue.mode === 'shares' ? 'Browse user files…' : 'Search users…'} autocomplete="off" spellcheck="false" aria-label={userValue.mode === 'shares' ? 'Browse user files' : 'Search users'} oninput={(event) => onuserchange({ ...userValue, query: (event.currentTarget as HTMLInputElement).value })} onkeydown={userKeydown} />
-          <span class="search-shortcut" aria-hidden="true">/</span>
+          {#if userValue.query}
+            <button type="button" class="search-clear-button" aria-label="Clear search" title="Clear search" onclick={() => { onuserchange({ ...userValue, query: '' }); focusSearch(); }}><Icon name="x" /></button>
+          {:else}
+            <span class="search-shortcut" aria-hidden="true">/</span>
+          {/if}
         </div>
       </div>
     {:else}
@@ -451,12 +495,18 @@
       <div class="field-group search-bar has-mode-picker" class:simple={value.mode === 'simple'} class:split={value.mode === 'split'}>
         {#if value.mode === 'simple'}
           <input id="global-search-simple" value={value.query} disabled={busy} placeholder={placeholder()} autocomplete="off" spellcheck="false" aria-label={placeholder().replace('…', '')} oninput={handleInput} onkeydown={keydown} />
-          <span class="search-shortcut" aria-hidden="true">/</span>
+          {#if value.query}
+            <button type="button" class="search-clear-button" aria-label="Clear search" title="Clear search" onclick={clear}><Icon name="x" /></button>
+          {:else}
+            <span class="search-shortcut" aria-hidden="true">/</span>
+          {/if}
           {#if value.resultMode !== 'generic'}<button type="button" class="search-mode-button" aria-label="split" title="Split search fields" onclick={() => splitQuery(value.query)}><Icon name="search-split" /></button>{/if}
         {:else}
           <label class="search-field"><span>artist</span><input id="global-search-artist" value={value.artist} placeholder="artist…" autocomplete="off" spellcheck="false" oninput={(event) => setSplit((event.currentTarget as HTMLInputElement).value, value.title)} onkeydown={(event) => splitKeydown(event, 'artist')} /></label>
           <span class="search-divider" aria-hidden="true"></span>
           <label class="search-field"><span>{family(value.resultMode) === 'album' ? 'album' : 'track'}</span><input id="global-search-title" value={value.title} placeholder={family(value.resultMode) === 'album' ? 'album…' : 'track…'} autocomplete="off" spellcheck="false" oninput={(event) => setSplit(value.artist, (event.currentTarget as HTMLInputElement).value)} onkeydown={(event) => splitKeydown(event, 'title')} /></label>
+          <!-- Always laid out, so the fields keep their width when it appears. -->
+          <button type="button" class="search-clear-button" aria-label="Clear search" title="Clear search" disabled={!value.artist && !value.title} onclick={clear}><Icon name="x" /></button>
           <button type="button" class="search-mode-button" aria-label="merge"
             disabled={!canMerge}
             title={canMerge ? 'Merge search fields' : 'Enter an artist to merge these fields'} onclick={merge}><Icon name="search-merge" /></button>
@@ -540,11 +590,11 @@
     </section>
     <section class="search-mode-help-notes" aria-labelledby="search-mode-notes-title">
       <h3 id="search-mode-notes-title">Notes</h3>
-      <ul>
-        <li>For better ranking and grouping, separate the artist from the album/song title with a hyphen, like <code>Artist - Title</code>. Without a separator, your query will be implicitly treated as a title in track and album modes, and as artist when grouping copies.</li>
-        <li>Change the default search mode in <SettingLink setting="web-default-search-mode" onfollow={() => modeHelpOpen = false}>Settings</SettingLink>.</li>
-        <li><ManualLink topic="downloadModes">Download modes</ManualLink></li>
-      </ul>
+      <p>Write <code>Artist - Title</code> for better ranking and grouping. Without the hyphen, the query counts as a title (or as an artist when grouping copies).</p>
+      <p class="search-mode-help-links">
+        <SettingLink setting="web-default-search-mode" onfollow={() => modeHelpOpen = false}>Edit default mode</SettingLink>
+        <ManualLink topic="downloadModes">Search modes documentation</ManualLink>
+      </p>
     </section>
   </Modal>
 {/if}

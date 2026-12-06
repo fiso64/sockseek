@@ -14332,6 +14332,10 @@
               "integer"
             ],
             "format": "int32"
+          },
+          "resultsRemoved": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -16147,6 +16151,10 @@
                                 "integer"
                               ],
                               "format": "int32"
+                            },
+                            "resultsRemoved": {
+                              "type": "boolean",
+                              "default": false
                             }
                           }
                         },
@@ -16513,6 +16521,10 @@
                             "integer"
                           ],
                           "format": "int32"
+                        },
+                        "resultsRemoved": {
+                          "type": "boolean",
+                          "default": false
                         }
                       }
                     },
@@ -23585,6 +23597,10 @@
                             "integer"
                           ],
                           "format": "int32"
+                        },
+                        "resultsRemoved": {
+                          "type": "boolean",
+                          "default": false
                         }
                       }
                     },
@@ -23951,6 +23967,10 @@
                         "integer"
                       ],
                       "format": "int32"
+                    },
+                    "resultsRemoved": {
+                      "type": "boolean",
+                      "default": false
                     }
                   }
                 },
@@ -26237,6 +26257,10 @@
                                 "integer"
                               ],
                               "format": "int32"
+                            },
+                            "resultsRemoved": {
+                              "type": "boolean",
+                              "default": false
                             }
                           }
                         },
@@ -26603,6 +26627,10 @@
                             "integer"
                           ],
                           "format": "int32"
+                        },
+                        "resultsRemoved": {
+                          "type": "boolean",
+                          "default": false
                         }
                       }
                     },

@@ -403,7 +403,7 @@ test('shows the accepted remote-directory files and keeps them after completion'
   await expect(folder).toContainText('Selected.txt');
   await expect(folder.locator('.folder-subfolder-path')).toHaveText('Nested');
   await expect(folder.locator('.folder-file-path')).toHaveText(['Selected.txt', 'Nested.jpg']);
-  await expect(folder.locator('.folder-transfer-footer').getByLabel('50% complete', { exact: true })).toBeVisible();
+  await expect(folder.locator('.folder-heading-progress')).toHaveAttribute('aria-label', '50% complete');
   await expect(folder.locator('.folder-file-progress')).toHaveCount(2);
   const jobId = new URL(page.url()).pathname.split('/').at(-1)!;
   const firstResponse = await page.request.get(`/api/jobs/${jobId}/directory-files?limit=1`);
@@ -544,7 +544,7 @@ test('isolates a directory file failure and retains both independent outcomes', 
   await page.locator('[data-testid="job-open"]').filter({ hasText: 'Fixture' }).click();
   const folder = page.locator('.folder-item-card');
   await expect(folder.locator('.folder-file-row')).toHaveCount(2);
-  await expect(folder.locator('.folder-transfer-footer').getByLabel('50% complete', { exact: true })).toBeVisible();
+  await expect(folder.locator('.folder-heading-progress')).toHaveAttribute('aria-label', '50% complete');
   await daemon.command('release-download');
   await expect(folder.locator('.transfer-state').first()).toHaveText('Partial');
   await expect(folder.locator('.progress-track')).toHaveCount(0);

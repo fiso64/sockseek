@@ -99,10 +99,11 @@ public sealed class ReadServiceTests
             new global::Tests.Server.NoOpHubContext<ServerEventHub>());
         try
         {
-            Guid source = Guid.NewGuid(), root = Guid.NewGuid(), workflow = Guid.NewGuid();
+            Guid source = Guid.NewGuid(), root = Guid.NewGuid();
             Guid runtime = persistence.Runtime!.RuntimeId;
+            // A job made from another's source is its own workflow; retention removes workflows whole.
             JobPersistenceMutation Row(Guid id, int sequence, DateTimeOffset created, Guid? sourceId) => new(
-                runtime, sequence, created, id, 1, PersistenceMutationPriority.Terminal, workflow,
+                runtime, sequence, created, id, 1, PersistenceMutationPriority.Terminal, Guid.NewGuid(),
                 null, sourceId, null, sequence, "Song", "Terminal", "None", null, "Succeeded", "None", "None",
                 "None", null, null, null, "Test", 1, null);
             Assert.IsTrue(persistence.MutationSink!.TryEnqueue(Row(source, 1, DateTimeOffset.UtcNow.AddDays(-60), null)));

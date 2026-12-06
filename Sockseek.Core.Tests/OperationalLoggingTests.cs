@@ -144,7 +144,10 @@ public sealed class OperationalLoggingTests
             new TimeoutException("peer timeout"),
             new IOException(
                 "transport stopped",
-                new SocketException((int)SocketError.OperationAborted))));
+                new SocketException((int)SocketError.OperationAborted)),
+            new Soulseek.ConnectionException(
+                "Transfer failed: Write error",
+                new IOException("write failed", new SocketException((int)SocketError.Shutdown)))));
 
         ProcessExceptionObserver.ObserveUnobservedTaskException(
             factory.CreateLogger("test"),

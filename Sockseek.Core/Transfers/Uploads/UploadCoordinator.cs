@@ -351,6 +351,16 @@ public sealed class UploadCoordinator : IAsyncDisposable
                         : UploadAdmissionRejection.Unavailable,
                     peerHash);
             }
+            // The catalog keeps a deleted or changed file until the next rescan.
+            // "File not shared." stops the peer asking again for it.
+            try
+            {
+                OpenShared(resolved).Dispose();
+            }
+            catch (SharedFileOpenException)
+            {
+                return Rejected(UploadAdmissionRejection.NotShared, peerHash);
+            }
 
             var request = new UploadAdmissionRequest(
                 TransferIds.New(),
@@ -640,6 +650,7 @@ public sealed class UploadCoordinator : IAsyncDisposable
             item.Stall = stall;
         bool Stalled() => stall.IsCancellationRequested && !item.Cancellation.IsCancellationRequested;
         bool retry = false;
+        OpenedSharedFile? opened = null;
         try
         {
             if (restrictions.IsUploadAccessBlocked(item.Request.Username, item.Endpoint))
@@ -649,12 +660,16 @@ public sealed class UploadCoordinator : IAsyncDisposable
                 item.Request.RemotePathKey,
                 stall.Token).ConfigureAwait(false);
             EnsureSameFile(item, current);
+            // Like Nicotine+, open the file before contacting the peer: a file
+            // that fails only after the peer connected makes it queue the file again.
+            opened = OpenShared(current!);
+            OpenedSharedFile file = opened;
 
             UploadProtocolOutcome outcome = await protocol.UploadAsync(
                 item.Request.Username,
                 item.Request.RemotePath,
                 item.Request.SizeBytes,
-                startOffset => OpenUploadStreamAsync(item, startOffset, stall.Token),
+                startOffset => Task.FromResult(UploadStream(item, file, startOffset)),
                 () => SetInProgress(item),
                 (bytes, speed) => SetProgress(item, bytes, speed),
                 stall.Token).ConfigureAwait(false);
@@ -753,6 +768,9 @@ public sealed class UploadCoordinator : IAsyncDisposable
         }
         finally
         {
+            // The protocol disposes a stream it received; this covers one it never asked for.
+            if (opened is not null)
+                await opened.DisposeAsync().ConfigureAwait(false);
             lock (sync)
                 item.Stall = null;
             stall.Dispose();
@@ -766,38 +784,23 @@ public sealed class UploadCoordinator : IAsyncDisposable
         }
     }
 
-    private async Task<Stream> OpenUploadStreamAsync(Work item, long startOffset, CancellationToken cancellationToken)
+    private static OpenedSharedFile OpenShared(ShareCatalogResolvedFile current)
+        => SafeSharedFileOpener.Open(
+            current.Root.LocalPath,
+            current.File.RelativePath,
+            new SharedFileFingerprint(current.File.SizeBytes, current.File.ModifiedAtUtc));
+
+    private Stream UploadStream(Work item, OpenedSharedFile opened, long startOffset)
     {
         if (startOffset < 0 || startOffset > item.Request.SizeBytes)
             throw new UploadDomainException(UploadFailureReason.InvalidOffset);
-
-        ShareCatalogResolvedFile? current = await ResolveCurrentAsync(
-            item.Request.RemotePathKey,
-            cancellationToken).ConfigureAwait(false);
-        EnsureSameFile(item, current);
-
-        var expected = new SharedFileFingerprint(
-            item.Request.SizeBytes,
-            item.ExpectedModifiedAtUtc);
-        OpenedSharedFile opened = SafeSharedFileOpener.Open(
-            current!.Root.LocalPath,
-            current.File.RelativePath,
-            expected);
-        try
+        opened.Stream.Position = startOffset;
+        lock (sync)
         {
-            opened.Stream.Position = startOffset;
-            lock (sync)
-            {
-                if (item.Attempt is not null)
-                    item.Attempt.StartOffset = startOffset;
-            }
-            return new ExactLengthReadStream(opened.Stream, item.Request.SizeBytes);
+            if (item.Attempt is not null)
+                item.Attempt.StartOffset = startOffset;
         }
-        catch
-        {
-            await opened.DisposeAsync().ConfigureAwait(false);
-            throw;
-        }
+        return new ExactLengthReadStream(opened.Stream, item.Request.SizeBytes);
     }
 
     private async ValueTask<ShareCatalogResolvedFile?> ResolveCurrentAsync(

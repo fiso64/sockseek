@@ -7,13 +7,14 @@
   import { folderSources, isBusyTransfer, type FolderItemFile, type TransferPresentation } from '../../domains/presentation/items';
   import { formatBytes, formatCount, humanizeStateValue } from '../../app/format';
 
-  let { transfer, path, sizeBytes, files, filesComplete = false, circular = false, children, actions, class: extraClass = '' }: {
+  let { transfer, path, sizeBytes, files, filesComplete = false, percent, children, actions, class: extraClass = '' }: {
     transfer: TransferPresentation;
     path?: string;
     sizeBytes?: number | null;
     files?: readonly FolderItemFile[];
     filesComplete?: boolean;
-    circular?: boolean;
+    /** A moving transfer shows its progress in place of the state, which still names it. */
+    percent?: string;
     children?: Snippet;
     /** The row's own actions, repeated in the dialog so a tap on the row reaches them. */
     actions?: Snippet;
@@ -29,7 +30,7 @@
     ? daemonApi.getJob(transfer.job.jobId).then(detail => rejectionLines(detail.payload), () => []) : undefined);
   // A long queue is still one short badge.
   let queuePosition = $derived(transfer.queuePosition ? transfer.queuePosition > 999 ? '999+' : String(transfer.queuePosition) : '');
-  let classes = $derived(`status-label ${circular ? 'status-label-icon' : 'transfer-state'} ${transfer.tone ?? ''} ${isBusyTransfer(transfer) ? 'busy' : ''} ${queuePosition ? 'with-count' : ''} transfer-${transfer.direction ?? 'download'} ${extraClass}`);
+  let classes = $derived(`status-label transfer-state ${percent ? 'percent' : ''} ${transfer.tone ?? ''} ${isBusyTransfer(transfer) ? 'busy' : ''} ${queuePosition ? 'with-count' : ''} transfer-${transfer.direction ?? 'download'} ${extraClass}`);
 
   type Field = [string, string | undefined];
   function date(value?: string | null): string | undefined {
@@ -110,9 +111,9 @@
 </script>
 
 <button type="button" class={classes} onclick={() => { open = true; }}
-  aria-label={circular ? queuePosition ? `${transfer.state}, position ${transfer.queuePosition}` : transfer.state : undefined} aria-haspopup="dialog" title={transfer.tone === 'failed' && message ? message : 'Show transfer details'}>
-  {#if children}{@render children()}{:else}{transfer.state}{/if}
-  {#if queuePosition}<span class="status-label-count" data-testid="queue-position">{circular ? '' : '#'}{queuePosition}</span>{/if}
+  aria-label={percent ? transfer.state : undefined} aria-haspopup="dialog" title={transfer.tone === 'failed' && message ? message : 'Show transfer details'}>
+  {#if percent}{percent}{:else if children}{@render children()}{:else}{transfer.state}{/if}
+  {#if queuePosition}<span class="status-label-count" data-testid="queue-position">#{queuePosition}</span>{/if}
 </button>
 {#if open}
   <Modal title="Transfer details" closeLabel="Close transfer details" onclose={() => { open = false; expanded = false; }}>

@@ -74,7 +74,9 @@ public sealed record JobDiscoveryFieldsDto(
     int? RawResultCount,
     int? LockedFileCount,
     int? PublicFileCount = null,
-    int? ObservedPeerCount = null);
+    int? ObservedPeerCount = null,
+    // Retention removed this search's stored results; its counts remain.
+    bool ResultsRemoved = false);
 
 /// <summary>A cohesive replacement for job graph and provenance relationships.</summary>
 public sealed record JobRelationshipFieldsDto(

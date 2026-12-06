@@ -1672,6 +1672,10 @@ test('retains a downloaded result and recovers after raw-search retention', asyn
   await expect(page.locator('.search-results-empty')).not.toContainText('without a match');
   await expect(page.locator('.search-results-summary')).not.toContainText('0 files');
   await expect(page.locator('.folder-file-row')).toHaveCount(0);
+  // The list marks the search too, before it is opened.
+  await page.goto('/jobs');
+  await expect(page.locator(`[data-testid="job-row"][data-keyboard-item="${sourceId}"] .results-removed`)).toBeVisible();
+  await page.goto(`/jobs/${sourceId}`);
 
   await page.getByRole('button', { name: 'Search again', exact: true }).click();
   await expect(page).not.toHaveURL(new RegExp(`/jobs/${sourceId}(?:[?]|$)`));

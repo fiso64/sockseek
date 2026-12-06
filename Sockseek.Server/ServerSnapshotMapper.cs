@@ -20,7 +20,8 @@ public static class ServerSnapshotMapper
         JobSummaryStatsDto? stats = null,
         bool includeActions = true,
         (int? Public, int? Locked, int? Peers)? discoveryCounts = null,
-        bool? hasFailureDetail = null)
+        bool? hasFailureDetail = null,
+        bool resultsRemoved = false)
     {
         var effectiveLifecycleState = lifecycleState ?? job.LifecycleState;
         var effectiveActivityPhase = activityPhase ?? job.ActivityPhase;
@@ -39,7 +40,8 @@ public static class ServerSnapshotMapper
                 effectiveTerminalOutcome, job.SkipReason, job.FailureReason.ToServer(),
                 job.FailureMessage, hasFailureDetail ?? !string.IsNullOrEmpty(job.FailureDetail),
                 job.CancellationSource, includeActions && job.CanCancel),
-            new(counts.Public, counts.Locked, PublicFileCount: counts.Public, ObservedPeerCount: counts.Peers),
+            new(counts.Public, counts.Locked, PublicFileCount: counts.Public, ObservedPeerCount: counts.Peers,
+                ResultsRemoved: resultsRemoved),
             new(parentJobId, resultJobId, sourceJobId), stats);
     }
 

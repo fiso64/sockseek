@@ -45,7 +45,7 @@ public class EngineSettings
 
     [SettingOption("--user-description")]
     [SettingReloadable]
-    public string? UserDescription { get; set; }
+    public string? UserDescription { get; set; } = "Using Sockseek: https://github.com/fiso64/sockseek";
 
     // ── Concurrency ───────────────────────────────────────────────────────────
 

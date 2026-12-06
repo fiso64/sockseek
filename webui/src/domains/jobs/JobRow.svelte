@@ -28,16 +28,18 @@
   const mark = $derived(jobKindMark(job));
   // A result shown under its import is labelled as the import; otherwise the job speaks for itself.
   const typeLabel = $derived(jobTypeLine(identity.display.kind === 'Extract' ? identity : job));
+  const search = $derived(job.display.kind === 'Search');
+  // Retention removed the results; the row keeps what was found.
+  const resultsRemoved = $derived(search && !resultState && job.discovery.resultsRemoved);
   const statusLabel = $derived(resultState === 'unavailable' ? 'Result unavailable'
     : resultState === 'loading' ? 'Loading result' : jobStatusLabel(job, transfer));
-  const search = $derived(job.display.kind === 'Search');
   // Searches keep their three aligned counts; a download shows one number, its
   // full breakdown being the hover text and the detail view.
   const searchStats = $derived(search ? searchJobStats(job) : []);
   const fact = $derived(search || resultState ? '' : jobRowFact(job));
   const factDetail = $derived(search || resultState ? undefined : automaticJobCountStats(job).join(' · ') || undefined);
   // Why it did not fully succeed leads the line under the title, coloured like the status.
-  const reason = $derived(resultState ? '' : jobOutcomeDetail(job));
+  const reason = $derived(resultState ? '' : resultsRemoved ? 'Results removed' : jobOutcomeDetail(job));
   // Songs, albums and folder refreshes name the peer they come from; other kinds describe their source.
   const fromPeer = $derived(['Song', 'Album', 'RetrieveFolder'].includes(job.display.kind));
   const detail = $derived(search || job.display.kind === 'Extract' || !job.display.sourceDetail ? ''
@@ -59,7 +61,7 @@
     <span class="search-history-copy">
       <span class="search-history-query">{title}</span>
       <!-- No whitespace between parts: the separators supply the spacing. -->
-      <small class="job-row-detail">{#if identity.display.createdAtUtc}<span><RelativeTime timestamp={identity.display.createdAtUtc} lowercase /></span>{/if}{#if reason}<span class={`job-row-reason ${statusClass}`}>{reason}</span>{/if}{#if detail}<span>{detail}</span>{/if}</small>
+      <small class="job-row-detail">{#if identity.display.createdAtUtc}<span><RelativeTime timestamp={identity.display.createdAtUtc} lowercase /></span>{/if}{#if reason}<span class={`job-row-reason ${resultsRemoved ? 'failed' : statusClass}`} class:results-removed={resultsRemoved}>{reason}</span>{/if}{#if detail}<span>{detail}</span>{/if}</small>
     </span>
     {#if search}
       <span data-testid="job-stats" class="search-history-counts">

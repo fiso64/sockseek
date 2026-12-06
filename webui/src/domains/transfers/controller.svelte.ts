@@ -6,11 +6,17 @@ import { wireInteger, type Schema, type TransferStateDto } from '../../api/types
 import { mergeTransferHistory, transferGroupKeyId } from './history';
 
 type TransferDirection = 'download' | 'upload';
+/** A folder's totals, with the rate its time left is estimated from. */
+export type TransferGroupSummary = Schema<'TransferGroupSummaryDto'> & { estimateBytesPerSecond?: number };
+type FolderRate = { bytes: number; at: number; rate: number };
+/** How long the time-left rate takes to follow a change in speed. Longer than
+ * the pause between one file and the next, so the estimate survives it. */
+const estimateTimeConstantMs = 10_000;
 type TransferTimelineState = Readonly<{
   items: readonly TransferStateDto[];
   cursor: string | null;
   coverage: Schema<'TransferRetainedCoverageDto'> | null;
-  summaries: readonly Schema<'TransferGroupSummaryDto'>[];
+  summaries: readonly TransferGroupSummary[];
   summaryCoverage: Schema<'TransferRetainedCoverageDto'> | null;
   summaryError: Error | null;
   loading: boolean;
@@ -40,6 +46,7 @@ export class TransferTimelineController {
   private expandedGroups: Record<TransferDirection, Map<string, Schema<'TransferGroupExtentDto'>>> = { download: new Map(), upload: new Map() };
   /** Folders whose wider extent has been requested and not yet delivered. */
   expandingGroups = $state.raw<Record<TransferDirection, readonly string[]>>({ download: [], upload: [] });
+  private folderRates: Record<TransferDirection, Map<string, FolderRate>> = { download: new Map(), upload: new Map() };
   private observationFailed = false;
   private epochs: Partial<Record<TransferDirection, string>> = {};
   private observedDirection: TransferDirection | null = null;
@@ -127,7 +134,7 @@ export class TransferTimelineController {
     const membership = Boolean(update.windowTransferIds || update.items.length || update.removedTransferIds.length);
     const rows = membership ? mergeTransferHistory([], [...ids]
       .map(id => records.get(id)).filter((row): row is TransferStateDto => row !== undefined)) : current.items;
-    const summaries = update.groupSummaries?.items ?? current.summaries;
+    const summaries = update.groupSummaries ? this.withEstimateRates(direction, update.groupSummaries.items) : current.summaries;
     this.timeline = { ...this.timeline, [direction]: {
       ...current, items: rows, coverage: update.retainedCoverage, cursor: update.nextCursor ?? null,
       summaries, summaryCoverage: update.groupSummaries?.retainedCoverage ?? current.summaryCoverage,
@@ -136,6 +143,33 @@ export class TransferTimelineController {
       error: update.windowTransferIds ? null : current.error,
     } };
     return ids;
+  }
+
+  /** Smooth each folder's byte rate across updates. The live speed sums the
+   * files moving right now, so it drops to nothing between files; time left
+   * needs the folder's rate over the last several seconds instead. */
+  private withEstimateRates(direction: TransferDirection,
+    items: readonly Schema<'TransferGroupSummaryDto'>[]): TransferGroupSummary[] {
+    const now = performance.now();
+    const previous = this.folderRates[direction];
+    const next = new Map<string, FolderRate>();
+    const summaries = items.map(summary => {
+      const key = transferGroupKeyId(summary.key);
+      const bytes = Number(summary.transferredBytes);
+      const prior = previous.get(key);
+      let rate = Number(summary.speedBytesPerSecond) || 0;
+      // A retried file restarts its bytes; start over from the live speed.
+      if (prior && bytes >= prior.bytes) {
+        const elapsed = now - prior.at;
+        rate = prior.rate;
+        if (elapsed > 0) rate += (1 - Math.exp(-elapsed / estimateTimeConstantMs))
+          * ((bytes - prior.bytes) / elapsed * 1000 - prior.rate);
+      }
+      next.set(key, { bytes, at: now, rate });
+      return { ...summary, estimateBytesPerSecond: rate };
+    });
+    this.folderRates[direction] = next;
+    return summaries;
   }
 
   /** Show a folder's members beyond those the extent brought: one more page. */

@@ -10,7 +10,7 @@
   import TransferItemActionButton from './TransferItemActionButton.svelte';
   import RelativeTime from '../RelativeTime.svelte';
   import { insideModal } from '../../lib/keyboard';
-  import { folderItemIconPaths, type AppIconName } from '../../app/icons';
+  import { folderItemIconPaths } from '../../app/icons';
   import type { FolderItemFile, TransferPresentation } from '../../domains/presentation/items';
   import { audioSummary, basename, formatBytes, formatLength, isBusyTransfer, isTerminalTransfer, parentPath } from '../../domains/presentation/items';
   import { buildFolderTreeRows, type FolderTreeNode } from '../../domains/presentation/folder-tree';
@@ -106,6 +106,7 @@
     else toggle(!checked);
   }
 
+  let activeTransfer = $derived(transfer && !isTerminalTransfer(transfer) ? transfer : undefined);
   let transferDirectionClass = $derived(transfer?.direction ? `transfer-${transfer.direction}` : '');
 
   function openTransferDetails(event: MouseEvent): void {
@@ -113,13 +114,9 @@
     (event.currentTarget as HTMLElement).querySelector<HTMLButtonElement>('.status-label')?.click();
   }
 
-  function transferIcon(value: TransferPresentation): AppIconName {
-    return value.direction === 'upload' ? 'upload' : 'download';
-  }
-
-  // A moving transfer shows its bar; its state shrinks to a spinner beside it.
-  function usesCircularTransferState(value: TransferPresentation): boolean {
-    return value.tone === 'active';
+  // A transfer moving bytes shows its percentage in place of its state.
+  function movesBytes(value: TransferPresentation): boolean {
+    return value.tone === 'active' && !isBusyTransfer(value) && value.progressPercent !== undefined;
   }
 
   function showsInlineTransferProgress(value: TransferPresentation): boolean {
@@ -132,11 +129,10 @@
     return value.progressPercent === undefined ? '' : `${Math.round(value.progressPercent)}%`;
   }
 
-  function fileTransferSecondary(value: TransferPresentation): string {
-    // Explanations belong to the state label's details dialog, not beside it.
-    const moving = [value.speed, value.eta && `${value.eta} left`].filter(Boolean).join(' · ');
-    // The slot is free while nothing moves: say which attempt is waiting.
-    return moving || (value.attempt ? `attempt ${value.attempt}` : '');
+  // While nothing moves, say which attempt waits and how much it kept.
+  // Explanations belong to the state label's details dialog, not beside it.
+  function fileTransferWaiting(value: TransferPresentation, kept: boolean): string {
+    return [value.attempt ? `attempt ${value.attempt}` : '', kept ? fileTransferProgressText(value) : ''].filter(Boolean).join(' · ');
   }
 
   // Without path-level selection, a subfolder selects its loaded files at once.
@@ -172,14 +168,18 @@
         <bdi dir="ltr">{@render matchedPath(path, highlight, parentPath(path).length, Boolean(transfer))}</bdi>
       </strong>
     </div>
-    <!-- A one-file folder's row already shows its size; keep only the age. -->
-    {#if totalFileCount !== 1 || transfer?.createdAt}
+    <!-- A one-file folder's row already shows its size; keep only the age.
+         While the folder transfers, speed and time left lead the right-aligned
+         details, where only their own start moves, and the percentage ends them. -->
+    {#if totalFileCount !== 1 || transfer?.createdAt || activeTransfer}
       <div class="folder-heading-meta">
+        {#if activeTransfer?.speed || activeTransfer?.eta}<span class="folder-heading-rate"><TransferRate speed={activeTransfer.speed} eta={activeTransfer.eta} /></span>{/if}
         {#if totalFileCount !== 1}
           <span class="folder-file-count" class:folder-transfer-file-count={Boolean(transfer)}><strong>{transfer && !filesComplete ? `${files.length}/${totalFileCount ?? '?'}` : totalFileCount ?? '—'}</strong> files</span>
           <span class="folder-heading-size" title="Total known file size; unreported sizes are excluded.">{sizeBytes == null ? '—' : formatBytes(sizeBytes)}</span>
         {/if}
         {#if transfer?.createdAt}<span class="folder-transfer-age"><RelativeTime timestamp={transfer.createdAt} lowercase /></span>{/if}
+        {#if activeTransfer?.progressPercent !== undefined}<strong class="folder-heading-percent">{Math.round(activeTransfer.progressPercent)}%</strong>{/if}
       </div>
     {/if}
   </div>
@@ -255,23 +255,13 @@
     {#if dataStateLabel}
       <div class="item-data-state">{dataStateLabel}</div>
     {/if}
+    <!-- The rule under the heading fills, so the card keeps its height. -->
+    {#if transfer && !isTerminalTransfer(transfer) && transfer.progressPercent !== undefined}
+      <span class={`progress-track folder-heading-progress ${transfer.tone ?? ''} ${transferDirectionClass}`} aria-label={`${transfer.progressPercent.toFixed(0)}% complete`}>
+        <i style={`width:${transfer.progressPercent}%`}></i>
+      </span>
+    {/if}
   </div>
-
-  {#if transfer && !isTerminalTransfer(transfer)}
-    <div class={`transfer-card-footer folder-transfer-footer ${transfer.tone ?? ''} ${transferDirectionClass}`}>
-      {#if transfer.progressPercent !== undefined}
-        <div class="progress-track transfer-progress-track" aria-label={`${transfer.progressPercent.toFixed(0)}% complete`}>
-          <span style={`width:${transfer.progressPercent}%`}></span>
-        </div>
-      {/if}
-      {#if transfer.progressText || transfer.speed || transfer.eta}
-        <div class="transfer-progress-meta">
-          <span>{transfer.progressText ?? ''}</span>
-          <span><TransferRate speed={transfer.speed} eta={transfer.eta} /></span>
-        </div>
-      {/if}
-    </div>
-  {/if}
 
   <div class="folder-files-table" class:transfer-files={Boolean(transfer)}>
     {#each buildFolderTreeRows(files, selectedFileIds, fileLayout) as row (row.key)}
@@ -362,29 +352,28 @@
           {/if}
           <span class="folder-file-size" title={file.sizeUnknown ? 'File size is unknown' : undefined}>{file.sizeUnknown ? '—' : formatBytes(file.sizeBytes)}</span>
           {#if file.transfer}
-            {@const secondaryTransferText = fileTransferSecondary(file.transfer)}
+            {@const moving = movesBytes(file.transfer)}
             {@const showProgress = showsInlineTransferProgress(file.transfer)}
-            {@const circular = usesCircularTransferState(file.transfer)}
-            <span class="folder-file-transfer-strip">
-              {#if showProgress}
-                <span class="folder-file-progress-group">
-                  <strong class="folder-file-transfer-percent">{fileTransferProgressText(file.transfer)}</strong>
-                  <span
-                    class={`progress-track folder-file-progress ${file.transfer.tone ?? ''} ${fileDirectionClass}`}
-                    aria-label={`${file.transfer.progressPercent?.toFixed(0)}% complete`}
-                  >
-                    <i style={`width:${file.transfer.progressPercent}%`}></i>
-                  </span>
-                </span>
-              {/if}
-              {#if secondaryTransferText}
-                <small class="folder-file-transfer-detail" class:attempt={!file.transfer.speed && !file.transfer.eta} title={secondaryTransferText}>{#if file.transfer.speed || file.transfer.eta}<TransferRate speed={file.transfer.speed} eta={file.transfer.eta} />{:else}{secondaryTransferText}{/if}</small>
+            {@const waiting = moving ? '' : fileTransferWaiting(file.transfer, showProgress)}
+            <!-- Words on the row's centre line, the state last; the bar hangs below them. -->
+            <span class="folder-file-transfer-strip" class:moving>
+              {#if moving && (file.transfer.speed || file.transfer.eta)}
+                <small class="folder-file-transfer-detail"><TransferRate speed={file.transfer.speed} eta={file.transfer.eta} /></small>
+              {:else if waiting}
+                <small class="folder-file-transfer-detail" class:attempt={Boolean(file.transfer.attempt)} title={waiting}>{waiting}</small>
               {/if}
               <!-- One label across states, so its open details dialog survives a state change. -->
               <TransferStateLabel transfer={file.transfer} path={file.sourcePath ?? file.relativePath}
-                sizeBytes={file.sizeUnknown ? null : file.sizeBytes} {circular} class="folder-file-state" actions={fileActions ? dialogActions : undefined}>
-                {#if circular && !isBusyTransfer(file.transfer)}<Icon name={transferIcon(file.transfer)} />{:else if !circular}{file.transfer.state}{/if}
-              </TransferStateLabel>
+                sizeBytes={file.sizeUnknown ? null : file.sizeBytes} percent={moving ? fileTransferProgressText(file.transfer) : undefined}
+                class="folder-file-state" actions={fileActions ? dialogActions : undefined} />
+              {#if showProgress}
+                <span
+                  class={`progress-track folder-file-progress ${file.transfer.tone ?? ''} ${fileDirectionClass}`}
+                  aria-label={`${file.transfer.progressPercent?.toFixed(0)}% complete`}
+                >
+                  <i style={`width:${file.transfer.progressPercent}%`}></i>
+                </span>
+              {/if}
             </span>
           {/if}
           <!-- Retry sits with the row's actions, under the folder's own retry. -->

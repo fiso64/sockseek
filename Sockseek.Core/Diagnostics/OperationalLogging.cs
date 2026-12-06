@@ -275,6 +275,8 @@ public sealed class ProcessExceptionObserver : IDisposable
                 or SocketError.ConnectionAborted
                 or SocketError.ConnectionRefused
                 or SocketError.ConnectionReset
+                // EPIPE ("Broken pipe"): the peer closed before our write.
+                or SocketError.Shutdown
                 or SocketError.HostUnreachable
                 or SocketError.NetworkUnreachable;
         }

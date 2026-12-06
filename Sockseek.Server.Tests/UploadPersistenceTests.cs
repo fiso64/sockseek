@@ -16,6 +16,13 @@ namespace Sockseek.Server.Tests;
 [TestClass]
 public sealed class UploadPersistenceTests
 {
+    [ClassCleanup]
+    public static void DeleteSharedFiles()
+    {
+        if (Directory.Exists(FakeCatalog.RootPath))
+            Directory.Delete(FakeCatalog.RootPath, recursive: true);
+    }
+
     [TestMethod]
     public async Task TimelineObservation_FollowsRequestedExtentAndPreservesContinuation()
     {
@@ -551,12 +558,30 @@ public sealed class UploadPersistenceTests
     {
         private readonly Dictionary<RemotePathKey, ShareCatalogResolvedFile> files;
 
+        // Uploads open their file before contacting the peer, so the files exist.
+        public static readonly string RootPath =
+            Path.Combine(Path.GetTempPath(), $"sockseek-upload-persistence-{Environment.ProcessId}");
+        private static readonly string CreatedRoot = CreateRoot();
+
+        private static string CreateRoot()
+        {
+            string path = RootPath;
+            Directory.CreateDirectory(path);
+            foreach (string name in new[] { "One.bin", "Two.bin" })
+            {
+                string file = Path.Combine(path, name);
+                File.WriteAllBytes(file, new byte[100]);
+                File.SetLastWriteTimeUtc(file, DateTime.UnixEpoch);
+            }
+            return path;
+        }
+
         public FakeCatalog()
         {
             var root = new ShareCatalogRoot(
                 1,
                 "Public",
-                Path.GetTempPath(),
+                CreatedRoot,
                 RemotePathKey.CreateAlias("Public"));
             files = new[]
                 {

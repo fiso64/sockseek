@@ -963,6 +963,7 @@ public sealed class SqliteInitializationTests
         var now = new DateTimeOffset(2035, 7, 1, 0, 0, 0, TimeSpan.Zero);
         Guid runtimeId = Guid.NewGuid();
         Guid searchId = Guid.NewGuid();
+        Guid albumId = Guid.NewGuid();
         await using (var context = await database.Factory.CreateDbContextAsync())
         {
             context.RuntimeSessions.Add(new RuntimeSessionEntity
@@ -972,7 +973,13 @@ public sealed class SqliteInitializationTests
                 Version = "test",
             });
             DateTimeOffset completed = now.AddDays(-40);
-            context.Jobs.Add(JobRow(searchId, runtimeId, 1, "Terminal", completed, completed, "Search"));
+            // The search is a step of an album job: both leave history together.
+            var album = JobRow(albumId, runtimeId, 2, "Terminal", completed, completed, "Album");
+            var search = JobRow(searchId, runtimeId, 1, "Terminal", completed, completed, "Search");
+            search.WorkflowId = album.WorkflowId;
+            search.ParentJobId = albumId;
+            search.SemanticRole = "ExecutionChild";
+            context.Jobs.AddRange(album, search);
             context.SearchJobs.Add(new SearchJobEntity
             {
                 JobId = searchId,
@@ -1013,7 +1020,7 @@ public sealed class SqliteInitializationTests
         Assert.AreEqual(0, first.PrunedJobs);
         await using (var context = await database.Factory.CreateDbContextAsync())
         {
-            Assert.IsTrue(await context.Jobs.AnyAsync(row => row.Id == searchId));
+            Assert.AreEqual(2, await context.Jobs.CountAsync(), "The album keeps its search step.");
             Assert.AreEqual(1, await context.SearchResults.CountAsync(row => row.SearchJobId == searchId));
         }
 
@@ -1021,10 +1028,10 @@ public sealed class SqliteInitializationTests
             database.Writes,
             options,
             new FixedTimeProvider(now.AddDays(60))).RunBatchAsync();
-        Assert.AreEqual(1, second.PrunedJobs);
+        Assert.AreEqual(2, second.PrunedJobs);
         Assert.AreEqual(1, second.PrunedSearchResults);
         await using var verify = await database.Factory.CreateDbContextAsync();
-        Assert.IsFalse(await verify.Jobs.AnyAsync(row => row.Id == searchId));
+        Assert.AreEqual(0, await verify.Jobs.CountAsync());
     }
 
     [TestMethod]

@@ -11,6 +11,7 @@
   import Notice from '../../components/Notice.svelte';
   import LinkifiedText from '../../components/LinkifiedText.svelte';
   import ProfilePicture from '../../components/ProfilePicture.svelte';
+  import Icon from '../../components/Icon.svelte';
   import { dismissedUpdate } from './update.svelte';
 
   let { daemon, liveStatus, liveClient, onloadingchange }: {
@@ -38,22 +39,42 @@
     { id: 'runtime', label: 'Runtime', bytes: Number(memory.runtimeBytes ?? 0) },
     { id: 'files', label: 'Mapped files', bytes: Number(memory.mappedFileBytes ?? 0) },
   ]);
-  // Status is operational context: show the first lines of a long description
-  // and let the reader expand it, rather than pushing the other cards away.
+  // Status is operational context: the description fills the lines beside the
+  // picture and the reader can expand it, rather than pushing the other cards away.
+  let bodyElement = $state<HTMLDivElement | null>(null);
   let descriptionElement = $state<HTMLParagraphElement | null>(null);
   let descriptionExpanded = $state(false);
   let descriptionClamped = $state(false);
+  let descriptionLines = $state<number | null>(4);
+  // Expanded, the card grows with the text; the picture keeps the size it had.
+  let expandedPictureSize = $state<number | null>(null);
   $effect(() => {
+    const body = bodyElement;
     const element = descriptionElement;
     void profile?.description;
-    const expanded = descriptionExpanded;
-    if (!element) return;
-    const measure = () => { descriptionClamped = expanded || element.scrollHeight > element.clientHeight + 1; };
+    if (!body || !element || descriptionExpanded) return;
+    const measure = () => {
+      const lineHeight = parseFloat(getComputedStyle(element).lineHeight);
+      // Alone in its row, the card has no height to fill: show four lines.
+      if (getComputedStyle(body).containerType !== 'size') {
+        descriptionLines = 4;
+        descriptionClamped = element.scrollHeight > 4 * lineHeight + 1;
+        return;
+      }
+      const available = body.getBoundingClientRect().bottom - element.getBoundingClientRect().top;
+      descriptionClamped = element.scrollHeight > available + 1;
+      // "Show more" takes a line below the text (see .profile-more).
+      descriptionLines = descriptionClamped ? Math.max(1, Math.floor((available - lineHeight - 14) / lineHeight)) : null;
+    };
     measure();
     const observer = new ResizeObserver(measure);
-    observer.observe(element);
+    observer.observe(body);
     return () => observer.disconnect();
   });
+  function toggleDescription(): void {
+    expandedPictureSize = descriptionExpanded ? null : bodyElement?.firstElementChild?.getBoundingClientRect().height ?? null;
+    descriptionExpanded = !descriptionExpanded;
+  }
 
   $effect(() => onloadingchange(!status && !error));
   const update = $derived(daemon?.update && daemon.update.version !== dismissedUpdate.version ? daemon.update : null);
@@ -85,30 +106,28 @@
 <div class="status-grid">
   <!-- Keep the card's place while status loads, like the other cards' placeholders. -->
   {#if !status || profile}
-    <section class="panel dim status-card profile-card" aria-label="Your profile">
-      <div class="profile-body">
+    <section class="panel dim summary-card status-card profile-card" aria-label="Your profile">
+      {#if profile}<SettingLink section="user-description" class="button quiet icon-button profile-edit" label="Edit profile"><Icon name="pencil" /></SettingLink>{/if}
+      <div class="profile-body" class:expanded={descriptionExpanded} bind:this={bodyElement}
+        style:--profile-picture-size={expandedPictureSize ? `${expandedPictureSize}px` : undefined}>
         <ProfilePicture src={profile?.pictureUrl ? appPath(profile.pictureUrl) : null} username={client?.username}
           emptyLabel={profile ? 'No picture' : ''} />
         <div class="profile-copy">
           <strong>{client?.username ?? '—'}</strong>
           {#if profile?.description}
-            <p class="user-profile-description" class:clamped={!descriptionExpanded} bind:this={descriptionElement}><LinkifiedText text={profile.description} /></p>
+            <p class="user-profile-description" class:clamped={!descriptionExpanded} style:--lines={descriptionLines ?? 'none'}
+              bind:this={descriptionElement}><LinkifiedText text={profile.description} /></p>
             {#if descriptionClamped}
               <button type="button" class="text-button profile-more" aria-expanded={descriptionExpanded}
-                onclick={() => (descriptionExpanded = !descriptionExpanded)}>{descriptionExpanded ? 'Show less' : 'Show more'}</button>
+                onclick={toggleDescription}>{descriptionExpanded ? 'Show less' : 'Show more'}</button>
             {/if}
-          {:else if profile}
-            <p class="profile-empty">
-              {#if profile.pictureUrl}No description. Other users see it on your profile. <SettingLink setting="user-description">Edit</SettingLink>
-              {:else}No description or picture. Other users see these on your profile. <SettingLink section="user-description">Edit</SettingLink>{/if}
-            </p>
           {/if}
         </div>
       </div>
     </section>
   {/if}
-  <section class="panel dim status-card" aria-labelledby="soulseek-heading">
-    <h2 id="soulseek-heading">Soulseek</h2>
+  <section class="panel dim summary-card status-card" aria-labelledby="soulseek-heading">
+    <h2 id="soulseek-heading" class="summary-card-heading">Soulseek</h2>
     <dl>
       <div><dt>Connection</dt><dd class:healthy={liveStatus === 'connected' && client?.isReady}>{soulseekStatusLabel(client, liveStatus)}</dd></div>
       <div><dt>Server</dt><dd>{connection?.serverAddress ? `${connection.serverAddress}:${connection.serverPort}` : '—'}</dd></div>
@@ -116,8 +135,8 @@
       <div><dt>Incoming port <HelpPopover title="Incoming port" testId="incoming-port-help">Other Soulseek users connect to this port to download from you and to send you files. If it cannot be reached from the internet, transfers with peers who are also unreachable fail. <ManualLink topic="connectivity">Ports and connectivity</ManualLink></HelpPopover></dt><dd>{connection ? connection.listenPort ?? 'Disabled' : '—'}</dd></div>
     </dl>
   </section>
-  <section class="panel dim status-card" aria-labelledby="sharing-heading">
-    <h2 id="sharing-heading">Sharing</h2>
+  <section class="panel dim summary-card status-card" aria-labelledby="sharing-heading">
+    <h2 id="sharing-heading" class="summary-card-heading">Sharing</h2>
     <dl>
       <div><dt>Status</dt><dd>{sharing ? humanizeStateValue(sharing.state) : '—'}{sharing?.reason ? ` · ${humanizeStateValue(sharing.reason)}` : ''}</dd></div>
       <div><dt>Shared files</dt><dd>{sharing ? formatCount(sharing.catalog.fileCount) : '—'}</dd></div>
@@ -128,8 +147,8 @@
       {#if sharing?.lastScan}<div><dt>Last scan</dt><dd>{humanizeStateValue(sharing.lastScan.phase)}{sharing.lastScan.errorCount ? ` · ${formatCount(sharing.lastScan.errorCount)} errors` : ''}</dd></div>{/if}
     </dl>
   </section>
-  <section class="panel dim status-card" aria-labelledby="uploads-heading">
-    <h2 id="uploads-heading">Uploads</h2>
+  <section class="panel dim summary-card status-card" aria-labelledby="uploads-heading">
+    <h2 id="uploads-heading" class="summary-card-heading">Uploads</h2>
     <dl>
       <div><dt>Accepting uploads</dt><dd>{uploads ? uploads.acceptingUploads ? 'Yes' : 'No' : '—'}</dd></div>
       {#if uploads?.reason}<div><dt>Status</dt><dd>{humanizeStateValue(uploads.reason)}</dd></div>{/if}
@@ -140,8 +159,8 @@
       <div><dt>Blocked users / addresses</dt><dd>{sharing ? `${sharing.uploadBlockedUsernameCount} / ${sharing.uploadBlockedIpAddressCount}` : '—'}</dd></div>
     </dl>
   </section>
-  <section class="panel dim status-card" aria-labelledby="daemon-heading">
-    <h2 id="daemon-heading">Daemon</h2>
+  <section class="panel dim summary-card status-card" aria-labelledby="daemon-heading">
+    <h2 id="daemon-heading" class="summary-card-heading">Daemon</h2>
     <dl>
       <div><dt>Version</dt><dd>{info?.version ?? '—'}{#if daemon?.update}{' · '}<a class="text-link" href={daemon.update.url} target="_blank" rel="noopener" data-testid="update-available">{daemon.update.version} available</a>{/if}</dd></div>
       <div><dt>Started</dt><dd>{date(info?.startedAtUtc)}</dd></div>
@@ -158,8 +177,8 @@
       </dd></div>
     </dl>
   </section>
-  <section class="panel dim status-card" aria-labelledby="storage-heading">
-    <h2 id="storage-heading">History &amp; storage</h2>
+  <section class="panel dim summary-card status-card" aria-labelledby="storage-heading">
+    <h2 id="storage-heading" class="summary-card-heading">History &amp; storage</h2>
     <dl>
       <div><dt>Status</dt><dd>{persistence ? humanizeStateValue(persistence.state) : '—'}</dd></div>
       <div><dt>Database size</dt><dd>{persistence?.databaseSizeBytes == null ? '—' : formatBytes(persistence.databaseSizeBytes)}</dd></div>
@@ -172,10 +191,8 @@
 </div>
 
 <style>
-  .status-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-  .status-card { padding: 20px 24px; border-radius: var(--radius-lg); min-width: 0; }
-  h2 { margin: 0; padding-bottom: 12px; border-bottom: 1px solid var(--border); font-size: var(--font-lg); font-weight: 600; }
-  dl { margin: 12px 0 0; display: grid; gap: 12px; font-size: var(--font-md); line-height: 1.5; }
+  .status-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  dl { margin: 0; display: grid; gap: 12px; font-size: var(--font-md); line-height: 1.5; }
   dl > div { display: grid; grid-template-columns: minmax(100px, .85fr) minmax(0, 1.15fr); gap: 12px; }
   dt { color: var(--muted); }
   dd { margin: 0; overflow-wrap: anywhere; }
@@ -183,22 +200,22 @@
   .memory-note { color: var(--muted); }
   .memory-legend { display: flex; flex-wrap: wrap; gap: 0 12px; margin-top: 2px; color: var(--faint); font-size: var(--font-sm); }
   /* The card takes its row's height; a picture fills that height as a square beside the text. */
-  .profile-card { display: flex; flex-direction: column; }
+  .profile-card { position: relative; display: flex; flex-direction: column; }
+  .profile-card > :global(.profile-edit) { position: absolute; top: 12px; right: 12px; width: 32px; height: 32px; padding: 0; }
   /* A size container takes its height from the row without adding to it, so the picture can match it. */
-  .profile-body { --profile-picture-size: 112px; flex: 1; min-height: 112px; container-type: size; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 20px; align-items: start; }
-  .profile-body > :global(.user-profile-picture-button), .profile-body > :global(.user-profile-picture-button) > :global(.user-profile-picture) { width: 100cqh; height: 100cqh; }
+  .profile-body { --profile-picture-size: 100cqh; flex: 1; min-height: 112px; container-type: size; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 20px; align-items: start; }
+  .profile-body.expanded { container-type: normal; }
+  .profile-body > :global(.user-profile-picture-button), .profile-body :global(.user-profile-picture) { width: var(--profile-picture-size); height: var(--profile-picture-size); }
   .profile-copy { min-width: 0; }
-  .profile-copy strong { font-size: var(--font-xl); font-weight: 600; overflow-wrap: anywhere; }
-  .profile-copy p { margin: 8px 0 0; font-size: var(--font-md); line-height: 1.5; }
-  .clamped { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; }
-  .profile-more { margin: 6px 0 0 -8px; font-size: var(--font-md); }
-  .profile-empty { color: var(--muted); }
+  .profile-copy strong { display: block; padding-right: 32px; font-size: var(--font-xl); font-weight: 600; overflow-wrap: anywhere; }
+  .profile-copy p { margin: 8px 0 0; color: var(--muted); font-size: var(--font-md); line-height: 1.5; }
+  .clamped { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines); line-clamp: var(--lines); overflow: hidden; }
+  .profile-more { margin: 6px 0 0 -8px; font-size: var(--font-md); line-height: 1.5; }
   .storage-error { color: var(--danger); font-size: var(--font-md); overflow-wrap: anywhere; }
   @media (max-width: 800px) {
     .status-grid { grid-template-columns: minmax(0, 1fr); }
     /* Alone in its row, the card has no height to match: the picture keeps its own size. */
-    .profile-body { container-type: normal; min-height: 0; }
-    .profile-body > :global(.user-profile-picture-button), .profile-body > :global(.user-profile-picture-button) > :global(.user-profile-picture) { width: var(--profile-picture-size); height: var(--profile-picture-size); }
+    .profile-body { --profile-picture-size: 112px; container-type: normal; min-height: 0; }
   }
   @media (max-width: 640px) {
     .profile-body { --profile-picture-size: 72px; gap: 12px; }

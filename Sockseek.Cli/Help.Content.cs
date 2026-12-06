@@ -24,7 +24,7 @@ Soulseek Account and Session
   --user <username>               Soulseek username (required)
   --pass <password>               Soulseek password (required)
   --password-file <path>          Read the Soulseek password from a file
-  --user-description <desc>       Soulseek profile description
+  --user-description <desc>       Soulseek profile description (default: a link to Sockseek)
   --user-picture <path>           Soulseek profile picture (local image file)
 
   --[no-]listen                   Accept incoming peer connections (default: on)

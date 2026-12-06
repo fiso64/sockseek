@@ -180,7 +180,9 @@ public sealed class PersistenceCoordinator(
             await NotifyChatRetentionCompletedAsync(
                 chatResult, CancellationToken.None).ConfigureAwait(false);
         }
-        if (result.PrunedJobs > 0) NotifyJobsRemoved();
+        // Open job lists reload: removed jobs leave, and searches whose
+        // results were removed show it.
+        if (result.PrunedJobs > 0 || result.SearchesMarkedPruned > 0) NotifyJobsRemoved();
         LastRetentionAtUtc = DateTimeOffset.UtcNow;
         LastRetentionResult = result;
         return new PersistenceRetentionResultDto(

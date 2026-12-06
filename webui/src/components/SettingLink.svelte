@@ -14,7 +14,9 @@
    * A link to one setting, or to the section of the setting named by `section` when the reader has several to look at.
    * It navigates in place, so whatever holds it (a dialog, say) closes through onfollow.
    */
-  let { setting, section, onfollow, children }: { setting?: string; section?: string; onfollow?: () => void; children: Snippet } = $props();
+  let { setting, section, onfollow, class: className = 'text-link', label, children }: {
+    setting?: string; section?: string; onfollow?: () => void; class?: string; label?: string; children: Snippet;
+  } = $props();
   const path = $derived(appPath(settingPath(setting ? { setting } : { section: section! })));
 
   function follow(event: MouseEvent): void {
@@ -26,4 +28,4 @@
   }
 </script>
 
-<a class="text-link" href={path} data-setting-link={setting ?? section} onclick={follow}>{@render children()}</a>
+<a class={className} href={path} aria-label={label} title={label} data-setting-link={setting ?? section} onclick={follow}>{@render children()}</a>
