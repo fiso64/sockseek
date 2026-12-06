@@ -122,11 +122,9 @@ public sealed record FolderConditionsPatchDto(
 public sealed record SkipSettingsPatchDto(
     bool? SkipExisting = null,
     bool? SkipNotFound = null,
-    SkipMode? SkipMode = null,
-    string? SkipMusicDir = null,
-    SkipMode? SkipModeMusicDir = null,
-    bool? SkipCheckCond = null,
-    bool? SkipCheckPrefCond = null);
+    CollectionPatchDto<string>? SkipMusicDirs = null,
+    SkipMatch? SkipMatch = null,
+    SkipCheck? SkipCheck = null);
 
 public sealed record PreprocessSettingsPatchDto(
     bool? RemoveFt = null,
@@ -160,7 +158,6 @@ public sealed record TransferSettingsPatchDto(
 public sealed record SpotifySettingsPatchDto(
     string? ClientId = null,
     string? ClientSecret = null,
-    string? Token = null,
     string? Refresh = null);
 
 public sealed record YouTubeSettingsPatchDto(
@@ -234,12 +231,21 @@ public enum IncompleteAlbumActionKind
     Keep,
 }
 
-[JsonConverter(typeof(JsonStringEnumConverter<SkipMode>))]
-public enum SkipMode
+/// <summary>How files in a music folder are matched against what would be downloaded.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<SkipMatch>))]
+public enum SkipMatch
 {
     Name = 0,
-    Tag = 2,
-    Index = 4,
+    Tag = 1,
+}
+
+/// <summary>Which conditions an existing file must meet to count as already downloaded.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<SkipCheck>))]
+public enum SkipCheck
+{
+    Off = 0,
+    Required = 1,
+    Preferred = 2,
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<ServerInputType>))]

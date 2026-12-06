@@ -56,7 +56,7 @@ namespace Tests.EndToEnd
                     var settings = new DownloadSettings
                     {
                         Output = { ParentDir = output, IndexFilePath = indexPath, WriteIndex = false, WritePlaylist = evidence == "playlist" },
-                        Skip = { SkipExisting = skipExisting, SkipMusicDir = evidence is "library" or "moved" ? Path.Combine(output, "library") : null, SkipNotFound = true },
+                        Skip = { SkipExisting = skipExisting, SkipMusicDirs = evidence is "library" or "moved" ? [Path.Combine(output, "library")] : [], SkipNotFound = true },
                         Search = { NoBrowseFolder = true },
                     };
                     // Accepted intent survives persistence/replay, rather than depending on UI state.
@@ -113,7 +113,7 @@ namespace Tests.EndToEnd
                 dl.Output.WriteIndex = false;
                 dl.Output.WritePlaylist = false;
                 dl.Skip.SkipExisting = true;
-                dl.Skip.SkipMode = SkipMode.Name;
+                dl.Skip.SkipMusicDirs = [outputDir];
                 dl.Search.GroupResults = true;
                 dl.Search.MinGroupShares = 1;
 

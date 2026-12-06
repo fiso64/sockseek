@@ -12760,15 +12760,15 @@ export interface components {
             lastScan?: null | components["schemas"]["ShareScanStateDto"];
         };
         /** @enum {unknown} */
-        SkipMode: "Name" | "Tag" | "Index" | null;
+        SkipCheck: "Off" | "Required" | "Preferred" | null;
+        /** @enum {unknown} */
+        SkipMatch: "Name" | "Tag" | null;
         SkipSettingsPatchDto: {
             skipExisting?: null | boolean;
             skipNotFound?: null | boolean;
-            skipMode?: null | components["schemas"]["SkipMode"];
-            skipMusicDir?: null | string;
-            skipModeMusicDir?: null | components["schemas"]["SkipMode"];
-            skipCheckCond?: null | boolean;
-            skipCheckPrefCond?: null | boolean;
+            skipMusicDirs?: null | components["schemas"]["CollectionPatchDtoOfstring"];
+            skipMatch?: null | components["schemas"]["SkipMatch"];
+            skipCheck?: null | components["schemas"]["SkipCheck"];
         };
         /**
          * @default None
@@ -12826,7 +12826,6 @@ export interface components {
         SpotifySettingsPatchDto: {
             clientId?: null | string;
             clientSecret?: null | string;
-            token?: null | string;
             refresh?: null | string;
         };
         StartShareScanResponseDto: {

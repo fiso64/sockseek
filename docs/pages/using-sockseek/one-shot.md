@@ -74,7 +74,7 @@ To ban lossy files altogether, use `--format` instead of `--pref-format`. Note t
 
 For multi-item inputs like YouTube or Spotify playlists and CSV or list files, Sockseek automatically writes an index file next to the downloads, which means that **successfully downloaded tracks and albums will be skipped on next runs**. If you want a shared index, use the `--index-path` option or config field.
 
-Sockseek can also skip items found in a music library, without any pre-existing index files:
+Sockseek can also skip items found in a music library or in the download folder, without any pre-existing index files:
 
 ```bash
 sockseek "playlist.csv" --skip-music-dir "path/to/music"
@@ -159,7 +159,7 @@ min-bitrate = 200
 # in the above list even after an mp3 version has been downloaded, make
 # it check the local version:
 
-# skip-check-pref-cond = true
+# skip-check = preferred
 
 # Note that this requires the downloaded files to remain in the same
 # spot or for the index to be updated after any moves, e.g. via

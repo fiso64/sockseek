@@ -13,6 +13,8 @@ export interface DownloadOptionCapabilities {
   albumFolderEnrichment: boolean;
   playlistOutput: boolean;
   nameFormat?: boolean;
+  /** The download searches, so skipping also checks the index and music folders, not only the destination. */
+  libraryCheck?: boolean;
 }
 
 export function downloadOptionsFromResolved(settings: Schema<'EffectiveDownloadSettingsDto'>): DownloadOptions {

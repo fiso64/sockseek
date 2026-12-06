@@ -107,15 +107,15 @@ internal sealed class SkipEvaluationCoordinator
         TrackSkipperContext skipCtx, CancellationToken token, Action? buildingLibrary = null)
     {
         skipCtx.CancellationToken = token;
-        if (ctx.OutputDirSkipper is { } output)
+        if (ctx.IndexSkipper is { } index && await LookupAsync(index) is { } recorded)
+            return recorded;
+        foreach (var folder in ctx.MusicFolderSkippers)
         {
-            if (!output.IndexIsBuilt) await output.EnsureIndexAsync(token);
-            if (await LookupAsync(output) is { } match) return match;
+            if (!folder.IndexIsBuilt)
+                await folder.EnsureIndexAsync(token, buildingLibrary);
+            if (await LookupAsync(folder) is { } match) return match;
         }
-        if (ctx.MusicDirSkipper is not { } library) return null;
-        if (!library.IndexIsBuilt)
-            await library.EnsureIndexAsync(token, buildingLibrary);
-        return await LookupAsync(library);
+        return null;
 
         async ValueTask<Match?> LookupAsync(TrackSkipper skipper)
         {

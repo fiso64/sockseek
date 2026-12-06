@@ -796,7 +796,7 @@ static async Task RunScenarioAsync(string distribution, ScenarioOptions scenario
                         DefaultProfile = new SettingsProfile
                         {
                             Name = "defaults",
-                            Download = new SettingsPatch([new("Skip.SkipMusicDir", library)]),
+                            Download = new SettingsPatch([new("Skip.SkipMusicDirs", new[] { library })]),
                         },
                     });
                     break;

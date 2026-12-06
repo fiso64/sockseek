@@ -78,9 +78,9 @@ public sealed class DaemonConfigWatcherTests
             await fixture.Store("no-docs", "true");
             Assert.AreEqual("false", fixture.Setting("docs").Stored!.Text);
             await fixture.Store("docs", "true");
-            await fixture.Store("skip-mode-output-dir", "INDEX");
-            Assert.AreEqual("index", fixture.Setting("skip-mode-output-dir").Value!.Text);
-            Assert.IsNull(fixture.Setting("skip-mode-output-dir").Stored);
+            await fixture.Store("skip-check", "OFF");
+            Assert.AreEqual("off", fixture.Setting("skip-check").Value!.Text);
+            Assert.IsNull(fixture.Setting("skip-check").Stored);
             // Values a parser builds are shown in option syntax, and stored only when they differ.
             Assert.AreEqual(("2", "auto"), (fixture.Setting("fallback-level").Value!.Text, fixture.Setting("incomplete-album-action").Value!.Text));
             await fixture.Store("incomplete-album-action", "move:/tmp/failed");

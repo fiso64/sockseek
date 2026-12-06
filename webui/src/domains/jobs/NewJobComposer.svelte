@@ -68,7 +68,7 @@
   let stopped = false;
   let settingsError = $state<Error | null>(null);
   let settingsRetry = $state(0);
-  let downloadCapabilities = $derived({ albumFolderEnrichment: draft.choice !== 'song' && draft.choice !== 'soulseek-link', playlistOutput: ['spotify', 'youtube', 'soundcloud', 'bandcamp', 'musicbrainz', 'csv', 'list'].includes(draft.choice), nameFormat: true });
+  let downloadCapabilities = $derived({ albumFolderEnrichment: draft.choice !== 'song' && draft.choice !== 'soulseek-link', playlistOutput: ['spotify', 'youtube', 'soundcloud', 'bandcamp', 'musicbrainz', 'csv', 'list'].includes(draft.choice), nameFormat: true, libraryCheck: draft.choice !== 'soulseek-link' });
   let downloadPatch = $derived(downloadValues && downloadBaseline ? buildDownloadOptionsPatch(downloadValues, downloadBaseline, downloadCapabilities) : {});
   let downloadCustomized = $derived(profileSections.download || Object.keys(downloadPatch).length > 0);
   let csvMapping = $state<Schema<'CsvSettingsPatchDto'>>({});

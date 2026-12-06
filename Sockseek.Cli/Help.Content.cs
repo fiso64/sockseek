@@ -68,19 +68,19 @@ Downloads
                                   error (default: 2)
 
 Skipping Existing Files
-  Before downloading a song or album, Sockseek checks whether you already have it.
+  Before downloading a song or album, Sockseek checks whether you already have it: in the index of
+  inputs that keep one, and in the folders listed with --skip-music-dir.
 
-  --[no-]skip-existing            Skip items that index/file checks find already downloaded
-                                  (default: on)
-  --skip-mode-output-dir <mode>   How to match files in the output dir: name|tag|index
-                                  (default: index)
-  --skip-music-dir <path>         Also skip downloading tracks found in a music library
-  --skip-mode-music-dir <mode>    How to match files in --skip-music-dir: name|tag
+  --[no-]skip-existing            Skip items that are already downloaded (default: on)
+  --skip-music-dir <path>         Also skip items found in this folder. Prefix with '+ ' to
+                                  append.
+  --skip-match <mode>             How files in --skip-music-dir are matched: name|tag
                                   (default: name)
-  --skip-check-cond               Check file conditions when skipping existing files. If the
-                                  local candidate does not exist or does not satisfy the
-                                  required conditions, the item will not be skipped.
-  --skip-check-pref-cond          Check preferred conditions when skipping existing files
+  --skip-check <check>            Conditions an existing file must meet to be skipped:
+                                  off|required|preferred (default: off). With off, an index
+                                  record is enough, even if the file was moved or deleted.
+                                  Otherwise the file must still exist and meet the required
+                                  or the required and preferred conditions.
 
   --skip-not-found                Skip searching for tracks that the index records as not found
                                   in an earlier run

@@ -329,6 +329,7 @@ public class DownloadEngine : IDisposable, IAsyncDisposable
             timeProvider,
             this.loggerFactory.CreateLogger<DownloadEvents>());
         Events.JobRegistered += change => _peerFailures.StartWorkflow(change.Job.WorkflowId);
+        Events.TransferCompleted += change => MusicFolderScans.Changed(change.FinalLocalPath);
         Events.TransferFailed += change =>
         {
             if (change.Transfer.Source == TransferSnapshotSource.SoulseekPeer

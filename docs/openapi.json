@@ -22209,11 +22209,18 @@
           }
         }
       },
-      "SkipMode": {
+      "SkipCheck": {
+        "enum": [
+          "Off",
+          "Required",
+          "Preferred",
+          null
+        ]
+      },
+      "SkipMatch": {
         "enum": [
           "Name",
           "Tag",
-          "Index",
           null
         ]
       },
@@ -22232,42 +22239,34 @@
               "boolean"
             ]
           },
-          "skipMode": {
+          "skipMusicDirs": {
             "oneOf": [
               {
                 "type": "null"
               },
               {
-                "$ref": "#/components/schemas/SkipMode"
+                "$ref": "#/components/schemas/CollectionPatchDtoOfstring"
               }
             ]
           },
-          "skipMusicDir": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "skipModeMusicDir": {
+          "skipMatch": {
             "oneOf": [
               {
                 "type": "null"
               },
               {
-                "$ref": "#/components/schemas/SkipMode"
+                "$ref": "#/components/schemas/SkipMatch"
               }
             ]
           },
-          "skipCheckCond": {
-            "type": [
-              "null",
-              "boolean"
-            ]
-          },
-          "skipCheckPrefCond": {
-            "type": [
-              "null",
-              "boolean"
+          "skipCheck": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SkipCheck"
+              }
             ]
           }
         }
@@ -22442,12 +22441,6 @@
             ]
           },
           "clientSecret": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "token": {
             "type": [
               "null",
               "string"

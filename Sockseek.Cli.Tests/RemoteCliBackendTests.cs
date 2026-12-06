@@ -1183,7 +1183,7 @@ public class RemoteCliBackendTests
                 },
                 Skip =
                 {
-                    SkipMode = SkipMode.Name,
+                    SkipMusicDirs = [outputDir],
                 },
             },
             Profiles = ProfileCatalog.Empty,
