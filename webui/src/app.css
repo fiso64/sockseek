@@ -194,6 +194,10 @@ input[type="number"]::-webkit-inner-spin-button { appearance: none; -webkit-appe
   padding: 30px var(--content-gutter) 48px;
 }
 .page-content.chat-content .page { padding-bottom: 30px; }
+/* A notice above every page, aligned with its content. */
+.page.setup-notice { padding-top: 16px; padding-bottom: 0; }
+/* A notice's text with the button that acts on it. */
+.notice-action { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
 /* Heading actions take the theme's heading button paint. */
 :is(.page-heading, .detail-heading-actions, .user-browser-actions).quiet-buttons .button:not(.primary, .active, [aria-pressed="true"]) {
   border-color: var(--heading-button-border); background-color: var(--heading-button-background);

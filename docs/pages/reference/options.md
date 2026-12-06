@@ -8,7 +8,7 @@ These are general options and options for one-shot downloads. Daemon, WebUI and 
 
 ```
 --user <username>               Soulseek username (required)
---pass <password>               Soulseek password (required unless --password-file is set)
+--pass <password>               Soulseek password (required)
 --password-file <path>          Read the Soulseek password from a file
 --user-description <desc>       Soulseek profile description
 --user-picture <path>           Soulseek profile picture (local image file)

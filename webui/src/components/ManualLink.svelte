@@ -10,7 +10,7 @@
     soundcloudInput: 'downloading/auto-downloads.html#soundcloud',
     listInput: 'downloading/auto-downloads.html#list-file',
     profiles: 'using-sockseek/configuration.html#configuration-profiles',
-    sharing: 'using-sockseek/daemon.html#share-a-folder',
+    sharing: 'using-sockseek/sharing.html',
     connectivity: 'using-sockseek/daemon.html#ports-and-connectivity',
     remoteCli: 'using-sockseek/daemon.html#remote-cli',
   } as const;

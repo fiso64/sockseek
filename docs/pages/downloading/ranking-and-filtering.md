@@ -69,7 +69,7 @@ Conditions can also be supplied as a semicolon-delimited string with `--cond` an
 --cond "br>=320; format=mp3,ogg; sr<96000; album-track-count>=8"
 ```
 
-File Search in the UI starts with no file conditions. To set defaults for a particular search mode, use an auto-profile with an `input-type` or a `download-mode` condition. See [search defaults](../using-sockseek/configuration.md#webui-search-defaults).
+File Search in the UI starts with no file conditions. To set defaults for a particular search mode, use an auto-profile with an `input-type` or a `download-mode` condition. See [search defaults](../using-sockseek/configuration.md#search-defaults).
 
 ## Unknown metadata
 

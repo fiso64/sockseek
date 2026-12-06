@@ -113,7 +113,7 @@ internal sealed partial class DaemonConfigWatcher : BackgroundService, IDaemonSe
 
     public override Task StartAsync(CancellationToken cancellationToken)
     {
-        supervisor.StateStore.UpdateConfigurationStatus(new(false, false, false, CanRestart: CanRestart));
+        PublishStatus();
         if (!OperatingSystem.IsWindows())
             hangup = PosixSignalRegistration.Create(PosixSignal.SIGHUP, context =>
             {
@@ -146,7 +146,7 @@ internal sealed partial class DaemonConfigWatcher : BackgroundService, IDaemonSe
             // Also picks up 'sockseek settings' run beside the daemon and edits by hand.
             using var storedWatcher = disabled || !Directory.Exists(Path.GetDirectoryName(storedPath)) ? null : WatchConfigFile(storedPath);
             watching = (path.Length == 0 ? storedWatcher : watcher) != null;
-            supervisor.StateStore.UpdateConfigurationStatus(new(watching, false, false, CanRestart: CanRestart));
+            PublishStatus();
             // Close the startup-read/watch-registration gap too.
             if (watching) QueueChange();
             while (await changes.Reader.WaitToReadAsync(stoppingToken).ConfigureAwait(false))
@@ -254,7 +254,7 @@ internal sealed partial class DaemonConfigWatcher : BackgroundService, IDaemonSe
             if (!force && text == appliedText && !refreshPicture)
             {
                 rejectedText = null;
-                supervisor.StateStore.UpdateConfigurationStatus(new(watching, restartRequired, false, Revision: revision, CanRestart: CanRestart));
+                PublishStatus();
                 return true;
             }
             if (!force && text == rejectedText) return false;
@@ -311,7 +311,7 @@ internal sealed partial class DaemonConfigWatcher : BackgroundService, IDaemonSe
         if (text != appliedText) revision++;
         appliedText = text;
         rejectedText = null;
-        supervisor.StateStore.UpdateConfigurationStatus(new(watching, restartRequired, false, Revision: revision, CanRestart: CanRestart));
+        PublishStatus();
         Reloaded(logger, profiles.NamedProfiles.Count, restartRequired);
         if (restartRequired) RestartNeeded(logger, string.Join(", ", restartChanges));
     }
@@ -321,9 +321,13 @@ internal sealed partial class DaemonConfigWatcher : BackgroundService, IDaemonSe
         // Details go only to the authenticated operator state, never to logs.
         string error = exception.Message;
         if (error.StartsWith(InputError, StringComparison.Ordinal)) error = error[InputError.Length..];
-        supervisor.StateStore.UpdateConfigurationStatus(new(watching, restartRequired, true,
-            error, exception.Data["ConfigLine"] as int?, revision, CanRestart: CanRestart));
+        PublishStatus(error, exception.Data["ConfigLine"] as int?);
     }
+
+    /// The configuration status the UI shows; an error marks the last reload as failed.
+    private void PublishStatus(string? error = null, int? errorLine = null)
+        => supervisor.StateStore.UpdateConfigurationStatus(new(watching, restartRequired, error != null,
+            error, errorLine, revision, CanRestart, StoredSettings.SetupNeeded(Volatile.Read(ref current), invocation)));
 
     [LoggerMessage(5010, LogLevel.Information, "Configuration reloaded: {ProfileCount} profiles; restart required: {RestartRequired}")]
     private static partial void Reloaded(ILogger logger, int profileCount, bool restartRequired);

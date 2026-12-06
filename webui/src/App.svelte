@@ -20,6 +20,9 @@
   import { userBrowserSession, loadUserBrowserSession, saveUserBrowserUsername, type UserBrowseView } from './domains/users/session';
   import { soulseekLinkPath } from './domains/users/soulseek-link';
   import ConfigurationDialog from './domains/system/ConfigurationDialog.svelte';
+  import Notice from './components/Notice.svelte';
+  import { setupStep } from './domains/system/setup';
+  import { DaemonHttpClient } from './api/http';
   import type { SystemTab } from './domains/system/tabs';
   import { DaemonLiveClient, type LiveConnectionStatus } from './api/live';
     import { updatedJob } from './api/state.svelte';
@@ -194,6 +197,26 @@
 
   function routeLocation(): string {
     return routePathname() + window.location.search;
+  }
+
+  // A new installation can't connect until it has a Soulseek account and has restarted with it.
+  // Say so on every page; the account step not on the page that sets it.
+  const setup = $derived(setupStep(liveState.daemon));
+  const showSetup = $derived(setup === 'restart' || setup === 'account' && !(activePage === 'system' && systemTab === 'settings'));
+  const downloadFolderMissing = $derived(liveState.daemon?.configuration?.setupNeeded?.includes('output-dir') ?? false);
+  let setupRestarting = $state(false);
+  let setupError = $state<string | null>(null);
+  const accountSettingsPath = '/system/settings/soulseek-account-and-session';
+  function openAccountSettings(): void {
+    setPath(accountSettingsPath);
+    applyPath(accountSettingsPath);
+  }
+  async function restartToConnect(): Promise<void> {
+    setupRestarting = true;
+    setupError = null;
+    try { await new DaemonHttpClient().post('/server/restart'); }
+    catch (cause) { setupError = cause instanceof Error ? cause.message : 'Request failed.'; }
+    finally { setupRestarting = false; }
   }
 
   function setPath(path: string, replace = false): void {
@@ -691,6 +714,17 @@
 <svelte:document onclick={openSoulseekLink} />
 
 <AppShell activePage={navigationPage} {liveStatus} {liveState} {search} {userBrowse} {searchBusy} onnavigate={navigate} onsearchchange={(value) => (search = value)} onsearchsubmit={(value) => { if (!searchBusy) search = { ...value }; void submit(value); }} ondownloadrequest={composeSearchDownload} onuserbrowsechange={(value) => (userBrowse = value)} onuserbrowsesubmit={submitUserBrowse}>
+  {#if showSetup}
+    <div class="page setup-notice" id="setup-notice">
+      <Notice variant="degraded">
+        <span class="notice-action">
+          <span>{setup === 'account' ? 'Enter your Soulseek username and password to connect.' : 'Restart Sockseek to connect to Soulseek.'}{#if downloadFolderMissing}{' '}Also choose a download folder: until then, downloads are saved in the folder Sockseek was started from.{/if}{#if setupError}{' '}{setupError}{/if}</span>
+          {#if setup === 'account'}<button class="button" type="button" onclick={openAccountSettings}>Open settings</button>
+          {:else}<button class="button" id="setup-restart" type="button" disabled={setupRestarting} onclick={() => void restartToConnect()}>Restart</button>{/if}
+        </span>
+      </Notice>
+    </div>
+  {/if}
   {#if activePage === 'jobs' && pendingJobId && jobRouteError}
     <section class="page page-search redesigned-search-page">
       <div class={`resource-state-notice ${liveStatus === 'offline' ? 'offline' : 'unavailable'} blocking`} role="alert"><span class="resource-state-dot"></span><span class="resource-state-copy"><strong>{liveStatus === 'offline' ? 'Daemon unavailable' : 'Job unavailable'}</strong><small>{liveStatus === 'offline' ? 'This can’t be loaded while the daemon is offline.' : jobRouteError.message}</small></span>{#if liveStatus !== 'offline'}<button class="button" type="button" onclick={() => void openJobFromPath(pendingJobId!, routeLocation())}>Retry</button>{/if}<button class="button" type="button" onclick={backToJobs}>Back to jobs</button></div>
@@ -859,6 +893,7 @@
     <LazyView view={systemPage}>
       {#snippet children(SystemPage)}
         <SystemPage daemon={liveState.daemon} {liveStatus} {liveClient} tab={systemTab}
+          workActive={liveState.activitySummary.active + liveState.activitySummary.runningJobCount > 0}
           ontabchange={tab => { systemTab = tab; settingsCategory = null; setPath(tab === 'status' ? '/system' : `/system/${tab}`); }}
           {settingsCategory} onsettingscategorychange={slug => setPath(`/system/settings/${slug}`, true)} />
       {/snippet}
@@ -866,7 +901,7 @@
   {/if}
 </AppShell>
 
-<ConfigurationDialog configuration={liveState.daemon?.configuration} epoch={liveState.epoch} quietRestart={activePage === 'system'} />
+<ConfigurationDialog configuration={liveState.daemon?.configuration} epoch={liveState.epoch} quietRestart={activePage === 'system' || setup !== null} />
 
 {#if composer}
   {#key composer}

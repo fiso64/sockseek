@@ -19,9 +19,12 @@
   import Modal from '../../components/Modal.svelte';
   import SettingsTab from './SettingsTab.svelte';
   import type { SystemTab } from './tabs';
+  import { setupStep } from './setup';
 
-  let { daemon, liveStatus, liveClient, tab, ontabchange, settingsCategory = null, onsettingscategorychange }: {
+  let { daemon, liveStatus, liveClient, tab, ontabchange, settingsCategory = null, onsettingscategorychange, workActive = false }: {
     daemon: Schema<'DaemonStateDto'> | null;
+    // Whether searches or transfers are running, which a restart interrupts.
+    workActive?: boolean;
     liveStatus: LiveConnectionStatus;
     liveClient: DaemonLiveClient;
     tab: SystemTab;
@@ -66,6 +69,12 @@
     } catch (cause) { restartError = message(cause); }
     finally { restartBusy = false; }
   }
+  // Only a restart that would interrupt something asks first.
+  function requestRestart(): void {
+    restartError = null;
+    if (workActive) restarting = true;
+    else void restart().then(() => { if (restartError) error = restartError; });
+  }
 
   async function logout(): Promise<void> {
     pending = true;
@@ -106,10 +115,11 @@
         : 'Configuration watching stopped. Check the daemon log and restart to resume automatic reloading.'}</span>
     </Notice>
   {/if}
-  {#if configuration?.restartRequired}
+  <!-- Before the first login, the notice above every page asks for the account, then the restart. -->
+  {#if configuration?.restartRequired && setupStep(daemon) === null}
     <Notice variant="degraded">
-      <span class="restart-notice">Some changes take effect after the daemon restarts.
-        {#if configuration.canRestart}<button class="button" id="restart-daemon" type="button" onclick={() => { restartError = null; restarting = true; }}>Restart now</button>{/if}</span>
+      <span class="notice-action">Some changes take effect after the daemon restarts.
+        {#if configuration.canRestart}<button class="button" id="restart-daemon" type="button" onclick={requestRestart}>Restart now</button>{/if}</span>
     </Notice>
   {/if}
   {#if scanError}
@@ -158,7 +168,6 @@
 {/if}
 
 <style>
-  .restart-notice { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
   .restart-confirm { display: grid; gap: 12px; }
   .restart-confirm p { margin: 0; color: var(--muted); font-size: var(--font-md); line-height: 1.5; }
   .restart-confirm .restart-error { color: var(--danger); }

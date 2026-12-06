@@ -76,7 +76,7 @@
   "on-complete": {"type":"list","description":"Run a command when a download completes. See `--help on-complete`"},
   "output-dir": {"type":"string","description":"Download directory"},
   "parse-title": {"type":"string","description":"Parse title fields with placeholders like {artist} - {title}"},
-  "password": {"type":"string","description":"Soulseek password (required unless --password-file is set)","restartRequired":true},
+  "password": {"type":"string","description":"Soulseek password (required)","restartRequired":true},
   "password-file": {"type":"string","description":"Read the Soulseek password from a file","restartRequired":true},
   "playlist-path": {"type":"string","description":"Override default path for m3u playlist file"},
   "pref": {"type":"string","description":"Semicolon-delimited preferred conditions"},

@@ -91,8 +91,10 @@ public sealed record AvailableUpdateDto(string Version, string Url);
 /// Configuration reload state. Restart-required settings remain at their startup
 /// values; CanRestart says whether POST /api/server/restart is available.
 /// </summary>
+/// <param name="SetupNeeded">Settings a new installation still has to set before it can work: username, password, output-dir.</param>
 public sealed record ConfigurationStatusDto(bool Watching, bool RestartRequired, bool ReloadFailed,
-    string? Error = null, int? ErrorLine = null, int Revision = 0, bool CanRestart = false);
+    string? Error = null, int? ErrorLine = null, int Revision = 0, bool CanRestart = false,
+    IReadOnlyList<string>? SetupNeeded = null);
 
 public sealed record PersistenceStatusDto(
     bool Enabled,

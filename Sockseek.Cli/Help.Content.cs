@@ -22,7 +22,7 @@ public static partial class Help
 Soulseek Account and Session
 
   --user <username>               Soulseek username (required)
-  --pass <password>               Soulseek password (required unless --password-file is set)
+  --pass <password>               Soulseek password (required)
   --password-file <path>          Read the Soulseek password from a file
   --user-description <desc>       Soulseek profile description
   --user-picture <path>           Soulseek profile picture (local image file)
@@ -829,7 +829,8 @@ Configuration
     Use --config <path> to choose a config file, --config none or --no-config to skip config
     loading.
     The daemon automatically reloads config changes; share changes require a rescan, and some
-    settings still require a restart.
+    settings still require a restart. Changes made on the Settings page are kept separately: see
+    settings.
 
   Syntax
     Example config file:
@@ -892,16 +893,16 @@ Configuration
     progress-json     bool
     no-progress       bool
 
-    WebUI search defaults
-      Use input-type == ""manual-search"" in an auto-profile to set defaults for the WebUI search
-      bar. Add a download-mode condition to tailor the defaults for one search mode.
+    Search defaults
+      Use input-type == ""manual-search"" in an auto-profile to set defaults for the search bar. Add
+      a download-mode condition to tailor the defaults for one search mode.
 
-      [webui-search]
+      [search]
       profile-cond = input-type == ""manual-search""
       search-timeout = 20000
       pref-format = flac
 
-      [webui-album-search]
+      [album-search]
       profile-cond = input-type == ""manual-search"" && download-mode == ""album""
       name-format = {albumartist(/)album(/)track(. )title|(missing-tags/)slsk-foldername(/)slsk-filename}
 
@@ -1171,9 +1172,7 @@ Daemon and remote access
     results. See download modes and supported inputs for examples.
 
   Share a folder
-    Add a directory on the daemon machine to your config, for example share = /path/to/Music. Use
-    System → Rescan shares to update the catalog, then check System → Shares to see what peers can
-    browse. See the sharing and upload options.
+    See sharing.
 
   Ports and connectivity
     The daemon uses two ports:

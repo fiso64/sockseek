@@ -137,8 +137,11 @@ public sealed class DaemonConfigWatcherTests
             Assert.IsFalse(names.Overlaps(["input", "print-json", "album", "password-file", "cond", "pref", "album-track-count", "desperate", "verbose"]));
             Assert.IsTrue(names.IsSupersetOf(["skip-existing", "password", "trace", "listen"]));
 
+            // A new installation is told what it still has to set, wherever it gets set.
+            CollectionAssert.Contains(fixture.Supervisor.GetStatus().Configuration!.SetupNeeded!.ToArray(), "password");
             // Secrets are stored but never reported; startup-only settings ask for a restart.
             await fixture.Store("pass", "hunter2");
+            CollectionAssert.DoesNotContain(fixture.Supervisor.GetStatus().Configuration!.SetupNeeded!.ToArray(), "password");
             var password = fixture.Setting("password");
             Assert.AreEqual(("stored", null, null), (password.Source, password.Value, password.Stored));
             Assert.IsTrue(fixture.Supervisor.GetStatus().Configuration!.RestartRequired);

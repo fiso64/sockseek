@@ -98,8 +98,8 @@
             {/if}
           {:else if profile}
             <p class="profile-empty">
-              {#if profile.pictureUrl}No description. Peers see it when they view your profile; set it with <code>user-description</code>.
-              {:else}No description or picture. Peers see these when they view your profile; set them with <code>user-description</code> and <code>user-picture</code>.{/if}
+              {#if profile.pictureUrl}No description. Other users see it on your profile. Add one under Settings → Soulseek Account and Session.
+              {:else}No description or picture. Other users see these on your profile. Add them under Settings → Soulseek Account and Session.{/if}
             </p>
           {/if}
         </div>

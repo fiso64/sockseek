@@ -12149,6 +12149,15 @@
           "canRestart": {
             "type": "boolean",
             "default": false
+          },
+          "setupNeeded": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -15650,6 +15659,15 @@
                       "canRestart": {
                         "type": "boolean",
                         "default": false
+                      },
+                      "setupNeeded": {
+                        "type": [
+                          "null",
+                          "array"
+                        ],
+                        "items": {
+                          "type": "string"
+                        }
                       }
                     }
                   },
@@ -23046,6 +23064,15 @@
                   "canRestart": {
                     "type": "boolean",
                     "default": false
+                  },
+                  "setupNeeded": {
+                    "type": [
+                      "null",
+                      "array"
+                    ],
+                    "items": {
+                      "type": "string"
+                    }
                   }
                 }
               },
@@ -25689,6 +25716,15 @@
                       "canRestart": {
                         "type": "boolean",
                         "default": false
+                      },
+                      "setupNeeded": {
+                        "type": [
+                          "null",
+                          "array"
+                        ],
+                        "items": {
+                          "type": "string"
+                        }
                       }
                     }
                   },

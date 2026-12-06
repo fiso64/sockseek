@@ -247,6 +247,15 @@ public static partial class StoredSettings
         }
     }
 
+    /// The settings a new installation must set before it can work, that no source sets yet.
+    public static IReadOnlyList<string> SetupNeeded(DaemonConfiguration current, ParsedInvocation invocation)
+    {
+        var sources = Sources(current, invocation);
+        // A random login needs no account.
+        string[] required = current.Engine.UseRandomLogin ? ["output-dir"] : ["username", "password", "output-dir"];
+        return required.Where(name => SourceOf(ConfigManager.FindOption(name)!, sources) == null).ToArray();
+    }
+
     private static string? Locked(SettingOption option, Dictionary<(Type Root, string Key), Source> sources, SettingsPolicy policy)
         => option.OperatorOnly ? "operator" : SourceOf(option, sources)?.Name switch
         {

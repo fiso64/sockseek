@@ -10183,6 +10183,7 @@ export interface components {
             revision: number;
             /** @default false */
             canRestart: boolean;
+            setupNeeded?: null | string[];
         };
         ConversationSummaryDto: {
             /** Format: uuid */
@@ -10997,6 +10998,7 @@ export interface components {
                         revision: number;
                         /** @default false */
                         canRestart: boolean;
+                        setupNeeded?: null | string[];
                     };
                     update?: {
                         version: string;
@@ -12999,6 +13001,7 @@ export interface components {
                     revision: number;
                     /** @default false */
                     canRestart: boolean;
+                    setupNeeded?: null | string[];
                 };
                 update?: {
                     version: string;
@@ -13738,6 +13741,7 @@ export interface components {
                         revision: number;
                         /** @default false */
                         canRestart: boolean;
+                        setupNeeded?: null | string[];
                     };
                     update?: {
                         version: string;
