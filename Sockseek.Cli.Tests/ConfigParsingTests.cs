@@ -542,10 +542,10 @@ namespace Tests.ConfigParsingTests
         }
 
         [TestMethod]
-        public void Enum_SkipMode_ParsedCaseInsensitive()
+        public void Enum_ParsedCaseInsensitive()
         {
-            var (_, dl, _) = Bind("--skip-mode-output-dir", "name");
-            Assert.AreEqual(SkipMode.Name, dl.Skip.SkipMode);
+            var (_, dl, _) = Bind("--skip-check", "Preferred");
+            Assert.AreEqual(SkipCheck.Preferred, dl.Skip.SkipCheck);
         }
 
         // ── Bool flags ────────────────────────────────────────────────────────
@@ -574,7 +574,7 @@ namespace Tests.ConfigParsingTests
         [TestMethod]
         public void Bool_InvertedFlag_MockFilesNoReadTags()
         {
-            var (eng, _, _) = Bind("--mock-files-no-read-tags");
+            var (eng, _, _) = Bind("--no-mock-files-read-tags");
             Assert.IsFalse(eng.MockFilesReadTags);
         }
 
@@ -685,7 +685,7 @@ namespace Tests.ConfigParsingTests
                 Assert.AreEqual(Path.GetFullPath(Path.Join(tempDir, "downloads")), download.Output.ParentDir);
                 Assert.AreEqual(Path.GetFullPath(Path.Join(tempDir, "playlists", "out.m3u")), download.Output.M3uFilePath);
                 Assert.AreEqual(Path.GetFullPath(Path.Join(tempDir, "indexes", "index.json")), download.Output.IndexFilePath);
-                Assert.AreEqual(Path.GetFullPath(Path.Join(tempDir, "skip")), download.Skip.SkipMusicDir);
+                CollectionAssert.AreEqual(new[] { Path.GetFullPath(Path.Join(tempDir, "skip")) }, download.Skip.SkipMusicDirs);
                 Assert.AreEqual(IncompleteAlbumActionKind.Move, download.Output.IncompleteAlbumAction.Kind);
                 Assert.AreEqual(Path.GetFullPath(Path.Join(tempDir, "failed")), download.Output.IncompleteAlbumAction.Path);
                 Assert.AreEqual(Path.GetFullPath(Path.Join(tempDir, "logs", "sockseek.log")), engine.LogFilePath);
@@ -786,17 +786,10 @@ namespace Tests.ConfigParsingTests
         }
 
         [TestMethod]
-        public void NoListen_SetsListenPortNull()
+        public void NoListen_TurnsTheListenerOffAndKeepsThePort()
         {
-            var (eng, _, _) = Bind("--no-listen");
-            Assert.IsNull(eng.ListenPort);
-        }
-
-        [TestMethod]
-        public void ConcurrentJobs_SetsEngineLimit()
-        {
-            var (eng, _, _) = Bind("--concurrent-jobs", "3");
-            Assert.AreEqual(3, eng.ConcurrentJobs);
+            var (eng, _, _) = Bind("--listen-port", "50000", "--no-listen");
+            Assert.AreEqual((false, 50000), (eng.Listen, eng.ListenPort));
         }
 
         [TestMethod]
@@ -848,14 +841,6 @@ namespace Tests.ConfigParsingTests
             var (_, dl, _) = Bind("x", "--album-track-count", "12-");
             Assert.IsNull(dl.Search.NecessaryFolderCond.MinTrackCount);
             Assert.AreEqual(12, dl.Search.NecessaryFolderCond.MaxTrackCount);
-        }
-
-        [TestMethod]
-        public void AlbumArtOnly_PreservesConditions()
-        {
-            var (_, dl, _) = Bind("x", "--album-art-only", "--pref-format", "flac");
-            CollectionAssert.AreEqual(SearchDefaults.Formats.ToArray(), dl.Search.NecessaryCond.Formats);
-            CollectionAssert.AreEqual(new[] { "flac" }, dl.Search.PreferredCond.Formats);
         }
 
         [TestMethod]

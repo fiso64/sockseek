@@ -30,30 +30,28 @@ public sealed record DirectoryTransferPlanDto(
     long TotalKnownBytes);
 
 /// <summary>
-/// One accepted or supplemental file. Child/File may be absent before child registration or
+/// One accepted file. Child/File may be absent before child registration or
 /// after independent child-history pruning; parent totals do not infer its outcome.
 /// </summary>
 public sealed record DirectoryManifestEntryDto(
     int Ordinal,
-    PeerFileTargetDto? Target,
+    PeerFileTargetDto Target,
     IReadOnlyList<string> RelativeDirectoryComponents,
     Guid? ChildJobId,
     JobSummaryDto? Child = null,
     FileDownloadStateDto? File = null);
 
 /// <summary>
-/// Files in one directory attempt: immutable accepted entries followed by supplemental work.
-/// Pin AttemptNumber while paging. Supplemental rows can lack targets after child-history pruning.
+/// Files in one directory attempt, in the order they were accepted. Pin AttemptNumber while paging.
 /// </summary>
-/// <param name="EntryCount">Number of immutable accepted entries, excluding supplemental work.</param>
-/// <param name="TotalKnownBytes">Known bytes in the immutable accepted plan, excluding supplemental work.</param>
+/// <param name="EntryCount">Number of accepted files.</param>
+/// <param name="TotalKnownBytes">Known bytes of the accepted files.</param>
 public sealed record DirectoryManifestPageDto(
     int AttemptNumber,
     string DisplayRoot,
     int EntryCount,
     long TotalKnownBytes,
     bool ChildrenMaterialized,
-    int SupplementalEntryCount,
     long JobRevision,
     IReadOnlyList<DirectoryManifestEntryDto> Items,
     int? NextOrdinal);

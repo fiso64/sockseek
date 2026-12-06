@@ -50,7 +50,7 @@ test('renders populated and partial peer profiles without inventing missing fact
   await expect(card.locator('.user-profile-description')).toContainText('A small shared library.');
   expect(await card.locator('.user-profile-description').textContent()).toContain('library.\n\nMore');
   await expect(card.locator('.user-profile-description a')).toHaveAttribute('href', 'https://example.org/fixture');
-  await expect(card.locator('.user-profile-name-line .user-capacity-inline')).toContainText('Free slot');
+  await expect(card.locator('.user-profile-facts .user-capacity-inline')).toContainText('Free slot');
   await expect(card.locator('.user-capacity-inline')).toContainText('slots');
   await expect(card.locator('.user-capacity-inline')).toContainText('queued');
   await expect(card.locator('.user-profile-stats > div').nth(0).locator('strong')).toHaveText('5');
@@ -315,6 +315,18 @@ test('filters shared files through the daemon and restores the tree when cleared
   await nested.locator('.share-tree-folder-meta').click();
   await expect(page.getByText('Nested.txt', { exact: true })).toBeVisible();
   await expect(nested.getByRole('checkbox')).not.toBeChecked();
+  // Files picked one by one download flat, so their folder stays partial until it is selected itself.
+  await page.getByRole('button', { name: 'Expand Deep', exact: true }).click();
+  for (const name of ['DeepOne.txt', 'DeepTwo.txt'])
+    await page.locator('.share-tree-row.file').filter({ has: page.getByText(name, { exact: true }) }).getByRole('checkbox').check();
+  const deep = page.getByRole('checkbox', { name: 'Select Fixture\\Nested\\Deep', exact: true });
+  await expect(deep).not.toBeChecked();
+  await expect(deep).toHaveJSProperty('indeterminate', true);
+  await deep.click();
+  await expect(deep).toBeChecked();
+  await deep.click();
+  await expect(page.locator('.share-tree-row.file').filter({ has: page.getByText('DeepOne.txt', { exact: true }) }).getByRole('checkbox')).not.toBeChecked();
+  await page.getByRole('button', { name: 'Collapse Deep', exact: true }).click();
   await page.getByRole('button', { name: 'Collapse Nested', exact: true }).click();
   await expect(page.getByText('Nested.txt', { exact: true })).toHaveCount(0);
   const filter = page.getByRole('textbox', { name: 'Filter user shares', exact: true });
@@ -327,7 +339,7 @@ test('filters shared files through the daemon and restores the tree when cleared
   await page.clock.runFor(60);
   await filter.fill('Unselected');
   await page.clock.runFor(300);
-  await expect(page.locator('.shares-filter-count:visible')).toHaveText('1 matching file');
+  await expect(page.locator('.shares-filter-count:visible')).toHaveText('1 file');
   expect(filterQueries).toEqual(['Unselected']);
   await filter.fill('');
   await page.clock.resume();
@@ -341,7 +353,7 @@ test('filters shared files through the daemon and restores the tree when cleared
   await expect(page.locator('.share-browser .search-results-empty')).toHaveCount(0);
   await page.unroute(filterRoute);
   await page.getByRole('button', { name: 'Retry', exact: true }).click();
-  await expect(page.locator('.shares-filter-count:visible')).toHaveText('1 matching file');
+  await expect(page.locator('.shares-filter-count:visible')).toHaveText('1 file');
   await expect(page.getByText('Unselected.txt', { exact: true })).toBeVisible();
   await expect(page.getByText('Selected.txt', { exact: true })).toHaveCount(0);
   const folderRow = page.locator('.share-tree-row.folder').filter({ has: page.getByText('Fixture', { exact: true }) });
@@ -373,7 +385,7 @@ test('filters shared files through the daemon and restores the tree when cleared
   expect(browseSnapshots).toHaveLength(1);
   await page.locator('.share-tree-row.file').getByRole('checkbox').check();
   await filter.fill('NoMatchingFilename');
-  await expect(page.locator('.shares-filter-count:visible')).toHaveText('0 matching files');
+  await expect(page.locator('.shares-filter-count:visible')).toHaveText('0 files');
   await expect(page.locator('.share-browser .search-results-empty')).toBeVisible();
   await expect(page.getByText('Unselected.txt', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Download 1', exact: true })).toBeEnabled();
@@ -385,8 +397,7 @@ test('filters shared files through the daemon and restores the tree when cleared
   await expect(tree.locator('.share-tree-name')).toHaveText(['Fixture', 'Selected.txt', 'Unselected.txt', 'Nested']);
   await expect(page.getByRole('checkbox', { name: 'Select Fixture', exact: true })).toHaveJSProperty('indeterminate', true);
   expect(profileReads).toEqual([]);
-  await page.getByTestId('shares-username').getByRole('button').click();
-  await page.getByRole('menuitem', { name: 'Profile', exact: true }).click();
+  await page.locator('#user-view-user').click();
   await expect(page.locator('.user-profile-description')).toContainText('A small shared library.');
   expect(profileReads).toHaveLength(1);
   await page.locator('#user-view-shares').click();
@@ -430,7 +441,7 @@ test('filters Unicode share names without changing the selected download identit
     await response.finished();
   }
   await applyFilter('აbc');
-  await expect(page.locator('.shares-filter-count:visible')).toHaveText('2 matching files');
+  await expect(page.locator('.shares-filter-count:visible')).toHaveText('2 files');
   await expect(page.locator('.share-tree-row.file .share-tree-name')).toHaveText(['აbc.txt', 'Აbc.txt']);
   const matches = page.locator('.share-tree-row.file');
   await matches.first().locator('.share-tree-name').click();
@@ -457,19 +468,19 @@ test('filters Unicode share names without changing the selected download identit
   await expect(matches.first().getByRole('checkbox')).not.toBeChecked();
   await expect(matches.last().getByRole('checkbox')).toBeChecked();
   await applyFilter('Empty');
-  await expect(page.locator('.shares-filter-count:visible')).toHaveText('0 matching files');
+  await expect(page.locator('.shares-filter-count:visible')).toHaveText('0 files');
   await expect(page.locator('.share-tree-row.file')).toHaveCount(0);
   const empty = page.locator('.share-tree-row.folder').filter({ has: page.getByText('Empty', { exact: true }) });
   await expect(empty).toContainText('0 files');
   await applyFilter('ſound');
-  await expect(page.locator('.shares-filter-count:visible')).toHaveText('1 matching file');
+  await expect(page.locator('.shares-filter-count:visible')).toHaveText('1 file');
   await expect(page.locator('.share-tree-row.file .share-tree-name')).toHaveText(['ſound.txt']);
   const tiedDirectory = page.locator('.share-tree-row.folder')
     .filter({ has: page.getByText('ſound.txt', { exact: true }) });
   await expect(tiedDirectory).toContainText('0 files');
   await expect(page.getByRole('button', { name: 'Download 1', exact: true })).toBeEnabled();
   await applyFilter('sound');
-  await expect(page.locator('.shares-filter-count:visible')).toHaveText('1 matching file');
+  await expect(page.locator('.shares-filter-count:visible')).toHaveText('1 file');
   await expect(page.locator('.share-tree-row.file .share-tree-name')).toHaveText(['sound.txt']);
   await expect(page.getByRole('button', { name: 'Download 1', exact: true })).toBeEnabled();
   await page.getByRole('button', { name: 'Download options', exact: true }).click();
@@ -485,7 +496,7 @@ test('filters Unicode share names without changing the selected download identit
   await page.goto('/downloads');
   const file = page.locator('.folder-item-card');
   await expect(file).toHaveCount(1);
-  await expect(file.getByRole('button', { name: 'Complete', exact: true })).toHaveClass(/folder-file-state/);
+  await expect(file.getByRole('button', { name: 'Complete', exact: true })).toBeVisible();
   await expect(file).toContainText('Აbc.txt');
   const response = await page.request.get('/api/transfers?direction=download&limit=100');
   expect(response.ok(), await response.text()).toBe(true);

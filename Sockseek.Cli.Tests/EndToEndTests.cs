@@ -39,7 +39,7 @@ public class CliEndToEndTests
             "--album",
             "--path",                outputDir,
             "--mock-files-dir",      musicRoot,
-            "--mock-files-no-read-tags",
+            "--no-mock-files-read-tags",
             "--user",                "test_user",
             "--pass",                "test_pass",
         };

@@ -167,38 +167,6 @@ public sealed class CliLoggingTests
         Assert.IsNull(new SoulseekSessionLines().Next(Status(true, null, "Connected", "LoggedIn")));
     }
 
-    [TestMethod]
-    public void SensitiveOutput_ReachesOnlyExplicitConsoleBoundary()
-    {
-        string directory = Path.Combine(Path.GetTempPath(), "sockseek-cli-sensitive-" + Guid.NewGuid());
-        string path = Path.Combine(directory, "sockseek.log");
-        var outputEvents = new List<CliOutputEvent>();
-
-        try
-        {
-            using var output = CliOutputController.CreateDetached(eventSink: outputEvents.Add);
-            using ILoggerFactory factory = output.CreateLoggerFactory(
-                LogLevel.Error,
-                path,
-                LogLevel.Debug);
-            var sensitiveOutput = new CliSensitiveOutput(output);
-
-            sensitiveOutput.WriteLine("access-token=private-value");
-
-            Assert.AreEqual(1, outputEvents.Count);
-            Assert.IsInstanceOfType<CliOutputEvent.RawLine>(outputEvents[0]);
-            Assert.AreEqual("access-token=private-value", ((CliOutputEvent.RawLine)outputEvents[0]).Text);
-            Assert.IsFalse(File.Exists(path), "Sensitive output must never create or enter the diagnostic log file.");
-        }
-        finally
-        {
-            if (File.Exists(path))
-                File.Delete(path);
-            if (Directory.Exists(directory))
-                Directory.Delete(directory);
-        }
-    }
-
     private static Exception CreateTestException()
     {
         try

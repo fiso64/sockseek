@@ -20,6 +20,10 @@
   import { userBrowserSession, loadUserBrowserSession, saveUserBrowserUsername, type UserBrowseView } from './domains/users/session';
   import { soulseekLinkPath } from './domains/users/soulseek-link';
   import ConfigurationDialog from './domains/system/ConfigurationDialog.svelte';
+  import Notice from './components/Notice.svelte';
+  import { setupStep } from './domains/system/setup';
+  import type { SettingTarget } from './components/SettingLink.svelte';
+  import { DaemonHttpClient } from './api/http';
   import type { SystemTab } from './domains/system/tabs';
   import { DaemonLiveClient, type LiveConnectionStatus } from './api/live';
     import { updatedJob } from './api/state.svelte';
@@ -47,6 +51,7 @@
   let jobsTab = $state<JobsTab>('searches');
   let jobList = $derived(jobLists[jobsTab]);
   const jobsListPath = () => jobsTab === 'downloads' ? '/jobs?tab=downloads' : '/jobs';
+  const jobsListLabel = () => jobsTab === 'downloads' ? 'All requests' : 'All searches';
 
   const jobRoutes = new JobRouteReader(daemonApi, liveClient);
   const transferTimeline = new TransferTimelineController(daemonApi,
@@ -96,6 +101,9 @@
   // The search bar's own draft. The page never edits its text; its mode follows the view (showUserView).
   let userBrowse = $state<{ query: string; mode: UserBrowseView }>({ query: '', mode: 'user' });
   let systemTab = $state<SystemTab>('status');
+  let settingsCategory = $state<string | null>(null);
+  // A setting a link asked to show; the Settings tab opens its category and scrolls to it.
+  let settingsFocus = $state<SettingTarget | null>(null);
   let userBrowser = $state(loadUserBrowserSession());
   let userView = $state<UserBrowseView>('user');
   // The search bar's mode follows the view shown below; its text is the user's own.
@@ -194,6 +202,26 @@
     return routePathname() + window.location.search;
   }
 
+  // A new installation can't connect until it has a Soulseek account and has restarted with it.
+  // Say so on every page; the account step not on the page that sets it.
+  const setup = $derived(setupStep(liveState.daemon));
+  const showSetup = $derived(setup === 'restart' || setup === 'account' && !(activePage === 'system' && systemTab === 'settings'));
+  const downloadFolderMissing = $derived(liveState.daemon?.configuration?.setupNeeded?.includes('output-dir') ?? false);
+  let setupRestarting = $state(false);
+  let setupError = $state<string | null>(null);
+  const accountSettingsPath = '/system/settings/soulseek-account-and-session';
+  function openAccountSettings(): void {
+    setPath(accountSettingsPath);
+    applyPath(accountSettingsPath);
+  }
+  async function restartToConnect(): Promise<void> {
+    setupRestarting = true;
+    setupError = null;
+    try { await new DaemonHttpClient().post('/server/restart'); }
+    catch (cause) { setupError = cause instanceof Error ? cause.message : 'Request failed.'; }
+    finally { setupRestarting = false; }
+  }
+
   function setPath(path: string, replace = false): void {
     if (routeLocation() === path) return;
     if (replace) window.history.replaceState(null, '', appPath(path));
@@ -259,7 +287,11 @@
     }
     if (root === 'system') {
       activePage = 'system';
-      systemTab = parts[1] === 'shares' || parts[1] === 'management' || parts[1] === 'api' ? parts[1] : 'status';
+      systemTab = parts[1] === 'shares' || parts[1] === 'settings' || parts[1] === 'management' || parts[1] === 'api' ? parts[1] : 'status';
+      settingsCategory = systemTab === 'settings' && parts[2] ? decodeSegment(parts[2]) : null;
+      const linked = new URLSearchParams(window.location.search);
+      const setting = linked.get('setting'), section = linked.get('section');
+      settingsFocus = systemTab !== 'settings' ? null : setting ? { setting } : section ? { section } : null;
       return;
     }
     if (root === 'downloads' || root === 'uploads' || root === 'overview') {
@@ -688,6 +720,17 @@
 <svelte:document onclick={openSoulseekLink} />
 
 <AppShell activePage={navigationPage} {liveStatus} {liveState} {search} {userBrowse} {searchBusy} onnavigate={navigate} onsearchchange={(value) => (search = value)} onsearchsubmit={(value) => { if (!searchBusy) search = { ...value }; void submit(value); }} ondownloadrequest={composeSearchDownload} onuserbrowsechange={(value) => (userBrowse = value)} onuserbrowsesubmit={submitUserBrowse}>
+  {#if showSetup}
+    <div class="page setup-notice" id="setup-notice">
+      <Notice variant="degraded">
+        <span class="notice-action">
+          <span>{setup === 'account' ? 'Enter your Soulseek username and password to connect.' : 'Restart Sockseek to connect to Soulseek.'}{#if downloadFolderMissing}{' '}Also choose a download folder: until then, downloads are saved in the folder Sockseek was started from.{/if}{#if setupError}{' '}{setupError}{/if}</span>
+          {#if setup === 'account'}<button class="button" type="button" onclick={openAccountSettings}>Open settings</button>
+          {:else}<button class="button" id="setup-restart" type="button" disabled={setupRestarting} onclick={() => void restartToConnect()}>Restart</button>{/if}
+        </span>
+      </Notice>
+    </div>
+  {/if}
   {#if activePage === 'jobs' && pendingJobId && jobRouteError}
     <section class="page page-search redesigned-search-page">
       <div class={`resource-state-notice ${liveStatus === 'offline' ? 'offline' : 'unavailable'} blocking`} role="alert"><span class="resource-state-dot"></span><span class="resource-state-copy"><strong>{liveStatus === 'offline' ? 'Daemon unavailable' : 'Job unavailable'}</strong><small>{liveStatus === 'offline' ? 'This can’t be loaded while the daemon is offline.' : jobRouteError.message}</small></span>{#if liveStatus !== 'offline'}<button class="button" type="button" onclick={() => void openJobFromPath(pendingJobId!, routeLocation())}>Retry</button>{/if}<button class="button" type="button" onclick={backToJobs}>Back to jobs</button></div>
@@ -746,7 +789,7 @@
           onchooseoption={(ref, option) => searchController.chooseGroupOption(ref, option)}
           ontogglealbumfile={(groupRef, fileRefs, selected) => searchController.toggleAlbumGroupFile(groupRef, fileRefs, selected)}
           onopendownload={(id) => void openJob(id)}
-          onback={backToJobs}
+          onback={backToJobs} backLabel={jobsListLabel()}
           onsearchagain={() => void rerunActiveSearch()}
         />
       {/snippet}
@@ -759,7 +802,7 @@
             connected={liveStatus === 'connected' && documentVisible}
             {liveStatus} visible={documentVisible}
             {observeJobs} observeJobList={(scope, next, error) => liveClient.observeJobList(scope, next, error)}
-            onback={backToJobs} oneditagain={(start) => { if (!composingJobCommitPending) composer = { start }; }} onsearch={(draft) => void submit(draft)} onopenjob={(job, detail, replace) => void openJob(job, detail, replace)} ondelete={(job) => void deleteOpenedSubmission(job)}
+            onback={backToJobs} backLabel={jobsListLabel()} oneditagain={(start) => { if (!composingJobCommitPending) composer = { start }; }} onsearch={(draft) => void submit(draft)} onopenjob={(job, detail, replace) => void openJob(job, detail, replace)} ondelete={(job) => void deleteOpenedSubmission(job)}
             deletingSubmissions={deletingSubmissionIds} deleteError={mutationError} />
         {/snippet}
       </LazyView>
@@ -787,7 +830,7 @@
     {/key}
     {/if}
   {:else if activePage === 'overview'}
-    <Overview liveStatus={liveStatus} terminalTransferCommitRevision={liveState.daemon?.terminalTransferCommitRevision ?? 0} soulseek={liveState.daemon?.soulseekClient} activity={liveState.activitySummary} {userActions} />
+    <Overview liveStatus={liveStatus} terminalTransferCommitRevision={liveState.daemon?.terminalTransferCommitRevision ?? 0} activity={liveState.activitySummary} {userActions} />
   {:else if activePage === 'downloads'}
     <TransfersPage
       direction="download"
@@ -856,13 +899,15 @@
     <LazyView view={systemPage}>
       {#snippet children(SystemPage)}
         <SystemPage daemon={liveState.daemon} {liveStatus} {liveClient} tab={systemTab}
-          ontabchange={tab => { systemTab = tab; setPath(tab === 'status' ? '/system' : `/system/${tab}`); }} />
+          workActive={liveState.activitySummary.active + liveState.activitySummary.runningJobCount > 0}
+          ontabchange={tab => { systemTab = tab; settingsCategory = null; setPath(tab === 'status' ? '/system' : `/system/${tab}`); }}
+          {settingsCategory} {settingsFocus} onsettingscategorychange={slug => { settingsFocus = null; setPath(`/system/settings/${slug}`, true); }} />
       {/snippet}
     </LazyView>
   {/if}
 </AppShell>
 
-<ConfigurationDialog configuration={liveState.daemon?.configuration} epoch={liveState.epoch} />
+<ConfigurationDialog configuration={liveState.daemon?.configuration} epoch={liveState.epoch} quietRestart={activePage === 'system' || setup !== null} />
 
 {#if composer}
   {#key composer}

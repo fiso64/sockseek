@@ -155,6 +155,7 @@ public static class ServerSnapshotMapper
     internal static JobSummaryStatsDto ToDirectorySummaryStats(DirectoryDownloadStateSnapshot directory, int? folders = null)
         => new(MemberCount: directory.FileCount, CompletedMemberCount: directory.TerminalFileCount,
             FailedMemberCount: directory.FailedFileCount, FolderCount: folders, FileCount: directory.FileCount,
+            KnownBytes: directory.TotalKnownBytes > 0 ? directory.TotalKnownBytes : null,
             ProgressPercent: DirectoryProgressPercent(directory.FileCount, directory.SuccessfulFileCount,
                 directory.BytesTransferred, directory.TotalKnownBytes, directory.Progress),
             SkippedMemberCount: directory.SkippedFileCount,

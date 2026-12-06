@@ -267,13 +267,18 @@ public class DownloadEvents
         FileDownloadJob song,
         PeerFileTarget c,
         string outputPath)
-        => PublishNonTerminalTransfer(transferId, facts => Publish(new DownloadStateChangedChange(
-            CoreChange.NextSequence(),
-            UtcNow(),
-            Reference(song),
-            CoreSnapshotFactory.CreateFileDownloadState(song),
-            SnapshotTransfer(facts, transferId, song, c, outputPath, TransferPhase.QueuedForPeer,
-                song.BytesTransferred, c.Size ?? 0)), DownloadStateChanged));
+        => PublishNonTerminalTransfer(transferId, facts =>
+        {
+            // A file that asked and waits again was shown as waiting all along.
+            if (facts.Phase == TransferPhase.QueuedForPeer) return;
+            Publish(new DownloadStateChangedChange(
+                CoreChange.NextSequence(),
+                UtcNow(),
+                Reference(song),
+                CoreSnapshotFactory.CreateFileDownloadState(song),
+                SnapshotTransfer(facts, transferId, song, c, outputPath, TransferPhase.QueuedForPeer,
+                    song.BytesTransferred, c.Size ?? 0)), DownloadStateChanged);
+        });
 
     /// <summary>The one mapping from Soulseek.NET's download state flags.</summary>
     internal static TransferPhase PhaseOf(TransferStates state)

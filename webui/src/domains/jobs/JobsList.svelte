@@ -96,7 +96,7 @@
   },
   loadPage: onloadmore,
 }}>
-  <header class="page-heading search-list-heading jobs-list-heading">
+  <header class="page-heading jobs-list-heading">
     <div class="page-heading-title">
       <h1>{tab === 'downloads' ? 'Downloads' : 'Searches'}</h1>
       {#if tab === 'downloads'}
@@ -105,7 +105,7 @@
         </div>
       {/if}
     </div>
-    <button type="button" data-testid="new-job" class="button action-button new-job-button" onclick={onnew}><span>+</span> New job</button>
+    <button type="button" data-testid="new-job" class="button primary action-button new-job-button" onclick={onnew}><span>+</span> New job</button>
   </header>
 
   <div role={tab === 'downloads' ? 'tabpanel' : undefined} id="jobs-tab-panel" aria-labelledby={tab === 'downloads' ? 'downloads-view-requests' : undefined}>
@@ -120,14 +120,14 @@
   {:else if !ordered.length && !error && !hasMore}
     <EmptyState icon={tab === 'searches' ? 'search' : 'jobs'} title={tab === 'searches' ? 'No searches yet' : 'No download jobs yet'} />
   {:else}
-    <div class="panel inset search-history-list">
+    <div class="search-history-list separate">
       {#each ordered as entry (entry.root.jobId)}
         {@const job = entry.job}
         {@const entryError = presentationError(entry)}
         <JobRow {job} root={entry.root} transfer={job.jobId ? readJobTransfer(job.jobId) : undefined}
           resultState={entryError ? 'unavailable' : undefined}
           deleting={deletingSubmissions.has(job.display.submissionId!)}
-          {onopen} {oncancel} {ondelete} />
+          separate {onopen} {oncancel} {ondelete} />
         {#if entryError}<div class="resource-state-notice unavailable" role="alert"><span>Import unavailable: {entryError.message}</span><button class="button" type="button" onclick={onretry}>Retry</button></div>{/if}
       {/each}
     </div>

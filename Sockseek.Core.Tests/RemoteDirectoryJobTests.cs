@@ -79,42 +79,6 @@ public sealed class RemoteDirectoryJobTests
     }
 
     [TestMethod]
-    public void TrackedAlbum_PublishesSupplementalWorkWithoutChangingTheAcceptedPlan()
-    {
-        var events = new DownloadEvents();
-        var tracker = new DownloadJobTracker(events);
-        var changes = new List<JobStructureChangedChange>();
-        events.JobStructureChanged += changes.Add;
-        var album = new AlbumJob(new AlbumQuery { Album = "Root" });
-        tracker.Register(album, null);
-        var folder = new AlbumFolder("Peer", "Root", [TestHelpers.CreateAlbumFile("Peer", @"Root\Track.flac", size: 10, extension: ".flac")]);
-        album.BeginAlbumTransferAttempt(folder);
-        var accepted = ((AlbumJobSnapshotPayload)changes.Last().Job.Payload).Manifest;
-        Assert.IsNotNull(accepted);
-        int beforeAdmission = changes.Count;
-        var cover = TestHelpers.CreateAlbumFile("Peer", @"Artwork\Cover.jpg", size: 20, extension: ".jpg");
-        var differentSpelling = TestHelpers.CreateAlbumFile("Peer", @"Artwork\cover.jpg", size: 30, extension: ".jpg");
-        var added = album.EnsureSupplementalTrackJobs([cover, differentSpelling, cover, folder.Files[0]]);
-        var art = added[0];
-        Assert.AreEqual(beforeAdmission + 1, changes.Count, "Publish the full admitted batch, not each growing prefix.");
-        Assert.AreSame(art, added[2]);
-        Assert.AreSame(album.ActiveAttempt!.FileJobs[0], added[3]);
-        Assert.AreNotEqual(art.Id, added[1].Id, "Exact wire spelling identifies distinct files.");
-        var latest = ((AlbumJobSnapshotPayload)changes.Last().Job.Payload).Manifest;
-        Assert.IsNotNull(latest);
-        Assert.AreEqual(1, latest.Plan.Entries.Count);
-        CollectionAssert.AreEqual(new[] { art.Id, added[1].Id }, latest.SupplementalJobIds.ToArray());
-        Assert.AreEqual(@"Artwork\Cover.jpg", latest.SupplementalTargets?[0]?.Identity.Filename);
-        Assert.AreEqual(20, art.FileSize);
-        Assert.AreEqual(60, ((AlbumJobSnapshotPayload)changes.Last().Job.Payload).Directory.TotalKnownBytes);
-        Assert.AreEqual(0, accepted.SupplementalJobIds.Count);
-        Assert.AreEqual(0, accepted.SupplementalTargets?.Count);
-        album.EnsureSupplementalTrackJobs([cover, differentSpelling]);
-        Assert.AreEqual(beforeAdmission + 1, changes.Count, "Reusing owned files must not publish another admission.");
-        Assert.AreEqual(JobLifecycleState.Pending, album.LifecycleState);
-    }
-
-    [TestMethod]
     public void Manifest_RetainsAcceptedEntriesBeforeAndAfterChildMaterialization()
     {
         var first = new PeerFileTarget(new PeerFileIdentity("Peer", @"Root\A.bin"), 10, ".bin");
@@ -139,7 +103,6 @@ public sealed class RemoteDirectoryJobTests
         Assert.IsTrue(after.Manifest.ChildrenMaterialized);
         CollectionAssert.AreEqual(children.Select(child => child.Id).ToArray(),
             after.Manifest.EntryJobIds.ToArray());
-        Assert.AreEqual(0, after.Manifest.SupplementalJobIds.Count);
 
         var replacement = new PeerFileTarget(new PeerFileIdentity("OtherPeer", @"Other\C.bin"), 30, ".bin");
         job.BeginDirectoryAttempt(new DirectoryTransferPlan("Other", [new DirectoryTransferEntry(replacement, [])]));
@@ -308,8 +271,6 @@ public sealed class RemoteDirectoryJobTests
                 Assert.IsNotNull(child.Cts);
                 Assert.AreEqual(job.WorkflowId, child.WorkflowId);
             }
-            Assert.IsTrue(job.FileJobs[1].IsPending);
-            Assert.AreEqual(1, downloadGate.StartedCount);
             downloadGate.Open();
             await running.WaitAsync(TimeSpan.FromSeconds(5));
 
@@ -374,6 +335,59 @@ public sealed class RemoteDirectoryJobTests
         engine.Enqueue(job, settings);
         engine.CompleteEnqueue();
         await engine.RunAsync(CancellationToken.None);
+    }
+
+    [TestMethod]
+    [TestCategory("Load")]
+    [DataRow(5000)]
+    public async Task ChosenFolder_QueuesEveryFileAtItsPeerWithoutHoldingFiles(int fileCount)
+    {
+        string output = Directory.CreateTempSubdirectory("sockseek-large-selection-").FullName;
+        var files = Enumerable.Range(0, fileCount)
+            .Select(i => TestHelpers.CreateSlFile($@"Share\Folder\{i:D5}.bin", size: 64)).ToList();
+        var client = new MockSoulseekClient([new Soulseek.SearchResponse("peer", 1, true, 100_000, 0, files)]);
+        var gate = new TestHelpers.DownloadGate();
+        client.BeforeDownloadCompletesAsync = gate.BlockAsync;
+        var plan = new DirectoryTransferPlan("Folder", files.Select(file => new DirectoryTransferEntry(
+            new PeerFileTarget(new PeerFileIdentity("peer", file.Filename), file.Size, ".bin"), [])).ToArray());
+        var job = new RemoteDirectoryJob(new RemoteDirectorySource.Resolved(plan))
+            { SelectionSource = JobSelectionSource.PeerShares };
+        var engineSettings = new EngineSettings { Username = "test", Password = "test" };
+        var settings = new DownloadSettings { Output = { ParentDir = output, NameFormat = "", WriteIndex = false } };
+        await using var engine = new DownloadEngine(engineSettings, TestHelpers.CreateMockClientManager(client, engineSettings));
+        int visible = 0;
+        var allVisible = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        engine.Events.DownloadStarted += _ =>
+        {
+            if (Interlocked.Increment(ref visible) == fileCount) allVisible.TrySetResult();
+        };
+        try
+        {
+            long memoryBefore = GC.GetTotalMemory(forceFullCollection: true);
+            long started = System.Diagnostics.Stopwatch.GetTimestamp();
+            engine.Enqueue(job, settings);
+            engine.CompleteEnqueue();
+            Task running = engine.RunAsync(CancellationToken.None);
+
+            await allVisible.Task.WaitAsync(TimeSpan.FromSeconds(60));
+            double visibleMs = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+            await gate.WaitForStartedCountAsync(1);
+            long memoryWaiting = GC.GetTotalMemory(forceFullCollection: true);
+            int onDisk = Directory.EnumerateFiles(output, "*", SearchOption.AllDirectories).Count();
+            Console.WriteLine($"{fileCount} files visible after {visibleMs:F0} ms; "
+                + $"{(memoryWaiting - memoryBefore) / 1024.0 / fileCount:F1} KiB per waiting file; {onDisk} files on disk.");
+            Assert.IsLessThanOrEqualTo(1, onDisk, "Only the file being sent may exist while the others wait.");
+
+            gate.Open();
+            await running.WaitAsync(TimeSpan.FromSeconds(120));
+            Console.WriteLine($"All files finished after {System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:F0} ms.");
+            Assert.AreEqual(JobTerminalOutcome.Succeeded, job.TerminalOutcome);
+        }
+        finally
+        {
+            gate.Open();
+            Directory.Delete(output, recursive: true);
+        }
     }
 
     private static string CreateTempDirectory(string suffix)

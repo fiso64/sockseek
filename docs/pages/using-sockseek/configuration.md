@@ -13,7 +13,7 @@ Sockseek will look for a file named `sockseek.conf` in the following locations:
 
 Use `--config <path>` to choose a config file, `--config none` or `--no-config` to skip config loading.
 
-The daemon automatically reloads config changes; share changes require a rescan, and some settings still require a restart.
+The daemon automatically reloads config changes; share changes require a rescan, and some settings still require a restart. Changes made on the Settings page are kept separately: see [settings](./settings.md).
 
 ## Syntax
 
@@ -45,7 +45,7 @@ To activate the above profile, use `--profile lossless`. This will apply all of 
 
 To list all configured profiles, run `--profile help`.
 
-Some settings apply to the whole Sockseek process rather than to one download, for example `user-description`, `user-picture`, `concurrent-jobs` and `log-file`. They take effect only when the profile is chosen at startup with `--profile`. A profile containing them cannot be an auto-profile or be selected for a single download in the WebUI or remote CLI.
+Some settings apply to the whole Sockseek process rather than to one download, for example `user-description`, `user-picture`, `concurrent-searches` and `log-file`. They take effect only when the profile is chosen at startup with `--profile`. A profile containing them cannot be an auto-profile or be selected for a single download in the WebUI or remote CLI.
 
 ## Auto-profiles
 
@@ -83,17 +83,17 @@ progress-json     bool
 no-progress       bool
 ```
 
-### WebUI search defaults
+### Search defaults
 
-Use `input-type == "manual-search"` in an auto-profile to set defaults for the WebUI search bar. Add a `download-mode` condition to tailor the defaults for one search mode.
+Use `input-type == "manual-search"` in an auto-profile to set defaults for the search bar. Add a `download-mode` condition to tailor the defaults for one search mode.
 
 ```ini
-[webui-search]
+[search]
 profile-cond = input-type == "manual-search"
 search-timeout = 20000
 pref-format = flac
 
-[webui-album-search]
+[album-search]
 profile-cond = input-type == "manual-search" && download-mode == "album"
 name-format = {albumartist(/)album(/)track(. )title|(missing-tags/)slsk-foldername(/)slsk-filename}
 ```

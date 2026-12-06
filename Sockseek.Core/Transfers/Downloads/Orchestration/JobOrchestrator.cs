@@ -65,9 +65,8 @@ internal sealed class JobOrchestrator
     public async Task<RetrieveFolderJob> ProcessFolderRetrieval(
         AlbumFolder folder,
         Job parentJob,
-        string? statusMessage = null,
-        bool consumeJobSlot = true)
-        => await discovery.ProcessFolderRetrieval(folder, parentJob, statusMessage, consumeJobSlot);
+        string? statusMessage = null)
+        => await discovery.ProcessFolderRetrieval(folder, parentJob, statusMessage);
 
     public async Task<JobOutcome> RunOnCompleteIfApplicable(Job job, SongJob? song, JobContext ctx, JobOutcome outcome)
         => await download.RunOnCompleteIfApplicable(job, song, ctx, outcome);
@@ -89,7 +88,7 @@ internal sealed class JobOrchestrator
         if (job is not JobList list) return;
 
         // Publish all known members, including nested lists, independently of
-        // the execution window. Extracted/generated results enter here once
+        // when they run. Extracted/generated results enter here once
         // they have been prepared, without eagerly invoking any extractor.
         // Both group modes expose generated members under their semantic
         // owner; the list still supplies scheduling and cancellation lifetime.
@@ -98,7 +97,22 @@ internal sealed class JobOrchestrator
             RegisterExecutionTree(child, list.Cts!.Token, childParent);
     }
 
-    private async Task ProcessRegisteredJob(Job job, CancellationToken parentToken, Job? parentJob)
+    /// <summary>The pool <paramref name="job"/> waits in before it starts.</summary>
+    internal static SlotNeed SlotNeedOf(Job job)
+    {
+        bool printsResults = job.Config?.PrintResults == true;
+        return job switch
+        {
+            RemoteFileJob or RetrieveFolderJob => SlotNeed.PeerRequest,
+            SongJob song => song.ResolvedPeerTarget != null && !printsResults ? SlotNeed.PeerRequest : SlotNeed.Job,
+            // A chosen folder needs no search; its files ask the peer themselves.
+            AlbumJob album => album.ResolvedTarget != null ? SlotNeed.None : SlotNeed.Job,
+            SearchJob or SongGroupsJob or AlbumGroupsJob => SlotNeed.Job,
+            _ => SlotNeed.None,
+        };
+    }
+
+    private async Task ProcessRegisteredJob(Job job, CancellationToken parentToken, Job? parentJob, WorkSlot? slot = null)
     {
         bool executionCompletedRaised = false;
 
@@ -154,7 +168,7 @@ internal sealed class JobOrchestrator
             }
 
             // ── Leaf jobs: skip checks, search, download ─────────────────────────
-            await ProcessLeafJob(job, parentToken, parentJob);
+            await ProcessLeafJob(job, parentToken, parentJob, slot);
         }
         catch (OperationCanceledException) when (IsJobCancellationRequested(job, parentToken))
         {
@@ -333,6 +347,10 @@ internal sealed class JobOrchestrator
 
         if (skipEligibleDirectSongs.Count > 0)
         {
+            // Any number of lists can start at once; their passes over the disk take turns.
+            using var passSlot = context.Runtime.Slots.NewDiskPassSlot();
+            try { await passSlot.AcquireAsync(jl.Cts!.Token); }
+            catch (OperationCanceledException) { }
             foreach (var song in skipEligibleDirectSongs)
             {
                 // Leave unvisited children for the normal cancellation drain below.
@@ -387,13 +405,14 @@ internal sealed class JobOrchestrator
                 int failed = directSongs.Count(IsSubtreeUnsuccessful);
                 try
                 {
-                    await BoundedAsync.ForEachAsync(
+                    await context.Runtime.Slots.ForEachAsync(
                         jl.Jobs.ToList(),
-                        context.Runtime.ConcurrentSchedulingLimit,
-                        async child =>
+                        SlotNeedOf,
+                        child => child.Cts?.Token ?? jl.Cts!.Token,
+                        async (child, slot) =>
                         {
                             bool wasInitial = child is SongJob s && s.LifecycleState == JobLifecycleState.Pending;
-                            await ProcessRegisteredJob(child, jl.Cts!.Token, childParentJob);
+                            await ProcessRegisteredJob(child, jl.Cts!.Token, childParentJob, slot);
 
                             if (wasInitial && child is SongJob song)
                             {
@@ -433,12 +452,18 @@ internal sealed class JobOrchestrator
                 finally
                 {
                     // Try all independent outputs even if one cannot be written.
-                    await BoundedAsync.ForEachAsync(cancelledEditors.Keys, 1, editor =>
+                    Exception? flushFailure = null;
+                    foreach (var editor in cancelledEditors.Keys)
                     {
-                        editor.Reconcile();
-                        context.Runtime.Files.RequestOutputUpdate(editor);
-                        return Task.CompletedTask;
-                    });
+                        try
+                        {
+                            editor.Reconcile();
+                            context.Runtime.Files.RequestOutputUpdate(editor);
+                        }
+                        catch (Exception ex) { flushFailure ??= ex; }
+                    }
+                    if (flushFailure != null)
+                        System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(flushFailure);
                 }
 
                 int dlFinal = directSongs.Count(IsSubtreeSuccessful);
@@ -466,10 +491,11 @@ internal sealed class JobOrchestrator
     }
 
     private Task ProcessChildren(JobList list, Job? parentJob)
-        => BoundedAsync.ForEachAsync(
+        => context.Runtime.Slots.ForEachAsync(
             list.Jobs.ToList(),
-            context.Runtime.ConcurrentSchedulingLimit,
-            child => ProcessRegisteredJob(child, list.Cts!.Token, parentJob));
+            SlotNeedOf,
+            child => child.Cts?.Token ?? list.Cts!.Token,
+            (child, slot) => ProcessRegisteredJob(child, list.Cts!.Token, parentJob, slot));
 
     internal static bool IsSubtreeSuccessful(Job? job)
     {
@@ -599,7 +625,7 @@ internal sealed class JobOrchestrator
         }
     }
 
-    async Task<JobOutcome> ProcessLeafJob(Job job, CancellationToken parentToken, Job? parentJob)
+    async Task<JobOutcome> ProcessLeafJob(Job job, CancellationToken parentToken, Job? parentJob, WorkSlot? startedWith)
     {
         var ctx = context.Ctx(job);
         var config = job.Config;
@@ -670,15 +696,36 @@ internal sealed class JobOrchestrator
         }
 
         // ── source search / download ──────────────────────────────────────────
-        // Leaf jobs hold a single job slot for their entire lifetime (search + download combined).
-        // Containers (SongGroupsJob, AlbumGroupsJob) don't hold a slot here; their children do.
-        if (job is FileDownloadJob or AlbumJob or SearchJob or RetrieveFolderJob)
-            return await context.Runtime.WithJobSlot(job.Cts!.Token, () => ProcessLeafJobCore(job, ctx, parentToken, parentJob));
-        else
-            return await ProcessLeafJobCore(job, ctx, parentToken, parentJob);
+        // A fan-out starts a job with its slot. One started alone waits here.
+        var need = SlotNeedOf(job);
+        // One cancelled before its turn to start never starts. That holds for
+        // an album whose folder was chosen too, though it waits for no slot.
+        if (need != SlotNeed.None || job is AlbumJob)
+            job.Cts!.Token.ThrowIfCancellationRequested();
+        if (need == SlotNeed.None)
+            return await ProcessLeafJobCore(job, ctx, parentToken, parentJob, null);
+
+        using var slot = startedWith ?? context.Runtime.Slots.NewSlot(need);
+        // A file with a fixed source is shown before its request has a slot:
+        // it keeps its place in line and waits for the slot when it asks.
+        var file = need == SlotNeed.PeerRequest ? job as FileDownloadJob : null;
+        if (file != null)
+        {
+            slot.Reserve();
+            file.RequestSlot = slot;
+        }
+        else await slot.AcquireAsync(job.Cts!.Token);
+        try
+        {
+            return await ProcessLeafJobCore(job, ctx, parentToken, parentJob, slot);
+        }
+        finally
+        {
+            if (file != null) file.RequestSlot = null;
+        }
     }
 
-    async Task<JobOutcome> ProcessLeafJobCore(Job job, JobContext ctx, CancellationToken parentToken, Job? parentJob)
+    async Task<JobOutcome> ProcessLeafJobCore(Job job, JobContext ctx, CancellationToken parentToken, Job? parentJob, WorkSlot? slot)
     {
         var config = job.Config;
 
@@ -704,10 +751,12 @@ internal sealed class JobOrchestrator
         {
             if (await discovery.ProcessGroupDiscovery(songGroupsJob, ctx, parentToken) is { } outcome)
                 return outcome;
+            // The group's slot covers its search. Its songs take their own.
+            slot?.Release();
         }
 
         if (job is AlbumGroupsJob albumGroupsJob)
-            return await discovery.ProcessAlbumGroupsDiscovery(albumGroupsJob, ctx, parentToken);
+            return await discovery.ProcessAlbumGroupsDiscovery(albumGroupsJob, ctx, parentToken, slot);
 
         if (config.PrintResults)
         {

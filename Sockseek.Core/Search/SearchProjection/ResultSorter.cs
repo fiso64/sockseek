@@ -168,7 +168,7 @@ public static partial class ResultSorter
                 necessaryRejection == ResultRejection.None,
                 notDownrankedUser,
                 preferredUser,
-                Search.AudioConditionsIgnored || (input.Length != null && input.Length > 0) || Search.PreferredCond.AcceptNoLength,
+                (input.Length != null && input.Length > 0) || Search.PreferredCond.AcceptNoLength,
                 ignoreStringSortConditions || strictTitleMatch,
                 fuzzyTitleMatch,
                 ignoreStringSortConditions || strictAlbumMatch,
@@ -189,7 +189,7 @@ public static partial class ResultSorter
                 ignoreStringSortConditions || !AlbumMode || strictAlbum.Length == 0 || matchesAlbum(),
                 ignoreStringSortConditions || strictArtist.Length == 0 || matchesArtist(),
                 (input.UploadSpeed ?? -1) / 1024 / 350,
-                Search.AudioConditionsIgnored ? 0 : (input.BitRate ?? 0) / 80,
+                (input.BitRate ?? 0) / 80,
                 StableTieBreaker(input.Username, filename),
                 new SearchConditionFacts(necessaryRejection, preferredConditionsMet,
                     satisfiedPreferredConditions, configuredPreferredConditions));

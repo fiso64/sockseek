@@ -16,7 +16,6 @@ public class SearchFallbackConfigTests
         var search = Bind().Search;
         Assert.AreEqual(2, search.FallbackLevel);
         Assert.AreEqual(8, search.MaxFallbackAttempts);
-        Assert.IsFalse(search.DesperateSearch);
     }
 
     [TestMethod]
@@ -54,20 +53,17 @@ public class SearchFallbackConfigTests
     }
 
     [TestMethod]
-    public void ExplicitLevel_ClearsEarlierLegacyFlag()
+    public void Desperate_IsLevelThree_AndTheLaterOptionWins()
     {
-        var search = Bind("--desperate", "--fallback-level", "0").Search;
-        Assert.AreEqual(0, search.FallbackLevel);
-        Assert.IsFalse(search.DesperateSearch);
-        Assert.IsTrue(Bind("--fallback-level", "0", "--desperate").Search.DesperateSearch);
+        Assert.AreEqual(0, Bind("--desperate", "--fallback-level", "0").Search.FallbackLevel);
+        Assert.AreEqual(3, Bind("--fallback-level", "0", "--desperate").Search.FallbackLevel);
 
         var remote = new DownloadSettings();
         RoundTrip(ConfigManager.CreateCliDownloadSettingsPatch(["--desperate", "--fallback-level", "0"])!).ApplyTo(remote);
         Assert.AreEqual(0, remote.Search.FallbackLevel);
-        Assert.IsFalse(remote.Search.DesperateSearch);
         remote = new DownloadSettings();
         RoundTrip(ConfigManager.CreateCliDownloadSettingsPatch(["--fallback-level", "0", "--desperate"])!).ApplyTo(remote);
-        Assert.IsTrue(remote.Search.DesperateSearch);
+        Assert.AreEqual(3, remote.Search.FallbackLevel);
     }
 
     [TestMethod]

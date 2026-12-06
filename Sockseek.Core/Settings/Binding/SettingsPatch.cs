@@ -41,6 +41,13 @@ public sealed class SettingsPatch
             step(settings);
     }
 
+    /// Applies to a settings root whose type is known only at run time.
+    public void ApplyTo(object settings)
+    {
+        foreach (var step in Prepare(settings.GetType()))
+            step(settings);
+    }
+
     public void Validate<T>() where T : class => Prepare(typeof(T));
 
     private Action<object>[] Prepare(Type type)

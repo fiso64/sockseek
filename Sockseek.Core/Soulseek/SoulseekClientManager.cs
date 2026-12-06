@@ -458,9 +458,9 @@ public class SoulseekClientManager : IDisposable, IAsyncDisposable
 
         return (missingUsername, missingPassword) switch
         {
-            (true, true) => "Missing Soulseek username and password. Provide --user and --pass, or configure username/password.",
-            (true, false) => "Missing Soulseek username. Provide --user, or configure username.",
-            (false, true) => "Missing Soulseek password. Provide --pass, or configure password.",
+            (true, true) => "Missing Soulseek username and password. Set the username and password settings.",
+            (true, false) => "Missing Soulseek username. Set the username setting.",
+            (false, true) => "Missing Soulseek password. Set the password setting.",
             _ => null,
         };
     }
@@ -565,7 +565,7 @@ public class SoulseekClientManager : IDisposable, IAsyncDisposable
         // cancellation can disconnect the whole session. Sockseek and slskd both
         // observed "Write error: A task was canceled." in Connection.WriteInternalAsync
         // under peer load.
-        // TODO: Track the upstream fix for cancellation of indirect connection requests.
+        // TODO [UPSTREAM-BUG]: Track the upstream fix for cancellation of indirect connection requests.
         // Verify the server stays connected under search-reply and queued-upload load after upgrading.
         var serverConnectionOptions = new ConnectionOptions(
             connectTimeout: settings.ConnectTimeout,
@@ -618,12 +618,12 @@ public class SoulseekClientManager : IDisposable, IAsyncDisposable
         // Per-route peer connection errors are emitted at Debug by Soulseek.NET.
         var diagnosticLevel = settings.LogLevel == LogLevel.Trace ? DiagnosticLevel.Debug : DiagnosticLevel.Info;
         return new SoulseekClientOptions(
-            enableListener: settings.ListenPort.HasValue,
+            enableListener: settings.Listen,
             minimumDiagnosticLevel: diagnosticLevel,
             peerConnectionOptions: peerConnectionOptions,
             transferConnectionOptions: transferConnectionOptions,
             serverConnectionOptions: serverConnectionOptions,
-            listenPort: settings.ListenPort ?? 49998,
+            listenPort: settings.ListenPort,
             maximumConcurrentSearches: int.MaxValue, // this is limited later in the searcher code
             maximumConcurrentUploads: int.MaxValue, // UploadScheduler owns admission, including live slot changes.
             maximumUploadSpeed: maximumUploadSpeed,
@@ -635,8 +635,39 @@ public class SoulseekClientManager : IDisposable, IAsyncDisposable
             placeInQueueResolver: queueResolver,
             autoAcknowledgePrivateMessages: false,
             acceptPrivateRoomInvitations: true,
-            startingToken: startingToken
+            startingToken: startingToken,
+            userEndPointCache: new RecentUserEndPoints()
         );
+    }
+
+    /// <summary>
+    /// Peer addresses the server told us a moment ago. Every request to a peer
+    /// starts by asking the server for its address, so thousands of files of
+    /// one peer would otherwise ask thousands of times. The time is short: a
+    /// peer that reconnects elsewhere, or logs off, is noticed soon.
+    /// </summary>
+    private sealed class RecentUserEndPoints : IUserEndPointCache
+    {
+        private const long LifetimeMilliseconds = 60_000;
+        private const int PruneAbove = 1024;
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (System.Net.IPEndPoint EndPoint, long Expires)> entries
+            = new(StringComparer.Ordinal);
+
+        public bool TryGet(string username, out System.Net.IPEndPoint endPoint)
+        {
+            bool found = entries.TryGetValue(username, out var entry) && entry.Expires > Environment.TickCount64;
+            endPoint = found ? entry.EndPoint : null!;
+            return found;
+        }
+
+        public void AddOrUpdate(string username, System.Net.IPEndPoint endPoint)
+        {
+            long now = Environment.TickCount64;
+            if (entries.Count > PruneAbove)
+                foreach (var entry in entries)
+                    if (entry.Value.Expires <= now) entries.TryRemove(entry);
+            entries[username] = (endPoint, now + LifetimeMilliseconds);
+        }
     }
 
     /// <summary>

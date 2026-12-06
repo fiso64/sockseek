@@ -216,16 +216,18 @@ public sealed class UploadCoordinatorTests
     }
 
     [TestMethod]
-    public async Task UnreachablePeer_IsQueuedAgainOnTheSameFolderCard()
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task UnreachablePeer_IsQueuedAgainOnTheSameFolderCard(bool neverStarts)
     {
         await using var fixture = await CatalogFixture.CreateAsync(("Track.bin", "abcdef"));
-        var protocol = new ReadingProtocolInvoker(0, new Soulseek.ConnectionException("Failed to establish a direct or indirect message connection"))
-        {
-            Failures = 1,
-        };
+        // A peer that never answers leaves the library waiting until the start deadline.
+        var protocol = neverStarts
+            ? new ReadingProtocolInvoker(0) { Hangs = 1 }
+            : new ReadingProtocolInvoker(0, new Soulseek.ConnectionException("Failed to establish a direct or indirect message connection")) { Failures = 1 };
         await using var coordinator = new UploadCoordinator(fixture, protocol,
             new PeerRestrictionPolicy(new PeerRestrictionSettings()), new UploadScheduler(new UploadSettings { Slots = 1 }),
-            connectRetryDelay: TimeSpan.FromMilliseconds(10));
+            connectRetryDelay: TimeSpan.FromMilliseconds(10), startTimeout: TimeSpan.FromMilliseconds(100));
         var retried = new TaskCompletionSource<UploadTransferSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
         coordinator.TransferChanged += snapshot =>
         {
@@ -237,6 +239,7 @@ public sealed class UploadCoordinatorTests
 
         UploadTransferSnapshot first = coordinator.GetTransfer(admission.TransferId!.Value)!;
         Assert.AreEqual(UploadTransferState.Failed, first.State);
+        Assert.AreEqual(neverStarts ? UploadFailureReason.TimedOut : UploadFailureReason.ConnectionFailed, first.FailureReason);
         Assert.AreNotEqual(first.TransferId, completed.TransferId);
         Assert.AreEqual(first.GroupRef, completed.GroupRef);
         Assert.AreEqual("abcdef", System.Text.Encoding.ASCII.GetString(protocol.Bytes));
@@ -416,6 +419,8 @@ public sealed class UploadCoordinatorTests
         public string? RemotePath { get; private set; }
         /// <summary>How many calls throw <c>failure</c> before uploads succeed.</summary>
         public int Failures { get; init; } = int.MaxValue;
+        /// <summary>How many calls wait until cancelled before sending anything.</summary>
+        public int Hangs { get; init; }
         private int calls;
 
         public async Task<UploadProtocolOutcome> UploadAsync(
@@ -428,7 +433,9 @@ public sealed class UploadCoordinatorTests
             CancellationToken cancellationToken)
         {
             RemotePath = remotePath;
-            if (failure is not null && Interlocked.Increment(ref calls) <= Failures) throw failure;
+            int call = Interlocked.Increment(ref calls);
+            if (call <= Hangs) await Task.Delay(Timeout.Infinite, cancellationToken);
+            if (failure is not null && call - Hangs <= Failures) throw failure;
             await using Stream stream = await streamFactory(startOffset);
             initializingCompleted();
             progress(startOffset, 0);

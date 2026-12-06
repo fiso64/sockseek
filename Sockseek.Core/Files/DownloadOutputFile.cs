@@ -829,7 +829,7 @@ public sealed class DownloadOutputFile
 
     private static bool ShouldIndexAlbum(AlbumJob album)
     {
-        if (!album.IsTerminal || album.Config?.Output.AlbumArtOnly == true) return false;
+        if (!album.IsTerminal) return false;
         // A successful transfer of a partial listing is useful, but cannot satisfy a later whole-album request.
         return ShouldWriteIndexEntry(album)
             && (!album.IsSuccessfulTerminal || album.ResolvedTarget?.IsFullyRetrieved != false

@@ -116,7 +116,7 @@ public class SearchFallbackTests
         var client = new MockSoulseekClient([Response("Artist", length: 240)]);
         using var searcher = CreateSearcher(client);
         var song = new SongJob(new SongQuery { Artist = "Artist", Title = "Some Song", Album = "Some Song", Length = 200 });
-        var search = new SearchSettings { DesperateSearch = desperate };
+        var search = new SearchSettings { FallbackLevel = desperate ? 3 : 2 };
         search.NecessaryCond.LengthTolerance = 3;
 
         await searcher.SearchSong(song, search, CancellationToken.None);
@@ -298,7 +298,7 @@ public class SearchFallbackTests
         var normal = SearchAttemptPlanner.Create(new SongQuery { Artist = "Artist;artist;Artist?", Title = "Song" }, new SearchSettings());
         Assert.AreEqual(1, normal.SelectMany(x => x).Count());
 
-        var search = new SearchSettings { DesperateSearch = true };
+        var search = new SearchSettings { FallbackLevel = 3 };
         search.NecessaryCond.LengthTolerance = 3;
         var desperate = SearchAttemptPlanner.Create(new SongQuery { Artist = "Artist", Title = "Song", Length = 200 }, search);
         var sameText = desperate.SelectMany(x => x).Where(x => x.Query.SearchText == "artist song").ToArray();
@@ -312,7 +312,7 @@ public class SearchFallbackTests
     {
         var attempts = SearchAttemptPlanner.Create(
             new SongQuery { Artist = "Artist", Title = "Song", Length = 200 },
-            new SearchSettings { DesperateSearch = true });
+            new SearchSettings { FallbackLevel = 3 });
         var sameText = attempts.SelectMany(x => x).Where(x => x.Query.SearchText == "artist song").ToArray();
 
         Assert.AreEqual(1, sameText.Length);

@@ -143,6 +143,16 @@ public sealed class SockseekApiClient
     public Task RevokeApiKeyAsync(Guid id, CancellationToken ct = default)
         => DeleteRequiredAsync($"api/auth/keys/{id}", ct);
 
+    public Task<DaemonSettingsDto> GetSettingsAsync(CancellationToken ct = default)
+        => GetRequiredAsync<DaemonSettingsDto>("api/settings", ct);
+
+    public async Task<DaemonSettingsDto> UpdateSettingsAsync(DaemonSettingsUpdateDto update, CancellationToken ct = default)
+    {
+        using var response = await http.PatchAsJsonAsync("api/settings", update, jsonOptions, ct);
+        await EnsureSuccessAsync(response, ct);
+        return await ReadRequiredAsync<DaemonSettingsDto>(response, ct);
+    }
+
     public Task<ServerInfoDto> GetServerInfoAsync(CancellationToken ct = default)
         => GetRequiredAsync<ServerInfoDto>("api/server/info", ct);
 

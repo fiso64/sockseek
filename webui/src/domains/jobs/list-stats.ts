@@ -1,7 +1,6 @@
 import type { JobSummaryDto } from '../../api/types';
 import { formatCount, formatCountWithNoun } from '../../app/format';
 import { formatBytes } from '../presentation/items';
-import { jobOutcomeDetail } from './status';
 
 /** Summarize the current stage using only authoritative, bounded job facts. */
 export function automaticJobCountStats(job: JobSummaryDto): string[] {
@@ -57,11 +56,32 @@ export function automaticJobCountStats(job: JobSummaryDto): string[] {
   return values;
 }
 
-export function automaticJobListStats(job: JobSummaryDto): string[] {
-  const values = automaticJobCountStats(job);
-  const outcome = jobOutcomeDetail(job);
-  if (outcome) values.push(outcome);
-  return values;
+/**
+ * The one number a job row shows: how far it got while that matters, its size
+ * or extent once it succeeded, nothing once cancelled or skipped. The full
+ * breakdown stays in automaticJobCountStats for the row's hover and the detail view.
+ */
+export function jobRowFact(job: JobSummaryDto): string {
+  const stats = job.stats;
+  if (!stats) return '';
+  const { lifecycleState: state, terminalOutcome: outcome } = job.lifecycle;
+  const kind = job.display.kind;
+  if (kind === 'RemoteFile') return stats.knownBytes != null ? formatBytes(Number(stats.knownBytes)) : '';
+  if (kind === 'RetrieveFolder') return stats.newFilesFoundCount != null && (state === 'Terminal' || Number(stats.newFilesFoundCount) > 0)
+    ? formatCountWithNoun(stats.newFilesFoundCount, 'new file') : '';
+  const directory = kind === 'Album' || kind === 'RemoteDirectory';
+  const noun = directory ? 'file' : kind === 'SongGroups' ? 'song' : kind === 'AlbumGroups' ? 'album' : kind === 'JobList' ? 'job' : null;
+  const total = Number(stats.memberCount ?? (directory ? stats.fileCount : NaN));
+  // Zero before discovery finishes is not an empty download plan; the status says what it is doing.
+  if (!noun || !Number.isFinite(total) || total <= 0 && kind !== 'JobList'
+    || state === 'Running' && ['WaitingForSearchConcurrency', 'SearchRateLimited', 'Searching', 'ProcessingSearchResults'].includes(job.lifecycle.activityPhase ?? '')) return '';
+  if (state !== 'Terminal') return state === 'Running'
+    ? `${formatCount(Number(stats.completedMemberCount ?? 0))} / ${formatCount(total)}` : formatCountWithNoun(total, noun);
+  if (outcome === 'Succeeded') return directory && Number(stats.knownBytes) > 0 ? formatBytes(Number(stats.knownBytes)) : formatCountWithNoun(total, noun);
+  if (outcome !== 'Failed' && outcome !== 'PartialSuccess') return '';
+  // The failure aggregate includes cancellations, so what remains of the finished work succeeded.
+  const succeeded = Math.max(0, Number(stats.completedMemberCount ?? 0) - Number(stats.failedMemberCount ?? 0));
+  return `${formatCount(succeeded)} / ${formatCount(total)}`;
 }
 
 /** Compact child-row progress uses the same bounded summary as the root list. */

@@ -229,7 +229,7 @@
 </script>
 
 <section class={`page ${direction}s-page`}>
-  <header class="page-heading transfers-heading">
+  <header class="page-heading transfers-heading quiet-buttons">
     <div class="page-heading-title">
       <h1>{direction === 'download' ? 'Downloads' : 'Uploads'}</h1>
       {#if direction === 'download' && ondownloadsview}

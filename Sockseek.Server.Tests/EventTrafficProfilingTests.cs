@@ -323,7 +323,6 @@ public class EventTrafficProfilingTests
             {
                 MockFilesDir = musicRoot,
                 MockFilesReadTags = false,
-                ConcurrentJobs = 20,
                 ConcurrentSearches = 2,
                 SearchesPerTime = highSearchRate ? 10_000 : 34,
                 SearchRenewTime = highSearchRate ? 1 : 220,

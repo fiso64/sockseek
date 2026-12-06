@@ -1,6 +1,14 @@
-const audioFileExtensions = new Set([
-  'FLAC', 'MP3', 'WAV', 'OGG', 'OPUS', 'M4A', 'M4B', 'AAC', 'ALAC', 'APE', 'AIFF', 'AIF', 'WMA',
-]);
+/** The colour an audio format's label is painted in. */
+export type FormatFamily = 'flac' | 'lossless' | 'mp3' | 'aac' | 'vorbis' | 'audio';
+
+const formatFamilies: Record<string, FormatFamily> = {
+  FLAC: 'flac',
+  WAV: 'lossless', ALAC: 'lossless', APE: 'lossless', AIFF: 'lossless', AIF: 'lossless', WV: 'lossless',
+  MP3: 'mp3',
+  M4A: 'aac', M4B: 'aac', AAC: 'aac',
+  OGG: 'vorbis', OPUS: 'vorbis',
+  WMA: 'audio',
+};
 
 function normalizeExtension(value: string | null | undefined): string {
   return value?.trim().replace(/^\./, '').toUpperCase() ?? '';
@@ -16,12 +24,15 @@ export function resolveFileExtension(extensionHint: string | null | undefined, f
   return normalizeExtension(extensionHint) || extension(filename ?? '');
 }
 
-export function fileTypeIcon(options: {
+/** A file's extension as a short label, coloured by family for audio formats. */
+export interface FileTypeMark { format: string; family?: FormatFamily }
+
+export function fileTypeMark(options: {
   extension?: string | null;
   filename?: string | null;
   hasAudioMetadata?: boolean;
-}): 'track' | 'file' {
-  if (options.hasAudioMetadata) return 'track';
-  const resolvedExtension = resolveFileExtension(options.extension, options.filename);
-  return audioFileExtensions.has(resolvedExtension) ? 'track' : 'file';
+}): FileTypeMark {
+  const format = resolveFileExtension(options.extension, options.filename);
+  const family = formatFamilies[format] ?? (options.hasAudioMetadata ? 'audio' : undefined);
+  return { format, family };
 }

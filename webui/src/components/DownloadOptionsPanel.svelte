@@ -1,25 +1,24 @@
 <script lang="ts">
   import ManualLink from './ManualLink.svelte';
   import HelpPopover from './HelpPopover.svelte';
+  import SettingLink from './SettingLink.svelte';
   import type { DownloadOptionCapabilities, DownloadOptions } from '../domains/jobs/download-options';
 
   interface Props {
     value: DownloadOptions;
     capabilities: DownloadOptionCapabilities;
-    compact?: boolean;
-    separators?: boolean;
     mixedFields?: ReadonlySet<keyof DownloadOptions>;
     onfieldchange?: (field: keyof DownloadOptions) => void;
   }
 
-  let { value = $bindable(), capabilities, compact = false, separators = true, mixedFields = new Set(), onfieldchange }: Props = $props();
+  let { value = $bindable(), capabilities, mixedFields = new Set(), onfieldchange }: Props = $props();
   const nameFormatId = $props.id();
 </script>
 
-<div class:compact class:seamless={!separators} class="download-options-panel">
-  <section class="download-options-section">
+<div class="config-sections">
+  <section class="panel subtle config-section">
     <h3>Output</h3>
-    <div class="download-options-fields">
+    <div class="config-grid text-fields">
       <label>
         <span>Output directory</span>
         <input class="field" type="text" bind:value={value.outputParentDir} placeholder={mixedFields.has('outputParentDir') ? 'Mixed defaults' : 'Default'} oninput={() => onfieldchange?.('outputParentDir')} />
@@ -27,16 +26,25 @@
       {#if capabilities.nameFormat ?? true}
         <!-- The help button sits beside the label, not inside it, so the field keeps its plain name. -->
         <div>
-          <span><label for={nameFormatId}>Name format</label> <HelpPopover title="Name format" testId="name-format-help">A template for file names and folders, for example <code>{'{artist}/{album}/{title}'}</code>Leave it empty to keep the names peers use. <ManualLink topic="nameFormat">Name format in the manual</ManualLink></HelpPopover></span>
+          <span><label for={nameFormatId}>Name format</label> <HelpPopover title="Name format" testId="name-format-help"><span>A template for file names and folders, for example <code>{'{artist}/{album}/{title}'}</code>. Leave it empty to keep the names peers use.</span> <ManualLink topic="nameFormat">Name format</ManualLink></HelpPopover></span>
           <input id={nameFormatId} class="field" type="text" bind:value={value.nameFormat} placeholder={mixedFields.has('nameFormat') ? 'Mixed defaults' : 'Default'} oninput={() => onfieldchange?.('nameFormat')} />
         </div>
       {/if}
     </div>
   </section>
 
-  <section class="download-options-section">
+  <section class="panel subtle config-section">
     <h3>Behavior</h3>
-    <label class="config-check"><input type="checkbox" bind:checked={value.skipExisting} indeterminate={mixedFields.has('skipExisting')} onchange={() => onfieldchange?.('skipExisting')} /> Skip existing downloads{#if mixedFields.has('skipExisting')} <small>(mixed defaults)</small>{/if}</label>
+    <div class="config-check-with-help">
+      <label class="config-check"><input type="checkbox" bind:checked={value.skipExisting} indeterminate={mixedFields.has('skipExisting')} onchange={() => onfieldchange?.('skipExisting')} /> Skip existing downloads{#if mixedFields.has('skipExisting')} <small>(mixed defaults)</small>{/if}</label>
+      <HelpPopover title="Skip existing downloads" testId="skip-existing-help">
+        {#if capabilities.libraryCheck}
+          <span>Skips items that were downloaded before, as recorded in the download index, and items found in your <SettingLink section="skip-music-dir">music folders</SettingLink>. A file already at its download location is also kept. When off, everything is downloaded and existing files are replaced.</span>
+        {:else}
+          <span>Keeps a file that is already at its download location instead of downloading it again. When off, the file is downloaded and replaces it.</span>
+        {/if}
+      </HelpPopover>
+    </div>
     {#if capabilities.albumFolderEnrichment}
       <div class="config-check-with-help">
         <label class="config-check"><input type="checkbox" bind:checked={value.loadFullAlbumFolder} indeterminate={mixedFields.has('loadFullAlbumFolder')} onchange={() => onfieldchange?.('loadFullAlbumFolder')} /> Load full album folder before downloading{#if mixedFields.has('loadFullAlbumFolder')} <small>(mixed defaults)</small>{/if}</label>

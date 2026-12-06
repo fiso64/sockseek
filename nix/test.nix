@@ -8,7 +8,7 @@ testers.runNixOSTest {
       enable = true;
       inherit package;
       settings = {
-        no-config-watch = true; # Exercise explicit reloads even when filesystem events are disabled.
+        config-watch = false; # Exercise explicit reloads even when filesystem events are disabled.
         username = "fixture";
         user-description = ''
           First line
@@ -19,7 +19,7 @@ testers.runNixOSTest {
         web-password-file = "/run/sockseek-test/web-password";
         allow-http-auth = true;
         mock-files-dir = "/run/sockseek-test/files";
-        mock-files-no-read-tags = true;
+        mock-files-read-tags = false;
         allowed-users = [ "Alice,Bob" ];
       };
       profiles = [
@@ -80,8 +80,8 @@ testers.runNixOSTest {
         request("/api/auth/login", {"username": "admin", "password": "browser-test"})
 
     login()
-    result = json.loads(request("/api/jobs/downloads/song", {
-        "songQuery": {"artist": "Fixture Artist", "title": "Fixture Song"},
+    result = json.loads(request("/api/jobs", {
+        "job": {"kind": "Song", "songQuery": {"artist": "Fixture Artist", "title": "Fixture Song"}},
         "options": {"profileNames": ["fixture"]}
     }))
     job = "/api/jobs/" + result["jobId"]

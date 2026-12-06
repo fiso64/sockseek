@@ -104,7 +104,7 @@ async function sortWithoutCreatingView(page: Page, value: string, order: Schema<
     // One job opens directly; returning to the list must not filter it.
     await page.getByTestId('open-download-job').click();
     await expect(page).toHaveURL(new RegExp(`/jobs/${receipt.jobId}`));
-    await page.getByRole('button', { name: 'Back to jobs', exact: true }).click();
+    await page.getByTestId('detail-back').click();
     await expect(page.getByRole('tab', { name: 'Requests', exact: true })).toHaveAttribute('aria-selected', 'true');
     await expect(page).not.toHaveURL(/submission=/);
     await page.goBack();
@@ -139,7 +139,7 @@ async function sortWithoutCreatingView(page: Page, value: string, order: Schema<
     const file = page.locator('.folder-item-card').filter({ hasText: 'Artist - Bare.flac' });
     await expect(file).toHaveCount(1);
     await expect(file.locator('.folder-file-row')).toHaveCount(1);
-    await expect(file.getByRole('button', { name: 'Complete', exact: true })).toHaveClass(/folder-file-state/);
+    await expect(file.getByRole('button', { name: 'Complete', exact: true })).toBeVisible();
     const response = await page.request.get('/api/transfers?direction=download');
     expect(response.ok(), await response.text()).toBe(true);
     const transfers = (await response.json() as Schema<'TransferTimelinePageDto'>).items;
@@ -151,7 +151,7 @@ async function sortWithoutCreatingView(page: Page, value: string, order: Schema<
     await daemon.command('report-peer-browses');
     expect(daemon.logs().filter(line => line.startsWith('E2E_METRIC peer-browses ')).at(-1)).toBe('E2E_METRIC peer-browses count=0');
     await page.reload();
-    await expect(file.getByRole('button', { name: 'Complete', exact: true })).toHaveClass(/folder-file-state/);
+    await expect(file.getByRole('button', { name: 'Complete', exact: true })).toBeVisible();
 
       const jobsResponse = await page.request.get(`/api/jobs?submissionId=${receipt.submissionId}&includeAll=true&limit=100`);
       expect(jobsResponse.ok()).toBe(true);
@@ -196,7 +196,7 @@ for (const surface of ['File Search', 'peer Shares'] as const) {
       await filter.fill('.txt');
       await filtered;
       if (search) await expect(page.locator('.folder-file-row')).toHaveCount(2);
-      else await expect(page.locator('.shares-filter-count:visible')).toHaveText('5 matching files');
+      else await expect(page.locator('.shares-filter-count:visible')).toHaveText('5 files');
       await box.click();
       await expect(box).toHaveJSProperty('indeterminate', false);
       await expect(box).toBeChecked();
@@ -206,7 +206,7 @@ for (const surface of ['File Search', 'peer Shares'] as const) {
 
       await filter.fill(search ? 'Unselected' : 'DeepOne');
       if (search) await expect(page.locator('.folder-file-row')).toHaveCount(1);
-      else await expect(page.locator('.shares-filter-count:visible')).toHaveText('1 matching file');
+      else await expect(page.locator('.shares-filter-count:visible')).toHaveText('1 file');
       // With a filter, File Search adds the hidden files on a second click; share trees do it from the row's menu.
       const selectFull = async () => {
         if (search) return box.click();
@@ -428,7 +428,7 @@ test('applies projection-only sort and live track conditions through an all-exce
   await panel.getByTestId('search-config-reset').click();
   await expect(panel.getByRole('button', { name: 'FLAC', exact: true })).toHaveClass(/active/);
   await expect(page.locator('.result-condition-pills')).toHaveCount(0);
-  await panel.getByRole('button', { name: 'custom…', exact: true }).click();
+  await panel.getByRole('button', { name: 'Custom…', exact: true }).click();
   const required = page.waitForResponse(response => response.ok()
     && response.request().method() === 'POST'
     && /\/api\/jobs\/[^/]+\/search-views$/.test(new URL(response.url()).pathname)
@@ -438,7 +438,7 @@ test('applies projection-only sort and live track conditions through an all-exce
   expect((await required).request().postDataJSON()).not.toHaveProperty('includeFullResults');
   await expect(page.locator('.file-item-card')).toHaveCount(1);
   await panel.getByRole('button', { name: 'Ranking', exact: true }).click();
-  await panel.getByRole('button', { name: 'custom…', exact: true }).click();
+  await panel.getByRole('button', { name: 'Custom…', exact: true }).click();
   const preferred = page.waitForResponse(response => response.ok()
     && response.request().method() === 'POST'
     && /\/api\/jobs\/[^/]+\/search-views$/.test(new URL(response.url()).pathname)
@@ -558,7 +558,7 @@ test.describe('live album conditions', () => {
 
     await page.getByRole('button', { name: 'Filtering', exact: true }).click();
     const panel = page.getByRole('region', { name: "This search's settings" });
-    await panel.getByRole('button', { name: 'custom…', exact: true }).click();
+    await panel.getByRole('button', { name: 'Custom…', exact: true }).click();
     const required = page.waitForResponse(response => response.ok()
       && response.request().method() === 'POST'
       && /\/api\/jobs\/[^/]+\/search-views$/.test(new URL(response.url()).pathname)
@@ -577,7 +577,7 @@ test.describe('live album conditions', () => {
     await page.clock.fastForward(350);
     await expect(page.locator('.folder-file-row')).toHaveCount(2);
     await panel.getByRole('button', { name: 'Ranking', exact: true }).click();
-    await panel.getByRole('button', { name: 'custom…', exact: true }).click();
+    await panel.getByRole('button', { name: 'Custom…', exact: true }).click();
     const preferred = page.waitForResponse(response => response.ok()
       && response.request().method() === 'POST'
       && /\/api\/jobs\/[^/]+\/search-views$/.test(new URL(response.url()).pathname)
@@ -625,9 +625,9 @@ test.describe('live album conditions', () => {
     await expect(preferredExplanation).toBeVisible();
     // Focus moves into the popover, through its controls in reading order.
     await page.keyboard.press('Tab');
-    await expect(preferredExplanation.getByTestId('manual-rankingAndFiltering')).toBeFocused();
-    await page.keyboard.press('Tab');
     await expect(preferredExplanation.getByTestId('edit-search-preferences')).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(preferredExplanation.locator('[data-setting-link="pref-format"]')).toBeFocused();
     await page.getByRole('heading', { name: 'Album', exact: true }).click();
     await expect(preferredExplanation).toHaveCount(0);
     await page.locator('.folder-file-row input[type=checkbox]').first().check();
@@ -746,10 +746,6 @@ test('keeps a grouped track choice and all-except plan through live group reorde
   await expect(alpha.locator('.peer-queue-stat')).toHaveText('0 queued');
   await expect(dialog.locator('.peer-queue-stat')).toHaveText(['0 queued', '0 queued']);
   const dialogBounds = await dialog.boundingBox();
-  const expandFilter = dialog.locator('header').getByTestId('expand-result-filter');
-  await expect(filter).toHaveCount(0);
-  await expandFilter.click();
-  await expect(filter).toBeFocused();
   let release!: () => void;
   const pending = new Promise<void>(resolve => { release = resolve; });
   await page.route('**/options?*', async route => {
@@ -763,10 +759,8 @@ test('keeps a grouped track choice and all-except plan through live group reorde
   } finally { release(); }
   await expect(dialog.locator('.search-results-empty')).toBeVisible();
   expect(await dialog.boundingBox()).toEqual(dialogBounds);
-  await filter.press('Escape');
-  await expect(expandFilter).toBeFocused();
+  await filter.fill('');
   await expect(dialog.locator('.group-option')).toHaveCount(2);
-  await expandFilter.press('Enter');
   await filter.fill('SECOND-');
   await expect(dialog.locator('.group-option')).toHaveCount(1);
   expect(await dialog.boundingBox()).toEqual(dialogBounds);
@@ -867,7 +861,6 @@ test('downloads only checked public files from a mixed chosen group album folder
   await page.keyboard.press('Escape');
   await page.locator('.group-options-button').click();
   const dialog = page.getByRole('dialog', { name: /Fixture Album.*options/i });
-  await dialog.getByTestId('expand-result-filter').click();
   await dialog.getByRole('textbox', { name: 'Filter group options' }).fill('INTRO.');
   await expect(dialog.locator('.folder-file-row mark')).toHaveText(['Intro.', 'Intro.']);
   const secondPeer = dialog.locator('.group-option').filter({ hasText: 'second-peer' });
@@ -995,8 +988,7 @@ test('pages album alternative files without hiding the card picker', async ({ pa
   await expect(dialog.locator('.group-option')).toHaveCount(50);
   const filter = dialog.getByRole('textbox', { name: 'Filter group options' });
   await page.setViewportSize({ width: 390, height: 844 });
-  await dialog.getByTestId('expand-result-filter').click();
-  await expect(filter).toBeFocused();
+  await expect(filter).toBeInViewport();
   await expect(dialog.getByRole('button', { name: 'Close options' })).toBeInViewport();
   await filter.fill('second-peer');
   await expect(dialog.locator('.username-link mark')).toHaveText('second-peer');
@@ -1061,12 +1053,12 @@ test('opens several picked albums as one described batch whose jobs are told apa
   // Each pick is titled by its folder and names its peer after the type.
   const shown = await rows.evaluateAll(items => items.map(item => ({
     title: item.querySelector('.search-history-query')!.textContent!.trim(),
-    type: item.querySelector('.search-history-copy small')!.textContent!.trim() })));
+    type: item.querySelector('.job-kind-mark')!.getAttribute('aria-label')! })));
   for (const row of shown) expect(row.type).toMatch(/^Album · \S/);
   expect(new Set(shown.map(row => `${row.title} | ${row.type}`)).size).toBe(2);
 
   // In the Jobs list the batch is described by where it came from and what it holds.
-  await page.getByRole('button', { name: 'Back to jobs', exact: true }).click();
+  await page.getByTestId('detail-back').click();
   const batch = page.getByTestId('job-row').filter({ hasText: 'Search selection · 2 albums' });
   await expect(batch).toHaveCount(1);
   await expect(batch.locator('.search-history-query')).toHaveText('Fixture Album');
@@ -1083,7 +1075,7 @@ test('preserves an independent global draft when opening a retained search', asy
   await page.reload();
   await expect(page.locator('.folder-item-card')).toHaveCount(2);
   await expect(page.locator('#global-search-simple')).toHaveValue('');
-  await page.getByRole('button', { name: 'Back to jobs', exact: true }).click();
+  await page.getByTestId('detail-back').click();
   await page.getByRole('button', { name: 'split', exact: true }).click();
   await page.locator('#global-search-artist').fill('Fixture');
   await expect(page.locator('#global-search-title')).toHaveValue('');
@@ -1688,7 +1680,7 @@ test('retains a downloaded result and recovers after raw-search retention', asyn
   await expect(page.locator('.search-results-summary .search-status-badge')).toHaveCount(0);
   await page.getByRole('navigation', { name: 'Primary navigation' })
     .getByRole('button', { name: 'Overview' }).click();
-  await expect(page.locator('.overview-metric-card').first()).toContainText('128 B');
+  await expect(page.getByTestId('overview-downloaded')).toContainText('128 B');
 });
 test('retrieves complete folder contents with retry while preserving selection', async ({ page, daemon }) => {
   await daemon.command('directory-selection-search');
@@ -1838,7 +1830,7 @@ test('downloads a File Search subfolder with a path rule that follows live arriv
   const restored = page.waitForResponse(response => response.ok() && response.request().method() === 'POST'
     && /\/api\/jobs\/[^/]+\/search-views$/.test(new URL(response.url()).pathname)
     && JSON.stringify(response.request().postDataJSON()?.refinementSettings?.necessaryCond?.formats?.replace) === '["txt"]');
-  await panel.getByRole('button', { name: 'custom…', exact: true }).click();
+  await panel.getByRole('button', { name: 'Custom…', exact: true }).click();
   await panel.getByRole('textbox', { name: 'Comma-separated required formats', exact: true }).fill('txt');
   const restoredView = await (await restored).json() as Schema<'SearchViewSummaryDto'>;
   await page.keyboard.press('Escape');
@@ -2060,7 +2052,7 @@ test('navigates result pages by keyboard without stealing editing or modal contr
   await page.keyboard.press('Space');
   await expect(groups.first()).not.toHaveClass(/selected/);
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Back to jobs', exact: true }).click();
+  await page.getByTestId('detail-back').click();
   await expect(page.locator('.search-history-open')).toBeVisible();
   await page.keyboard.press('ArrowDown');
   await expect(page.locator('.search-history-open')).toBeFocused();

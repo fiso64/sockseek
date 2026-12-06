@@ -320,12 +320,17 @@ public sealed class ExactFileTransferRunnerTests
         var visiblePaths = new List<(bool Final, bool Incomplete)>();
         var outputStreams = new List<Stream>();
         var closedBeforeCompletion = new List<bool>();
-        client.DownloadStreamOpened = outputStreams.Add;
+        var visibleBeforeSending = new List<bool>();
+        client.DownloadStreamOpened = stream =>
+        {
+            string destination = Path.Combine(root, outputStreams.Count == 0 ? "song.bin" : "remote.bin");
+            visiblePaths.Add((File.Exists(destination), File.Exists(destination + ".incomplete")));
+            outputStreams.Add(stream);
+        };
         events.TransferCompleted += _ => closedBeforeCompletion.Add(outputStreams.All(stream => !stream.CanWrite));
         client.BeforeDownloadStartsAsync = (peer, path, _) =>
         {
-            string destination = Path.Combine(root, requests.Count == 0 ? "song.bin" : "remote.bin");
-            visiblePaths.Add((File.Exists(destination), File.Exists(destination + ".incomplete")));
+            visibleBeforeSending.Add(Directory.EnumerateFileSystemEntries(root).Any());
             requests.Add((peer, path));
             return Task.CompletedTask;
         };
@@ -348,6 +353,7 @@ public sealed class ExactFileTransferRunnerTests
             Assert.AreEqual(0, client.SearchCallCount);
             var expectedPaths = (noIncompleteExtension, !noIncompleteExtension);
             CollectionAssert.AreEqual(new[] { expectedPaths, expectedPaths }, visiblePaths);
+            Assert.IsFalse(visibleBeforeSending[0], "A file its peer has not started to send leaves nothing on disk.");
             Assert.IsTrue(requests.All(request => request == (username, filename)));
             Assert.AreEqual(target.Size, song.BytesTransferred);
             Assert.AreEqual(target.Size, remote.BytesTransferred);
@@ -448,7 +454,8 @@ public sealed class ExactFileTransferRunnerTests
         client.Presence = _ => { presenceChecks++; return UserPresence.Online; };
         client.BeforeDownloadStartsAsync = (_, _, _) => client.DownloadCallCount == 1
             ? throw new UserOfflineException("User Peer appears to be offline") : Task.CompletedTask;
-        var (runner, _, events) = CreateRunner(client);
+        var clock = new PeerTransferMonitorTests.ManualTimeProvider();
+        var (runner, _, events) = CreateRunner(client, clock: clock);
         var phases = new List<TransferPhase>();
         events.DownloadStateChanged += change => { lock (phases) phases.Add(change.Transfer.Phase); };
         var target = Target(username, filename);
@@ -460,7 +467,7 @@ public sealed class ExactFileTransferRunnerTests
         {
             var outcome = await runner.DownloadFile(target, Path.Combine(root, "file.bin"),
                 new RemoteFileJob(target) { SelectionSource = JobSelectionSource.PeerShares }, settings, root,
-                30_000, publishToDuplicateCache: false);
+                30_000, publishToDuplicateCache: false).WaitAsync(TimeSpan.FromSeconds(10));
 
             Assert.AreEqual(ExactFileTransferStatus.Completed, outcome.Status);
             Assert.AreEqual(2, client.DownloadCallCount);
@@ -472,6 +479,349 @@ public sealed class ExactFileTransferRunnerTests
             await Assert.ThrowsAsync<Exception>(() => runner.DownloadFile(target, Path.Combine(root, "other.bin"),
                 new RemoteFileJob(target), settings, root, 30_000, publishToDuplicateCache: false));
             Assert.AreEqual(1, client.DownloadCallCount);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public async Task HandPickedDownload_DroppedAfterThePeerAnsweredIsRetriedWithoutWaiting()
+    {
+        const string username = "Peer";
+        const string filename = @"Share\File.bin";
+        var client = new MockSoulseekClient([Response(username, filename)]);
+        client.BeforeDownloadCompletesAsync = (_, _, _) => client.DownloadCallCount == 1
+            ? throw new ConnectionException("Connection lost.") : Task.CompletedTask;
+        var (runner, _, events) = CreateRunner(client);
+        int waits = 0;
+        events.DownloadStateChanged += change =>
+        {
+            if (change.Transfer.Phase == TransferPhase.QueuedForPeer) Interlocked.Increment(ref waits);
+        };
+        var target = Target(username, filename);
+        string root = CreateTempDirectory();
+        try
+        {
+            var outcome = await runner.DownloadFile(target, Path.Combine(root, "file.bin"),
+                new RemoteFileJob(target) { SelectionSource = JobSelectionSource.PeerShares },
+                new TransferSettings { UnknownErrorRetries = 3, NoIncompleteExt = true }, root,
+                30_000, publishToDuplicateCache: false).WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.AreEqual(ExactFileTransferStatus.Completed, outcome.Status);
+            Assert.AreEqual(2, client.DownloadCallCount);
+            Assert.AreEqual(0, waits);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public async Task HandPickedDownload_OfAPeerThatGoesSilentWaitsForItInsteadOfGoingStale()
+    {
+        const string username = "Peer";
+        const string filename = @"Share\File.bin";
+        var client = new MockSoulseekClient([Response(username, filename)]);
+        var asked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        client.BeforeDownloadStartsAsync = (_, _, ct) =>
+        {
+            if (client.DownloadCallCount > 1) return Task.CompletedTask;
+            asked.TrySetResult();
+            return Task.Delay(Timeout.Infinite, ct);
+        };
+        var clock = new PeerTransferMonitorTests.ManualTimeProvider();
+        var (runner, _, _) = CreateRunner(client, clock: clock);
+        var target = Target(username, filename);
+        string root = CreateTempDirectory();
+        var staleTime = TimeSpan.FromSeconds(30);
+        try
+        {
+            var download = runner.DownloadFile(target, Path.Combine(root, "file.bin"),
+                new RemoteFileJob(target) { SelectionSource = JobSelectionSource.PeerShares },
+                new TransferSettings { NoIncompleteExt = true }, root,
+                (int)staleTime.TotalMilliseconds, publishToDuplicateCache: false);
+            await asked.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            clock.Advance(staleTime);
+            Assert.AreEqual(1, monitor.RunDueChecks());
+
+            // The peer is tried again at the usual interval, and now answers.
+            await clock.WaitForDeadlineAsync(staleTime + PeerTransferMonitor.PeerRetryInterval);
+            clock.Advance(PeerTransferMonitor.PeerRetryInterval);
+            var outcome = await download.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.AreEqual(ExactFileTransferStatus.Completed, outcome.Status);
+            Assert.AreEqual(2, client.DownloadCallCount);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public async Task HandPickedDownload_QueuedAtAPeerThatLogsOffWaitsForItsReturn()
+    {
+        const string username = "Peer";
+        const string filename = @"Share\File.bin";
+        var client = new MockSoulseekClient([Response(username, filename)]);
+        bool online = true;
+        client.Presence = _ => online ? UserPresence.Online : UserPresence.Offline;
+        client.QueuePosition = (_, _) => online ? 1 : -1;
+        var queued = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        client.BeforeDownloadStartsAsync = (_, _, _) => online
+            ? Task.CompletedTask : throw new UserOfflineException("User Peer appears to be offline");
+        client.AfterDownloadStateChangedAsync = (_, _, state, ct) =>
+        {
+            if (client.DownloadCallCount > 1 || !state.HasFlag(TransferStates.Queued)) return Task.CompletedTask;
+            queued.TrySetResult();
+            return Task.Delay(Timeout.Infinite, ct);
+        };
+        var clock = new PeerTransferMonitorTests.ManualTimeProvider();
+        var (runner, _, events) = CreateRunner(client, clock: clock);
+        var placed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        events.DownloadStateChanged += change =>
+        {
+            if (change.Transfer.QueuePosition == 1) placed.TrySetResult();
+        };
+        var target = Target(username, filename);
+        string root = CreateTempDirectory();
+        try
+        {
+            var download = runner.DownloadFile(target, Path.Combine(root, "file.bin"),
+                new RemoteFileJob(target) { SelectionSource = JobSelectionSource.PeerShares },
+                new TransferSettings { NoIncompleteExt = true }, root, 30_000, publishToDuplicateCache: false);
+            await queued.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await placed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+            online = false;
+            clock.Advance(PeerTransferMonitor.QueuePositionInterval);
+            monitor.RunDueChecks();
+            // The file asks again, finds its peer offline and waits for it.
+            await clock.WaitForDeadlineAsync(PeerTransferMonitor.QueuePositionInterval + PeerTransferMonitor.PeerRetryInterval);
+            Assert.IsFalse(download.IsCompleted);
+
+            online = true;
+            clock.Advance(PeerTransferMonitor.PeerRetryInterval);
+            var outcome = await download.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.AreEqual(ExactFileTransferStatus.Completed, outcome.Status);
+            Assert.AreEqual(3, client.DownloadCallCount);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public async Task HandPickedDownloads_WaitForRoomInAFullPeerQueueWithoutAskingAgain()
+    {
+        const string username = "Peer";
+        string[] names = Enumerable.Range(0, 8).Select(i => $@"Share\{i}.bin").ToArray();
+        var client = new MockSoulseekClient([new SearchResponse(username, 1, true, 100_000, 0,
+            names.Select(name => TestHelpers.CreateSlFile(name, size: 16)).ToList())]);
+        var gate = new TestHelpers.DownloadGate();
+        client.BeforeDownloadCompletesAsync = gate.BlockAsync;
+        var requests = new List<string>();
+        bool full = true;
+        client.BeforeDownloadStartsAsync = (_, name, _) =>
+        {
+            lock (requests)
+            {
+                requests.Add(name);
+                if (!full || requests.Count <= 2) return Task.CompletedTask;
+            }
+            throw new TransferRejectedException("Too many files");
+        };
+        var (runner, _, events) = CreateRunner(client, requestsAtOnce: 1);
+        int waiting = 0;
+        var allWaiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        events.DownloadStateChanged += change =>
+        {
+            if (change.Transfer.Phase != TransferPhase.QueuedForPeer) return;
+            if (Interlocked.Increment(ref waiting) == 6) allWaiting.TrySetResult();
+        };
+        string root = CreateTempDirectory();
+        var settings = new TransferSettings { UnknownErrorRetries = 0, NoIncompleteExt = true };
+        // The refused file is given up by its user while it waits.
+        using var refusedCts = new CancellationTokenSource();
+        int attemptsCancelled = 0, cancelled = 0;
+        events.TransferAttemptCancelled += _ => Interlocked.Increment(ref attemptsCancelled);
+        events.TransferCancelled += _ => Interlocked.Increment(ref cancelled);
+        Task<ExactFileTransferOutcome> Download(string name)
+        {
+            var target = new PeerFileTarget(new PeerFileIdentity(username, name), 16, ".bin");
+            return runner.DownloadFile(target, Path.Combine(root, Path.GetFileName(name.Replace('\\', '/'))),
+                new RemoteFileJob(target) { SelectionSource = JobSelectionSource.PeerShares }, settings, root,
+                30_000, ct: name == names[2] ? refusedCts.Token : null, publishToDuplicateCache: false);
+        }
+
+        try
+        {
+            // All are chosen together. One is being sent and one waits in the
+            // peer's queue when the third is refused; the rest are still in line.
+            var downloads = names.Select(Download).ToList();
+            await allWaiting.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            lock (requests) Assert.AreEqual(3, requests.Count, "Files behind a refused one wait without being asked for.");
+
+            // Its refused request stays a failed one: cancelling the wait is not its end.
+            refusedCts.Cancel();
+            await Assert.ThrowsAsync<OperationCanceledException>(() => downloads[2].WaitAsync(TimeSpan.FromSeconds(5)));
+            Assert.AreEqual((0, 1), (attemptsCancelled, cancelled));
+            downloads.RemoveAt(2);
+
+            lock (requests) full = false;
+            gate.Open();
+            var outcomes = await Task.WhenAll(downloads).WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.IsTrue(outcomes.All(outcome => outcome.Status == ExactFileTransferStatus.Completed));
+            // They are asked for once ours have left the peer's queue, without a timer.
+            lock (requests) Assert.AreEqual(8, requests.Count);
+        }
+        finally
+        {
+            gate.Open();
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public async Task HandPickedDownloads_OfAnUnreachablePeerWaitWhileOneOfThemTriesIt()
+    {
+        const string username = "Peer";
+        string[] names = Enumerable.Range(0, 4).Select(i => $@"Share\{i}.bin").ToArray();
+        var client = new MockSoulseekClient([new SearchResponse(username, 1, true, 100_000, 0,
+            names.Select(name => TestHelpers.CreateSlFile(name, size: 16)).ToList())]);
+        var requested = new SemaphoreSlim(0);
+        int requests = 0;
+        bool reachable = false;
+        client.BeforeDownloadStartsAsync = (_, _, _) =>
+        {
+            Interlocked.Increment(ref requests);
+            requested.Release();
+            return Volatile.Read(ref reachable) ? Task.CompletedTask : throw new ConnectionException("No connection could be made.");
+        };
+        var clock = new PeerTransferMonitorTests.ManualTimeProvider();
+        var (runner, active, events) = CreateRunner(client, clock: clock);
+        var waiting = new SemaphoreSlim(0);
+        events.DownloadStateChanged += change =>
+        {
+            if (change.Transfer.Phase == TransferPhase.QueuedForPeer) waiting.Release();
+        };
+        string root = CreateTempDirectory();
+        // Every file has retries left. A peer that cannot be reached is not asked
+        // again at once all the same: it is held, and one file at a time tries it.
+        var settings = new TransferSettings { UnknownErrorRetries = 2, NoIncompleteExt = true };
+        Task<ExactFileTransferOutcome> Download(string name)
+        {
+            var target = new PeerFileTarget(new PeerFileIdentity(username, name), 16, ".bin");
+            return runner.DownloadFile(target, Path.Combine(root, Path.GetFileName(name.Replace('\\', '/'))),
+                new RemoteFileJob(target) { SelectionSource = JobSelectionSource.PeerShares }, settings, root,
+                30_000, publishToDuplicateCache: false);
+        }
+
+        try
+        {
+            var downloads = new List<Task<ExactFileTransferOutcome>> { Download(names[0]) };
+            Assert.IsTrue(await waiting.WaitAsync(TimeSpan.FromSeconds(5)));
+            downloads.AddRange(names.Skip(1).Select(Download));
+            for (int i = 1; i < names.Length; i++) Assert.IsTrue(await waiting.WaitAsync(TimeSpan.FromSeconds(5)));
+            Assert.AreEqual(1, requests, "Files of a peer that cannot be reached wait without trying it themselves.");
+            Assert.IsTrue(await requested.WaitAsync(TimeSpan.FromSeconds(5)));
+
+            for (int wait = 1; wait <= 3; wait++)
+            {
+                await clock.WaitForDeadlineAsync(PeerTransferMonitor.PeerRetryInterval * wait);
+                clock.Advance(PeerTransferMonitor.PeerRetryInterval);
+                Assert.IsTrue(await requested.WaitAsync(TimeSpan.FromSeconds(5)), "Each pause ends with one file trying the peer.");
+                // The file that tried waits again.
+                Assert.IsTrue(await waiting.WaitAsync(TimeSpan.FromSeconds(5)));
+            }
+            Assert.AreEqual(4, requests);
+
+            // The peer can be reached again: the file that finds out lets the others ask.
+            Volatile.Write(ref reachable, true);
+            await clock.WaitForDeadlineAsync(PeerTransferMonitor.PeerRetryInterval * 4);
+            clock.Advance(PeerTransferMonitor.PeerRetryInterval);
+            var outcomes = await Task.WhenAll(downloads).WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.IsTrue(outcomes.All(outcome => outcome.Status == ExactFileTransferStatus.Completed));
+            Assert.AreEqual(4 + names.Length, requests);
+            Assert.AreEqual(0, active.ActiveDownloads.Count());
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task FileThatArrivedWhileItWaitedForItsPeer_IsKeptInsteadOfTransferred(bool callerCompletes)
+    {
+        const string username = "Peer";
+        const string filename = @"Share\File.bin";
+        var client = new MockSoulseekClient([Response(username, filename)]);
+        string root = CreateTempDirectory();
+        string destination = Path.Combine(root, "file.bin");
+        string fetched = Path.Combine(root, "fetched.bin");
+        var target = Target(username, filename);
+        string kept = new('k', (int)target.Size!.Value);
+        var owner = new RemoteFileJob(target);
+        using var files = new DownloadFileOperations(2);
+        // The peer answers after another job of the workflow has fetched the same file.
+        client.BeforeDownloadStartsAsync = async (_, _, ct) =>
+        {
+            await File.WriteAllTextAsync(fetched, kept, ct);
+            await files.WithCacheAsync(cache => { cache.Publish(fetched, target, owner.WorkflowId); return true; });
+        };
+        var (runner, active, events) = CreateRunner(client, files);
+        int ended = 0, completed = 0;
+        events.TransferFailed += _ => ended++;
+        events.TransferCancelled += _ => ended++;
+        events.TransferCompleted += _ => completed++;
+
+        try
+        {
+            var outcome = await runner.DownloadFile(target, destination, owner,
+                new TransferSettings { UnknownErrorRetries = 3 }, root, 30_000, publishToDuplicateCache: false,
+                deferTerminalCompletion: callerCompletes);
+
+            Assert.AreEqual(ExactFileTransferStatus.Completed, outcome.Status);
+            Assert.AreEqual(1, client.DownloadCallCount);
+            // A caller that completes the transfer itself receives it to complete.
+            Assert.AreEqual((0, callerCompletes ? 0 : 1), (ended, completed), "The download ends as complete, once.");
+            Assert.AreEqual(callerCompletes, outcome.Result!.TransferId.HasValue);
+            Assert.AreEqual(kept, await File.ReadAllTextAsync(destination));
+            Assert.AreEqual(2, Directory.EnumerateFileSystemEntries(root).Count(), "No partial file may remain.");
+            Assert.AreEqual(0, active.ActiveDownloads.Count());
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public async Task EmptyFile_IsDownloadedAsAnEmptyFile()
+    {
+        const string username = "Peer";
+        const string filename = @"Share\Empty.bin";
+        var client = new MockSoulseekClient([new SearchResponse(username, 1, true, 100, 0,
+            [TestHelpers.CreateSlFile(filename, size: 0)])]);
+        var (runner, active, _) = CreateRunner(client);
+        var target = new PeerFileTarget(new PeerFileIdentity(username, filename), 0, ".bin");
+        string root = CreateTempDirectory();
+        string destination = Path.Combine(root, "empty.bin");
+
+        try
+        {
+            var outcome = await runner.DownloadFile(target, destination, new RemoteFileJob(target),
+                new TransferSettings(), root, 30_000, publishToDuplicateCache: false);
+
+            Assert.AreEqual(ExactFileTransferStatus.Completed, outcome.Status);
+            Assert.AreEqual(0, new FileInfo(destination).Length);
+            Assert.AreEqual(1, Directory.EnumerateFileSystemEntries(root).Count());
+            Assert.AreEqual(0, active.ActiveDownloads.Count());
         }
         finally
         {
@@ -849,8 +1199,12 @@ public sealed class ExactFileTransferRunnerTests
         DownloadFileOperations files, PeerFileTarget target, Guid workflowId)
         => files.WithCacheAsync(cache => cache.TryGetReusable(target, workflowId, out var found) ? found : null);
 
+    // The monitor of the runner created last.
+    private PeerTransferMonitor monitor = null!;
+
     private (ExactPeerFileTransferRunner Runner, ActiveDownloadTracker Active, DownloadEvents Events)
-        CreateRunner(MockSoulseekClient client, DownloadFileOperations? files = null)
+        CreateRunner(MockSoulseekClient client, DownloadFileOperations? files = null, TimeProvider? clock = null,
+            int? requestsAtOnce = null)
     {
         var engineSettings = new EngineSettings { Username = "test", Password = "test" };
         var active = new ActiveDownloadTracker();
@@ -863,7 +1217,8 @@ public sealed class ExactFileTransferRunnerTests
                 TestHelpers.CreateMockClientManager(client, engineSettings),
                 active,
                 events,
-                new PeerTransferMonitor(active), closer),
+                monitor = new PeerTransferMonitor(active, clock), closer,
+                new DownloadSlots(requestsAtOnce ?? engineSettings.ConcurrentJobs)),
             active,
             events);
     }

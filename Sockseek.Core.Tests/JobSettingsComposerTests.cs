@@ -65,7 +65,7 @@ public sealed class JobSettingsComposerTests
     [TestMethod]
     public void ExplicitFalseOverridesMusicSkippingFromConfigurationAndProfiles()
     {
-        var settings = new DownloadSettings { Skip = { SkipExisting = true, SkipMusicDir = "/library" },
+        var settings = new DownloadSettings { Skip = { SkipExisting = true, SkipMusicDirs = ["/library"] },
             Output = { IndexFilePath = "/completion.csv" } };
         var composer = new JobSettingsComposer(settings, new ProfileCatalog
         {
@@ -74,7 +74,7 @@ public sealed class JobSettingsComposerTests
         var resolved = composer.ComposeDetailed(settings, new SongJob(new SongQuery { Title = "Track" }),
             request: new JobSettingsRequestLayers(ProfileNames: ["history"], Download: new SettingsPatch([new("Skip.SkipExisting", false)])));
         Assert.IsFalse(resolved.Settings.Skip.SkipExisting);
-        Assert.AreEqual("/library", resolved.Settings.Skip.SkipMusicDir);
+        CollectionAssert.AreEqual(new[] { "/library" }, resolved.Settings.Skip.SkipMusicDirs);
         Assert.AreEqual("/completion.csv", resolved.Settings.Output.IndexFilePath);
         Assert.IsTrue(settings.Skip.SkipExisting);
     }

@@ -32,7 +32,7 @@ public sealed class ChatApiTests
             {
                 Username = "local",
                 Password = "password",
-                ListenPort = null,
+                Listen = false,
                 LogLevel = Microsoft.Extensions.Logging.LogLevel.None,
                 PeerRestrictions = new PeerRestrictionSettings
                 {

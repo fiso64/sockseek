@@ -550,7 +550,7 @@ namespace Tests.Eventing
         }
 
         [TestMethod]
-        public async Task ConcurrentJobs_LimitsDirectSongWorkAcrossJobList()
+        public async Task JobSlots_LimitDirectSongWorkAcrossJobList()
         {
             var index = new List<SearchResponse>
             {
@@ -570,7 +570,7 @@ namespace Tests.Eventing
                     fileList: [new Soulseek.File(2, @"Music\Artist\Track Two.mp3", 10_000, ".mp3")]),
             };
 
-            var outputDir = Path.Combine(Path.GetTempPath(), "slsk-concurrent-jobs-" + Guid.NewGuid());
+            var outputDir = Path.Combine(Path.GetTempPath(), "slsk-job-slots-" + Guid.NewGuid());
             System.IO.Directory.CreateDirectory(outputDir);
 
             try
@@ -632,7 +632,7 @@ namespace Tests.Eventing
                 Assert.AreEqual(1, downloadGate.StartedCount, "A second song download must not start while the first leaf job holds the global job slot.");
                 await CompleteRunWithBlockedDownloads(downloadGate, runTask);
 
-                Assert.AreEqual(1, maxActive, "--concurrent-jobs=1 should serialize concurrently fanned-out song work.");
+                Assert.AreEqual(1, maxActive, "One job slot should serialize concurrently fanned-out song work.");
                 Assert.IsTrue(list.Jobs.OfType<SongJob>().All(song => song.TerminalOutcome == JobTerminalOutcome.Succeeded));
             }
             finally
@@ -643,7 +643,7 @@ namespace Tests.Eventing
         }
 
         [TestMethod]
-        public async Task ConcurrentJobs_LimitsAlbumJobsButNotEmbeddedAlbumTracks()
+        public async Task JobSlots_LimitAlbumJobsButNotEmbeddedAlbumTracks()
         {
             var outputDir = Path.Combine(Path.GetTempPath(), "slsk-concurrent-albums-" + Guid.NewGuid());
             System.IO.Directory.CreateDirectory(outputDir);
@@ -673,13 +673,9 @@ namespace Tests.Eventing
                         TestHelpers.CreateAlbumFile(response, file1),
                         TestHelpers.CreateAlbumFile(response, file2),
                     ]);
-                var album = new AlbumJob(new AlbumQuery { Artist = "Artist", Album = albumName })
-                {
-                    Results = [folder],
-                    ResolvedTarget = folder,
-                };
-                album.EnsureTrackJobs(folder);
-                return album;
+                // The folder is known but not chosen: the album still has to pick
+                // it, which is what a job slot covers.
+                return new AlbumJob(new AlbumQuery { Artist = "Artist", Album = albumName }) { Results = [folder] };
             }
 
             try
@@ -739,7 +735,7 @@ namespace Tests.Eventing
                 Assert.AreEqual(1, downloadGate.StartedCount, "A second album must not start while the first album job holds the global job slot.");
                 await CompleteRunWithBlockedDownloads(downloadGate, runTask);
 
-                Assert.AreEqual(1, maxActiveAlbums, "--concurrent-jobs=1 should allow only one album job to download at a time.");
+                Assert.AreEqual(1, maxActiveAlbums, "One job slot should allow only one album job to download at a time.");
                 Assert.IsTrue(new[] { album1, album2 }.All(album => album.TerminalOutcome == JobTerminalOutcome.Succeeded));
                 Assert.IsTrue(new[] { album1, album2 }.SelectMany(album => album.TrackJobs).All(song => song.TerminalOutcome == JobTerminalOutcome.Succeeded));
             }
@@ -751,7 +747,7 @@ namespace Tests.Eventing
         }
 
         [TestMethod]
-        public async Task ConcurrentJobs_LimitsSongsWithinSongGroupsJob()
+        public async Task JobSlots_LimitSongsWithinSongGroupsJob()
         {
             var index = new List<SearchResponse>
             {
@@ -843,7 +839,7 @@ namespace Tests.Eventing
                 await CompleteRunWithBlockedDownloads(downloadGate, runTask);
 
                 Assert.IsTrue(songGroupsJob.Songs.Count >= 2, "Song Groups should produce multiple song jobs for this test.");
-                Assert.AreEqual(1, maxActiveSongs, "--concurrent-jobs=1 should allow only one group child song to download at a time.");
+                Assert.AreEqual(1, maxActiveSongs, "One job slot should allow only one group child song to download at a time.");
                 Assert.IsTrue(songGroupsJob.Songs.All(song => song.TerminalOutcome == JobTerminalOutcome.Succeeded));
                 AssertGroupRegistrationOwnership(songGroupsJob, songGroupsJob.Songs, registered);
                 AssertGroupRetired(engine, songGroupsJob, registered);
@@ -856,7 +852,7 @@ namespace Tests.Eventing
         }
 
         [TestMethod]
-        public async Task ConcurrentJobs_LimitsAlbumsWithinAlbumGroupsJob()
+        public async Task JobSlots_LimitAlbumsWithinAlbumGroupsJob()
         {
             var index = new List<SearchResponse>
             {
@@ -950,7 +946,7 @@ namespace Tests.Eventing
                 await CompleteRunWithBlockedDownloads(downloadGate, runTask);
 
                 Assert.IsTrue(songGroupsJob.Albums.Count >= 2, "Album group should produce multiple album jobs for this test.");
-                Assert.AreEqual(1, maxActiveAlbums, "--concurrent-jobs=1 should allow only one album-groups child album to download at a time.");
+                Assert.AreEqual(1, maxActiveAlbums, "One job slot should allow only one album-groups child album to download at a time.");
                 Assert.IsTrue(songGroupsJob.Albums.All(album => album.TerminalOutcome == JobTerminalOutcome.Succeeded));
                 AssertGroupRegistrationOwnership(songGroupsJob, songGroupsJob.Albums, registered);
                 AssertGroupRetired(engine, songGroupsJob, registered);
@@ -1036,7 +1032,7 @@ namespace Tests.Eventing
                     var clientManager = TestHelpers.CreateMockClientManager(client, engineSettings);
                     var engine = new DownloadEngine(engineSettings, clientManager);
                     var downloadsStarted = 0;
-                    engine.Events.DownloadStarted += _ => downloadsStarted++;
+                    engine.Events.DownloadStarted += _ => Interlocked.Increment(ref downloadsStarted);
 
                     engine.Enqueue(album, downloadSettings);
                     engine.CompleteEnqueue();
@@ -1127,7 +1123,7 @@ namespace Tests.Eventing
                     var clientManager = TestHelpers.CreateMockClientManager(client, engineSettings);
                     var engine = new DownloadEngine(engineSettings, clientManager);
                     var downloadsStarted = 0;
-                    engine.Events.DownloadStarted += _ => downloadsStarted++;
+                    engine.Events.DownloadStarted += _ => Interlocked.Increment(ref downloadsStarted);
 
                     engine.Enqueue(album, downloadSettings);
                     engine.CompleteEnqueue();
@@ -1237,7 +1233,7 @@ namespace Tests.Eventing
                 var clientManager = TestHelpers.CreateMockClientManager(client, engineSettings);
                 var engine = new DownloadEngine(engineSettings, clientManager);
                 var downloadsStarted = 0;
-                engine.Events.DownloadStarted += _ => downloadsStarted++;
+                engine.Events.DownloadStarted += _ => Interlocked.Increment(ref downloadsStarted);
 
                 engine.Enqueue(album, downloadSettings);
                 engine.CompleteEnqueue();
@@ -1313,7 +1309,7 @@ namespace Tests.Eventing
                         && engine.GetJob(change.Job.Id) is RetrieveFolderJob retrieveJob)
                         completedRetrieveJobs.Add(retrieveJob);
                 };
-                engine.Events.DownloadStarted += _ => downloadsStarted++;
+                engine.Events.DownloadStarted += _ => Interlocked.Increment(ref downloadsStarted);
                 client.BrowseStarted = () =>
                 {
                     if (client.BrowseCallCount == 1)

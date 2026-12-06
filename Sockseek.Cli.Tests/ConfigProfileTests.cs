@@ -120,7 +120,7 @@ namespace Tests.ConfigTests
                 "max-stale-time = 999999\n" +
                 "[youtube]\n" +
                 "profile-cond = input-type == \"youtube\"\n" +
-                "yt-dlp = true";
+                "yt-dlp-fallback = true";
 
             var (file, root, _, args) = Bind(content, "--interactive");
             var cli = new CliSettings { InteractiveMode = true };
@@ -175,7 +175,7 @@ namespace Tests.ConfigTests
                 "max-stale-time = 999999\n" +
                 "[youtube]\n" +
                 "profile-cond = input-type == \"youtube\"\n" +
-                "yt-dlp = true";
+                "yt-dlp-fallback = true";
 
             var (file, root, _, args) = Bind(content, "--input-type", "youtube", "--interactive");
             var cli = new CliSettings { InteractiveMode = true };
@@ -192,7 +192,7 @@ namespace Tests.ConfigTests
                 "[youtube]\n" +
                 "profile-cond = input-type == \"youtube\"\n" +
                 "no-progress = true\n" +
-                "yt-dlp = true";
+                "yt-dlp-fallback = true";
 
             const string input = "https://www.youtube.com/playlist?list=test";
             File.WriteAllText(testConfigPath, content);

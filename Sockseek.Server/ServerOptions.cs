@@ -36,7 +36,8 @@ public sealed class ServerOptions
 
 /// <param name="SearchCompletions">Suggest albums and tracks from Deezer while typing; sends search text to Deezer.</param>
 public sealed record WebUiOptions(string Theme = "flat", string ColorScheme = "dark", string DefaultSearchMode = "album",
-    string DefaultSort = "relevance", bool SearchCompletions = false);
+    string DefaultSort = "relevance", bool FileTypeLabels = true, bool SidebarIcons = false,
+    bool SearchCompletions = false);
 
 public sealed class ServerPersistenceOptions
 {
@@ -59,4 +60,22 @@ public sealed class ServerPersistenceOptions
     public TimeSpan? RoomMessageHistoryAge { get; set; } = TimeSpan.FromDays(30);
     public int RetentionBatchSize { get; set; } = 500;
     public TimeSpan DrainTimeout { get; set; } = TimeSpan.FromSeconds(15);
+}
+
+/// <summary>
+/// Reads and changes the daemon's settings. Implemented by the host that owns
+/// configuration; a server embedded without one has no editable settings.
+/// </summary>
+public interface IDaemonSettingsEditor
+{
+    /// False when the operator has turned remote settings off: nothing below may then be called.
+    bool Enabled { get; }
+    DaemonSettingsDto Read();
+    /// <exception cref="ArgumentException">A change is unknown, locked or invalid; nothing was stored.</exception>
+    /// <exception cref="InvalidOperationException">The changes were stored but could not be applied.</exception>
+    Task<DaemonSettingsDto> UpdateAsync(DaemonSettingsUpdateDto update, CancellationToken cancellationToken);
+    /// Restarts the daemon in place with its current configuration.
+    /// <exception cref="ArgumentException">The configuration is invalid or its new address cannot be used.</exception>
+    /// <exception cref="InvalidOperationException">This host cannot restart itself.</exception>
+    Task RestartAsync(CancellationToken cancellationToken);
 }

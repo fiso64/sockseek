@@ -29,18 +29,22 @@ export default defineConfig({
     search: { provider: 'local' },
     socialLinks: [{ icon: 'github', link: 'https://github.com/fiso64/sockseek', ariaLabel: 'Sockseek on GitHub' }],
     sidebar: [
-      { text: 'Using Sockseek', items: [
-        { text: 'Getting started', link: '/' },
-        { text: 'Local CLI downloads', link: '/using-sockseek/one-shot' },
-        { text: 'Daemon and remote access', link: '/using-sockseek/daemon' },
-        { text: 'Configuration', link: '/using-sockseek/configuration' },
+      { text: 'Get started', items: [
+        { text: 'Introduction', link: '/' },
+        { text: 'Docker Compose', link: '/installation/docker' },
+        { text: 'NixOS', link: '/installation/nixos' },
+        { text: 'Debian & Ubuntu', link: '/installation/debian' },
+        { text: 'Release archive', link: '/installation/release-archive' },
         { text: 'Coming from 3.x', link: '/using-sockseek/coming-from-v3' },
       ] },
-      { text: 'Installation', items: [
-        { text: 'Release archive', link: '/installation/release-archive' },
-        { text: 'Debian & Ubuntu', link: '/installation/debian' },
-        { text: 'NixOS', link: '/installation/nixos' },
-        { text: 'Docker Compose', link: '/installation/docker' },
+      { text: 'Using Sockseek', items: [
+        { text: 'Settings', link: '/using-sockseek/settings' },
+        { text: 'Config file', link: '/using-sockseek/configuration' },
+        { text: 'Sharing', link: '/using-sockseek/sharing' },
+      ] },
+      { text: 'Command line', items: [
+        { text: 'One-shot downloads', link: '/using-sockseek/one-shot' },
+        { text: 'Daemon and remote access', link: '/using-sockseek/daemon' },
       ] },
       { text: 'Downloading', items: [
         { text: 'Download modes', link: '/downloading/download-modes' },

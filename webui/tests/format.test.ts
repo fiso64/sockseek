@@ -1,11 +1,5 @@
 import { expect, it } from 'vitest';
-import { formatCount, formatCountWithNoun, formatSpeed, userInitials } from '../src/app/format';
-
-it('uses one avatar-initial rule in profiles and conversations', () => {
-  expect(userInitials('a-user')).toBe('AU');
-  expect(userInitials('single')).toBe('S');
-  expect(userInitials('...')).toBe('?');
-});
+import { formatCount, formatCountWithNoun, formatSpeed } from '../src/app/format';
 
 it('formats integer counts', () => {
   expect(formatCount(9007199254740991)).toBe(9007199254740991n.toLocaleString());

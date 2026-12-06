@@ -34,8 +34,8 @@ test('measures common UI requests and a 10k-file search @Load', async ({ page, d
 
   const overviewStart = performance.now();
   await page.goto('/overview');
-  await expect(page.locator('.overview-metric-card').first()).toBeVisible();
-  await expect(page.locator('.overview-metric-card').first().locator('strong')).toHaveText('0 B');
+  await expect(page.getByTestId('overview-downloaded')).toBeVisible();
+  await expect(page.getByTestId('overview-downloaded').locator('strong')).toHaveText('0 B');
   const overviewMs = performance.now() - overviewStart;
   // Diagnostic API calls are separate from browser UI request counts. Compare
   // first-use costs with repeated reads, rather than calling cold JIT time SQL.
@@ -283,130 +283,6 @@ test('measures common UI requests and a 10k-file search @Load', async ({ page, d
     allMs, excludeMs, rawDrainMs, commitMs, acceptedDirectoryRoots: rootDetail.payload.count,
     persistenceAtViewCompletion: persistence, drainedPersistence,
     daemonMetrics: daemon.logs().filter(line => line.startsWith('E2E_METRIC ')), requests }));
-});
-
-test('pages 2 named tracks and 1001 supplemental images without child-detail requests @Load', async ({ page, daemon }, testInfo) => {
-  test.setTimeout(120_000);
-  await daemon.command('large-album-art-search');
-  await daemon.command('hold-art-download');
-  const reads: { path: string; milliseconds: number }[] = [];
-  const files: { after: string | null; count: number; total: number; revision: number; milliseconds: number }[] = [];
-  const destination = testInfo.outputPath('organized-album');
-  let validateFinalPaths = false;
-  let documentGeneration = 0;
-  const requestDocuments = new WeakMap<Request, number>();
-  let readingManifests = true;
-  const recordDocument = (request: Request) => {
-    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) readingManifests = true;
-    if (readingManifests) requestDocuments.set(request, documentGeneration);
-  };
-  page.on('request', recordDocument);
-  const finalPaths = new Set<string>();
-  const captured: Promise<void>[] = [];
-  const captureErrors: unknown[] = [];
-  const capture = (read: Promise<void>) => captured.push(read.catch(cause => { captureErrors.push(cause); }));
-  let completedApiBytes = 0;
-  let liveFrames = 0, liveBytes = 0;
-  page.on('websocket', socket => socket.on('framereceived', frame => {
-    liveFrames++;
-    liveBytes += typeof frame.payload === 'string' ? Buffer.byteLength(frame.payload) : frame.payload.byteLength;
-  }));
-  const observeFinished = (request: Request) => {
-    const url = new URL(request.url());
-    if (!url.pathname.startsWith('/api/')) return;
-    const milliseconds = Math.round(request.timing().responseEnd);
-    reads.push({ path: url.pathname + url.search, milliseconds });
-    capture(request.sizes().then(size => { completedApiBytes += size.responseBodySize; }));
-    if (!url.pathname.endsWith('/directory-files')) return;
-    // Navigation can finish an old request after Chromium releases its body.
-    // Keep counting the request, but validate only the current document's pages.
-    if (requestDocuments.get(request) !== documentGeneration) return;
-    const verifyFinalPaths = validateFinalPaths;
-    capture(request.response().then(async response => {
-      if (!response?.ok()) return;
-      const value = await response.json() as Schema<'DirectoryManifestPageDto'>;
-      expect(url.searchParams.get('limit')).toBe('500');
-      expect(value.items.length).toBeLessThanOrEqual(500);
-      if (verifyFinalPaths) for (const entry of value.items) {
-        expect(entry.child?.lifecycle.terminalOutcome).toBe('Succeeded');
-        const filename = entry.target!.filename.replaceAll('\\', '/').split('/').at(-1)!;
-        const expectedPath = join(destination, 'Organized', 'Fixture Album', filename);
-        expect(entry.file?.downloadPath).toBe(expectedPath);
-        finalPaths.add(expectedPath);
-      }
-      files.push({ after: url.searchParams.get('afterOrdinal'), count: value.items.length,
-        total: Number(value.entryCount) + Number(value.supplementalEntryCount), revision: value.jobRevision, milliseconds });
-    }));
-  };
-  page.on('requestfinished', observeFinished);
-
-  const response = await measureApi(daemon.url, '/api/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(jobRequest('Album', {
-    albumQuery: { album: 'Fixture Album', artistMaybeWrong: false },
-    options: { outputParentDir: destination, downloadSettings: { search: { noBrowseFolder: true },
-      output: { albumArtOption: 'Most', nameFormat: 'Organized/{foldername}/{filename}' } } },
-  })) });
-  expect(response.status, response.body).toBe(202);
-  const acceptedMs = response.elapsedMs;
-  const job = JSON.parse(response.body) as Schema<'JobSummaryDto'>;
-  const opening = performance.now();
-  await page.goto(`/jobs/${job.jobId}`);
-  const folder = page.locator('.folder-item-card');
-  await expect(folder.locator('.folder-file-row')).toHaveCount(500);
-  await expect(folder.locator('.folder-transfer-file-count strong')).toHaveText('500/1003');
-  await expect(folder.locator('.folder-file-row').filter({ hasText: 'Art0000.jpg' }).getByLabel('50% complete', { exact: true })).toBeVisible();
-  expect(await folder.getByText('File details unavailable', { exact: true }).count()).toBe(0);
-  const initialDomMs = Math.round(performance.now() - opening);
-  const continuationMs: number[] = [];
-  for (const expected of [1000, 1003]) {
-    const start = performance.now();
-    await page.getByRole('button', { name: 'Load more', exact: true }).click();
-    await expect(folder.locator('.folder-file-row')).toHaveCount(expected);
-    continuationMs.push(Math.round(performance.now() - start));
-  }
-  await expect(folder).toContainText('Art1000.jpg');
-  await expect(page.getByRole('button', { name: 'Load more', exact: true })).toHaveCount(0);
-  await folder.locator('.folder-transfer-summary').scrollIntoViewIfNeeded();
-  await page.screenshot({ path: testInfo.outputPath('queued-artwork.png') });
-  const finishing = performance.now();
-  await daemon.command('release-art-download');
-  await daemon.command('wait-directory-complete');
-  const backendCompletionMs = Math.round(performance.now() - finishing);
-  await expect(folder.locator('.transfer-state').first()).toHaveText('Complete');
-  const completionUiLagMs = Math.round(performance.now() - finishing) - backendCompletionMs;
-  await expect(folder.locator('.folder-file-row')).toHaveCount(1003);
-  await expect(folder.locator('.folder-file-state.complete')).toHaveCount(1003);
-  // Finish reading the old document's response bodies before navigation lets
-  // Chromium release them. Stop admitting old reads before taking this snapshot
-  // of the pending promises. The reload's document request resumes collection.
-  readingManifests = false;
-  documentGeneration++;
-  await Promise.all(captured);
-  expect(captureErrors).toEqual([]);
-  validateFinalPaths = true;
-  await page.reload();
-  await expect(folder.locator('.folder-file-row')).toHaveCount(500);
-  await expect(folder.locator('.folder-transfer-file-count strong')).toHaveText('500/1003');
-  await page.getByRole('button', { name: 'Load more', exact: true }).click();
-  await expect(folder.locator('.folder-file-row')).toHaveCount(1000);
-  await page.getByRole('button', { name: 'Load more', exact: true }).click();
-  await expect(folder.locator('.folder-file-row')).toHaveCount(1003);
-  await expect(folder).toContainText('Art1000.jpg');
-  await expect(folder.locator('.folder-file-state.complete')).toHaveCount(1003);
-  await folder.locator('.folder-transfer-summary').scrollIntoViewIfNeeded();
-  await page.screenshot({ path: testInfo.outputPath('completed-directory.png') });
-  page.off('requestfinished', observeFinished);
-  page.off('request', recordDocument);
-  await Promise.all(captured);
-  expect(captureErrors).toEqual([]);
-  const outputs = (await readdir(destination, { recursive: true, withFileTypes: true }))
-    .filter(file => file.isFile()).map(file => join(file.parentPath, file.name));
-  expect(finalPaths.size).toBe(1003);
-  expect(outputs.sort()).toEqual([...finalPaths].sort());
-  for (const output of outputs) expect((await stat(output)).size).toBe(128);
-  const childDetails = reads.filter(read => /^\/api\/jobs\/[^/?]+$/.test(read.path) && read.path !== `/api/jobs/${job.jobId}`);
-  expect(childDetails, 'File pages carry supplemental targets and state; no per-file job fetches.').toEqual([]);
-  console.log('PERF_ARTWORK ' + JSON.stringify({ acceptedMs, initialDomMs, continuationMs, backendCompletionMs, completionUiLagMs, completedApiBytes, liveFrames, liveBytes, files, reads }));
-  await rm(destination, { recursive: true });
 });
 
 test('opens a 1k-file directory and verifies paged downloads and retained outcomes @Load', async ({ page, daemon }, testInfo) => {

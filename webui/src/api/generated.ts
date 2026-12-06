@@ -3344,6 +3344,217 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Gets every daemon setting with its effective value and where it comes from. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DaemonSettingsDto"];
+                    };
+                };
+                /** @description Authentication required or credential expired/revoked. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorDto"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Stores or removes daemon settings and applies them.
+         * @description All changes are validated together against the configuration file and command line before any is stored. Settings that need a restart are stored and reported through the configuration status.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["DaemonSettingsUpdateDto"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DaemonSettingsDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorDto"];
+                    };
+                };
+                /** @description Authentication required or credential expired/revoked. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorDto"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorDto"];
+                    };
+                };
+                /** @description Service Unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorDto"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/api/server/restart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restarts the daemon in place so that settings which need a restart take effect.
+         * @description The process keeps running; connections drop and active transfers stop as they do on any restart. Refused while the configuration is invalid.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Accepted */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorDto"];
+                    };
+                };
+                /** @description Authentication required or credential expired/revoked. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorDto"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorDto"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/daemon/snapshot": {
         parameters: {
             query?: never;
@@ -9649,8 +9860,6 @@ export interface components {
         AddRoomMemberRequestDto: {
             username: string;
         };
-        /** @enum {unknown} */
-        AlbumArtOption: "Default" | "Most" | "Largest" | null;
         AlbumFolderDownloadSelectionDto: {
             files?: null | components["schemas"]["FileCandidateRefDto"][];
             /** @default false */
@@ -10103,6 +10312,9 @@ export interface components {
              * @default 0
              */
             revision: number;
+            /** @default false */
+            canRestart: boolean;
+            setupNeeded?: null | string[];
         };
         ConversationSummaryDto: {
             /** Format: uuid */
@@ -10180,6 +10392,15 @@ export interface components {
         };
         /** @enum {unknown} */
         DaemonFeatureState: "Disabled" | "Starting" | "Ready" | "Degraded";
+        DaemonSettingsDto: {
+            policy: string;
+            /** Format: int32 */
+            revision: number;
+            settings: components["schemas"]["SettingDto"][];
+        };
+        DaemonSettingsUpdateDto: {
+            changes: components["schemas"]["SettingChangeDto"][];
+        };
         /** @enum {unknown} */
         DaemonStateDetail: "Full" | "Overview";
         DaemonStateDto: {
@@ -10274,7 +10495,7 @@ export interface components {
         DirectoryManifestEntryDto: {
             /** Format: int32 */
             ordinal: number;
-            target?: null | {
+            target: {
                 username: string;
                 filename: string;
                 /** Format: int64 */
@@ -10305,8 +10526,6 @@ export interface components {
             /** Format: int64 */
             totalKnownBytes: number;
             childrenMaterialized: boolean;
-            /** Format: int32 */
-            supplementalEntryCount: number;
             /** Format: int64 */
             jobRevision: number;
             items: components["schemas"]["DirectoryManifestEntryDto"][];
@@ -10408,7 +10627,6 @@ export interface components {
             regexRuleCount: number;
             spotifyClientIdConfigured: boolean;
             spotifyClientSecretConfigured: boolean;
-            spotifyTokenConfigured: boolean;
             spotifyRefreshConfigured: boolean;
             youTubeApiKeyConfigured: boolean;
             ytDlpArgumentConfigured: boolean;
@@ -10906,6 +11124,9 @@ export interface components {
                          * @default 0
                          */
                         revision: number;
+                        /** @default false */
+                        canRestart: boolean;
+                        setupNeeded?: null | string[];
                     };
                     update?: {
                         version: string;
@@ -11857,8 +12078,6 @@ export interface components {
             indexFilePath?: null | string;
             incompleteAlbumAction?: null | components["schemas"]["IncompleteAlbumActionSettingsPatchDto"];
             onComplete?: null | components["schemas"]["CollectionPatchDtoOfstring"];
-            albumArtOnly?: null | boolean;
-            albumArtOption?: null | components["schemas"]["AlbumArtOption"];
             clearWriteIndex?: null | boolean;
         };
         PageDtoOfBrowseDirectoryEntryDto: {
@@ -12289,7 +12508,6 @@ export interface components {
             fastSearchDelay?: null | number;
             /** Format: double */
             fastSearchMinUpSpeed?: null | number;
-            desperateSearch?: null | boolean;
             noRemoveSpecialChars?: null | boolean;
             removeSingleCharSearchTerms?: null | boolean;
             noBrowseFolder?: null | boolean;
@@ -12596,6 +12814,35 @@ export interface components {
             expiresAtUtc?: null | string;
             antiforgeryToken: string;
         };
+        SettingChangeDto: {
+            name: string;
+            text?: null | string;
+            items?: null | string[];
+            /** @default false */
+            unset: boolean;
+        };
+        SettingDto: {
+            name: string;
+            group: string;
+            section: string;
+            description: string;
+            type: string;
+            choices?: null | string[];
+            restartRequired: boolean;
+            secret: boolean;
+            source: string;
+            locked?: null | string;
+            value?: null | components["schemas"]["SettingValueDto"];
+            default?: null | components["schemas"]["SettingValueDto"];
+            configured?: null | components["schemas"]["SettingValueDto"];
+            stored?: null | components["schemas"]["SettingValueDto"];
+        };
+        SettingValueDto: {
+            text?: null | string;
+            items?: null | string[];
+            /** @default false */
+            append: boolean;
+        };
         ShareCatalogStateDto: {
             /** Format: uuid */
             generationId?: null | string;
@@ -12654,15 +12901,15 @@ export interface components {
             lastScan?: null | components["schemas"]["ShareScanStateDto"];
         };
         /** @enum {unknown} */
-        SkipMode: "Name" | "Tag" | "Index" | null;
+        SkipCheck: "Off" | "Required" | "Preferred" | null;
+        /** @enum {unknown} */
+        SkipMatch: "Name" | "Tag" | null;
         SkipSettingsPatchDto: {
             skipExisting?: null | boolean;
             skipNotFound?: null | boolean;
-            skipMode?: null | components["schemas"]["SkipMode"];
-            skipMusicDir?: null | string;
-            skipModeMusicDir?: null | components["schemas"]["SkipMode"];
-            skipCheckCond?: null | boolean;
-            skipCheckPrefCond?: null | boolean;
+            skipMusicDirs?: null | components["schemas"]["CollectionPatchDtoOfstring"];
+            skipMatch?: null | components["schemas"]["SkipMatch"];
+            skipCheck?: null | components["schemas"]["SkipCheck"];
         };
         /**
          * @default None
@@ -12720,7 +12967,6 @@ export interface components {
         SpotifySettingsPatchDto: {
             clientId?: null | string;
             clientSecret?: null | string;
-            token?: null | string;
             refresh?: null | string;
         };
         StartShareScanResponseDto: {
@@ -12892,6 +13138,9 @@ export interface components {
                      * @default 0
                      */
                     revision: number;
+                    /** @default false */
+                    canRestart: boolean;
+                    setupNeeded?: null | string[];
                 };
                 update?: {
                     version: string;
@@ -13629,6 +13878,9 @@ export interface components {
                          * @default 0
                          */
                         revision: number;
+                        /** @default false */
+                        canRestart: boolean;
+                        setupNeeded?: null | string[];
                     };
                     update?: {
                         version: string;

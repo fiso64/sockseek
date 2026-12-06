@@ -59,3 +59,21 @@ export function jobKindIcon(kind: Schema<'ServerJobKind'> | undefined): AppIconN
     default: return 'jobs';
   }
 }
+
+export type JobKindTone = 'song' | 'album' | 'song-groups' | 'album-groups' | 'files' | 'list' | 'import';
+
+/** The short coloured word a job row leads with; one colour per kind of thing, shared by searches and downloads. */
+export function jobKindMark(job: JobSummaryDto): { word: string; tone: JobKindTone } {
+  switch (searchJobMode(job) ?? job.display.kind) {
+    case 'track': case 'Song': return { word: 'TRACK', tone: 'song' };
+    case 'album': case 'Album': return { word: 'ALBUM', tone: 'album' };
+    case 'song-groups': case 'SongGroups': return { word: 'SONGS', tone: 'song-groups' };
+    case 'album-groups': case 'AlbumGroups': return { word: 'ALBUMS', tone: 'album-groups' };
+    case 'RemoteFile': return { word: 'FILE', tone: 'files' };
+    case 'RemoteDirectory': case 'RetrieveFolder': return { word: 'FOLDER', tone: 'files' };
+    case 'JobList': return { word: 'LIST', tone: 'list' };
+    case 'Extract': return { word: 'IMPORT', tone: 'import' };
+    case 'generic': case 'Search': return { word: 'FILES', tone: 'files' };
+    default: return { word: 'JOB', tone: 'import' };
+  }
+}

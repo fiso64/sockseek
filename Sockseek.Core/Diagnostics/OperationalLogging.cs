@@ -263,7 +263,7 @@ public sealed class ProcessExceptionObserver : IDisposable
         if (exception is TimeoutException or OperationCanceledException
             or Services.SoulseekConnectionUnavailableException)
             return true;
-        // Soulseek.NET creates never-thrown faults for disposed connection
+        // [UPSTREAM-BUG] Soulseek.NET creates never-thrown faults for disposed connection
         // disconnect tasks. Thrown/disposed application objects remain errors.
         if (exception is ObjectDisposedException
             { ObjectName: "Connection" or "MessageConnection", StackTrace: null })

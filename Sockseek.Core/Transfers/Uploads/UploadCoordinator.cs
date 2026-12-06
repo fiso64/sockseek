@@ -120,7 +120,7 @@ public sealed class SoulseekUploadProtocolInvoker(
     {
         ISoulseekClient client = clientProvider()
             ?? throw new InvalidOperationException("Soulseek client is unavailable.");
-        // TODO [V4]: Upgrade when Soulseek.NET releases its upload-linger fix
+        // TODO [UPSTREAM-BUG]: Upgrade when Soulseek.NET releases its upload-linger fix
         // (cf30b1bc + c97972ca). In 10.0.2, MaximumLingerTime does not interrupt
         // the final read: a peer keeping the connection open can retain this slot
         // until transfer inactivity timeout or cancellation. Do not force an early
@@ -153,7 +153,7 @@ public sealed class SoulseekUploadProtocolInvoker(
         catch (TransferRejectedException rejected) when (rejected.Message.EndsWith("Complete", StringComparison.Ordinal))
         {
             // The official client answers "Complete" for a file it has in full.
-            // TODO [V4]: Soulseek.NET 10.0.2 still tells the peer the upload
+            // TODO [UPSTREAM-BUG]: Soulseek.NET 10.0.2 still tells the peer the upload
             // failed after any rejection, which makes some clients ask again.
             // That message cannot be suppressed from here.
             return UploadProtocolOutcome.PeerHasFile;
@@ -205,6 +205,15 @@ public sealed class UploadCoordinator : IAsyncDisposable
     // connection timeout. The downloader re-requests a failed file, so a stalled
     // slot is released sooner.
     public static readonly TimeSpan DefaultStallTimeout = TimeSpan.FromSeconds(60);
+    // Soulseek.NET can wait without limit before the first byte (seen in production
+    // for hours). Nicotine+ gives up after its 45-second transfer response and
+    // 20-second connection waits plus a 60-second idle limit, and asks again later.
+    // TODO [UPSTREAM-BUG]: Report to Soulseek.NET (as of 10.0.2, unchanged on master): a peer
+    // message connection's write lock leaked. A process dump showed UploadFromStreamAsync
+    // waiting in Connection.WriteInternalAsync on WriteSemaphore for hours, with no other
+    // write pending on that connection. Every later write to that peer waits on it, and the
+    // client has no public way to drop one peer's connection, so retries here fail too.
+    public static readonly TimeSpan DefaultStartTimeout = TimeSpan.FromMinutes(2);
     // A peer we cannot reach never receives the failure notice that makes it ask
     // again, so the upload is queued again on its behalf.
     public static readonly TimeSpan DefaultConnectRetryDelay = TimeSpan.FromMinutes(3);
@@ -219,6 +228,7 @@ public sealed class UploadCoordinator : IAsyncDisposable
     private readonly UploadScheduler scheduler;
     private readonly TimeSpan shutdownGrace;
     private readonly TimeSpan stallTimeout;
+    private readonly TimeSpan startTimeout;
     private readonly TimeSpan connectRetryDelay;
     private readonly CancellationTokenSource lifetime = new();
     private readonly Dictionary<(string Username, RemotePathKey Path), CancellationTokenSource> pendingRetries = [];
@@ -261,7 +271,8 @@ public sealed class UploadCoordinator : IAsyncDisposable
         ILogger<UploadCoordinator>? logger = null,
         TimeSpan? stallTimeout = null,
         TimeSpan? connectRetryDelay = null,
-        TimeSpan? folderRunGrace = null)
+        TimeSpan? folderRunGrace = null,
+        TimeSpan? startTimeout = null)
     {
         this.catalogs = catalogs ?? throw new ArgumentNullException(nameof(catalogs));
         this.protocol = protocol ?? throw new ArgumentNullException(nameof(protocol));
@@ -272,6 +283,7 @@ public sealed class UploadCoordinator : IAsyncDisposable
         if (this.shutdownGrace <= TimeSpan.Zero)
             throw new ArgumentOutOfRangeException(nameof(shutdownGrace));
         this.stallTimeout = stallTimeout ?? DefaultStallTimeout;
+        this.startTimeout = startTimeout ?? DefaultStartTimeout;
         this.connectRetryDelay = connectRetryDelay ?? DefaultConnectRetryDelay;
         this.folderRunGrace = folderRunGrace ?? DefaultFolderRunGrace;
     }
@@ -621,8 +633,9 @@ public sealed class UploadCoordinator : IAsyncDisposable
         }
         Publish(item);
 
-        // Cancelled when bytes stop moving; armed once the transfer starts.
+        // Cancelled when the transfer does not start in time, then when bytes stop moving.
         var stall = CancellationTokenSource.CreateLinkedTokenSource(item.Cancellation.Token);
+        stall.CancelAfter(startTimeout);
         lock (sync)
             item.Stall = stall;
         bool Stalled() => stall.IsCancellationRequested && !item.Cancellation.IsCancellationRequested;
@@ -634,14 +647,14 @@ public sealed class UploadCoordinator : IAsyncDisposable
 
             ShareCatalogResolvedFile? current = await ResolveCurrentAsync(
                 item.Request.RemotePathKey,
-                item.Cancellation.Token).ConfigureAwait(false);
+                stall.Token).ConfigureAwait(false);
             EnsureSameFile(item, current);
 
             UploadProtocolOutcome outcome = await protocol.UploadAsync(
                 item.Request.Username,
                 item.Request.RemotePath,
                 item.Request.SizeBytes,
-                startOffset => OpenUploadStreamAsync(item, startOffset),
+                startOffset => OpenUploadStreamAsync(item, startOffset, stall.Token),
                 () => SetInProgress(item),
                 (bytes, speed) => SetProgress(item, bytes, speed),
                 stall.Token).ConfigureAwait(false);
@@ -675,7 +688,7 @@ public sealed class UploadCoordinator : IAsyncDisposable
             }
             else if (Stalled())
             {
-                TerminalizeStalled(item);
+                retry = TerminalizeStalled(item);
             }
             else if (outcome == UploadProtocolOutcome.Cancelled
                      || item.Cancellation.IsCancellationRequested)
@@ -707,7 +720,7 @@ public sealed class UploadCoordinator : IAsyncDisposable
         }
         catch (Exception) when (Stalled())
         {
-            TerminalizeStalled(item);
+            retry = TerminalizeStalled(item);
         }
         catch (Exception exception)
         {
@@ -753,14 +766,14 @@ public sealed class UploadCoordinator : IAsyncDisposable
         }
     }
 
-    private async Task<Stream> OpenUploadStreamAsync(Work item, long startOffset)
+    private async Task<Stream> OpenUploadStreamAsync(Work item, long startOffset, CancellationToken cancellationToken)
     {
         if (startOffset < 0 || startOffset > item.Request.SizeBytes)
             throw new UploadDomainException(UploadFailureReason.InvalidOffset);
 
         ShareCatalogResolvedFile? current = await ResolveCurrentAsync(
             item.Request.RemotePathKey,
-            item.Cancellation.Token).ConfigureAwait(false);
+            cancellationToken).ConfigureAwait(false);
         EnsureSameFile(item, current);
 
         var expected = new SharedFileFingerprint(
@@ -836,9 +849,17 @@ public sealed class UploadCoordinator : IAsyncDisposable
         stall.CancelAfter(stallTimeout);
     }
 
-    private void TerminalizeStalled(Work item)
-        => Terminalize(item, UploadTransferState.Failed, UploadFailureReason.TimedOut,
-            $"The peer stopped receiving data for {stallTimeout.TotalSeconds:0} seconds.");
+    /// <summary>Fails a transfer that did not start or stopped moving; one that never started is asked again.</summary>
+    private bool TerminalizeStalled(Work item)
+    {
+        bool started;
+        lock (sync)
+            started = item.State == UploadTransferState.InProgress;
+        Terminalize(item, UploadTransferState.Failed, UploadFailureReason.TimedOut, started
+            ? $"The peer stopped receiving data for {stallTimeout.TotalSeconds:0} seconds."
+            : $"The transfer did not start within {startTimeout.TotalSeconds:0} seconds.");
+        return !started && item.Retry < ConnectRetries;
+    }
 
     private void ScheduleRetry(Work item)
     {

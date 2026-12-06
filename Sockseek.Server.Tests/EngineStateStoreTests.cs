@@ -1522,48 +1522,6 @@ public class EngineStateStoreTests
     }
 
     [TestMethod]
-    public void DirectoryManifest_PagesSupplementalTargetsAndStateWithoutChildDetailRequests()
-    {
-        static AlbumFile File(string path) => new(new SongQuery { Title = path },
-            SoulseekSearchAdapter.ToFileCandidate(new SearchResponse("ExactPeer", 1, true, 100_000, 0, []),
-                new Soulseek.File(1, path, 128, Path.GetExtension(path), [])));
-        var store = new EngineStateStore();
-        var album = new AlbumJob(new AlbumQuery { Album = "Root" });
-        var folder = new AlbumFolder("ExactPeer", "Root", [File(@"Root\Track.flac")]);
-        album.BeginAlbumTransferAttempt(folder);
-        var artwork = album.EnsureSupplementalTrackJobs(Enumerable.Range(0, 501)
-            .Select(index => File($@"Other\Artwork\{index:D3}.jpg")).ToArray());
-        Register(store, album);
-        var queued = store.GetDirectoryManifest(album.Id, 1, 499, 500)!;
-        Assert.AreEqual(@"Other\Artwork\500.jpg", queued.Items[^1].Target?.Filename);
-        Assert.IsNull(queued.Items[^1].Child);
-        foreach (var child in album.TrackJobs) Register(store, child, album);
-        artwork[^1].BytesTransferred = 64;
-        artwork[^1].UpdateActivity(JobActivityPhase.Downloading);
-        UpdateState(store, artwork[^1]);
-        var first = store.GetDirectoryManifest(album.Id, 1, -1, 500)!;
-        Assert.AreEqual(1, first.EntryCount);
-        Assert.AreEqual(501, first.SupplementalEntryCount);
-        Assert.AreEqual(500, first.Items.Count);
-        Assert.AreEqual(499, first.NextOrdinal);
-        Assert.AreEqual(artwork[0].Id, first.Items[1].ChildJobId);
-        Assert.AreEqual(@"Other\Artwork\000.jpg", first.Items[1].Target?.Filename);
-        var tail = store.GetDirectoryManifest(album.Id, 1, 499, 500)!;
-        Assert.AreEqual(2, tail.Items.Count);
-        Assert.AreEqual(artwork[^1].Id, tail.Items[^1].ChildJobId);
-        Assert.AreEqual(50, tail.Items[^1].File?.ProgressPercent);
-        Assert.AreEqual(JobLifecycleState.Running, tail.Items[^1].Child?.Lifecycle.LifecycleState);
-        Assert.IsNull(tail.NextOrdinal);
-        var appended = album.EnsureSupplementalTrackJobs([File(@"Other\New.jpg")]).Single();
-        UpdateStructure(store, album);
-        Register(store, appended, album);
-        var added = store.GetDirectoryManifest(album.Id, 1, 501, 500)!;
-        Assert.AreEqual(502, added.SupplementalEntryCount);
-        Assert.AreEqual(502, added.Items.Single().Ordinal);
-        Assert.AreEqual(appended.Id, added.Items.Single().ChildJobId);
-    }
-
-    [TestMethod]
     public void DirectoryManifest_ExposesUnmaterializedFilesThenLiveChildProgress()
     {
         var store = new EngineStateStore();
@@ -1735,7 +1693,7 @@ public class EngineStateStoreTests
     }
 
     [TestMethod]
-    public void AlbumDirectoryProjection_UsesCurrentAttemptFilesAndTracksSupplementalSizeChanges()
+    public void AlbumDirectoryProjection_UsesCurrentAttemptFiles()
     {
         static AlbumFile File(string path, long size, string extension) => new(
             new SongQuery { Title = path },
@@ -1762,46 +1720,12 @@ public class EngineStateStoreTests
         track.FileSize = 10;
         track.BytesTransferred = 5;
         UpdateState(store, track);
-        var art = album.EnsureSupplementalTrackJobs([File(@"Artwork\Cover.jpg", 20, ".jpg")]).Single();
-        UpdateStructure(store, album);
-        Register(store, art, album);
-        art.FileSize = 20;
-        art.BytesTransferred = 10;
-        UpdateState(store, art);
         payload = store.GetJobDetail(album.Id)?.Payload as AlbumJobPayloadDto;
         Assert.IsNotNull(payload);
-        Assert.AreEqual(2, payload.Directory.FileCount);
-        Assert.AreEqual(30, payload.Directory.TotalKnownBytes);
-        Assert.AreEqual(15, payload.Directory.BytesTransferred);
-        Assert.AreEqual(50, payload.Directory.ProgressPercent);
-
-        art.FileSize = null;
-        UpdateState(store, art);
-        payload = (AlbumJobPayloadDto)store.GetJobDetail(album.Id)!.Payload!;
-        Assert.AreEqual(10, payload.Directory.TotalKnownBytes);
-        Assert.AreEqual(1, payload.Directory.UnknownFileSizeCount);
-        art.FileSize = 20;
-        UpdateState(store, art);
-        payload = (AlbumJobPayloadDto)store.GetJobDetail(album.Id)!.Payload!;
-        Assert.AreEqual(30, payload.Directory.TotalKnownBytes);
-        Assert.AreEqual(0, payload.Directory.UnknownFileSizeCount);
-
-        track.SetDone();
-        art.SetDone();
-        UpdateState(store, track);
-        UpdateState(store, art);
-        var replacementFile = File(@"Larger\Cover.jpg", 100, ".jpg");
-        album.BeginAlbumArtTransferAttempt(new AlbumFolder("Peer", "Larger", [replacementFile]), [replacementFile]);
-        UpdateStructure(store, album);
-        UpdateState(store, art);
-        payload = store.GetJobDetail(album.Id)?.Payload as AlbumJobPayloadDto;
-        Assert.IsNotNull(payload);
-        Assert.AreEqual(2, payload.Directory.AttemptNumber);
         Assert.AreEqual(1, payload.Directory.FileCount);
-        Assert.AreEqual(100, payload.Directory.TotalKnownBytes);
-        Assert.AreEqual(0, payload.Directory.TerminalFileCount);
-        Assert.AreEqual(0, payload.Directory.SuccessfulFileCount);
-        Assert.AreEqual(0, payload.Directory.BytesTransferred);
+        Assert.AreEqual(10, payload.Directory.TotalKnownBytes);
+        Assert.AreEqual(5, payload.Directory.BytesTransferred);
+        Assert.AreEqual(50, payload.Directory.ProgressPercent);
     }
 
     [TestMethod]

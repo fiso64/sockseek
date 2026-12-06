@@ -17,7 +17,7 @@ internal static class SearchAttemptPlanner
         ArgumentOutOfRangeException.ThrowIfGreaterThan(search.FallbackLevel, 3);
         ArgumentOutOfRangeException.ThrowIfNegative(search.MaxFallbackAttempts);
 
-        int level = search.DesperateSearch ? 3 : search.FallbackLevel;
+        int level = search.FallbackLevel;
         int remaining = search.MaxFallbackAttempts;
         var batches = new List<SearchAttempt[]>();
         var seen = new List<(string Key, FileConditions Conditions)>();

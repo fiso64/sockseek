@@ -60,9 +60,9 @@
 
 </script>
 
-  <section class="panel settings-section" aria-labelledby="keys-heading">
+  <section class="panel dim settings-section" aria-labelledby="keys-heading">
     <div class="section-heading key-heading">
-      <div><h2 id="keys-heading">API keys</h2><p>Connect the remote CLI or other integrations. Each key grants full access. <ManualLink topic="remoteCli">Using the remote CLI</ManualLink></p></div>
+      <div><h2 id="keys-heading">API keys</h2><p>Connect the remote CLI or other integrations. Each key grants full access. <ManualLink topic="remoteCli">Remote CLI</ManualLink></p></div>
       <button class="button auth-button primary" disabled={loading || pending} onclick={() => { name = ''; created = null; error = null; creating = true; }}>Create API key</button>
     </div>
     {#if error && !creating && !revoking}<p class="error" role="alert">{error}</p>{/if}
@@ -105,28 +105,28 @@
 {/if}
 
 <style>
-  .settings-section { border-radius: 14px; padding: 18px; margin-bottom: 14px; }
+  .settings-section { border-radius: var(--radius-lg); padding: 16px; margin-bottom: 12px; }
   .section-heading, li { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
   .section-heading > div, li > div { min-width: 0; overflow-wrap: anywhere; }
   .key-heading { flex-wrap: wrap; }
   .key-heading > div { flex: 1 1 280px; }
-  h2 { margin: 0; font-size: .9rem; font-weight: 600; }
-  p { margin: 4px 0 0; color: var(--muted); font-size: .78rem; line-height: 1.5; }
+  h2 { margin: 0; font-size: var(--font-base); font-weight: 600; }
+  p { margin: 4px 0 0; color: var(--muted); font-size: var(--font-md); line-height: 1.5; }
   button { flex-shrink: 0; }
-  ul { list-style: none; padding: 0; margin: 14px 0 0; }
-  li { padding: 12px 0; border-top: 1px solid var(--border); font-size: .8125rem; }
+  ul { list-style: none; padding: 0; margin: 12px 0 0; }
+  li { padding: 12px 0; border-top: 1px solid var(--border); font-size: var(--font-md); }
   li:last-child { padding-bottom: 0; }
-  strong { font-weight: 550; }
-  small { display: block; margin-top: 4px; color: var(--muted); font-size: .72rem; }
-  form, .key-secret { display: grid; gap: 14px; font-size: .8125rem; }
+  strong { font-weight: 500; }
+  small { display: block; margin-top: 4px; color: var(--muted); font-size: var(--font-sm); }
+  form, .key-secret { display: grid; gap: 12px; font-size: var(--font-md); }
   .key-secret p { margin: 0; }
   form > button, .key-secret > button { justify-self: end; }
-  .key-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; color: var(--muted); }
-  label { display: grid; gap: 7px; font-size: .78rem; }
-  input { width: 100%; min-height: 36px; padding: 8px 10px; font-size: .875rem; }
+  .key-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; color: var(--muted); }
+  label { display: grid; gap: 6px; font-size: var(--font-md); }
+  input { width: 100%; min-height: 36px; padding: 8px 12px; font-size: var(--font-base); }
   .error { margin: 0; color: var(--danger); }
-  .settings-section > .error { margin-top: 14px; }
+  .settings-section > .error { margin-top: 12px; }
   @media (max-width: 640px) {
-    input { font-size: 1rem; }
+    input { font-size: var(--font-lg); }
   }
 </style>

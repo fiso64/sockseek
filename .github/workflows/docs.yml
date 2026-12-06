@@ -29,6 +29,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact_id }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -84,46 +86,50 @@ jobs:
           gpg --batch --yes --clearsign -o dists/stable/InRelease dists/stable/Release
           gpg --batch --yes -abs -o dists/stable/Release.gpg dists/stable/Release
           gpg --armor --export > sockseek.asc
-      - uses: actions/upload-pages-artifact@v3
+      - id: upload
+        uses: actions/upload-pages-artifact@v3
         with:
           path: docs/.vitepress/dist
 
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
-    outputs:
-      page_url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      # Not actions/deploy-pages: Pages names a deployment after its commit and
+      # ignores a second deployment of the same commit. A release usually tags a
+      # commit whose push already deployed, so its apt update was lost. Each run
+      # deploys under a fresh commit with the same files, which no branch points to.
       - id: deployment
-        uses: actions/deploy-pages@v4
-
-  # Pages keeps the first deploy of a commit. A release usually tags a commit
-  # whose push already deployed, so its apt update can be silently dropped.
-  # Failures open an issue: workflow failure emails are off.
-  check-apt:
-    if: github.event_name == 'release'
-    needs: deploy
-    runs-on: ubuntu-latest
-    permissions:
-      issues: write
-    steps:
-      - env:
-          PACKAGES: ${{ needs.deploy.outputs.page_url }}apt/dists/stable/main/binary-amd64/Packages
+        env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          ARTIFACT_ID: ${{ needs.build.outputs.artifact_id }}
         run: |
-          version=${GITHUB_REF_NAME#v}
-          version=${version/-/\~}
-          # The Pages CDN caches files for up to ten minutes.
-          for _ in {1..30}; do
-            curl -sfS "$PACKAGES" | grep -qx "Version: $version" && exit 0
-            sleep 30
+          set -euo pipefail
+          repo=repos/$GITHUB_REPOSITORY
+          tree=$(gh api "$repo/git/commits/$GITHUB_SHA" --jq .tree.sha)
+          version=$(gh api "$repo/git/commits" -f tree="$tree" -f 'parents[]'="$GITHUB_SHA" \
+            -f message="Pages deployment $GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" --jq .sha)
+          oidc=$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL" | jq -er .value)
+          echo "::add-mask::$oidc"
+          deployment=$(gh api "$repo/pages/deployments" -F artifact_id="$ARTIFACT_ID" \
+            -f pages_build_version="$version" -f oidc_token="$oidc")
+          echo "page_url=$(jq -er .page_url <<< "$deployment")" >> "$GITHUB_OUTPUT"
+          id=$(jq -er .id <<< "$deployment")
+          for _ in {1..120}; do
+            sleep 5
+            status=$(gh api "$repo/pages/deployments/$id" --jq .status) || status=unavailable
+            case $status in
+              succeed) exit 0 ;;
+              deployment_failed|deployment_perms_error|deployment_content_failed|deployment_cancelled|deployment_lost)
+                echo "::error::Pages deployment $version ended with $status"; exit 1 ;;
+            esac
           done
-          message="The apt repository does not list $version after publishing $GITHUB_REF_NAME. Pages kept an earlier deploy of this commit. Push a commit to master, then run the Docs workflow from master."
-          echo "::error::$message"
-          gh issue create --title "apt repository missing $GITHUB_REF_NAME" --body "$message"$'\n\n'"$RUN_URL"
+          echo "::error::Pages deployment $version did not finish in ten minutes"
           exit 1

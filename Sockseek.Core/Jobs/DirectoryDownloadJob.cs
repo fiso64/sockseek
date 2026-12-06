@@ -89,18 +89,12 @@ public abstract class DirectoryDownloadJob : Job
     public DirectoryRetry? Retry { get; set; }
     public DirectoryExecutionState DirectoryState => directoryState;
     public DirectoryTransferAttempt? ActiveAttempt => activeAttempt;
-    /// <summary>
-    /// All file jobs currently owned by this directory. The active attempt owns the
-    /// exact one-per-plan-entry prefix; a specialization may append explicit
-    /// post-plan work, such as album art selected during music finalization.
-    /// </summary>
+    /// <summary>The file jobs of the active attempt, one per plan entry.</summary>
     public IReadOnlyList<FileDownloadJob> FileJobs => fileJobs;
     internal override IReadOnlyList<Job> Children => FileJobs;
     public long BytesTransferred => progress.Summary.BytesTransferred;
-    public long TotalKnownBytes => (ActiveAttempt?.Plan.TotalKnownBytes ?? 0)
-        + progress.Summary.SupplementalKnownBytes;
-    public int UnknownFileSizeCount => (ActiveAttempt?.Plan.UnknownFileSizeCount ?? 0)
-        + progress.Summary.SupplementalUnknownCount;
+    public long TotalKnownBytes => ActiveAttempt?.Plan.TotalKnownBytes ?? 0;
+    public int UnknownFileSizeCount => ActiveAttempt?.Plan.UnknownFileSizeCount ?? 0;
     public double Progress => progress.Summary.GetProgress(ActiveAttempt?.Plan.TotalKnownBytes ?? 0);
     internal DirectoryProgressSummary ProgressSummary => progress.Summary;
 
@@ -199,33 +193,6 @@ public abstract class DirectoryDownloadJob : Job
         }
     }
 
-    /// <summary>
-    /// Registers work deliberately added by a semantic specialization after the
-    /// immutable directory plan has been materialized.
-    /// </summary>
-    protected void AddSupplementalDirectoryChildren(IReadOnlyList<FileDownloadJob> children)
-    {
-        ArgumentNullException.ThrowIfNull(children);
-        if (activeAttempt is null || !activeAttempt.ChildrenMaterialized)
-            throw new InvalidOperationException("Supplemental directory work requires a materialized active attempt.");
-        if (children.Any(child => child is null))
-            throw new ArgumentException("Supplemental directory work cannot contain null jobs.", nameof(children));
-
-        var owned = fileJobs.ToHashSet();
-        int previousCount = fileJobs.Count;
-        foreach (var child in children)
-        {
-            if (!owned.Add(child)) continue;
-            AttachDirectoryChild(child, supplemental: true);
-        }
-        if (fileJobs.Count == previousCount)
-            return;
-        // Admission is one structural change: publishing each new member would
-        // repeatedly snapshot the growing directory graph.
-        NotifyDirectoryChildrenChanged();
-        NotifyStructureChanged();
-    }
-
     protected void ClearDirectoryChildren()
     {
         if (directoryState is DirectoryExecutionState.Transferring
@@ -241,10 +208,10 @@ public abstract class DirectoryDownloadJob : Job
         NotifyDirectoryChildrenChanged();
     }
 
-    private void AttachDirectoryChild(FileDownloadJob child, bool supplemental = false)
+    private void AttachDirectoryChild(FileDownloadJob child)
     {
         fileJobs.Add(child);
-        progress.Add(child.Id, child.BytesTransferred, child.FileSize, child.StateSnapshot, supplemental, child.Reused);
+        progress.Add(child.Id, child.BytesTransferred, child.FileSize, child.StateSnapshot, child.Reused);
         child.PropertyChanged += ChildPropertyChanged;
     }
 

@@ -69,7 +69,7 @@ public sealed class WorkflowRetirementTests
             Assert.IsNotNull(await files.TryReuseAsync(target, copy, Guid.NewGuid(), workflow,
                 publish: true, allowOverwrite: true));
             files.RetireWorkflow(other);
-            Assert.IsTrue(files.MayHaveReusable(target, workflow));
+            Assert.IsTrue(await files.WithCacheAsync(cache => cache.TryGetReusable(target, workflow, out _)));
             files.RetireWorkflow(workflow);
             Assert.AreEqual(0, files.CachedDownloadCount);
             Assert.IsNull(await files.TryReuseAsync(target, path + ".later", Guid.NewGuid(), other,

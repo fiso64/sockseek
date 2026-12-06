@@ -2,12 +2,13 @@
   import type { JobSummaryDto, TransferStateDto } from '../../api/types';
   import { formatCount } from '../../app/format';
   import Icon from '../../components/Icon.svelte';
+  import RelativeTime from '../../components/RelativeTime.svelte';
   import { canDeleteSubmission } from './deletion';
-  import { jobKindIcon, jobKindLabel, jobName, jobTypeLine, searchJobMode } from './kind';
-  import { automaticJobListStats, automaticJobProgressPercent, searchJobStats } from './list-stats';
-  import { jobStatusLabel, jobStatusClass } from './status';
+  import { jobKindLabel, jobKindMark, jobName, jobTypeLine } from './kind';
+  import { automaticJobCountStats, automaticJobProgressPercent, jobRowFact, searchJobStats } from './list-stats';
+  import { jobOutcomeDetail, jobStatusLabel, jobStatusClass } from './status';
 
-  let { job, root, transfer, resultState, progressPercent, deleting = false, onopen, oncancel, ondelete }: {
+  let { job, root, transfer, resultState, progressPercent, deleting = false, separate = false, onopen, oncancel, ondelete }: {
     job: JobSummaryDto;
     /** The job's own live transfer; only single-file jobs have one. */
     transfer?: TransferStateDto;
@@ -15,6 +16,8 @@
     resultState?: 'loading' | 'unavailable';
     progressPercent?: number;
     deleting?: boolean;
+    /** A card of its own rather than a line in a shared panel. */
+    separate?: boolean;
     onopen: (job: JobSummaryDto) => void;
     oncancel?: (job: JobSummaryDto) => void;
     ondelete?: (job: JobSummaryDto) => void;
@@ -22,14 +25,25 @@
 
   const identity = $derived(root ?? job);
   const title = $derived(jobName(identity) ?? `${jobKindLabel(job.display.kind)} #${identity.display.displayId ?? '?'}`);
-  const searchMode = $derived(searchJobMode(job));
-  const icon = $derived(searchMode ?? jobKindIcon(job.display.kind));
+  const mark = $derived(jobKindMark(job));
   // A result shown under its import is labelled as the import; otherwise the job speaks for itself.
   const typeLabel = $derived(jobTypeLine(identity.display.kind === 'Extract' ? identity : job));
   const statusLabel = $derived(resultState === 'unavailable' ? 'Result unavailable'
     : resultState === 'loading' ? 'Loading result' : jobStatusLabel(job, transfer));
-  const searchStats = $derived(job.display.kind === 'Search' ? searchJobStats(job) : []);
-  const stats = $derived(job.display.kind === 'Search' || resultState ? [] : automaticJobListStats(job));
+  const search = $derived(job.display.kind === 'Search');
+  // Searches keep their three aligned counts; a download shows one number, its
+  // full breakdown being the hover text and the detail view.
+  const searchStats = $derived(search ? searchJobStats(job) : []);
+  const fact = $derived(search || resultState ? '' : jobRowFact(job));
+  const factDetail = $derived(search || resultState ? undefined : automaticJobCountStats(job).join(' · ') || undefined);
+  // Why it did not fully succeed leads the line under the title, coloured like the status.
+  const reason = $derived(resultState ? '' : jobOutcomeDetail(job));
+  // Songs, albums and folder refreshes name the peer they come from; other kinds describe their source.
+  const fromPeer = $derived(['Song', 'Album', 'RetrieveFolder'].includes(job.display.kind));
+  const detail = $derived(search || job.display.kind === 'Extract' || !job.display.sourceDetail ? ''
+    : fromPeer ? `from ${job.display.sourceDetail}` : job.display.sourceDetail);
+  const statusClass = $derived(resultState ? 'pending' : jobStatusClass(job, transfer));
+  const showStatus = $derived(!search || resultState !== undefined || statusLabel !== 'Complete');
   const percent = $derived.by(() => {
     if (resultState || job.lifecycle.lifecycleState === 'Terminal') return undefined;
     const value = progressPercent ?? automaticJobProgressPercent(job);
@@ -38,29 +52,37 @@
 </script>
 
 <div data-testid="job-row" data-job-kind={job.display.kind} data-keyboard-item={identity.jobId} tabindex="-1"
-  class="search-history-row" class:automatic-history-row={job.display.kind !== 'Search'}>
+  class="search-history-row" class:panel={separate} class:inset={separate} class:automatic-history-row={!search}>
   <button type="button" data-testid="job-open" data-keyboard-focus class="search-history-open"
-    class:automatic-history-open={job.display.kind !== 'Search'} onclick={() => onopen(job)}>
-    <span class="search-history-icon" data-job-icon={icon} role="img" aria-label={typeLabel} title={typeLabel}><Icon name={icon} /></span>
-    <span class="search-history-copy"><span class="search-history-query">{title}</span><small>{typeLabel}</small></span>
-    {#if job.display.kind === 'Search' && statusLabel !== 'Complete'}
-      <span class={`status-label search-status-badge ${resultState ? 'pending' : jobStatusClass(job, transfer)}`}>{statusLabel}</span>
-    {/if}
-    {#if searchStats.length || stats.length}
-      <span data-testid="job-stats" class="search-history-stats" class:search-history-counts={job.display.kind === 'Search'} title={stats.length ? stats.join(' · ') : undefined}>
+    class:automatic-history-open={!search} onclick={() => onopen(job)}>
+    <span class="file-type-mark job-kind-mark" data-kind={mark.tone} role="img" aria-label={typeLabel} title={typeLabel}>{mark.word}</span>
+    <span class="search-history-copy">
+      <span class="search-history-query">{title}</span>
+      <!-- No whitespace between parts: the separators supply the spacing. -->
+      <small class="job-row-detail">{#if identity.display.createdAtUtc}<span><RelativeTime timestamp={identity.display.createdAtUtc} lowercase /></span>{/if}{#if reason}<span class={`job-row-reason ${statusClass}`}>{reason}</span>{/if}{#if detail}<span>{detail}</span>{/if}</small>
+    </span>
+    {#if search}
+      <span data-testid="job-stats" class="search-history-counts">
         {#each searchStats as stat}
           <span class:files-count={stat.label === 'file' || stat.label === 'files'} class:locked-count={stat.label === 'locked'} class:peers-count={stat.label === 'peer' || stat.label === 'peers'}><strong>{formatCount(stat.count)}</strong> {stat.label}</span>
         {/each}
-        {#each stats as stat, index}
-          {#if index}<span class="stat-separator">·</span>{/if}
-          <span class="automatic-history-stat">{stat}</span>
-        {/each}
+      </span>
+    {:else}
+      <!-- While it runs, the number column carries the progress, so the row keeps its height. -->
+      <span data-testid="job-stats" class="search-history-stats" class:quiet={['pending', 'complete'].includes(statusClass)}
+        class:job-row-meter={percent !== undefined} title={factDetail}>
+        {#if percent !== undefined}
+          <span class="job-row-meter-label">{Math.round(percent)}%{#if fact}<span class="job-row-meter-fact">{fact}</span>{/if}</span>
+          <span data-testid="job-progress" class="progress-track job-row-progress" role="progressbar" aria-label="Job progress"
+            aria-valuenow={Math.round(percent)} aria-valuemin="0" aria-valuemax="100"><i style={`width:${percent}%`}></i></span>
+        {:else}{fact}{/if}
       </span>
     {/if}
-    {#if job.display.kind !== 'Search'}
+    <!-- Download statuses share one column; a search shows one only while it is not complete. -->
+    {#if showStatus}
       <span class="job-row-status">
-        <span class="status-label job-row-status-minimum" aria-hidden="true">Complete</span>
-        <span class={`status-label search-status-badge ${resultState ? 'pending' : jobStatusClass(job, transfer)}`}>{statusLabel}</span>
+        {#if !search}<span class="status-label job-row-status-minimum" aria-hidden="true">Complete</span>{/if}
+        <span class={`status-label search-status-badge ${statusClass}`}>{statusLabel}</span>
       </span>
     {/if}
   </button>
@@ -68,11 +90,7 @@
     <button type="button" data-testid="job-cancel" class="button quiet danger search-history-remove" aria-label={`Cancel ${title}`} title="Cancel" onclick={() => oncancel?.(job)}><Icon name="x" /></button>
   {:else if !resultState && ondelete && canDeleteSubmission(identity)}
     <button type="button" data-testid="job-remove" class="button quiet danger search-history-remove" disabled={deleting} aria-label={`Delete ${title} submission from history`} title="Delete submission from history" onclick={() => ondelete?.(identity)}><Icon name="trash" /></button>
-  {:else if job.display.kind !== 'Search'}
+  {:else}
     <span class="automatic-history-action-space" aria-hidden="true"></span>
-  {/if}
-  {#if percent !== undefined}
-    <span data-testid="job-progress" class="progress-track job-row-progress" role="progressbar" aria-label="Job progress"
-      aria-valuenow={Math.round(percent)} aria-valuemin="0" aria-valuemax="100"><i style={`width:${percent}%`}></i></span>
   {/if}
 </div>

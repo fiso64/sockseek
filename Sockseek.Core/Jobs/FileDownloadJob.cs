@@ -8,6 +8,8 @@ namespace Sockseek.Core.Jobs;
 public abstract class FileDownloadJob : Job
 {
     internal string? PathBeforeIncompleteMove { get; set; }
+    /// <summary>The peer-request slot this job asks its peer with; set while it runs.</summary>
+    internal Transfers.Downloads.WorkSlot? RequestSlot { get; set; }
     public bool Reused { get; internal set; }
     private string? downloadPath;
     private long bytesTransferred;

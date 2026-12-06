@@ -190,11 +190,11 @@ test('keeps two completed uploads in one retained folder and Content ranking', a
   expect((await retained.json()).items).toHaveLength(2);
 
   await page.goto('/overview');
-  await expect(page.locator('.overview-metric-card').nth(1).locator('strong')).toHaveText('256 B');
-  await page.locator('.ranking-panel').getByRole('button', { name: 'Content', exact: true }).click();
-  const content = page.locator('.content-table .overview-ranking-row').nth(1);
+  await expect(page.getByTestId('overview-uploaded').locator('strong')).toHaveText('256 B');
+  const content = page.getByTestId('overview-content').locator('.overview-list-row');
+  await expect(content).toHaveCount(1);
   await expect(content).toContainText('Public');
-  await expect(content).toContainText('2');
+  await expect(content).toContainText('2 uploads');
 });
 
 
@@ -220,7 +220,7 @@ test('explains a failed upload and supersedes it when the peer retries', async (
   await page.reload();
   await expect(card.getByLabel('50% complete', { exact: true }).first()).toBeVisible();
   await daemon.command('release-upload');
-  await expect(card.getByRole('button', { name: 'Complete', exact: true })).toHaveClass(/folder-file-state/);
+  await expect(card.getByRole('button', { name: 'Complete', exact: true })).toBeVisible();
   const archived = await page.request.get('/api/transfers?direction=upload&includeRemoved=true');
   const history = await archived.json() as Schema<'TransferTimelinePageDto'>;
   expect(history.items).toHaveLength(2);

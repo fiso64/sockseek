@@ -70,7 +70,7 @@ internal static class SoulseekSearchRunner
             }
             catch (SynchronizationLockException error) when (IsSearchDisposalFailure(error))
             {
-                // Soulseek.NET 10.0.2 removes a completed search then disposes its
+                // [UPSTREAM-BUG] Soulseek.NET 10.0.2 removes a completed search then disposes its
                 // ReaderWriterLockSlim without draining other completion waiters.
                 // Its finally can mask success OR cancellation/errors (issue #214).
                 ct.ThrowIfCancellationRequested();

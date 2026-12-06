@@ -825,7 +825,6 @@ public sealed class JobPreviewCoordinator(
                 ClientId: not null,
             }
             or { ClientSecret: not null }
-            or { Token: not null }
             or { Refresh: not null }
             || patch?.YouTube?.ApiKey != null
             || patch?.SoundCloud?.AuthToken != null;

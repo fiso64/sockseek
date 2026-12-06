@@ -18,15 +18,24 @@
   --accent-text: light-dark(#435d92, #a2bbf1);
   --match-background: light-dark(#ffe36a, #edc955);
   --match-text: #30250c;
-  --job-song-background: light-dark(#b9e1d8, #29594e);
-  --job-album-background: light-dark(#d9cbed, #524169);
-  --job-song-groups-background: light-dark(#bbdded, #30556b);
-  --job-album-groups-background: light-dark(#edcbdc, #674056);
-  --job-list-background: light-dark(#e8dbae, #5b5032);
+  /* Job kinds: one lightness and strength, hues spread evenly around the wheel
+     (red is left to failures); files and folders are neutral. */
+  --job-song: light-dark(oklch(.52 .11 150), oklch(.68 .1 150));
+  --job-album: light-dark(oklch(.52 .11 280), oklch(.68 .1 280));
+  --job-song-groups: light-dark(oklch(.52 .11 95), oklch(.68 .1 95));
+  --job-album-groups: light-dark(oklch(.52 .11 335), oklch(.68 .1 335));
+  --job-files: light-dark(oklch(.52 .012 260), oklch(.68 .012 260));
+  --job-list: light-dark(oklch(.52 .11 45), oklch(.68 .1 45));
+  --job-import: light-dark(oklch(.52 .11 240), oklch(.68 .1 240));
   --success: light-dark(#307451, #69b58c);
   --warning: light-dark(#8a601e, #d0a15c);
   --danger: light-dark(#a54750, #df7e86);
   --danger-fill: light-dark(#a54750, #a83e4b);
+  --format-flac: light-dark(oklch(.5 .17 265), oklch(.72 .15 265));
+  --format-lossless: light-dark(oklch(.3 .012 250), oklch(.9 .012 250));
+  --format-mp3: light-dark(oklch(.55 .15 40), oklch(.74 .14 35));
+  --format-aac: light-dark(oklch(.5 .16 310), oklch(.74 .14 310));
+  --format-vorbis: light-dark(oklch(.5 .12 150), oklch(.76 .13 150));
   --status-active: light-dark(#1d4ed8, #6ea0ff);
   --status-complete: light-dark(#137638, #4cdb85);
   --status-failed: light-dark(#c52424, #ff7272);
@@ -34,6 +43,16 @@
 
   --panel-background: var(--surface);
   --panel-subtle-background: color-mix(in srgb, var(--surface-subtle) 52%, var(--surface));
+  /* A step between the page and a card, for content set into a card or quieter cards. */
+  --surface-dim: color-mix(in srgb, var(--bg) 55%, var(--surface));
+  --panel-dim-background: var(--surface-dim);
+  /* Space between the wide sidebar and the page, taken from the sidebar's width. */
+  --sidebar-gap: 0px;
+  /* Page heading actions: plain words, or raised buttons where the theme has depth. */
+  --heading-button-border: transparent;
+  --heading-button-background: transparent;
+  --heading-button-image: none;
+  --heading-button-shadow: none;
   --panel-border: var(--border);
   --panel-shadow: none;
   --popover-background: var(--surface-raised);
@@ -53,7 +72,7 @@
   --selected-shadow: none;
   --surface-image: none;
   --surface-shadow: none;
-  --selectable-card-background: var(--surface-subtle);
+  --selectable-card-background: var(--surface);
   --selectable-card-selected-background: var(--surface-subtle);
   --badge-image: none;
   --badge-shadow: none;
@@ -66,17 +85,21 @@
   --divider-shadow: none;
   --indicator-shadow: none;
   --stripe: transparent;
-  --chart-fill-top: 0.12;
-  --chart-fill-bottom: 0.12;
+  --chart-fill-top: 0.35;
+  --chart-fill-bottom: 0.02;
   --chart-line-width: 2px;
   --chart-line-filter: none;
-  --chart-grid-dash: 3 5;
   --chart-background: transparent;
+  --chart-grid: transparent;
+  --chart-grid-visibility: hidden;
   --chart-shadow: none;
 
   --header-background: var(--surface);
   --header-shadow: none;
-  --sidebar-background: var(--panel-background);
+  --sidebar-background: var(--bg);
+  /* The app's frame: the top bar and the sidebar's brand band, and the lines between them and the page. */
+  --topbar-background: var(--bg);
+  --chrome-divider: transparent;
   --sidebar-shadow: none;
   --workspace-image: none;
   --brand-filter: none;
@@ -86,6 +109,8 @@
    soft, whose dark side keeps its surfaces flat; 2009 below only replaces the
    values that give it its period gloss. */
 :root:is([data-theme="soft"], [data-theme="2009"]) {
+  --topbar-background: var(--header-background);
+  --chrome-divider: var(--panel-border);
   --bg: light-dark(#eeeae5, #0e1013);
   --surface: light-dark(#faf8f5, #16191d);
   --surface-subtle: light-dark(#f1eeea, #1c1f24);
@@ -105,6 +130,8 @@
   --edge-dark: light-dark(#8c827638, #00000099);
   --panel-background: linear-gradient(145deg, light-dark(#fffdfa, #16191d), var(--surface));
   --panel-subtle-background: var(--panel-background);
+  /* Quieter cards keep the lit edge of the others, one step down. */
+  --panel-dim-background: linear-gradient(145deg, var(--surface), var(--surface-dim));
   --panel-border: var(--edge-dark);
   --panel-shadow: inset 0 1px var(--edge-light), 0 2px 3px var(--edge-dark), 0 9px 18px light-dark(#443a2f12, transparent);
   --popover-background: var(--panel-background);
@@ -140,12 +167,17 @@
   --chart-fill-top: 0.34;
   --chart-fill-bottom: 0;
   --chart-line-width: 2.5px;
-  --chart-line-filter: drop-shadow(0 2px 4px color-mix(in srgb, currentColor 45%, transparent));
 
   --header-background: linear-gradient(180deg, light-dark(#f8f6f2, #15181c), light-dark(#e8e4de, #15181c));
   --header-shadow: inset 0 -1px var(--edge-light), 0 4px 14px light-dark(#0003, transparent);
   --sidebar-background: linear-gradient(145deg, light-dark(#fffdfa, #131519), light-dark(var(--surface), #131519));
   --sidebar-shadow: 4px 0 18px light-dark(#3a322a1a, transparent);
+  /* A painted sidebar needs its own margin before the page. */
+  --sidebar-gap: 24px;
+  --heading-button-border: var(--border-strong);
+  --heading-button-background: var(--surface);
+  --heading-button-image: var(--control-image);
+  --heading-button-shadow: var(--control-shadow);
   --workspace-image: radial-gradient(ellipse at 55% 0%, light-dark(#ffffff5c, transparent), transparent 65%);
   --brand-filter: none;
 }
@@ -176,6 +208,8 @@
   --chart-fill-bottom: 0.14;
   --chart-line-filter: drop-shadow(0 1px 1px light-dark(#0006, #000c));
   --chart-background: var(--well);
+  --chart-grid: light-dark(#00000014, #ffffff0f);
+  --chart-grid-visibility: visible;
   --chart-shadow: var(--field-shadow);
   --header-background: linear-gradient(180deg, light-dark(#fbfaf8, #30353d), light-dark(#e6e3de, #282c33) 49%, light-dark(#dbd7d0, #262a30) 51%, light-dark(#cfcac3, #20242a));
   --header-shadow: inset 0 1px light-dark(#ffffff, transparent), inset 0 -1px light-dark(#0000002e, #ffffff24), 0 3px 10px light-dark(#00000024, #0003);

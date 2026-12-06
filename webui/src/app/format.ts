@@ -11,13 +11,6 @@ export function humanizeStateValue(value: string): string {
   return normalized ? normalized[0]!.toUpperCase() + normalized.slice(1) : normalized;
 }
 
-export function userInitials(value: string): string {
-  const pieces = value.split(/[^a-z0-9]+/i).filter(Boolean);
-  return pieces.length
-    ? pieces.slice(0, 2).map((piece) => piece[0]!.toUpperCase()).join('')
-    : '?';
-}
-
 export function soulseekStatusLabel(
   status: Schema<'SoulseekClientStatusDto'> | null | undefined,
   connection: LiveConnectionStatus,

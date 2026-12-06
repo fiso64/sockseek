@@ -42,24 +42,6 @@ namespace Tests.TrackSkipperTests
     }
 
     [TestClass]
-    public class TrackSkipperRegistryTests
-    {
-        [TestMethod]
-        public void GetSkipper_IndexMode_NoConditions_ReturnsIndexSkipper()
-        {
-            var skipper = TrackSkipperRegistry.GetSkipper(SkipMode.Index, "/tmp", false);
-            Assert.IsInstanceOfType(skipper, typeof(IndexSkipper));
-        }
-
-        [TestMethod]
-        public void GetSkipper_IndexMode_WithConditions_ReturnsIndexConditionalSkipper()
-        {
-            var skipper = TrackSkipperRegistry.GetSkipper(SkipMode.Index, "/tmp", true);
-            Assert.IsInstanceOfType(skipper, typeof(IndexConditionalSkipper));
-        }
-    }
-
-    [TestClass]
     public class IndexSkipperTests
     {
         private string _tempDir = "";
@@ -133,8 +115,7 @@ namespace Tests.TrackSkipperTests
                 new JobContext { IndexEditor = editor },
                 new SkipSettings
                 {
-                    SkipCheckCond = skipCheckCond,
-                    SkipCheckPrefCond = skipCheckPrefCond,
+                    SkipCheck = skipCheckPrefCond ? SkipCheck.Preferred : skipCheckCond ? SkipCheck.Required : SkipCheck.Off,
                 },
                 search);
         }
@@ -199,26 +180,26 @@ namespace Tests.TrackSkipperTests
         }
 
         [TestMethod]
-        public void IndexSkipper_SkipCheckCond_MissingIndexedFile_SkipsWithoutFlagButNotWithFlag()
+        public void IndexSkipper_SkipCheckRequired_MissingIndexedFile_SkipsWithoutFlagButNotWithFlag()
         {
             string missingPath = Path.Combine(_tempDir, "missing.mp3");
             var editor = CreateEditorWithDoneSong("Artist", "Title", missingPath);
             var query = new SongJob(new SongQuery { Artist = "Artist", Title = "Title" });
             var search = new SearchSettings();
 
-            var uncheckedSkipper = TrackSkipperRegistry.GetSkipper(SkipMode.Index, _tempDir, useConditions: false);
+            var uncheckedSkipper = IndexSkipper.Create(false);
             Assert.IsTrue(
                 uncheckedSkipper.SongExists(query, CreateContext(editor, search), out _),
-                "Without skip-check-cond, the index entry alone should skip the song even if the file is gone.");
+                "Without skip-check, the index entry alone should skip the song even if the file is gone.");
 
-            var checkedSkipper = TrackSkipperRegistry.GetSkipper(SkipMode.Index, _tempDir, useConditions: true);
+            var checkedSkipper = IndexSkipper.Create(true);
             Assert.IsFalse(
                 checkedSkipper.SongExists(query, CreateContext(editor, search, skipCheckCond: true), out _),
-                "With skip-check-cond, a stale index entry must not skip the song when its file no longer exists.");
+                "With skip-check, a stale index entry must not skip the song when its file no longer exists.");
         }
 
         [TestMethod]
-        public void IndexSkipper_SkipCheckCond_FileFailingRequiredConditions_SkipsWithoutFlagButNotWithFlag()
+        public void IndexSkipper_SkipCheckRequired_FileFailingRequiredConditions_SkipsWithoutFlagButNotWithFlag()
         {
             string mp3Path = Path.Combine(_tempDir, "Artist - Title.mp3");
             File.WriteAllBytes(mp3Path, TestHelpers.EmptyMp3Bytes);
@@ -230,19 +211,19 @@ namespace Tests.TrackSkipperTests
                 PreferredCond = new FileConditions(),
             };
 
-            var uncheckedSkipper = TrackSkipperRegistry.GetSkipper(SkipMode.Index, _tempDir, useConditions: false);
+            var uncheckedSkipper = IndexSkipper.Create(false);
             Assert.IsTrue(
                 uncheckedSkipper.SongExists(query, CreateContext(editor, search), out _),
-                "Without skip-check-cond, the existing index entry should skip regardless of current required conditions.");
+                "Without skip-check, the existing index entry should skip regardless of current required conditions.");
 
-            var checkedSkipper = TrackSkipperRegistry.GetSkipper(SkipMode.Index, _tempDir, useConditions: true);
+            var checkedSkipper = IndexSkipper.Create(true);
             Assert.IsFalse(
                 checkedSkipper.SongExists(query, CreateContext(editor, search, skipCheckCond: true), out _),
-                "With skip-check-cond, an indexed MP3 must not skip when the required condition only accepts FLAC.");
+                "With skip-check, an indexed MP3 must not skip when the required condition only accepts FLAC.");
         }
 
         [TestMethod]
-        public void IndexSkipper_SkipCheckCond_FileFailingRequiredBitrateCondition_SkipsWithoutFlagButNotWithFlag()
+        public void IndexSkipper_SkipCheckRequired_FileFailingRequiredBitrateCondition_SkipsWithoutFlagButNotWithFlag()
         {
             string mp3Path = Path.Combine(_tempDir, "Artist - Title.mp3");
             File.WriteAllBytes(mp3Path, TestHelpers.EmptyMp3Bytes);
@@ -257,15 +238,15 @@ namespace Tests.TrackSkipperTests
                 PreferredCond = new FileConditions(),
             };
 
-            var uncheckedSkipper = TrackSkipperRegistry.GetSkipper(SkipMode.Index, _tempDir, useConditions: false);
+            var uncheckedSkipper = IndexSkipper.Create(false);
             Assert.IsTrue(
                 uncheckedSkipper.SongExists(query, CreateContext(editor, search), out _),
-                "Without skip-check-cond, the existing index entry should skip regardless of current bitrate conditions.");
+                "Without skip-check, the existing index entry should skip regardless of current bitrate conditions.");
 
-            var checkedSkipper = TrackSkipperRegistry.GetSkipper(SkipMode.Index, _tempDir, useConditions: true);
+            var checkedSkipper = IndexSkipper.Create(true);
             Assert.IsFalse(
                 checkedSkipper.SongExists(query, CreateContext(editor, search, skipCheckCond: true), out _),
-                "With skip-check-cond, an indexed file must not skip when it fails the required bitrate condition.");
+                "With skip-check, an indexed file must not skip when it fails the required bitrate condition.");
         }
 
         [TestMethod]
@@ -281,15 +262,15 @@ namespace Tests.TrackSkipperTests
                 PreferredCond = new FileConditions { Formats = ["flac"] },
             };
 
-            var requiredOnlySkipper = TrackSkipperRegistry.GetSkipper(SkipMode.Index, _tempDir, useConditions: true);
+            var requiredOnlySkipper = IndexSkipper.Create(true);
             Assert.IsTrue(
                 requiredOnlySkipper.SongExists(query, CreateContext(editor, search, skipCheckCond: true), out _),
-                "skip-check-cond should still skip when the existing file satisfies the required conditions.");
+                "skip-check should still skip when the existing file satisfies the required conditions.");
 
-            var preferredSkipper = TrackSkipperRegistry.GetSkipper(SkipMode.Index, _tempDir, useConditions: true);
+            var preferredSkipper = IndexSkipper.Create(true);
             Assert.IsFalse(
                 preferredSkipper.SongExists(query, CreateContext(editor, search, skipCheckPrefCond: true), out _),
-                "skip-check-pref-cond should keep searching when the existing file fails the preferred conditions.");
+                "skip-check preferred should keep searching when the existing file fails the preferred conditions.");
         }
 
         [TestMethod]
@@ -308,38 +289,38 @@ namespace Tests.TrackSkipperTests
                 PreferredCond = new FileConditions { MinBitrate = actualBitrate + 1 },
             };
 
-            var requiredOnlySkipper = TrackSkipperRegistry.GetSkipper(SkipMode.Index, _tempDir, useConditions: true);
+            var requiredOnlySkipper = IndexSkipper.Create(true);
             Assert.IsTrue(
                 requiredOnlySkipper.SongExists(query, CreateContext(editor, search, skipCheckCond: true), out _),
-                "skip-check-cond should still skip when the existing file satisfies the required bitrate condition.");
+                "skip-check should still skip when the existing file satisfies the required bitrate condition.");
 
-            var preferredSkipper = TrackSkipperRegistry.GetSkipper(SkipMode.Index, _tempDir, useConditions: true);
+            var preferredSkipper = IndexSkipper.Create(true);
             Assert.IsFalse(
                 preferredSkipper.SongExists(query, CreateContext(editor, search, skipCheckPrefCond: true), out _),
-                "skip-check-pref-cond should keep searching when the existing file fails the preferred bitrate condition.");
+                "skip-check preferred should keep searching when the existing file fails the preferred bitrate condition.");
         }
 
         [TestMethod]
-        public void IndexSkipper_SkipCheckCond_MissingIndexedAlbumDirectory_SkipsWithoutFlagButNotWithFlag()
+        public void IndexSkipper_SkipCheckRequired_MissingIndexedAlbumDirectory_SkipsWithoutFlagButNotWithFlag()
         {
             string missingAlbumDir = Path.Combine(_tempDir, "Missing Album");
             var editor = CreateEditorWithDoneAlbum("Artist", "Album", missingAlbumDir);
             var album = new AlbumJob(new AlbumQuery { Artist = "Artist", Album = "Album" });
             var search = new SearchSettings();
 
-            var uncheckedSkipper = TrackSkipperRegistry.GetSkipper(SkipMode.Index, _tempDir, useConditions: false);
+            var uncheckedSkipper = IndexSkipper.Create(false);
             Assert.IsTrue(
                 uncheckedSkipper.AlbumExists(album, CreateContext(editor, search), out _),
-                "Without skip-check-cond, the index entry alone should skip the album even if the folder is gone.");
+                "Without skip-check, the index entry alone should skip the album even if the folder is gone.");
 
-            var checkedSkipper = TrackSkipperRegistry.GetSkipper(SkipMode.Index, _tempDir, useConditions: true);
+            var checkedSkipper = IndexSkipper.Create(true);
             Assert.IsFalse(
                 checkedSkipper.AlbumExists(album, CreateContext(editor, search, skipCheckCond: true), out _),
-                "With skip-check-cond, a stale album index entry must not skip when its folder no longer exists.");
+                "With skip-check, a stale album index entry must not skip when its folder no longer exists.");
         }
 
         [TestMethod]
-        public void IndexSkipper_SkipCheckCond_AlbumFailingFormatCondition_SkipsWithoutFlagButNotWithFlag()
+        public void IndexSkipper_SkipCheckRequired_AlbumFailingFormatCondition_SkipsWithoutFlagButNotWithFlag()
         {
             string albumDir = Path.Combine(_tempDir, "Artist", "Album");
             Directory.CreateDirectory(albumDir);
@@ -353,19 +334,19 @@ namespace Tests.TrackSkipperTests
                 PreferredCond = new FileConditions(),
             };
 
-            var uncheckedSkipper = TrackSkipperRegistry.GetSkipper(SkipMode.Index, _tempDir, useConditions: false);
+            var uncheckedSkipper = IndexSkipper.Create(false);
             Assert.IsTrue(
                 uncheckedSkipper.AlbumExists(album, CreateContext(editor, search), out _),
-                "Without skip-check-cond, the existing album index entry should skip regardless of current format conditions.");
+                "Without skip-check, the existing album index entry should skip regardless of current format conditions.");
 
-            var checkedSkipper = TrackSkipperRegistry.GetSkipper(SkipMode.Index, _tempDir, useConditions: true);
+            var checkedSkipper = IndexSkipper.Create(true);
             Assert.IsFalse(
                 checkedSkipper.AlbumExists(album, CreateContext(editor, search, skipCheckCond: true), out _),
-                "With skip-check-cond, an album with no matching audio files must not skip when the required format is WAV.");
+                "With skip-check, an album with no matching audio files must not skip when the required format is WAV.");
         }
 
         [TestMethod]
-        public void IndexSkipper_SkipCheckCond_MixedAlbumFormatAndBitrateUsesCoverageForSkipping()
+        public void IndexSkipper_SkipCheckRequired_MixedAlbumFormatAndBitrateUsesCoverageForSkipping()
         {
             string albumDir = Path.Combine(_tempDir, "Artist", "Custom output name");
             Directory.CreateDirectory(albumDir);
@@ -391,7 +372,7 @@ namespace Tests.TrackSkipperTests
                 StrictAlbumQuality = true,
             };
 
-            var checkedSkipper = TrackSkipperRegistry.GetSkipper(SkipMode.Index, _tempDir, useConditions: true);
+            var checkedSkipper = IndexSkipper.Create(true);
             Assert.IsTrue(
                 checkedSkipper.AlbumExists(album, CreateContext(editor, nonStrictSearch, skipCheckCond: true), out _),
                 "Non-strict album quality should skip when coverage finds at least one file satisfying the active format and bitrate conditions.");
@@ -406,7 +387,7 @@ namespace Tests.TrackSkipperTests
         }
 
         [TestMethod]
-        public void IndexSkipper_SkipCheckCond_AlbumMissingRequiredTrackTitle_SkipsWithoutFlagButNotWithFlag()
+        public void IndexSkipper_SkipCheckRequired_AlbumMissingRequiredTrackTitle_SkipsWithoutFlagButNotWithFlag()
         {
             string albumDir = Path.Combine(_tempDir, "Artist", "Album");
             Directory.CreateDirectory(albumDir);
@@ -421,15 +402,15 @@ namespace Tests.TrackSkipperTests
                 NecessaryFolderCond = new FolderConditions { RequiredTrackTitles = ["Track Two"] },
             };
 
-            var uncheckedSkipper = TrackSkipperRegistry.GetSkipper(SkipMode.Index, _tempDir, useConditions: false);
+            var uncheckedSkipper = IndexSkipper.Create(false);
             Assert.IsTrue(
                 uncheckedSkipper.AlbumExists(album, CreateContext(editor, search), out _),
-                "Without skip-check-cond, the existing album index entry should skip without inspecting folder title coverage.");
+                "Without skip-check, the existing album index entry should skip without inspecting folder title coverage.");
 
-            var checkedSkipper = TrackSkipperRegistry.GetSkipper(SkipMode.Index, _tempDir, useConditions: true);
+            var checkedSkipper = IndexSkipper.Create(true);
             Assert.IsFalse(
                 checkedSkipper.AlbumExists(album, CreateContext(editor, search, skipCheckCond: true), out _),
-                "With skip-check-cond, an indexed album must not skip when required source tracks are missing from the folder.");
+                "With skip-check, an indexed album must not skip when required source tracks are missing from the folder.");
         }
 
         [TestMethod]
@@ -449,15 +430,15 @@ namespace Tests.TrackSkipperTests
                 PreferredFolderCond = new FolderConditions { RequiredTrackTitles = ["Track Two"] },
             };
 
-            var requiredOnlySkipper = TrackSkipperRegistry.GetSkipper(SkipMode.Index, _tempDir, useConditions: true);
+            var requiredOnlySkipper = IndexSkipper.Create(true);
             Assert.IsTrue(
                 requiredOnlySkipper.AlbumExists(album, CreateContext(editor, search, skipCheckCond: true), out _),
-                "skip-check-cond should still skip when the indexed album satisfies required folder title coverage.");
+                "skip-check should still skip when the indexed album satisfies required folder title coverage.");
 
-            var preferredSkipper = TrackSkipperRegistry.GetSkipper(SkipMode.Index, _tempDir, useConditions: true);
+            var preferredSkipper = IndexSkipper.Create(true);
             Assert.IsFalse(
                 preferredSkipper.AlbumExists(album, CreateContext(editor, search, skipCheckPrefCond: true), out _),
-                "skip-check-pref-cond should keep searching when the indexed album fails preferred folder title coverage.");
+                "skip-check preferred should keep searching when the indexed album fails preferred folder title coverage.");
         }
 
     }
@@ -486,7 +467,7 @@ namespace Tests.TrackSkipperTests
         {
             File.WriteAllBytes(Path.Combine(_tempDir, "Cool Artist - Great Song.mp3"), TestHelpers.EmptyMp3Bytes);
 
-            var skipper = TrackSkipperRegistry.GetSkipper(SkipMode.Name, _tempDir, useConditions: false);
+            var skipper = new NameSkipper(_tempDir, useConditions: false);
             skipper.BuildIndex();
 
             var song = new SongJob(new SongQuery { Artist = "Cool Artist", Title = "Great Song" });
@@ -502,7 +483,7 @@ namespace Tests.TrackSkipperTests
             string pdfPath = Path.Combine(_tempDir, "Cool Artist - Great Booklet.pdf");
             File.WriteAllText(pdfPath, "pdf payload");
 
-            var skipper = TrackSkipperRegistry.GetSkipper(SkipMode.Name, _tempDir, useConditions: false);
+            var skipper = new NameSkipper(_tempDir, useConditions: false);
             skipper.BuildIndex();
 
             var song = new SongJob(new SongQuery { Artist = "Cool Artist", Title = "Great Booklet" });
@@ -524,11 +505,11 @@ namespace Tests.TrackSkipperTests
                 PreferredCond = new FileConditions(),
             };
 
-            var skipper = TrackSkipperRegistry.GetSkipper(SkipMode.Name, _tempDir, useConditions: true);
+            var skipper = new NameSkipper(_tempDir, useConditions: true);
             skipper.BuildIndex();
             var context = TrackSkipperContext.From(
                 new JobContext(),
-                new SkipSettings { SkipCheckCond = true },
+                new SkipSettings { SkipCheck = SkipCheck.Required },
                 search);
 
             Assert.IsTrue(skipper.SongExists(song, context, out string? foundPath));
@@ -537,7 +518,7 @@ namespace Tests.TrackSkipperTests
             search.NecessaryCond.Formats = ["xyz"];
             context = TrackSkipperContext.From(
                 new JobContext(),
-                new SkipSettings { SkipCheckCond = true },
+                new SkipSettings { SkipCheck = SkipCheck.Required },
                 search);
             Assert.IsFalse(skipper.SongExists(song, context, out _));
         }
@@ -558,11 +539,11 @@ namespace Tests.TrackSkipperTests
                 PreferredCond = new FileConditions(),
             };
 
-            var skipper = TrackSkipperRegistry.GetSkipper(SkipMode.Name, _tempDir, useConditions: true);
+            var skipper = new NameSkipper(_tempDir, useConditions: true);
             skipper.BuildIndex();
             var context = TrackSkipperContext.From(
                 new JobContext(),
-                new SkipSettings { SkipCheckCond = true },
+                new SkipSettings { SkipCheck = SkipCheck.Required },
                 search);
 
             Assert.IsFalse(skipper.SongExists(song, context, out _));
@@ -575,7 +556,7 @@ namespace Tests.TrackSkipperTests
             Directory.CreateDirectory(staging);
             File.WriteAllText(Path.Combine(staging, "Cool Artist - Great Booklet.pdf"), "staged payload");
 
-            var skipper = TrackSkipperRegistry.GetSkipper(SkipMode.Name, _tempDir, useConditions: false);
+            var skipper = new NameSkipper(_tempDir, useConditions: false);
             skipper.BuildIndex();
 
             var song = new SongJob(new SongQuery { Artist = "Cool Artist", Title = "Great Booklet" });
@@ -583,7 +564,7 @@ namespace Tests.TrackSkipperTests
         }
 
         [TestMethod]
-        public void NameSkipper_SkipCheckCond_FileFailingRequiredBitrateCondition_SkipsWithoutFlagButNotWithFlag()
+        public void NameSkipper_SkipCheckRequired_FileFailingRequiredBitrateCondition_SkipsWithoutFlagButNotWithFlag()
         {
             string mp3Path = Path.Combine(_tempDir, "Cool Artist - Great Song.mp3");
             File.WriteAllBytes(mp3Path, TestHelpers.EmptyMp3Bytes);
@@ -597,21 +578,21 @@ namespace Tests.TrackSkipperTests
                 PreferredCond = new FileConditions(),
             };
 
-            var uncheckedSkipper = TrackSkipperRegistry.GetSkipper(SkipMode.Name, _tempDir, useConditions: false);
+            var uncheckedSkipper = new NameSkipper(_tempDir, useConditions: false);
             uncheckedSkipper.BuildIndex();
             Assert.IsTrue(
                 uncheckedSkipper.SongExists(song, new TrackSkipperContext { checkFileExists = false }, out _),
-                "Without skip-check-cond, name-mode skipping should ignore the current bitrate condition.");
+                "Without skip-check, name-mode skipping should ignore the current bitrate condition.");
 
-            var checkedSkipper = TrackSkipperRegistry.GetSkipper(SkipMode.Name, _tempDir, useConditions: true);
+            var checkedSkipper = new NameSkipper(_tempDir, useConditions: true);
             checkedSkipper.BuildIndex();
             var checkedContext = TrackSkipperContext.From(
                 new JobContext(),
-                new SkipSettings { SkipCheckCond = true },
+                new SkipSettings { SkipCheck = SkipCheck.Required },
                 search);
             Assert.IsFalse(
                 checkedSkipper.SongExists(song, checkedContext, out _),
-                "With skip-check-cond, name-mode skipping must not skip when the matching local file fails the bitrate condition.");
+                "With skip-check, name-mode skipping must not skip when the matching local file fails the bitrate condition.");
         }
 
         [TestMethod]
@@ -619,7 +600,7 @@ namespace Tests.TrackSkipperTests
         {
             File.WriteAllBytes(Path.Combine(_tempDir, "Other Artist - Other Song.mp3"), TestHelpers.EmptyMp3Bytes);
 
-            var skipper = TrackSkipperRegistry.GetSkipper(SkipMode.Name, _tempDir, useConditions: false);
+            var skipper = new NameSkipper(_tempDir, useConditions: false);
             skipper.BuildIndex();
 
             var song = new SongJob(new SongQuery { Artist = "Cool Artist", Title = "Great Song" });
@@ -632,7 +613,7 @@ namespace Tests.TrackSkipperTests
         [TestMethod]
         public void NameSkipper_EmptyDirectory_ReturnsFalse()
         {
-            var skipper = TrackSkipperRegistry.GetSkipper(SkipMode.Name, _tempDir, useConditions: false);
+            var skipper = new NameSkipper(_tempDir, useConditions: false);
             skipper.BuildIndex();
 
             var song = new SongJob(new SongQuery { Artist = "Artist", Title = "Title" });
@@ -649,7 +630,7 @@ namespace Tests.TrackSkipperTests
             Directory.CreateDirectory(albumDir);
             File.WriteAllBytes(Path.Combine(albumDir, "01. Library Artist - First Track.mp3"), TestHelpers.EmptyMp3Bytes);
 
-            var skipper = TrackSkipperRegistry.GetSkipper(SkipMode.Name, _tempDir, useConditions: false);
+            var skipper = new NameSkipper(_tempDir, useConditions: false);
             skipper.BuildIndex();
 
             var album = new AlbumJob(new AlbumQuery { Artist = "Library Artist", Album = "Library Album" });
@@ -667,7 +648,7 @@ namespace Tests.TrackSkipperTests
             Directory.CreateDirectory(albumDir);
             File.WriteAllBytes(Path.Combine(albumDir, "01. Library Artist - First Track.mp3"), TestHelpers.EmptyMp3Bytes);
 
-            var skipper = TrackSkipperRegistry.GetSkipper(SkipMode.Name, _tempDir, useConditions: false);
+            var skipper = new NameSkipper(_tempDir, useConditions: false);
             skipper.BuildIndex();
 
             var album = new AlbumJob(new AlbumQuery { Album = "Library Album" });
@@ -694,7 +675,7 @@ namespace Tests.TrackSkipperTests
             File.WriteAllBytes(Path.Combine(directory, "02. Artist - Track Two.mp3"), TestHelpers.EmptyMp3Bytes);
             File.WriteAllBytes(Path.Combine(directory, "Cover Art.jpg"), []);
 
-            var skipper = TrackSkipperRegistry.GetSkipper(SkipMode.Name, _tempDir, useConditions: false);
+            var skipper = new NameSkipper(_tempDir, useConditions: false);
             skipper.BuildIndex();
             var album = new AlbumJob(new AlbumQuery { Album = "Library Album" });
             var conditions = new FolderConditions
@@ -707,7 +688,7 @@ namespace Tests.TrackSkipperTests
         [TestMethod]
         public void NameSkipper_NonExistentDirectory_IndexIsBuilt()
         {
-            var skipper = TrackSkipperRegistry.GetSkipper(SkipMode.Name, "/definitely/does/not/exist", useConditions: false);
+            var skipper = new NameSkipper("/definitely/does/not/exist", useConditions: false);
             skipper.BuildIndex();
             Assert.IsTrue(skipper.IndexIsBuilt);
         }
@@ -733,7 +714,7 @@ namespace Tests.TrackSkipperTests
         }
 
         [TestMethod]
-        public void TagSkipper_SkipCheckCond_FileFailingRequiredBitrateCondition_SkipsWithoutFlagButNotWithFlag()
+        public void TagSkipper_SkipCheckRequired_FileFailingRequiredBitrateCondition_SkipsWithoutFlagButNotWithFlag()
         {
             string mp3Path = Path.Combine(_tempDir, "tagged.mp3");
             File.WriteAllBytes(mp3Path, TestHelpers.EmptyMp3Bytes);
@@ -754,21 +735,21 @@ namespace Tests.TrackSkipperTests
                 PreferredCond = new FileConditions(),
             };
 
-            var uncheckedSkipper = TrackSkipperRegistry.GetSkipper(SkipMode.Tag, _tempDir, useConditions: false);
+            var uncheckedSkipper = new TagSkipper(_tempDir, useConditions: false);
             uncheckedSkipper.BuildIndex();
             Assert.IsTrue(
                 uncheckedSkipper.SongExists(song, new TrackSkipperContext { checkFileExists = false }, out _),
-                "Without skip-check-cond, tag-mode skipping should ignore the current bitrate condition.");
+                "Without skip-check, tag-mode skipping should ignore the current bitrate condition.");
 
-            var checkedSkipper = TrackSkipperRegistry.GetSkipper(SkipMode.Tag, _tempDir, useConditions: true);
+            var checkedSkipper = new TagSkipper(_tempDir, useConditions: true);
             checkedSkipper.BuildIndex();
             var checkedContext = TrackSkipperContext.From(
                 new JobContext(),
-                new SkipSettings { SkipCheckCond = true },
+                new SkipSettings { SkipCheck = SkipCheck.Required },
                 search);
             Assert.IsFalse(
                 checkedSkipper.SongExists(song, checkedContext, out _),
-                "With skip-check-cond, tag-mode skipping must not skip when the matching local file fails the bitrate condition.");
+                "With skip-check, tag-mode skipping must not skip when the matching local file fails the bitrate condition.");
         }
 
         [TestMethod]
@@ -787,7 +768,7 @@ namespace Tests.TrackSkipperTests
                 tagged.Tag.Album = albumName;
                 tagged.Save();
             }
-            var skipper = TrackSkipperRegistry.GetSkipper(SkipMode.Tag, _tempDir, useConditions: false);
+            var skipper = new TagSkipper(_tempDir, useConditions: false);
             skipper.BuildIndex();
             var job = new AlbumJob(new AlbumQuery { Artist = "Night Transit", Album = albumName });
             var members = new List<string>();
@@ -801,7 +782,7 @@ namespace Tests.TrackSkipperTests
         {
             File.WriteAllText(Path.Combine(_tempDir, "Cool Artist - Great Booklet.pdf"), "not a TagLib file");
 
-            var skipper = TrackSkipperRegistry.GetSkipper(SkipMode.Tag, _tempDir, useConditions: false);
+            var skipper = new TagSkipper(_tempDir, useConditions: false);
             skipper.BuildIndex();
 
             var song = new SongJob(new SongQuery { Artist = "Cool Artist", Title = "Great Booklet" });

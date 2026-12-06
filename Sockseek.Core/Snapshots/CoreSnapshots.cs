@@ -268,15 +268,13 @@ public sealed record AlbumJobSnapshotPayload(
 
 /// <summary>
 /// The exact accepted directory attempt, including entries without registered
-/// child jobs. Supplemental work is separate from the immutable plan prefix.
+/// child jobs.
 /// </summary>
 public sealed record DirectoryManifestSnapshot(
     int AttemptNumber,
     DirectoryTransferPlanSnapshot Plan,
     bool ChildrenMaterialized,
-    IReadOnlyList<Guid> EntryJobIds,
-    IReadOnlyList<Guid> SupplementalJobIds,
-    IReadOnlyList<PeerFileTarget?>? SupplementalTargets = null);
+    IReadOnlyList<Guid> EntryJobIds);
 
 public sealed record RemoteFileJobSnapshotPayload(
     PeerFileTarget Target,

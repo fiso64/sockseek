@@ -59,6 +59,8 @@ internal static class WebUiHosting
                 + $"data-theme=\"{HtmlEncoder.Default.Encode(settings.Theme)}\" "
                 + $"data-search-mode=\"{HtmlEncoder.Default.Encode(settings.DefaultSearchMode)}\" "
                 + $"data-search-sort=\"{HtmlEncoder.Default.Encode(settings.DefaultSort)}\" "
+                + $"data-file-type-labels=\"{(settings.FileTypeLabels ? "on" : "off")}\" "
+                + $"data-sidebar-icons=\"{(settings.SidebarIcons ? "on" : "off")}\" "
                 + (settings.SearchCompletions ? "data-search-completions " : "");
             context.Response.Headers.CacheControl = "no-cache";
             // A stripping reverse proxy can serve the same shell at any prefix.

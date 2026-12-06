@@ -1,5 +1,6 @@
 <script lang="ts">
   import ManualLink from './ManualLink.svelte';
+  import SettingLink from './SettingLink.svelte';
   import { tick, untrack } from 'svelte';
   import { daemonApi } from '../api/client';
   import type { Schema } from '../api/types';
@@ -202,7 +203,7 @@
   $effect(() => { if (value.resultMode !== 'generic') group = isGroupSearchMode(value.resultMode); });
   let currentFamily = $derived(family(value.resultMode));
   let canGroup = $derived(currentFamily !== 'generic');
-  let groupToggle = $derived({ label: groupCopiesLabel, icon: currentFamily === 'album' ? 'album-groups' as const : 'song-groups' as const, checked: canGroup && group, disabled: !canGroup, onchange: setGroup });
+  let groupToggle = $derived({ label: groupCopiesLabel, checked: canGroup && group, disabled: !canGroup, onchange: setGroup });
 
   function submissionKey(): string {
     return JSON.stringify([value.resultMode, value.mode, value.query, value.artist, value.title]);
@@ -241,8 +242,8 @@
   }
 
   const userModes = [
-    { value: 'user', label: 'Profile', icon: 'user' as const },
-    { value: 'shares', label: 'Files', icon: 'folder' as const },
+    { value: 'user', label: 'Profile' },
+    { value: 'shares', label: 'Files' },
   ];
 
   function setSimple(query: string): void {
@@ -504,7 +505,7 @@
   {/if}
   {#if variant === 'content' && searchEngaged && !modesHintSeen && !settingsOpen && !showCompletions}
     <div class="popover-panel search-modes-hint" role="note" data-testid="search-modes-hint">
-      <p>{modesHint} Switch modes with the icon above.</p>
+      <p>{modesHint} Switch modes with the button above.</p>
       <button type="button" class="button quiet icon-button" aria-label="Dismiss search modes hint" onclick={dismissModesHint}><Icon name="x" /></button>
     </div>
   {/if}
@@ -525,7 +526,6 @@
     <ul class="search-mode-help-list">
       {#each modes as mode}
         <li>
-          <span class="search-mode-help-icon"><Icon name={mode.icon} /></span>
           <span class="search-mode-help-copy"><strong>{mode.label}</strong><span>{mode.description}</span></span>
         </li>
       {/each}
@@ -534,7 +534,6 @@
       <h3 id="search-mode-option-title">Option for Track Search and Album Search</h3>
       <ul class="search-mode-help-list">
         <li>
-          <span class="search-mode-help-icon"><Icon name="song-groups" /></span>
           <span class="search-mode-help-copy"><strong>{groupCopiesLabel}</strong><span>Combines matching copies from different peers into one result per song or album. Choose a copy within each result. Supports artist-only searches to show all distinct songs or albums by an artist from Soulseek.</span></span>
         </li>
       </ul>
@@ -543,8 +542,8 @@
       <h3 id="search-mode-notes-title">Notes</h3>
       <ul>
         <li>For better ranking and grouping, separate the artist from the album/song title with a hyphen, like <code>Artist - Title</code>. Without a separator, your query will be implicitly treated as a title in track and album modes, and as artist when grouping copies.</li>
-        <li>To change the default search mode, set <code>web-default-search-mode</code> in the config.</li>
-        <li><ManualLink topic="downloadModes">How each mode downloads</ManualLink></li>
+        <li>Change the default search mode in <SettingLink setting="web-default-search-mode" onfollow={() => modeHelpOpen = false}>Settings</SettingLink>.</li>
+        <li><ManualLink topic="downloadModes">Download modes</ManualLink></li>
       </ul>
     </section>
   </Modal>

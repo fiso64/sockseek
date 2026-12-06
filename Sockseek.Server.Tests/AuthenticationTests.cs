@@ -382,7 +382,7 @@ public sealed class AuthenticationTests
         return TestServerHost.Build([], new ServerOptions
         {
             Authentication = authentication ?? new() { Enabled = enabled, PasswordHash = PasswordHash, AllowHttp = enabled },
-            Engine = new EngineSettings { Username = "local", Password = "test", ListenPort = null, LogLevel = LogLevel.None },
+            Engine = new EngineSettings { Username = "local", Password = "test", Listen = false, LogLevel = LogLevel.None },
             Persistence = new() { Enabled = directory is not null, DataDirectory = directory, RetentionEnabled = false },
             ClientFactory = _ => peer.Client,
         }, "http://127.0.0.1:0");

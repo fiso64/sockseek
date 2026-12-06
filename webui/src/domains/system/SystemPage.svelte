@@ -16,20 +16,32 @@
   import PageTabs from '../../components/PageTabs.svelte';
   import ApiTab from './ApiTab.svelte';
   import ManagementTab from './ManagementTab.svelte';
+  import Modal from '../../components/Modal.svelte';
+  import SettingsTab from './SettingsTab.svelte';
   import type { SystemTab } from './tabs';
+  import { setupStep } from './setup';
+  import SettingLink, { type SettingTarget } from '../../components/SettingLink.svelte';
 
-  let { daemon, liveStatus, liveClient, tab, ontabchange }: {
+  let { daemon, liveStatus, liveClient, tab, ontabchange, settingsCategory = null, settingsFocus = null, onsettingscategorychange, workActive = false }: {
     daemon: Schema<'DaemonStateDto'> | null;
+    // Whether searches or transfers are running, which a restart interrupts.
+    workActive?: boolean;
     liveStatus: LiveConnectionStatus;
     liveClient: DaemonLiveClient;
     tab: SystemTab;
     ontabchange: (tab: SystemTab) => void;
+    settingsCategory?: string | null;
+    settingsFocus?: SettingTarget | null;
+    onsettingscategorychange?: (slug: string) => void;
   } = $props();
   const sharing = $derived(daemon?.sharing);
   const configuration = $derived(daemon?.configuration);
   const http = new DaemonHttpClient();
   const sharesSession: ShareBrowserSession = {};
   let pending = $state(false);
+  let restarting = $state(false);
+  let restartBusy = $state(false);
+  let restartError = $state<string | null>(null);
   let statusLoading = $state(true);
   let error = $state<string | null>(null);
   let scanPending = $state(false);
@@ -51,6 +63,21 @@
     finally { scanPending = false; }
   }
 
+  async function restart(): Promise<void> {
+    restartBusy = true;
+    try {
+      await http.post('/server/restart');
+      restarting = false;
+    } catch (cause) { restartError = message(cause); }
+    finally { restartBusy = false; }
+  }
+  // Only a restart that would interrupt something asks first.
+  function requestRestart(): void {
+    restartError = null;
+    if (workActive) restarting = true;
+    else void restart().then(() => { if (restartError) error = restartError; });
+  }
+
   async function logout(): Promise<void> {
     pending = true;
     try { await browserSession.logout(); }
@@ -66,13 +93,13 @@
       <h1>System</h1>
       <div class="page-heading-tabs">
         <PageTabs variant="segmented" id="system-tab" label="System sections" value={tab} onchange={ontabchange}
-          items={[{ id: 'status', label: 'Status' }, { id: 'shares', label: 'Shares' }, { id: 'management', label: 'Management' }, { id: 'api', label: 'API' }]} />
+          items={[{ id: 'status', label: 'Status' }, { id: 'shares', label: 'Shares' }, { id: 'settings', label: 'Settings' }, { id: 'management', label: 'Management' }, { id: 'api', label: 'API' }]} />
       </div>
     </div>
     <div class="settings-actions">
       <span class="page-loading">{#if tab === 'status' && statusLoading}<LoadingIndicator compact label="Loading system status" />{/if}</span>
       <button class="button auth-button" onclick={() => void rescan()} disabled={scanDisabled}
-        title={sharing?.state === 'Disabled' ? 'Configure shared folders before rescanning.' : undefined}>
+        title={sharing?.state === 'Disabled' ? 'Add shared folders under Settings first.' : undefined}>
         <Icon name="refresh" spin={scanning} />{scanning ? 'Scanning…' : 'Rescan shares'}
       </button>
       {#if browserSession.data?.authenticationEnabled}
@@ -90,9 +117,11 @@
         : 'Configuration watching stopped. Check the daemon log and restart to resume automatic reloading.'}</span>
     </Notice>
   {/if}
-  {#if configuration?.restartRequired}
+  <!-- Before the first login, the notice above every page asks for the account, then the restart. -->
+  {#if configuration?.restartRequired && setupStep(daemon) === null}
     <Notice variant="degraded">
-      <span>Some configuration changes require a daemon restart.</span>
+      <span class="notice-action">Some changes take effect after the daemon restarts.
+        {#if configuration.canRestart}<button class="button" id="restart-daemon" type="button" onclick={requestRestart}>Restart now</button>{/if}</span>
     </Notice>
   {/if}
   {#if scanError}
@@ -119,8 +148,12 @@
       <LoadingIndicator />
     {:else}
       <EmptyState icon="folder" title={sharing.state === 'Disabled' ? 'Sharing disabled' : 'No share catalog has been published yet.'}
-        detail={sharing.state === 'Disabled' ? 'Configure shared folders in the daemon configuration to start sharing.' : 'Scan your shares to build one.'} />
+        detail={sharing.state === 'Disabled' ? undefined : 'Scan your shares to build one.'}>
+        {#if sharing.state === 'Disabled'}<SettingLink setting="share">Add shared folders</SettingLink> to start sharing.{/if}
+      </EmptyState>
     {/if}
+  {:else if tab === 'settings'}
+    <SettingsTab revision={configuration?.revision ?? 0} restartPending={!!configuration?.restartRequired} category={settingsCategory} focus={settingsFocus} oncategorychange={onsettingscategorychange} />
   {:else if tab === 'management'}
     <ManagementTab />
   {:else}
@@ -128,13 +161,25 @@
   {/if}
   </div>
 </section>
+{#if restarting}
+  <Modal title="Restart the daemon" compact locked={restartBusy} onclose={() => restarting = false}>
+    <div class="restart-confirm">
+      <p>Searches and transfers in progress are interrupted and resume or requeue as after any restart. This page reconnects by itself.</p>
+      {#if restartError}<p class="restart-error" role="alert">{restartError}</p>{/if}
+      <button class="button primary" id="restart-daemon-confirm" type="button" disabled={restartBusy} onclick={() => void restart()}>Restart</button>
+    </div>
+  </Modal>
+{/if}
 
 <style>
-  .page-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; }
+  .restart-confirm { display: grid; gap: 12px; }
+  .restart-confirm p { margin: 0; color: var(--muted); font-size: var(--font-md); line-height: 1.5; }
+  .restart-confirm .restart-error { color: var(--danger); }
+  .restart-confirm button { justify-self: end; }
   .settings-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-  .settings-actions > :global(.button) { display: inline-flex; align-items: center; gap: 7px; --app-icon-size: 16px; }
+  .settings-actions > :global(.button) { display: inline-flex; align-items: center; gap: 6px; --app-icon-size: 16px; }
   @media (max-width: 640px) {
     .settings-actions { gap: 6px; }
-    .settings-actions > :global(.button) { padding-inline: 6px; gap: 5px; }
+    .settings-actions > :global(.button) { padding-inline: 6px; gap: 4px; }
   }
 </style>

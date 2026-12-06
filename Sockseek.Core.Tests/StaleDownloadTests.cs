@@ -44,14 +44,14 @@ public class StaleDownloadTests
         {
             await downloadGate.WaitForStartedCountAsync(1);
 
-            Assert.AreEqual(0, engine.RunStaleDownloadCheckForTesting());
+            Assert.AreEqual(0, engine.RunPeerTransferChecksForTesting());
 
             clock.Advance(MaxStaleTime - TimeSpan.FromMilliseconds(1));
-            Assert.AreEqual(0, engine.RunStaleDownloadCheckForTesting());
+            Assert.AreEqual(0, engine.RunPeerTransferChecksForTesting());
             Assert.IsFalse(song.Cts?.IsCancellationRequested == true);
 
             clock.Advance(TimeSpan.FromMilliseconds(1));
-            Assert.AreEqual(1, engine.RunStaleDownloadCheckForTesting());
+            Assert.AreEqual(1, engine.RunPeerTransferChecksForTesting());
 
             await runTask.WaitAsync(SignalTimeout);
             AssertFailed(song, JobFailureReason.AllDownloadsFailed);
@@ -91,8 +91,12 @@ public class StaleDownloadTests
         };
 
         int checks = 0;
+        var asked = NewSignal();
         client.QueuePosition = (username, filename) =>
-            username == candidate.Username && filename == candidate.Filename && ++checks == 1 ? 0 : -1;
+        {
+            bool answered = username == candidate.Username && filename == candidate.Filename && ++checks <= 2;
+            return answered ? 3 : -1;
+        };
 
         var clock = new ManualTimeProvider();
         var engineSettings = CreateEngineSettings();
@@ -105,22 +109,32 @@ public class StaleDownloadTests
         string? attemptExceptionType = null;
         engine.Events.DownloadAttemptFailed += change =>
             attemptExceptionType = change.Exception.Type;
+        engine.Events.DownloadStateChanged += change =>
+        {
+            if (change.Transfer.QueuePosition == 3) asked.TrySetResult();
+        };
 
         using var runCts = new CancellationTokenSource();
         var runTask = Start(engine, song, settings, runCts.Token);
         try
         {
             await queued.Task.WaitAsync(SignalTimeout);
+            // A file entering its peer's queue asks for its place.
+            await asked.Task.WaitAsync(SignalTimeout);
 
-            Assert.AreEqual(0, engine.RunStaleDownloadCheckForTesting());
+            Assert.AreEqual(0, engine.RunPeerTransferChecksForTesting());
             clock.Advance(MaxStaleTime);
-            engine.RunStaleDownloadCheckForTesting();
-            Assert.AreEqual(source.HasValue ? 1 : 0, checks);
+            Assert.AreEqual(source.HasValue ? 0 : 1, engine.RunPeerTransferChecksForTesting());
             if (source.HasValue)
             {
-                Assert.IsFalse(runTask.IsCompleted);
-                clock.Advance(MaxStaleTime);
-                engine.RunStaleDownloadCheckForTesting();
+                // Each answer keeps the file waiting, however long it has waited,
+                // until a request goes unanswered.
+                clock.Advance(PeerTransferMonitor.QueuePositionInterval);
+                Assert.AreEqual(0, engine.RunPeerTransferChecksForTesting());
+                Assert.AreEqual(2, checks);
+                clock.Advance(PeerTransferMonitor.QueuePositionInterval);
+                engine.RunPeerTransferChecksForTesting();
+                Assert.AreEqual(3, checks);
             }
 
             await runTask.WaitAsync(SignalTimeout);
@@ -180,7 +194,7 @@ public class StaleDownloadTests
             await downloadGate.WaitForStartedCountAsync(1);
 
             clock.Advance(MaxStaleTime);
-            Assert.AreEqual(1, engine.RunStaleDownloadCheckForTesting());
+            Assert.AreEqual(1, engine.RunPeerTransferChecksForTesting());
 
             await runTask.WaitAsync(SignalTimeout);
             Assert.AreEqual(JobTerminalOutcome.Succeeded, song.TerminalOutcome);
@@ -220,7 +234,7 @@ public class StaleDownloadTests
             TestHelpers.CreateMockClientManager(client, engineSettings),
             activeDownloads,
             events,
-            peerTransfers, fileOperations);
+            peerTransfers, fileOperations, new DownloadSlots(engineSettings.ConcurrentJobs));
         var started = NewSignal();
         var releaseStarted = NewSignal();
         events.DownloadStarted += _ =>
@@ -284,7 +298,7 @@ public class StaleDownloadTests
             await fallback.Started.WaitAsync(SignalTimeout);
 
             clock.Advance(MaxStaleTime);
-            Assert.AreEqual(0, engine.RunStaleDownloadCheckForTesting(),
+            Assert.AreEqual(0, engine.RunPeerTransferChecksForTesting(),
                 "Fallback download work must not be part of Soulseek stale cancellation.");
             Assert.IsFalse(song.Cts?.IsCancellationRequested == true);
 
@@ -342,9 +356,9 @@ public class StaleDownloadTests
         {
             await downloadGate.WaitForStartedCountAsync(1);
 
-            Assert.AreEqual(0, engine.RunStaleDownloadCheckForTesting());
+            Assert.AreEqual(0, engine.RunPeerTransferChecksForTesting());
             clock.Advance(MaxStaleTime);
-            Assert.AreEqual(1, engine.RunStaleDownloadCheckForTesting());
+            Assert.AreEqual(1, engine.RunPeerTransferChecksForTesting());
 
             await runTask.WaitAsync(SignalTimeout);
             AssertFailed(album, JobFailureReason.AllDownloadsFailed);
@@ -409,7 +423,7 @@ public class StaleDownloadTests
             await downloadGate.WaitForStartedCountAsync(1);
 
             clock.Advance(MaxStaleTime);
-            Assert.AreEqual(1, engine.RunStaleDownloadCheckForTesting());
+            Assert.AreEqual(1, engine.RunPeerTransferChecksForTesting());
 
             await runTask.WaitAsync(SignalTimeout);
             Assert.AreEqual(JobTerminalOutcome.Succeeded, album.TerminalOutcome);
@@ -453,9 +467,9 @@ public class StaleDownloadTests
         {
             await downloadGate.WaitForStartedCountAsync(1);
 
-            Assert.AreEqual(0, engine.RunStaleDownloadCheckForTesting());
+            Assert.AreEqual(0, engine.RunPeerTransferChecksForTesting());
             clock.Advance(MaxStaleTime);
-            Assert.AreEqual(1, engine.RunStaleDownloadCheckForTesting());
+            Assert.AreEqual(1, engine.RunPeerTransferChecksForTesting());
 
             await runTask.WaitAsync(SignalTimeout);
             AssertFailed(group, JobFailureReason.AllDownloadsFailed);
@@ -498,9 +512,9 @@ public class StaleDownloadTests
         {
             await downloadGate.WaitForStartedCountAsync(1);
 
-            Assert.AreEqual(0, engine.RunStaleDownloadCheckForTesting());
+            Assert.AreEqual(0, engine.RunPeerTransferChecksForTesting());
             clock.Advance(MaxStaleTime);
-            Assert.AreEqual(1, engine.RunStaleDownloadCheckForTesting());
+            Assert.AreEqual(1, engine.RunPeerTransferChecksForTesting());
 
             await runTask.WaitAsync(SignalTimeout);
             AssertFailed(group, JobFailureReason.AllDownloadsFailed);
@@ -553,13 +567,13 @@ public class StaleDownloadTests
             await sameUserQueue.BothQueued.WaitAsync(SignalTimeout);
             await sameUserQueue.ActiveInitializing.WaitAsync(SignalTimeout);
 
-            Assert.AreEqual(0, engine.RunStaleDownloadCheckForTesting());
+            Assert.AreEqual(0, engine.RunPeerTransferChecksForTesting());
 
             clock.Advance(MaxStaleTime);
             sameUserQueue.ReleaseInitializing();
             await sameUserQueue.ActiveInProgress.WaitAsync(SignalTimeout);
 
-            Assert.AreEqual(0, engine.RunStaleDownloadCheckForTesting(),
+            Assert.AreEqual(0, engine.RunPeerTransferChecksForTesting(),
                 "A queued song job should inherit fresh activity from another active download by the same user.");
             var queuedSong = new[] { firstSong, secondSong }.Single(song =>
                 !song.ResolvedTarget!.Filename.Equals(sameUserQueue.ActiveFilename, StringComparison.OrdinalIgnoreCase));
@@ -610,13 +624,13 @@ public class StaleDownloadTests
             await sameUserQueue.BothQueued.WaitAsync(SignalTimeout);
             await sameUserQueue.ActiveInitializing.WaitAsync(SignalTimeout);
 
-            Assert.AreEqual(0, engine.RunStaleDownloadCheckForTesting());
+            Assert.AreEqual(0, engine.RunPeerTransferChecksForTesting());
 
             clock.Advance(MaxStaleTime);
             sameUserQueue.ReleaseInitializing();
             await sameUserQueue.ActiveInProgress.WaitAsync(SignalTimeout);
 
-            Assert.AreEqual(0, engine.RunStaleDownloadCheckForTesting(),
+            Assert.AreEqual(0, engine.RunPeerTransferChecksForTesting(),
                 "A queued download should inherit fresh activity from another active download by the same user.");
             var queuedSong = album.TrackJobs.Single(song =>
                 !song.ResolvedTarget!.Filename.Equals(sameUserQueue.ActiveFilename, StringComparison.OrdinalIgnoreCase));

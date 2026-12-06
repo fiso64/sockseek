@@ -11,8 +11,8 @@ namespace Sockseek.Core.Services;
 /// Owns output I/O and duplicate publication for an engine run. Cache-sensitive
 /// operations run one at a time; stream writes/close/cleanup remain independent.
 /// Waiting output updates stay queued, rather than occupying a request or file
-/// worker behind another operation's disk I/O. Transfer slots bound demand; the
-/// existing worker limit is unchanged. Shutdown drains all accepted operations.
+/// worker behind another operation's disk I/O. Only files a peer has begun to send
+/// are open. Shutdown drains all accepted operations.
 /// </summary>
 internal sealed class DownloadFileOperations : IDisposable
 {
@@ -46,7 +46,6 @@ internal sealed class DownloadFileOperations : IDisposable
     public ValueTask<T> WithCacheAsync<T>(Func<Cache, T> work)
         => ExecuteAsync(() => work(cache), outputUpdate: true);
 
-    public bool MayHaveReusable(PeerFileTarget target, Guid workflowId) => cache.Contains(target.Identity, workflowId);
     public DownloadIndexStore Indexes { get; } = new();
     public void RetireWorkflow(Guid workflowId)
     {
@@ -138,9 +137,37 @@ internal sealed class DownloadFileOperations : IDisposable
         return failure;
     }
 
+    /// <summary>
+    /// Decides, before a peer is asked, whether the file needs a transfer at
+    /// all. With <paramref name="incompletePath"/> it also fails for a
+    /// destination that is visibly blocked, without leaving anything on disk:
+    /// the file itself is only opened when the peer starts sending.
+    /// </summary>
     public ValueTask<ExactFileTransferOutcome?> TryReuseAsync(PeerFileTarget target, string outputPath, Guid jobId, Guid workflowId,
-        bool publish, bool allowOverwrite, bool allowReuse = true, SongJob? song = null, bool selectionLayout = false)
-        => WithCacheAsync(state => TryReuse(state, target, outputPath, jobId, workflowId, publish, allowOverwrite, allowReuse, song, selectionLayout));
+        bool publish, bool allowOverwrite, bool allowReuse = true, SongJob? song = null, bool selectionLayout = false,
+        string? incompletePath = null)
+        => WithCacheAsync(state =>
+        {
+            var reused = TryReuse(state, target, outputPath, jobId, workflowId, publish, allowOverwrite, allowReuse, song, selectionLayout);
+            if (reused == null && incompletePath != null)
+                CheckDestination(incompletePath, numbersCollisions: selectionLayout && PathEquals(incompletePath, outputPath));
+            return reused;
+        });
+
+    private static void CheckDestination(string path, bool numbersCollisions)
+    {
+        if (!numbersCollisions && Directory.Exists(path))
+            throw new DownloadPreparationException($"Sockseek could not open '{path}' for writing.",
+                new IOException("A directory has this name."), path);
+        string directory = Path.GetDirectoryName(path)!;
+        for (string? ancestor = directory; ancestor != null; ancestor = Path.GetDirectoryName(ancestor))
+        {
+            if (Directory.Exists(ancestor)) return;
+            if (File.Exists(ancestor))
+                throw new DownloadPreparationException($"Sockseek could not create directory '{directory}'.",
+                    new IOException($"'{ancestor}' is a file."), directory, isDirectory: true);
+        }
+    }
 
     public ValueTask<(ExactFileTransferOutcome? Reused, DownloadOutput? Output)> PrepareAsync(
         PeerFileTarget target, string outputPath, string incompletePath, Guid jobId, Guid workflowId,
@@ -383,7 +410,8 @@ internal sealed class DownloadFileOperations : IDisposable
         }
     }
 
-    public async ValueTask<IDisposable> ClaimOutputPathAsync(string outputPath, CancellationToken cancellationToken)
+    public async ValueTask<IDisposable> ClaimOutputPathAsync(string outputPath, CancellationToken cancellationToken,
+        Action? beforeWaiting = null)
     {
         string path = Path.GetFullPath(outputPath);
         OutputPathClaim claim;
@@ -399,7 +427,10 @@ internal sealed class DownloadFileOperations : IDisposable
             // An uncontended claim adds no cancellation checkpoint before normal
             // transfer lifecycle publication. Cancellation still aborts a wait.
             if (!claim.Semaphore.Wait(0))
+            {
+                beforeWaiting?.Invoke();
                 await claim.Semaphore.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
             return new OutputPathLease(this, path, claim);
         }
         catch { ReleaseClaim(path, claim, acquired: false); throw; }
@@ -457,12 +488,10 @@ internal sealed class DownloadFileOperations : IDisposable
         private readonly Dictionary<string, Key> identitiesByPath = new(PathComparer);
         private readonly Dictionary<Guid, HashSet<PeerFileIdentity>> identitiesByWorkflow = [];
 
-        // Reuse fulfills duplicate work within one request. A later, unrelated
-        // submission must not silently receive an old same-path/same-size file.
-        public bool Contains(PeerFileIdentity identity, Guid workflowId)
-            => downloadedFiles.ContainsKey(new(workflowId, identity));
         public int Count => downloadedFiles.Count;
 
+        // Reuse fulfills duplicate work within one request. A later, unrelated
+        // submission must not silently receive an old same-path/same-size file.
         public bool TryGetReusable(PeerFileTarget target, Guid workflowId, [NotNullWhen(true)] out CachedDownload? result)
         {
             var key = new Key(workflowId, target.Identity);

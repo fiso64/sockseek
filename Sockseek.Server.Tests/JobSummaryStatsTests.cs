@@ -81,11 +81,11 @@ public sealed class JobSummaryStatsTests
         [
             ("Song", new SongJobSnapshotPayload(songQuery, 3, null, null, SongDownloadSource.None, file, null), new(CandidateCount: 3)),
             ("Album", new AlbumExecutionPayload(albumQuery, 4, null, directory, null),
-                new(MemberCount: 8, CompletedMemberCount: 3, FailedMemberCount: 1, FolderCount: 4, FileCount: 8, ProgressPercent: 45, SkippedMemberCount: 1, DownloadedMemberCount: 0, ReusedMemberCount: 1)),
+                new(MemberCount: 8, CompletedMemberCount: 3, FailedMemberCount: 1, FolderCount: 4, FileCount: 8, KnownBytes: 100, ProgressPercent: 45, SkippedMemberCount: 1, DownloadedMemberCount: 0, ReusedMemberCount: 1)),
             ("RemoteFile", new RemoteFileJobSnapshotPayload(new(new("Peer", @"Music\Song.mp3"), 123, ".mp3"), new(["Song.mp3"]), file), new(KnownBytes: 123)),
             ("RemoteDirectory", new RemoteDirectoryExecutionPayload(RemoteDirectorySourceSnapshotKind.Resolved, null, null, null, null,
                 directory with { FileCount = 9, TerminalFileCount = 4, BytesTransferred = 35, Progress = 0.35 }),
-                new(MemberCount: 9, CompletedMemberCount: 4, FailedMemberCount: 1, FileCount: 9, ProgressPercent: 35, SkippedMemberCount: 1, DownloadedMemberCount: 0, ReusedMemberCount: 1)),
+                new(MemberCount: 9, CompletedMemberCount: 4, FailedMemberCount: 1, FileCount: 9, KnownBytes: 100, ProgressPercent: 35, SkippedMemberCount: 1, DownloadedMemberCount: 0, ReusedMemberCount: 1)),
             ("SongGroups", new SongGroupsExecutionPayload(songQuery, null, new(5, 2, 1, 1)), new(MemberCount: 5, CompletedMemberCount: 2, FailedMemberCount: 1, SkippedMemberCount: 0)),
             ("AlbumGroups", new AlbumGroupsJobSnapshotPayload(albumQuery, new(5, 2, 1, 1), null), new(MemberCount: 5, CompletedMemberCount: 2, FailedMemberCount: 1, SkippedMemberCount: 0)),
             ("JobList", new JobListExecutionPayload(new(6, 3, 2, 1)), new(MemberCount: 6, CompletedMemberCount: 3, FailedMemberCount: 1, SkippedMemberCount: 0)),

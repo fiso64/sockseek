@@ -89,36 +89,35 @@ function range(min: number | null, max: number | null, label: (value: number) =>
 }
 
 /** What a configured preferred condition is called, what missing it means, and how to turn it off. */
-function rankingPreference(condition: RankingSlot, conditions: SearchConditions): { pill: string; missed: string; remove: () => void; fields: string[] } {
+/** A ranking preference's wording and setting; `set` is false once the preference is turned off here, before the results catch up. */
+function rankingPreference(condition: RankingSlot, conditions: SearchConditions): { pill: string; missed: string; remove: () => void; fields: string[]; set: boolean } {
   const { common, track, album } = conditions.ranking;
   const rate = (value: number) => sampleRates.get(value) ?? String(value);
   switch (condition) {
-    case 'Album': return { fields: ['strictAlbum'], pill: 'prefer exact album name', missed: 'no exact album name', remove: () => { album.strictAlbum = false; } };
-    case 'Artist': return { fields: ['strictArtist'], pill: 'prefer exact artist name', missed: 'no exact artist name', remove: () => { common.strictArtist = false; } };
-    case 'Title': return { fields: ['strictTitle'], pill: 'prefer exact title', missed: 'no exact title', remove: () => { track.strictTitle = false; } };
+    case 'Album': return { set: album.strictAlbum, fields: ['strictAlbum'], pill: 'prefer exact album name', missed: 'no exact album name', remove: () => { album.strictAlbum = false; } };
+    case 'Artist': return { set: common.strictArtist, fields: ['strictArtist'], pill: 'prefer exact artist name', missed: 'no exact artist name', remove: () => { common.strictArtist = false; } };
+    case 'Title': return { set: track.strictTitle, fields: ['strictTitle'], pill: 'prefer exact title', missed: 'no exact title', remove: () => { track.strictTitle = false; } };
     case 'Format': {
       const formats = common.formats.join('/');
-      return { fields: ['formats'], pill: `prefer ${formats}`, missed: `not ${formats}`, remove: () => { common.formats = []; } };
+      return { set: common.formats.length > 0, fields: ['formats'], pill: `prefer ${formats}`, missed: `not ${formats}`, remove: () => { common.formats = []; } };
     }
-    case 'Bitrate': return { fields: ['minBitrate', 'maxBitrate'], pill: `prefer ${range(common.minBitrate, common.maxBitrate, String, ' kbps')}`, missed: 'other bitrate',
+    case 'Bitrate': return { set: common.minBitrate != null || common.maxBitrate != null, fields: ['minBitrate', 'maxBitrate'], pill: `prefer ${range(common.minBitrate, common.maxBitrate, String, ' kbps')}`, missed: 'other bitrate',
       remove: () => { common.minBitrate = null; common.maxBitrate = null; } };
-    case 'SampleRate': return { fields: ['minSampleRate', 'maxSampleRate'], pill: `prefer ${range(common.minSampleRate, common.maxSampleRate, rate)}`, missed: 'other sample rate',
+    case 'SampleRate': return { set: common.minSampleRate != null || common.maxSampleRate != null, fields: ['minSampleRate', 'maxSampleRate'], pill: `prefer ${range(common.minSampleRate, common.maxSampleRate, rate)}`, missed: 'other sample rate',
       remove: () => { common.minSampleRate = null; common.maxSampleRate = null; } };
-    case 'BitDepth': return { fields: ['minBitDepth', 'maxBitDepth'], pill: `prefer ${range(common.minBitDepth, common.maxBitDepth, String, '-bit')}`, missed: 'other bit depth',
+    case 'BitDepth': return { set: common.minBitDepth != null || common.maxBitDepth != null, fields: ['minBitDepth', 'maxBitDepth'], pill: `prefer ${range(common.minBitDepth, common.maxBitDepth, String, '-bit')}`, missed: 'other bit depth',
       remove: () => { common.minBitDepth = null; common.maxBitDepth = null; } };
-    case 'Length': return { fields: ['lengthTolerance'], pill: `prefer length ±${track.lengthTolerance ?? 0}s`, missed: 'other length', remove: () => { track.lengthTolerance = null; } };
-    case 'ExcludeLocked': return { fields: ['excludeLocked'], pill: 'prefer unlocked', missed: 'locked', remove: () => { common.excludeLocked = false; } };
-    case 'Username': return { fields: ['bannedUsers', 'allowedUsers'], pill: `avoid: ${common.bannedUsers.trim()}`, missed: 'other users', remove: () => { common.bannedUsers = ''; } };
-    case 'PreferredUsers': return { fields: ['allowedUsers'], pill: `prefer: ${common.allowedUsers.trim()}`, missed: 'other users', remove: () => { common.allowedUsers = ''; } };
+    case 'Length': return { set: track.lengthTolerance != null, fields: ['lengthTolerance'], pill: `prefer length ±${track.lengthTolerance ?? 0}s`, missed: 'other length', remove: () => { track.lengthTolerance = null; } };
+    case 'ExcludeLocked': return { set: common.excludeLocked, fields: ['excludeLocked'], pill: 'prefer unlocked', missed: 'locked', remove: () => { common.excludeLocked = false; } };
+    case 'Username': return { set: Boolean(common.bannedUsers.trim()), fields: ['bannedUsers', 'allowedUsers'], pill: `avoid: ${common.bannedUsers.trim()}`, missed: 'other users', remove: () => { common.bannedUsers = ''; } };
+    case 'PreferredUsers': return { set: Boolean(common.allowedUsers.trim()), fields: ['allowedUsers'], pill: `prefer: ${common.allowedUsers.trim()}`, missed: 'other users', remove: () => { common.allowedUsers = ''; } };
   }
 }
 
 /** Ranking preferences, such as those some results miss, as removable pills in ranking order. */
 export function rankingPills(configured: readonly PreferenceCondition[], conditions: SearchConditions): ConditionPill[] {
-  const { common } = conditions.ranking;
-  return rankingOrder.filter(slot => slot === 'Username' ? configured.includes(slot) && common.bannedUsers.trim()
-    : slot === 'PreferredUsers' ? configured.includes('Username') && common.allowedUsers.trim()
-    : configured.includes(slot)).map(condition => {
+  // A pill goes as soon as its preference is removed here, not when the refreshed results arrive.
+  return rankingOrder.filter(slot => configured.includes(slot === 'PreferredUsers' ? 'Username' : slot) && rankingPreference(slot, conditions).set).map(condition => {
     const { pill, remove, fields } = rankingPreference(condition, conditions);
     return { label: pill, removeLabel: `Stop ranking by: ${pill.replace(/^prefer:? /, '')}`, remove, tab: 'ranking' as const, fields };
   });

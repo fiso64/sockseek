@@ -61,10 +61,7 @@ internal sealed class DirectoryTransferRunner
         directory.BeginDirectoryTransfer();
         directory.UpdateActivity(JobActivityPhase.Downloading);
 
-        await BoundedAsync.ForEachAsync(
-            work,
-            context.Runtime.ConcurrentJobLimit,
-            item => RunChild(directory, item));
+        await context.Runtime.Slots.ForEachFileAsync(work, item => item.Job, item => RunChild(directory, item));
         return GroupOutcome(directory.FileJobs);
     }
 
@@ -77,12 +74,10 @@ internal sealed class DirectoryTransferRunner
         try
         {
             if (directory.Retry?.RestoreOrDefer(child, item.Target) == true) return;
-            await context.Runtime.WithJobSlot(child.Cts!.Token, async () =>
-            {
-                var outcome = await downloads.ProcessRemoteDownload(child, context.Ctx(directory),
-                    directory, directory.Cts!.Token, item.OutputPath);
-                JobOutcomeCommitter.Commit(child, outcome);
-            });
+            child.Cts!.Token.ThrowIfCancellationRequested();
+            var outcome = await downloads.ProcessRemoteDownload(child, context.Ctx(directory),
+                directory, directory.Cts!.Token, item.OutputPath);
+            JobOutcomeCommitter.Commit(child, outcome);
         }
         catch (OperationCanceledException) when (child.Cts?.IsCancellationRequested == true)
         {

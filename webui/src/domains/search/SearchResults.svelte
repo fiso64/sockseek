@@ -1,7 +1,8 @@
 <script lang="ts">
   import ManualLink from '../../components/ManualLink.svelte';
+  import SettingLink from '../../components/SettingLink.svelte';
   import HelpPopover from '../../components/HelpPopover.svelte';
-  import { onMount, tick, untrack } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { searchPanels } from '../../lib/search-panels.svelte';
   import { keyboardList } from '../../lib/keyboard';
   import EmptyState from '../../components/EmptyState.svelte';
@@ -84,6 +85,8 @@
     ontogglealbumfile: (groupRef: string, fileRefs: string[], selected: boolean) => void;
     onopendownload: (jobId: string) => void;
     onback: () => void;
+    /** Names the list the back link returns to. */
+    backLabel: string;
     onsearchagain: () => void;
   }
 
@@ -128,6 +131,7 @@
     ontogglealbumfile,
     onopendownload,
     onback,
+    backLabel,
     onsearchagain,
   }: Props = $props();
 
@@ -165,7 +169,8 @@
     conditionsHighlight = fields ? { tab, fields } : undefined;
     conditionsOpen = true;
   }
-  function editSettings(tab: 'conditions' | 'ranking', fields: readonly string[]): void {
+  // Opens this search's settings from the filter bar, as its own button does.
+  function editSettings(tab: 'conditions' | 'ranking', fields?: readonly string[]): void {
     if (conditionsButton && !conditionsButton.disabled) openSettings(conditionsButton, tab, fields);
   }
   let conditionsButton = $state<HTMLButtonElement>();
@@ -284,6 +289,8 @@
     });
   }
   let groupMode = $derived(viewState.draft != null && isGroupSearchMode(viewState.draft.resultMode));
+  // Track results stand alone, in relevance order, each card naming its peer.
+  let trackCards = $derived(viewState.draft != null && !groupMode && searchModeFamily(viewState.draft.resultMode) === 'track');
   let refinementPending = $derived(viewState.refining || Boolean(localRefinementError || viewState.refinementError)
     || (baseline !== null && lastRequestedFingerprint !== currentFingerprint()));
 
@@ -947,18 +954,16 @@
   enabled: viewState.phase === 'ready' && !refinementPending,
   beginRange: selectionReadOnly || viewState.committing ? undefined : beginRange,
   // Each group is a different song or album, so choosing one never drops another.
-  toggleOnClick: groupMode,
   retrieve: retrieveSelectedFolders,
   loadPage: onloadmore,
 }}>
   <header class="detail-heading search-results-heading">
-    <button type="button" class="button quiet icon-button back-button" aria-label="Back to jobs" onclick={onback}>
-      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4.5L7 10l5.5 5.5M7.5 10H16" /></svg>
-    </button>
+    <button type="button" class="back-link" data-testid="detail-back" onclick={onback}><Icon name="arrow-left" />{backLabel}</button>
     <div class="detail-heading-title search-results-title">
       <h1>{queryTitle()}</h1>
     </div>
-    <p class="detail-heading-meta search-results-meta">{viewState.draft ? searchModeLabel(viewState.draft.resultMode) : 'Search'}</p>
+    <div class="detail-heading-meta">
+    <span class="search-results-meta">{viewState.draft ? searchModeLabel(viewState.draft.resultMode) : 'Search'}</span>
     <div class="detail-heading-facts search-results-summary">
       {#if viewState.phase === 'ready'}
       {#if statusLabel !== 'Complete'}
@@ -973,7 +978,8 @@
       {/if}
       {/if}
     </div>
-    <div class="detail-heading-actions search-results-actions">
+    </div>
+    <div class="detail-heading-actions search-results-actions quiet-buttons">
       <button
         type="button"
         class="button action-button collapse-narrow"
@@ -982,7 +988,7 @@
         onclick={onsearchagain}
       ><Icon name="search" /><span>{searchAgainPending ? 'Starting…' : 'Search again'}</span></button>
       {#if removeAction}
-        <button type="button" class="button danger action-button collapse-narrow" disabled={removePending} aria-label={`${removeAction === 'cancel' ? 'Cancel' : 'Delete'} ${queryTitle()}`} title={removeAction === 'cancel' ? 'Cancel job' : 'Delete search'} onclick={onremove}>
+        <button type="button" class="button quiet danger action-button collapse-narrow" disabled={removePending} aria-label={`${removeAction === 'cancel' ? 'Cancel' : 'Delete'} ${queryTitle()}`} title={removeAction === 'cancel' ? 'Cancel job' : 'Delete search'} onclick={onremove}>
           <Icon name={removeAction === 'cancel' ? 'x' : 'trash'} />
           <span>{removePending ? 'Working…' : removeAction === 'cancel' ? 'Cancel' : 'Delete'}</span>
         </button>
@@ -1036,6 +1042,7 @@
   {#if viewState.phase !== 'failed'}
   <div class="result-refine-wrap">
     <div class="result-refine-row">
+      {#if !groupMode}<span class="result-sort-space" aria-hidden="true"></span>{/if}
       <ResultFilterControl bind:value={() => filterText, changeFilter} placeholder={genericMode ? 'Filter files or directories…' : 'Filter results…'} ariaLabel="Filter search results">
         {#if !groupMode}
           <!-- Narrow layouts sort from inside the filter bar; the native picker opens over the icon. -->
@@ -1049,6 +1056,10 @@
           <Icon name="sliders" />
         </button>
       </ResultFilterControl>
+      {#if viewState.draft}
+        <SearchConditionPills mode={viewState.draft.resultMode} bind:conditions ranking={rankingConditions}
+          onedit={pill => editSettings(pill.tab, pill.fields)} />
+      {/if}
       {#if !groupMode}
         <div class="result-sort-control">
           <label for="result-sort">Sort</label>
@@ -1073,10 +1084,6 @@
         {/if}
       {/snippet}
     </div>
-    {#if viewState.draft}
-      <SearchConditionPills mode={viewState.draft.resultMode} bind:conditions ranking={rankingConditions}
-        onedit={pill => editSettings(pill.tab, pill.fields)} />
-    {/if}
     {#if conditionsOpen && viewState.draft}
       <section data-shortcuts-blocked="true" bind:this={conditionsPopover} class="popover-panel form search-config-popover results-config-popover" aria-label="This search's settings" use:anchoredPopover={{ anchor: conditionsAnchor, align: 'start', gap: 8, viewportMargin: 16, minHeight: 240 }}>
         <SearchConfigPanel mode={viewState.draft.resultMode} bind:conditions title="This search"
@@ -1108,15 +1115,15 @@
 
   {#if selectedCount && downloadOptionsOpen}
     <button type="button" class="floating-options-backdrop" aria-label="Close download options" onclick={() => (downloadOptionsOpen = false)}></button>
-    <section inert={viewState.committing} data-shortcuts-blocked="true" class="popover-panel floating-download-options-popover" aria-label="Download options">
-      <header><strong>Download options</strong><div class="download-options-actions"><ProfilePicker disabled={viewState.committing} value={profileNames} applied={appliedProfiles} onchange={(names) => { profileNames = names; void loadDownloadOptions(); }} /><button type="button" aria-label="Close download options" onclick={() => (downloadOptionsOpen = false)}>×</button></div></header>
+    <section inert={viewState.committing} data-shortcuts-blocked="true" class="popover-panel form floating-download-options-popover" aria-label="Download options">
+      <header><strong>Download options</strong><div class="download-options-actions"><ProfilePicker disabled={viewState.committing} value={profileNames} applied={appliedProfiles} onchange={(names) => { profileNames = names; void loadDownloadOptions(); }} quiet /><button type="button" aria-label="Close download options" onclick={() => (downloadOptionsOpen = false)}>×</button></div></header>
       {#if downloadOptionsLoading}
         <LoadingIndicator label="Loading effective defaults" />
       {:else if downloadOptionsError}
         <p class="download-option-note" role="alert">{downloadOptionsError.message}</p>
         <button type="button" onclick={() => void loadDownloadOptions()}>Retry</button>
       {:else if downloadDefaults && downloadValues}
-        <DownloadOptionsPanel bind:value={downloadValues} capabilities={downloadDefaults.capabilities} mixedFields={visibleMixedFields} onfieldchange={markDownloadField} compact />
+        <DownloadOptionsPanel bind:value={downloadValues} capabilities={downloadDefaults.capabilities} mixedFields={visibleMixedFields} onfieldchange={markDownloadField} />
       {/if}
     </section>
   {/if}
@@ -1160,7 +1167,7 @@
   {:else}
     {#each visibleTiers as { tier, groups, pending } (tier)}
         {#if tier !== 'All' && (tier !== 'Other' || groupedTiers.some(group => group.tier === 'Preferred'))}
-          <div class:preferred={tier === 'Preferred'} class="result-tier-heading">
+          <div class="result-tier-heading">
             <span>{tier === 'Preferred' ? 'Preferred matches' : 'Other matches'}</span>
             {#if tier === 'Other' && otherMisses.length}
               <HelpPopover title="Other matches" icon="info" testId="other-matches-misses">
@@ -1178,21 +1185,41 @@
             {/if}
             {#if tier === 'Preferred'}
               <HelpPopover title="Preferred matches" testId="preferred-matches-help">
-                {#snippet children(close, anchor)}
+                {#snippet children(close)}
                   <span>These results satisfy all your ranking conditions when using "Relevance" sorting. Other matches remain available below.</span>
-                  <span>Edit your preferences in your config, e.g. set <code>pref-format = flac</code> to prefer FLAC files. <ManualLink topic="rankingAndFiltering">How ranking works</ManualLink></span>
                   <span><button type="button" class="text-link" data-testid="edit-search-preferences" disabled={configurationLoading || !baseline}
-                    onclick={async () => {
-                      openSettings(anchor, 'ranking');
-                      close();
-                      await tick();
-                      conditionsPopover?.querySelector<HTMLButtonElement>('[aria-current="page"]')?.focus();
-                    }}>Edit preferences</button> for this search only.</span>
+                    onclick={() => { close(); editSettings('ranking'); }}>Edit for this search</button> · <SettingLink section="pref-format">Edit defaults</SettingLink> · <ManualLink topic="rankingAndFiltering">Docs</ManualLink></span>
                 {/snippet}
               </HelpPopover>
             {/if}
           </div>
         {/if}
+        {#if trackCards}
+          <div class:preferred-tier={tier === 'Preferred'} class="result-tier track-result-list">
+            {#each groups as group (group.key)}
+              {#each group.rows as row (row.ref)}
+                {#if row.kind === 'file'}
+                  <FileItemCard {highlight}
+                    keyboardKey={row.ref}
+                    path={row.value.remoteFilename}
+                    sizeBytes={Number(row.value.file.size)}
+                    audio={audio(row.value.file)}
+                    locked={row.value.visibility === 'Locked'}
+                    selected={isselected(row.ref)}
+                    preferred={tier === 'Preferred'}
+                    selectable={!rowsReadOnly}
+                    onselect={(checked) => ontoggle(row.ref, checked)}
+                  >
+                    {#snippet header()}
+                      <UsernameLink {highlight} username={row.value.peer.username} actions={userActions} />
+                      <PeerStats peer={row.value.peer} />
+                    {/snippet}
+                  </FileItemCard>
+                {/if}
+              {/each}
+            {/each}
+          </div>
+        {:else}
         <div class:preferred-tier={tier === 'Preferred'} class="result-tier peer-group-list">
           {#each groups as group (group.key)}
             {@const first = group.rows[0]}
@@ -1237,7 +1264,6 @@
                       totalFileCount={totals.fileCount}
                       filesComplete={Boolean(children && !children.nextCursor && (!children.loading || children.refreshing) && !children.error)}
                       fileLayout={genericMode ? 'tree' : 'sections'}
-                      showFileIcons={!genericMode}
                       dataStateLabel={retrieval?.error?.message ?? children?.error?.message ?? (children?.loading && !children.refreshing ? 'Loading matching files…' : undefined)}
                       locked={row.value.visibility === 'Locked'}
                       selected={folderSelection.selected}
@@ -1268,6 +1294,7 @@
             </div>
           {/if}
         </div>
+        {/if}
     {/each}
   {/if}
 
@@ -1305,8 +1332,8 @@
           <strong>{panel.title}</strong>
           <small>{panel.artist ? `${panel.artist} · ` : ''}{formatCountWithNoun(panel.shareCount, 'user')} · {formatCountWithNoun(panel.optionCount, panel.kind === 'album' ? 'folder' : 'file')}</small>
         </div>
-        <ResultFilterControl collapsible bind:value={optionFilter} placeholder="Filter by peer or path…" ariaLabel="Filter group options" />
-        <button type="button" class="button group-options-close" aria-label="Close options" onclick={oncloseoptions}>×</button>
+        <ResultFilterControl bind:value={optionFilter} placeholder="Filter by peer or path…" ariaLabel="Filter group options" />
+        <button type="button" class="button quiet group-options-close" aria-label="Close options" onclick={oncloseoptions}>×</button>
       </header>
       <div class="group-options-list">
         {#if panel.filterText && !panel.items.length && !panel.loading && !panel.error}

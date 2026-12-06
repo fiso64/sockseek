@@ -21,6 +21,7 @@
   import JobInputs from './JobInputs.svelte';
   import HelpPopover from '../../components/HelpPopover.svelte';
   import ManualLink from '../../components/ManualLink.svelte';
+  import SettingLink from '../../components/SettingLink.svelte';
   import CsvMapping from './CsvMapping.svelte';
   import ImportOptionsPanel from './ImportOptions.svelte';
   import { buildImportPatch, createImportOptions, importOptionsCustomized, importOptionsFromResolved, type ImportOptions } from './import-options';
@@ -67,7 +68,7 @@
   let stopped = false;
   let settingsError = $state<Error | null>(null);
   let settingsRetry = $state(0);
-  let downloadCapabilities = $derived({ albumFolderEnrichment: draft.choice !== 'song' && draft.choice !== 'soulseek-link', playlistOutput: ['spotify', 'youtube', 'soundcloud', 'bandcamp', 'musicbrainz', 'csv', 'list'].includes(draft.choice), nameFormat: true });
+  let downloadCapabilities = $derived({ albumFolderEnrichment: draft.choice !== 'song' && draft.choice !== 'soulseek-link', playlistOutput: ['spotify', 'youtube', 'soundcloud', 'bandcamp', 'musicbrainz', 'csv', 'list'].includes(draft.choice), nameFormat: true, libraryCheck: draft.choice !== 'soulseek-link' });
   let downloadPatch = $derived(downloadValues && downloadBaseline ? buildDownloadOptionsPatch(downloadValues, downloadBaseline, downloadCapabilities) : {});
   let downloadCustomized = $derived(profileSections.download || Object.keys(downloadPatch).length > 0);
   let csvMapping = $state<Schema<'CsvSettingsPatchDto'>>({});
@@ -364,22 +365,22 @@
         <header class="new-job-current-choice"><div><strong>{choiceMetadata.label}</strong><small>{choiceMetadata.detail}</small>
           <!-- What the input needs, with the manual's section for it. -->
           {#if draft.choice === 'csv'}
-            <HelpPopover title="CSV file" testId="csv-input-help">A row with a track title is a song; a row without one is an album. Only a title or album column is needed, and columns with common names are found automatically. <ManualLink topic="csvInput">CSV files in the manual</ManualLink></HelpPopover>
+            <HelpPopover title="CSV file" testId="csv-input-help">A row with a track title is a song; a row without one is an album. Only a title or album column is needed, and columns with common names are found automatically. <ManualLink topic="csvInput">CSV files</ManualLink></HelpPopover>
           {:else if draft.choice === 'list'}
-            <HelpPopover title="List file" testId="list-input-help">One input per line: a search string, a URL or the path of another file. Conditions for that line can follow it, separated by at least two spaces or a tab. <ManualLink topic="listInput">List files in the manual</ManualLink></HelpPopover>
+            <HelpPopover title="List file" testId="list-input-help">One input per line: a search string, a URL or the path of another file. Conditions for that line can follow it, separated by at least two spaces or a tab. <ManualLink topic="listInput">List files</ManualLink></HelpPopover>
           {:else if draft.choice === 'spotify'}
-            <HelpPopover title="Spotify input" testId="spotify-input-help">Liked songs and albums use the Spotify account configured for the daemon. <ManualLink topic="spotifyInput">Setting up Spotify</ManualLink></HelpPopover>
+            <HelpPopover title="Spotify input" testId="spotify-input-help"><span>Uses the <SettingLink section="spotify-id">Spotify app set in Settings</SettingLink>. Playlists and liked music also need a one-time login, and playlists must be your own or ones you collaborate on.</span> <ManualLink topic="spotifyInput">Setting up Spotify</ManualLink></HelpPopover>
           {:else if draft.choice === 'soundcloud'}
-            <HelpPopover title="SoundCloud input" testId="soundcloud-input-help">SoundCloud needs an OAuth token in the daemon's config, also for public items. <ManualLink topic="soundcloudInput">Setting up SoundCloud</ManualLink></HelpPopover>
+            <HelpPopover title="SoundCloud input" testId="soundcloud-input-help"><span>SoundCloud needs an <SettingLink setting="soundcloud-token">OAuth token</SettingLink>, also for public items.</span> <ManualLink topic="soundcloudInput">Setting up SoundCloud</ManualLink></HelpPopover>
           {/if}</div>
-          <ProfilePicker value={profileNames} applied={appliedProfiles} disabled={Boolean(preview.committing)} onchange={selectProfiles} />
+          <ProfilePicker value={profileNames} applied={appliedProfiles} disabled={Boolean(preview.committing)} onchange={selectProfiles} quiet />
         </header>
         <div class="new-job-config">
           <JobInputs {draft} {fileName} onchange={change} onfile={(file) => void chooseFile(file)} />
           <section class="new-job-job-settings" aria-label="Job settings">
             <div class="new-job-options-header">
               <PageTabs variant="segmented" id="new-job-options" label="Job options" items={optionTabs} value={optionsTab} onchange={(tab) => (optionsTab = tab)} />
-              <div class="search-config-actions">
+              <div class="search-config-actions quiet-buttons">
                 {#if optionsTab === 'filtering' || optionsTab === 'ranking'}
                   <button class="button" type="button" data-testid="search-config-clear" disabled={Boolean(settingsError) || !conditionPanel} onclick={() => conditionPanel?.clearActiveTab()}>Clear</button>
                   <button class="button" type="button" data-testid="search-config-reset" disabled={Boolean(settingsError) || !conditionPanel} onclick={() => conditionPanel?.resetActiveTab()}>Reset</button>
@@ -406,16 +407,18 @@
               {:else if settingsLoading && !downloadBaseline}<LoadingIndicator label="Loading effective settings" />
               {:else if settingsError}<p role="alert">{settingsError.message}</p><button type="button" data-testid="new-job-settings-retry" onclick={() => settingsRetry++}>Retry settings</button>
               {:else if optionsTab === 'import'}
-                <ImportOptionsPanel value={importOptions} onchange={(value) => { invalidatePreview(); importOptions = value; }} />
-                {#if draft.choice === 'csv'}
-                  <CsvMapping value={csvMapping} onchange={(value) => { invalidatePreview(); csvMapping = value; }} />
-                {/if}
+                <div class="config-sections">
+                  <ImportOptionsPanel value={importOptions} onchange={(value) => { invalidatePreview(); importOptions = value; }} />
+                  {#if draft.choice === 'csv'}
+                    <CsvMapping value={csvMapping} onchange={(value) => { invalidatePreview(); csvMapping = value; }} />
+                  {/if}
+                </div>
               {:else if (optionsTab === 'filtering' || optionsTab === 'ranking') && conditionSession}
                 <SearchConfigPanel bind:this={conditionPanel} showActions={false} mode={family === 'album' ? 'album' : 'track'} configurationFamily={family}
                   bind:conditions={conditionSession.values} loadDefaults={() => conditionSession!.baseline}
                   section={optionsTab === 'filtering' ? 'conditions' : 'ranking'} embedded automatic singleItem={family !== 'mixed'} />
               {:else if optionsTab === 'download' && downloadValues}
-                <DownloadOptionsPanel bind:value={downloadValues} capabilities={downloadCapabilities} separators={false} />
+                <DownloadOptionsPanel bind:value={downloadValues} capabilities={downloadCapabilities} />
               {/if}
             </div>
           </section>

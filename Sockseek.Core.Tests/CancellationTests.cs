@@ -114,7 +114,7 @@ namespace Tests.Cancellation
                 Assert.AreEqual(root.Id, registered[nested.Id]);
                 Assert.AreEqual(nested.Id, registered[cancelled.Id]);
                 Assert.AreEqual(nested.Id, registered[sibling.Id]);
-                Assert.IsTrue(second.IsPending && nested.IsPending && cancelled.IsPending && sibling.IsPending);
+                Assert.IsTrue(second.IsPending && cancelled.IsPending && sibling.IsPending);
                 Assert.AreEqual(1, client.SearchCallCount, "Registration must not start queued searches.");
                 Assert.IsTrue(engine.CancelJobByDisplayId(cancelled.DisplayId, root.WorkflowId));
                 Assert.IsTrue(cancelled.Cts!.IsCancellationRequested);
@@ -1280,7 +1280,6 @@ namespace Tests.Cancellation
                 Assert.AreEqual(JobCancellationSource.UserRequestedJob, picker.CancellationSource);
                 Assert.IsTrue(unrelated.IsRunning, "Cancelling an idle picker must not wait for unrelated downloads.");
                 Assert.IsFalse(unrelated.Cts!.IsCancellationRequested);
-                if (queuedFollower) Assert.IsTrue(follower.IsPending);
                 gate.Open();
                 await WaitForAsync(engine, () => unrelated.IsTerminal && (!queuedFollower || follower.IsTerminal));
                 Assert.AreEqual(JobTerminalOutcome.Succeeded, unrelated.TerminalOutcome);

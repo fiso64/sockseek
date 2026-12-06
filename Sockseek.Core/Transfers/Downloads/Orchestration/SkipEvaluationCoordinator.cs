@@ -48,7 +48,7 @@ internal sealed class SkipEvaluationCoordinator
         if (!job.CanBeSkipped || OnCompleteExecutor.HasUnfinishedExport(job, job as SongJob, ctx))
             return null;
         var skipCtx = TrackSkipperContext.From(ctx, job.Config.Skip, job.Config.ResolveSearchSettings());
-        if (job is not (SongJob or AlbumJob) || job is AlbumJob && job.Config.Output.AlbumArtOnly) return null;
+        if (job is not (SongJob or AlbumJob)) return null;
         var match = await FindExistingAsync(job, ctx, job, skipCtx);
         if (match == null)
             return null;
@@ -107,15 +107,15 @@ internal sealed class SkipEvaluationCoordinator
         TrackSkipperContext skipCtx, CancellationToken token, Action? buildingLibrary = null)
     {
         skipCtx.CancellationToken = token;
-        if (ctx.OutputDirSkipper is { } output)
+        if (ctx.IndexSkipper is { } index && await LookupAsync(index) is { } recorded)
+            return recorded;
+        foreach (var folder in ctx.MusicFolderSkippers)
         {
-            if (!output.IndexIsBuilt) await output.EnsureIndexAsync(token);
-            if (await LookupAsync(output) is { } match) return match;
+            if (!folder.IndexIsBuilt)
+                await folder.EnsureIndexAsync(token, buildingLibrary);
+            if (await LookupAsync(folder) is { } match) return match;
         }
-        if (ctx.MusicDirSkipper is not { } library) return null;
-        if (!library.IndexIsBuilt)
-            await library.EnsureIndexAsync(token, buildingLibrary);
-        return await LookupAsync(library);
+        return null;
 
         async ValueTask<Match?> LookupAsync(TrackSkipper skipper)
         {
@@ -158,7 +158,7 @@ internal sealed class SkipEvaluationCoordinator
         => job switch
         {
             SongJob song => indexEditor.PreviousRunResult(song),
-            AlbumJob album when !album.Config.Output.AlbumArtOnly => indexEditor.PreviousRunResult(album),
+            AlbumJob album => indexEditor.PreviousRunResult(album),
             _ => null,
         };
 

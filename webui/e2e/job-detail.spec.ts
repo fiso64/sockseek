@@ -144,7 +144,7 @@ test('removes a terminal user root from detail, preserving rejected actions and 
   await navigation.getByRole('button', { name: 'Downloads', exact: true }).click();
   await expect(page).toHaveURL(childRoute);
   await expect(page.locator('.job-content-section .job-source-summary')).toContainText('From: fixture-peer');
-  await page.getByRole('button', { name: 'Back to Deletion detail fixture', exact: true }).click();
+  await page.getByTestId('detail-back').filter({ hasText: 'Deletion detail fixture' }).click();
   await navigation.getByRole('button', { name: 'Overview', exact: true }).click();
   await navigation.getByRole('button', { name: 'Downloads', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/jobs/${root.jobId}$`));
@@ -391,7 +391,7 @@ test('shows the accepted remote-directory files and keeps them after completion'
   expect(response.status()).toBe(202);
   const root = await response.json() as Schema<'JobSummaryDto'>;
   await page.goto(`/jobs/${root.jobId}`);
-  await expect(page.locator('[data-testid="job-row"] [data-testid="job-stats"]')).toContainText('0 / 2 files finished');
+  await expect(page.locator('[data-testid="job-row"] [data-testid="job-stats"]')).toContainText('0 / 2');
   await expect(page.locator('[data-testid="job-row"] [data-testid="job-progress"]')).toHaveAttribute('aria-valuenow', /\d+/);
   await page.locator('[data-testid="job-open"]').filter({ hasText: 'Fixture' }).click();
   await expect(page.locator('.job-detail-meta')).toContainText('Remote Directory');
@@ -436,7 +436,7 @@ test('shows the accepted remote-directory files and keeps them after completion'
     await daemon.command('release-download');
     await rootRefreshed;
     await expect(folder.locator('.folder-file-row').filter({ hasText: 'Selected.txt' })
-      .getByLabel('Complete', { exact: true })).toBeVisible();
+      .getByRole('button', { name: 'Complete', exact: true })).toBeVisible();
     await expect(folder.locator('.folder-file-row').filter({ hasText: 'Nested.jpg' })
       .getByLabel('Downloading', { exact: true })).toBeVisible();
     expect(manifestRequests, 'Live child outcomes do not change the file-page membership.').toBe(0);
@@ -549,139 +549,12 @@ test('isolates a directory file failure and retains both independent outcomes', 
   await expect(folder.locator('.transfer-state').first()).toHaveText('Partial');
   await expect(folder.locator('.progress-track')).toHaveCount(0);
   await expect(folder.locator('.folder-file-row').filter({ hasText: 'Fails.txt' })).toContainText('Failed');
-  await expect(folder.locator('.folder-file-row').filter({ hasText: 'Selected.txt' }).getByLabel('Complete', { exact: true })).toBeVisible();
+  await expect(folder.locator('.folder-file-row').filter({ hasText: 'Selected.txt' }).getByRole('button', { name: 'Complete', exact: true })).toBeVisible();
   await page.reload();
   await expect(folder.locator('.folder-file-row')).toHaveCount(2);
   await expect(folder.locator('.transfer-state').first()).toHaveText('Partial');
   await expect(folder.locator('.folder-file-row').filter({ hasText: 'Fails.txt' })).toContainText('Failed');
-  await expect(folder.locator('.folder-file-row').filter({ hasText: 'Selected.txt' }).getByLabel('Complete', { exact: true })).toBeVisible();
-});
-
-test('retains named album outputs and pages appended artwork through missing history', async ({ page, daemon }, testInfo) => {
-  const childReads = observeUnfilteredChildReads(page);
-  const detailRequests: string[] = [];
-  page.on('request', request => {
-    if (request.method() === 'GET') detailRequests.push(new URL(request.url()).pathname);
-  });
-  await daemon.command('album-art-search');
-  await daemon.command('hold-art-download');
-  const destination = testInfo.outputPath('organized-album');
-  const response = await page.request.post('/api/jobs', { data: jobRequest('Album', {
-    albumQuery: { album: 'Fixture Album', artistMaybeWrong: false },
-    options: { outputParentDir: destination, downloadSettings: {
-      search: { noBrowseFolder: true }, output: {
-        albumArtOption: 'Most', nameFormat: 'Organized/{foldername}/{filename}',
-      },
-    } },
-  }) });
-  expect(response.status(), await response.text()).toBe(202);
-  const job = await response.json() as Schema<'JobSummaryDto'>;
-  await page.goto(`/jobs/${job.jobId}`);
-  await expect(page.locator('.job-content-section .job-source-summary')).toContainText('From: fixture-peer');
-  const folder = page.locator('.folder-item-card');
-  await expect(folder.locator('.folder-file-row')).toHaveCount(3);
-  const art = folder.locator('.folder-file-row').filter({ hasText: 'Cover.jpg' });
-  await expect(art.locator('.folder-file-path')).toHaveAttribute('title', 'Second\\Fixture Album\\Cover.jpg');
-  // The browser presents the daemon's active state with the prototype's label.
-  await expect(art.getByLabel('Downloading', { exact: true })).toBeVisible();
-  await expect(art.getByLabel('50% complete', { exact: true })).toBeVisible();
-  await expect(folder).toContainText('3 files');
-  const manifestResponse = await page.request.get(`/api/jobs/${job.jobId}/directory-files`);
-  expect(manifestResponse.ok()).toBeTruthy();
-  const manifest = await manifestResponse.json() as Schema<'DirectoryManifestPageDto'>;
-  expect(manifest.entryCount).toBe(2);
-  expect(Number(manifest.supplementalEntryCount)).toBe(1);
-  expect(manifest.items).toHaveLength(3);
-  const artEntry = manifest.items.find(entry => Number(entry.ordinal) >= Number(manifest.entryCount))!;
-  expect(artEntry.target?.username).toBe('second-peer');
-  expect(Number(artEntry.file?.progressPercent)).toBe(50);
-  const artId = artEntry.childJobId!;
-  const artResponse = await page.request.get(`/api/jobs/${artId}`);
-  expect(artResponse.ok()).toBeTruthy();
-  const artDetail = await artResponse.json() as Schema<'JobDetailDto'>;
-  expect(artDetail.payload?.kind).toBe('Song');
-  if (artDetail.payload?.kind === 'Song') expect(artDetail.payload.resolved?.target.username).toBe('second-peer');
-
-  let pageState: 'missing' | 'failed' | 'ready' = 'missing';
-  // Hide the missing row on both read paths. The scoped owner can otherwise
-  // recover its terminal summary from history even when the manifest lacks it.
-  await page.routeWebSocket('**/api/events?**', route => {
-    const server = route.connectToServer();
-    server.onMessage(payload => {
-      const frames = payload.toString().split('\u001e').filter(Boolean).map(encoded => {
-        const message = JSON.parse(encoded);
-        if (pageState === 'missing' && message.type === 2 && message.item?.state?.jobs)
-          message.item.state.jobs = message.item.state.jobs.filter((row: { jobId: string }) => row.jobId !== artId);
-        return JSON.stringify(message);
-      });
-      route.send(frames.join('\u001e') + '\u001e');
-    });
-  });
-  await page.route(`**/api/jobs/${job.jobId}/directory-files*`, async route => {
-    if (pageState === 'failed') return route.abort('failed');
-    const response = await route.fetch();
-    if (pageState === 'ready') return route.fulfill({ response });
-    const body = await response.json() as Schema<'DirectoryManifestPageDto'>;
-    body.items = body.items.map(entry => entry.childJobId === artId
-      ? { ...entry, target: null, child: null, file: null } : entry);
-    return route.fulfill({ response, json: body });
-  });
-  await page.reload();
-  // The active transfer already carries the target and progress. Missing child
-  // history must not force another detail request or hide this known live data.
-  await expect(art).toContainText('Cover.jpg');
-  await expect(art.getByLabel('50% complete', { exact: true })).toBeVisible();
-  pageState = 'failed';
-  await page.reload();
-  const alert = page.getByRole('alert').filter({ hasText: 'Directory files unavailable' });
-  await expect(alert).toBeVisible();
-  await expect(folder).toContainText('3 files');
-  pageState = 'ready';
-  await alert.getByRole('button', { name: 'Retry', exact: true }).click();
-  await expect(art).toContainText('Cover.jpg');
-  await expect(folder.locator('.folder-file-row')).toHaveCount(3);
-  await expect(folder).toContainText('01 - Intro.flac');
-  await expect(alert).toHaveCount(0);
-  await daemon.command('release-art-download');
-  await expect(folder.locator('.transfer-state').first()).toHaveText('Complete');
-  await expect(art.getByLabel('Complete', { exact: true })).toBeVisible();
-  await page.reload();
-  await expect(folder.locator('.folder-file-row')).toHaveCount(3);
-  await expect(art.getByLabel('Complete', { exact: true })).toBeVisible();
-  const finalManifestResponse = await page.request.get(`/api/jobs/${job.jobId}/directory-files`);
-  expect(finalManifestResponse.ok(), await finalManifestResponse.text()).toBe(true);
-  const finalManifest = await finalManifestResponse.json() as Schema<'DirectoryManifestPageDto'>;
-  expect(finalManifest.items).toHaveLength(3);
-  const historyResponse = await page.request.get('/api/transfers?direction=download&limit=500');
-  expect(historyResponse.ok(), await historyResponse.text()).toBe(true);
-  const history = (await historyResponse.json() as Schema<'TransferTimelinePageDto'>).items;
-  expect(history).toHaveLength(3);
-  for (const entry of finalManifest.items) {
-    expect(entry.child?.lifecycle.terminalOutcome).toBe('Succeeded');
-    const transfer = history.find(item => item.identity.jobId === entry.childJobId)!;
-    expect(transfer).toBeDefined();
-    expect(transfer.status.localPath).toBe(entry.file?.downloadPath);
-    expect(transfer.status.localPath).toBe(join(destination, 'Organized', 'Fixture Album',
-      basename(entry.target!.filename.replaceAll('\\', '/'))));
-    expect((await stat(transfer.status.localPath!)).size).toBe(128);
-  }
-
-  // The page retains its slot/count when supplemental child history is missing.
-  pageState = 'missing';
-  await page.reload();
-  await expect(folder.locator('.folder-file-row')).toHaveCount(3);
-  await expect(folder).toContainText('01 - Intro.flac');
-  await expect(folder).toContainText('3 files');
-  const unavailableArt = folder.locator('.folder-file-row').filter({ hasText: 'File details unavailable' });
-  await expect(unavailableArt).toContainText('Outcome unavailable');
-  await expect(unavailableArt).not.toContainText('Complete');
-  pageState = 'ready';
-  await page.reload();
-  await expect(folder.locator('.folder-file-row')).toHaveCount(3);
-  await expect(art.getByLabel('Complete', { exact: true })).toBeVisible();
-  expect(childReads.filter(id => id === job.jobId), 'Folder files already carry their child state in the manifest.').toHaveLength(0);
-  expect(detailRequests.filter(path => path === `/api/jobs/${artId}`),
-    'Supplemental file targets and state come in the same bounded file page.').toHaveLength(0);
+  await expect(folder.locator('.folder-file-row').filter({ hasText: 'Selected.txt' }).getByRole('button', { name: 'Complete', exact: true })).toBeVisible();
 });
 
 test('shows fallback stages and retained output without a fictitious peer or stale progress', async ({ page }) => {

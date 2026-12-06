@@ -95,30 +95,7 @@ public sealed class DirectoryDownloadLifecycleTests
     }
 
     [TestMethod]
-    public void SupplementalWork_IsOwnedByTheDirectoryButDoesNotMutateTheAttemptPlan()
-    {
-        var job = new TestDirectoryJob();
-        var attempt = job.BeginDirectoryAttempt(Plan());
-        var planned = new[]
-        {
-            new RemoteFileJob(Target(@"Root\B.bin")),
-            new RemoteFileJob(Target(@"Root\A.bin")),
-        };
-        job.MaterializeDirectoryChildren(planned);
-        job.BeginDirectoryTransfer();
-
-        var supplemental = new RemoteFileJob(Target(@"Artwork\Cover.jpg"));
-        job.AddSupplemental(supplemental);
-
-        CollectionAssert.AreEqual(planned, attempt.FileJobs.ToArray());
-        CollectionAssert.AreEqual(
-            new FileDownloadJob[] { planned[0], planned[1], supplemental },
-            job.FileJobs.ToArray());
-        Assert.AreEqual(30, job.TotalKnownBytes);
-    }
-
-    [TestMethod]
-    public void Progress_TracksLocalSuccessRetriesAndSupplementalSizesWithoutCountingLocalBytes()
+    public void Progress_TracksLocalSuccessAndRetriesWithoutCountingLocalBytes()
     {
         var job = new TestDirectoryJob();
         job.BeginDirectoryAttempt(Plan());
@@ -131,21 +108,12 @@ public sealed class DirectoryDownloadLifecycleTests
         Assert.AreEqual(0.75, job.Progress);
         Assert.AreEqual(5, job.BytesTransferred);
 
-        var extra = new RemoteFileJob(new PeerFileTarget(new PeerFileIdentity("Peer", "Extra"), null, ""));
-        job.AddSupplemental(extra);
-        Assert.AreEqual(1, job.UnknownFileSizeCount);
-        extra.FileSize = 10;
-        Assert.AreEqual(0, job.UnknownFileSizeCount);
-        Assert.AreEqual(30, job.TotalKnownBytes);
-        Assert.AreEqual(0.5, job.Progress);
         pending.Fail(JobFailureReason.NoMatchingResults);
-        JobOutcomeCommitter.Commit(extra, JobOutcome.Done(reused: true));
         var progress = job.ProgressSummary;
-        Assert.AreEqual(3, progress.TerminalFileCount);
-        Assert.AreEqual(2, progress.SuccessfulFileCount);
+        Assert.AreEqual(2, progress.TerminalFileCount);
+        Assert.AreEqual(1, progress.SuccessfulFileCount);
         Assert.AreEqual(1, progress.FailedFileCount);
         Assert.AreEqual(1, progress.SkippedFileCount);
-        Assert.AreEqual(1, progress.ReusedFileCount);
         Assert.AreEqual(0, progress.DownloadedFileCount);
         Assert.AreEqual(5, progress.BytesTransferred);
 
@@ -156,9 +124,7 @@ public sealed class DirectoryDownloadLifecycleTests
         Assert.AreEqual(0, job.ProgressSummary.FileCount);
         // Detached work cannot change the new attempt's progress.
         pending.BytesTransferred = 10;
-        extra.FileSize = null;
         Assert.AreEqual(0, job.BytesTransferred);
-        Assert.AreEqual(0, job.UnknownFileSizeCount);
     }
 
     [TestMethod]
@@ -214,8 +180,6 @@ public sealed class DirectoryDownloadLifecycleTests
         public override JobSnapshotKind Kind => JobSnapshotKind.Generic;
         protected override bool DefaultCanBeSkipped => false;
 
-        public void AddSupplemental(FileDownloadJob child)
-            => AddSupplementalDirectoryChildren([child]);
 
         public void ClearChildren()
             => ClearDirectoryChildren();

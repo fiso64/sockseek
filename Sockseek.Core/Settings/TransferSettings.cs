@@ -12,7 +12,7 @@ public class TransferSettings
     public int UnknownErrorRetries { get; set; } = 2;
 
     /// Write directly to the destination during download.
-    [SettingOption("--nie", "--no-incomplete-ext")]
+    [SettingOption("--incomplete-ext", Negate = true)]
     public bool NoIncompleteExt { get; set; }
 
     [SettingOption("--album-track-count-max-retries")]
@@ -23,10 +23,15 @@ public class TransferSettings
 public class YtDlpSettings
 {
     /// When true, fall back to yt-dlp for tracks not found on Soulseek.
-    [SettingOption("--yd", "--yt-dlp")]
+    [SettingOption("--yd", "--yt-dlp-fallback")]
     public bool UseYtdlp { get; set; }
 
+    public const string DefaultArgument = "\"{id}\" -f bestaudio/best -o \"{savepath-noext}.%(ext)s\" -x";
+
     /// Command-line arguments passed to yt-dlp. Supports {id} and {savepath-noext} placeholders.
-    [SettingOption("--yda", "--yt-dlp-argument")]
+    /// Unset uses <see cref="DefaultArgument"/>.
+    [SettingOption("--yda", "--yt-dlp-argument", Formatter = nameof(FormatArgument))]
     public string? YtdlpArgument { get; set; }
+
+    private static string FormatArgument(string? argument) => string.IsNullOrEmpty(argument) ? DefaultArgument : argument;
 }

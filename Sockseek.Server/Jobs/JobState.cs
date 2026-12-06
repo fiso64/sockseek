@@ -300,18 +300,15 @@ internal sealed class JobState
         };
         if (manifest == null || attemptNumber is { } requested && requested != manifest.AttemptNumber)
             return null;
-        int plannedCount = manifest.Plan.Entries.Count;
-        int totalCount = checked(plannedCount + manifest.SupplementalJobIds.Count);
+        int totalCount = manifest.Plan.Entries.Count;
         int first = (int)Math.Min((long)afterOrdinal + 1, totalCount);
         int end = (int)Math.Min((long)first + limit, totalCount);
         var items = new DirectoryManifestEntryDto[end - first];
         for (int ordinal = first; ordinal < end; ordinal++)
         {
-            var entry = ordinal < plannedCount ? manifest.Plan.Entries[ordinal] : null;
-            Guid? childId = ordinal >= plannedCount
-                ? manifest.SupplementalJobIds[ordinal - plannedCount]
-                : manifest.ChildrenMaterialized && ordinal < manifest.EntryJobIds.Count
-                    ? manifest.EntryJobIds[ordinal] : null;
+            var entry = manifest.Plan.Entries[ordinal];
+            Guid? childId = manifest.ChildrenMaterialized && ordinal < manifest.EntryJobIds.Count
+                ? manifest.EntryJobIds[ordinal] : null;
             JobSnapshot? child = childId is Guid id ? jobs.GetValueOrDefault(id) : null;
             FileDownloadStateSnapshot? file = child?.Payload switch
             {
@@ -319,21 +316,10 @@ internal sealed class JobState
                 RemoteFileJobSnapshotPayload remote => remote.File,
                 _ => null,
             };
-            PeerFileTarget? retainedTarget = entry?.Target ??
-                (manifest.SupplementalTargets is { } supplementalTargets && ordinal >= plannedCount
-                    && ordinal - plannedCount < supplementalTargets.Count ? supplementalTargets[ordinal - plannedCount] : null);
-            var target = retainedTarget != null ? ServerSnapshotMapper.ToPeerFileTargetDto(retainedTarget) : child?.Payload switch
-            {
-                SongJobSnapshotPayload { ResolvedTarget: { } candidate } => ServerSnapshotMapper.ToPeerFileTargetDto(candidate),
-                SongJobSnapshotPayload { ExactTarget: { } exact } => ServerSnapshotMapper.ToPeerFileTargetDto(exact),
-                SongJobSnapshotPayload { LastAttemptedCandidate: { } attempted } => ServerSnapshotMapper.ToPeerFileTargetDto(attempted),
-                RemoteFileJobSnapshotPayload remote => ServerSnapshotMapper.ToPeerFileTargetDto(remote.Target),
-                _ => null,
-            };
             items[ordinal - first] = new DirectoryManifestEntryDto(
                 ordinal,
-                target,
-                entry?.RelativeDirectoryComponents ?? [],
+                ServerSnapshotMapper.ToPeerFileTargetDto(entry.Target),
+                entry.RelativeDirectoryComponents,
                 childId,
                 child == null ? null : BuildJobSummary(child),
                 file == null ? null : ServerSnapshotMapper.ToFileDownloadStateDto(file));
@@ -345,7 +331,6 @@ internal sealed class JobState
             manifest.Plan.Entries.Count,
             manifest.Plan.TotalKnownBytes,
             manifest.ChildrenMaterialized,
-            manifest.SupplementalJobIds.Count,
             job.Revision,
             items,
             more ? items[^1].Ordinal : null);
@@ -914,7 +899,7 @@ internal sealed class JobState
     {
         if (!manifest.ChildrenMaterialized)
             return [];
-        var ownedIds = manifest.EntryJobIds.Concat(manifest.SupplementalJobIds).ToHashSet();
+        var ownedIds = manifest.EntryJobIds.ToHashSet();
         return children.Where(child => ownedIds.Contains(child.Id));
     }
 
@@ -1049,14 +1034,13 @@ internal sealed class JobState
             State = state;
             plannedBytes = manifest.Plan.TotalKnownBytes;
             plannedUnknownCount = manifest.Plan.Entries.Count(entry => entry.Target.Size is null);
-            var supplementalIds = manifest.SupplementalJobIds.ToHashSet();
             if (files.TryGetNonEnumeratedCount(out int count))
                 progress.EnsureCapacity(count);
             foreach (var file in files)
             {
                 var data = FileState(file);
                 progress.Add(file.Id, data.BytesTransferred, data.FileSize, file.LifecycleState,
-                    file.TerminalOutcome, file.SkipReason, supplementalIds.Contains(file.Id), data.Reused);
+                    file.TerminalOutcome, file.SkipReason, data.Reused);
             }
             Refresh();
         }
@@ -1088,8 +1072,8 @@ internal sealed class JobState
                 DownloadedFileCount = summary.DownloadedFileCount,
                 ReusedFileCount = summary.ReusedFileCount,
                 BytesTransferred = summary.BytesTransferred,
-                TotalKnownBytes = plannedBytes + summary.SupplementalKnownBytes,
-                UnknownFileSizeCount = plannedUnknownCount + summary.SupplementalUnknownCount,
+                TotalKnownBytes = plannedBytes,
+                UnknownFileSizeCount = plannedUnknownCount,
                 Progress = summary.GetProgress(plannedBytes),
             };
         }

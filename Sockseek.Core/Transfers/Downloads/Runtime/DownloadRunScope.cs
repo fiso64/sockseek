@@ -18,7 +18,6 @@ internal sealed class DownloadRunScope : IDisposable, IAsyncDisposable
     private readonly ILoggerFactory loggerFactory;
     private readonly ILogger<DownloadRunScope> logger;
     private readonly CancellationTokenSource appCts = new();
-    private readonly SemaphoreSlim jobSemaphore;
     private readonly SemaphoreSlim extractorSemaphore;
     private readonly DownloadFileOperations fileOperations;
     private Searcher? searcher;
@@ -52,7 +51,7 @@ internal sealed class DownloadRunScope : IDisposable, IAsyncDisposable
         this.loggerFactory = loggerFactory
             ?? Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance;
         logger = this.loggerFactory.CreateLogger<DownloadRunScope>();
-        jobSemaphore = new SemaphoreSlim(settings.ConcurrentJobs);
+        Slots = new DownloadSlots(settings.ConcurrentJobs);
         extractorSemaphore = new SemaphoreSlim(settings.ConcurrentExtractors);
         fileOperations = new DownloadFileOperations(settings.ConcurrentJobs,
             this.loggerFactory.CreateLogger<DownloadFileOperations>());
@@ -62,18 +61,7 @@ internal sealed class DownloadRunScope : IDisposable, IAsyncDisposable
 
     public CancellationToken Token => appCts.Token;
     public bool IsCancellationRequested => appCts.IsCancellationRequested;
-    public int ConcurrentJobLimit => settings.ConcurrentJobs;
-
-    // This bounds orchestration callbacks, not leaf or network concurrency. Using
-    // the larger value lets extractor-only work reach ConcurrentExtractors when it
-    // exceeds ConcurrentJobs; resulting leaf work still acquires jobSemaphore, and
-    // Soulseek searches separately obey Searcher's ConcurrentSearches semaphore.
-    // TODO [LOW PRIORITY][PERFORMANCE]: The window is per fan-out. Concurrently
-    // extracted nested JobLists can therefore each admit a window of execution
-    // callbacks waiting for leaf slots, without exceeding the leaf/search
-    // limits. Consider phase-specific scheduling only if load tests show this is
-    // material in practice. Known-member registration is independent of this window.
-    public int ConcurrentSchedulingLimit => Math.Max(settings.ConcurrentJobs, settings.ConcurrentExtractors);
+    public DownloadSlots Slots { get; }
 
     public Searcher Searcher => searcher
         ?? throw new InvalidOperationException("Engine search services have not been initialized.");
@@ -132,6 +120,7 @@ internal sealed class DownloadRunScope : IDisposable, IAsyncDisposable
             events,
             peerTransfers,
             fileOperations,
+            Slots,
             loggerFactory.CreateLogger<ExactPeerFileTransferRunner>(), appCts.Token);
 
         if (automaticStaleChecksEnabled)
@@ -139,32 +128,6 @@ internal sealed class DownloadRunScope : IDisposable, IAsyncDisposable
 
         DownloadLogMessages.ServicesInitialized(logger);
         servicesInitialized = true;
-    }
-
-    public async Task WithJobSlot(CancellationToken ct, Func<Task> action)
-    {
-        await jobSemaphore.WaitAsync(ct);
-        try
-        {
-            await action();
-        }
-        finally
-        {
-            jobSemaphore.Release();
-        }
-    }
-
-    public async Task<T> WithJobSlot<T>(CancellationToken ct, Func<Task<T>> action)
-    {
-        await jobSemaphore.WaitAsync(ct);
-        try
-        {
-            return await action();
-        }
-        finally
-        {
-            jobSemaphore.Release();
-        }
     }
 
     public async Task<T> WithExtractorSlot<T>(CancellationToken ct, Func<Task<T>> action)
@@ -219,7 +182,7 @@ internal sealed class DownloadRunScope : IDisposable, IAsyncDisposable
     {
         searcher?.Dispose();
         fileOperations.Dispose();
-        jobSemaphore.Dispose();
+        Slots.Dispose();
         extractorSemaphore.Dispose();
         initializationGate.Dispose();
         appCts.Dispose();

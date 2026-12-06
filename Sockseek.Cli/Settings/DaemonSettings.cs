@@ -4,6 +4,11 @@ using Sockseek.Server;
 
 namespace Sockseek.Cli;
 
+/// PreferUi: a stored setting replaces the configured one. PreferConfig: a stored
+/// setting applies only where the configuration file sets nothing. Disabled:
+/// stored settings are ignored and cannot be read or changed remotely.
+public enum SettingsPolicy { PreferUi, PreferConfig, Disabled }
+
 /// Settings consumed by the CLI launcher when hosting `Sockseek daemon`.
 public class DaemonSettings
 {
@@ -11,7 +16,7 @@ public class DaemonSettings
     // defaults or share their collections with a bound settings instance.
     private static readonly ServerOptions Defaults = new();
 
-    [SettingOption("--web-ui-dir", DefaultProfileOnly = true)]
+    [SettingOption("--web-ui-dir", DefaultProfileOnly = true, OperatorOnly = true)]
     public string? WebUiDirectory { get; set; }
 
     [SettingOption("--web-theme", DefaultProfileOnly = true), SettingReloadable]
@@ -30,32 +35,47 @@ public class DaemonSettings
     [Required, RegularExpression("^(relevance|upload-speed|queue-depth)$")]
     public string WebDefaultSort { get; set; } = Defaults.WebUi.DefaultSort;
 
+    [SettingOption("--web-file-type-labels", DefaultProfileOnly = true), SettingReloadable]
+    public bool WebFileTypeLabels { get; set; } = Defaults.WebUi.FileTypeLabels;
+
+    [SettingOption("--web-sidebar-icons", DefaultProfileOnly = true), SettingReloadable]
+    public bool WebSidebarIcons { get; set; } = Defaults.WebUi.SidebarIcons;
+
     [SettingOption("--web-search-completions", DefaultProfileOnly = true), SettingReloadable]
     public bool WebSearchCompletions { get; set; } = Defaults.WebUi.SearchCompletions;
 
-    [SettingOption("--no-docs", Negate = true, DefaultProfileOnly = true), SettingReloadable]
+    [SettingOption("--docs", DefaultProfileOnly = true), SettingReloadable]
     public bool ServeDocumentation { get; set; } = Defaults.ServeDocumentation;
 
-    [SettingOption("--no-update-check", Negate = true, DefaultProfileOnly = true), SettingReloadable]
+    [SettingOption("--update-check", DefaultProfileOnly = true), SettingReloadable]
     public bool CheckForUpdates { get; set; } = true;
 
-    [SettingOption("--no-config-watch", DefaultProfileOnly = true)]
-    public bool NoConfigWatch { get; set; }
+    [SettingOption("--config-watch", DefaultProfileOnly = true, OperatorOnly = true)]
+    public bool ConfigWatch { get; set; } = true;
 
-    [SettingOption("--web-username", DefaultProfileOnly = true)]
+    /// Whether stored settings (web UI, `sockseek settings`) win over the configuration file.
+    [SettingOption("--web-settings-policy", DefaultProfileOnly = true, OperatorOnly = true), SettingReloadable]
+    public SettingsPolicy SettingsPolicy { get; set; }
+
+    [SettingOption("--web-username", DefaultProfileOnly = true, OperatorOnly = true)]
     public string WebUsername { get; set; } = Defaults.Authentication.Username;
-    [SettingOption("--web-password-file", DefaultProfileOnly = true)]
+    [SettingOption("--web-password-file", DefaultProfileOnly = true, OperatorOnly = true)]
     public string? WebPasswordFile { get; set; }
-    [SettingOption("--web-password-hash", DefaultProfileOnly = true)]
+    [SettingOption("--web-password-hash", DefaultProfileOnly = true, OperatorOnly = true, Secret = true)]
     public string? WebPasswordHash { get; set; }
     [SettingOption("--web-session-lifetime", Parser = nameof(ParseSessionLifetime), DefaultProfileOnly = true), SettingReloadable]
     public TimeSpan WebSessionLifetime { get; set; } = Defaults.Authentication.SessionLifetime;
-    [SettingOption("--trusted-proxies", ListSyntax = OptionListSyntax.CommaSeparated, DefaultProfileOnly = true)]
+    [SettingOption("--trusted-proxies", ListSyntax = OptionListSyntax.CommaSeparated, DefaultProfileOnly = true, OperatorOnly = true)]
     public string[] TrustedProxies { get; set; } = [.. Defaults.Authentication.TrustedProxies];
-    [SettingOption("--no-auth", Negate = true, DefaultProfileOnly = true)]
+    [SettingOption("--auth", DefaultProfileOnly = true, OperatorOnly = true)]
     public bool AuthenticationEnabled { get; set; } = Defaults.Authentication.Enabled;
-    [SettingOption("--allow-http-auth", DefaultProfileOnly = true)]
+    [SettingOption("--allow-http-auth", DefaultProfileOnly = true, OperatorOnly = true)]
     public bool AllowHttpAuthentication { get; set; } = Defaults.Authentication.AllowHttp;
+
+    // Checked when the configuration is read, before the daemon tries to listen.
+    private static string ParseListenIp(string value, string flag)
+        => System.Net.IPAddress.TryParse(value, out _) ? value
+            : throw new ArgumentException($"{flag} must be an IP address such as 127.0.0.1, 0.0.0.0, ::1 or ::.");
 
     private static TimeSpan ParseSessionLifetime(string value, string flag)
     {
@@ -65,16 +85,17 @@ public class DaemonSettings
     }
 
     /// IP/interface used by `Sockseek daemon` for the HTTP/SignalR API.
-    [SettingOption("--daemon-ip", "--api-ip", "--server-ip")]
+    // Where the WebUI is reached: a change made through it could lock it out.
+    [SettingOption("--daemon-ip", "--api-ip", "--server-ip", Parser = nameof(ParseListenIp), OperatorOnly = true)]
     public string ListenIp { get; set; } = "127.0.0.1";
 
     /// Port used by `Sockseek daemon` for the HTTP/SignalR API.
-    [SettingOption("--daemon-port", "--api-port", "--server-port")]
+    [SettingOption("--daemon-port", "--api-port", "--server-port", OperatorOnly = true)]
     [Range(1, 65535, ErrorMessage = "{0} must be a TCP port between 1 and 65535.")]
     public int ListenPort { get; set; } = 5030;
-    [SettingOption("--data-dir")]
+    [SettingOption("--data-dir", OperatorOnly = true)]
     public string? DataDirectory { get; set; }
-    [SettingOption("--no-retention", FixedValue = "false")]
+    [SettingOption("--retention")]
     public bool RetentionEnabled { get; set; } = Defaults.Persistence.RetentionEnabled;
     [SettingOption("--successful-job-retention-days", Parser = nameof(ParseRetentionDays))]
     public TimeSpan? CompletedJobRetention { get; set; } = Defaults.Persistence.CompletedJobHistoryAge;
@@ -139,7 +160,7 @@ public class DaemonSettings
     /// </summary>
     public void ApplyReloadable(ServerOptions options)
     {
-        options.WebUi = new(WebTheme, WebColorScheme, WebDefaultSearchMode, WebDefaultSort, WebSearchCompletions);
+        options.WebUi = new(WebTheme, WebColorScheme, WebDefaultSearchMode, WebDefaultSort, WebFileTypeLabels, WebSidebarIcons, WebSearchCompletions);
         options.ServeDocumentation = ServeDocumentation;
         options.CheckForUpdates = CheckForUpdates;
         options.Authentication.SessionLifetime = WebSessionLifetime;

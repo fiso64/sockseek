@@ -208,7 +208,7 @@ public class LocalCliBackendTests
                 inputPath,
                 "--input-type", "list",
                 "--mock-files-dir", musicRoot,
-                "--mock-files-no-read-tags",
+                "--no-mock-files-read-tags",
                 "-p", outputDir,
                 "--name-format", "{foldername}/{filename}",
                 "--no-progress",

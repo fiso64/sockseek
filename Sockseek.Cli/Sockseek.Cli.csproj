@@ -31,6 +31,9 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Setting descriptions shown by the settings API come from the reference pages. -->
+    <EmbeddedResource Include="../docs/pages/reference/options.md" LogicalName="docs/reference/options.md" />
+    <EmbeddedResource Include="../docs/pages/reference/daemon-options.md" LogicalName="docs/reference/daemon-options.md" />
     <ProjectReference Include="../Sockseek.Api/Sockseek.Api.csproj" />
     <ProjectReference Include="../Sockseek.Core/Sockseek.Core.csproj" />
     <ProjectReference Include="../Sockseek.Server/Sockseek.Server.csproj" />

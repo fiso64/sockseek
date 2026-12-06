@@ -270,7 +270,7 @@ internal static class YtDlpCommand
     internal static string BuildDownloadArguments(string id, string savePathNoExt, string ytdlpArgument = "")
     {
         if (ytdlpArgument.Length == 0)
-            ytdlpArgument = "\"{id}\" -f bestaudio/best -o \"{savepath-noext}.%(ext)s\" -x";
+            ytdlpArgument = YtDlpSettings.DefaultArgument;
 
         return ytdlpArgument
             .Replace("{id}", id)

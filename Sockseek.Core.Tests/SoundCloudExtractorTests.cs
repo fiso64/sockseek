@@ -78,7 +78,7 @@ public class SoundCloudExtractorTests
         var error = await Assert.ThrowsExactlyAsync<InvalidOperationException>(
             () => extractor.ExtractAsync("https://soundcloud.com/artist/sets/playlist", new ExtractionSettings()));
 
-        StringAssert.Contains(error.Message, "--soundcloud-token");
+        StringAssert.Contains(error.Message, "soundcloud-token");
     }
 
     [TestMethod]

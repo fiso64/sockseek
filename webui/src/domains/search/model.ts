@@ -25,12 +25,12 @@ const searchModes = {
 export type SearchResultMode = keyof typeof searchModes;
 
 export const searchModeOptions = (Object.keys(searchModes) as SearchResultMode[]).map(value => ({
-  ...searchModes[value], value, icon: value,
+  ...searchModes[value], value,
 }));
 
 /** What the picker offers: a family is also the name of its ungrouped mode. */
 export const searchFamilyOptions = (['generic', 'track', 'album'] as const).map(value => ({
-  ...searchModes[value], value, icon: value,
+  ...searchModes[value], value,
 }));
 
 export const groupCopiesLabel = 'Group copies';

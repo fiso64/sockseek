@@ -16,6 +16,29 @@ export function overviewChartLabel(timestamp: string, range: string, locale?: st
   }).format(date);
 }
 
+/** The buckets the chart's time labels and vertical grid lines sit at. */
+export function overviewChartTickIndexes(bucketCount: number): number[] {
+  const count = Math.min(7, bucketCount);
+  return Array.from({ length: count }, (_, index) =>
+    Math.round(index * (bucketCount - 1) / Math.max(1, count - 1)));
+}
+
+/** Round byte amounts for the chart's value lines: one to four up to its peak. */
+export function overviewChartValueTicks(max: number): number[] {
+  if (!(max > 0)) return [];
+  const magnitude = 10 ** Math.max(0, Math.floor(Math.log10(max / 4)));
+  const step = [1, 2, 5, 10].map(factor => factor * magnitude).find(size => max / size <= 4)!;
+  return Array.from({ length: Math.floor(max / step) }, (_, index) => (index + 1) * step);
+}
+
+const valueUnits: ReadonlyArray<[number, string]> = [[1e12, 'TB'], [1e9, 'GB'], [1e6, 'MB'], [1e3, 'KB'], [1, 'B']];
+
+/** A value line's amount, without the trailing zeros of a full byte count. */
+export function overviewChartValueLabel(bytes: number): string {
+  const [size, unit] = valueUnits.find(([size]) => bytes >= size) ?? valueUnits.at(-1)!;
+  return `${Number((bytes / size).toFixed(1))} ${unit}`;
+}
+
 export function overviewChartLabels(
   buckets: ReadonlyArray<{ startUtc: string }>,
   range: string,
@@ -25,9 +48,7 @@ export function overviewChartLabels(
   locale?: string,
 ): string[] {
   if (!buckets.length) return [];
-  const count = Math.min(7, buckets.length);
-  const indexes = Array.from({ length: count }, (_, index) =>
-    Math.round(index * (buckets.length - 1) / Math.max(1, count - 1)));
+  const indexes = overviewChartTickIndexes(buckets.length);
   const dates = indexes.map(index => new Date(buckets[index]!.startUtc));
   const labels = dates.map(date => overviewChartLabel(date.toISOString(), range, locale));
   if (range === '90d') {
@@ -82,17 +103,6 @@ export function overviewTransferRate(bytesPerSecond: number): string {
 }
 
 /** One byte scale for both directions, with three evenly spaced intervals. */
-export function overviewByteAxis(
-  downloads: readonly number[], uploads: readonly number[],
-): { maxBytes: number; labels: readonly number[] } {
-  let observed = 0;
-  for (const value of downloads) if (Number.isFinite(value) && value > observed) observed = value;
-  for (const value of uploads) if (Number.isFinite(value) && value > observed) observed = value;
-  const magnitude = 10 ** Math.max(0, Math.floor(Math.log10(Math.max(1, observed / 3))));
-  const step = Math.max(1, Math.ceil(observed / 3 / magnitude)) * magnitude;
-  return { maxBytes: step * 3, labels: [step * 3, step * 2, step, 0] };
-}
-
 export function shareRatioDelta(data: TransferAnalyticsDto | null): string {
   const current = data?.summary.shareRatio;
   const previous = data?.comparison?.summary.shareRatio;

@@ -71,6 +71,55 @@ public sealed class HistoricalSongPayloadTests
         }
     }
 
+    // Settings retained in a specification are a JSON string. Migrations that rewrite
+    // them run on the daemon's SQLite, which must keep them a string; this rewrites the
+    // skip settings into a list of folders and drops the album art settings.
+    [TestMethod]
+    public async Task SpecificationsStoredWithOldSkipAndAlbumArtSettingsAreReadableAfterMigration()
+    {
+        var settings = new Sockseek.Core.Settings.DownloadSettings();
+        settings.Output.ParentDir = "/downloads";
+        string current = Sockseek.Core.Planning.SubmissionSpecificationCodec.Serialize(
+            Sockseek.Core.Planning.SubmissionSpecification.Create(new Sockseek.Core.Jobs.AlbumJob(new() { Album = "Album" }), settings));
+        var specification = System.Text.Json.Nodes.JsonNode.Parse(current)!;
+        var retained = System.Text.Json.Nodes.JsonNode.Parse((string)specification["effectiveSettingsJson"]!)!;
+        retained["skip"] = System.Text.Json.Nodes.JsonNode.Parse("""
+            {"skipExisting":true,"skipNotFound":false,"skipMode":"Name","skipMusicDir":"/library","skipModeMusicDir":"Tag","skipCheckCond":false,"skipCheckPrefCond":true}
+            """);
+        retained["output"]!["albumArtOption"] = "Default";
+        retained["output"]!["albumArtOnly"] = false;
+        specification["effectiveSettingsJson"] = retained.ToJsonString();
+
+        string directory = Directory.CreateTempSubdirectory("sockseek-specification-migration-").FullName;
+        var options = new SockseekSqliteOptions(Path.Combine(directory, "sockseek.db"));
+        var factory = new SockseekDbContextFactory(SockseekDbContextOptions.Create(options));
+        try
+        {
+            using var owner = SqliteDatabaseOwner.Acquire(options);
+            await using var context = await factory.CreateDbContextAsync();
+            await context.Database.MigrateAsync("20261206120000_DesperateSearchIsFallbackLevelThree");
+            await context.Database.OpenConnectionAsync();
+            await context.Database.ExecuteSqlRawAsync("PRAGMA foreign_keys = OFF;");
+            string stored = specification.ToJsonString();
+            await context.Database.ExecuteSqlAsync(
+                $"INSERT INTO submission_specifications (submission_id, specification_json) VALUES ('submission', {stored});");
+
+            await context.Database.MigrateAsync();
+
+            string migrated = await context.Database.SqlQuery<string>(
+                $"SELECT specification_json AS Value FROM submission_specifications").SingleAsync();
+            var restored = Sockseek.Core.Planning.SubmissionSpecificationCodec.Deserialize(migrated).MaterializeSettings();
+            CollectionAssert.AreEqual(new[] { "/library", "/downloads" }, restored.Skip.SkipMusicDirs);
+            Assert.AreEqual(SkipMatch.Tag, restored.Skip.SkipMatch);
+            Assert.AreEqual(SkipCheck.Preferred, restored.Skip.SkipCheck);
+        }
+        finally
+        {
+            global::Tests.TestDatabase.ClearPool(factory);
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     [TestMethod]
     public void RetainedSongPreservesSelectedIdentityAndUnknownMetadata()
     {

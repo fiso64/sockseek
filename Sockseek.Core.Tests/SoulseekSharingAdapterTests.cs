@@ -182,7 +182,7 @@ public sealed class SoulseekSharingAdapterTests
         using var adapter = CreateAdapter(
             reader,
             uploads,
-            new EngineSettings { ListenPort = null });
+            new EngineSettings { Listen = false });
         Assert.IsTrue(adapter.TryUpdateExcludedSearchPhrases([]));
         var endpoint = new IPEndPoint(IPAddress.Loopback, 1234);
 

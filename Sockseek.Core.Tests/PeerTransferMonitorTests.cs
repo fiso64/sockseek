@@ -11,6 +11,117 @@ public class PeerTransferMonitorTests
 {
     private static readonly TimeSpan MaxStaleTime = TimeSpan.FromSeconds(5);
 
+    private static Task Hold(PeerTransferMonitor monitor, ISoulseekClient client, string peer, PeerWait reason,
+        CancellationToken leave = default)
+    {
+        var file = monitor.TurnFor(client, peer);
+        file.Hold(reason, leave);
+        return file.TakeWait()!;
+    }
+
+    private static bool IsHeld(PeerTransferMonitor monitor, ISoulseekClient client, string peer)
+    {
+        using var leave = new CancellationTokenSource();
+        bool held = monitor.TurnFor(client, peer).WaitIfHeld(leave.Token) != null;
+        leave.Cancel();
+        return held;
+    }
+
+    [TestMethod]
+    public async Task HeldPeer_LetsItsFilesGoOnceOurSessionHasFailedForGood()
+    {
+        using var scenario = new Scenario();
+        var client = new Tests.ClientTests.MockSoulseekClient([]);
+        bool sessionEnded = false;
+        var monitor = new PeerTransferMonitor(scenario.ActiveDownloads, scenario.Clock, sessionEnded: () => sessionEnded);
+        var parked = Hold(monitor, client, "peer", PeerWait.Unreachable);
+        await scenario.Clock.WaitForDeadlineAsync(PeerTransferMonitor.PeerRetryInterval);
+
+        client.RaiseStateChanged(SoulseekClientStates.Disconnected);
+        sessionEnded = true;
+        scenario.Advance(PeerTransferMonitor.PeerRetryInterval);
+
+        // The files end with the session's own error when they go to ask.
+        await parked.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.IsFalse(IsHeld(monitor, client, "peer"));
+    }
+
+    [TestMethod]
+    public async Task UnreachablePeer_IsTriedWithOneFileAtATimeForAsLongAsFilesWait()
+    {
+        using var scenario = new Scenario();
+        var monitor = scenario.Coordinator;
+        var client = new Tests.ClientTests.MockSoulseekClient([]);
+        Assert.IsFalse(IsHeld(monitor, client, "peer"));
+
+        // The file that failed waits from that moment, and two more join it.
+        using var leave = new CancellationTokenSource();
+        var waiting = new Queue<Task>();
+        waiting.Enqueue(Hold(monitor, client, "peer", PeerWait.Unreachable, leave.Token));
+        waiting.Enqueue(monitor.TurnFor(client, "peer").WaitIfHeld(leave.Token)!);
+        waiting.Enqueue(monitor.TurnFor(client, "peer").WaitIfHeld(leave.Token)!);
+        var deadline = TimeSpan.Zero;
+        for (int round = 0; round < 3; round++)
+        {
+            await scenario.Clock.WaitForDeadlineAsync(deadline += PeerTransferMonitor.PeerRetryInterval);
+            if (round == 1)
+            {
+                // Nothing is asked while our own session is down.
+                client.RaiseStateChanged(SoulseekClientStates.Disconnected);
+                scenario.Advance(PeerTransferMonitor.PeerRetryInterval);
+                await scenario.Clock.WaitForDeadlineAsync(deadline += PeerTransferMonitor.PeerRetryInterval);
+                client.RaiseStateChanged(SoulseekClientStates.Connected | SoulseekClientStates.LoggedIn);
+            }
+            scenario.Advance(PeerTransferMonitor.PeerRetryInterval);
+            await waiting.Dequeue().WaitAsync(TimeSpan.FromSeconds(5));
+            // It fails again, and goes to the back of the line.
+            waiting.Enqueue(Hold(monitor, client, "peer", PeerWait.Unreachable, leave.Token));
+        }
+
+        // Only one file tried the peer each time: the others are all still waiting.
+        Assert.AreEqual(3, waiting.Count);
+        leave.Cancel();
+        foreach (var wait in waiting) await Assert.ThrowsAsync<OperationCanceledException>(() => wait);
+        // The hold ended with its last waiting file, and so did the asking after the peer.
+        Assert.IsFalse(IsHeld(monitor, client, "peer"));
+    }
+
+    [TestMethod]
+    public async Task HeldPeer_ThatAnswersLetsItsFilesAsk_AndAFileWaitsAgainWhenItIsHeldAnew()
+    {
+        using var scenario = new Scenario();
+        var monitor = scenario.Coordinator;
+        var client = new Tests.ClientTests.MockSoulseekClient([]);
+
+        var file = monitor.TurnFor(client, "busy");
+        file.Hold(PeerWait.Unreachable, default);
+        var released = file.TakeWait()!;
+        monitor.PeerAnswered("busy");
+        await released.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.IsNull(file.WaitIfHeld(default));
+
+        // Before its turn to ask came, another file was refused.
+        _ = Hold(monitor, client, "busy", PeerWait.QueueFull);
+        Assert.IsNotNull(file.WaitIfHeld(default));
+    }
+
+    [TestMethod]
+    public async Task FileThePeerQueuedAndThenRefused_ShowsNoRoomInItsQueue()
+    {
+        using var scenario = new Scenario();
+        var client = new Tests.ClientTests.MockSoulseekClient([]);
+        using var gaveUp = new CancellationTokenSource();
+        var waiting = Hold(scenario.Coordinator, client, "busy", PeerWait.QueueFull, gaveUp.Token);
+
+        var queued = scenario.Start("busy", @"Music\Refused.mp3");
+        scenario.ReportState(queued, TransferStates.Queued | TransferStates.Remotely, bytesTransferred: 0);
+        scenario.ReportState(queued, TransferStates.Completed | TransferStates.Rejected, bytesTransferred: 0);
+        scenario.Complete(queued);
+
+        gaveUp.Cancel();
+        await Assert.ThrowsAsync<OperationCanceledException>(() => waiting);
+    }
+
     [TestMethod]
     public async Task SchedulerTracksProgressWithoutAccumulatingDeadlines()
     {
@@ -26,9 +137,8 @@ public class PeerTransferMonitorTests
             {
                 scenario.Advance(TimeSpan.FromSeconds(1));
                 scenario.ReportProgress(attempt, second * 4096);
-                await scenario.Clock.WaitForDeadlineAsync(MaxStaleTime + TimeSpan.FromSeconds(second));
                 Assert.AreEqual(1, scenario.Clock.ActiveTimers,
-                    "Activity must replace the deadline instead of retaining a timeout for every update.");
+                    "Activity must not retain a timeout for every update.");
             }
             Assert.AreEqual(1, scenario.Clock.CreatedTimers,
                 "The scheduler must reuse its timer through an activity burst.");
@@ -36,6 +146,8 @@ public class PeerTransferMonitorTests
             var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             using var registration = attempt.Download.Cts.Token.Register(() => cancelled.TrySetResult());
             scenario.Advance(MaxStaleTime - TimeSpan.FromMilliseconds(1));
+            // The scheduler woke at the first deadline and aims at the real one.
+            await scenario.Clock.WaitForDeadlineAsync(TimeSpan.FromSeconds(4) + MaxStaleTime);
             Assert.IsFalse(attempt.Download.Cts.IsCancellationRequested);
             scenario.Advance(TimeSpan.FromMilliseconds(1));
             await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(5));
@@ -262,19 +374,24 @@ public class PeerTransferMonitorTests
     }
 
     [TestMethod]
-    public void RemotelyQueuedDownloadReportsItsPlaceOnEntryAndAtTheInterval()
+    public async Task RemotelyQueuedDownloadReportsItsPlaceOnEntryAndAtTheInterval()
     {
         using var scenario = new Scenario();
         int asked = 0;
         var client = new ClientTests.MockSoulseekClient([]) { QueuePosition = (_, _) => ++asked == 1 ? 3 : 2 };
         var reported = new List<int>();
-        var attempt = scenario.Start("user-a", @"Music\Artist - Song.mp3", client: client, queuePositionChanged: reported.Add);
+        var first = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var attempt = scenario.Start("user-a", @"Music\Artist - Song.mp3", client: client, queuePositionChanged: position =>
+        {
+            reported.Add(position);
+            first.TrySetResult();
+        });
 
         scenario.Coordinator.RequestDueQueuePositions();
         Assert.AreEqual(0, asked, "Only a download in the peer's queue has a place in it.");
 
         scenario.ReportState(attempt, TransferStates.Queued | TransferStates.Remotely, bytesTransferred: 0);
-        scenario.Coordinator.RequestDueQueuePositions();
+        await first.Task.WaitAsync(TimeSpan.FromSeconds(5));
         scenario.Coordinator.RequestDueQueuePositions();
         CollectionAssert.AreEqual(new[] { 3 }, reported);
         Assert.AreEqual(1, asked, "The peer is asked once per interval.");
@@ -384,7 +501,7 @@ public class PeerTransferMonitorTests
         }
     }
 
-    private sealed class ManualTimeProvider : TimeProvider
+    internal sealed class ManualTimeProvider : TimeProvider
     {
         private readonly object gate = new();
         private readonly List<ManualTimer> timers = [];

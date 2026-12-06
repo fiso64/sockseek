@@ -13,14 +13,12 @@ internal sealed class AlbumDownloadExecutor
     private readonly DownloadExecutionContext context;
     private readonly JobOrchestrator jobs;
     private readonly SongDownloadExecutor songDownloads;
-    private readonly AlbumImageDownloadExecutor imageDownloads;
 
     public AlbumDownloadExecutor(DownloadExecutionContext context, JobOrchestrator jobs, SongDownloadExecutor songDownloads)
     {
         this.context = context;
         this.jobs = jobs;
         this.songDownloads = songDownloads;
-        imageDownloads = new AlbumImageDownloadExecutor(context, songDownloads);
     }
 
     private static bool SameAlbumFolder(AlbumFolder left, AlbumFolder right)
@@ -63,17 +61,13 @@ internal sealed class AlbumDownloadExecutor
         }
 
         MarkCancelledAlbumFiles(job, audioResult, completion.Outcome);
-        var images = await DownloadAlbumImagesIfNeeded(job, ctx, organizer, audioResult, chosenFiles);
-        var outcome = config.Output.AlbumArtOnly
-            ? DeriveAlbumArtOnlyOutcome(job, completion.Outcome, images.ChosenFiles, images.AdditionalImages)
-            : completion.Outcome;
+        var outcome = completion.Outcome;
         if (!string.IsNullOrEmpty(job.DownloadPath))
             job.UpdateActivity(JobActivityPhase.Organizing);
         var finalization = await context.OutputFinalizer.FinalizeAlbumPlacementAsync(
             job,
             organizer,
-            images.ChosenFiles,
-            images.AdditionalImages,
+            chosenFiles,
             outcome,
             allowOverwrite: !config.Skip.SkipExisting);
         outcome = finalization.Outcome;
@@ -96,7 +90,7 @@ internal sealed class AlbumDownloadExecutor
         var folder = job.ResolvedTarget!;
         organizer.SetremoteBaseDir(folder.FolderPath);
         job.BeginAlbumTransferAttempt(folder);
-        await BoundedAsync.ForEachAsync(job.TrackJobs, context.Runtime.ConcurrentJobLimit, async song =>
+        await RunTracks(job.TrackJobs, async song =>
         {
             if (job.Retry!.RestoreOrDefer(song, song.ResolvedTarget!.Target))
             {
@@ -117,7 +111,7 @@ internal sealed class AlbumDownloadExecutor
             job.DownloadPath = Utils.GreatestCommonDirectory(completed.Select(song => song.DownloadPath!));
         var outcome = DirectoryTransferRunner.GroupOutcome(job.TrackJobs);
         var placed = await context.OutputFinalizer.FinalizeAlbumPlacementAsync(job, organizer, completed,
-            null, outcome, allowOverwrite: !job.Config.Skip.SkipExisting);
+            outcome, allowOverwrite: !job.Config.Skip.SkipExisting);
         outcome = DownloadExecutorCoordinator.OutcomeWithCurrentMetadata(job, placed.Outcome);
         if (!job.Retry!.FolderAlreadyCompleted && (job.Retry.RequestedFiles == null || job.TrackJobs.All(song => song.IsSuccessfulTerminal)))
             outcome = await songDownloads.RunOnCompleteIfApplicable(job, null, ctx, outcome);
@@ -176,90 +170,7 @@ internal sealed class AlbumDownloadExecutor
         }
     }
 
-    async Task<AlbumImageDownloadResult> DownloadAlbumImagesIfNeeded(
-        AlbumJob job,
-        JobContext ctx,
-        FileManager organizer,
-        AlbumAudioDownloadResult audioResult,
-        List<SongJob>? chosenFiles)
-    {
-        var config = job.Config;
-        if (!config.Output.AlbumArtOnly && (!audioResult.Succeeded || config.Output.EffectiveAlbumArtOption == AlbumArtOption.Default))
-            return new(chosenFiles, null);
-
-        Info(job, "downloading additional images");
-        var additionalImages = await imageDownloads.DownloadImages(job, ctx, organizer, job.ResolvedTarget);
-
-        if (chosenFiles != null && additionalImages.Count > 0)
-        {
-            var addedPaths = additionalImages
-                .Select(af => Utils.NormalizedPath(af.DownloadPath ?? ""))
-                .Where(p => !string.IsNullOrEmpty(p))
-                .ToHashSet();
-
-            chosenFiles.RemoveAll(af => af.IsNotAudio
-                && !string.IsNullOrEmpty(af.DownloadPath)
-                && addedPaths.Contains(Utils.NormalizedPath(af.DownloadPath)));
-
-            chosenFiles.AddRange(additionalImages);
-        }
-
-        return new(chosenFiles, additionalImages);
-    }
-
-    JobOutcome DeriveAlbumArtOnlyOutcome(
-        AlbumJob job,
-        JobOutcome fallbackOutcome,
-        List<SongJob>? chosenFiles,
-        List<SongJob>? additionalImages)
-    {
-        var imageFiles = (chosenFiles ?? [])
-            .Concat(additionalImages ?? [])
-            .Where(file => file.IsNotAudio)
-            .Distinct()
-            .ToList();
-
-        if (job.Cts?.IsCancellationRequested == true
-            || imageFiles.Any(file => file.FailureReason == JobFailureReason.Cancelled))
-            return JobOutcome.Cancelled(JobOrchestrator.CancellationSourceForDerivedCancellation(job, imageFiles.Cast<Job>().ToArray()));
-
-        var downloadedImages = imageFiles
-            .Where(file => file.TerminalOutcome == JobTerminalOutcome.Succeeded && !string.IsNullOrEmpty(file.DownloadPath))
-            .ToList();
-
-        if (downloadedImages.Count > 0)
-        {
-            var downloadPath = Utils.GreatestCommonDirectory(downloadedImages.Select(file => file.DownloadPath!));
-            job.DownloadPath = downloadPath;
-            return JobOutcome.Done(downloadPath);
-        }
-
-        var existingImages = imageFiles
-            .Where(file => file.IsSkippedAlreadyExists && !string.IsNullOrEmpty(file.DownloadPath))
-            .ToList();
-
-        if (existingImages.Count > 0)
-        {
-            var downloadPath = Utils.GreatestCommonDirectory(existingImages.Select(file => file.DownloadPath!));
-            job.DownloadPath = downloadPath;
-            return JobOutcome.AlreadyExists(downloadPath);
-        }
-
-        var failedImage = imageFiles.FirstOrDefault(file => file.IsUnsuccessfulTerminal);
-        if (failedImage != null)
-        {
-            return JobOutcome.Failed(
-                failedImage.FailureReason == JobFailureReason.None ? JobFailureReason.AllDownloadsFailed : failedImage.FailureReason,
-                failedImage.FailureMessage);
-        }
-
-        return fallbackOutcome.TerminalOutcome == JobTerminalOutcome.Failed
-            ? fallbackOutcome
-            : DownloadOutcomes.NoMatchingCandidates();
-    }
-
     sealed record AlbumDownloadCompletion(JobOutcome Outcome, List<SongJob>? ChosenFiles);
-    sealed record AlbumImageDownloadResult(List<SongJob>? ChosenFiles, List<SongJob>? AdditionalImages);
 
     sealed record AlbumAudioDownloadResult(
         bool Succeeded,
@@ -295,7 +206,7 @@ internal sealed class AlbumDownloadExecutor
         bool verifyStrictAlbumQuality = job.ValidationRequirement != AlbumValidationRequirement.UserAccepted
             && config.Search.StrictAlbumQuality && activeQuality.IsActive;
 
-        while (job.Results.Count > 0 && !config.Output.AlbumArtOnly)
+        while (job.Results.Count > 0)
         {
             var selection = SelectAlbumCandidate(job, state);
             if (selection == null)
@@ -388,8 +299,7 @@ internal sealed class AlbumDownloadExecutor
         if (mustBrowseBeforeDownload && !state.RetrievedFolders.Contains(chosenFolder.FolderPath))
         {
             var retrieval = await jobs.ProcessFolderRetrieval(chosenFolder, job,
-                "Verifying album track count.\n    Retrieving full folder contents...",
-                consumeJobSlot: false);
+                "Verifying album track count.\n    Retrieving full folder contents...");
             if (retrieval.RetrievalCompleted)
                 state.RetrievedFolders.Add(chosenFolder.FolderPath);
             else
@@ -455,8 +365,7 @@ internal sealed class AlbumDownloadExecutor
             && !state.RetrievedFolders.Contains(chosenFolder.FolderPath))
         {
             var retrieval = await jobs.ProcessFolderRetrieval(chosenFolder, job,
-                "Verifying strict album quality.\n    Retrieving full folder contents...",
-                consumeJobSlot: false);
+                "Verifying strict album quality.\n    Retrieving full folder contents...");
             if (retrieval.RetrievalCompleted)
                 state.RetrievedFolders.Add(chosenFolder.FolderPath);
             else
@@ -504,7 +413,7 @@ internal sealed class AlbumDownloadExecutor
             && !chosenFolder.IsFullyRetrieved
             && !state.RetrievedFolders.Contains(chosenFolder.FolderPath))
         {
-            var retrieval = await jobs.ProcessFolderRetrieval(chosenFolder, job, consumeJobSlot: false);
+            var retrieval = await jobs.ProcessFolderRetrieval(chosenFolder, job);
             if (retrieval.RetrievalCompleted)
                 state.RetrievedFolders.Add(chosenFolder.FolderPath);
         }
@@ -566,9 +475,8 @@ internal sealed class AlbumDownloadExecutor
         // folder has no alternative: its other files still download, and the
         // folder retry covers the rest.
         bool failFast = !job.IsHandPicked;
-        await BoundedAsync.ForEachAsync(
+        await RunTracks(
             job.EnsureTrackJobs(folder),
-            context.Runtime.ConcurrentJobLimit,
             async af =>
             {
                 if (af.LifecycleState != JobLifecycleState.Pending) return;
@@ -584,6 +492,13 @@ internal sealed class AlbumDownloadExecutor
                     finalizePlacement: !af.IsNotAudio);
             });
     }
+
+    /// <summary>
+    /// Asks the peer for every file of the folder, a few requests at a time.
+    /// Files the peer has queued do not hold the others back.
+    /// </summary>
+    private Task RunTracks(IEnumerable<SongJob> tracks, Func<SongJob, Task> download)
+        => context.Runtime.Slots.ForEachFileAsync(tracks, track => track, download);
 
     AlbumAudioDownloadResult ReturnSelectedFolderToManualPicker(
         AlbumJob job,

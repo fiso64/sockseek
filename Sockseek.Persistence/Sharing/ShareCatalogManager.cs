@@ -70,7 +70,7 @@ public sealed class ShareCatalogLease : IShareCatalogLease
             }
 
             var exact = new ExactLengthReadStream(file, length);
-            // Soulseek.NET 10.0.2 disposes RawBrowseResponse.Stream only after a
+            // [UPSTREAM-BUG] Soulseek.NET 10.0.2 disposes RawBrowseResponse.Stream only after a
             // successful network write. Keep this lease-expiry workaround
             // isolated here and remove it when the pinned dependency disposes
             // the raw stream in a finally block.

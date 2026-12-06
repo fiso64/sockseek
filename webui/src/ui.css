@@ -1,3 +1,20 @@
+/* The scale every feature draws from: nine type sizes, three radii. Weights are
+   400, 500 and 600, with 700 kept for page titles and the brand. */
+:root {
+  --font-2xs: .625rem;
+  --font-xs: .6875rem;
+  --font-sm: .75rem;
+  --font-md: .8125rem;
+  --font-base: .875rem;
+  --font-lg: 1rem;
+  --font-xl: 1.125rem;
+  --font-2xl: 1.375rem;
+  --font-3xl: 1.75rem;
+  --radius-sm: 3px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+}
+
 button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .loading-indicator.compact .resource-state-dot { border-color: var(--muted); border-right-color: transparent; }
@@ -6,7 +23,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
    these rules own paint and interaction states for every theme. */
 .button {
   border: 1px solid var(--border-strong);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background-color: var(--surface);
   background-image: var(--control-image);
   box-shadow: var(--control-shadow);
@@ -27,6 +44,13 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .button.primary { background-color: var(--accent-fill); border-color: transparent; color: white; }
 .button.primary:hover:not(:disabled) { background-color: color-mix(in srgb, var(--accent-fill) 85%, #000); }
 .button.danger { color: var(--danger); }
+/* Heading actions beside a single primary read as quiet text buttons. */
+.quiet-buttons .button:not(.primary, .active, [aria-pressed="true"]) {
+  border-color: transparent; background-color: transparent; background-image: none; box-shadow: none;
+}
+.quiet-buttons .button:not(.primary, .danger, .active, [aria-pressed="true"]) { color: var(--muted); }
+.quiet-buttons .button:not(.primary, .active, [aria-pressed="true"]):hover:not(:disabled) { background-color: var(--surface-subtle); }
+.quiet-buttons .button:not(.primary, .danger, .active, [aria-pressed="true"]):hover:not(:disabled) { color: var(--text); }
 .button.quiet { border-color: transparent; background-color: transparent; background-image: none; box-shadow: none; color: var(--muted); }
 .button.quiet:hover:not(:disabled, .active, [aria-expanded="true"], [aria-pressed="true"]) { background-color: var(--surface-subtle); color: var(--text); }
 .button.quiet:is(.active, [aria-pressed="true"]) { background-color: var(--accent-soft); color: var(--accent-text); }
@@ -48,7 +72,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 
 .field, .field-group, .well {
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--well);
   box-shadow: var(--field-shadow);
   color: var(--text);
@@ -74,15 +98,16 @@ select.field:hover:not(:disabled) { border-color: var(--border-strong); }
 
 .panel {
   border: 1px solid var(--panel-border);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   background: var(--panel-background);
   box-shadow: var(--panel-shadow);
 }
 .panel.inset { background: color-mix(in srgb, var(--surface) 68%, var(--well)); }
+.panel.dim { background: var(--panel-dim-background); }
 .panel.subtle { border-color: var(--border); background: var(--panel-subtle-background); box-shadow: var(--surface-shadow); }
 .popover-panel {
   border: 1px solid var(--border-strong);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   background: var(--popover-background);
   color: var(--text);
   box-shadow: var(--popover-shadow);
@@ -110,7 +135,7 @@ select.field:hover:not(:disabled) { border-color: var(--border-strong); }
 
 .menu-item {
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--text);
   text-decoration: none;
@@ -139,14 +164,29 @@ select.field:hover:not(:disabled) { border-color: var(--border-strong); }
 .surface-card.selectable:is(:hover, :focus-visible) { background-color: var(--surface-raised); }
 .surface-card.selectable:focus-visible { border-color: var(--accent); }
 .surface-card.selectable[aria-pressed="true"] { background-color: var(--selectable-card-selected-background); }
-.segmented-control { border: 1px solid var(--border); background: var(--well); box-shadow: var(--field-shadow); }
-.segmented-control > button { border: 0; background: transparent; color: var(--muted); }
+/* One switch between views or modes: a well holding its choices, as tall as a button. */
+.segmented-control { display: inline-flex; gap: 2px; min-height: 36px; padding: 2px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--well); box-shadow: var(--field-shadow); }
+.segmented-control > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: calc(var(--radius-md) - 3px);
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--font-sm);
+  font-weight: 500;
+  white-space: nowrap;
+}
 .segmented-control > button:hover { background-color: var(--surface-subtle); color: var(--text); }
+/* The chosen option is a raised neutral chip, leaving the accent to actions. */
 .segmented-control > button.active {
-  background-color: var(--accent-soft);
-  background-image: var(--selected-image);
-  color: var(--accent-text);
-  box-shadow: var(--selected-shadow);
+  background-color: var(--surface-raised);
+  background-image: var(--control-image);
+  color: var(--text);
+  box-shadow: 0 0 0 1px var(--border-strong), var(--control-shadow);
 }
 
 .badge, .status-label { border: 1px solid color-mix(in srgb, currentColor 25%, var(--border)); background-image: var(--badge-image); box-shadow: var(--badge-shadow); }
@@ -176,7 +216,7 @@ input[type="checkbox"] {
   flex: 0 0 auto;
   appearance: none;
   border: 1px solid var(--border-strong);
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
   background: var(--checkbox-background);
   background-position: center;
   background-repeat: no-repeat;
@@ -203,25 +243,28 @@ input[type="checkbox"]:indeterminate {
 
 /* Visual only: the control around it owns the role and checked state. */
 .switch {
-  width: 28px;
-  height: 16px;
+  width: 26px;
+  height: 14px;
   padding: 2px;
   border: 1px solid var(--border-strong);
-  border-radius: 8px;
+  border-radius: 999px;
   background: var(--checkbox-background);
   box-shadow: var(--checkbox-shadow);
 }
 .switch::before {
   content: '';
   display: block;
-  width: 10px;
-  height: 10px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: var(--muted);
   transition: transform 120ms ease-out;
 }
 .switch.on { border-color: var(--accent); background: var(--accent-fill); box-shadow: var(--checkbox-checked-shadow); }
 .switch.on::before { background: white; transform: translateX(12px); }
+.switch.large { width: 32px; height: 18px; }
+.switch.large::before { width: 12px; height: 12px; }
+.switch.large.on::before { transform: translateX(14px); }
 @media (prefers-reduced-motion: reduce) { .switch::before { transition: none; } }
 
 .status-label {
@@ -230,14 +273,14 @@ input[type="checkbox"]:indeterminate {
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
-  gap: 5px;
+  gap: 4px;
   min-height: 22px;
-  padding: 3px 7px;
+  padding: 2px 8px;
   border: 1px solid color-mix(in srgb, var(--status-color) 32%, var(--border));
   border-radius: 999px;
   background-color: light-dark(color-mix(in srgb, var(--status-color) 10%, var(--surface)), color-mix(in srgb, var(--status-color) 18%, var(--surface)));
   color: var(--status-color);
-  font-size: .68rem;
+  font-size: var(--font-xs);
   font-weight: 600;
   line-height: 1.2;
   white-space: nowrap;
@@ -262,11 +305,13 @@ input[type="checkbox"]:indeterminate {
 .status-label-icon { width: 18px; height: 18px; min-height: 18px; padding: 0; }
 .status-label-icon .app-icon { --app-icon-size: 11px; }
 /* An icon badge that also carries a number grows into a pill. */
-.status-label-icon.with-count { width: auto; min-width: 18px; padding: 0 6px 0 4px; gap: 3px; }
+.status-label-icon.with-count { width: auto; min-width: 18px; padding: 0 6px 0 4px; gap: 2px; }
 .status-label-count { font-variant-numeric: tabular-nums; }
-.status-details-icon { --app-icon-size: 14px; }
 button.status-label { cursor: pointer; }
-button.status-label:hover { background-color: light-dark(color-mix(in srgb, currentColor 14%, var(--surface)), color-mix(in srgb, currentColor 25%, var(--surface))); box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 25%, transparent); }
+button.status-label:hover { text-decoration: underline; text-underline-offset: 3px; }
+/* A status reads as a coloured word. An icon label (a moving transfer's
+   spinner) stays a small round badge. */
+.status-label:not(.status-label-icon) { min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
 button.status-label:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (prefers-reduced-motion: no-preference) {
   .status-label:is(.active, .searching, .receiving):not(.status-label-icon)::before,
@@ -277,7 +322,7 @@ button.status-label:focus-visible { outline: 2px solid var(--accent); outline-of
 mark.filter-match {
   color: var(--match-text);
   background: var(--match-background);
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
   box-shadow: inset 0 -1px color-mix(in srgb, currentColor 25%, transparent);
 }
 
@@ -302,23 +347,41 @@ mark.filter-match {
   z-index: 80;
   min-width: 150px;
   width: max-content;
-  padding: 5px;
-  border-radius: 9px;
+  padding: 4px;
+  border-radius: var(--radius-md);
 }
 .split-button-menu button {
   width: 100%;
   min-height: 32px;
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   padding: 0 8px;
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   text-align: left;
-  font-size: 0.74rem;
+  font-size: var(--font-sm);
 }
 .split-button-menu .split-button-check { flex: 0 0 16px; color: var(--accent); }
 
 /* An inline link inside running text, whether it navigates or acts. */
 .text-link { padding: 0; border: 0; background: transparent; color: var(--accent); font: inherit; letter-spacing: normal; text-transform: none; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
-.text-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+.text-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-sm); }
 .text-link:disabled { opacity: .5; cursor: default; }
+
+/* A file's extension as quiet text, coloured for audio formats. Every label
+   takes one width so the names beside it line up. */
+.file-type-mark {
+  flex: none; width: 22px; height: 16px; margin-inline-end: 4px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center;
+  overflow: hidden; color: var(--muted);
+  opacity: .8; font-family: "Barlow Condensed", sans-serif; font-size: 11px; font-weight: 600; letter-spacing: .02em; line-height: 1; white-space: nowrap;
+}
+.file-type-mark:empty { visibility: hidden; }
+/* The daemon may turn the labels off; rows then give up the space they took. */
+:root[data-file-type-labels="off"] .file-type-mark:not(.job-kind-mark) { display: none; }
+.file-type-mark[data-family="flac"] { color: var(--format-flac); }
+.file-type-mark[data-family="lossless"] { color: var(--format-lossless); }
+.file-type-mark[data-family="mp3"] { color: var(--format-mp3); }
+.file-type-mark[data-family="aac"] { color: var(--format-aac); }
+.file-type-mark[data-family="vorbis"] { color: var(--format-vorbis); }
+/* A file name's extension, dimmed behind the name itself. */
+.file-extension { color: var(--faint); }

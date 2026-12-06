@@ -11,11 +11,11 @@ public class EngineSettings
     [SettingOption("--user", "--username")]
     public string? Username { get; set; }
 
-    [SettingOption("--pass", "--password")]
+    [SettingOption("--pass", "--password", Secret = true)]
     [SettingOption("--password-file", CredentialFile = true)]
     public string? Password { get; set; }
 
-    [SettingOption("-l", "--login")]
+    [SettingOption("-l", "--login", Secret = true, PerInvocation = true)]
     private static void ConfigureLogin(SettingWriter changes, string value)
     {
         var parts = value.Split(';', 2);
@@ -23,13 +23,16 @@ public class EngineSettings
         changes.Set(nameof(Password), parts.Length > 1 ? parts[1] : "");
     }
 
-    [SettingOption("--rl", "--random-login")]
+    [SettingOption("--rl", "--random-login", PerInvocation = true)]
     public bool UseRandomLogin { get; set; }
 
-    /// null = don't listen (set by --no-listen).
+    /// Accept incoming peer connections on <see cref="ListenPort"/>.
+    [SettingOption("--listen")]
+    public bool Listen { get; set; } = true;
+
     [SettingOption("--lp", "--port", "--listen-port")]
-    [SettingOption("--no-listen", Clear = true)]
-    public int? ListenPort { get; set; } = 49998;
+    [System.ComponentModel.DataAnnotations.Range(1, 65535, ErrorMessage = "{0} must be a TCP port between 1 and 65535.")]
+    public int ListenPort { get; set; } = 49998;
 
     [SettingOption("--cto", "--connect-timeout")]
     public int ConnectTimeout { get; set; } = 20_000;
@@ -46,17 +49,15 @@ public class EngineSettings
 
     // ── Concurrency ───────────────────────────────────────────────────────────
 
-    /// Global limit for concurrent leaf work. Counts direct song jobs, album jobs,
-    /// group child song jobs, album-groups child album jobs, and standalone
-    /// folder retrievals. Does not count extractor jobs or song jobs inside albums.
-    [SettingOption("--cj", "--concurrent-jobs")]
-    public int ConcurrentJobs { get; set; } = 20;
-
     [SettingOption("--cs", "--concurrent-searches")]
     public int ConcurrentSearches { get; set; } = 2;
 
     [SettingOption("--ce", "--concurrent-extractors")]
     public int ConcurrentExtractors { get; set; } = 4;
+
+    /// The size of the job and peer-request pools (see DownloadSlots). Not a
+    /// user option; tests lower it.
+    internal int ConcurrentJobs { get; set; } = 20;
 
     [SettingOption("--spt", "--searches-per-time")]
     public int SearchesPerTime { get; set; } = 34;
@@ -68,7 +69,8 @@ public class EngineSettings
 
     /// Verbosity level for the engine's own log output.
     /// The CLI reads this to configure the console logger.
-    [SettingOption("-v", "--debug", "--verbose", FixedValue = "Debug")]
+    // The daemon always logs debug messages: only trace changes anything there.
+    [SettingOption("-v", "--debug", "--verbose", FixedValue = "Debug", PerInvocation = true)]
     [SettingOption("-vv", "--trace", FixedValue = "Trace")]
     public Microsoft.Extensions.Logging.LogLevel LogLevel { get; set; } = LogLevel.Information;
 
@@ -79,20 +81,20 @@ public class EngineSettings
 
     // ── Testing / mock ────────────────────────────────────────────────────────
 
-    [SettingOption("--mock-files-dir")]
+    [SettingOption("--mock-files-dir", OperatorOnly = true, PerInvocation = true)]
     public string? MockFilesDir { get; set; }
 
-    /// true = read audio tags from mock files (default). --mock-files-no-read-tags sets to false.
+    /// Read audio tags from mock files; off only reads file names.
     /// A local mock library represents a single source.
     public int DefaultMinGroupShares => string.IsNullOrEmpty(MockFilesDir) ? SearchSettings.DefaultMinShares : 1;
 
-    [SettingOption("--mock-files-no-read-tags", FixedValue = "false")]
+    [SettingOption("--mock-files-read-tags", OperatorOnly = true, PerInvocation = true)]
     public bool MockFilesReadTags { get; set; } = true;
 
-    [SettingOption("--mock-files-slow")]
+    [SettingOption("--mock-files-slow", OperatorOnly = true, PerInvocation = true)]
     public bool MockFilesSlow { get; set; }
 
-    [SettingOption("--mock-files-fail-downloads")]
+    [SettingOption("--mock-files-fail-downloads", OperatorOnly = true, PerInvocation = true)]
     public int MockFilesFailDownloads { get; set; }
     [SettingOption("--user-picture")]
     [SettingReloadable]

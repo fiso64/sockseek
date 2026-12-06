@@ -109,23 +109,6 @@ internal static class HistoricalJobDtoMapper
         return new(ToSummary(job, snapshot), ToPayload(snapshot), childCount, job.SourceJobId.HasValue);
     }
 
-    internal static PeerFileTargetDto? ToSelectedFileTarget(PersistedJob job)
-        => ToSelectedFileTarget(ReadSnapshot(job));
-
-    internal static PeerFileTargetDto? ToSelectedFileTarget(JobSnapshot snapshot)
-    {
-        PeerFileTargetDto? target = snapshot.Payload switch
-        {
-            RemoteFileJobSnapshotPayload file => ServerSnapshotMapper.ToPeerFileTargetDto(file.Target),
-            SongJobSnapshotPayload { DownloadSource: SongDownloadSource.Fallback } or SongJobSnapshotPayload { Fallback: not null } => null,
-            SongJobSnapshotPayload { ResolvedTarget: { } file } => ServerSnapshotMapper.ToPeerFileTargetDto(file),
-            SongJobSnapshotPayload { ExactTarget: { } file } => ServerSnapshotMapper.ToPeerFileTargetDto(file),
-            SongJobSnapshotPayload { LastAttemptedCandidate: { } file } => ServerSnapshotMapper.ToPeerFileTargetDto(file),
-            _ => null,
-        };
-        return target is { Size: < 0 } ? target with { Size = null } : target;
-    }
-
     private static int? ToNullableInt(long? value)
         => value.HasValue ? checked((int)value.Value) : null;
 

@@ -48,7 +48,7 @@ test('serves the WebUI at the daemon root without replacing API routes', async (
 test('retries analytics and never labels previous-range data as the selected range', async ({ page }) => {
   const releaseSnapshot = await deferInitialDaemonSnapshot(page);
   const analytics = '**/api/transfers/analytics?*';
-  const downloaded = page.locator('.overview-metric-card').first().locator('strong');
+  const downloaded = page.getByTestId('overview-downloaded').locator('strong');
   try {
     await page.route(analytics, route => route.abort());
     await page.goto('/overview');
@@ -59,7 +59,6 @@ test('retries analytics and never labels previous-range data as the selected ran
     await expect(downloaded).not.toHaveText('—');
     await expect(page.getByRole('alert')).toHaveCount(0);
   } finally { releaseSnapshot(); }
-  await expect(page.locator('.health-list').getByText('API latency').locator('..').locator('strong')).toHaveText(/^\d+ ms$/);
   await expect(page.locator('.activity-panel')).toHaveAttribute('data-bucket-seconds', /\d+/);
   // This fresh daemon cannot have a full month of retained accounting.
   await expect(page.locator('.resource-state-notice.degraded')).toHaveCount(0);
@@ -75,12 +74,12 @@ test('retries analytics and never labels previous-range data as the selected ran
     await released;
     await route.abort();
   });
-  const metricsTop = (await page.locator('.overview-metrics').boundingBox())!.y;
+  const metricsTop = (await page.locator('.overview-balance').boundingBox())!.y;
   const graphHeight = (await page.locator('.activity-panel').boundingBox())!.height;
   const rankingsTop = (await page.locator('.overview-lower-area').boundingBox())!.y;
   await page.getByRole('button', { name: '7d', exact: true }).click();
   await expect(page.getByRole('status', { name: 'Loading analytics', exact: true })).toBeVisible();
-  expect((await page.locator('.overview-metrics').boundingBox())!.y).toBe(metricsTop);
+  expect((await page.locator('.overview-balance').boundingBox())!.y).toBe(metricsTop);
   expect((await page.locator('.activity-panel').boundingBox())!.height).toBe(graphHeight);
   expect((await page.locator('.overview-lower-area').boundingBox())!.y).toBe(rankingsTop);
   await expect(downloaded).toHaveText('—');
@@ -95,15 +94,6 @@ test('retries analytics and never labels previous-range data as the selected ran
   await expect(downloaded).not.toHaveText('—');
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(page.locator('.chart-x-labels span').first()).toHaveText(/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)$/);
-  const ranking = page.getByRole('tablist', { name: 'Overview ranking' });
-  await expect(page.locator('.peers-table').first().locator('.heading')).toContainText('Downloaded');
-  await expect(page.locator('.peers-table').last().locator('.heading')).toContainText('Uploaded');
-  await ranking.getByRole('button', { name: 'Content', exact: true }).click();
-  await expect(page.locator('.overview-ranking-row.heading')).toContainText('Folder');
-  await ranking.getByRole('button', { name: 'Errors', exact: true }).click();
-  await expect(page.locator('.overview-ranking-row.heading')).toContainText('Last seen');
-  await ranking.getByRole('button', { name: 'Transfers', exact: true }).click();
-  await expect(page.locator('.peers-table').first().locator('.heading')).toContainText('Downloaded');
   await page.getByRole('button', { name: '90d', exact: true }).click();
   await expect(page.locator('.chart-x-labels span').first()).toHaveText(/^[A-Z][a-z]{2}$/);
   await expect(page.locator('.chart-x-labels span').last()).toHaveText(/^(Late )?[A-Z][a-z]{2}$/);
@@ -127,8 +117,6 @@ test('charts transferred amounts and shows both directions for the hovered inter
   });
   await page.goto('/overview');
   const chart = page.getByRole('img', { name: 'Bytes transferred per interval for 30d' });
-  await expect(page.locator('.chart-y-labels')).toContainText('30.0 MB');
-  await expect(page.locator('.chart-y-labels')).not.toContainText('/s');
   const bounds = (await chart.boundingBox())!;
   await chart.hover({ position: { x: bounds.width / 2, y: 75 } });
   const tooltip = page.getByRole('tooltip');
@@ -147,10 +135,12 @@ test('charts transferred amounts and shows both directions for the hovered inter
 test('refreshes retained analytics after the terminal transfer commit', async ({ page, daemon }) => {
   await daemon.command('hold-download');
   await page.goto('/overview');
-  const downloaded = page.locator('.overview-metric-card').first().locator('strong');
+  const downloaded = page.getByTestId('overview-downloaded').locator('strong');
   await expect(downloaded).toHaveText('0 B');
-  const runningJobs = page.getByTestId('overview-running-jobs').locator('strong');
-  await expect(runningJobs).toHaveText('0 / 0');
+  const runningJobs = page.getByTestId('overview-running-jobs');
+  const jobCounts = (running: string, rest: string) => Promise.all([
+    expect(runningJobs.locator('strong')).toHaveText(running), expect(runningJobs.locator('small')).toHaveText(rest)]);
+  await jobCounts('0', 'jobs');
   await expect(page.getByLabel('Connection status')).toHaveText('Connected, Logged In');
   const requests: string[] = [];
   page.on('request', request => {
@@ -163,9 +153,9 @@ test('refreshes retained analytics after the terminal transfer commit', async ({
     } }],
   }) });
   expect(submitted.status()).toBe(202);
-  await expect(page.getByTestId('overview-active-downloads').locator('strong')).toHaveText('1');
-  await expect(page.getByTestId('overview-active-uploads').locator('strong')).toHaveText('0');
-  await expect(runningJobs).toHaveText('2 / 0');
+  await expect(page.getByTestId('overview-active-downloads')).toHaveText('1 downloading');
+  await expect(page.getByTestId('overview-active-uploads')).toHaveText('0 uploading');
+  await jobCounts('2', 'jobs');
   expect(requests).toEqual([]);
   const refreshes: Array<number> = [];
   await page.route('**/api/transfers/analytics?*', async route => {
@@ -175,23 +165,22 @@ test('refreshes retained analytics after the terminal transfer commit', async ({
     await route.fulfill({ response });
   });
   await daemon.command('release-download');
-  await expect(page.getByTestId('overview-active-downloads').locator('strong')).toHaveText('0');
-  await expect(runningJobs).toHaveText('0 / 0');
+  await expect(page.getByTestId('overview-active-downloads')).toHaveText('0 downloading');
+  await jobCounts('0', 'jobs');
   await expect(downloaded).toHaveText('128 B');
   expect(requests).toEqual(['GET /api/transfers/analytics']);
   expect(refreshes).toContain(128);
-  await expect(page.locator('.overview-metric-card').first().locator('small')).toHaveText('1 file');
-  await expect(page.locator('.overview-metric-card').nth(2).locator('small')).toHaveText('—');
+  await expect(page.getByTestId('overview-downloaded').locator('small')).toHaveText('1 file');
+  await expect(page.getByTestId('overview-ratio').locator('small')).toHaveText('1 peer');
   await expect(page.getByRole('status', { name: 'Loading analytics', exact: true })).toHaveCount(0);
 
-  const ranking = page.locator('.ranking-panel');
-  await expect(ranking.locator('.peers-table .overview-ranking-row').nth(1)).toContainText('fixture-peer');
-  await expect(ranking.locator('.peers-table .overview-ranking-row').nth(1)).toContainText('128 B');
-  await ranking.getByRole('button', { name: 'Content', exact: true }).click();
-  // Content ranks folders downloaded from our shares by remote peers, not
-  // files we downloaded from them.
-  await expect(ranking.locator('.content-table .overview-ranking-row')).toHaveCount(1);
-  await ranking.getByRole('button', { name: 'Transfers', exact: true }).click();
+  const ranking = page.getByTestId('overview-download-peers');
+  await expect(ranking.locator('.overview-list-row')).toHaveCount(1);
+  await expect(ranking.locator('.overview-list-row')).toContainText('fixture-peer');
+  await expect(ranking.locator('.overview-list-row')).toContainText('128 B');
+  // Folders rank what remote peers downloaded from our shares, not files we
+  // downloaded from them.
+  await expect(page.getByTestId('overview-content').locator('.overview-list-row')).toHaveCount(0);
   await ranking.getByRole('button', { name: 'Actions for fixture-peer', exact: true }).click();
   await ranking.getByRole('menuitem', { name: 'Profile' }).click();
   await expect(page).toHaveURL(/\/users\/fixture-peer$/);
