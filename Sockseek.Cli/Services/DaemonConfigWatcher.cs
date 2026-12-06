@@ -54,6 +54,7 @@ internal sealed partial class DaemonConfigWatcher : BackgroundService, IDaemonSe
         this.supervisor = supervisor;
         this.logger = logger;
         current = initial;
+        ReportIgnored(initial);
         (startupEngine, _, _, startupDaemon, _) = ConfigManager.BindAll(initial.Merged, invocation);
     }
 
@@ -307,6 +308,7 @@ internal sealed partial class DaemonConfigWatcher : BackgroundService, IDaemonSe
         await supervisor.Runtime.ReloadConfigurationAsync(engine, daemon.ApplyReloadable, cancellationToken, profilePictureChanged: refreshPicture).ConfigureAwait(false);
         supervisor.Submissions.ReloadProfiles(profiles);
         Volatile.Write(ref current, candidate);
+        ReportIgnored(candidate);
         restartRequired = restartChanges.Length != 0;
         if (text != appliedText) revision++;
         appliedText = text;
@@ -329,6 +331,13 @@ internal sealed partial class DaemonConfigWatcher : BackgroundService, IDaemonSe
         => supervisor.StateStore.UpdateConfigurationStatus(new(watching, restartRequired, error != null,
             error, errorLine, revision, CanRestart, StoredSettings.SetupNeeded(Volatile.Read(ref current), invocation)));
 
+    private void ReportIgnored(DaemonConfiguration configuration)
+    {
+        if (configuration.Ignored.Count > 0) StoredSettingsIgnored(logger, string.Join(", ", configuration.Ignored));
+    }
+
+    [LoggerMessage(5016, LogLevel.Warning, "Stored settings that can no longer be stored were skipped: {Settings}. The next settings change removes them")]
+    private static partial void StoredSettingsIgnored(ILogger logger, string settings);
     [LoggerMessage(5010, LogLevel.Information, "Configuration reloaded: {ProfileCount} profiles; restart required: {RestartRequired}")]
     private static partial void Reloaded(ILogger logger, int profileCount, bool restartRequired);
     [LoggerMessage(5011, LogLevel.Warning, "Configuration reload failed ({ErrorType}){Location}; check the configuration file")]

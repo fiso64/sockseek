@@ -251,7 +251,8 @@ namespace Sockseek.Core.Services;
                 bool matches = bySong
                     ? SongMatches(file, artist, title, album, context.conditions, null)
                     : MatchesAlbum(file.Match, albumArtist, album);
-                if (!matches) continue;
+                // A scan is reused for a while: the album may have been deleted since.
+                if (!matches || !File.Exists(file.Path)) continue;
 
                 string albumDirectory = AlbumDirectory(file.Path, root);
                 string directory = combineDiscs ? albumDirectory : Path.GetDirectoryName(file.Path)!;

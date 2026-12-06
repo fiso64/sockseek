@@ -10,7 +10,12 @@ namespace Sockseek.Cli;
 /// The daemon's configuration as resolved from the file, stored settings and command line.
 public sealed record DaemonConfiguration(
     ConfigFile File, ConfigFile Stored, ConfigFile Merged, SettingsPolicy Policy,
-    EngineSettings Engine, DownloadSettings Download, DaemonSettings Daemon);
+    EngineSettings Engine, DownloadSettings Download, DaemonSettings Daemon)
+{
+    /// Stored settings that were skipped because they can no longer be stored, such as
+    /// an option a newer version renamed. The next change to stored settings drops them.
+    public IReadOnlyList<string> Ignored { get; init; } = [];
+}
 
 /// <summary>
 /// Settings changed at runtime (web UI, `sockseek settings`). They live in the
@@ -48,11 +53,12 @@ public static partial class StoredSettings
         finally { File.Delete(temporary); }
     }
 
+    private const string InputError = "Input error: ";
+
     /// Runs a stored-settings change, reporting any invalid value as an <see cref="ArgumentException"/>
     /// without the "Input error:" prefix, so that every frontend shows the same message.
     public static T Check<T>(Func<T> change)
     {
-        const string InputError = "Input error: ";
         try { return change(); }
         catch (Exception exception) when (exception is not ArgumentException || exception.Message.StartsWith(InputError, StringComparison.Ordinal))
         {
@@ -73,30 +79,65 @@ public static partial class StoredSettings
         // The policy is the operator's: read it before stored settings exist.
         var policy = ConfigManager.BindAll(file, invocation).Daemon.SettingsPolicy;
         // Disabled leaves the stored file alone and unread: enabling it again restores its settings.
-        var stored = policy == SettingsPolicy.Disabled ? new ConfigFile(FileName, []) : Parse(storedText);
+        var (stored, ignored) = policy == SettingsPolicy.Disabled ? (new ConfigFile(FileName, []), []) : Parse(storedText);
         var merged = (policy == SettingsPolicy.PreferConfig ? stored.LayeredUnder(file) : file.LayeredUnder(stored)) with { Path = file.Path };
         var (engine, download, _, daemon, _) = ConfigManager.BindAll(merged, invocation);
-        return new(file, stored, merged, policy, engine, download, daemon);
+        return new(file, stored, merged, policy, engine, download, daemon) { Ignored = ignored };
     }
 
-    private static ConfigFile Parse(string text)
+    // Sockseek writes this file. An entry it can no longer use, after an upgrade or a hand
+    // edit, is skipped on its own, so it cannot keep the daemon or settings changes from working.
+    private static (ConfigFile Stored, IReadOnlyList<string> Ignored) Parse(string text, bool strict = false)
     {
-        try
+        var kept = new StringBuilder();
+        var ignored = new List<string>();
+        bool profile = false;
+        foreach (string entry in Entries(text))
         {
-            var stored = ConfigManager.ParseConfigText(FileName, text);
-            if (stored.Profiles.Keys.FirstOrDefault(name => name != "default") is { } profile)
-                throw new ArgumentException($"Input error: Stored settings cannot define profile '{profile}'.");
-            foreach (string name in Values(stored).Keys)
-                if (ConfigManager.FindOption(name) is not { OperatorOnly: false } option || !Options.Contains(option))
-                    throw new ArgumentException($"Input error: '{name}' can only be set in the configuration file or on the command line.");
-            return stored;
+            try
+            {
+                // Stored settings have only a default profile: what a named one holds is skipped.
+                profile |= entry.StartsWith('[');
+                if (profile) throw new ArgumentException("Stored settings cannot define profiles.");
+                var parsed = ConfigManager.ParseConfigText(FileName, entry);
+                foreach (string name in Values(parsed).Keys)
+                    if (ConfigManager.FindOption(name) is not { OperatorOnly: false } option || !Options.Contains(option))
+                        throw new ArgumentException($"'{name}' cannot be stored.");
+                kept.Append(entry).Append('\n');
+            }
+            catch (Exception exception) when (exception is ArgumentException or FormatException
+                || exception.Message.StartsWith(InputError, StringComparison.Ordinal))
+            {
+                // A line number here would be read as a line of the operator's file.
+                exception.Data.Remove("ConfigLine");
+                if (strict) throw;
+                ignored.Add(entry.TrimStart().Split('\n')[0].Split('=')[0].Trim());
+            }
         }
-        catch (Exception exception)
+        return (ConfigManager.ParseConfigText(FileName, kept.ToString()), ignored);
+    }
+
+    // A setting's line with the indented lines below it: list items and multi-line values.
+    private static IEnumerable<string> Entries(string text)
+    {
+        var entry = new StringBuilder();
+        foreach (string line in text.ReplaceLineEndings("\n").Split('\n'))
         {
-            // A line number here would be read as a line of the operator's file.
-            exception.Data.Remove("ConfigLine");
-            throw;
+            string trimmed = line.Trim();
+            // Blank lines can belong to a multi-line value.
+            if (trimmed.Length == 0 || trimmed.StartsWith('#'))
+            {
+                if (entry.Length > 0) entry.Append(line).Append('\n');
+                continue;
+            }
+            if (!char.IsWhiteSpace(line[0]) && entry.Length > 0)
+            {
+                yield return entry.ToString();
+                entry.Clear();
+            }
+            entry.Append(line).Append('\n');
         }
+        if (entry.Length > 0) yield return entry.ToString();
     }
 
     /// The option's value at <paramref name="root"/>, as this option would spell it.
@@ -179,7 +220,10 @@ public static partial class StoredSettings
                 || stored.Items == null && Spell(option, fileRoot) is { Items: null } shown && shown.Text == stored.Text))
                 values.Remove(option.Name);
         }
-        return Render(values);
+        string edited = Render(values);
+        // What is skipped on reading is refused on writing.
+        Parse(edited, strict: true);
+        return edited;
     }
 
     private static string Render(IReadOnlyDictionary<string, OptionValue> values)

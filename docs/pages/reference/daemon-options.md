@@ -261,8 +261,11 @@ sockseek settings set <name> <value>...
 sockseek settings unset <name>      Remove the stored value
 ```
 
+These are the daemon's settings. One-shot downloads read only the config file.
+
 With `--remote` the command changes a running daemon. Without it, it edits the
-stored settings in the data directory (`--data-dir`).
+stored settings in the data directory (`--data-dir`) while the daemon is stopped.
+Run it as the user the daemon runs as.
 <!-- sockseek-help-topic:end -->
 
 ## Transfers

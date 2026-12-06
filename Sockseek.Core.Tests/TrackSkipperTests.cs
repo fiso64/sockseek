@@ -180,7 +180,7 @@ namespace Tests.TrackSkipperTests
         }
 
         [TestMethod]
-        public void IndexSkipper_SkipCheckCond_MissingIndexedFile_SkipsWithoutFlagButNotWithFlag()
+        public void IndexSkipper_SkipCheckRequired_MissingIndexedFile_SkipsWithoutFlagButNotWithFlag()
         {
             string missingPath = Path.Combine(_tempDir, "missing.mp3");
             var editor = CreateEditorWithDoneSong("Artist", "Title", missingPath);
@@ -199,7 +199,7 @@ namespace Tests.TrackSkipperTests
         }
 
         [TestMethod]
-        public void IndexSkipper_SkipCheckCond_FileFailingRequiredConditions_SkipsWithoutFlagButNotWithFlag()
+        public void IndexSkipper_SkipCheckRequired_FileFailingRequiredConditions_SkipsWithoutFlagButNotWithFlag()
         {
             string mp3Path = Path.Combine(_tempDir, "Artist - Title.mp3");
             File.WriteAllBytes(mp3Path, TestHelpers.EmptyMp3Bytes);
@@ -223,7 +223,7 @@ namespace Tests.TrackSkipperTests
         }
 
         [TestMethod]
-        public void IndexSkipper_SkipCheckCond_FileFailingRequiredBitrateCondition_SkipsWithoutFlagButNotWithFlag()
+        public void IndexSkipper_SkipCheckRequired_FileFailingRequiredBitrateCondition_SkipsWithoutFlagButNotWithFlag()
         {
             string mp3Path = Path.Combine(_tempDir, "Artist - Title.mp3");
             File.WriteAllBytes(mp3Path, TestHelpers.EmptyMp3Bytes);
@@ -270,7 +270,7 @@ namespace Tests.TrackSkipperTests
             var preferredSkipper = IndexSkipper.Create(true);
             Assert.IsFalse(
                 preferredSkipper.SongExists(query, CreateContext(editor, search, skipCheckPrefCond: true), out _),
-                "skip-check-pref-cond should keep searching when the existing file fails the preferred conditions.");
+                "skip-check preferred should keep searching when the existing file fails the preferred conditions.");
         }
 
         [TestMethod]
@@ -297,11 +297,11 @@ namespace Tests.TrackSkipperTests
             var preferredSkipper = IndexSkipper.Create(true);
             Assert.IsFalse(
                 preferredSkipper.SongExists(query, CreateContext(editor, search, skipCheckPrefCond: true), out _),
-                "skip-check-pref-cond should keep searching when the existing file fails the preferred bitrate condition.");
+                "skip-check preferred should keep searching when the existing file fails the preferred bitrate condition.");
         }
 
         [TestMethod]
-        public void IndexSkipper_SkipCheckCond_MissingIndexedAlbumDirectory_SkipsWithoutFlagButNotWithFlag()
+        public void IndexSkipper_SkipCheckRequired_MissingIndexedAlbumDirectory_SkipsWithoutFlagButNotWithFlag()
         {
             string missingAlbumDir = Path.Combine(_tempDir, "Missing Album");
             var editor = CreateEditorWithDoneAlbum("Artist", "Album", missingAlbumDir);
@@ -320,7 +320,7 @@ namespace Tests.TrackSkipperTests
         }
 
         [TestMethod]
-        public void IndexSkipper_SkipCheckCond_AlbumFailingFormatCondition_SkipsWithoutFlagButNotWithFlag()
+        public void IndexSkipper_SkipCheckRequired_AlbumFailingFormatCondition_SkipsWithoutFlagButNotWithFlag()
         {
             string albumDir = Path.Combine(_tempDir, "Artist", "Album");
             Directory.CreateDirectory(albumDir);
@@ -346,7 +346,7 @@ namespace Tests.TrackSkipperTests
         }
 
         [TestMethod]
-        public void IndexSkipper_SkipCheckCond_MixedAlbumFormatAndBitrateUsesCoverageForSkipping()
+        public void IndexSkipper_SkipCheckRequired_MixedAlbumFormatAndBitrateUsesCoverageForSkipping()
         {
             string albumDir = Path.Combine(_tempDir, "Artist", "Custom output name");
             Directory.CreateDirectory(albumDir);
@@ -387,7 +387,7 @@ namespace Tests.TrackSkipperTests
         }
 
         [TestMethod]
-        public void IndexSkipper_SkipCheckCond_AlbumMissingRequiredTrackTitle_SkipsWithoutFlagButNotWithFlag()
+        public void IndexSkipper_SkipCheckRequired_AlbumMissingRequiredTrackTitle_SkipsWithoutFlagButNotWithFlag()
         {
             string albumDir = Path.Combine(_tempDir, "Artist", "Album");
             Directory.CreateDirectory(albumDir);
@@ -438,7 +438,7 @@ namespace Tests.TrackSkipperTests
             var preferredSkipper = IndexSkipper.Create(true);
             Assert.IsFalse(
                 preferredSkipper.AlbumExists(album, CreateContext(editor, search, skipCheckPrefCond: true), out _),
-                "skip-check-pref-cond should keep searching when the indexed album fails preferred folder title coverage.");
+                "skip-check preferred should keep searching when the indexed album fails preferred folder title coverage.");
         }
 
     }
@@ -564,7 +564,7 @@ namespace Tests.TrackSkipperTests
         }
 
         [TestMethod]
-        public void NameSkipper_SkipCheckCond_FileFailingRequiredBitrateCondition_SkipsWithoutFlagButNotWithFlag()
+        public void NameSkipper_SkipCheckRequired_FileFailingRequiredBitrateCondition_SkipsWithoutFlagButNotWithFlag()
         {
             string mp3Path = Path.Combine(_tempDir, "Cool Artist - Great Song.mp3");
             File.WriteAllBytes(mp3Path, TestHelpers.EmptyMp3Bytes);
@@ -714,7 +714,7 @@ namespace Tests.TrackSkipperTests
         }
 
         [TestMethod]
-        public void TagSkipper_SkipCheckCond_FileFailingRequiredBitrateCondition_SkipsWithoutFlagButNotWithFlag()
+        public void TagSkipper_SkipCheckRequired_FileFailingRequiredBitrateCondition_SkipsWithoutFlagButNotWithFlag()
         {
             string mp3Path = Path.Combine(_tempDir, "tagged.mp3");
             File.WriteAllBytes(mp3Path, TestHelpers.EmptyMp3Bytes);

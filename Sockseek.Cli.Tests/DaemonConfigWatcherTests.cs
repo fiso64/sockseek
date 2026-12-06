@@ -127,6 +127,8 @@ public sealed class DaemonConfigWatcherTests
                 new([new("web-theme", "soft"), new("upload-slots", "many")]), CancellationToken.None));
             await Assert.ThrowsExactlyAsync<ArgumentException>(() => fixture.Store("web-default-sort", "relevance"));
             await Assert.ThrowsExactlyAsync<ArgumentException>(() => fixture.Store("data-dir", "/elsewhere"));
+            // The address the WebUI is reached at is not changed through it.
+            await Assert.ThrowsExactlyAsync<ArgumentException>(() => fixture.Store("daemon-ip", "localhost"));
             Assert.AreEqual(before, File.ReadAllText(fixture.StoredPath));
             Assert.AreEqual("flat", fixture.ServerOptions.WebUi.Theme);
             Assert.AreEqual("command-line", fixture.Setting("web-default-sort").Locked);
@@ -169,9 +171,16 @@ public sealed class DaemonConfigWatcherTests
             Assert.AreEqual("soft", fixture.ServerOptions.WebUi.Theme);
         }
 
-        // Stored settings apply from startup, and to the defaults of new jobs.
-        await using (var fixture = new Fixture("chat-room = a\nchat-room = +\n  - b\n", [], stored: "web-theme = \"2009\"\npref-format = flac\n"))
+        // Stored settings apply from startup, and to the defaults of new jobs. One that can no
+        // longer be stored, such as a renamed option or a value now invalid, is skipped alone.
+        await using (var fixture = new Fixture("chat-room = a\nchat-room = +\n  - b\n", [],
+            stored: "web-theme = \"2009\"\nyt-dlp = true\nuser-description = |2-\n  one\n\n  two\nupload-slots = many\npref-format = flac\n"))
         {
+            Assert.AreEqual("one\n\ntwo", fixture.Setting("user-description").Value!.Text);
+            await fixture.Store("web-theme", "soft");
+            string stored = File.ReadAllText(fixture.StoredPath);
+            Assert.IsFalse(stored.Contains("yt-dlp") || stored.Contains("upload-slots"), stored);
+            await fixture.Store("web-theme", "2009");
             // A list the file adds to is shown, and so edited, whole.
             CollectionAssert.AreEqual(new[] { "a", "b" }, fixture.Setting("chat-room").Value!.Items!.ToArray());
             Assert.AreEqual("2009", fixture.ServerOptions.WebUi.Theme);

@@ -6,8 +6,8 @@ namespace Sockseek.Cli;
 
 /// <summary>
 /// `sockseek settings`: the web UI's settings page for a terminal. A remote run
-/// asks the daemon; a local run edits the same stored settings file, which a
-/// daemon on that data directory picks up.
+/// asks the daemon; a local run edits the same stored settings file while no
+/// daemon uses that data directory.
 /// </summary>
 internal static class SettingsCommands
 {
@@ -32,6 +32,11 @@ internal static class SettingsCommands
             read = _ => Task.FromResult(StoredSettings.Describe(Current(), none, 0));
             update = (changes, _) =>
             {
+                // A running daemon knows its own command line and policy, and writes this file
+                // itself. As root, the new file would belong to root and the daemon's user could not read it.
+                if (Environment.IsPrivilegedProcess)
+                    throw new ArgumentException("Run 'sockseek settings' as the user the daemon runs as, or use --remote.");
+                using var owner = AcquireDataDirectory(invocation.Daemon.DataDirectory);
                 string text = StoredSettings.Check(() =>
                 {
                     string edited = StoredSettings.Edit(Current(), none, changes.Changes);
@@ -78,6 +83,19 @@ internal static class SettingsCommands
             }
         }
         return Program.CliExitCode.Success;
+    }
+
+    private static IDisposable AcquireDataDirectory(string? dataDirectory)
+    {
+        try
+        {
+            return Sockseek.Persistence.Sqlite.SqliteDatabaseOwner.Acquire(
+                new(Sockseek.Server.SockseekDataPaths.ResolveDatabasePath(dataDirectory)));
+        }
+        catch (InvalidOperationException)
+        {
+            throw new ArgumentException("The daemon is running: change its settings in the WebUI or with --remote.");
+        }
     }
 
     private static SettingDto Find(DaemonSettingsDto settings, string name)

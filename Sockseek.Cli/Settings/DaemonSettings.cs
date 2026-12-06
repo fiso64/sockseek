@@ -69,6 +69,11 @@ public class DaemonSettings
     [SettingOption("--allow-http-auth", DefaultProfileOnly = true, OperatorOnly = true)]
     public bool AllowHttpAuthentication { get; set; } = Defaults.Authentication.AllowHttp;
 
+    // Checked when the configuration is read, before the daemon tries to listen.
+    private static string ParseListenIp(string value, string flag)
+        => System.Net.IPAddress.TryParse(value, out _) ? value
+            : throw new ArgumentException($"{flag} must be an IP address such as 127.0.0.1, 0.0.0.0, ::1 or ::.");
+
     private static TimeSpan ParseSessionLifetime(string value, string flag)
     {
         if (TimeSpan.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, out var duration)
@@ -77,11 +82,12 @@ public class DaemonSettings
     }
 
     /// IP/interface used by `Sockseek daemon` for the HTTP/SignalR API.
-    [SettingOption("--daemon-ip", "--api-ip", "--server-ip")]
+    // Where the WebUI is reached: a change made through it could lock it out.
+    [SettingOption("--daemon-ip", "--api-ip", "--server-ip", Parser = nameof(ParseListenIp), OperatorOnly = true)]
     public string ListenIp { get; set; } = "127.0.0.1";
 
     /// Port used by `Sockseek daemon` for the HTTP/SignalR API.
-    [SettingOption("--daemon-port", "--api-port", "--server-port")]
+    [SettingOption("--daemon-port", "--api-port", "--server-port", OperatorOnly = true)]
     [Range(1, 65535, ErrorMessage = "{0} must be a TCP port between 1 and 65535.")]
     public int ListenPort { get; set; } = 5030;
     [SettingOption("--data-dir", OperatorOnly = true)]

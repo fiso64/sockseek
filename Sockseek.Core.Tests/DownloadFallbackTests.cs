@@ -731,7 +731,7 @@ namespace Tests.Core
         [TestMethod]
         public async Task IndependentAlbumRequestsDownloadAudioAndAncillaryFilesWhenSkippingDisabled()
         {
-            var outputDir = Path.Combine(Path.GetTempPath(), "Sockseek-duplicate-cache-album-art-" + Guid.NewGuid());
+            var outputDir = Path.Combine(Path.GetTempPath(), "Sockseek-independent-album-requests-" + Guid.NewGuid());
             Directory.CreateDirectory(outputDir);
 
             var audio = TestHelpers.CreateSlFile(@"Music\Album\01. Artist - Song.mp3", size: 18000, length: 180);
