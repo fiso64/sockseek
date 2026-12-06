@@ -631,7 +631,7 @@ namespace Tests.OnCompleteExecutorTests
                     $"when=already-exists scope=file hidden -- {AppendMarkerCommand(markerPath, "already-exists")}",
                 ];
                 settings.Skip.SkipExisting = true;
-                settings.Skip.SkipMode = SkipMode.Name;
+                settings.Skip.SkipMusicDirs = [outputDir];
 
                 var song = new SongJob(new SongQuery { Artist = "Artist", Title = "Track" });
                 var client = new ClientTests.MockSoulseekClient([]);

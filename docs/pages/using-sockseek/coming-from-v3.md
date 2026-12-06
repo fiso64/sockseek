@@ -18,12 +18,19 @@ Your config file is read from the same place, and inputs, file conditions, name 
 | `--aggregate-length-tol` | `--group-length-tol` |
 | `--min-shares-aggregate` | `--min-group-shares` |
 | `--input-type soulseek` | `--input-type soulseek-link` |
+| `--mock-files-no-read-tags` | `--no-mock-files-read-tags` |
+| `--yt-dlp` | `--yt-dlp-fallback` |
 
 These options no longer exist:
 
 - **`--extract-max-track-count`**: this is now the default; see below.
 - **`--concurrent-jobs`**: Use `--concurrent-searches` to pace a large download.
 - **`--shared-files` and `--shared-folders`**: they only set the numbers reported to the Soulseek server. The daemon now [shares real folders](./daemon.md) and reports their actual counts.
+- **`--skip-mode-output-dir` and `--skip-mode-music-dir`**: inputs that keep an index skip what it records unless `--no-skip-existing` is set. To match files in the download folder by name or tag, list it with `--skip-music-dir`, which now takes several folders, and choose the match with `--skip-match name|tag`.
+- **`--skip-check-cond` and `--skip-check-pref-cond`**: use `--skip-check required` or `--skip-check preferred`.
+- **`--album-art` and `--album-art-only`**: albums are downloaded with the images in their folder.
+
+Downloads no longer open a Spotify login in the browser, and `--spotify-token` is gone. Log in once with `sockseek spotify-login` and set `spotify-refresh` to the token it prints. See [setting up Spotify](../downloading/auto-downloads.md#setting-up-spotify).
 
 ## Changed defaults
 

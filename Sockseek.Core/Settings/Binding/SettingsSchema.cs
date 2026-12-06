@@ -241,6 +241,7 @@ public sealed class SettingMember
     public Type ValueType { get; }
     public bool Reloadable { get; }
     public object? Get(object root) => SettingsSchema.Get(member, SettingsSchema.Parent(root, parents));
+    internal T? Attribute<T>() where T : Attribute => member.GetCustomAttribute<T>();
     internal void Set(object root, object? value) => SettingsSchema.Set(member, SettingsSchema.Parent(root, parents), value);
 
     internal void Validate(object? value, string? argument = null)

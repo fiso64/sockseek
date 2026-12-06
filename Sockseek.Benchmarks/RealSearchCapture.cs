@@ -51,7 +51,7 @@ internal static class RealSearchCapture
         var engineSettings = new EngineSettings
         {
             UseRandomLogin = true,
-            ListenPort = null,
+            Listen = false,
         };
         using var manager = new SoulseekClientManager(engineSettings);
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(Math.Max(30, timeout / 1000 + 30)));

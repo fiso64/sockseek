@@ -21,7 +21,6 @@ public static class JobPreparer
     {
         var contexts = new Dictionary<Guid, JobContext>();
         var editors  = new Dictionary<(string path, OutputFileKind kind, bool readOnly), DownloadOutputFile>();
-        var skippers = new Dictionary<(string dir, SkipMode mode, bool checkCond), TrackSkipper>();
         resolver ??= DefaultJobSettingsResolver.Instance;
         indexes ??= new DownloadIndexStore();
 
@@ -29,7 +28,7 @@ public static class JobPreparer
         foreach (var job in queue.Jobs)
         {
             job.WorkflowId = queue.WorkflowId;
-            PrepareJob(job, queue, indexByDefault, OutputScope.Empty, startConfig, contexts, editors, skippers, resolver,
+            PrepareJob(job, queue, indexByDefault, OutputScope.Empty, startConfig, contexts, editors, resolver,
                 JobSettingsInheritance.None, indexes);
         }
 
@@ -49,7 +48,6 @@ public static class JobPreparer
     {
         var newContexts = new Dictionary<Guid, JobContext>();
         var editors     = new Dictionary<(string path, OutputFileKind kind, bool readOnly), DownloadOutputFile>();
-        var skippers    = new Dictionary<(string dir, SkipMode mode, bool checkCond), TrackSkipper>();
         resolver ??= DefaultJobSettingsResolver.Instance;
         indexes ??= new DownloadIndexStore();
 
@@ -59,12 +57,6 @@ public static class JobPreparer
                 editors[(parentCtx.IndexEditor.Path, parentCtx.IndexEditor.Kind, !parentCtx.IndexEditor.IsWritable)] = parentCtx.IndexEditor;
             if (parentCtx.PlaylistEditor != null)
                 editors[(parentCtx.PlaylistEditor.Path, parentCtx.PlaylistEditor.Kind, !parentCtx.PlaylistEditor.IsWritable)] = parentCtx.PlaylistEditor;
-
-            bool checkCond = parentConfig.Skip.SkipCheckCond || parentConfig.Skip.SkipCheckPrefCond;
-            if (parentCtx.OutputDirSkipper != null && parentConfig.Output.ParentDir != null)
-                skippers[(parentConfig.Output.ParentDir, parentConfig.Skip.SkipMode, checkCond)] = parentCtx.OutputDirSkipper;
-            if (parentCtx.MusicDirSkipper != null && parentConfig.Skip.SkipMusicDir != null)
-                skippers[(parentConfig.Skip.SkipMusicDir, parentConfig.Skip.SkipModeMusicDir, checkCond)] = parentCtx.MusicDirSkipper;
         }
 
         var inheritedScope = parentCtx?.OutputScope ?? OutputScope.Empty;
@@ -84,7 +76,7 @@ public static class JobPreparer
         var rootInheritance = parentCtx != null || explicitOwnerList != null
             ? JobSettingsInheritance.SearchConstraints
             : JobSettingsInheritance.None;
-        PrepareJob(root, ownerList, HasDefaultIndex(ownerList), inheritedScope, parentConfig, newContexts, editors, skippers, resolver,
+        PrepareJob(root, ownerList, HasDefaultIndex(ownerList), inheritedScope, parentConfig, newContexts, editors, resolver,
             rootInheritance, indexes, useInheritedScopeForRootEditors, rootSettingsAreFinal,
             syntheticOwner: root is not JobList && explicitOwnerList is null);
         return newContexts;
@@ -148,7 +140,6 @@ public static class JobPreparer
         DownloadSettings parentConfig,
         Dictionary<Guid, JobContext> contexts,
         Dictionary<(string, OutputFileKind, bool), DownloadOutputFile> editors,
-        Dictionary<(string, SkipMode, bool), TrackSkipper> skippers,
         IJobSettingsResolver resolver,
         JobSettingsInheritance inheritance,
         DownloadIndexStore indexes,
@@ -179,7 +170,7 @@ public static class JobPreparer
         SetupIndexEditor(job, ctx, ownerList, indexByDefault, editors, syntheticOwner, indexes);
         SetupPlaylistEditor(job, ctx, ownerList, editors, syntheticOwner);
         if (job is not (RemoteFileJob or RemoteDirectoryJob) && job.Config.Skip.SkipExisting)
-            SetupSkippers(job.Config, ctx, skippers);
+            SetupSkippers(job.Config, ctx);
 
         contexts[job.Id] = ctx;
 
@@ -194,7 +185,7 @@ public static class JobPreparer
                 // A prepared list is one workflow, including directly supplied
                 // Core trees that did not pass through an extractor or daemon.
                 child.WorkflowId = childList.WorkflowId;
-                PrepareJob(child, childList, childIndexByDefault, childScope, job.Config, contexts, editors, skippers, resolver,
+                PrepareJob(child, childList, childIndexByDefault, childScope, job.Config, contexts, editors, resolver,
                     JobSettingsInheritance.SearchConstraints, indexes,
                     settingsAreFinal: child.PlannedSettings != null);
             }
@@ -284,7 +275,7 @@ public static class JobPreparer
         bool writeIndex = WillWriteIndex(config, indexByDefault);
 
         bool needIndex = writeIndex
-            || (config.Skip.SkipExisting && config.Skip.SkipMode == SkipMode.Index)
+            || config.Skip.SkipExisting
             || config.Skip.SkipNotFound;
 
         if (!needIndex) return;
@@ -340,21 +331,19 @@ public static class JobPreparer
             ? path.Replace("{playlist-name}", (owner.ItemName ?? job.ItemNameOrSource()).ReplaceInvalidChars(" ").Trim())
             : scope.ScopedPath(output, "_index.csv");
 
-    internal static void SetupSkippers(DownloadSettings config, JobContext ctx,
-        Dictionary<(string, SkipMode, bool), TrackSkipper> skippers)
+    // The index records what this input downloaded before; the music folders are
+    // scanned. Both are checked whenever existing items are skipped.
+    internal static void SetupSkippers(DownloadSettings config, JobContext ctx)
     {
-        bool checkConditions = config.Skip.SkipCheckCond || config.Skip.SkipCheckPrefCond;
-        ctx.OutputDirSkipper = Get(OutputScope.OutputParentDir(config.Output), config.Skip.SkipMode);
-        if (config.Skip.SkipMusicDir is { } library)
-            ctx.MusicDirSkipper = Get(library, config.Skip.SkipModeMusicDir);
-
-        TrackSkipper Get(string directory, SkipMode mode)
+        bool checkConditions = config.Skip.SkipCheck switch
         {
-            var key = (directory, mode, checkConditions);
-            if (!skippers.TryGetValue(key, out var skipper))
-                skippers.Add(key, skipper = TrackSkipperRegistry.GetSkipper(mode, directory, checkConditions));
-            return skipper;
-        }
+            SkipCheck.Off => false,
+            SkipCheck.Required or SkipCheck.Preferred => true,
+            _ => throw new ArgumentException($"Invalid skip-check '{config.Skip.SkipCheck}'."),
+        };
+        ctx.IndexSkipper = IndexSkipper.Create(checkConditions);
+        ctx.MusicFolderSkippers = config.Skip.SkipMusicDirs
+            .Select(folder => MusicFolderScans.Get(folder, config.Skip.SkipMatch, checkConditions)).ToArray();
     }
 
     // This is an owner-list property. Compute it at each traversal boundary,
@@ -372,8 +361,8 @@ public class JobContext
     internal JobList?     PreparationOwner    { get; set; }
     public DownloadOutputFile?     PlaylistEditor        { get; set; }
     public DownloadOutputFile?     IndexEditor           { get; set; }
-    public TrackSkipper?  OutputDirSkipper      { get; set; }
-    public TrackSkipper?  MusicDirSkipper       { get; set; }
+    public IndexSkipper?  IndexSkipper          { get; set; }
+    public IReadOnlyList<TrackSkipper> MusicFolderSkippers { get; set; } = [];
     public OutputScope    OutputScope           { get; set; } = OutputScope.Empty;
     public bool           PreprocessTracks      { get; set; } = true;
     public bool           EnablesIndexByDefault { get; set; }

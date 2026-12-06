@@ -358,7 +358,6 @@ public sealed partial class JobReadService(EngineStateStore live, EngineSupervis
             retained.EntryCount,
             retained.TotalKnownBytes,
             retained.ChildrenMaterialized,
-            retained.SupplementalEntryCount,
             retained.JobRevision,
             retained.Items.Select(item =>
             {
@@ -371,8 +370,7 @@ public sealed partial class JobReadService(EngineStateStore live, EngineSupervis
                 };
                 return new DirectoryManifestEntryDto(
                     item.Ordinal,
-                    item.Target != null ? ServerSnapshotMapper.ToPeerFileTargetDto(item.Target)
-                        : child == null ? null : HistoricalJobDtoMapper.ToSelectedFileTarget(child),
+                    ServerSnapshotMapper.ToPeerFileTargetDto(item.Target),
                     item.RelativeDirectoryComponents,
                     item.ChildJobId,
                     item.Child == null ? null : HistoricalJobDtoMapper.ToSummary(item.Child, child!),

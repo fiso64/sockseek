@@ -102,7 +102,7 @@ public sealed class SoulseekSharingAdapter : ISoulseekInboundRequestRouter, IDis
         this.settings = settings ?? throw new ArgumentNullException(nameof(settings));
         this.clientProvider = clientProvider ?? throw new ArgumentNullException(nameof(clientProvider));
         profile = localProfile ?? new LocalUserProfile("", null);
-        uploadServingEnabled = settings.ListenPort is not null;
+        uploadServingEnabled = settings.Listen;
     }
 
     public void UpdateSettings(EngineSettings settings) => Volatile.Write(ref this.settings, settings);

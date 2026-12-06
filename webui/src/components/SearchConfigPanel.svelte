@@ -18,6 +18,7 @@
   import Notice from './Notice.svelte';
   import SearchFormatControl from './SearchFormatControl.svelte';
   import ManualLink from './ManualLink.svelte';
+  import SettingLink from './SettingLink.svelte';
   import IntegerInput from './IntegerInput.svelte';
   import Icon from './Icon.svelte';
 
@@ -213,7 +214,7 @@
     <HelpPopover title="Filtering and ranking" testId="search-config-tabs-help">
       {#snippet children()}
         <span>Filtering hides results that don't meet a condition. Ranking keeps every result and orders them by your preferences. Ranking is only available when using "Relevance" sorting.</span>
-        <span><ManualLink topic="rankingAndFiltering">Ranking and filtering</ManualLink></span>
+        <span><SettingLink section="format" onfollow={onclose}>Edit defaults</SettingLink> · <ManualLink topic="rankingAndFiltering">Docs</ManualLink></span>
       {/snippet}
     </HelpPopover>
     {#if showActions || profiles}

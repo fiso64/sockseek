@@ -448,7 +448,7 @@ namespace Tests.FileManagerTests
 
             var allFiles = new List<SongJob> { file1, file2, coverFile };
 
-            manager.OrganizeAlbum(job, allFiles, null, remainingOnly: false);
+            manager.OrganizeAlbum(job, allFiles, remainingOnly: false);
 
             string expectedAudio1 = Path.Combine(testRoot, "OrgTest", "Artist1", "Album1", "01. Track1.mp3");
             string expectedAudio2 = Path.Combine(testRoot, "OrgTest", "Artist1", "Album1", "02. Track2.mp3");

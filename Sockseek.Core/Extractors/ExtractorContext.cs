@@ -4,31 +4,21 @@ namespace Sockseek.Core.Extractors;
 
 public sealed class ExtractorContext
 {
-    public static ExtractorContext None { get; } = new(
-        NullJobLog.Instance,
-        NullSensitiveOutput.Instance);
+    public static ExtractorContext None { get; } = new(NullJobLog.Instance);
 
     public IJobLog Log { get; }
-    public ISensitiveOutput SensitiveOutput { get; }
 
-    private ExtractorContext(IJobLog log, ISensitiveOutput sensitiveOutput)
-    {
-        Log = log;
-        SensitiveOutput = sensitiveOutput;
-    }
+    private ExtractorContext(IJobLog log) => Log = log;
 
     /// <summary>Collects what the extractor reports, for a job that has no activity stream yet.</summary>
     public static ExtractorContext Recording(ICollection<ExtractionNote> notes)
-        => new(new RecordingJobLog(notes), NullSensitiveOutput.Instance);
+        => new(new RecordingJobLog(notes));
 
     public static ExtractorContext ForJob(
         Job job,
         DownloadEvents events,
-        string? source = null,
-        ISensitiveOutput? sensitiveOutput = null)
-        => new(
-            new EventExtractorJobLog(job, events, source),
-            sensitiveOutput ?? NullSensitiveOutput.Instance);
+        string? source = null)
+        => new(new EventExtractorJobLog(job, events, source));
 }
 
 public interface IJobLog
@@ -62,18 +52,6 @@ internal sealed class EventExtractorJobLog(Job job, DownloadEvents events, strin
 
     private void Log(LogLevel level, string message)
         => events.RaiseJobMessage(job, level, source, message);
-}
-
-public interface ISensitiveOutput
-{
-    void WriteLine(string value);
-}
-
-public sealed class NullSensitiveOutput : ISensitiveOutput
-{
-    public static NullSensitiveOutput Instance { get; } = new();
-    private NullSensitiveOutput() { }
-    public void WriteLine(string value) { }
 }
 
 internal sealed class NullJobLog : IJobLog

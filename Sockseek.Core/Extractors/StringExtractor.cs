@@ -36,7 +36,7 @@ namespace Sockseek.Core.Extractors;
             // Catch the common mistake of passing a local file path without --input-type.
             var expanded = Utils.ExpandVariables(input);
             if (File.Exists(expanded))
-                throw new ArgumentException($"Input is a local file. To read it as a track list, specify --input-type list or --input-type csv.");
+                throw new ArgumentException("Input is a local file. To read it as a track list, set the input type to list or csv.");
             context ??= ExtractorContext.None;
             ParseArgs(input, isAlbum,
                 out string artist, out string title, out string album, out string uri, out int length,

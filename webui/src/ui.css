@@ -262,6 +262,9 @@ input[type="checkbox"]:indeterminate {
 }
 .switch.on { border-color: var(--accent); background: var(--accent-fill); box-shadow: var(--checkbox-checked-shadow); }
 .switch.on::before { background: white; transform: translateX(12px); }
+.switch.large { width: 32px; height: 18px; }
+.switch.large::before { width: 12px; height: 12px; }
+.switch.large.on::before { transform: translateX(14px); }
 @media (prefers-reduced-motion: reduce) { .switch::before { transition: none; } }
 
 .status-label {

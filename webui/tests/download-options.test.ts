@@ -10,7 +10,7 @@ it('uses daemon values rather than prototype defaults and reports an incomplete 
   const resolved: Schema<'EffectiveDownloadSettingsDto'> = {
     values: { skip: { skipExisting: false }, search: { noBrowseFolder: true }, output: { parentDir: '/downloads', nameFormat: '', writePlaylist: true } },
     onCompleteCommandCount: 0, regexRuleCount: 0, spotifyClientIdConfigured: false, spotifyClientSecretConfigured: false,
-    spotifyTokenConfigured: false, spotifyRefreshConfigured: false, youTubeApiKeyConfigured: false,
+    spotifyRefreshConfigured: false, youTubeApiKeyConfigured: false,
     ytDlpArgumentConfigured: false, bandcampHtmlFileConfigured: false, soundCloudTokenConfigured: false,
   };
   expect(downloadOptionsFromResolved(resolved)).toEqual({ skipExisting: false, loadFullAlbumFolder: false, outputParentDir: '/downloads', nameFormat: '', writePlaylist: true });
@@ -37,7 +37,7 @@ it('keeps mixed selection defaults unset until explicitly changed', () => {
       parentDir: '/downloads', nameFormat: '{title}', writePlaylist: false,
     } },
     onCompleteCommandCount: 0, regexRuleCount: 0, spotifyClientIdConfigured: false,
-    spotifyClientSecretConfigured: false, spotifyTokenConfigured: false,
+    spotifyClientSecretConfigured: false,
     spotifyRefreshConfigured: false, youTubeApiKeyConfigured: false,
     ytDlpArgumentConfigured: false, bandcampHtmlFileConfigured: false, soundCloudTokenConfigured: false,
   });
@@ -59,7 +59,7 @@ it('applies the album folder option to directories even beside exact files', () 
     values: { skip: { skipExisting: true }, search: { noBrowseFolder: false },
       output: { parentDir: '/downloads', nameFormat: '', writePlaylist: false } },
     onCompleteCommandCount: 0, regexRuleCount: 0, spotifyClientIdConfigured: false,
-    spotifyClientSecretConfigured: false, spotifyTokenConfigured: false,
+    spotifyClientSecretConfigured: false,
     spotifyRefreshConfigured: false, youTubeApiKeyConfigured: false,
     ytDlpArgumentConfigured: false, bandcampHtmlFileConfigured: false, soundCloudTokenConfigured: false,
   };
@@ -87,7 +87,7 @@ it('does not submit blank display values for untouched mixed text defaults', () 
     values: { skip: { skipExisting: false }, search: { noBrowseFolder: true },
       output: { parentDir, nameFormat: '{title}', writePlaylist: false } },
     onCompleteCommandCount: 0, regexRuleCount: 0, spotifyClientIdConfigured: false,
-    spotifyClientSecretConfigured: false, spotifyTokenConfigured: false,
+    spotifyClientSecretConfigured: false,
     spotifyRefreshConfigured: false, youTubeApiKeyConfigured: false,
     ytDlpArgumentConfigured: false, bandcampHtmlFileConfigured: false, soundCloudTokenConfigured: false,
   });

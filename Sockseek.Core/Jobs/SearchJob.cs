@@ -253,7 +253,7 @@ public class SearchJob : Job
         object? supplemental = null,
         bool includeLocked = false)
         => new(name, ProjectionIdentity(projection), search, supplemental, includeLocked,
-            Config?.Output.AlbumArtOnly == true, Config?.DefaultMinGroupShares ?? SearchSettings.DefaultMinShares);
+            Config?.DefaultMinGroupShares ?? SearchSettings.DefaultMinShares);
 
     private static object ProjectionIdentity(object projection)
         => projection switch
@@ -293,7 +293,6 @@ public class SearchJob : Job
         SearchSettings Search,
         object? Supplemental,
         bool IncludeLocked,
-        bool ArtworkOnly,
         int DefaultMinShares);
     private sealed record FileProjectionKey(SongQueryKey Query, bool IncludeFullResults);
     private sealed record FolderProjectionKey(

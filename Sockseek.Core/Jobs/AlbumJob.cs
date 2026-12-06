@@ -107,51 +107,6 @@ namespace Sockseek.Core.Jobs;
             return child;
         }
 
-        internal List<SongJob> EnsureSupplementalTrackJobs(IReadOnlyList<AlbumFile> files)
-        {
-            if (ActiveAttempt?.ChildrenMaterialized != true)
-                throw new InvalidOperationException("Supplemental directory work requires a materialized active attempt.");
-            var jobs = EnsureSelectedTrackJobs(files);
-            AddSupplementalDirectoryChildren(jobs);
-            return jobs;
-        }
-
-        private List<SongJob> EnsureSelectedTrackJobs(IReadOnlyList<AlbumFile> files)
-        {
-            var existing = new Dictionary<PeerFileIdentity, SongJob>();
-            foreach (var song in TrackJobs)
-                if (song.ResolvedTarget is { } candidate)
-                    existing.TryAdd(candidate.Target.Identity, song);
-            var jobs = new List<SongJob>(files.Count);
-            foreach (var file in files)
-            {
-                if (!existing.TryGetValue(file.Candidate.Target.Identity, out var song))
-                {
-                    song = CreateTrackJob(file);
-                    existing.Add(file.Candidate.Target.Identity, song);
-                    TrackJobs.Add(song);
-                }
-                jobs.Add(song);
-            }
-            return jobs;
-        }
-
-        internal List<SongJob> BeginAlbumArtTransferAttempt(
-            AlbumFolder folder,
-            IReadOnlyList<AlbumFile> selectedImages)
-        {
-            ArgumentNullException.ThrowIfNull(folder);
-            ArgumentNullException.ThrowIfNull(selectedImages);
-
-            var jobs = EnsureSelectedTrackJobs(selectedImages);
-
-            var attempt = BeginDirectoryAttempt(AlbumTransferPlanner.FromSelectedDirectory(folder, selectedImages));
-            var byTarget = jobs.ToDictionary(song => song.ResolvedPeerTarget!.Identity);
-            MaterializeDirectoryChildren(attempt.Plan.Entries.Select(entry => byTarget[entry.Target.Identity]));
-            BeginDirectoryTransfer();
-            return jobs;
-        }
-
         public void ClearTrackJobs()
         {
             TrackJobs.Clear();

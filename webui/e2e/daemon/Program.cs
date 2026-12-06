@@ -288,7 +288,6 @@ static async Task RunScenarioAsync(string distribution, ScenarioOptions scenario
         var fallbackDownloadTargets = new System.Collections.Concurrent.ConcurrentQueue<string>();
         bool richAlbumGroupSearch = false;
         bool albumArtSearch = false;
-        int albumArtFileCount = 1;
         bool bareFilenameSearch = false;
         peer.SearchHandler = async (receive, cancellationToken) =>
         {
@@ -460,9 +459,7 @@ static async Task RunScenarioAsync(string distribution, ScenarioOptions scenario
                 receive(new Soulseek.SearchResponse("second-peer", 2, false, 100_000, 10,
                     [new Soulseek.File(1, @"Second\Fixture Album\01 - Intro.flac", 128, ".flac", []),
                  new Soulseek.File(1, @"Second\Fixture Album\02 - Finale.flac", 128, ".flac", []),
-                 .. Enumerable.Range(0, albumArtFileCount).Select(index => new Soulseek.File(1,
-                     albumArtFileCount == 1 ? @"Second\Fixture Album\Cover.jpg"
-                         : $@"Second\Fixture Album\Art{index:D4}.jpg", 128, ".jpg", []))]));
+                 new Soulseek.File(1, @"Second\Fixture Album\Cover.jpg", 128, ".jpg", [])]));
                 return;
             }
             if (pagedAlbumGroupSearch)
@@ -669,7 +666,7 @@ static async Task RunScenarioAsync(string distribution, ScenarioOptions scenario
                 {
                     Username = "e2e-local",
                     Password = "e2e-only",
-                    ListenPort = uploadShares ? 49998 : null,
+                    Listen = uploadShares,
                     Sharing = new SharingSettings
                     {
                         Roots = uploadShares
@@ -796,7 +793,7 @@ static async Task RunScenarioAsync(string distribution, ScenarioOptions scenario
                         DefaultProfile = new SettingsProfile
                         {
                             Name = "defaults",
-                            Download = new SettingsPatch([new("Skip.SkipMusicDir", library)]),
+                            Download = new SettingsPatch([new("Skip.SkipMusicDirs", new[] { library })]),
                         },
                     });
                     break;
@@ -1083,7 +1080,6 @@ static async Task RunScenarioAsync(string distribution, ScenarioOptions scenario
                 case "rich-album-group-search": richAlbumGroupSearch = true; break;
                 case "paged-album-group-search": pagedAlbumGroupSearch = true; break;
                 case "album-art-search": albumArtSearch = true; break;
-                case "large-album-art-search": albumArtSearch = true; albumArtFileCount = 1001; break;
                 case "bare-filename-search": bareFilenameSearch = true; break;
                 case "hold-art-download": artDownloadGate = new(TaskCreationOptions.RunContinuationsAsynchronously); break;
                 case "release-art-download": artDownloadGate?.TrySetResult(); break;

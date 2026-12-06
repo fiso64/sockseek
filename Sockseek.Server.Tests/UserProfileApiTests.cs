@@ -30,7 +30,7 @@ public sealed class UserProfileApiTests
         {
             Engine = new EngineSettings
             {
-                Username = "local", Password = "password", ListenPort = null,
+                Username = "local", Password = "password", Listen = false,
                 LogLevel = Microsoft.Extensions.Logging.LogLevel.None,
             },
             Persistence = new ServerPersistenceOptions { Enabled = true, DataDirectory = dataDirectory },
@@ -81,7 +81,7 @@ public sealed class UserProfileApiTests
             {
                 Username = "local",
                 Password = "password",
-                ListenPort = null,
+                Listen = false,
                 LogLevel = Microsoft.Extensions.Logging.LogLevel.None,
             },
             Persistence = new ServerPersistenceOptions

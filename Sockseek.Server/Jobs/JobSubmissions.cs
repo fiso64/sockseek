@@ -539,7 +539,7 @@ public sealed partial class JobSubmissions
         var settings = resolver.Resolve(defaultDownloadSettings, root);
         ValidateExplicitRemoteTransferOverrides(root, explicitPatch, settings, resolver, childDrafts);
         if (requiresLoginConfiguration && !CanAcceptLoginRequiredJobs() && ContainsLoginRequiredJob(root, settings, resolver))
-            throw new ArgumentException("This server is not configured for Soulseek login. Configure username/password, enable random login, or use a non-login submission.");
+            throw new ArgumentException("Set your Soulseek username and password first: in Settings, in the config file, or with 'sockseek settings set'.");
         return settings;
     }
 

@@ -46,18 +46,31 @@ test('announces configuration problems once until resolved, using live state', a
   initialRequests = statusRequests.length;
   await daemon.command('terminal-transfer-committed');
 
-  // Recovery clears the failure latch without repeating the pending restart.
+  // Recovery clears the failure latch without repeating the pending restart,
+  // which System would not interrupt with anyway.
   await daemon.command('configuration:true:true:false');
   await expect(notices).toHaveCount(1);
+  await page.getByRole('button', { name: 'Downloads', exact: true }).click();
+  await expect(page.locator('.system-page')).toHaveCount(0);
   await expect(dialog).toHaveCount(0);
+  await page.getByRole('button', { name: 'System', exact: true }).click();
+  await expect(notices).toHaveCount(1);
+  // Opening System loads its status once; live state alone drives the rest.
+  await expect(page.getByRole('region', { name: 'Daemon', exact: true }).locator('dd').first()).not.toHaveText('—');
+  initialRequests = statusRequests.length;
   await daemon.command('configuration:true:true:true');
   await expect(dialog.getByRole('alert')).toBeVisible();
   await page.keyboard.press('Escape');
   await daemon.command('configuration:true:false:false');
   await expect(notices).toHaveCount(0);
   await daemon.command('configuration:true:true:false');
-  await expect(dialog).toBeVisible();
+  // The System page announces a new restart in place, beside its restart button;
+  // elsewhere it interrupts once.
+  await expect(notices).toHaveCount(1);
+  await expect(dialog).toHaveCount(0);
   expect(statusRequests).toHaveLength(initialRequests);
+  await page.getByRole('button', { name: 'Downloads', exact: true }).click();
+  await expect(dialog).toBeVisible();
 });
 
 test('browses the served catalog and confirms cleanup without deleting active work', async ({ page, daemon }) => {

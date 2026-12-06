@@ -1,19 +1,27 @@
 using System.Runtime.InteropServices;
 using System.Threading.Channels;
 using Microsoft.Extensions.Hosting;
+using Sockseek.Api;
 using Sockseek.Core.Settings;
 using Sockseek.Server;
 
 namespace Sockseek.Cli;
 
 /// <summary>
-/// Reuses startup binding (including CLI precedence), validates a whole candidate,
-/// then updates the existing runtime owners and future-work profiles. Other
-/// engine/host settings stay fixed until restart. No file values or parser errors containing secrets go into logs.
+/// Owns the daemon's configuration after startup: the operator's file, the
+/// stored settings and edits to them. Each change reuses startup binding
+/// (including CLI precedence), validates a whole candidate, then updates the
+/// existing runtime owners and future-work profiles. Other engine/host settings
+/// stay fixed until restart. No file values or parser errors containing secrets go into logs.
 /// </summary>
-internal sealed partial class DaemonConfigWatcher : BackgroundService
+internal sealed partial class DaemonConfigWatcher : BackgroundService, IDaemonSettingsEditor
 {
+    private const string InputError = "Input error: ";
     private readonly string path;
+    private readonly string storedPath;
+    private readonly SemaphoreSlim gate = new(1, 1);
+    private DaemonConfiguration current;
+    private readonly Action? restart;
     private readonly ParsedInvocation invocation;
     private readonly bool disabled;
     private readonly EngineSupervisor supervisor;
@@ -24,9 +32,9 @@ internal sealed partial class DaemonConfigWatcher : BackgroundService
     {
         SingleReader = true, FullMode = BoundedChannelFullMode.DropOldest,
     });
-    private string? appliedText;
+    private (string File, string Stored)? appliedText;
     private int revision;
-    private string? rejectedText;
+    private (string File, string Stored)? rejectedText;
     private string? picturePath;
     private FileSystemWatcher? pictureWatcher;
     private PosixSignalRegistration? hangup;
@@ -35,25 +43,83 @@ internal sealed partial class DaemonConfigWatcher : BackgroundService
     private bool watching;
     private bool restartRequired;
 
-    internal DaemonConfigWatcher(ConfigFile initial, ParsedInvocation invocation, bool disabled,
-        EngineSupervisor supervisor, ILogger<DaemonConfigWatcher> logger)
+    internal DaemonConfigWatcher(DaemonConfiguration initial, string storedPath, ParsedInvocation invocation,
+        EngineSupervisor supervisor, ILogger<DaemonConfigWatcher> logger, Action? restart = null)
     {
-        path = string.IsNullOrEmpty(initial.Path) || initial.Path == "none" ? "" : Path.GetFullPath(initial.Path);
+        this.restart = restart;
+        path = string.IsNullOrEmpty(initial.File.Path) || initial.File.Path == "none" ? "" : Path.GetFullPath(initial.File.Path);
+        this.storedPath = storedPath;
         this.invocation = invocation;
-        this.disabled = disabled;
+        disabled = !initial.Daemon.ConfigWatch;
         this.supervisor = supervisor;
         this.logger = logger;
-        (startupEngine, _, _, startupDaemon, _) = ConfigManager.BindAll(initial, invocation);
+        current = initial;
+        ReportIgnored(initial);
+        (startupEngine, _, _, startupDaemon, _) = ConfigManager.BindAll(initial.Merged, invocation);
+    }
+
+    public async Task RestartAsync(CancellationToken cancellationToken)
+    {
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (!CanRestart) throw new InvalidOperationException("This daemon cannot restart itself.");
+            // A restart binds the configuration afresh: do not trade a running daemon for one that cannot start.
+            if (!await ReloadCoreAsync(cancellationToken, force: true).ConfigureAwait(false))
+                throw new ArgumentException("The configuration is invalid. Correct it before restarting.");
+            // The reload may have turned remote settings off.
+            if (!CanRestart) throw new InvalidOperationException("This daemon cannot restart itself.");
+            var daemon = current.Daemon;
+            if (daemon.ListenIp != startupDaemon.ListenIp || daemon.ListenPort != startupDaemon.ListenPort)
+                Program.EnsureDaemonEndpointAvailable(daemon);
+            RestartRequested(logger);
+            restart!();
+        }
+        catch (Program.DaemonEndpointUnavailableException exception) { throw new ArgumentException(exception.Message, exception); }
+        finally { gate.Release(); }
+    }
+
+    public bool Enabled => Volatile.Read(ref current).Policy != SettingsPolicy.Disabled;
+    private bool CanRestart => restart != null && Enabled;
+
+    public DaemonSettingsDto Read() => StoredSettings.Describe(Volatile.Read(ref current), invocation, Volatile.Read(ref revision));
+
+    public async Task<DaemonSettingsDto> UpdateAsync(DaemonSettingsUpdateDto update, CancellationToken cancellationToken)
+    {
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var (stored, candidate, profiles) = StoredSettings.Check(() =>
+            {
+                // Edit what is on disk: 'sockseek settings' may have changed it since the last reload.
+                var basis = StoredSettings.Resolve(current.File, invocation, StoredSettings.Read(storedPath));
+                string text = StoredSettings.Edit(basis, invocation, update.Changes);
+                var (candidate, profiles) = Resolve(current.File, text);
+                return (text, candidate, profiles);
+            });
+            StoredSettings.Write(storedPath, stored);
+            // Stored is committed: apply it whether or not the request is still waiting.
+            try { await ApplyAsync(candidate, profiles, (appliedText?.File ?? FileText(), stored), false, CancellationToken.None).ConfigureAwait(false); }
+            catch (Exception exception)
+            {
+                appliedText = null;
+                ReportError(exception);
+                ApplyFailed(logger, exception.GetType().Name);
+                throw new InvalidOperationException("The settings were stored but could not be applied. They apply on the next reload or restart.", exception);
+            }
+            return Read();
+        }
+        finally { gate.Release(); }
     }
 
     public override Task StartAsync(CancellationToken cancellationToken)
     {
-        supervisor.StateStore.UpdateConfigurationStatus(new(false, false, false));
+        PublishStatus();
         if (!OperatingSystem.IsWindows())
             hangup = PosixSignalRegistration.Create(PosixSignal.SIGHUP, context =>
             {
                 context.Cancel = true;
-                if (path.Length != 0) RequestReload();
+                RequestReload();
             });
         return base.StartAsync(cancellationToken);
     }
@@ -74,12 +140,14 @@ internal sealed partial class DaemonConfigWatcher : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (path.Length == 0 || (disabled && hangup == null)) return;
+        if (disabled && hangup == null) return;
         try
         {
-            using var watcher = disabled ? null : WatchConfigFile();
-            watching = watcher != null;
-            supervisor.StateStore.UpdateConfigurationStatus(new(watching, false, false));
+            using var watcher = disabled || path.Length == 0 ? null : WatchConfigFile(path);
+            // Also picks up 'sockseek settings' run beside the daemon and edits by hand.
+            using var storedWatcher = disabled || !Directory.Exists(Path.GetDirectoryName(storedPath)) ? null : WatchConfigFile(storedPath);
+            watching = (path.Length == 0 ? storedWatcher : watcher) != null;
+            PublishStatus();
             // Close the startup-read/watch-registration gap too.
             if (watching) QueueChange();
             while (await changes.Reader.WaitToReadAsync(stoppingToken).ConfigureAwait(false))
@@ -105,7 +173,7 @@ internal sealed partial class DaemonConfigWatcher : BackgroundService
         finally { pictureWatcher?.Dispose(); }
     }
 
-    private FileSystemWatcher? WatchConfigFile()
+    private FileSystemWatcher? WatchConfigFile(string path)
     {
         try
         {
@@ -168,49 +236,33 @@ internal sealed partial class DaemonConfigWatcher : BackgroundService
 
     internal async Task<bool> ReloadAsync(CancellationToken cancellationToken = default, bool force = false)
     {
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try { return await ReloadCoreAsync(cancellationToken, force).ConfigureAwait(false); }
+        finally { gate.Release(); }
+    }
+
+    // Missing/unreadable files must not silently reset defaults. Empty
+    // files are valid, intentional removal of all configured overrides.
+    private string FileText() => path.Length == 0 ? "" : File.ReadAllText(path);
+
+    private async Task<bool> ReloadCoreAsync(CancellationToken cancellationToken, bool force)
+    {
         bool applying = false;
         try
         {
-            // Missing/unreadable files must not silently reset defaults. Empty
-            // files are valid, intentional removal of all configured overrides.
-            string text = File.ReadAllText(path);
+            var text = (File: FileText(), Stored: StoredSettings.Read(storedPath));
             bool refreshPicture = Interlocked.Exchange(ref pictureChanged, 0) != 0;
             if (!force && text == appliedText && !refreshPicture)
             {
                 rejectedText = null;
-                supervisor.StateStore.UpdateConfigurationStatus(new(watching, restartRequired, false, Revision: revision));
+                PublishStatus();
                 return true;
             }
             if (!force && text == rejectedText) return false;
             rejectedText = text;
-            ConfigFile candidate = ConfigManager.ParseConfigText(path, text);
-            var (engine, _, _, daemon, _) = ConfigManager.BindAll(candidate, invocation);
-            var profiles = ConfigManager.CreateProfileCatalog(candidate);
-            profiles.ResolveNamedProfiles(invocation.ProfileName?.Split(','));
-            foreach (string name in candidate.Profiles.Keys)
-                ConfigManager.BindAll(candidate, invocation, name);
-            // Compare only effective settings: overridden file values do not
-            // require restart. Existing schema metadata avoids a second option list.
-            SettingsSchema schema = SettingsSchema.For(typeof(EngineSettings));
-            SettingsSchema daemonSchema = SettingsSchema.For(typeof(DaemonSettings));
-            var restartChanges = (SettingsPatch.Difference(startupEngine, engine)?.Operations ?? [])
-                .Where(change => !schema.GetMember(change.Path).Reloadable)
-                .Select(change => "Engine." + change.Path)
-                .Concat((SettingsPatch.Difference(startupDaemon, daemon)?.Operations ?? [])
-                    .Where(change => !daemonSchema.GetMember(change.Path).Reloadable)
-                    .Select(change => "Daemon." + change.Path)).ToArray();
-
+            var (candidate, profiles) = Resolve(ConfigManager.ParseConfigText(path, text.File), text.Stored);
             applying = true;
-            WatchPicture(engine.UserPicturePath);
-            await supervisor.Runtime.ReloadConfigurationAsync(engine, daemon.ApplyReloadable, cancellationToken, profilePictureChanged: refreshPicture).ConfigureAwait(false);
-            supervisor.Submissions.ReloadProfiles(profiles);
-            restartRequired = restartChanges.Length != 0;
-            if (text != appliedText) revision++;
-            appliedText = text;
-            rejectedText = null;
-            supervisor.StateStore.UpdateConfigurationStatus(new(watching, restartRequired, false, Revision: revision));
-            Reloaded(logger, profiles.NamedProfiles.Count, restartRequired);
-            if (restartRequired) RestartNeeded(logger, string.Join(", ", restartChanges));
+            await ApplyAsync(candidate, profiles, text, refreshPicture, cancellationToken).ConfigureAwait(false);
             return true;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
@@ -226,22 +278,76 @@ internal sealed partial class DaemonConfigWatcher : BackgroundService
         }
     }
 
+    /// Binds a whole candidate, including every profile a later request could name.
+    private (DaemonConfiguration Candidate, ProfileCatalog Profiles) Resolve(ConfigFile file, string stored)
+    {
+        var candidate = StoredSettings.Resolve(file, invocation, stored);
+        var profiles = ConfigManager.CreateProfileCatalog(candidate.Merged);
+        profiles.ResolveNamedProfiles(invocation.ProfileName?.Split(','));
+        foreach (string name in candidate.Merged.Profiles.Keys)
+            ConfigManager.BindAll(candidate.Merged, invocation, name);
+        return (candidate, profiles);
+    }
+
+    private async Task ApplyAsync(DaemonConfiguration candidate, ProfileCatalog profiles, (string File, string Stored) text,
+        bool refreshPicture, CancellationToken cancellationToken)
+    {
+        var (engine, daemon) = (candidate.Engine, candidate.Daemon);
+        // Compare only effective settings: overridden file values do not
+        // require restart. Existing schema metadata avoids a second option list.
+        SettingsSchema schema = SettingsSchema.For(typeof(EngineSettings));
+        SettingsSchema daemonSchema = SettingsSchema.For(typeof(DaemonSettings));
+        var restartChanges = (SettingsPatch.Difference(startupEngine, engine)?.Operations ?? [])
+            .Where(change => !schema.GetMember(change.Path).Reloadable)
+            .Select(change => "Engine." + change.Path)
+            .Concat((SettingsPatch.Difference(startupDaemon, daemon)?.Operations ?? [])
+                .Where(change => !daemonSchema.GetMember(change.Path).Reloadable)
+                .Select(change => "Daemon." + change.Path)).ToArray();
+
+        WatchPicture(engine.UserPicturePath);
+        await supervisor.Runtime.ReloadConfigurationAsync(engine, daemon.ApplyReloadable, cancellationToken, profilePictureChanged: refreshPicture).ConfigureAwait(false);
+        supervisor.Submissions.ReloadProfiles(profiles);
+        Volatile.Write(ref current, candidate);
+        ReportIgnored(candidate);
+        restartRequired = restartChanges.Length != 0;
+        if (text != appliedText) revision++;
+        appliedText = text;
+        rejectedText = null;
+        PublishStatus();
+        Reloaded(logger, profiles.NamedProfiles.Count, restartRequired);
+        if (restartRequired) RestartNeeded(logger, string.Join(", ", restartChanges));
+    }
+
     private void ReportError(Exception exception)
     {
         // Details go only to the authenticated operator state, never to logs.
         string error = exception.Message;
-        const string prefix = "Input error: ";
-        if (error.StartsWith(prefix, StringComparison.Ordinal)) error = error[prefix.Length..];
-        supervisor.StateStore.UpdateConfigurationStatus(new(watching, restartRequired, true,
-            error, exception.Data["ConfigLine"] as int?, revision));
+        if (error.StartsWith(InputError, StringComparison.Ordinal)) error = error[InputError.Length..];
+        PublishStatus(error, exception.Data["ConfigLine"] as int?);
     }
 
+    /// The configuration status the UI shows; an error marks the last reload as failed.
+    private void PublishStatus(string? error = null, int? errorLine = null)
+        => supervisor.StateStore.UpdateConfigurationStatus(new(watching, restartRequired, error != null,
+            error, errorLine, revision, CanRestart, StoredSettings.SetupNeeded(Volatile.Read(ref current), invocation)));
+
+    private void ReportIgnored(DaemonConfiguration configuration)
+    {
+        if (configuration.Ignored.Count > 0) StoredSettingsIgnored(logger, string.Join(", ", configuration.Ignored));
+    }
+
+    [LoggerMessage(5016, LogLevel.Warning, "Stored settings that can no longer be stored were skipped: {Settings}. The next settings change removes them")]
+    private static partial void StoredSettingsIgnored(ILogger logger, string settings);
     [LoggerMessage(5010, LogLevel.Information, "Configuration reloaded: {ProfileCount} profiles; restart required: {RestartRequired}")]
     private static partial void Reloaded(ILogger logger, int profileCount, bool restartRequired);
     [LoggerMessage(5011, LogLevel.Warning, "Configuration reload failed ({ErrorType}){Location}; check the configuration file")]
     private static partial void ReloadRejected(ILogger logger, string errorType, string location);
     [LoggerMessage(5012, LogLevel.Information, "Configuration changes require daemon restart: {Settings}")]
     private static partial void RestartNeeded(ILogger logger, string settings);
+    [LoggerMessage(5015, LogLevel.Error, "Stored settings could not be applied ({ErrorType})")]
+    private static partial void ApplyFailed(ILogger logger, string errorType);
+    [LoggerMessage(5014, LogLevel.Information, "Daemon restart requested")]
+    private static partial void RestartRequested(ILogger logger);
     [LoggerMessage(5013, LogLevel.Warning, "Configuration watcher error ({ErrorType}); check the configuration path")]
     private static partial void WatchFailed(ILogger logger, string errorType);
 }

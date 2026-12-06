@@ -15,7 +15,7 @@ A path to a local CSV file listing songs or albums.
 
 In the CSV file, rows with a track title are song downloads, and rows without a title are treated as album downloads. Only a title or album column is required in the CSV file (extra info may improve search results). If the columns have common names (like 'Artist', 'Title', 'Album', 'Length', etc) then it's not required to manually specify them, otherwise you must provide at least `--title-col` or `--album-col`.
 
-See [CSV options](../reference/options.md#csv-file-options) for all options.
+See [CSV options](../reference/options.md#csv-files) for all options.
 
 ## YouTube
 
@@ -23,54 +23,36 @@ A YouTube playlist URL.
 
 The default method to retrieve playlists might not reliably return all videos. If you're having issues, you can use the official API by providing a key with `--youtube-key`. A key can be obtained at https://console.cloud.google.com (create a new project, click 'Enable API' and search for 'YouTube Data', then follow the prompts).
 
-See [YouTube options](../reference/options.md#youtube-options) for all options.
+See [YouTube options](../reference/options.md#youtube) for all options.
 
 ## Spotify
 
 Spotify inputs support:
 
-- Public and private playlist URLs
 - Album URLs
+- Your own playlists, and playlists you collaborate on
 - Liked songs, with `sockseek spotify-likes`
 - Liked albums, with `sockseek spotify-albums`
 
-Spotify API access requires your own Spotify developer application for all Spotify inputs,
-including public playlists. Spotify also requires the owner of that application to have an
-active Spotify Premium subscription. If you do not have Premium, you can export the Spotify playlist
-with a Spotify-to-CSV converter and pass the CSV file to Sockseek instead.
+Spotify only shows a playlist's tracks to its owner and collaborators. To download someone else's playlist, export it to a CSV file with a Spotify-to-CSV converter and download that instead.
 
-See [Spotify options](../reference/options.md#spotify-options) for all options.
+### Setting up Spotify
 
-### Using Credentials
+Sockseek needs a Spotify app of your own, and the Spotify account that owns the app needs Premium.
 
-<details>
-  <summary>Click to expand</summary>
+1. Create an app at https://developer.spotify.com/dashboard with the redirect URI `http://127.0.0.1:48721/callback`, exactly as written. Spotify rejects `localhost`, and its dashboard sometimes changes `127.0.0.1` to `localhost` when you reload the page, so check it before saving.
+2. Set `spotify-id` and `spotify-secret` to the app's client ID and secret, in Settings or in the config file. That's enough for albums.
+3. For playlists and liked music, log in once. On a computer with a browser, run:
 
-Create a Spotify application at https://developer.spotify.com/dashboard/applications with a redirect URL http://127.0.0.1:48721/callback. The Spotify account that owns the application must have an active Premium subscription. Obtain an application ID and secret from the created application dashboard.
+   ```bash
+   sockseek spotify-login --spotify-id <id> --spotify-secret <secret>
+   ```
 
-For public playlists and albums, pass the application credentials:
+   Log in on the page that opens, then set `spotify-refresh` to the token it prints.
 
-```bash
-sockseek "https://open.spotify.com/playlist/id" --spotify-id 123456 --spotify-secret 123456
-```
+The login only works in a browser on the computer that runs the command. If Sockseek runs on a server, run the command on your own computer and copy the token to the server's settings.
 
-For private playlists, liked songs, liked albums, or `--remove-from-source`, start Sockseek with the obtained credentials and an action that requires auth to trigger the Spotify app login flow:
-
-```bash
-sockseek spotify-likes --spotify-id 123456 --spotify-secret 123456 -n 1 --print jobs
-```
-
-Sockseek will try to open a browser automatically but will fall back to logging the login flow URL to output. After login flow is complete it will output a token and refresh token and finish running the current command.
-
-To skip requiring login flow every time Sockseek is used the token and refresh token can be provided (hint: store this info in the config file to make commands less verbose):
-
-```bash
-sockseek spotify-likes --spotify-id 123456 --spotify-secret 123456 --spotify-refresh 123456 --spotify-token 123456 -n 1 --pt
-```
-
-spotify-token access is only valid for 1 hour. spotify-refresh will enable Sockseek to renew access every time it is run (and can be used without including spotify-token)
-
-</details>
+See [Spotify options](../reference/options.md#spotify) for all options.
 
 ## Bandcamp
 
@@ -83,7 +65,7 @@ Bandcamp inputs support:
 
 Extraction might fail due to Cloudflare; download the HTML to a local file and point Sockseek to it using `--from-html` in case of issues.
 
-<!-- Uncomment if it gains more than one option: See [Bandcamp options](../reference/options.md#bandcamp-options) for all options. -->
+<!-- Uncomment if it gains more than one option: See [Bandcamp options](../reference/options.md#bandcamp) for all options. -->
 
 ## MusicBrainz
 
@@ -104,7 +86,7 @@ Requires a SoundCloud OAuth token, passed with `--soundcloud-token`, also for pu
 
 When a track has no publisher artist, the artist is taken from titles like "Artist - Title", falling back to the uploader's name.
 
-<!-- Uncomment if it gains more than one option: See [SoundCloud options](../reference/options.md#soundcloud-options) for all options. -->
+<!-- Uncomment if it gains more than one option: See [SoundCloud options](../reference/options.md#soundcloud) for all options. -->
 
 ### Getting the OAuth token
 

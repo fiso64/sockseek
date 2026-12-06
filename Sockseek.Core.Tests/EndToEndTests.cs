@@ -1940,7 +1940,7 @@ namespace Tests.EndToEnd
                 dl2.Extraction.RemoveTracksFromSource = true;
                 dl2.Output.ParentDir = outputDir;
                 dl2.Skip.SkipExisting = true;
-                dl2.Skip.SkipMode = SkipMode.Name;
+                dl2.Skip.SkipMusicDirs = [outputDir];
                 var cm2 = TestHelpers.CreateMockClientManager(testClient, eng);
                 var app2 = new DownloadEngine(eng, cm2);
                 app2.Enqueue(new ExtractJob(csvPath, InputType.None), dl2);
@@ -1979,8 +1979,7 @@ namespace Tests.EndToEnd
                 var settings = new DownloadSettings();
                 settings.Output.ParentDir = outputDir;
                 settings.Skip.SkipExisting = true;
-                settings.Skip.SkipMusicDir = musicDir;
-                settings.Skip.SkipModeMusicDir = SkipMode.Name;
+                settings.Skip.SkipMusicDirs = [musicDir];
                 var song = new SongJob(new SongQuery { Artist = "Existing Artist", Title = "Existing Song" });
 
                 var client = LocalFilesSoulseekClient.FromLocalPaths(useTags: false, slowMode: false, failDownloads: 10, sourceRoot);
@@ -2024,8 +2023,7 @@ namespace Tests.EndToEnd
                 var settings = new DownloadSettings();
                 settings.Output.ParentDir = outputDir;
                 settings.Skip.SkipExisting = true;
-                settings.Skip.SkipMusicDir = musicDir;
-                settings.Skip.SkipModeMusicDir = SkipMode.Name;
+                settings.Skip.SkipMusicDirs = [musicDir];
                 var firstSong = new SongJob(new SongQuery { Artist = "Artist One", Title = "First Song" });
                 var secondSong = new SongJob(new SongQuery { Artist = "Artist Two", Title = "Second Song" });
                 var list = new JobList("skip music dir list", [firstSong, secondSong]);
@@ -2073,8 +2071,7 @@ namespace Tests.EndToEnd
                 var settings = new DownloadSettings();
                 settings.Output.ParentDir = outputDir;
                 settings.Skip.SkipExisting = true;
-                settings.Skip.SkipMusicDir = musicDir;
-                settings.Skip.SkipModeMusicDir = SkipMode.Name;
+                settings.Skip.SkipMusicDirs = [musicDir];
                 var album = new AlbumJob(new AlbumQuery { Artist = "Existing Artist", Album = "Existing Album" });
 
                 var client = LocalFilesSoulseekClient.FromLocalPaths(useTags: false, slowMode: false, failDownloads: 10, sourceRoot);

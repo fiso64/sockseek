@@ -457,12 +457,11 @@ public sealed class SubmissionSpecificationTests
         settings.Output.OnComplete = ["-- notify exact — 雪 💿 <&> \"quoted\""];
         var credentials = System.Text.Json.JsonSerializer.Deserialize<DownloadSettings>("""
             {"spotify":{"clientId":"do-not-retain-client-id","clientSecret":"do-not-retain-spotify",
-                "token":"do-not-retain-token","refresh":"do-not-retain-refresh"},
+                "refresh":"do-not-retain-refresh"},
              "youTube":{"apiKey":"do-not-retain-youtube"}, "soundCloud":{"authToken":"do-not-retain-soundcloud"}}
             """, RetainedSettingsCodec.CreateOptions())!;
         settings.Spotify.ClientId = credentials.Spotify.ClientId;
         settings.Spotify.ClientSecret = credentials.Spotify.ClientSecret;
-        settings.Spotify.Token = credentials.Spotify.Token;
         settings.Spotify.Refresh = credentials.Spotify.Refresh;
         settings.YouTube.ApiKey = credentials.YouTube.ApiKey;
         settings.SoundCloud.AuthToken = credentials.SoundCloud.AuthToken;
@@ -484,23 +483,20 @@ public sealed class SubmissionSpecificationTests
 
         Assert.IsFalse(json.Contains("do-not-retain-", StringComparison.Ordinal));
         CollectionAssert.AreEquivalent(new[] { "spotify.client-id", "spotify.client-secret",
-            "spotify.token", "spotify.refresh", "youtube.api-key", "soundcloud.auth-token" }, restored.CredentialBindings.ToArray());
+            "spotify.refresh", "youtube.api-key", "soundcloud.auth-token" }, restored.CredentialBindings.ToArray());
         Assert.AreEqual("do-not-retain-client-id", settings.Spotify.ClientId);
         Assert.AreEqual("do-not-retain-spotify", settings.Spotify.ClientSecret);
-        Assert.AreEqual("do-not-retain-token", settings.Spotify.Token);
         Assert.AreEqual("do-not-retain-refresh", settings.Spotify.Refresh);
         Assert.AreEqual("do-not-retain-youtube", settings.YouTube.ApiKey);
         var current = new DownloadSettings();
         current.Spotify.ClientId = "current-client";
         current.Spotify.ClientSecret = "current-secret";
-        current.Spotify.Token = "current-token";
         current.Spotify.Refresh = "current-refresh";
         current.YouTube.ApiKey = "current-key";
         current.SoundCloud.AuthToken = "current-soundcloud";
         DownloadSettings rebound = restored.MaterializeSettings(current);
         Assert.AreEqual(current.Spotify.ClientId, rebound.Spotify.ClientId);
         Assert.AreEqual(current.Spotify.ClientSecret, rebound.Spotify.ClientSecret);
-        Assert.AreEqual(current.Spotify.Token, rebound.Spotify.Token);
         Assert.AreEqual(current.Spotify.Refresh, rebound.Spotify.Refresh);
         Assert.AreEqual(current.YouTube.ApiKey, rebound.YouTube.ApiKey);
         Assert.AreEqual(current.SoundCloud.AuthToken, rebound.SoundCloud.AuthToken);

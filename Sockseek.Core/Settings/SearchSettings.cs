@@ -9,10 +9,14 @@ public class SearchSettings
 {
     public const int DefaultMinShares = 2;
 
+    // No tolerance and -1 both disable the length check.
+    private static string FormatLengthTolerance(int? tolerance)
+        => (tolerance ?? -1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
     // ── Conditions ────────────────────────────────────────────────────────────
 
     [SettingOption("--af", "--format", Member = "Formats", ListSyntax = OptionListSyntax.PlainCommaSeparated, Parser = nameof(ParseFormat))]
-    [SettingOption("--lt", "--tolerance", "--length-tolerance", "--length-tol", Member = "LengthTolerance")]
+    [SettingOption("--lt", "--tolerance", "--length-tolerance", "--length-tol", Member = "LengthTolerance", Formatter = nameof(FormatLengthTolerance))]
     [SettingOption("--mbr", "--min-bitrate", Member = "MinBitrate")]
     [SettingOption("--Mbr", "--max-bitrate", Member = "MaxBitrate")]
     [SettingOption("--msr", "--min-samplerate", Member = "MinSampleRate")]
@@ -32,7 +36,7 @@ public class SearchSettings
     };
 
     [SettingOption("--paf", "--pf", "--pref-format", Member = "Formats", ListSyntax = OptionListSyntax.PlainCommaSeparated, Parser = nameof(ParseFormat))]
-    [SettingOption("--plt", "--pref-tolerance", "--pref-length-tolerance", "--pref-length-tol", Member = "LengthTolerance")]
+    [SettingOption("--plt", "--pref-tolerance", "--pref-length-tolerance", "--pref-length-tol", Member = "LengthTolerance", Formatter = nameof(FormatLengthTolerance))]
     [SettingOption("--pmbr", "--pref-min-bitrate", Member = "MinBitrate")]
     [SettingOption("--pMbr", "--pref-max-bitrate", Member = "MaxBitrate")]
     [SettingOption("--pmsr", "--pref-min-samplerate", Member = "MinSampleRate")]
@@ -77,7 +81,7 @@ public class SearchSettings
     private static string ParseFormat(string value, string flag)
         => value.Trim().TrimStart('.').ToLowerInvariant();
 
-    [SettingOption("--atc", "--album-track-count")]
+    [SettingOption("--atc", "--album-track-count", Shorthand = true)]
     private static void ConfigureAlbumTrackCount(SettingWriter changes, string value)
     {
         if (value == "-1")
@@ -104,13 +108,13 @@ public class SearchSettings
         changes.Set("PreferredCond.AcceptMissingProps", !value);
     }
 
-    [SettingOption("--conditions", "--cond")]
+    [SettingOption("--conditions", "--cond", Shorthand = true)]
     private static void ConfigureConditions(SettingWriter changes, string value)
     {
         ConfigureConditions(changes, value, preferred: false);
     }
 
-    [SettingOption("--pc", "--preferred-conditions", "--pref")]
+    [SettingOption("--pc", "--preferred-conditions", "--pref", Shorthand = true)]
     private static void ConfigurePreferredConditions(SettingWriter changes, string value)
     {
         ConfigureConditions(changes, value, preferred: true);
@@ -139,7 +143,6 @@ public class SearchSettings
     /// after the others. Manual searches default to off: an underspecified query
     /// matches several releases, whose track counts say nothing about each other.
     [SettingOption("--pctc", "--pref-common-track-count")]
-    [SettingOption("--no-pref-common-track-count", FixedValue = "false")]
     public bool PreferCommonTrackCount { get; set; } = true;
 
     // ── Timing ────────────────────────────────────────────────────────────────
@@ -179,22 +182,16 @@ public class SearchSettings
 
     // ── Search strategy ───────────────────────────────────────────────────────
 
-    [SettingOption("-d", "--desperate")]
-    public bool DesperateSearch { get; set; }
-
     /// Fallbacks: 0 normal, 1 first artist without credits, 2 other artists,
-    /// 3 legacy desperate searches. DesperateSearch also enables level 3.
-    [Range(0, 3)]
+    /// 3 legacy desperate searches.
+    [SettingOption("--fallback-level")]
+    [Range(0, 3, ErrorMessage = "{0} must be between 0 and 3.")]
     public int FallbackLevel { get; set; } = 2;
 
-    [SettingOption("--fallback-level")]
-    private static void ConfigureFallbackLevel(SettingWriter changes, string value)
+    [SettingOption("-d", "--desperate", Shorthand = true)]
+    private static void ConfigureDesperate(SettingWriter changes, bool value)
     {
-        int level = SettingParser.Integer(value, changes.Flag);
-        if (level is < 0 or > 3)
-            throw new Exception($"Input error: Option '{changes.Flag}' must be between 0 and 3");
-        changes.Set(nameof(FallbackLevel), level);
-        changes.Set(nameof(DesperateSearch), false);
+        if (value) changes.Set(nameof(FallbackLevel), 3);
     }
 
     /// Maximum additional searches after deduplication; normal searches do not count.
@@ -202,14 +199,12 @@ public class SearchSettings
     [Range(0, int.MaxValue)]
     public int MaxFallbackAttempts { get; set; } = 8;
 
-    [SettingOption("--nrsc", "--no-remove-special-chars")]
-    [SettingOption("--rsc", "--remove-special-chars", FixedValue = "false")]
+    [SettingOption("--remove-special-chars", Negate = true)]
     public bool NoRemoveSpecialChars { get; set; }
 
     public bool RemoveSingleCharSearchTerms { get; set; }
 
-    [SettingOption("--nbf", "--no-browse-folder", FixedValue = "true")]
-    [SettingOption("--bf", "--browse-folder", FixedValue = "false")]
+    [SettingOption("--browse-folder", Negate = true)]
     public bool NoBrowseFolder { get; set; }
 
     [SettingOption("--rf", "--relax", "--relax-filtering")]
@@ -226,12 +221,15 @@ public class SearchSettings
 
     /// When true, search all matching sources and download from each.
     /// Applies to both songs and albums.
-    [SettingOption("-g", "--aggregate", "--group")]
+    [SettingOption("-g", "--aggregate", "--group", PerInvocation = true)]
     public bool GroupResults { get; set; }
 
     /// Minimum distinct sharers for group results. Null uses the backend default.
-    [SettingOption("--msa", "--min-shares-aggregate", "--min-group-shares")]
+    [SettingOption("--msa", "--min-shares-aggregate", "--min-group-shares", Formatter = nameof(FormatMinGroupShares))]
     public int? MinGroupShares { get; set; }
+
+    private static string FormatMinGroupShares(int? shares)
+        => (shares ?? DefaultMinShares).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     private int defaultMinGroupShares = DefaultMinShares;
     public int EffectiveMinGroupShares => MinGroupShares ?? defaultMinGroupShares;
@@ -240,33 +238,13 @@ public class SearchSettings
     [SettingOption("--alt", "--aggregate-length-tol", "--group-length-tol")]
     public int GroupLengthTol { get; set; } = 3;
 
-    internal bool AudioConditionsIgnored { get; private set; }
-
     /// Resolve execution context without rewriting configured conditions or defaults.
-    internal SearchSettings Resolve(bool artworkOnly, int defaultMinShares)
+    internal SearchSettings Resolve(int defaultMinShares)
     {
-        if (AudioConditionsIgnored == artworkOnly && defaultMinGroupShares == defaultMinShares)
+        if (defaultMinGroupShares == defaultMinShares)
             return this;
         var result = (SearchSettings)MemberwiseClone();
         result.defaultMinGroupShares = defaultMinShares;
-        if (artworkOnly)
-        {
-            result.NecessaryCond = WithoutAudioConditions(NecessaryCond);
-            result.PreferredCond = WithoutAudioConditions(PreferredCond);
-            result.NecessaryFolderCond = new();
-            result.PreferredFolderCond = new();
-            result.StrictAlbumQuality = false;
-            result.PreferCommonTrackCount = false;
-            result.AudioConditionsIgnored = true;
-        }
-        return result;
-    }
-
-    private static FileConditions WithoutAudioConditions(FileConditions conditions)
-    {
-        var result = conditions.WithoutAlbumTrackConditions();
-        result.LengthTolerance = null;
-        result.AcceptNoLength = true;
         return result;
     }
 }

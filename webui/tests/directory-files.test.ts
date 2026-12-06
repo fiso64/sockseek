@@ -5,14 +5,10 @@ import { directoryFileRow, directoryKnownSize, directoryManifestFileRow } from '
 import { readJobSummaries } from '../src/domains/jobs/detail-reads';
 
 it('keeps missing outcomes and unknown sizes distinct from success and empty files', () => {
-  const supplemental = { ordinal: 1, target: null, relativeDirectoryComponents: [], childJobId: 'pruned' } satisfies Schema<'DirectoryManifestEntryDto'>;
-  expect(directoryManifestFileRow(supplemental, { ownerTerminal: true })).toMatchObject({
-    relativePath: 'File details unavailable', sizeUnknown: true,
-    transfer: { state: 'Outcome unavailable' },
-  });
-  expect(directoryManifestFileRow({ ...supplemental, target: {
+  const entry = { ordinal: 1, relativeDirectoryComponents: [], childJobId: 'pruned', target: {
     username: 'OtherPeer', filename: 'Other\\Art\\Cover.jpg', size: 128, extension: '.jpg',
-  } }, { ownerTerminal: true, child: jobSummary({ lifecycle: { lifecycleState: 'Terminal', terminalOutcome: 'Succeeded' } }) }))
+  } } satisfies Schema<'DirectoryManifestEntryDto'>;
+  expect(directoryManifestFileRow(entry, { ownerTerminal: true, child: jobSummary({ lifecycle: { lifecycleState: 'Terminal', terminalOutcome: 'Succeeded' } }) }))
     .toMatchObject({ relativePath: 'Cover.jpg', sourcePath: 'Other\\Art\\Cover.jpg', transfer: { state: 'Complete' } });
 
   const row = directoryFileRow({

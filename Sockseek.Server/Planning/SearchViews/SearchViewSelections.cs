@@ -91,9 +91,6 @@ public sealed class SearchViewSelections
             cancellationToken).ConfigureAwait(false);
     }
 
-    // File/tag enumeration belongs to a single view and is shared by its pages and revisions.
-    private readonly ConditionalWeakTable<SearchViewDefinition, Dictionary<(string, SkipMode, bool), TrackSkipper>> librarySkippers = new();
-
     public async Task<string[]?> LibraryMatchesAsync(Guid viewId, SearchViewLibraryMatchesRequestDto request,
         CancellationToken token)
     {
@@ -107,10 +104,9 @@ public sealed class SearchViewSelections
         Job sample = kind == SearchViewProjectionKind.TrackGroups ? new SongJob(new()) : new AlbumJob(new());
         var config = submissions.PrepareSearchViewSelectionJob(sample, request.Options, submissions.SettingsResolver);
         var ctx = new JobContext();
-        var skippers = librarySkippers.GetOrCreateValue(snapshot.View.Definition);
-        lock (skippers) JobPreparer.SetupSkippers(config, ctx, skippers);
+        JobPreparer.SetupSkippers(config, ctx);
         var search = config.ResolveSearchSettings();
-        if (kind == SearchViewProjectionKind.TrackGroups && config.Skip.SkipMode == SkipMode.Index)
+        if (kind == SearchViewProjectionKind.TrackGroups)
         {
             // A history entry within this view's duration tolerance belongs to the same song group.
             search.GroupResults = true;
@@ -132,13 +128,10 @@ public sealed class SearchViewSelections
                 _ => throw new ArgumentException("Unknown group reference."),
             };
             job.Config = config;
-            if (config.Skip.SkipMode == SkipMode.Index)
-            {
-                var path = JobPreparer.IndexPath(job, owner, ctx.OutputScope, config.Output);
-                if (!indexes.TryGetValue(path, out var index))
-                    indexes[path] = index = new DownloadOutputFile(path, owner, OutputFileKind.Index, true, readOnly: true);
-                context.indexEditor = index;
-            }
+            var path = JobPreparer.IndexPath(job, owner, ctx.OutputScope, config.Output);
+            if (!indexes.TryGetValue(path, out var index))
+                indexes[path] = index = new DownloadOutputFile(path, owner, OutputFileKind.Index, true, readOnly: true);
+            context.indexEditor = index;
             var match = await SkipEvaluationCoordinator.FindExistingAsync(ctx, job, context, token);
             if (match != null && (job is SongJob || Directory.Exists(match.Path)))
                 matches.Add(reference);

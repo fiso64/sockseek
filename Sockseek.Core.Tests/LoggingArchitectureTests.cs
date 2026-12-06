@@ -202,13 +202,6 @@ public sealed class LoggingArchitectureTests
         Assert.AreEqual(0, violations.Count, string.Join(Environment.NewLine, violations));
     }
 
-    [TestMethod]
-    public void SensitiveOutput_IsASeparateNonLoggingContract()
-    {
-        Assert.IsFalse(typeof(ILogger).IsAssignableFrom(typeof(ISensitiveOutput)));
-        Assert.IsFalse(typeof(ILoggerProvider).IsAssignableFrom(typeof(ISensitiveOutput)));
-    }
-
     private static string FindRepositoryRoot()
     {
         DirectoryInfo? directory = new(AppContext.BaseDirectory);

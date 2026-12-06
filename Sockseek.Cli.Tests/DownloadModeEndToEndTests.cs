@@ -164,7 +164,7 @@ public class DownloadModeEndToEndTests
         public string[] Args(string input) =>
         [
             input, "--no-config", "--no-progress", "--no-write-index", "--no-skip-existing",
-            "--mock-files-dir", MusicDir, "--mock-files-no-read-tags",
+            "--mock-files-dir", MusicDir, "--no-mock-files-read-tags",
             "--path", OutputDir, "--name-format", "{filename}", "--min-group-shares", "1",
         ];
 

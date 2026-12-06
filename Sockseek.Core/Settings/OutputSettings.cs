@@ -29,7 +29,6 @@ public class OutputSettings
     public string InvalidReplaceStr { get; set; } = " ";
 
     [SettingOption("--wp", "--write-playlist")]
-    [SettingOption("--nwp", "--no-write-playlist", FixedValue = "false")]
     public bool WritePlaylist { get; set; }
 
     [SettingOption("--pp", "--playlist-path")]
@@ -37,15 +36,14 @@ public class OutputSettings
 
     /// Null selects the default for the input; an explicit path also enables indexing.
     [SettingOption("--wi", "--write-index")]
-    [SettingOption("--nwi", "--no-write-index", FixedValue = "false")]
     public bool? WriteIndex { get; set; }
 
     [SettingOption("--ip", "--index-path")]
     public string? IndexFilePath { get; set; }
 
     /// Controls what happens to completed files when another file in the album fails.
-    /// Unset means move to {ParentDir}/failed.
-    [SettingOption("--iaa", "--incomplete-album-action", Parser = nameof(ParseIncompleteAlbumAction))]
+    /// Unset (auto) keeps hand-picked folders and moves the rest to {ParentDir}/failed.
+    [SettingOption("--iaa", "--incomplete-album-action", Parser = nameof(ParseIncompleteAlbumAction), Formatter = nameof(FormatIncompleteAlbumAction))]
     public IncompleteAlbumActionSettings IncompleteAlbumAction { get; set; } = new();
 
     private static IncompleteAlbumActionSettings ParseIncompleteAlbumAction(string value, string flag)
@@ -63,6 +61,7 @@ public class OutputSettings
         {
             action.Kind = text.ToLowerInvariant() switch
             {
+                "auto" => null,
                 "move" => IncompleteAlbumActionKind.Move,
                 "delete" => IncompleteAlbumActionKind.Delete,
                 "keep" => IncompleteAlbumActionKind.Keep,
@@ -72,26 +71,17 @@ public class OutputSettings
         return action;
     }
 
+    private static string FormatIncompleteAlbumAction(IncompleteAlbumActionSettings action) => action.Kind switch
+    {
+        IncompleteAlbumActionKind.Delete => "delete",
+        IncompleteAlbumActionKind.Keep => "keep",
+        IncompleteAlbumActionKind.Move => action.Path is { } path ? "move:" + path : "move",
+        _ => "auto",
+    };
+
     [SettingOption("--oc", "--on-complete", ListSyntax = OptionListSyntax.SingleItem)]
     [SettingValidation(typeof(OnCompleteExecutor), nameof(OnCompleteExecutor.ValidateCommands))]
     public List<string>? OnComplete { get; set; }
-
-    [SettingOption("--aa", "--album-art", Parser = nameof(ParseAlbumArt))]
-    public AlbumArtOption AlbumArtOption { get; set; } = AlbumArtOption.Default;
-
-    private static AlbumArtOption ParseAlbumArt(string value, string flag) => value.ToLower().Trim() switch
-    {
-        "default" => AlbumArtOption.Default,
-        "largest" => AlbumArtOption.Largest,
-        "most" => AlbumArtOption.Most,
-        var invalid => throw new ArgumentException($"Input error: Invalid album art option '{invalid}'"),
-    };
-
-    [SettingOption("--aao", "--aa-only", "--album-art-only")]
-    public bool AlbumArtOnly { get; set; }
-
-    public AlbumArtOption EffectiveAlbumArtOption => AlbumArtOnly && AlbumArtOption == AlbumArtOption.Default
-        ? AlbumArtOption.Largest : AlbumArtOption;
 }
 
 public class IncompleteAlbumActionSettings

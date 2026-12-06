@@ -106,9 +106,6 @@ public sealed partial class JobSubmissions
         {
             foreach (var entry in page.Items)
             {
-                // Supplemental artwork is outside the accepted directory plan.
-                if (entry.Ordinal >= manifest.EntryCount) break;
-                if (entry.Target == null) return null;
                 var child = entry.Child;
                 var payload = child == null ? null : RetainedJobPayloadCodec.Read(child);
                 (PeerFileIdentity? identity, SongQuerySnapshot? query, FileDownloadStateSnapshot? file) = payload switch

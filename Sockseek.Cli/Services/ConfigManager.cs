@@ -201,16 +201,16 @@ public static partial class ConfigManager
         return context;
     }
 
+    /// The profiles named with --profile that apply on top of the default one.
+    internal static IEnumerable<string> NamedProfiles(string? profileName)
+        => (profileName ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Where(name => name != "default" && !name.Equals("help", StringComparison.OrdinalIgnoreCase)
+                && !name.Equals("list", StringComparison.OrdinalIgnoreCase));
+
     private static IEnumerable<ProfileEntry> GetNamedProfiles(ConfigFile file, string? profileName)
     {
-        if (string.IsNullOrEmpty(profileName))
-            yield break;
-
-        foreach (var name in profileName.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        foreach (var name in NamedProfiles(profileName))
         {
-            if (name == "default") continue;
-            if (name.Equals("help", StringComparison.OrdinalIgnoreCase) || name.Equals("list", StringComparison.OrdinalIgnoreCase)) continue;
-
             if (file.Profiles.TryGetValue(name, out var prof))
                 yield return prof;
             // We intentionally don't warn/throw here during initial bind. The JobSettingsResolver
@@ -264,7 +264,23 @@ public static partial class ConfigManager
 
     // ── Helpers ───────────────────────────────────────────────────────────────
 
-    public static IEnumerable<SettingOption> ConfigurationOptions => OptionCatalog.ByName.Values.Distinct();
+    /// Every option once, in the spelling it is declared with: not the no-<name> spellings.
+    public static IEnumerable<SettingOption> ConfigurationOptions => OptionCatalog.ByName.Values.Where(option => option.Positive == null).Distinct();
+
+    public static SettingOption? FindOption(string name)
+        => OptionCatalog.ByName.GetValueOrDefault(name.Length == 1 ? $"-{name}" : $"--{name}");
+
+    /// The value shape an option takes in the configuration file.
+    public static string OptionType(SettingOption option)
+    {
+        if (option.IsList) return "list";
+        if (option.IsPresenceOnly) return "bool";
+        var type = option.ConfigValueType;
+        if (option.ValueKind == OptionValueKind.Boolean || type == typeof(bool)) return "bool";
+        if (type == typeof(int)) return "int";
+        if (type == typeof(double)) return "number";
+        return "string";
+    }
 
     // Kept in a nested type so config discovery/help does not initialize option metadata.
     private static class OptionCatalog
@@ -276,8 +292,17 @@ public static partial class ConfigManager
             Type[] roots = [typeof(EngineSettings), typeof(DownloadSettings), typeof(CliSettings), typeof(DaemonSettings), typeof(RemoteSettings)];
             foreach (var type in roots)
             foreach (var option in SettingsSchema.For(type).Options)
-            foreach (var name in option.Names)
-                result.Add(name, option);
+            {
+                foreach (var name in option.Names)
+                    result.Add(name, option);
+                // Every on/off option also takes the no- spelling: --no-docs, no-docs = true.
+                if (option.IsSwitch)
+                {
+                    var negation = option.Negation();
+                    if (!result.TryAdd(negation.Names[0], negation))
+                        throw new InvalidOperationException($"{negation.Names[0]} is declared, but every on/off option already has it.");
+                }
+            }
             return result;
         }
     }
@@ -321,6 +346,8 @@ public static partial class ConfigManager
                      && (tokens[i + 1].IsAttachedValue || IsBoolLiteral(tokens[i + 1].Value)))
                 value = tokens[++i].Value;
             option.Bind(builder.For(option.RootType), value, flag, configDirectory);
+            var (named, given) = option.Canonical(value);
+            builder.Raw[named.Name] = given;
         }
         return new ParsedInvocation(builder.Build(), noConfig ? "none" : configPath, profileName);
     }
@@ -527,12 +554,18 @@ public static partial class ConfigManager
                 if (value.Length == 0 || (option.IsList && value == "+"))
                 {
                     bool append = value == "+";
-                    option.BindList(changes, ListItems(append), flag, append);
+                    // Items are parsed as they are read, so an invalid one reports its own line.
+                    var items = new List<string>();
+                    option.BindList(changes, ListItems(append).Select(item => { items.Add(item); return item; }), flag, append);
+                    profile.Raw[option.Name] = new(Items: items, Append: append);
+                    continue;
                 }
-                else if (!option.IsList && !option.IsPresenceOnly && option.ConfigValueType == typeof(string)
-                    && value is "|" or "|-" or "|2" or "|2-")
-                    option.Bind(changes, ReadTextBlock(lines, ref next, indent, value), flag, configDirectory);
-                else option.Bind(changes, Unquote(value), flag, configDirectory);
+                string scalar = !option.IsList && !option.IsPresenceOnly && option.ConfigValueType == typeof(string)
+                    && value is "|" or "|-" or "|2" or "|2-"
+                    ? ReadTextBlock(lines, ref next, indent, value) : Unquote(value);
+                option.Bind(changes, scalar, flag, configDirectory);
+                var (named, given) = option.Canonical(scalar);
+                profile.Raw[named.Name] = given;
             }
             catch (Exception exception)
             {

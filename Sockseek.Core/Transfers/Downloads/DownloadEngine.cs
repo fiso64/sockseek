@@ -319,7 +319,6 @@ public class DownloadEngine : IDisposable, IAsyncDisposable
         TimeProvider? timeProvider = null,
         IPeerDirectorySource? directorySource = null,
         ILoggerFactory? loggerFactory = null,
-        ISensitiveOutput? sensitiveOutput = null,
         bool retireTerminalWorkflows = false)
     {
         engineSettings = settings;
@@ -330,6 +329,7 @@ public class DownloadEngine : IDisposable, IAsyncDisposable
             timeProvider,
             this.loggerFactory.CreateLogger<DownloadEvents>());
         Events.JobRegistered += change => _peerFailures.StartWorkflow(change.Job.WorkflowId);
+        Events.TransferCompleted += change => MusicFolderScans.Changed(change.FinalLocalPath);
         Events.TransferFailed += change =>
         {
             if (change.Transfer.Source == TransferSnapshotSource.SoulseekPeer
@@ -391,8 +391,7 @@ public class DownloadEngine : IDisposable, IAsyncDisposable
             _autoProfiles,
             _skipEvaluation,
             _runtime,
-            this.loggerFactory,
-            sensitiveOutput ?? NullSensitiveOutput.Instance);
+            this.loggerFactory);
         _orchestrator = new JobOrchestrator(
             _executionContext,
             child => _manualSelections!.TryFinalizeClosedGroupSelectionForChildAsync(child));

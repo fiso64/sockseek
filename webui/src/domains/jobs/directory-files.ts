@@ -1,6 +1,6 @@
 import type { JobSummaryDto, Schema, TransferStateDto } from '../../api/types';
 import { audioAttributes, basename, type FolderItemFile } from '../presentation/items';
-import { selectedJobFile, jobFileTransfer } from './selected-file';
+import { jobFileTransfer } from './selected-file';
 
 /** A zero known-byte sum is only a total when the owner confirms no unknown sizes. */
 export function directoryKnownSize(directory: Schema<'DirectoryDownloadStateDto'>): number | null {
@@ -33,19 +33,15 @@ export function directoryFileRow({ id, relativePath, target, childId, child, fil
   };
 }
 
-/** Planned and supplemental files share one ordered page and one presentation. */
+/** One accepted file of a directory page. */
 export function directoryManifestFileRow(entry: Schema<'DirectoryManifestEntryDto'>, {
   child, live, ownerTerminal,
 }: { child?: JobSummaryDto | null; live?: TransferStateDto; ownerTerminal: boolean }): FolderItemFile {
-  const observed = !entry.target && live ? selectedJobFile(null, live) : null;
-  const target = entry.target ?? observed?.target;
-  const relativePath = target
-    ? [...entry.relativeDirectoryComponents, basename(target.filename)].join('/')
-    : 'File details unavailable';
+  const target = entry.target;
   return { ...directoryFileRow({
-    id: String(entry.ordinal), relativePath,
+    id: String(entry.ordinal), relativePath: [...entry.relativeDirectoryComponents, basename(target.filename)].join('/'),
     target, childId: entry.childJobId, child,
-    file: entry.file ?? observed?.file, live, ownerTerminal,
-  }), sourcePath: target?.filename };
+    file: entry.file, live, ownerTerminal,
+  }), sourcePath: target.filename };
 }
 

@@ -1,5 +1,6 @@
 <script lang="ts">
   import ManualLink from './ManualLink.svelte';
+  import SettingLink from './SettingLink.svelte';
   import { tick } from 'svelte';
   import type { SearchDraft } from '../domains/search/model';
   import { editableSearchDraft, groupCopiesLabel, isGroupSearchMode, searchDelimiter, searchFamilyOptions as modes, searchModeFor, searchModeOptions, parseSearchResultMode, searchModeFamily as family } from '../domains/search/model';
@@ -343,8 +344,8 @@
       <h3 id="search-mode-notes-title">Notes</h3>
       <ul>
         <li>For better ranking and grouping, separate the artist from the album/song title with a hyphen, like <code>Artist - Title</code>. Without a separator, your query will be implicitly treated as a title in track and album modes, and as artist when grouping copies.</li>
-        <li>To change the default search mode, set <code>web-default-search-mode</code> in the config.</li>
-        <li><ManualLink topic="downloadModes">How each mode downloads</ManualLink></li>
+        <li>Change the default search mode in <SettingLink setting="web-default-search-mode" onfollow={() => modeHelpOpen = false}>Settings</SettingLink>.</li>
+        <li><ManualLink topic="downloadModes">Download modes</ManualLink></li>
       </ul>
     </section>
   </Modal>

@@ -24,7 +24,7 @@ CLI Example (string input):
 sockseek "Artist - Album Name" -t
 ```
 
-See [Album options](../reference/options.md#album-download-options) for album-specific options.
+See [Album options](../reference/options.md#album-downloads) for album-specific options.
 
 ## Album Groups
 
@@ -40,7 +40,7 @@ CLI Example:
 sockseek "artist=Artist Name" -gt
 ```
 
-See [Grouping options](../reference/options.md#group-download-options) for group options.
+See [Grouping options](../reference/options.md#group-downloads) for group options.
 
 ## Song Groups
 
@@ -56,7 +56,7 @@ CLI Example:
 sockseek "artist=Artist Name" -gs
 ```
 
-See [Grouping options](../reference/options.md#group-download-options) for group options.
+See [Grouping options](../reference/options.md#group-downloads) for group options.
 
 ## Generic Files
 

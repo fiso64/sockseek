@@ -28,7 +28,7 @@ public class SettingsPatchTests
     public void CliPatch_RoundTripPreservesCompoundOptionsAndTheirOrder()
     {
         var patch = ConfigManager.CreateCliDownloadSettingsPatch([
-            "Artist - Title", "--album-art-only", "--album-art", "most", "--strict-artist",
+            "Artist - Title", "--strict-artist",
             "--format", "flac", "--exclude-locked", "--pref-exclude-locked", "false", "--on-complete", "-- first", "--on-complete", "+ -- second",
             "--regex", "T:foo;bar", "--regex", "+ A:baz;qux",
             "--incomplete-album-action", "move:failed", "--incomplete-album-action", "keep",
@@ -41,7 +41,6 @@ public class SettingsPatchTests
         WireRoundTrip(patch).ApplyTo(remote);
 
         Assert.IsNull(SettingsPatch.Difference(local, remote));
-        Assert.AreEqual(AlbumArtOption.Most, remote.Output.AlbumArtOption);
         Assert.IsTrue(remote.Search.NecessaryCond.StrictArtist);
         Assert.IsTrue(remote.Search.NecessaryCond.ExcludeLocked);
         Assert.IsFalse(remote.Search.PreferredCond.ExcludeLocked);
@@ -100,45 +99,6 @@ public class SettingsPatchTests
 
         CollectionAssert.AreEqual(new[] { "-- replacement", "-- repeated", "-- repeated" }, settings.Output.OnComplete);
         CollectionAssert.AreEqual(new[] { "One", "Two" }, settings.Search.NecessaryFolderCond.RequiredTrackTitles);
-    }
-
-    [TestMethod]
-    public void AlbumArtOnly_UsesInheritedChoiceAndPreservesOptionOrder()
-    {
-        var settings = new DownloadSettings();
-        settings.Output.AlbumArtOption = AlbumArtOption.Most;
-        settings.Search.PreferredCond.MinBitrate = 192;
-        var patch = ConfigManager.CreateCliDownloadSettingsPatch(["--strict-artist", "--album-art-only"])!;
-
-        RoundTrip(patch).ApplyTo(settings);
-
-        Assert.AreEqual(AlbumArtOption.Most, settings.Output.AlbumArtOption);
-        Assert.IsTrue(settings.Search.NecessaryCond.StrictArtist);
-        Assert.AreEqual(192, settings.Search.PreferredCond.MinBitrate);
-    }
-
-    [TestMethod]
-    [DataRow(false)]
-    [DataRow(true)]
-    public void AlbumArtOnly_IgnoresAudioConditionsRegardlessOfOptionOrder(bool artworkFirst)
-    {
-        string[] arguments = artworkFirst
-            ? ["--album-art-only", "--format", "flac", "--min-bitrate", "1000"]
-            : ["--format", "flac", "--min-bitrate", "1000", "--album-art-only"];
-        var settings = new DownloadSettings();
-        var patch = ConfigManager.CreateCliDownloadSettingsPatch(arguments)!;
-        Assert.IsTrue(patch.Operations.All(change => change.Operation == SettingOperation.Set));
-        RoundTrip(patch).ApplyTo(settings);
-
-        Assert.IsEmpty(settings.ResolveSearchSettings().NecessaryCond.Formats);
-        Assert.IsNull(settings.ResolveSearchSettings().NecessaryCond.MinBitrate);
-        CollectionAssert.AreEqual(new[] { "flac" }, settings.Search.NecessaryCond.Formats);
-        Assert.AreEqual(1000, settings.Search.NecessaryCond.MinBitrate);
-
-        RoundTrip(ConfigManager.CreateCliDownloadSettingsPatch(["--album-art-only=false"])!).ApplyTo(settings);
-        Assert.AreSame(settings.Search, settings.ResolveSearchSettings());
-        Assert.AreEqual(1000, settings.Search.NecessaryCond.MinBitrate);
-        Assert.AreEqual(AlbumArtOption.Default, settings.Output.AlbumArtOption);
     }
 
     [TestMethod]

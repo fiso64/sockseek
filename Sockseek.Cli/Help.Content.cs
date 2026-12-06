@@ -22,250 +22,248 @@ public static partial class Help
 Soulseek Account and Session
 
   --user <username>               Soulseek username (required)
-  --pass <password>               Soulseek password (required unless --password-file is set)
+  --pass <password>               Soulseek password (required)
   --password-file <path>          Read the Soulseek password from a file
-  --listen-port <port>            Port for incoming connections (default: 49998)
-  --no-listen                     Disable the incoming connection listener
-  --connect-timeout <ms>          Timeout used when logging in to Soulseek (default: 20000ms)
   --user-description <desc>       Soulseek profile description
   --user-picture <path>           Soulseek profile picture (local image file)
+
+  --[no-]listen                   Accept incoming peer connections (default: on)
+  --listen-port <port>            Port for incoming connections (default: 49998)
+  --connect-timeout <ms>          Timeout used when logging in to Soulseek (default: 20000ms)
 
 Configuration and Profiles
 
   -c, --config <path>             Set config file location. Set to 'none' to ignore config
   --no-config                     Ignore any config file
   --profile <names>               Configuration profile(s) to use. See `--help config`.
-  --concurrent-searches <num>     Max concurrent Soulseek searches (default: 2)
-  --concurrent-extractors <num>   Max concurrent input extractors (default: 4)
 
-Input and Output Options
+Input
 
   <input>                         A URL, search string, Soulseek link, or path to a local
                                   CSV/list file. Run `--help input` to view the accepted inputs.
                                   Can also be passed with -i, --input <input>
-  -o, --output-dir <path>         Download directory
   --input-type <type>             [csv|youtube|spotify|bandcamp|string|list|soulseek-link|
                                   musicbrainz] (default: auto)
   -s, --song                      Song mode for string input
-  --name-format <format>          Name format for downloaded tracks. See `--help name-format`
-  --invalid-replace-str <str>     Replacement string for invalid path characters (default: space)
 
   -n, --number <maxtracks>        Download the first n tracks of a playlist
   --offset <offset>               Skip a specified number of tracks
   -r, --reverse                   Download tracks in reverse order
-  --write-playlist                Create an m3u playlist file in the output directory
-  --playlist-path <path>          Override default path for m3u playlist file
-  --write-index                   Create/update the Sockseek index (default when using
-                                  compatible inputs)
-  --no-write-index                Do not create/update the Sockseek index
-  --index-path <path>             Override default path for Sockseek index
-  --no-incomplete-ext             Write directly to the destination during download.
 
-  --no-skip-existing              Download items even when index/file checks find an existing match
-  --skip-mode-output-dir <mode>   How to match files in the output dir: name|tag|index
-                                  (default: index)
-  --skip-check-cond               Check file conditions when skipping existing files. If the
-                                  local candidate does not exist or does not satisfy the
-                                  required conditions, the item will not be skipped.
-  --skip-check-pref-cond          Check preferred conditions when skipping existing files
-  --skip-music-dir <path>         Also skip downloading tracks found in a music library
-  --skip-mode-music-dir <mode>    How to match files in --skip-music-dir: name|tag
-                                  (default: name)
-  --skip-not-found                Skip searching for tracks that weren't found on Soulseek
-                                  during the last run.
+Downloads
 
+  -o, --output-dir <path>         Download directory
+  --name-format <format>          Name format for downloaded tracks; empty uses the built-in
+                                  layout. See `--help name-format`
   --on-complete <command>         Run a command when a download completes. See `--help
                                   on-complete`
 
-Search Options
+  --invalid-replace-str <str>     Replacement string for invalid path characters (default: space)
+  --[no-]incomplete-ext           Download to a temporary file and move it into place when
+                                  complete (default: on). Off writes directly to the destination.
+  --max-stale-time <ms>           Give up on a download after this long without progress
+                                  (default: 30000). Files you pick in Search or peer Shares can wait
+                                  longer if the peer confirms they’re still queued.
+  --unknown-error-retries <num>   Extra attempts for a download that fails with a transient
+                                  error (default: 2)
 
-  --fast-search                   Begin downloading as soon as a file satisfying the preferred
-                                  conditions is found. Only for song downloads.
-  --fast-search-delay <ms>        Delay before accepting fast-search candidates (default: 300)
-  --fast-search-min-up-speed <n>  Minimum upload speed for fast-search candidates (default: 1)
-  --remove-ft                     Remove 'feat.' and everything after before searching
-  --remove-brackets               Remove square-bracketed text from track titles before search
-  --extract-artist                Extract artist/title from titles like ""Artist - Title""
-  --parse-title <template>        Parse title fields with placeholders like {artist} - {title}
-  --regex <regex>                 Remove a regexp from all track titles and artist names.
-                                  Optionally specify a replacement regex after a semicolon.
-                                  Add 'T:', 'A:' or 'L:' at the start to only apply this to
-                                  the track title, artist, or album respectively. Prefix with
-                                  '+ ' to append a regex rule instead of replacing prior rules.
-  --artist-maybe-wrong            Performs an additional search without the artist name.
-                                  Useful for sources like SoundCloud where the ""artist""
-                                  could just be an uploader. Note that when downloading a
-                                  YouTube playlist via URL, this option is set automatically
-                                  on a per-track basis, so it is best kept off in that case.
-  --fallback-level <0-3>          Try simpler searches when no results are found.
-                                  0: normal searches only
-                                  1: retry with the first artist, without feat./ft. credits
-                                  2: also try each remaining artist (default)
-                                  3: also try broader searches for artist/album/title only and
-                                  relax length requirements.
-  --max-fallback-attempts <num>   Maximum fallback searches when no results are found (def: 8)
-  -d, --desperate                 Equivalent to --fallback-level 3
-  --no-remove-special-chars       Keep special characters in Soulseek search terms
-  --max-retries <num>             Max download retries per item (default: 10)
-  --unknown-error-retries <num>   Extra retries for transient errors (default: 2)
-  --fails-to-downrank <num>       Failures within a workflow before downranking a peer (default: 2)
-  --fails-to-ignore <num>         Failures within a workflow before ignoring a peer (default: 3)
+Skipping Existing Files
+  Before downloading a song or album, Sockseek checks whether you already have it: in the index of
+  inputs that keep one, and in the folders listed with --skip-music-dir.
 
-  --yt-dlp                        Use yt-dlp to download songs that weren't found on
-                                  Soulseek. yt-dlp must be available from the command line.
-                                  Works on any input containing songs; albums not supported.
-                                  Runs a YouTube search and downloads the first result. For
-                                  YouTube inputs, downloads directly by ID instead.
-  --yt-dlp-argument <str>         The command line arguments when running yt-dlp. Default:
-                                  ""{id}"" -f bestaudio/best -o ""{savepath-noext}.%(ext)s"" -x
-                                  Available vars are: {id}, {savedir}, {savepath},
-                                  {savepath-noext}.
-                                  Note that -x causes yt-dlp to download webms in case ffmpeg
-                                  is unavailable.
+  --[no-]skip-existing            Skip items that are already downloaded (default: on)
+  --skip-music-dir <path>         Also skip items found in this folder. Prefix with '+ ' to
+                                  append.
+  --skip-match <mode>             How files in --skip-music-dir are matched: name|tag
+                                  (default: name)
+  --skip-check <check>            Conditions an existing file must meet to be skipped:
+                                  off|required|preferred (default: off). With off, an index
+                                  record is enough, even if the file was moved or deleted.
+                                  Otherwise the file must still exist and meet the required
+                                  or the required and preferred conditions.
+
+  --skip-not-found                Skip searching for tracks that the index records as not found
+                                  in an earlier run
+  --[no-]write-index              Create/update the Sockseek index, the record of what was
+                                  downloaded for an input (default when using compatible inputs)
+  --index-path <path>             Override default path for Sockseek index
+
+Search
+  These apply to the searches Sockseek sends to the Soulseek network.
 
   --search-timeout <ms>           Stop a search attempt after this long without an accepted
-                                  response (default: 5000 for CLI jobs, 15000 for webui searches)
-  --max-stale-time <ms>           Max download time without progress in ms (default: 30000).
-                                  Files you pick in Search or peer Shares can wait longer
-                                  if the peer confirms they’re still queued.
+                                  response (default: 5000; 15000 on the Search page)
   --response-limit <num>          Max accepted peer responses per search attempt (default: 250)
+  --concurrent-searches <num>     Max concurrent Soulseek searches (default: 2)
   --searches-per-time <num>       Max searches per time interval. Higher values may cause
                                   30-minute bans, see `--help notes`. (default: 34)
-  --searches-renew-time <sec>     Controls how often available searches are replenished.
+  --searches-renew-time <sec>     Seconds after which the searches allowed by
+                                  --searches-per-time are available again.
                                   See `--help notes`. (default: 220)
+  --[no-]remove-special-chars     Remove special characters from Soulseek search terms
+                                  (default: on)
 
-Spotify Options
+Filtering & Ranking
+  Required conditions filter search results; preferred conditions rank the files that remain.
 
-  --spotify-id <id>               Spotify client ID
-  --spotify-secret <secret>       Spotify client secret
-  --spotify-secret-file <path>    Read the Spotify client secret from a file
-  --spotify-token <token>         Spotify access token
-  --spotify-refresh <token>       Spotify refresh token
-  --remove-from-source            Remove downloaded tracks from source playlist
+  Required
 
-YouTube Options
+    --format <formats>              Required file formats (default: common audio formats in the
+                                    music search modes; file search accepts any format). See also
+                                    --pref-format. Comma-separated, unordered. Prefix with '+ ' to append.
+    --min-bitrate <rate>            Minimum file bitrate
+    --max-bitrate <rate>            Maximum file bitrate
+    --min-samplerate <rate>         Minimum file sample rate
+    --max-samplerate <rate>         Maximum file sample rate
+    --min-bitdepth <depth>          Minimum bit depth
+    --max-bitdepth <depth>          Maximum bit depth
+    --length-tol <sec>              Length tolerance in seconds, -1 to disable (default: -1)
+    --[no-]accept-no-length         Accept files of unknown length when a length tolerance is set
+                                    (default: on)
+    --strict-conditions             Skip files with missing properties instead of accepting by
+                                    default; if --min-bitrate is set, ignores any files with
+                                    unknown bitrate. Warning: Available props depend on client
 
-  --youtube-key <key>             YouTube Data API key
-  --youtube-key-file <path>       Read the YouTube Data API key from a file
-  --get-deleted                   Attempt to retrieve titles of deleted videos from wayback
-                                  machine. Requires yt-dlp.
-  --deleted-only                  Only retrieve & download deleted music.
+    --strict-title                  Require track title in filename
+    --strict-artist                 Require artist in path. When the input artist contains
+                                    multiple artists split by ;, requires one only.
+    --strict-album                  Require album in folder path
+    --exclude-locked                Exclude locked files from search results (default: false)
+    --banned-users <list>           Users to ignore, comma-separated.
+                                    Prefix with '+ ' to append one exact name.
+    --allowed-users <list>          Users to allow, comma-separated.
+                                    Prefix with '+ ' to append one exact name.
 
-Bandcamp Options
+    --cond <conditions>             Semicolon-delimited required conditions
 
-  --from-html <path>              Read Bandcamp page HTML from a local file
+  Preferred
 
-SoundCloud Options
+    --pref-format <formats>         Preferred format(s) for ranking. Use --format to require
+                                    formats strictly. Comma-separated, unordered. Prefix with '+ ' to append.
+    --pref-min-bitrate <rate>       Preferred minimum bitrate
+    --pref-max-bitrate <rate>       Preferred maximum bitrate
+    --pref-min-samplerate <rate>    Preferred minimum sample rate
+    --pref-max-samplerate <rate>    Preferred maximum sample rate
+    --pref-min-bitdepth <depth>     Preferred minimum bit depth
+    --pref-max-bitdepth <depth>     Preferred maximum bit depth
+    --pref-length-tol <sec>         Preferred length tolerance, -1 to disable (default: 3)
+    --[no-]pref-accept-no-length    Count files of unknown length as satisfying the preferred
+                                    length tolerance (default: on)
 
-  --soundcloud-token <token>      SoundCloud OAuth token
+    --[no-]pref-strict-title        Prefer filenames containing the track title (default: on)
+    --pref-strict-artist            Prefer file paths containing artist name
+    --[no-]pref-strict-album        Prefer folder paths containing album name (default: on)
+    --[no-]pref-exclude-locked      Prefer unlocked results (default: on)
+    --pref-banned-users <list>      Users to downrank, comma-separated.
+                                    Prefix with '+ ' to append one exact name.
+    --pref-allowed-users <list>     Users to prefer, comma-separated.
+                                    Prefix with '+ ' to append one exact name.
 
-CSV File Options
+    --pref <conditions>             Semicolon-delimited preferred conditions
 
-  --artist-col <name>             Artist column name
-  --title-col <name>              Track title column name
-  --album-col <name>              Album column name
-  --length-col <name>             Track length column name
-  --album-track-count-col <name>  Album track count column name (sets --album-track-count)
-  --yt-desc-col <name>            YouTube description column (improves --yt-parse)
-  --yt-id-col <name>              YouTube video id column (improves --yt-parse)
+Automatic Downloads
+  These apply when Sockseek searches for a song, album or list and picks the files itself, from the
+  command line or New job in the WebUI. They don't affect the Search page.
 
-  --time-format <format>          Time format in Length column of the CSV file (e.g h:m:s.ms
-                                  for durations like 1:04:35.123). Default: s
-  --yt-parse                      Enable if the CSV contains YouTube video titles and channel
-                                  names; attempt to parse them into title and artist names.
-  --remove-from-source            Remove downloaded tracks from source CSV file
+  Preparing Searches
 
-Filtering & Ranking Options
+    --remove-ft                     Remove 'feat.' and everything after it from titles and artists
+                                    before searching
+    --remove-brackets               Remove square-bracketed text from titles before searching
+    --extract-artist                Split titles like ""Artist - Title"" into artist and title
+    --parse-title <template>        Parse title fields with placeholders like {artist} - {title}
+    --regex <regex>                 Remove a regexp from all track titles and artist names.
+                                    Optionally specify a replacement regex after a semicolon.
+                                    Add 'T:', 'A:' or 'L:' at the start to only apply this to
+                                    the track title, artist, or album respectively. Prefix with
+                                    '+ ' to append a regex rule instead of replacing prior rules.
+    --artist-maybe-wrong            Performs an additional search without the artist name.
+                                    Useful for sources like SoundCloud where the ""artist""
+                                    could just be an uploader. Note that when downloading a
+                                    YouTube playlist via URL, this option is set automatically
+                                    on a per-track basis, so it is best kept off in that case.
 
-  --format <formats>              Required file format(s). Comma-separated, unordered. See
-                                  also --pref-format for soft preferences. Prefix with '+ ' to append.
-  --length-tol <sec>              Length tolerance in seconds, -1 to disable (default: -1)
-  --min-bitrate <rate>            Minimum file bitrate
-  --max-bitrate <rate>            Maximum file bitrate
-  --min-samplerate <rate>         Minimum file sample rate
-  --max-samplerate <rate>         Maximum file sample rate
-  --min-bitdepth <depth>          Minimum bit depth
-  --max-bitdepth <depth>          Maximum bit depth
-  --strict-title                  Require track title in filename
-  --strict-artist                 Require artist in path. When the input artist contains
-                                  multiple artists split by ;, requires one only.
-  --strict-album                  Require album in folder path
-  --exclude-locked                Exclude locked files from search results (default: false)
-  --banned-users <list>           Users to ignore, comma-separated.
-                                  Prefix with '+ ' to append one exact name.
-  --allowed-users <list>          Users to allow, comma-separated.
-                                  Prefix with '+ ' to append one exact name.
-  --cond <conditions>             Semicolon-delimited required conditions
+  Choosing Files
 
-  --pref-format <formats>         Preferred format(s) for ranking. Use --format to require
-                                  formats strictly. Comma-separated, unordered. Prefix with '+ ' to append.
-  --pref-length-tol <sec>         Preferred length tolerance, -1 to disable (default: 3)
-  --pref-min-bitrate <rate>       Preferred minimum bitrate
-  --pref-max-bitrate <rate>       Preferred maximum bitrate
-  --pref-min-samplerate <rate>    Preferred minimum sample rate
-  --pref-max-samplerate <rate>    Preferred maximum sample rate
-  --pref-min-bitdepth <depth>     Preferred minimum bit depth
-  --pref-max-bitdepth <depth>     Preferred maximum bit depth
-  --pref-strict-title             Prefer filenames containing the track title
-  --pref-strict-artist            Prefer file paths containing artist name
-  --pref-strict-album             Prefer folder paths containing album name
-  --pref-exclude-locked           Prefer unlocked results (default: true)
-  --pref-banned-users <list>      Users to downrank, comma-separated.
-                                  Prefix with '+ ' to append one exact name.
-  --pref-allowed-users <list>     Users to prefer, comma-separated.
-                                  Prefix with '+ ' to append one exact name.
-  --pref <conditions>             Semicolon-delimited preferred conditions
+    --max-retries <num>             Max files or folders to try for one song or album before
+                                    giving up (default: 10)
+    --fails-to-downrank <num>       Failed downloads from a peer within one job before its files
+                                    rank lower (default: 2)
+    --fails-to-ignore <num>         Failed downloads from a peer within one job before its files
+                                    are skipped (default: 3)
 
-  --strict-conditions             Skip files with missing properties instead of accepting by
-                                  default; if --min-bitrate is set, ignores any files with
-                                  unknown bitrate. Warning: Available props depend on client
+    --fast-search                   Begin downloading as soon as a file satisfying the preferred
+                                    conditions is found. Only for song downloads.
+    --fast-search-delay <ms>        Delay before accepting fast-search candidates (default: 300)
+    --fast-search-min-up-speed <n>  Minimum upload speed for fast-search candidates (default: 1)
 
-Album Download Options
+  Fallbacks
+
+    --fallback-level <0-3>          Try simpler searches when no results are found.
+                                    0: normal searches only
+                                    1: retry with the first artist, without feat./ft. credits
+                                    2: also try each remaining artist (default)
+                                    3: also try broader searches for artist/album/title only and
+                                    relax length requirements.
+    --max-fallback-attempts <num>   Maximum fallback searches when no results are found (default: 8)
+    -d, --desperate                 Equivalent to --fallback-level 3
+
+    --yt-dlp-fallback               Use yt-dlp to download songs that weren't found on
+                                    Soulseek. yt-dlp must be available from the command line.
+                                    Works on any input containing songs; albums not supported.
+                                    Runs a YouTube search and downloads the first result. For
+                                    YouTube inputs, downloads directly by ID instead.
+    --yt-dlp-argument <str>         The command line arguments when running yt-dlp. Default:
+                                    ""{id}"" -f bestaudio/best -o ""{savepath-noext}.%(ext)s"" -x
+                                    Available vars are: {id}, {savedir}, {savepath},
+                                    {savepath-noext}.
+                                    Note that -x causes yt-dlp to download webms in case ffmpeg
+                                    is unavailable.
+
+  Playlist File
+
+    --write-playlist                Create an m3u playlist file in the output directory
+    --playlist-path <path>          Override default path for m3u playlist file
+
+Album Downloads
 
   -a, --album                     Album mode for string input and string lines in list files.
-  --upgrade-to-album              Upgrade song-shaped sources such as CSV song rows or Spotify
-                                  playlist tracks into album jobs when possible.
   -t, --interactive               Interactively select folders. See --help shortcuts.
   --album-track-count <num>       Specify the exact number of tracks in the album. Add a + or
                                   - for inequalities, e.g '5+' for five or more tracks.
                                   Spotify/Bandcamp inputs automatically set album-track-count
                                   to n+.
+
+  --[no-]browse-folder            Automatically browse user shares to get all files in the
+                                  selected album folder (default: on)
+  --incomplete-album-action <a>   What to do with completed album files when the album
+                                  does not complete. Values: 'move' to move to {configured
+                                  output dir}/failed, 'move:<path>' to move to a custom path,
+                                  'delete' to delete them, 'keep' to leave them where they
+                                  are, or 'auto' (default) to keep a folder downloaded from
+                                  search results or a peer's shares and move the rest.
+                                  --interactive picks are moved.
   --strict-album-quality          Require every audio file in an album folder to satisfy
                                   required quality conditions such as --format, bitrate, sample
                                   rate, and bit depth. By default mixed-quality folders are
                                   ranked by coverage.
-  --pref-common-track-count       Prefer album folders holding at least the track count most
+  --[no-]pref-common-track-count  Prefer album folders holding at least the track count most
                                   matching folders share, so incomplete folders rank after
-                                  complete ones (default, except for manual searches and
+                                  complete ones (default: on, except for manual searches and
                                   --interactive)
-  --no-pref-common-track-count    Do not rank album folders by the most common track count
   --min-album-track-count <num>   Minimum number of tracks in an album folder
   --max-album-track-count <num>   Maximum number of tracks in an album folder
-  --no-extract-min-tracks         Do not set the minimum album track count from extracted
-                                  sources
-  --no-extract-max-tracks         Do not set the maximum album track count from extracted
-                                  sources. By default extractors that report an album's
-                                  track count use it as both minimum and maximum.
-  --album-track-count-max-retries Max retries when album track count fails (default: 5)
-  --album-art <option>            Retrieve additional images after downloading the album:
-                                  'default': No additional images
-                                  'largest': Download from the folder with the largest image
-                                  'most': Download from the folder containing the most images
-  --album-art-only                Only download album art for the provided album; implies
-                                  album-art=largest when album-art is default
-  --browse-folder                 Automatically browse user shares to get all files in the
-                                  selected album folder (default)
-  --no-browse-folder              Do not automatically browse user shares to get all files in
-                                  the folder
-  --incomplete-album-action <a>   What to do with completed album files when the album
-                                  does not complete. Values: 'move' to move to {configured
-                                  output dir}/failed (default), 'move:<path>' to move to a
-                                  custom path, 'delete' to delete them, or 'keep' to leave
-                                  them where they are.
-                                  A folder downloaded from search results or a peer's
-                                  shares defaults to 'keep'; --interactive picks do not.
+  --[no-]extract-min-tracks       For sources that report an album's track count, such as
+                                  Spotify or MusicBrainz: use it as the minimum (default: on)
+  --[no-]extract-max-tracks       For sources that report an album's track count, such as
+                                  Spotify or MusicBrainz: use it as the maximum (default: on)
+  --album-track-count-max-retries <num>
+                                  How many folders to try when a chosen folder turns out to
+                                  have the wrong number of tracks (default: 5)
+  --upgrade-to-album              Upgrade song-shaped sources such as CSV song rows or Spotify
+                                  playlist tracks into album jobs when possible.
 
-Group Download Options
+Group Downloads
 
   -g, --group                     Group download mode: Find and download all distinct
                                   songs associated with the provided artist, album, or title.
@@ -276,13 +274,62 @@ Group Download Options
   --relax-filtering               Slightly relax file filtering in group mode to include
                                   more results
 
-Printing & Debug Options
+Extractors
+  Extractors read inputs such as playlists and CSV files.
+
+  --concurrent-extractors <num>   Max inputs read from their source at the same time
+                                  (default: 4)
+  --remove-from-source            Remove downloaded tracks from the source Spotify playlist or
+                                  CSV file
+
+  Spotify
+
+    --spotify-id <id>               Spotify client ID
+    --spotify-secret <secret>       Spotify client secret
+    --spotify-secret-file <path>    Read the Spotify client secret from a file
+    --spotify-refresh <token>       Spotify refresh token, from sockseek spotify-login
+
+  YouTube
+
+    --youtube-key <key>             YouTube Data API key
+    --youtube-key-file <path>       Read the YouTube Data API key from a file
+    --get-deleted                   Attempt to retrieve titles of deleted videos from wayback
+                                    machine. Requires yt-dlp.
+    --deleted-only                  Only retrieve & download deleted music.
+
+  Bandcamp
+
+    --from-html <path>              Read Bandcamp page HTML from a local file
+
+  SoundCloud
+
+    --soundcloud-token <token>      SoundCloud OAuth token
+
+  CSV Files
+
+    --artist-col <name>             Artist column name
+    --title-col <name>              Track title column name
+    --album-col <name>              Album column name
+    --length-col <name>             Track length column name
+    --album-track-count-col <name>  Album track count column name (sets --album-track-count)
+    --yt-desc-col <name>            YouTube description column (improves --yt-parse)
+    --yt-id-col <name>              YouTube video id column (improves --yt-parse)
+
+    --time-format <format>          Time format in Length column of the CSV file (e.g h:m:s.ms
+                                    for durations like 1:04:35.123). Default: s
+    --yt-parse                      Enable if the CSV contains YouTube video titles and channel
+                                    names; attempt to parse them into title and artist names.
+
+Logging
 
   -v, --verbose                   Print debug logs
   -vv, --trace                    Print trace-level debug info
   --debug                         Alias for --verbose
   --log-file <path>               Write debug logs to a file
-  --no-progress                   Disable progress bars/percentages, only simple printing
+
+Printing
+
+  --[no-]progress                 Show progress bars and percentages (default: on)
   --progress-json                 Print progress events as JSON lines
   --print <option>                Print jobs or search results instead of downloading:
                                   'jobs': Print input jobs after extraction/preprocessing
@@ -303,7 +350,8 @@ Printing & Debug Options
   --print-json-full               Alias for --print json-all
 
   --mock-files-dir <path>         Directory containing files to simulate download results
-  --mock-files-no-read-tags       Only read filenames when simulating (much faster)
+  --[no-]mock-files-read-tags     Read audio tags when simulating (default: on). Off reads
+                                  only filenames, which is much faster.
   --mock-files-slow               Simulate slow mock-file downloads and folder browses
   --mock-files-fail-downloads <n> Simulate n failed mock-file downloads
 
@@ -317,6 +365,7 @@ Daemon and remote CLI
   sockseek notifications --help   List notifications
   sockseek notification --help    Mark notifications as read
   sockseek share --help           Inspect and scan shared files
+  sockseek settings --help        Show and change daemon settings
   sockseek transfers --help       List transfers and manage them in bulk
   sockseek transfer --help        Cancel or remove an individual transfer
 
@@ -334,10 +383,9 @@ Daemon and remote CLI
                                     Supply an input to submit it and monitor all daemon work
 
 CLI Notes
-  - Flags can be explicitly disabled by setting them to false, e.g. --interactive false.
-  - Single-character flags can be combined, e.g. -at for -a -t.
-  - Some acronyms of two- and --three-word-flags like --twf are also accepted. E.g. --Mbr for
-    --max-bitrate.";
+  - Every on/off option can be turned off with no-, e.g. --no-interactive, or by setting it to
+    false, e.g. --interactive false. Options listed as --[no-]name are on by default.
+  - Single-character flags can be combined, e.g. -at for -a -t.";
 
     const string inputHelp = @"
 Automatic downloads and inputs
@@ -369,41 +417,31 @@ Automatic downloads and inputs
 
   Spotify
     Spotify inputs support:
-    - Public and private playlist URLs
     - Album URLs
+    - Your own playlists, and playlists you collaborate on
     - Liked songs, with sockseek spotify-likes
     - Liked albums, with sockseek spotify-albums
-    Spotify API access requires your own Spotify developer application for all Spotify inputs,
-    including public playlists. Spotify also requires the owner of that application to have an
-    active Spotify Premium subscription. If you do not have Premium, you can export the Spotify
-    playlist with a Spotify-to-CSV converter and pass the CSV file to Sockseek instead.
-    See Spotify options for all options.
+    Spotify only shows a playlist's tracks to its owner and collaborators. To download someone
+    else's playlist, export it to a CSV file with a Spotify-to-CSV converter and download that
+    instead.
 
-    Using Credentials
-      Create a Spotify application at https://developer.spotify.com/dashboard/applications with a
-      redirect URL http://127.0.0.1:48721/callback. The Spotify account that owns the application
-      must have an active Premium subscription. Obtain an application ID and secret from the created
-      application dashboard.
-      For public playlists and albums, pass the application credentials:
+    Setting up Spotify
+      Sockseek needs a Spotify app of your own, and the Spotify account that owns the app needs
+      Premium.
+      1. Create an app at https://developer.spotify.com/dashboard with the redirect URI
+         http://127.0.0.1:48721/callback, exactly as written. Spotify rejects localhost, and its
+         dashboard sometimes changes 127.0.0.1 to localhost when you reload the page, so check it
+         before saving.
+      2. Set spotify-id and spotify-secret to the app's client ID and secret, in Settings or in the
+         config file. That's enough for albums.
+      3. For playlists and liked music, log in once. On a computer with a browser, run:
 
-      sockseek ""https://open.spotify.com/playlist/id"" --spotify-id 123456 --spotify-secret 123456
+         sockseek spotify-login --spotify-id <id> --spotify-secret <secret>
 
-      For private playlists, liked songs, liked albums, or --remove-from-source, start Sockseek with
-      the obtained credentials and an action that requires auth to trigger the Spotify app login
-      flow:
-
-      sockseek spotify-likes --spotify-id 123456 --spotify-secret 123456 -n 1 --print jobs
-
-      Sockseek will try to open a browser automatically but will fall back to logging the login flow
-      URL to output. After login flow is complete it will output a token and refresh token and
-      finish running the current command.
-      To skip requiring login flow every time Sockseek is used the token and refresh token can be
-      provided (hint: store this info in the config file to make commands less verbose):
-
-      sockseek spotify-likes --spotify-id 123456 --spotify-secret 123456 --spotify-refresh 123456 --spotify-token 123456 -n 1 --pt
-
-      spotify-token access is only valid for 1 hour. spotify-refresh will enable Sockseek to renew
-      access every time it is run (and can be used without including spotify-token)
+         Log in on the page that opens, then set spotify-refresh to the token it prints.
+      The login only works in a browser on the computer that runs the command. If Sockseek runs on a
+      server, run the command on your own computer and copy the token to the server's settings.
+      See Spotify options for all options.
 
   Bandcamp
     Bandcamp inputs support:
@@ -775,7 +813,8 @@ Configuration
     Use --config <path> to choose a config file, --config none or --no-config to skip config
     loading.
     The daemon automatically reloads config changes; share changes require a rescan, and some
-    settings still require a restart.
+    settings still require a restart. Changes made on the Settings page are kept separately: see
+    settings.
 
   Syntax
     Example config file:
@@ -838,16 +877,16 @@ Configuration
     progress-json     bool
     no-progress       bool
 
-    WebUI search defaults
-      Use input-type == ""manual-search"" in an auto-profile to set defaults for the WebUI search
-      bar. Add a download-mode condition to tailor the defaults for one search mode.
+    Search defaults
+      Use input-type == ""manual-search"" in an auto-profile to set defaults for the search bar. Add
+      a download-mode condition to tailor the defaults for one search mode.
 
-      [webui-search]
+      [search]
       profile-cond = input-type == ""manual-search""
       search-timeout = 20000
       pref-format = flac
 
-      [webui-album-search]
+      [album-search]
       profile-cond = input-type == ""manual-search"" && download-mode == ""album""
       name-format = {albumartist(/)album(/)track(. )title|(missing-tags/)slsk-foldername(/)slsk-filename}
 
@@ -1084,7 +1123,7 @@ Troubleshooting and tips
 
     sockseek ""Artist - Album"" -t --mock-files-dir /path/to/dir
 
-    If you plan to use a large music library, you might want to add --mock-files-no-read-tags to
+    If you plan to use a large music library, you might want to add --no-mock-files-read-tags to
     improve the initial loading performance. But note that reading tags is required when filtering
     by metadata such as length or bitrate.";
 
@@ -1117,9 +1156,7 @@ Daemon and remote access
     results. See download modes and supported inputs for examples.
 
   Share a folder
-    Add a directory on the daemon machine to your config, for example share = /path/to/Music. Use
-    System → Rescan shares to update the catalog, then check System → Shares to see what peers can
-    browse. See the sharing and upload options.
+    See sharing.
 
   Ports and connectivity
     The daemon uses two ports:
@@ -1165,71 +1202,86 @@ Daemon Options
   --server-ip <ip>                IP/interface for the daemon HTTP API (default: 127.0.0.1)
   --server-port <port>            Port for the daemon HTTP API (default: 5030)
   --data-dir <path>               Directory for daemon data, including sockseek.db
-  --no-config-watch               Disable automatic daemon config-file reload
-  --no-docs                       Disable the bundled manual at /docs/
-  --no-update-check               Do not ask GitHub daily whether a newer release exists
+  --[no-]config-watch             Reload the daemon config file when it changes (default: on)
+  --[no-]docs                     Serve the bundled manual at /docs/ (default: on)
+  --[no-]update-check             Ask GitHub daily whether a newer release exists (default: on)
 
-  WebUI and Access
+WebUI
 
+  Appearance
+
+    --web-theme <theme>             WebUI theme: flat (default), soft, 2009
+    --web-color-scheme <scheme>     WebUI color scheme: dark (default), light, auto (follow the browser)
+    --web-default-search-mode <mode>
+                                    Default search mode in the WebUI: generic, track, album
+                                    (default), song-groups, album-groups
+    --web-default-sort <sort>       Default sort for search results: relevance (default), upload-speed,
+                                    queue-depth. Modes without that sort use relevance.
+    --[no-]web-file-type-labels     Show file type labels beside file names in the WebUI (default: on)
+    --web-sidebar-icons             Show icons beside the pages in the WebUI sidebar
+
+  Access
+
+    --[no-]auth                     Require sign-in for the WebUI and API (default: on).
+                                    --no-auth grants anonymous full access.
     --web-username <name>           WebUI login name (default: admin)
     --web-password-file <path>      WebUI password file (required unless a hash or --no-auth is set)
     --web-password-hash <hash>      WebUI password hash generated by sockseek auth hash-password
     --web-session-lifetime <time>   Fixed session duration (default: 7.00:00:00)
+    --allow-http-auth               Permit plaintext HTTP credentials/cookies (default: false)
     --trusted-proxies <ips>         Forwarding proxy IPs, comma-separated (default: 127.0.0.1,::1).
                                     Prefix with '+ ' to append one address.
-    --allow-http-auth               Permit plaintext HTTP credentials/cookies (default: false)
-    --no-auth                       Grant anonymous full access (default: false)
-
+    --web-settings-policy <policy>  prefer-ui: settings changed in the WebUI or with sockseek settings
+                                    replace configured ones (default). prefer-config: they apply
+                                    only where the config file sets nothing. disabled: they are
+                                    ignored, and settings cannot be read or changed through the
+                                    WebUI or API.
     --web-ui-dir <path>             Serve a custom WebUI from this directory (requires restart)
-    --web-theme <theme>             WebUI theme: flat (default), soft, 2009
-    --web-color-scheme <scheme>     WebUI color scheme: dark (default), light, auto (follow the browser)
-    --web-default-search-mode <mode>
-                                    generic, track, album (default), song-groups, album-groups
-    --web-default-sort <sort>       Default sort for search results: relevance (default), upload-speed,
-                                    queue-depth. Modes without that sort use relevance.
-    --no-web-file-type-labels       Hide the file type labels beside file names in the WebUI
-    --web-sidebar-icons             Show icons beside the pages in the WebUI sidebar
 
-  Sharing, Uploads and Chat
+Sharing and Uploads
 
-    --share <path|[alias]path>      Share a local directory, optionally under an alias.
-                                    The share root may be a symlink. Prefix with '+ ' to append.
-    --share-exclude <path>          Exclude a local directory and its contents from shares.
-                                    Prefix with '+ ' to append.
-    --share-filter <regex>          Exclude files and directories whose remote relative paths
-                                    match the pattern (case-insensitive). Prefix with '+ ' to append.
-    --upload-blocked-user <names>   Block these users' access to your shares. Separate names with commas.
-                                    Prefix with '+ ' to append one exact name.
-    --upload-blocked-ip <addresses> Block access to your shares from these comma-separated IP addresses.
-                                    Prefix with '+ ' to append one address.
-    --private-message-blocked-user <names>
-                                    Discard private messages from these users. Separate names with commas.
-                                    Prefix with '+ ' to append one exact name.
-    --chat-room <names>             Join these rooms on connect. Separate names with commas.
-                                    Prefix with '+ ' to append one exact name.
+  --share <path|[alias]path>      Share a local directory, optionally under an alias.
+                                  The share root may be a symlink. Prefix with '+ ' to append.
+  --share-exclude <path>          Exclude a local directory and its contents from shares.
+                                  Prefix with '+ ' to append.
+  --share-filter <regex>          Exclude files and directories whose remote relative paths
+                                  match the pattern (case-insensitive). Prefix with '+ ' to append.
+  --[no-]share-scan-on-start      Scan configured shares when the daemon starts (default: on)
+  --share-rescan-interval <time>  Periodic rescan interval (for example 30m, 12h, or off;
+                                  default: off)
+  --share-search-result-limit <n> Max files sent per peer search reply (default: 500, 0 disables replies)
 
-    --share-search-result-limit <n> Max files sent per peer search reply (default: 500, 0 disables replies)
-    --share-scan-on-start <bool>    Scan configured shares when the daemon starts (default: true)
-    --share-rescan-interval <time>  Periodic rescan interval (for example 30m, 12h, or off;
-                                    default: off)
-    --upload-slots <num>            Maximum concurrent uploads (default: 10)
-    --upload-speed-limit-kib <n>    Aggregate upload limit in KiB/s (default: unlimited)
+  --upload-slots <num>            Maximum concurrent uploads (default: 10)
+  --upload-speed-limit-kib <n>    Aggregate upload limit in KiB/s (default: unlimited)
+  --upload-blocked-user <names>   Block these users' access to your shares. Separate names with commas.
+                                  Prefix with '+ ' to append one exact name.
+  --upload-blocked-ip <addresses> Block access to your shares from these comma-separated IP addresses.
+                                  Prefix with '+ ' to append one address.
 
-  History Retention
+Chat
 
-    --no-retention                  Disable scheduled history retention
-    --successful-job-retention-days <days|forever>
-                                    Successful job retention (default: forever)
-    --unsuccessful-job-retention-days <days|forever>
-                                    Failed, cancelled, and interrupted job retention (default: forever)
-    --transfer-retention-days <days|forever>
-                                    Transfer history, attempts and byte accounting retention (default: forever)
-    --search-result-retention-days <days|forever>
-                                    Raw search-result retention (default: 30)
-    --private-message-retention-days <days|forever>
-                                    Private-message retention (default: forever)
-    --room-message-retention-days <days|forever>
-                                    Room-message retention (default: 30)",
+  --chat-room <names>             Join these rooms on connect. Separate names with commas.
+                                  Prefix with '+ ' to append one exact name.
+  --private-message-blocked-user <names>
+                                  Discard private messages from these users. Separate names with commas.
+                                  Prefix with '+ ' to append one exact name.
+
+History Retention
+
+  --[no-]retention                Delete old history on the schedule below (default: on).
+                                  Off keeps all history.
+  --successful-job-retention-days <days|forever>
+                                  Successful job retention (default: forever)
+  --unsuccessful-job-retention-days <days|forever>
+                                  Failed, cancelled, and interrupted job retention (default: forever)
+  --transfer-retention-days <days|forever>
+                                  Transfer history, attempts and byte accounting retention (default: forever)
+  --search-result-retention-days <days|forever>
+                                  Raw search-result retention (default: 30)
+  --private-message-retention-days <days|forever>
+                                  Private-message retention (default: forever)
+  --room-message-retention-days <days|forever>
+                                  Room-message retention (default: 30)",
         ["database"] = @"
 Offline database maintenance
 
@@ -1289,6 +1341,20 @@ Shares
 
   sockseek share status               Show the state of the share catalog
   sockseek share scan [--cancel]      Start or cancel a scan",
+        ["settings"] = @"
+Settings
+
+  sockseek settings                   List settings that differ from their defaults
+  sockseek settings --all             List every setting
+  sockseek settings get <name>        Show one setting and where its value comes from
+  sockseek settings set <name> <value>...
+                                      Store a value; several values make a list
+  sockseek settings unset <name>      Remove the stored value
+
+  These are the daemon's settings. One-shot downloads read only the config file.
+  With --remote the command changes a running daemon. Without it, it edits the stored settings in
+  the data directory (--data-dir) while the daemon is stopped. Run it as the user the daemon runs
+  as.",
         ["transfers"] = @"
   sockseek transfers                  List transfers
     --direction upload|download       Filter by transfer direction

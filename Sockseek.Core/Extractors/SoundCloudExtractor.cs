@@ -28,7 +28,7 @@ namespace Sockseek.Core.Extractors;
             context ??= ExtractorContext.None;
 
             if (string.IsNullOrWhiteSpace(_soundCloud.AuthToken))
-                throw new InvalidOperationException("A SoundCloud OAuth token is required. Set it with --soundcloud-token.");
+                throw new InvalidOperationException("A SoundCloud OAuth token is required. Set it with the soundcloud-token setting.");
 
             using var httpClient = new HttpClient();
             httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("OAuth", _soundCloud.AuthToken);

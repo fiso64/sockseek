@@ -194,6 +194,10 @@ input[type="number"]::-webkit-inner-spin-button { appearance: none; -webkit-appe
   padding: 30px var(--content-gutter) 48px;
 }
 .page-content.chat-content .page { padding-bottom: 30px; }
+/* A notice above every page, aligned with its content. */
+.page.setup-notice { padding-top: 16px; padding-bottom: 0; }
+/* A notice's text with the button that acts on it. */
+.notice-action { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
 /* Heading actions take the theme's heading button paint. */
 :is(.page-heading, .detail-heading-actions, .user-browser-actions).quiet-buttons .button:not(.primary, .active, [aria-pressed="true"]) {
   border-color: var(--heading-button-border); background-color: var(--heading-button-background);
@@ -2620,7 +2624,7 @@ body:has(.floating-selection-actions) .app-notifications { bottom: calc(clamp(20
   body:has(.floating-selection-actions) .app-notifications { bottom: calc(14px + var(--tab-bar-height) + 64px); }
   .app-notification { width: auto; }
 }
-/* A pill's setting: a border zooms in around it, stays a moment, then fades. */
+/* A setting someone was sent to (from a pill, or a link to Settings): a border zooms in around it, stays a moment, then fades. */
 .config-highlight { border-radius: var(--radius-md); outline: 2px solid transparent; animation: config-highlight 2.4s ease-out; }
 @keyframes config-highlight {
   0% { outline-color: transparent; outline-offset: 16px; }

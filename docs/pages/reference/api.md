@@ -36,7 +36,7 @@ python scripts/create_mock_music_library.py -o /tmp/sockseek-fixture
 
 sockseek daemon --web-password-file /path/to/test-password --allow-http-auth \
   --mock-files-dir /tmp/sockseek-fixture/mock-library \
-  --mock-files-no-read-tags \
+  --no-mock-files-read-tags \
   --mock-files-slow \
   --server-port 5030 \
   -o /tmp/sockseek-out

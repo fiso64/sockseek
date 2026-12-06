@@ -1,20 +1,43 @@
+using System.Diagnostics;
 using Sockseek.Api;
 using Sockseek.Core.Jobs;
 using Sockseek.Core.Models;
 using Sockseek.Core.Settings;
 
 namespace Sockseek.Core.Services;
-    public static class TrackSkipperRegistry
+    /// Scans of the music folders listed in skip-music-dir, shared by downloads and
+    /// the search page's library check. A scan is reused until Sockseek finishes a
+    /// download into its folder or it is older than MaxAge; holders keep the scan
+    /// they were given.
+    public static class MusicFolderScans
     {
-        public static TrackSkipper GetSkipper(SkipMode mode, string dir, bool useConditions)
+        private static readonly TimeSpan MaxAge = TimeSpan.FromMinutes(10);
+        private static readonly Dictionary<(string Folder, SkipMatch Match, bool CheckConditions), (TrackSkipper Scan, long Created)> scans = [];
+
+        public static TrackSkipper Get(string folder, SkipMatch match, bool checkConditions)
         {
-            return mode switch
+            lock (scans)
             {
-                SkipMode.Name  => new NameSkipper(dir, useConditions),
-                SkipMode.Tag   => new TagSkipper(dir, useConditions),
-                SkipMode.Index => useConditions ? new IndexConditionalSkipper()   : new IndexSkipper(),
-                _ => throw new ArgumentException("Invalid SkipMode")
-            };
+                var key = (folder, match, checkConditions);
+                if (scans.TryGetValue(key, out var entry) && Stopwatch.GetElapsedTime(entry.Created) < MaxAge)
+                    return entry.Scan;
+                TrackSkipper scan = match switch
+                {
+                    SkipMatch.Name => new NameSkipper(folder, checkConditions),
+                    SkipMatch.Tag => new TagSkipper(folder, checkConditions),
+                    _ => throw new ArgumentException($"Invalid skip-match '{match}'."),
+                };
+                scans[key] = (scan, Stopwatch.GetTimestamp());
+                return scan;
+            }
+        }
+
+        /// Sockseek wrote the file at path: folders holding it are scanned again on next use.
+        public static void Changed(string path)
+        {
+            lock (scans)
+                foreach (var key in scans.Keys.Where(key => Utils.IsInDirectory(path, key.Folder, strict: true)).ToList())
+                    scans.Remove(key);
         }
     }
 
@@ -31,7 +54,7 @@ namespace Sockseek.Core.Services;
         {
             var cond = CheckedConditions(skip, search);
 
-            var folderCond = skip.SkipCheckPrefCond
+            var folderCond = skip.SkipCheck == SkipCheck.Preferred
                 ? search.NecessaryFolderCond.With(search.PreferredFolderCond)
                 : search.NecessaryFolderCond;
 
@@ -46,12 +69,16 @@ namespace Sockseek.Core.Services;
         }
 
         private static FileConditions? CheckedConditions(SkipSettings skip, SearchSettings search)
-            => skip.SkipCheckPrefCond ? search.NecessaryCond.With(search.PreferredCond)
-                : skip.SkipCheckCond ? search.NecessaryCond : null;
+            => skip.SkipCheck switch
+            {
+                SkipCheck.Preferred => search.NecessaryCond.With(search.PreferredCond),
+                SkipCheck.Required => search.NecessaryCond,
+                _ => null,
+            };
 
         internal static bool KeepExistingOutput(SongJob? song, string path)
         {
-            if (song?.Config is not { } config || (!config.Skip.SkipCheckCond && !config.Skip.SkipCheckPrefCond)
+            if (song?.Config is not { } config || config.Skip.SkipCheck == SkipCheck.Off
                 || !Utils.IsMusicFile(path))
                 return true;
             var conditions = CheckedConditions(config.Skip, config.ResolveSearchSettings())!;
@@ -124,28 +151,29 @@ namespace Sockseek.Core.Services;
         protected abstract bool MatchesAlbum(T item, string? albumArtist, string album);
         protected virtual bool RequiresAudioForAlbum(TrackSkipperContext context) => true;
 
-        private readonly SemaphoreSlim buildGate = new(1);
+        private readonly object buildGate = new();
+        private Task? build;
 
         public override void BuildIndex() => BuildIndex(CancellationToken.None);
 
         internal override Task EnsureIndexAsync(CancellationToken token, Action? starting = null)
         {
             token.ThrowIfCancellationRequested();
-            // A mounted filesystem can suspend a synchronous read indefinitely.
-            // Its worker owns only the snapshot. The cancelled job can settle immediately.
-            return IndexIsBuilt ? Task.CompletedTask : BuildWhenNeededAsync(token, starting).WaitAsync(token);
-        }
-
-        private async Task BuildWhenNeededAsync(CancellationToken token, Action? starting)
-        {
-            await buildGate.WaitAsync(token).ConfigureAwait(false);
-            try
+            if (IndexIsBuilt) return Task.CompletedTask;
+            Task scan;
+            lock (buildGate)
             {
-                if (IndexIsBuilt) return;
-                starting?.Invoke();
-                await Task.Run(() => BuildIndex(token), token).ConfigureAwait(false);
+                // The scan is shared: a caller that stops waiting does not cancel it for
+                // the others. A mounted filesystem can suspend a synchronous read
+                // indefinitely, so waiting stays cancellable.
+                if (build is null or { IsFaulted: true })
+                {
+                    starting?.Invoke();
+                    build = Task.Run(() => BuildIndex(CancellationToken.None));
+                }
+                scan = build;
             }
-            finally { buildGate.Release(); }
+            return scan.WaitAsync(token);
         }
 
         internal void BuildIndex(CancellationToken token)
@@ -223,7 +251,8 @@ namespace Sockseek.Core.Services;
                 bool matches = bySong
                     ? SongMatches(file, artist, title, album, context.conditions, null)
                     : MatchesAlbum(file.Match, albumArtist, album);
-                if (!matches) continue;
+                // A scan is reused for a while: the album may have been deleted since.
+                if (!matches || !File.Exists(file.Path)) continue;
 
                 string albumDirectory = AlbumDirectory(file.Path, root);
                 string directory = combineDiscs ? albumDirectory : Path.GetDirectoryName(file.Path)!;
@@ -358,6 +387,9 @@ namespace Sockseek.Core.Services;
     public class IndexSkipper : TrackSkipper
     {
         public IndexSkipper() { IndexIsBuilt = true; }
+
+        public static IndexSkipper Create(bool checkConditions)
+            => checkConditions ? new IndexConditionalSkipper() : new IndexSkipper();
 
         internal static string? CompletedPath(Job job, TrackSkipperContext context)
         {
