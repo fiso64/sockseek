@@ -32,8 +32,12 @@ internal static class SettingsCommands
             read = _ => Task.FromResult(StoredSettings.Describe(Current(), none, 0));
             update = (changes, _) =>
             {
-                string text = StoredSettings.Edit(Current(), none, changes.Changes);
-                StoredSettings.Resolve(invocation.ConfigFile, none, text);
+                string text = StoredSettings.Check(() =>
+                {
+                    string edited = StoredSettings.Edit(Current(), none, changes.Changes);
+                    StoredSettings.Resolve(invocation.ConfigFile, none, edited);
+                    return edited;
+                });
                 StoredSettings.Write(path, text);
                 return Task.FromResult(StoredSettings.Describe(Current(), none, 0));
             };
@@ -53,7 +57,8 @@ internal static class SettingsCommands
                         Print([Find(await read(ct), name)], Json(args));
                         break;
                     case ["set", var name, .. var values] when values.Length != 0:
-                        bool list = Find(await read(ct), name).Type == "list";
+                        // One value is read as the configuration file reads it ("a, b" is two items); several are the items.
+                        bool list = Find(await read(ct), name).Type == "list" && values.Length > 1;
                         var stored = await update(new([list ? new(name, Items: values) : new(name, string.Join(' ', values))]), ct);
                         Print([Find(stored, name)], Json(args));
                         break;
@@ -65,7 +70,8 @@ internal static class SettingsCommands
                         break;
                 }
             }
-            catch (SockseekApiRequestException ex)
+            // A rejected change reads the same whether the daemon or this process refused it.
+            catch (Exception ex) when (ex is SockseekApiRequestException or ArgumentException)
             {
                 Console.Error.WriteLine(ex.Message);
                 return Program.CliExitCode.WorkFailed;
@@ -77,9 +83,10 @@ internal static class SettingsCommands
     private static SettingDto Find(DaemonSettingsDto settings, string name)
     {
         name = name.TrimStart('-');
-        return settings.Settings.FirstOrDefault(setting => setting.Name == name)
-            // The daemon also accepts an option's other names; show the one it lists.
-            ?? settings.Settings.FirstOrDefault(setting => setting.Name == ConfigManager.FindOption(name)?.Name)
+        // The daemon also accepts an option's other names and no- spellings; show the one it lists.
+        var option = ConfigManager.FindOption(name);
+        string listed = (option?.Positive ?? option)?.Name ?? name;
+        return settings.Settings.FirstOrDefault(setting => setting.Name == name || setting.Name == listed)
             ?? throw new ArgumentException($"Unknown setting '{name}'.");
     }
 

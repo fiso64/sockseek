@@ -70,8 +70,10 @@ public interface IDaemonSettingsEditor
     bool Enabled { get; }
     DaemonSettingsDto Read();
     /// <exception cref="ArgumentException">A change is unknown, locked or invalid; nothing was stored.</exception>
+    /// <exception cref="InvalidOperationException">The changes were stored but could not be applied.</exception>
     Task<DaemonSettingsDto> UpdateAsync(DaemonSettingsUpdateDto update, CancellationToken cancellationToken);
     /// Restarts the daemon in place with its current configuration.
-    /// <exception cref="ArgumentException">The configuration is invalid, or this host cannot restart itself.</exception>
+    /// <exception cref="ArgumentException">The configuration is invalid or its new address cannot be used.</exception>
+    /// <exception cref="InvalidOperationException">This host cannot restart itself.</exception>
     Task RestartAsync(CancellationToken cancellationToken);
 }

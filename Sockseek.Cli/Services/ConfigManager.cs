@@ -201,16 +201,16 @@ public static partial class ConfigManager
         return context;
     }
 
+    /// The profiles named with --profile that apply on top of the default one.
+    internal static IEnumerable<string> NamedProfiles(string? profileName)
+        => (profileName ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Where(name => name != "default" && !name.Equals("help", StringComparison.OrdinalIgnoreCase)
+                && !name.Equals("list", StringComparison.OrdinalIgnoreCase));
+
     private static IEnumerable<ProfileEntry> GetNamedProfiles(ConfigFile file, string? profileName)
     {
-        if (string.IsNullOrEmpty(profileName))
-            yield break;
-
-        foreach (var name in profileName.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        foreach (var name in NamedProfiles(profileName))
         {
-            if (name == "default") continue;
-            if (name.Equals("help", StringComparison.OrdinalIgnoreCase) || name.Equals("list", StringComparison.OrdinalIgnoreCase)) continue;
-
             if (file.Profiles.TryGetValue(name, out var prof))
                 yield return prof;
             // We intentionally don't warn/throw here during initial bind. The JobSettingsResolver
@@ -274,7 +274,7 @@ public static partial class ConfigManager
     public static string OptionType(SettingOption option)
     {
         if (option.IsList) return "list";
-        if (option.IsPresenceOnly) return "flag";
+        if (option.IsPresenceOnly) return "bool";
         var type = option.ConfigValueType;
         if (option.ValueKind == OptionValueKind.Boolean || type == typeof(bool)) return "bool";
         if (type == typeof(int)) return "int";

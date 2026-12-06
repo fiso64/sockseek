@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { SvelteSet } from 'svelte/reactivity';
   import { DaemonApiError, DaemonHttpClient } from '../../api/http';
   import type { Schema } from '../../api/types';
   import EmptyState from '../../components/EmptyState.svelte';
@@ -11,8 +12,10 @@
 
   // The daemon's revision changes whenever its configuration does, from any source.
   // The category is part of the address; choosing one replaces it rather than adding history.
-  let { revision, category: initialCategory = null, oncategorychange }: {
+  let { revision, restartPending = false, category: initialCategory = null, oncategorychange }: {
     revision: number;
+    // Whether stored changes are waiting for a restart.
+    restartPending?: boolean;
     category?: string | null;
     oncategorychange?: (slug: string) => void;
   } = $props();
@@ -27,16 +30,16 @@
   let loadError = $state<string | null>(null);
   let disabled = $state(false);
   let errors = $state<Record<string, string>>({});
-  let pending = $state<string | null>(null);
+  const pending = new SvelteSet<string>();
 
   $effect(() => {
     if (settings?.revision === revision) return;
     const abort = new AbortController();
     http.get<Schema<'DaemonSettingsDto'>>('/settings', abort.signal)
-      .then(result => { settings = result; loadError = null; })
+      .then(result => { settings = result; loadError = null; disabled = false; })
       .catch(cause => {
         if (abort.signal.aborted) return;
-        disabled = cause instanceof DaemonApiError && cause.code === 'settings-disabled';
+        disabled = cause instanceof DaemonApiError && (cause.code === 'settings-disabled' || cause.code === 'settings-unavailable');
         loadError = message(cause);
       });
     return () => abort.abort();
@@ -92,35 +95,41 @@
   }
   function message(cause: unknown): string { return cause instanceof Error ? cause.message : 'Request failed.'; }
 
-  async function store(setting: Setting, change: Change): Promise<void> {
-    pending = setting.name;
+  async function store(setting: Setting, change: Change): Promise<boolean> {
+    pending.add(setting.name);
     try {
       settings = await http.patch<Schema<'DaemonSettingsDto'>>('/settings', { changes: [{ name: setting.name, ...change }] });
       delete errors[setting.name];
-    } catch (cause) { errors[setting.name] = message(cause); }
-    finally { pending = null; }
+      return true;
+    } catch (cause) { errors[setting.name] = message(cause); return false; }
+    finally { pending.delete(setting.name); }
   }
 
   const text = (setting: Setting) => setting.value?.text ?? '';
   const items = (setting: Setting) => setting.value?.items ?? [];
-  const isOn = (setting: Setting) => setting.type === 'flag' ? setting.source !== 'default' : text(setting) === 'true';
+  const isOn = (setting: Setting) => text(setting) === 'true';
   const long = (setting: Setting) => setting.type === 'list' || (setting.type === 'string' && !setting.choices);
+  const canToggle = (setting: Setting) => setting.type === 'bool' && !setting.locked && !pending.has(setting.name);
   function toggle(setting: Setting): void {
-    if (setting.type === 'flag') void store(setting, isOn(setting) ? { unset: true } : { text: 'true' });
-    else void store(setting, { text: isOn(setting) ? 'false' : 'true' });
+    if (canToggle(setting)) void store(setting, { text: isOn(setting) ? 'false' : 'true' });
   }
   // What the setting falls back to without a value stored here.
   function underneath(setting: Setting): Schema<'SettingValueDto'> | null | undefined {
     return setting.configured ?? setting.default;
   }
-  function storeText(setting: Setting, value: string): void {
+  async function storeText(setting: Setting, field: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement): Promise<void> {
+    const value = field.value;
     // Emptying a field resets it. Only where that would bring a value back
     // (a configured or default text) is empty stored as the value itself.
     const reset = value === '' && (setting.type !== 'string' || setting.secret || !underneath(setting)?.text);
-    if (reset) { if (modified(setting)) void store(setting, { unset: true }); }
-    else if (value !== text(setting) || setting.secret) void store(setting, { text: value });
+    let stored = true;
+    if (reset) { if (modified(setting)) stored = await store(setting, { unset: true }); }
+    else if (value !== text(setting) || setting.secret) stored = await store(setting, { text: value });
     // Back to the value in effect: the error was about a value that is gone.
     else delete errors[setting.name];
+    // Show the value in effect, as the daemon spells it ("2" for "02"; never a typed secret).
+    // A rejected value stays for correcting.
+    if (stored) field.value = setting.secret ? '' : text(settings?.settings.find(other => other.name === setting.name) ?? setting);
   }
   function storeItems(setting: Setting, next: string[]): void {
     if (!next.length && !underneath(setting)?.items?.length) void store(setting, { unset: true });
@@ -137,7 +146,7 @@
   }
   function readable(setting: Setting): string {
     if (setting.secret) return setting.source === 'default' ? 'Not set' : 'Set';
-    if (setting.type === 'bool' || setting.type === 'flag') return isOn(setting) ? 'On' : 'Off';
+    if (setting.type === 'bool') return isOn(setting) ? 'On' : 'Off';
     return setting.value?.items?.join(', ') || text(setting) || '—';
   }
 
@@ -186,20 +195,20 @@
 
   <div class="settings-list">
     {#if !shown.length}<p class="settings-empty">No settings match.</p>{/if}
-    {#each shown as [section, entries] (section)}
+    {#each shown as [section, entries] (`${entries[0]?.group}/${section}`)}
       <section class="panel dim" aria-label={section}>
         <h2>{section}</h2>
         <ul>
           {#each entries as setting (setting.name)}
             {@const id = `setting-${setting.name}`}
-            {@const busy = pending === setting.name}
-            {@const toggles = (setting.type === 'bool' || setting.type === 'flag') && !setting.locked}
+            {@const busy = pending.has(setting.name)}
+            {@const toggles = setting.type === 'bool' && !setting.locked}
             <!-- The switch is the keyboard control; the row is a larger target for the pointer. -->
             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
             <li data-setting={setting.name} class:modified={modified(setting) && !setting.locked} class:long={long(setting) && !setting.locked}
               class:toggles onclick={event => {
                 // Labels, links and controls already act on their own.
-                if (toggles && !busy && !(event.target as Element).closest('button, a, input, select, textarea, label')) toggle(setting);
+                if (!(event.target as Element).closest('button, a, input, select, textarea, label')) toggle(setting);
               }}>
               <div class="setting-about">
                 <div class="setting-title">
@@ -207,10 +216,10 @@
                   <code>{setting.name}</code>
                   {#if !setting.locked}
                     {#if !modified(setting)}
-                      {#if setting.source === 'file' || setting.source === 'profile'}<small>config file</small>{/if}
+                      {#if setting.source === 'file'}<small>config file</small>{/if}
                     {:else}
                       {#if configured(setting) !== null}<small class="setting-configured" title={configured(setting)}>config file: {configured(setting)}</small>{/if}
-                      {#if setting.restartRequired}<small>applies after restart</small>{/if}
+                      {#if setting.restartRequired && restartPending}<small>applies after restart</small>{/if}
                     {/if}
                   {/if}
                   {#if modified(setting)}
@@ -225,13 +234,13 @@
                 {#if setting.locked}
                   <span class="setting-readonly" {id} title={lockReasons[setting.locked]}>
                     <span class="setting-lock" role="img" aria-label={lockReasons[setting.locked]}><Icon name="lock" /></span><span class="setting-path"><bdi dir="ltr">{readable(setting)}</bdi></span></span>
-                {:else if setting.type === 'bool' || setting.type === 'flag'}
+                {:else if setting.type === 'bool'}
                   <button class="choice setting-switch" {id} type="button" role="switch" aria-label={title(setting)} aria-checked={isOn(setting)}
-                    disabled={busy || (setting.type === 'flag' && isOn(setting) && setting.source !== 'stored')} onclick={() => toggle(setting)}>
-                    <span class="switch" class:on={isOn(setting)} aria-hidden="true"></span>
+                    disabled={busy} onclick={() => toggle(setting)}>
+                    <span class="switch large" class:on={isOn(setting)} aria-hidden="true"></span>
                   </button>
                 {:else if setting.type === 'list'}
-                  <div class="well setting-items">
+                  <div class="field-group setting-items">
                     {#each items(setting) as item, index (index)}
                       <div class="setting-item">
                         <span class="setting-path" title={item}><bdi dir="ltr">{item}</bdi></span>
@@ -244,18 +253,18 @@
                       onblur={event => addItem(setting, event.currentTarget)} />
                   </div>
                 {:else if setting.choices}
-                  <select class="field" {id} disabled={busy} value={text(setting)} onchange={event => storeText(setting, event.currentTarget.value)}>
+                  <select class="field" {id} disabled={busy} value={text(setting)} onchange={event => void storeText(setting, event.currentTarget)}>
                     {#if !setting.choices.includes(text(setting))}<option value={text(setting)}>{text(setting)}</option>{/if}
                     {#each setting.choices as choice (choice)}<option value={choice}>{choice}</option>{/each}
                   </select>
                 {:else if text(setting).includes('\n') || setting.name === 'user-description'}
                   <textarea class="field" {id} rows="4" disabled={busy} value={text(setting)}
-                    onchange={event => storeText(setting, event.currentTarget.value)}></textarea>
+                    onchange={event => void storeText(setting, event.currentTarget)}></textarea>
                 {:else}
                   <input class="field" {id} disabled={busy} autocomplete="off" spellcheck="false"
-                    type={setting.secret ? 'password' : 'text'} inputmode={setting.type === 'int' ? 'numeric' : undefined}
+                    type={setting.secret ? 'password' : 'text'} inputmode={setting.type === 'int' ? 'numeric' : setting.type === 'number' ? 'decimal' : undefined}
                     placeholder={setting.secret ? (setting.source === 'default' ? 'Not set' : 'Set — type to replace') : setting.default?.text ?? ''}
-                    value={text(setting)} onkeydown={commitOnEnter} onchange={event => storeText(setting, event.currentTarget.value)} />
+                    value={text(setting)} onkeydown={commitOnEnter} onchange={event => void storeText(setting, event.currentTarget)} />
                 {/if}
               </div>
             </li>
@@ -310,9 +319,6 @@
   .setting-control textarea { resize: vertical; }
   .setting-switch { display: grid; place-items: center; min-height: 34px; padding: 0 4px; border-radius: var(--radius-md); cursor: pointer; }
   .setting-switch:disabled { cursor: default; opacity: 0.5; }
-  .setting-switch .switch { width: 32px; height: 18px; }
-  .setting-switch .switch::before { width: 12px; height: 12px; }
-  .setting-switch .switch.on::before { transform: translateX(14px); }
   .setting-lock { display: grid; flex: none; color: var(--faint); --app-icon-size: 13px; }
   .setting-readonly { display: flex; align-items: center; gap: 6px; max-width: 320px; min-width: 0; color: var(--muted); }
   /* Long paths lose their ancestors first. */
@@ -324,7 +330,6 @@
   .setting-item .button { display: grid; place-items: center; flex: none; width: 26px; height: 26px; padding: 0; --app-icon-size: 14px; }
   .setting-items input { min-height: 30px; padding: 4px 8px; border: 0; background: transparent; color: var(--text); font: inherit; outline: none; }
   .setting-items input::placeholder { color: var(--faint); }
-  .setting-items:focus-within { border-color: var(--accent); outline: 3px solid var(--accent-soft); }
 
   @media (max-width: 640px) {
     .settings-layout { grid-template-columns: minmax(0, 1fr); gap: 12px; }

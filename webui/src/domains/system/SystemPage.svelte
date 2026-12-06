@@ -35,6 +35,8 @@
   const sharesSession: ShareBrowserSession = {};
   let pending = $state(false);
   let restarting = $state(false);
+  let restartBusy = $state(false);
+  let restartError = $state<string | null>(null);
   let statusLoading = $state(true);
   let error = $state<string | null>(null);
   let scanPending = $state(false);
@@ -57,12 +59,12 @@
   }
 
   async function restart(): Promise<void> {
-    pending = true;
+    restartBusy = true;
     try {
       await http.post('/server/restart');
       restarting = false;
-    } catch (cause) { error = message(cause); }
-    finally { pending = false; }
+    } catch (cause) { restartError = message(cause); }
+    finally { restartBusy = false; }
   }
 
   async function logout(): Promise<void> {
@@ -107,7 +109,7 @@
   {#if configuration?.restartRequired}
     <Notice variant="degraded">
       <span class="restart-notice">Some changes take effect after the daemon restarts.
-        {#if configuration.canRestart}<button class="button" id="restart-daemon" type="button" onclick={() => { error = null; restarting = true; }}>Restart now</button>{/if}</span>
+        {#if configuration.canRestart}<button class="button" id="restart-daemon" type="button" onclick={() => { restartError = null; restarting = true; }}>Restart now</button>{/if}</span>
     </Notice>
   {/if}
   {#if scanError}
@@ -137,7 +139,7 @@
         detail={sharing.state === 'Disabled' ? 'Configure shared folders in the daemon configuration to start sharing.' : 'Scan your shares to build one.'} />
     {/if}
   {:else if tab === 'settings'}
-    <SettingsTab revision={configuration?.revision ?? 0} category={settingsCategory} oncategorychange={onsettingscategorychange} />
+    <SettingsTab revision={configuration?.revision ?? 0} restartPending={!!configuration?.restartRequired} category={settingsCategory} oncategorychange={onsettingscategorychange} />
   {:else if tab === 'management'}
     <ManagementTab />
   {:else}
@@ -146,11 +148,11 @@
   </div>
 </section>
 {#if restarting}
-  <Modal title="Restart the daemon" compact locked={pending} onclose={() => restarting = false}>
+  <Modal title="Restart the daemon" compact locked={restartBusy} onclose={() => restarting = false}>
     <div class="restart-confirm">
       <p>Searches and transfers in progress are interrupted and resume or requeue as after any restart. This page reconnects by itself.</p>
-      {#if error}<p class="restart-error" role="alert">{error}</p>{/if}
-      <button class="button primary" id="restart-daemon-confirm" type="button" disabled={pending} onclick={() => void restart()}>Restart</button>
+      {#if restartError}<p class="restart-error" role="alert">{restartError}</p>{/if}
+      <button class="button primary" id="restart-daemon-confirm" type="button" disabled={restartBusy} onclick={() => void restart()}>Restart</button>
     </div>
   </Modal>
 {/if}

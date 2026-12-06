@@ -41,13 +41,16 @@ internal static class ServerEndpoints
             if (Unavailable(services, out var editor) is { } unavailable) return unavailable;
             try { return Results.Ok(await editor.UpdateAsync(update, cancellationToken)); }
             catch (ArgumentException ex) { return Results.BadRequest(new ApiErrorDto(ex.Message, "invalid-settings")); }
+            catch (InvalidOperationException ex) { return Results.Json(new ApiErrorDto(ex.Message, "settings-not-applied"), statusCode: 503); }
         })
             .WithTags("Server")
             .WithSummary("Stores or removes daemon settings and applies them.")
             .WithDescription("All changes are validated together against the configuration file and command line before any is stored. Settings that need a restart are stored and reported through the configuration status.")
             .Produces<DaemonSettingsDto>()
             .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest)
-            .Produces<ApiErrorDto>(StatusCodes.Status404NotFound);
+            .Produces<ApiErrorDto>(StatusCodes.Status403Forbidden)
+            .Produces<ApiErrorDto>(StatusCodes.Status404NotFound)
+            .Produces<ApiErrorDto>(StatusCodes.Status503ServiceUnavailable);
 
         app.MapPost("/api/server/restart", async (IServiceProvider services, CancellationToken cancellationToken) =>
         {
@@ -58,13 +61,16 @@ internal static class ServerEndpoints
                 return Results.Accepted();
             }
             catch (ArgumentException ex) { return Results.BadRequest(new ApiErrorDto(ex.Message, "invalid-settings")); }
+            catch (InvalidOperationException ex) { return Results.Json(new ApiErrorDto(ex.Message, "restart-unavailable"), statusCode: 409); }
         })
             .WithTags("Server")
             .WithSummary("Restarts the daemon in place so that settings which need a restart take effect.")
             .WithDescription("The process keeps running; connections drop and active transfers stop as they do on any restart. Refused while the configuration is invalid.")
             .Produces(StatusCodes.Status202Accepted)
             .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest)
-            .Produces<ApiErrorDto>(StatusCodes.Status404NotFound);
+            .Produces<ApiErrorDto>(StatusCodes.Status403Forbidden)
+            .Produces<ApiErrorDto>(StatusCodes.Status404NotFound)
+            .Produces<ApiErrorDto>(StatusCodes.Status409Conflict);
 
         app.MapGet("/api/daemon/snapshot", (EngineStateStore stateStore, DaemonStateDetail? detail) =>
                 Results.Ok(stateStore.GetDaemonSnapshot(detail ?? DaemonStateDetail.Full)))

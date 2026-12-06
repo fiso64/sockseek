@@ -59,12 +59,23 @@ internal sealed partial class DaemonConfigWatcher : BackgroundService, IDaemonSe
 
     public async Task RestartAsync(CancellationToken cancellationToken)
     {
-        if (!CanRestart) throw new ArgumentException("This daemon cannot restart itself.");
-        // A restart binds the configuration afresh: do not trade a running daemon for one that cannot start.
-        if (!await ReloadAsync(cancellationToken, force: true).ConfigureAwait(false))
-            throw new ArgumentException("The configuration is invalid. Correct it before restarting.");
-        RestartRequested(logger);
-        restart!();
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (!CanRestart) throw new InvalidOperationException("This daemon cannot restart itself.");
+            // A restart binds the configuration afresh: do not trade a running daemon for one that cannot start.
+            if (!await ReloadCoreAsync(cancellationToken, force: true).ConfigureAwait(false))
+                throw new ArgumentException("The configuration is invalid. Correct it before restarting.");
+            // The reload may have turned remote settings off.
+            if (!CanRestart) throw new InvalidOperationException("This daemon cannot restart itself.");
+            var daemon = current.Daemon;
+            if (daemon.ListenIp != startupDaemon.ListenIp || daemon.ListenPort != startupDaemon.ListenPort)
+                Program.EnsureDaemonEndpointAvailable(daemon);
+            RestartRequested(logger);
+            restart!();
+        }
+        catch (Program.DaemonEndpointUnavailableException exception) { throw new ArgumentException(exception.Message, exception); }
+        finally { gate.Release(); }
     }
 
     public bool Enabled => Volatile.Read(ref current).Policy != SettingsPolicy.Disabled;
@@ -77,28 +88,23 @@ internal sealed partial class DaemonConfigWatcher : BackgroundService, IDaemonSe
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            string stored;
-            DaemonConfiguration candidate;
-            ProfileCatalog profiles;
-            try
+            var (stored, candidate, profiles) = StoredSettings.Check(() =>
             {
-                stored = StoredSettings.Edit(current, invocation, update.Changes);
-                (candidate, profiles) = Resolve(current.File, stored);
-            }
-            catch (Exception exception) when (exception is not ArgumentException || exception.Message.StartsWith(InputError, StringComparison.Ordinal))
-            {
-                // Binding reports invalid values in several exception types.
-                throw new ArgumentException(exception.Message.StartsWith(InputError, StringComparison.Ordinal)
-                    ? exception.Message[InputError.Length..] : exception.Message, exception);
-            }
+                // Edit what is on disk: 'sockseek settings' may have changed it since the last reload.
+                var basis = StoredSettings.Resolve(current.File, invocation, StoredSettings.Read(storedPath));
+                string text = StoredSettings.Edit(basis, invocation, update.Changes);
+                var (candidate, profiles) = Resolve(current.File, text);
+                return (text, candidate, profiles);
+            });
             StoredSettings.Write(storedPath, stored);
-            try { await ApplyAsync(candidate, profiles, (appliedText?.File ?? "", stored), false, cancellationToken).ConfigureAwait(false); }
-            catch (Exception exception) when (exception is not OperationCanceledException)
+            // Stored is committed: apply it whether or not the request is still waiting.
+            try { await ApplyAsync(candidate, profiles, (appliedText?.File ?? FileText(), stored), false, CancellationToken.None).ConfigureAwait(false); }
+            catch (Exception exception)
             {
                 appliedText = null;
                 ReportError(exception);
-                ReloadRejected(logger, exception.GetType().Name, "");
-                throw;
+                ApplyFailed(logger, exception.GetType().Name);
+                throw new InvalidOperationException("The settings were stored but could not be applied. They apply on the next reload or restart.", exception);
             }
             return Read();
         }
@@ -230,12 +236,20 @@ internal sealed partial class DaemonConfigWatcher : BackgroundService, IDaemonSe
     internal async Task<bool> ReloadAsync(CancellationToken cancellationToken = default, bool force = false)
     {
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try { return await ReloadCoreAsync(cancellationToken, force).ConfigureAwait(false); }
+        finally { gate.Release(); }
+    }
+
+    // Missing/unreadable files must not silently reset defaults. Empty
+    // files are valid, intentional removal of all configured overrides.
+    private string FileText() => path.Length == 0 ? "" : File.ReadAllText(path);
+
+    private async Task<bool> ReloadCoreAsync(CancellationToken cancellationToken, bool force)
+    {
         bool applying = false;
         try
         {
-            // Missing/unreadable files must not silently reset defaults. Empty
-            // files are valid, intentional removal of all configured overrides.
-            var text = (File: path.Length == 0 ? "" : File.ReadAllText(path), Stored: StoredSettings.Read(storedPath));
+            var text = (File: FileText(), Stored: StoredSettings.Read(storedPath));
             bool refreshPicture = Interlocked.Exchange(ref pictureChanged, 0) != 0;
             if (!force && text == appliedText && !refreshPicture)
             {
@@ -261,7 +275,6 @@ internal sealed partial class DaemonConfigWatcher : BackgroundService, IDaemonSe
             ReloadRejected(logger, exception.GetType().Name, exception.Data["ConfigLine"] is int line ? $" at line {line}" : "");
             return false;
         }
-        finally { gate.Release(); }
     }
 
     /// Binds a whole candidate, including every profile a later request could name.
@@ -318,6 +331,8 @@ internal sealed partial class DaemonConfigWatcher : BackgroundService, IDaemonSe
     private static partial void ReloadRejected(ILogger logger, string errorType, string location);
     [LoggerMessage(5012, LogLevel.Information, "Configuration changes require daemon restart: {Settings}")]
     private static partial void RestartNeeded(ILogger logger, string settings);
+    [LoggerMessage(5015, LogLevel.Error, "Stored settings could not be applied ({ErrorType})")]
+    private static partial void ApplyFailed(ILogger logger, string errorType);
     [LoggerMessage(5014, LogLevel.Information, "Daemon restart requested")]
     private static partial void RestartRequested(ILogger logger);
     [LoggerMessage(5013, LogLevel.Warning, "Configuration watcher error ({ErrorType}); check the configuration path")]

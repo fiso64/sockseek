@@ -62,12 +62,13 @@ public sealed class DaemonConfigWatcherTests
             Assert.AreEqual("file", fixture.Setting("web-color-scheme").Source);
             await fixture.Store("web-color-scheme", "auto");
             await fixture.Store("user-description", "line one\n  line two\n");
-            await fixture.Store("upload-blocked-user", items: ["alice, #bob"]);
+            // Items are kept as given: a name may contain a comma.
+            await fixture.Store("upload-blocked-user", items: ["alice", "#bob, jr"]);
             Assert.AreEqual("auto", fixture.ServerOptions.WebUi.ColorScheme);
             var scheme = fixture.Setting("web-color-scheme");
             Assert.AreEqual(("stored", "auto", "light", null), (scheme.Source, scheme.Value!.Text, scheme.Configured!.Text, scheme.Locked));
             Assert.AreEqual("line one\n  line two\n", fixture.Setting("user-description").Value!.Text);
-            CollectionAssert.AreEqual(new[] { "alice", "#bob" }, fixture.Setting("upload-blocked-user").Value!.Items!.ToArray());
+            CollectionAssert.AreEqual(new[] { "alice", "#bob, jr" }, fixture.Setting("upload-blocked-user").Value!.Items!.ToArray());
             Assert.IsFalse(fixture.Supervisor.GetStatus().Configuration!.RestartRequired);
 
             // Storing what the setting would be anyway stores nothing: the configured value, or the default.
@@ -166,8 +167,10 @@ public sealed class DaemonConfigWatcherTests
         }
 
         // Stored settings apply from startup, and to the defaults of new jobs.
-        await using (var fixture = new Fixture("", [], stored: "web-theme = \"2009\"\npref-format = flac\n"))
+        await using (var fixture = new Fixture("chat-room = a\nchat-room = +\n  - b\n", [], stored: "web-theme = \"2009\"\npref-format = flac\n"))
         {
+            // A list the file adds to is shown, and so edited, whole.
+            CollectionAssert.AreEqual(new[] { "a", "b" }, fixture.Setting("chat-room").Value!.Items!.ToArray());
             Assert.AreEqual("2009", fixture.ServerOptions.WebUi.Theme);
             CollectionAssert.AreEqual(new[] { "flac" }, fixture.Settings().Search!.PreferredCond!.Formats!.Replace!.ToArray());
             await fixture.StartRuntimeAsync();

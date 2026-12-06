@@ -33,12 +33,33 @@ public static partial class StoredSettings
     public static void Write(string path, string text)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        string temporary = path + ".tmp";
-        File.WriteAllText(temporary, text);
-        // Stored settings can hold the Soulseek password.
-        if (!OperatingSystem.IsWindows())
-            File.SetUnixFileMode(temporary, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-        File.Move(temporary, path, overwrite: true);
+        // The daemon and 'sockseek settings' may write at once: each uses its own temporary file.
+        string temporary = $"{path}.{Path.GetRandomFileName()}.tmp";
+        var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
+        // Stored settings can hold the Soulseek password: never readable by others, not even briefly.
+        if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        try
+        {
+            using (var stream = new FileStream(temporary, options))
+            using (var writer = new StreamWriter(stream))
+                writer.Write(text);
+            File.Move(temporary, path, overwrite: true);
+        }
+        finally { File.Delete(temporary); }
+    }
+
+    /// Runs a stored-settings change, reporting any invalid value as an <see cref="ArgumentException"/>
+    /// without the "Input error:" prefix, so that every frontend shows the same message.
+    public static T Check<T>(Func<T> change)
+    {
+        const string InputError = "Input error: ";
+        try { return change(); }
+        catch (Exception exception) when (exception is not ArgumentException || exception.Message.StartsWith(InputError, StringComparison.Ordinal))
+        {
+            // Binding reports invalid values in several exception types.
+            throw new ArgumentException(exception.Message.StartsWith(InputError, StringComparison.Ordinal)
+                ? exception.Message[InputError.Length..] : exception.Message, exception);
+        }
     }
 
     /// The daemon's standing settings, without the options that describe a single
@@ -98,6 +119,8 @@ public static partial class StoredSettings
         var values = new SortedDictionary<string, OptionValue>(
             Values(current.Stored).ToDictionary(pair => pair.Key, pair => pair.Value), StringComparer.Ordinal);
         var sources = Sources(current, invocation);
+        // What the setting would be without a stored value: the file and the command line.
+        var (fileEngine, fileDownload, _, fileDaemon, _) = ConfigManager.BindAll(current.File, invocation);
         foreach (var given in changes)
         {
             var change = given;
@@ -125,8 +148,7 @@ public static partial class StoredSettings
                 // A flag such as --trace is shown as a switch. It can only turn its setting on:
                 // store it where the configuration leaves it off.
                 bool wanted = bool.TryParse(change.Text, out bool on) && on;
-                var (engine, download, _, daemon, _) = ConfigManager.BindAll(current.File, invocation);
-                bool configured = option.SwitchState(Root(option.RootType, engine, download, daemon)) == true;
+                bool configured = option.SwitchState(Root(option.RootType, fileEngine, fileDownload, fileDaemon)) == true;
                 if (configured && !wanted)
                     throw new ArgumentException($"'{option.Name}' is turned on in the configuration file and can only be turned off there.");
                 if (wanted && !configured) values[option.Name] = new("true");
@@ -137,15 +159,14 @@ public static partial class StoredSettings
                 if (!option.IsList) throw new ArgumentException($"'{option.Name}' does not accept a list.");
                 if (items.Any(item => item.Trim().Length == 0 || item.Contains('\n')))
                     throw new ArgumentException($"'{option.Name}' requires non-empty, single-line items.");
-                // An item pasted as "a, b" is read as the configuration file would read it.
-                values[option.Name] = new(Items: items.SelectMany(item => option.SplitList(item.Trim()).Items!).ToArray());
+                // Items are taken as they are: a name may contain a comma.
+                values[option.Name] = new(Items: items.Select(item => item.Trim()).ToArray());
             }
             else values[option.Name] = new((change.Text ?? "").ReplaceLineEndings("\n"));
 
             // A stored value says "different from the configuration". One that means what the
             // setting would be anyway only pins it against later changes to the file, unseen.
             var stored = values[option.Name];
-            var (fileEngine, fileDownload, _, fileDaemon, _) = ConfigManager.BindAll(current.File, invocation);
             object fileRoot = Root(option.RootType, fileEngine, fileDownload, fileDaemon);
             if (option.IsAutomaticBool && stored.Text == "auto")
             {
@@ -197,7 +218,7 @@ public static partial class StoredSettings
         if (strict) Add("stored", current.Stored, "default");
         Add("file", current.File, "default");
         if (!strict) Add("stored", current.Stored, "default");
-        foreach (string profile in (invocation.ProfileName ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        foreach (string profile in ConfigManager.NamedProfiles(invocation.ProfileName))
             Add("profile", current.Merged, profile);
         layers.Add(new("command-line", invocation.Profile));
 
@@ -232,6 +253,8 @@ public static partial class StoredSettings
             "command-line" => "command-line",
             "profile" => "configured",
             "file" when policy == SettingsPolicy.PreferConfig => "configured",
+            // A flag such as --trace cannot be turned off where the file turns it on.
+            "file" when option.IsPresenceOnly => "configured",
             _ => null,
         };
 
@@ -248,7 +271,7 @@ public static partial class StoredSettings
             object root = Root(option.RootType, current.Engine, current.Download, current.Daemon);
             SettingValueDto? Visible(OptionValue? shown) => shown == null || option.Secret ? null : new(shown.Text, shown.Items, shown.Append);
             string shownDescription = CommandLineNote().Replace(description, "");
-            bool restartRequired = option.RootType != typeof(DownloadSettings) && !option.Reloadable;
+            bool restartRequired = option.RestartRequired;
             if (option.IsPresenceOnly)
             {
                 // A flag is shown as the switch it is: on when the setting is in the state the flag gives it.
@@ -258,10 +281,12 @@ public static partial class StoredSettings
                     stored.ContainsKey(option.Name) ? Visible(Spell(option, root)) : null)));
                 continue;
             }
-            // Prefer what the winning source wrote; otherwise spell the bound value.
-            OptionValue? value = source?.Entry.Raw.GetValueOrDefault(option.Name) ?? Spell(option, root);
             var (type, choices) = option.IsAutomaticBool ? ("string", (IReadOnlyList<string>?)["auto", "true", "false"])
                 : (ConfigManager.OptionType(option), option.Choices);
+            // Prefer what the winning source wrote ("30m" rather than "00:30:00"); otherwise spell the bound value.
+            // An on/off value is always spelled true or false, and a list added to ("+") is shown whole.
+            OptionValue? written = source?.Entry.Raw.GetValueOrDefault(option.Name);
+            OptionValue? value = written is { Append: false } && type != "bool" ? written : Spell(option, root) ?? written;
             settings.Add((order, new(option.Name, group, section, shownDescription, type, choices,
                 restartRequired, option.Secret, source?.Name ?? "default", Locked(option, sources, current.Policy),
                 Visible(value), Visible(Spell(option, Defaults(option.RootType))),

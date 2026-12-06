@@ -13,7 +13,7 @@ foreach (var option in ConfigManager.ConfigurationOptions)
     var entry = new Dictionary<string, object> { ["type"] = ConfigManager.OptionType(option), ["description"] = description };
     // Download profiles are replaced on reload. Only engine and daemon startup
     // settings need a new process, including compound setters such as --login.
-    if ((option.RootType == typeof(EngineSettings) || option.RootType == typeof(DaemonSettings)) && !option.Reloadable)
+    if (option.RestartRequired)
         entry["restartRequired"] = true;
     if (option.DefaultProfileOnly) entry["defaultOnly"] = true;
     entries.Add(name.TrimStart('-'), JsonSerializer.Serialize(entry, jsonOptions));

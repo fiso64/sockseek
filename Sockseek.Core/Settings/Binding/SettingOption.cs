@@ -23,8 +23,7 @@ public sealed class SettingOptionAttribute(params string[] names) : Attribute
     public string[] Names { get; } = names;
     public string? Member { get; init; }
     public string? Parser { get; init; }
-    /// Writes the setting back in this option's syntax, for values a parser builds:
-    /// a static method taking the setting's value, or for a compound option its settings group.
+    /// Writes the setting back in this option's syntax: a static method taking the setting's value.
     public string? Formatter { get; init; }
     public string? FixedValue { get; init; }
     public bool Clear { get; init; }
@@ -131,12 +130,13 @@ public sealed class SettingOption
     public bool IsList => declaration.ListSyntax != OptionListSyntax.None;
     public bool DefaultProfileOnly => declaration.DefaultProfileOnly;
     public bool Reloadable => member?.Reloadable == true;
+    /// Job settings apply to the next job; the daemon's own settings only where they reload.
+    public bool RestartRequired => RootType != typeof(DownloadSettings) && !Reloadable;
     public bool OperatorOnly => declaration.OperatorOnly || declaration.CredentialFile;
     public bool Secret => declaration.Secret || declaration.CredentialFile;
     public bool PerInvocation => declaration.PerInvocation;
     public bool Shorthand => declaration.Shorthand;
     public bool CredentialFile => declaration.CredentialFile;
-    public bool Negated => negate;
     public string? MemberPath => member?.Path;
     /// A yes/no setting whose unset value means "decide automatically".
     public bool IsAutomaticBool => member != null && !IsPresenceOnly && valueType == typeof(bool?);
@@ -190,11 +190,7 @@ public sealed class SettingOption
     public OptionValue? Format(object root)
     {
         if (formatter != null)
-        {
-            object? subject = member != null ? member.Get(root)
-                : prefix.Length == 0 ? root : SettingsSchema.For(RootType).GetMember(prefix.TrimEnd('.')).Get(root);
-            return Invoke(formatter, [subject]) is string text ? new(text) : null;
-        }
+            return member != null && Invoke(formatter, [member.Get(root)]) is string text ? new(text) : null;
         if (member == null || IsPresenceOnly || declaration.CredentialFile) return null;
         object? value = member.Get(root);
         if (IsList)
@@ -350,7 +346,8 @@ public static class SettingParser
         if (type == typeof(bool) && bool.TryParse(text, out var boolean)) return boolean;
         if (type == typeof(int) && int.TryParse(text.Replace("_", ""), out var integer)) return integer;
         if (type == typeof(double) && double.TryParse(text, NumberStyles.Any, CultureInfo.InvariantCulture, out var number)) return number;
-        if (type.IsEnum && Enum.TryParse(type, text.Replace("-", ""), ignoreCase: true, out var value)) return value;
+        // prefer-ui is PreferUi; numbers are not names.
+        if (type.IsEnum && !text.Any(char.IsDigit) && Enum.TryParse(type, text.Replace("-", ""), ignoreCase: true, out var value)) return value;
         string expected = type == typeof(bool) ? "boolean" : type == typeof(int) ? "integer" : type == typeof(double) ? "numeric" : type.Name;
         throw new Exception($"Input error: Option '{flag}' requires a {expected} parameter, got '{text}'");
     }
