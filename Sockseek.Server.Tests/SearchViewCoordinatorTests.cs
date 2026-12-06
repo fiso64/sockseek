@@ -1916,7 +1916,7 @@ public sealed class SearchViewCoordinatorTests
             {
                 Username = "local",
                 Password = "password",
-                ListenPort = null,
+                Listen = false,
                 LogLevel = Microsoft.Extensions.Logging.LogLevel.None,
             },
             Persistence = new ServerPersistenceOptions
@@ -2661,7 +2661,7 @@ public sealed class SearchViewCoordinatorTests
             {
                 Username = "local",
                 Password = "password",
-                ListenPort = null,
+                Listen = false,
                 LogLevel = Microsoft.Extensions.Logging.LogLevel.None,
             },
             Persistence = new ServerPersistenceOptions

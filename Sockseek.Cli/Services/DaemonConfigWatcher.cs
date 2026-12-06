@@ -50,7 +50,7 @@ internal sealed partial class DaemonConfigWatcher : BackgroundService, IDaemonSe
         path = string.IsNullOrEmpty(initial.File.Path) || initial.File.Path == "none" ? "" : Path.GetFullPath(initial.File.Path);
         this.storedPath = storedPath;
         this.invocation = invocation;
-        disabled = initial.Daemon.NoConfigWatch;
+        disabled = !initial.Daemon.ConfigWatch;
         this.supervisor = supervisor;
         this.logger = logger;
         current = initial;

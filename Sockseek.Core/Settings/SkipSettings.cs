@@ -6,7 +6,6 @@ namespace Sockseek.Core.Settings;
 public class SkipSettings
 {
     [SettingOption("--se", "--skip-existing")]
-    [SettingOption("--nse", "--no-skip-existing", FixedValue = "false")]
     public bool SkipExisting { get; set; } = true;
 
     [SettingOption("--snf", "--skip-not-found")]

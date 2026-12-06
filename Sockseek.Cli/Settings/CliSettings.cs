@@ -15,8 +15,7 @@ public class CliSettings
     public bool InteractiveMode { get; set; }
 
     /// When true, the CLI skips progress event subscribers.
-    [SettingOption("--np", "--no-progress", ValueKind = OptionValueKind.None)]
-    [SettingOption("--progress", Negate = true, ValueKind = OptionValueKind.None)]
+    [SettingOption("--progress", Negate = true)]
     public bool NoProgress { get; set; }
 
     /// When true, the CLI uses JsonStreamProgressReporter instead of the default CLI reporter.

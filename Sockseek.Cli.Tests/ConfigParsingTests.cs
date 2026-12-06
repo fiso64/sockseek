@@ -574,7 +574,7 @@ namespace Tests.ConfigParsingTests
         [TestMethod]
         public void Bool_InvertedFlag_MockFilesNoReadTags()
         {
-            var (eng, _, _) = Bind("--mock-files-no-read-tags");
+            var (eng, _, _) = Bind("--no-mock-files-read-tags");
             Assert.IsFalse(eng.MockFilesReadTags);
         }
 
@@ -786,10 +786,10 @@ namespace Tests.ConfigParsingTests
         }
 
         [TestMethod]
-        public void NoListen_SetsListenPortNull()
+        public void NoListen_TurnsTheListenerOffAndKeepsThePort()
         {
-            var (eng, _, _) = Bind("--no-listen");
-            Assert.IsNull(eng.ListenPort);
+            var (eng, _, _) = Bind("--listen-port", "50000", "--no-listen");
+            Assert.AreEqual((false, 50000), (eng.Listen, eng.ListenPort));
         }
 
         [TestMethod]

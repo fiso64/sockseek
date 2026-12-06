@@ -26,10 +26,13 @@ public class EngineSettings
     [SettingOption("--rl", "--random-login", PerInvocation = true)]
     public bool UseRandomLogin { get; set; }
 
-    /// null = don't listen (set by --no-listen).
+    /// Accept incoming peer connections on <see cref="ListenPort"/>.
+    [SettingOption("--listen")]
+    public bool Listen { get; set; } = true;
+
     [SettingOption("--lp", "--port", "--listen-port")]
-    [SettingOption("--no-listen", Clear = true)]
-    public int? ListenPort { get; set; } = 49998;
+    [System.ComponentModel.DataAnnotations.Range(1, 65535, ErrorMessage = "{0} must be a TCP port between 1 and 65535.")]
+    public int ListenPort { get; set; } = 49998;
 
     [SettingOption("--cto", "--connect-timeout")]
     public int ConnectTimeout { get; set; } = 20_000;
@@ -81,11 +84,11 @@ public class EngineSettings
     [SettingOption("--mock-files-dir", OperatorOnly = true, PerInvocation = true)]
     public string? MockFilesDir { get; set; }
 
-    /// true = read audio tags from mock files (default). --mock-files-no-read-tags sets to false.
+    /// Read audio tags from mock files; off only reads file names.
     /// A local mock library represents a single source.
     public int DefaultMinGroupShares => string.IsNullOrEmpty(MockFilesDir) ? SearchSettings.DefaultMinShares : 1;
 
-    [SettingOption("--mock-files-no-read-tags", FixedValue = "false", OperatorOnly = true, PerInvocation = true)]
+    [SettingOption("--mock-files-read-tags", OperatorOnly = true, PerInvocation = true)]
     public bool MockFilesReadTags { get; set; } = true;
 
     [SettingOption("--mock-files-slow", OperatorOnly = true, PerInvocation = true)]

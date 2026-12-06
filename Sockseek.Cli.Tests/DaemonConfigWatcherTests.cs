@@ -73,8 +73,10 @@ public sealed class DaemonConfigWatcherTests
             // Storing what the setting would be anyway stores nothing: the configured value, or the default.
             await fixture.Store("upload-slots", "5");
             await fixture.Store("upload-slots", "2");
+            // no-docs is docs the other way round, and stored as docs.
             await fixture.Store("no-docs", "true");
-            await fixture.Store("no-docs", "false");
+            Assert.AreEqual("false", fixture.Setting("docs").Stored!.Text);
+            await fixture.Store("docs", "true");
             await fixture.Store("skip-mode-output-dir", "INDEX");
             Assert.AreEqual("index", fixture.Setting("skip-mode-output-dir").Value!.Text);
             Assert.IsNull(fixture.Setting("skip-mode-output-dir").Stored);
@@ -94,7 +96,7 @@ public sealed class DaemonConfigWatcherTests
             Assert.IsNull(fixture.Setting("incomplete-album-action").Stored);
             Assert.IsNull(fixture.Setting("fallback-level").Stored);
             Assert.IsNull(fixture.Setting("upload-slots").Stored);
-            Assert.IsNull(fixture.Setting("no-docs").Stored);
+            Assert.IsNull(fixture.Setting("docs").Stored);
 
             // Two flags for one on/off setting are one switch that shows the setting's state.
             Assert.AreEqual("true", fixture.Setting("browse-folder").Value!.Text);
@@ -103,7 +105,7 @@ public sealed class DaemonConfigWatcherTests
             Assert.IsTrue(fixture.Settings().Search!.NoBrowseFolder);
             await fixture.Store("browse-folder", "true");
             Assert.IsNull(fixture.Setting("browse-folder").Stored);
-            Assert.IsFalse(fixture.Watcher.Read().Settings.Any(setting => setting.Name == "no-browse-folder"));
+            Assert.IsFalse(fixture.Watcher.Read().Settings.Any(setting => setting.Name.StartsWith("no-", StringComparison.Ordinal)));
             // Every switch shows its state, whatever kind of option sets it.
             Assert.IsFalse(fixture.Watcher.Read().Settings.Any(setting => setting.Type == "bool" && setting.Value == null));
             await fixture.Store("trace", "true");
@@ -131,8 +133,8 @@ public sealed class DaemonConfigWatcherTests
             // Options that describe one invocation, or repeat another, are not daemon settings.
             await Assert.ThrowsExactlyAsync<ArgumentException>(() => fixture.Store("input-type", "csv"));
             var names = fixture.Watcher.Read().Settings.Select(setting => setting.Name).ToHashSet();
-            Assert.IsFalse(names.Overlaps(["input", "print-json", "album", "password-file", "skip-existing", "cond", "pref", "album-track-count", "desperate", "verbose"]));
-            Assert.IsTrue(names.IsSupersetOf(["no-skip-existing", "password", "trace", "no-listen"]));
+            Assert.IsFalse(names.Overlaps(["input", "print-json", "album", "password-file", "cond", "pref", "album-track-count", "desperate", "verbose"]));
+            Assert.IsTrue(names.IsSupersetOf(["skip-existing", "password", "trace", "listen"]));
 
             // Secrets are stored but never reported; startup-only settings ask for a restart.
             await fixture.Store("pass", "hunter2");

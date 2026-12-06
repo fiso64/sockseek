@@ -51,10 +51,10 @@ public class ExtractionSettings
     [SettingOption("--uta", "--upgrade-to-album")]
     public bool UpgradeToAlbum { get; set; }
 
-    [SettingOption("--no-extract-min-tracks", FixedValue = "false")]
+    [SettingOption("--extract-min-tracks")]
     public bool SetAlbumMinTrackCount { get; set; } = true;
 
-    [SettingOption("--no-extract-max-tracks", FixedValue = "false")]
+    [SettingOption("--extract-max-tracks")]
     public bool SetAlbumMaxTrackCount { get; set; } = true;
 
     /// Folder track-count bounds from an album track count reported by the source.

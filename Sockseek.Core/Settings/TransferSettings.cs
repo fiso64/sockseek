@@ -12,7 +12,7 @@ public class TransferSettings
     public int UnknownErrorRetries { get; set; } = 2;
 
     /// Write directly to the destination during download.
-    [SettingOption("--nie", "--no-incomplete-ext")]
+    [SettingOption("--incomplete-ext", Negate = true)]
     public bool NoIncompleteExt { get; set; }
 
     [SettingOption("--album-track-count-max-retries")]

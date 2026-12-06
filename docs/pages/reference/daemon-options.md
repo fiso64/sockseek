@@ -42,9 +42,9 @@ sockseek daemon                 Start the HTTP/SignalR daemon
 --server-ip <ip>                IP/interface for the daemon HTTP API (default: 127.0.0.1)
 --server-port <port>            Port for the daemon HTTP API (default: 5030)
 --data-dir <path>               Directory for daemon data, including sockseek.db
---no-config-watch               Disable automatic daemon config-file reload
---no-docs                       Disable the bundled manual at /docs/
---no-update-check               Do not ask GitHub daily whether a newer release exists
+--[no-]config-watch             Reload the daemon config file when it changes (default: on)
+--[no-]docs                     Serve the bundled manual at /docs/ (default: on)
+--[no-]update-check             Ask GitHub daily whether a newer release exists (default: on)
 ```
 
 ### WebUI and Access
@@ -57,7 +57,8 @@ sockseek daemon                 Start the HTTP/SignalR daemon
 --trusted-proxies <ips>         Forwarding proxy IPs, comma-separated (default: 127.0.0.1,::1).
                                 Prefix with '+ ' to append one address.
 --allow-http-auth               Permit plaintext HTTP credentials/cookies (default: false)
---no-auth                       Grant anonymous full access (default: false)
+--[no-]auth                     Require sign-in for the WebUI and API (default: on).
+                                --no-auth grants anonymous full access.
 --web-settings-policy <policy>  prefer-ui: settings changed in the WebUI or with sockseek settings
                                 replace configured ones (default). prefer-config: they apply
                                 only where the config file sets nothing. disabled: they are
@@ -72,7 +73,7 @@ sockseek daemon                 Start the HTTP/SignalR daemon
                                 (default), song-groups, album-groups
 --web-default-sort <sort>       Default sort for search results: relevance (default), upload-speed,
                                 queue-depth. Modes without that sort use relevance.
---no-web-file-type-labels       Hide the file type labels beside file names in the WebUI
+--[no-]web-file-type-labels     Show file type labels beside file names in the WebUI (default: on)
 --web-sidebar-icons             Show icons beside the pages in the WebUI sidebar
 ```
 
@@ -96,7 +97,7 @@ sockseek daemon                 Start the HTTP/SignalR daemon
                                 Prefix with '+ ' to append one exact name.
 
 --share-search-result-limit <n> Max files sent per peer search reply (default: 500, 0 disables replies)
---share-scan-on-start <bool>    Scan configured shares when the daemon starts (default: true)
+--[no-]share-scan-on-start      Scan configured shares when the daemon starts (default: on)
 --share-rescan-interval <time>  Periodic rescan interval (for example 30m, 12h, or off;
                                 default: off)
 --upload-slots <num>            Maximum concurrent uploads (default: 10)
@@ -106,7 +107,7 @@ sockseek daemon                 Start the HTTP/SignalR daemon
 ### History Retention
 
 ```text
---no-retention                  Disable scheduled history retention
+--[no-]retention                Delete history on the schedule below (default: on)
 --successful-job-retention-days <days|forever>
                                 Successful job retention (default: forever)
 --unsuccessful-job-retention-days <days|forever>

@@ -72,6 +72,8 @@ public sealed class SettingOption
     private readonly Type valueType;
     private readonly MethodInfo? parser;
     private readonly MethodInfo? formatter;
+    private readonly bool negate;
+    private readonly string[] names;
 
     internal SettingOption(Type rootType, string prefix, SettingOptionAttribute declaration,
         SettingMember? member, MethodInfo? method, Type declaringType)
@@ -79,6 +81,8 @@ public sealed class SettingOption
         RootType = rootType;
         this.prefix = prefix;
         this.declaration = declaration;
+        negate = declaration.Negate;
+        names = declaration.Names;
         this.member = member;
         this.method = method;
         Category = declaringType.GetCustomAttribute<SettingCategoryAttribute>()?.Name;
@@ -94,6 +98,42 @@ public sealed class SettingOption
             : (Nullable.GetUnderlyingType(valueType) ?? valueType) == typeof(bool) ? OptionValueKind.Boolean : OptionValueKind.Required;
     }
 
+    // The no- spelling of an on/off option: the same setting, the other way round.
+    private SettingOption(SettingOption positive)
+    {
+        RootType = positive.RootType;
+        prefix = positive.prefix;
+        declaration = positive.declaration;
+        member = positive.member;
+        method = positive.method;
+        Category = positive.Category;
+        formatter = positive.formatter;
+        valueType = positive.valueType;
+        parser = positive.parser;
+        ValueKind = positive.ValueKind;
+        negate = !positive.negate;
+        names = ["--no-" + positive.Name];
+        Positive = positive;
+    }
+
+    /// An on/off option: every one is also accepted as no-<name>.
+    public bool IsSwitch => !IsList && !IsPresenceOnly && !declaration.CredentialFile && Positive == null
+        && ValueKind == OptionValueKind.Boolean && ConfigValueType == typeof(bool);
+
+    /// The no-<name> spelling of this on/off option.
+    public SettingOption Negation() => IsSwitch ? new(this) : throw new InvalidOperationException($"--{Name} is not an on/off option.");
+
+    /// For a no-<name> spelling, the option it turns the other way.
+    public SettingOption? Positive { get; }
+
+    /// What a value given to this option says, in the option settings pages and stored settings use:
+    /// no-docs = true is docs = false.
+    public (SettingOption Option, OptionValue Value) Canonical(string text)
+    {
+        if (Positive == null) return (this, IsList ? SplitList(text) : new(text));
+        return (Positive, new(bool.TryParse(text, out bool on) ? (!on ? "true" : "false") : text));
+    }
+
     public bool IsPresenceOnly => declaration.Clear || declaration.FixedValue != null;
     public Type ConfigValueType => parser != null || declaration.CredentialFile ? typeof(string)
         : Nullable.GetUnderlyingType(valueType) ?? valueType;
@@ -105,18 +145,12 @@ public sealed class SettingOption
     public bool PerInvocation => declaration.PerInvocation;
     public bool Shorthand => declaration.Shorthand;
     public bool CredentialFile => declaration.CredentialFile;
-    public bool Negated => declaration.Negate;
+    public bool Negated => negate;
     public string? MemberPath => member?.Path;
     public string? Category { get; }
-    /// For a flag that switches an on/off setting to one state: that state.
-    public bool? FixedBool => declaration.FixedValue != null && parser == null && member != null
-        && (Nullable.GetUnderlyingType(valueType) ?? valueType) == typeof(bool) ? bool.Parse(declaration.FixedValue) : null;
     /// A yes/no setting whose unset value means "decide automatically".
     public bool IsAutomaticBool => member != null && !IsPresenceOnly && valueType == typeof(bool?);
 
-    /// Whether this option, given as on, would leave the settings as they are: for flags
-    /// (including ones that set an enum or clear a value) and on/off options that set
-    /// several fields. Null for any other option.
     /// Whether giving this option <paramref name="value"/> would leave the settings as they are.
     /// Compares what the value means, not how it is written: "INDEX" and "index", "200" and "0200".
     public bool Changes(object root, OptionValue value)
@@ -133,6 +167,9 @@ public sealed class SettingOption
         catch (Exception) { return true; } // An invalid value is reported where it is stored.
     }
 
+    /// Whether this option, given as on, would leave the settings as they are: for flags
+    /// (including ones that set an enum or clear a value) and on/off options that set
+    /// several fields. Null for any other option.
     public bool? SwitchState(object root)
     {
         if (IsList || !(IsPresenceOnly && member != null || member == null && ConfigValueType == typeof(bool))) return null;
@@ -143,7 +180,7 @@ public sealed class SettingOption
         return SettingsSchema.ValuesEqual(copy, root);
     }
     /// The configuration name: the last long name, without its dashes.
-    public string Name => declaration.Names[^1].TrimStart('-');
+    public string Name => names[^1].TrimStart('-');
 
     /// The values a choice setting accepts, when its declaration states them.
     public IReadOnlyList<string>? Choices
@@ -193,8 +230,8 @@ public sealed class SettingOption
         return value switch
         {
             null => null,
-            bool boolean => new((boolean != declaration.Negate) ? "true" : "false"),
-            int integer => new((declaration.Negate ? -integer : integer).ToString(CultureInfo.InvariantCulture)),
+            bool boolean => new((boolean != negate) ? "true" : "false"),
+            int integer => new((negate ? -integer : integer).ToString(CultureInfo.InvariantCulture)),
             double number => new(number.ToString(CultureInfo.InvariantCulture)),
             Enum choice => new(SettingParser.EnumName(choice)),
             string text => new(text),
@@ -202,7 +239,7 @@ public sealed class SettingOption
         };
     }
     public Type RootType { get; }
-    public IReadOnlyList<string> Names => declaration.Names;
+    public IReadOnlyList<string> Names => names;
     public OptionValueKind ValueKind { get; }
 
     public void Bind(SettingsPatchBuilder changes, string text, string flag, Func<string?>? configDirectory = null)
@@ -225,7 +262,7 @@ public sealed class SettingOption
         text = declaration.FixedValue ?? text;
         var value = declaration.Clear ? null : parser == null ? SettingParser.Parse(text, valueType, flag)
             : Invoke(parser, [text, flag]);
-        if (declaration.Negate)
+        if (negate)
             value = value is bool boolean ? !boolean : -(int)value!;
 
         if (member != null) BindMember(changes, value, flag, SettingOperation.Set);

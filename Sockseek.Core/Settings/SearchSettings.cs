@@ -143,7 +143,6 @@ public class SearchSettings
     /// after the others. Manual searches default to off: an underspecified query
     /// matches several releases, whose track counts say nothing about each other.
     [SettingOption("--pctc", "--pref-common-track-count")]
-    [SettingOption("--no-pref-common-track-count", FixedValue = "false")]
     public bool PreferCommonTrackCount { get; set; } = true;
 
     // ── Timing ────────────────────────────────────────────────────────────────
@@ -200,14 +199,12 @@ public class SearchSettings
     [Range(0, int.MaxValue)]
     public int MaxFallbackAttempts { get; set; } = 8;
 
-    [SettingOption("--nrsc", "--no-remove-special-chars")]
-    [SettingOption("--rsc", "--remove-special-chars", FixedValue = "false")]
+    [SettingOption("--remove-special-chars", Negate = true)]
     public bool NoRemoveSpecialChars { get; set; }
 
     public bool RemoveSingleCharSearchTerms { get; set; }
 
-    [SettingOption("--nbf", "--no-browse-folder", FixedValue = "true")]
-    [SettingOption("--bf", "--browse-folder", FixedValue = "false")]
+    [SettingOption("--browse-folder", Negate = true)]
     public bool NoBrowseFolder { get; set; }
 
     [SettingOption("--rf", "--relax", "--relax-filtering")]

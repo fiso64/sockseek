@@ -35,20 +35,20 @@ public class DaemonSettings
     [Required, RegularExpression("^(relevance|upload-speed|queue-depth)$")]
     public string WebDefaultSort { get; set; } = Defaults.WebUi.DefaultSort;
 
-    [SettingOption("--no-web-file-type-labels", Negate = true, DefaultProfileOnly = true), SettingReloadable]
+    [SettingOption("--web-file-type-labels", DefaultProfileOnly = true), SettingReloadable]
     public bool WebFileTypeLabels { get; set; } = Defaults.WebUi.FileTypeLabels;
 
     [SettingOption("--web-sidebar-icons", DefaultProfileOnly = true), SettingReloadable]
     public bool WebSidebarIcons { get; set; } = Defaults.WebUi.SidebarIcons;
 
-    [SettingOption("--no-docs", Negate = true, DefaultProfileOnly = true), SettingReloadable]
+    [SettingOption("--docs", DefaultProfileOnly = true), SettingReloadable]
     public bool ServeDocumentation { get; set; } = Defaults.ServeDocumentation;
 
-    [SettingOption("--no-update-check", Negate = true, DefaultProfileOnly = true), SettingReloadable]
+    [SettingOption("--update-check", DefaultProfileOnly = true), SettingReloadable]
     public bool CheckForUpdates { get; set; } = true;
 
-    [SettingOption("--no-config-watch", DefaultProfileOnly = true, OperatorOnly = true)]
-    public bool NoConfigWatch { get; set; }
+    [SettingOption("--config-watch", DefaultProfileOnly = true, OperatorOnly = true)]
+    public bool ConfigWatch { get; set; } = true;
 
     /// Whether stored settings (web UI, `sockseek settings`) win over the configuration file.
     [SettingOption("--web-settings-policy", DefaultProfileOnly = true, OperatorOnly = true), SettingReloadable]
@@ -64,7 +64,7 @@ public class DaemonSettings
     public TimeSpan WebSessionLifetime { get; set; } = Defaults.Authentication.SessionLifetime;
     [SettingOption("--trusted-proxies", ListSyntax = OptionListSyntax.CommaSeparated, DefaultProfileOnly = true, OperatorOnly = true)]
     public string[] TrustedProxies { get; set; } = [.. Defaults.Authentication.TrustedProxies];
-    [SettingOption("--no-auth", Negate = true, DefaultProfileOnly = true, OperatorOnly = true)]
+    [SettingOption("--auth", DefaultProfileOnly = true, OperatorOnly = true)]
     public bool AuthenticationEnabled { get; set; } = Defaults.Authentication.Enabled;
     [SettingOption("--allow-http-auth", DefaultProfileOnly = true, OperatorOnly = true)]
     public bool AllowHttpAuthentication { get; set; } = Defaults.Authentication.AllowHttp;
@@ -86,7 +86,7 @@ public class DaemonSettings
     public int ListenPort { get; set; } = 5030;
     [SettingOption("--data-dir", OperatorOnly = true)]
     public string? DataDirectory { get; set; }
-    [SettingOption("--no-retention", FixedValue = "false")]
+    [SettingOption("--retention")]
     public bool RetentionEnabled { get; set; } = Defaults.Persistence.RetentionEnabled;
     [SettingOption("--successful-job-retention-days", Parser = nameof(ParseRetentionDays))]
     public TimeSpan? CompletedJobRetention { get; set; } = Defaults.Persistence.CompletedJobHistoryAge;

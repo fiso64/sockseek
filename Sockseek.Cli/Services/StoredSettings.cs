@@ -41,25 +41,11 @@ public static partial class StoredSettings
         File.Move(temporary, path, overwrite: true);
     }
 
-    /// The daemon's standing settings: one option per setting, without the
-    /// options that describe a single invocation or duplicate another.
-    public static IReadOnlyList<SettingOption> Options { get; } = ListOptions();
-
-    private static List<SettingOption> ListOptions()
-    {
-        var candidates = ConfigManager.ConfigurationOptions.Where(option =>
-            option.Names[^1].StartsWith("--", StringComparison.Ordinal) && Roots.Contains(option.RootType)
-            && !option.PerInvocation && !option.Shorthand && !option.CredentialFile).ToList();
-        // --skip-existing and --no-skip-existing are one switch: keep the documented spelling.
-        bool Documented(SettingOption option) => OptionDocumentation.For(option).Order != int.MaxValue;
-        return candidates.Where(option => !candidates.Any(other => other != option
-            && other.RootType == option.RootType && other.MemberPath != null && other.MemberPath == option.MemberPath
-            && other.ConfigValueType == typeof(bool) && option.ConfigValueType == typeof(bool)
-            && Rank(other).CompareTo(Rank(option)) > 0)).ToList();
-
-        (bool, bool, bool, bool) Rank(SettingOption option) => (Documented(option), !option.IsPresenceOnly, !option.Negated,
-            !option.Name.StartsWith("no-", StringComparison.Ordinal));
-    }
+    /// The daemon's standing settings, without the options that describe a single
+    /// invocation or only abbreviate others.
+    public static IReadOnlyList<SettingOption> Options { get; } = ConfigManager.ConfigurationOptions.Where(option =>
+        option.Names[^1].StartsWith("--", StringComparison.Ordinal) && Roots.Contains(option.RootType)
+        && !option.PerInvocation && !option.Shorthand && !option.CredentialFile).ToList();
 
     public static DaemonConfiguration Resolve(ConfigFile file, ParsedInvocation invocation, string storedText)
     {
@@ -80,7 +66,7 @@ public static partial class StoredSettings
             if (stored.Profiles.Keys.FirstOrDefault(name => name != "default") is { } profile)
                 throw new ArgumentException($"Input error: Stored settings cannot define profile '{profile}'.");
             foreach (string name in Values(stored).Keys)
-                if (ConfigManager.FindOption(name) is not { OperatorOnly: false } option || !Options.Any(listed => Spellings(listed).Contains(option)))
+                if (ConfigManager.FindOption(name) is not { OperatorOnly: false } option || !Options.Contains(option))
                     throw new ArgumentException($"Input error: '{name}' can only be set in the configuration file or on the command line.");
             return stored;
         }
@@ -91,11 +77,6 @@ public static partial class StoredSettings
             throw;
         }
     }
-
-    /// Every option that writes the same setting, the given one included.
-    private static IEnumerable<SettingOption> Spellings(SettingOption option) => option.MemberPath == null ? [option]
-        : ConfigManager.ConfigurationOptions.Where(other => other.RootType == option.RootType && other.MemberPath == option.MemberPath
-            && other.Names[^1].StartsWith("--", StringComparison.Ordinal) && !other.CredentialFile);
 
     /// The option's value at <paramref name="root"/>, as this option would spell it.
     private static OptionValue? Spell(SettingOption option, object root)
@@ -117,12 +98,20 @@ public static partial class StoredSettings
         var values = new SortedDictionary<string, OptionValue>(
             Values(current.Stored).ToDictionary(pair => pair.Key, pair => pair.Value), StringComparer.Ordinal);
         var sources = Sources(current, invocation);
-        foreach (var change in changes)
+        foreach (var given in changes)
         {
-            if (ConfigManager.FindOption(change.Name) is not { } option || !Options.Contains(option))
+            var change = given;
+            if (ConfigManager.FindOption(change.Name) is not { } option)
                 throw new ArgumentException($"Unknown setting '{change.Name}'.");
-            // One setting has one stored spelling: --browse-folder and --no-browse-folder would contradict each other.
-            foreach (var spelling in Spellings(option)) values.Remove(spelling.Name);
+            // no-docs = true is stored as docs = false.
+            if (option.Positive is { } positive)
+            {
+                if (!change.Unset) change = change with { Text = option.Canonical(change.Text ?? "true").Value.Text };
+                option = positive;
+            }
+            if (!Options.Contains(option))
+                throw new ArgumentException($"Unknown setting '{change.Name}'.");
+            values.Remove(option.Name);
             if (change.Unset) continue;
             if (Locked(option, sources, current.Policy) is { } reason)
                 throw new ArgumentException(reason switch
@@ -133,24 +122,14 @@ public static partial class StoredSettings
                 });
             if (option.IsPresenceOnly)
             {
-                // A flag is shown as a switch. Store whichever option spells the wanted state,
-                // and nothing where the configuration already gives it.
+                // A flag such as --trace is shown as a switch. It can only turn its setting on:
+                // store it where the configuration leaves it off.
                 bool wanted = bool.TryParse(change.Text, out bool on) && on;
                 var (engine, download, _, daemon, _) = ConfigManager.BindAll(current.File, invocation);
-                if (option.SwitchState(Root(option.RootType, engine, download, daemon)) == wanted) continue;
-                if (wanted)
-                {
-                    values[option.Name] = new("true");
-                    continue;
-                }
-                // Off needs an option that says off: the opposite flag, or the setting's own yes/no option.
-                var spelling = option.FixedBool is { } fixedState
-                    ? Spellings(option).FirstOrDefault(other => other.FixedBool == !fixedState)
-                        ?? Spellings(option).FirstOrDefault(other => !other.IsPresenceOnly && other.ConfigValueType == typeof(bool))
-                    : null;
-                if (spelling == null)
+                bool configured = option.SwitchState(Root(option.RootType, engine, download, daemon)) == true;
+                if (configured && !wanted)
                     throw new ArgumentException($"'{option.Name}' is turned on in the configuration file and can only be turned off there.");
-                values[spelling.Name] = new(spelling.IsPresenceOnly || !option.FixedBool!.Value != spelling.Negated ? "true" : "false");
+                if (wanted && !configured) values[option.Name] = new("true");
                 continue;
             }
             if (change.Items is { } items)
@@ -276,7 +255,7 @@ public static partial class StoredSettings
                 settings.Add((order, new(option.Name, option.Category ?? group, group, shownDescription, "bool", null, restartRequired,
                     false, source?.Name ?? "default", Locked(option, sources, current.Policy),
                     Visible(Spell(option, root)), Visible(Spell(option, Defaults(option.RootType))), null,
-                    Spellings(option).Any(spelling => stored.ContainsKey(spelling.Name)) ? Visible(Spell(option, root)) : null)));
+                    stored.ContainsKey(option.Name) ? Visible(Spell(option, root)) : null)));
                 continue;
             }
             // Prefer what the winning source wrote; otherwise spell the bound value.
@@ -337,7 +316,8 @@ public static partial class OptionDocumentation
                 while (i + 1 < lines.Length && lines[i + 1].StartsWith("        ", StringComparison.Ordinal))
                     description += " " + lines[++i].Trim();
                 if (string.IsNullOrWhiteSpace(description)) continue;
-                foreach (Match flag in Flag().Matches(columns.Groups["flags"].Value))
+                // --[no-]docs documents --docs.
+                foreach (Match flag in Flag().Matches(columns.Groups["flags"].Value.Replace("[no-]", "")))
                     entries.TryAdd(flag.Value, (description.Trim(), group, entries.Count));
             }
         }

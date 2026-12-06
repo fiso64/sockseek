@@ -24,7 +24,7 @@ install -d -m755 "$fixture"
 echo 'download fixture' > "$fixture/Fixture Artist - Fixture Song.mp3"
 cat >>"$conf" <<CONFIG
 mock-files-dir = $fixture
-mock-files-no-read-tags = true
+mock-files-read-tags = false
 web-password-file = $fixture/web-password
 CONFIG
 install -o root -g sockseek -m640 /dev/null "$fixture/web-password"

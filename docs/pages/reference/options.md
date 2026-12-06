@@ -11,7 +11,7 @@ These are general options and options for one-shot downloads. Daemon, WebUI and 
 --pass <password>               Soulseek password (required unless --password-file is set)
 --password-file <path>          Read the Soulseek password from a file
 --listen-port <port>            Port for incoming connections (default: 49998)
---no-listen                     Disable the incoming connection listener
+--[no-]listen                   Accept incoming peer connections (default: on)
 --connect-timeout <ms>          Timeout used when logging in to Soulseek (default: 20000ms)
 --user-description <desc>       Soulseek profile description
 --user-picture <path>           Soulseek profile picture (local image file)
@@ -48,13 +48,14 @@ These are general options and options for one-shot downloads. Daemon, WebUI and 
                                 CSV file
 --write-playlist                Create an m3u playlist file in the output directory
 --playlist-path <path>          Override default path for m3u playlist file
---write-index                   Create/update the Sockseek index (default when using
+--[no-]write-index              Create/update the Sockseek index (default when using
                                 compatible inputs)
---no-write-index                Do not create/update the Sockseek index
 --index-path <path>             Override default path for Sockseek index
---no-incomplete-ext             Write directly to the destination during download.
+--[no-]incomplete-ext           Download to a temporary file and move it into place when
+                                complete (default: on). Off writes directly to the destination.
 
---no-skip-existing              Download items even when index/file checks find an existing match
+--[no-]skip-existing            Skip items that index/file checks find already downloaded
+                                (default: on)
 --skip-mode-output-dir <mode>   How to match files in the output dir: name|tag|index
                                 (default: index)
 --skip-check-cond               Check file conditions when skipping existing files. If the
@@ -99,7 +100,8 @@ These are general options and options for one-shot downloads. Daemon, WebUI and 
                                 relax length requirements.
 --max-fallback-attempts <num>   Maximum fallback searches when no results are found (default: 8)
 -d, --desperate                 Equivalent to --fallback-level 3
---no-remove-special-chars       Keep special characters in Soulseek search terms
+--[no-]remove-special-chars     Remove special characters from Soulseek search terms
+                                (default: on)
 --max-retries <num>             Max download retries per item (default: 10)
 --unknown-error-retries <num>   Extra retries for transient errors (default: 2)
 --fails-to-downrank <num>       Failures within a workflow before downranking a peer (default: 2)
@@ -199,8 +201,8 @@ These are general options and options for one-shot downloads. Daemon, WebUI and 
                                 multiple artists split by ;, requires one only.
 --strict-album                  Require album in folder path
 --exclude-locked                Exclude locked files from search results (default: false)
---accept-no-length <bool>       Accept files of unknown length when a length tolerance is set
-                                (default: true)
+--[no-]accept-no-length         Accept files of unknown length when a length tolerance is set
+                                (default: on)
 --banned-users <list>           Users to ignore, comma-separated.
                                 Prefix with '+ ' to append one exact name.
 --allowed-users <list>          Users to allow, comma-separated.
@@ -216,12 +218,12 @@ These are general options and options for one-shot downloads. Daemon, WebUI and 
 --pref-max-samplerate <rate>    Preferred maximum sample rate
 --pref-min-bitdepth <depth>     Preferred minimum bit depth
 --pref-max-bitdepth <depth>     Preferred maximum bit depth
---pref-strict-title             Prefer filenames containing the track title
+--[no-]pref-strict-title        Prefer filenames containing the track title (default: on)
 --pref-strict-artist            Prefer file paths containing artist name
---pref-strict-album             Prefer folder paths containing album name
---pref-exclude-locked           Prefer unlocked results (default: true)
---pref-accept-no-length <bool>  Count files of unknown length as satisfying the preferred
-                                length tolerance (default: true)
+--[no-]pref-strict-album        Prefer folder paths containing album name (default: on)
+--[no-]pref-exclude-locked      Prefer unlocked results (default: on)
+--[no-]pref-accept-no-length    Count files of unknown length as satisfying the preferred
+                                length tolerance (default: on)
 --pref-banned-users <list>      Users to downrank, comma-separated.
                                 Prefix with '+ ' to append one exact name.
 --pref-allowed-users <list>     Users to prefer, comma-separated.
@@ -248,18 +250,16 @@ These are general options and options for one-shot downloads. Daemon, WebUI and 
                                 required quality conditions such as --format, bitrate, sample
                                 rate, and bit depth. By default mixed-quality folders are
                                 ranked by coverage.
---pref-common-track-count       Prefer album folders holding at least the track count most
+--[no-]pref-common-track-count  Prefer album folders holding at least the track count most
                                 matching folders share, so incomplete folders rank after
-                                complete ones (default, except for manual searches and
+                                complete ones (default: on, except for manual searches and
                                 --interactive)
---no-pref-common-track-count    Do not rank album folders by the most common track count
 --min-album-track-count <num>   Minimum number of tracks in an album folder
 --max-album-track-count <num>   Maximum number of tracks in an album folder
---no-extract-min-tracks         Do not set the minimum album track count from extracted
-                                sources
---no-extract-max-tracks         Do not set the maximum album track count from extracted
-                                sources. By default extractors that report an album's
-                                track count use it as both minimum and maximum.
+--[no-]extract-min-tracks       Use the album track count reported by the source as the
+                                minimum (default: on)
+--[no-]extract-max-tracks       Use the album track count reported by the source as the
+                                maximum (default: on)
 --album-track-count-max-retries Max retries when album track count fails (default: 5)
 --album-art <option>            Retrieve additional images after downloading the album:
                                 'default': No additional images
@@ -267,10 +267,8 @@ These are general options and options for one-shot downloads. Daemon, WebUI and 
                                 'most': Download from the folder containing the most images
 --album-art-only                Only download album art for the provided album; implies
                                 album-art=largest when album-art is default
---browse-folder                 Automatically browse user shares to get all files in the
-                                selected album folder (default)
---no-browse-folder              Do not automatically browse user shares to get all files in
-                                the folder
+--[no-]browse-folder            Automatically browse user shares to get all files in the
+                                selected album folder (default: on)
 --incomplete-album-action <a>   What to do with completed album files when the album
                                 does not complete. Values: 'move' to move to {configured
                                 output dir}/failed, 'move:<path>' to move to a custom path,
@@ -305,7 +303,7 @@ These are general options and options for one-shot downloads. Daemon, WebUI and 
 ## Printing Options
 
 ```
---no-progress                   Disable progress bars/percentages, only simple printing
+--[no-]progress                 Show progress bars and percentages (default: on)
 --progress-json                 Print progress events as JSON lines
 --print <option>                Print jobs or search results instead of downloading:
                                 'jobs': Print input jobs after extraction/preprocessing
@@ -326,7 +324,8 @@ These are general options and options for one-shot downloads. Daemon, WebUI and 
 --print-json-full               Alias for --print json-all
 
 --mock-files-dir <path>         Directory containing files to simulate download results
---mock-files-no-read-tags       Only read filenames when simulating (much faster)
+--[no-]mock-files-read-tags     Read audio tags when simulating (default: on). Off reads
+                                only filenames, which is much faster.
 --mock-files-slow               Simulate slow mock-file downloads and folder browses
 --mock-files-fail-downloads <n> Simulate n failed mock-file downloads
 ```
@@ -336,8 +335,7 @@ These are general options and options for one-shot downloads. Daemon, WebUI and 
 <!-- sockseek-help:start(cli-notes) -->
 ## CLI Notes
 
-- Flags can be explicitly disabled by setting them to false, e.g. `--interactive false`.
+- Every on/off option can be turned off with `no-`, e.g. `--no-interactive`, or by setting it to false, e.g. `--interactive false`. Options listed as `--[no-]name` are on by default.
 - Single-character flags can be combined, e.g. `-at` for `-a -t`.
-- Some acronyms of two- and `--three-word-flags` like `--twf` are also accepted. E.g. `--Mbr` for `--max-bitrate`.
 
 <!-- sockseek-help:end -->

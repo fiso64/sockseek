@@ -481,7 +481,7 @@ public sealed class SharingRuntime : IAsyncDisposable
     {
         bool configured = Volatile.Read(ref shareConfiguration).Settings.Roots.Count > 0;
         bool listenerReady = ClientManager.IsConnectedAndLoggedIn
-                             && settings.ListenPort is not null;
+                             && settings.Listen;
         bool catalogReady = catalogs.CurrentMetadata is not null;
         UploadQueueRuntimeSnapshot queue = Uploads.GetQueueSnapshot();
         bool accepting = configured

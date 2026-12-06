@@ -29,7 +29,6 @@ public class OutputSettings
     public string InvalidReplaceStr { get; set; } = " ";
 
     [SettingOption("--wp", "--write-playlist")]
-    [SettingOption("--nwp", "--no-write-playlist", FixedValue = "false")]
     public bool WritePlaylist { get; set; }
 
     [SettingOption("--pp", "--playlist-path")]
@@ -37,7 +36,6 @@ public class OutputSettings
 
     /// Null selects the default for the input; an explicit path also enables indexing.
     [SettingOption("--wi", "--write-index")]
-    [SettingOption("--nwi", "--no-write-index", FixedValue = "false")]
     public bool? WriteIndex { get; set; }
 
     [SettingOption("--ip", "--index-path")]

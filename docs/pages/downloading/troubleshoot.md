@@ -64,6 +64,6 @@ You can test almost any aspect of the search and downloading logic with `--mock-
 sockseek "Artist - Album" -t --mock-files-dir /path/to/dir
 ```
 
-If you plan to use a large music library, you might want to add `--mock-files-no-read-tags` to improve the initial loading performance. But note that reading tags is required when filtering by metadata such as length or bitrate.
+If you plan to use a large music library, you might want to add `--no-mock-files-read-tags` to improve the initial loading performance. But note that reading tags is required when filtering by metadata such as length or bitrate.
 
 <!-- sockseek-help:end -->

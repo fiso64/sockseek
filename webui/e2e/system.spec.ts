@@ -56,8 +56,13 @@ test('announces configuration problems once until resolved, using live state', a
   await daemon.command('configuration:true:false:false');
   await expect(notices).toHaveCount(0);
   await daemon.command('configuration:true:true:false');
-  await expect(dialog).toBeVisible();
+  // The System page announces a new restart in place, beside its restart button;
+  // elsewhere it interrupts once.
+  await expect(notices).toHaveCount(1);
+  await expect(dialog).toHaveCount(0);
   expect(statusRequests).toHaveLength(initialRequests);
+  await page.getByRole('button', { name: 'Downloads', exact: true }).click();
+  await expect(dialog).toBeVisible();
 });
 
 test('browses the served catalog and confirms cleanup without deleting active work', async ({ page, daemon }) => {

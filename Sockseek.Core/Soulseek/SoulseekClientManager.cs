@@ -618,12 +618,12 @@ public class SoulseekClientManager : IDisposable, IAsyncDisposable
         // Per-route peer connection errors are emitted at Debug by Soulseek.NET.
         var diagnosticLevel = settings.LogLevel == LogLevel.Trace ? DiagnosticLevel.Debug : DiagnosticLevel.Info;
         return new SoulseekClientOptions(
-            enableListener: settings.ListenPort.HasValue,
+            enableListener: settings.Listen,
             minimumDiagnosticLevel: diagnosticLevel,
             peerConnectionOptions: peerConnectionOptions,
             transferConnectionOptions: transferConnectionOptions,
             serverConnectionOptions: serverConnectionOptions,
-            listenPort: settings.ListenPort ?? 49998,
+            listenPort: settings.ListenPort,
             maximumConcurrentSearches: int.MaxValue, // this is limited later in the searcher code
             maximumConcurrentUploads: int.MaxValue, // UploadScheduler owns admission, including live slot changes.
             maximumUploadSpeed: maximumUploadSpeed,

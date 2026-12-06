@@ -264,7 +264,8 @@ public static partial class ConfigManager
 
     // ── Helpers ───────────────────────────────────────────────────────────────
 
-    public static IEnumerable<SettingOption> ConfigurationOptions => OptionCatalog.ByName.Values.Distinct();
+    /// Every option once, in the spelling it is declared with: not the no-<name> spellings.
+    public static IEnumerable<SettingOption> ConfigurationOptions => OptionCatalog.ByName.Values.Where(option => option.Positive == null).Distinct();
 
     public static SettingOption? FindOption(string name)
         => OptionCatalog.ByName.GetValueOrDefault(name.Length == 1 ? $"-{name}" : $"--{name}");
@@ -291,8 +292,17 @@ public static partial class ConfigManager
             Type[] roots = [typeof(EngineSettings), typeof(DownloadSettings), typeof(CliSettings), typeof(DaemonSettings), typeof(RemoteSettings)];
             foreach (var type in roots)
             foreach (var option in SettingsSchema.For(type).Options)
-            foreach (var name in option.Names)
-                result.Add(name, option);
+            {
+                foreach (var name in option.Names)
+                    result.Add(name, option);
+                // Every on/off option also takes the no- spelling: --no-docs, no-docs = true.
+                if (option.IsSwitch)
+                {
+                    var negation = option.Negation();
+                    if (!result.TryAdd(negation.Names[0], negation))
+                        throw new InvalidOperationException($"{negation.Names[0]} is declared, but every on/off option already has it.");
+                }
+            }
             return result;
         }
     }
@@ -336,7 +346,8 @@ public static partial class ConfigManager
                      && (tokens[i + 1].IsAttachedValue || IsBoolLiteral(tokens[i + 1].Value)))
                 value = tokens[++i].Value;
             option.Bind(builder.For(option.RootType), value, flag, configDirectory);
-            builder.Raw[option.Name] = option.IsList ? option.SplitList(value) : new(value);
+            var (named, given) = option.Canonical(value);
+            builder.Raw[named.Name] = given;
         }
         return new ParsedInvocation(builder.Build(), noConfig ? "none" : configPath, profileName);
     }
@@ -553,7 +564,8 @@ public static partial class ConfigManager
                     && value is "|" or "|-" or "|2" or "|2-"
                     ? ReadTextBlock(lines, ref next, indent, value) : Unquote(value);
                 option.Bind(changes, scalar, flag, configDirectory);
-                profile.Raw[option.Name] = option.IsList ? option.SplitList(scalar) : new(scalar);
+                var (named, given) = option.Canonical(scalar);
+                profile.Raw[named.Name] = given;
             }
             catch (Exception exception)
             {

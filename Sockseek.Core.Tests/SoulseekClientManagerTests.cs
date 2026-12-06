@@ -78,7 +78,7 @@ public class SoulseekClientManagerTests
     {
         const int token = 987_654_321;
         var options = SoulseekClientManager.CreateClientOptions(
-            new EngineSettings { ListenPort = null },
+            new EngineSettings { Listen = false },
             token);
 
         Assert.AreEqual(token, options.StartingToken);

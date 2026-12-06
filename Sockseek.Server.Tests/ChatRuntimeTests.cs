@@ -596,7 +596,7 @@ public sealed class ChatRuntimeTests
     {
         Username = "local",
         Password = "password",
-        ListenPort = null,
+        Listen = false,
     };
 
     private static async Task WaitUntilAsync(
