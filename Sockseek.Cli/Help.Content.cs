@@ -35,8 +35,6 @@ Configuration and Profiles
   -c, --config <path>             Set config file location. Set to 'none' to ignore config
   --no-config                     Ignore any config file
   --profile <names>               Configuration profile(s) to use. See `--help config`.
-  --concurrent-searches <num>     Max concurrent Soulseek searches (default: 2)
-  --concurrent-extractors <num>   Max concurrent input extractors (default: 4)
 
 Input and Output Options
 
@@ -50,9 +48,13 @@ Input and Output Options
   --name-format <format>          Name format for downloaded tracks. See `--help name-format`
   --invalid-replace-str <str>     Replacement string for invalid path characters (default: space)
 
+  --concurrent-extractors <num>   Max concurrent input extractors (default: 4)
+
   -n, --number <maxtracks>        Download the first n tracks of a playlist
   --offset <offset>               Skip a specified number of tracks
   -r, --reverse                   Download tracks in reverse order
+  --remove-from-source            Remove downloaded tracks from the source Spotify playlist or
+                                  CSV file
   --write-playlist                Create an m3u playlist file in the output directory
   --playlist-path <path>          Override default path for m3u playlist file
   --write-index                   Create/update the Sockseek index (default when using
@@ -129,6 +131,7 @@ Search Options
                                   Files you pick in Search or peer Shares can wait longer
                                   if the peer confirms they’re still queued.
   --response-limit <num>          Max accepted peer responses per search attempt (default: 250)
+  --concurrent-searches <num>     Max concurrent Soulseek searches (default: 2)
   --searches-per-time <num>       Max searches per time interval. Higher values may cause
                                   30-minute bans, see `--help notes`. (default: 34)
   --searches-renew-time <sec>     Controls how often available searches are replenished.
@@ -191,6 +194,8 @@ Filtering & Ranking Options
                                   multiple artists split by ;, requires one only.
   --strict-album                  Require album in folder path
   --exclude-locked                Exclude locked files from search results (default: false)
+  --accept-no-length <bool>       Accept files of unknown length when a length tolerance is set
+                                  (default: true)
   --banned-users <list>           Users to ignore, comma-separated.
                                   Prefix with '+ ' to append one exact name.
   --allowed-users <list>          Users to allow, comma-separated.
@@ -210,6 +215,8 @@ Filtering & Ranking Options
   --pref-strict-artist            Prefer file paths containing artist name
   --pref-strict-album             Prefer folder paths containing album name
   --pref-exclude-locked           Prefer unlocked results (default: true)
+  --pref-accept-no-length <bool>  Count files of unknown length as satisfying the preferred
+                                  length tolerance (default: true)
   --pref-banned-users <list>      Users to downrank, comma-separated.
                                   Prefix with '+ ' to append one exact name.
   --pref-allowed-users <list>     Users to prefer, comma-separated.
@@ -276,12 +283,15 @@ Group Download Options
   --relax-filtering               Slightly relax file filtering in group mode to include
                                   more results
 
-Printing & Debug Options
+Logging Options
 
   -v, --verbose                   Print debug logs
   -vv, --trace                    Print trace-level debug info
   --debug                         Alias for --verbose
   --log-file <path>               Write debug logs to a file
+
+Printing Options
+
   --no-progress                   Disable progress bars/percentages, only simple printing
   --progress-json                 Print progress events as JSON lines
   --print <option>                Print jobs or search results instead of downloading:
@@ -317,6 +327,7 @@ Daemon and remote CLI
   sockseek notifications --help   List notifications
   sockseek notification --help    Mark notifications as read
   sockseek share --help           Inspect and scan shared files
+  sockseek settings --help        Show and change daemon settings
   sockseek transfers --help       List transfers and manage them in bulk
   sockseek transfer --help        Cancel or remove an individual transfer
 
@@ -1179,6 +1190,11 @@ Daemon Options
                                     Prefix with '+ ' to append one address.
     --allow-http-auth               Permit plaintext HTTP credentials/cookies (default: false)
     --no-auth                       Grant anonymous full access (default: false)
+    --web-settings-policy <policy>  prefer-ui: settings changed in the WebUI or with sockseek settings
+                                    replace configured ones (default). prefer-config: they apply
+                                    only where the config file sets nothing. disabled: they are
+                                    ignored, and settings cannot be read or changed through the
+                                    WebUI or API.
 
     --web-ui-dir <path>             Serve a custom WebUI from this directory (requires restart)
     --web-theme <theme>             WebUI theme: flat (default), soft, 2009
@@ -1289,6 +1305,18 @@ Shares
 
   sockseek share status               Show the state of the share catalog
   sockseek share scan [--cancel]      Start or cancel a scan",
+        ["settings"] = @"
+Settings
+
+  sockseek settings                   List settings that differ from their defaults
+  sockseek settings --all             List every setting
+  sockseek settings get <name>        Show one setting and where its value comes from
+  sockseek settings set <name> <value>...
+                                      Store a value; several values make a list
+  sockseek settings unset <name>      Remove the stored value
+
+  With --remote the command changes a running daemon. Without it, it edits the stored settings in
+  the data directory (--data-dir).",
         ["transfers"] = @"
   sockseek transfers                  List transfers
     --direction upload|download       Filter by transfer direction

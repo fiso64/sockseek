@@ -11,11 +11,11 @@ public class EngineSettings
     [SettingOption("--user", "--username")]
     public string? Username { get; set; }
 
-    [SettingOption("--pass", "--password")]
+    [SettingOption("--pass", "--password", Secret = true)]
     [SettingOption("--password-file", CredentialFile = true)]
     public string? Password { get; set; }
 
-    [SettingOption("-l", "--login")]
+    [SettingOption("-l", "--login", Secret = true, PerInvocation = true)]
     private static void ConfigureLogin(SettingWriter changes, string value)
     {
         var parts = value.Split(';', 2);
@@ -23,7 +23,7 @@ public class EngineSettings
         changes.Set(nameof(Password), parts.Length > 1 ? parts[1] : "");
     }
 
-    [SettingOption("--rl", "--random-login")]
+    [SettingOption("--rl", "--random-login", PerInvocation = true)]
     public bool UseRandomLogin { get; set; }
 
     /// null = don't listen (set by --no-listen).
@@ -77,20 +77,20 @@ public class EngineSettings
 
     // ── Testing / mock ────────────────────────────────────────────────────────
 
-    [SettingOption("--mock-files-dir")]
+    [SettingOption("--mock-files-dir", OperatorOnly = true, PerInvocation = true)]
     public string? MockFilesDir { get; set; }
 
     /// true = read audio tags from mock files (default). --mock-files-no-read-tags sets to false.
     /// A local mock library represents a single source.
     public int DefaultMinGroupShares => string.IsNullOrEmpty(MockFilesDir) ? SearchSettings.DefaultMinShares : 1;
 
-    [SettingOption("--mock-files-no-read-tags", FixedValue = "false")]
+    [SettingOption("--mock-files-no-read-tags", FixedValue = "false", OperatorOnly = true, PerInvocation = true)]
     public bool MockFilesReadTags { get; set; } = true;
 
-    [SettingOption("--mock-files-slow")]
+    [SettingOption("--mock-files-slow", OperatorOnly = true, PerInvocation = true)]
     public bool MockFilesSlow { get; set; }
 
-    [SettingOption("--mock-files-fail-downloads")]
+    [SettingOption("--mock-files-fail-downloads", OperatorOnly = true, PerInvocation = true)]
     public int MockFilesFailDownloads { get; set; }
     [SettingOption("--user-picture")]
     [SettingReloadable]

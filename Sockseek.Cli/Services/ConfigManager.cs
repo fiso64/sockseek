@@ -266,6 +266,21 @@ public static partial class ConfigManager
 
     public static IEnumerable<SettingOption> ConfigurationOptions => OptionCatalog.ByName.Values.Distinct();
 
+    public static SettingOption? FindOption(string name)
+        => OptionCatalog.ByName.GetValueOrDefault(name.Length == 1 ? $"-{name}" : $"--{name}");
+
+    /// The value shape an option takes in the configuration file.
+    public static string OptionType(SettingOption option)
+    {
+        if (option.IsList) return "list";
+        if (option.IsPresenceOnly) return "flag";
+        var type = option.ConfigValueType;
+        if (option.ValueKind == OptionValueKind.Boolean || type == typeof(bool)) return "bool";
+        if (type == typeof(int)) return "int";
+        if (type == typeof(double)) return "number";
+        return "string";
+    }
+
     // Kept in a nested type so config discovery/help does not initialize option metadata.
     private static class OptionCatalog
     {
@@ -321,6 +336,7 @@ public static partial class ConfigManager
                      && (tokens[i + 1].IsAttachedValue || IsBoolLiteral(tokens[i + 1].Value)))
                 value = tokens[++i].Value;
             option.Bind(builder.For(option.RootType), value, flag, configDirectory);
+            builder.Raw[option.Name] = option.IsList ? option.SplitList(value) : new(value);
         }
         return new ParsedInvocation(builder.Build(), noConfig ? "none" : configPath, profileName);
     }
@@ -527,12 +543,17 @@ public static partial class ConfigManager
                 if (value.Length == 0 || (option.IsList && value == "+"))
                 {
                     bool append = value == "+";
-                    option.BindList(changes, ListItems(append), flag, append);
+                    // Items are parsed as they are read, so an invalid one reports its own line.
+                    var items = new List<string>();
+                    option.BindList(changes, ListItems(append).Select(item => { items.Add(item); return item; }), flag, append);
+                    profile.Raw[option.Name] = new(Items: items, Append: append);
+                    continue;
                 }
-                else if (!option.IsList && !option.IsPresenceOnly && option.ConfigValueType == typeof(string)
-                    && value is "|" or "|-" or "|2" or "|2-")
-                    option.Bind(changes, ReadTextBlock(lines, ref next, indent, value), flag, configDirectory);
-                else option.Bind(changes, Unquote(value), flag, configDirectory);
+                string scalar = !option.IsList && !option.IsPresenceOnly && option.ConfigValueType == typeof(string)
+                    && value is "|" or "|-" or "|2" or "|2-"
+                    ? ReadTextBlock(lines, ref next, indent, value) : Unquote(value);
+                option.Bind(changes, scalar, flag, configDirectory);
+                profile.Raw[option.Name] = option.IsList ? option.SplitList(scalar) : new(scalar);
             }
             catch (Exception exception)
             {

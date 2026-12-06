@@ -174,7 +174,7 @@ internal static partial class Program
         {
             try
             {
-                await RunDaemonAsync(invocation, configFile, engineSettings, daemonSettings);
+                await RunDaemonAsync(invocation, configFile, daemonSettings);
             }
             catch (ArgumentException ex)
             {
@@ -1402,18 +1402,51 @@ internal static partial class Program
     private static async Task RunDaemonAsync(
         ParsedInvocation invocation,
         ConfigFile configFile,
-        EngineSettings engineSettings,
-        DaemonSettings daemonSettings)
+        DaemonSettings operatorSettings)
     {
+        // A restart requested through the API runs the daemon again in this
+        // process, from the configuration as it is then.
+        while (await RunDaemonOnceAsync(invocation, configFile, operatorSettings))
+        {
+            configFile = ConfigManager.Load(ConfigManager.GetConfigPath(invocation));
+            operatorSettings = ConfigManager.BindAll(configFile, invocation).Daemon;
+        }
+    }
+
+    /// <returns>Whether the daemon stopped in order to restart.</returns>
+    private static async Task<bool> RunDaemonOnceAsync(
+        ParsedInvocation invocation,
+        ConfigFile configFile,
+        DaemonSettings operatorSettings)
+    {
+        // The data directory is the operator's: stored settings cannot move themselves.
+        string storedPath = StoredSettings.PathFor(operatorSettings.DataDirectory);
+        DaemonConfiguration configuration;
+        try { configuration = StoredSettings.Resolve(configFile, invocation, StoredSettings.Read(storedPath)); }
+        catch (Exception ex) when (ex is ArgumentException || ex.Message.StartsWith("Input error:"))
+        {
+            throw new ArgumentException($"{ex.Message} (with stored settings from {storedPath})", ex);
+        }
+        var (engineSettings, daemonSettings) = (configuration.Engine, configuration.Daemon);
         var url = BuildDaemonListenUrl(daemonSettings);
         EnsureDaemonEndpointAvailable(daemonSettings);
-        var options = daemonSettings.CreateServerOptions(engineSettings, configFile, invocation);
+        var options = daemonSettings.CreateServerOptions(engineSettings, configuration.Merged, invocation);
 
+        bool restart = false;
         var app = ServerHost.Build([], options, url, configureServices: services =>
-            services.AddHostedService(provider => new DaemonConfigWatcher(
-                configFile, invocation, daemonSettings.NoConfigWatch,
+        {
+            services.AddSingleton(provider => new DaemonConfigWatcher(
+                configuration, storedPath, invocation,
                 provider.GetRequiredService<EngineSupervisor>(),
-                provider.GetRequiredService<ILogger<DaemonConfigWatcher>>())));
+                provider.GetRequiredService<ILogger<DaemonConfigWatcher>>(),
+                restart: () =>
+                {
+                    restart = true;
+                    provider.GetRequiredService<Microsoft.Extensions.Hosting.IHostApplicationLifetime>().StopApplication();
+                }));
+            services.AddHostedService(provider => provider.GetRequiredService<DaemonConfigWatcher>());
+            services.AddSingleton<IDaemonSettingsEditor>(provider => provider.GetRequiredService<DaemonConfigWatcher>());
+        });
         var logger = app.Services.GetRequiredService<ILoggerFactory>()
             .CreateLogger("Sockseek.Cli.Daemon");
         CliLogMessages.DaemonStarting(logger, url);
@@ -1427,6 +1460,7 @@ internal static partial class Program
         {
             CliLogMessages.DaemonStopped(logger);
         }
+        return restart;
     }
 
     internal static void EnsureDaemonEndpointAvailable(DaemonSettings daemonSettings)

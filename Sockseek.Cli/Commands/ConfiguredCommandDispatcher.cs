@@ -45,6 +45,12 @@ internal static class ConfiguredCommandDispatcher
             if (command == "user")
                 return await RunRemoteCommandAsync(args, UserCommands.RunAsync, cancellationToken).ConfigureAwait(false);
 
+            if (command == "settings")
+            {
+                return await SettingsCommands.RunAsync(ConfiguredCommandInvocation.Create(args,
+                    ConfiguredCommandOptions.Remote | ConfiguredCommandOptions.DataDirectory), cancellationToken).ConfigureAwait(false);
+            }
+
             if (command == "database")
             {
                 ConfiguredCommandInvocation invocation = ConfiguredCommandInvocation.Create(

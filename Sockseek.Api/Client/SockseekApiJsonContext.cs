@@ -273,6 +273,11 @@ namespace Sockseek.Api;
 [JsonSerializable(typeof(PersistenceRetentionResultDto))]
 
 [JsonSerializable(typeof(DownloadSettingsPatchDto))]
+[JsonSerializable(typeof(DaemonSettingsDto))]
+[JsonSerializable(typeof(DaemonSettingsUpdateDto))]
+[JsonSerializable(typeof(SettingChangeDto))]
+[JsonSerializable(typeof(SettingDto))]
+[JsonSerializable(typeof(SettingValueDto))]
 [JsonSerializable(typeof(OutputSettingsPatchDto))]
 [JsonSerializable(typeof(IncompleteAlbumActionSettingsPatchDto))]
 [JsonSerializable(typeof(ServerPrintOption))]

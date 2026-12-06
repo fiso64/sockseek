@@ -281,3 +281,37 @@ public enum SearchSettingsBaselineKind
     Generic = 0,
     Music = 1,
 }
+
+/// <summary>A setting's value in configuration-file syntax: text, or the items of a list.</summary>
+public sealed record SettingValueDto(string? Text = null, IReadOnlyList<string>? Items = null, bool Append = false);
+
+/// <summary>
+/// One daemon setting. Group is the category it is listed under and Section
+/// its heading within that category. Source is where the effective value comes from:
+/// default, file, stored, profile or command-line. Locked says why a stored
+/// value cannot take effect: operator, command-line or configured. Secret
+/// values are never returned; Source still says whether one is set.
+/// </summary>
+public sealed record SettingDto(
+    string Name,
+    string Group,
+    string Section,
+    string Description,
+    string Type,
+    IReadOnlyList<string>? Choices,
+    bool RestartRequired,
+    bool Secret,
+    string Source,
+    string? Locked,
+    SettingValueDto? Value,
+    SettingValueDto? Default,
+    SettingValueDto? Configured,
+    SettingValueDto? Stored);
+
+/// <summary>Every daemon setting with its effective value. Policy is prefer-ui, prefer-config or disabled.</summary>
+public sealed record DaemonSettingsDto(string Policy, int Revision, IReadOnlyList<SettingDto> Settings);
+
+/// <summary>Stores a value for one setting, or removes the stored value when Unset.</summary>
+public sealed record SettingChangeDto(string Name, string? Text = null, IReadOnlyList<string>? Items = null, bool Unset = false);
+
+public sealed record DaemonSettingsUpdateDto(IReadOnlyList<SettingChangeDto> Changes);

@@ -23,8 +23,6 @@ These are general options and options for one-shot downloads. Daemon, WebUI and 
 -c, --config <path>             Set config file location. Set to 'none' to ignore config
 --no-config                     Ignore any config file
 --profile <names>               Configuration profile(s) to use. See `--help config`.
---concurrent-searches <num>     Max concurrent Soulseek searches (default: 2)
---concurrent-extractors <num>   Max concurrent input extractors (default: 4)
 ```
 
 ## Input and Output Options
@@ -40,9 +38,13 @@ These are general options and options for one-shot downloads. Daemon, WebUI and 
 --name-format <format>          Name format for downloaded tracks. See `--help name-format`
 --invalid-replace-str <str>     Replacement string for invalid path characters (default: space)
 
+--concurrent-extractors <num>   Max concurrent input extractors (default: 4)
+
 -n, --number <maxtracks>        Download the first n tracks of a playlist
 --offset <offset>               Skip a specified number of tracks
 -r, --reverse                   Download tracks in reverse order
+--remove-from-source            Remove downloaded tracks from the source Spotify playlist or
+                                CSV file
 --write-playlist                Create an m3u playlist file in the output directory
 --playlist-path <path>          Override default path for m3u playlist file
 --write-index                   Create/update the Sockseek index (default when using
@@ -120,6 +122,7 @@ These are general options and options for one-shot downloads. Daemon, WebUI and 
                                 Files you pick in Search or peer Shares can wait longer
                                 if the peer confirms they’re still queued.
 --response-limit <num>          Max accepted peer responses per search attempt (default: 250)
+--concurrent-searches <num>     Max concurrent Soulseek searches (default: 2)
 --searches-per-time <num>       Max searches per time interval. Higher values may cause
                                 30-minute bans, see `--help notes`. (default: 34)
 --searches-renew-time <sec>     Controls how often available searches are replenished.
@@ -194,6 +197,8 @@ These are general options and options for one-shot downloads. Daemon, WebUI and 
                                 multiple artists split by ;, requires one only.
 --strict-album                  Require album in folder path
 --exclude-locked                Exclude locked files from search results (default: false)
+--accept-no-length <bool>       Accept files of unknown length when a length tolerance is set
+                                (default: true)
 --banned-users <list>           Users to ignore, comma-separated.
                                 Prefix with '+ ' to append one exact name.
 --allowed-users <list>          Users to allow, comma-separated.
@@ -213,6 +218,8 @@ These are general options and options for one-shot downloads. Daemon, WebUI and 
 --pref-strict-artist            Prefer file paths containing artist name
 --pref-strict-album             Prefer folder paths containing album name
 --pref-exclude-locked           Prefer unlocked results (default: true)
+--pref-accept-no-length <bool>  Count files of unknown length as satisfying the preferred
+                                length tolerance (default: true)
 --pref-banned-users <list>      Users to downrank, comma-separated.
                                 Prefix with '+ ' to append one exact name.
 --pref-allowed-users <list>     Users to prefer, comma-separated.
@@ -284,13 +291,18 @@ These are general options and options for one-shot downloads. Daemon, WebUI and 
                                 more results
 ```
 
-## Printing & Debug Options
+## Logging Options
 
 ```
 -v, --verbose                   Print debug logs
 -vv, --trace                    Print trace-level debug info
 --debug                         Alias for --verbose
 --log-file <path>               Write debug logs to a file
+```
+
+## Printing Options
+
+```
 --no-progress                   Disable progress bars/percentages, only simple printing
 --progress-json                 Print progress events as JSON lines
 --print <option>                Print jobs or search results instead of downloading:

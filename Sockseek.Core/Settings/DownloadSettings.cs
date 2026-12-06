@@ -30,16 +30,16 @@ public class DownloadSettings
     // ── Top-level mode flags ──────────────────────────────────────────────────
 
     /// Controls what the engine prepares for CLI/API printing instead of downloading.
-    [SettingOption("--print", Parser = nameof(ParsePrintOption))]
-    [SettingOption("--print-jobs", FixedValue = "Jobs")]
-    [SettingOption("--print-jobs-full", FixedValue = "Jobs, Full")]
-    [SettingOption("--pt", "--print-tracks", FixedValue = "Jobs")]
-    [SettingOption("--ptf", "--print-tracks-full", FixedValue = "Jobs, Full")]
-    [SettingOption("--pr", "--print-results", FixedValue = "Results")]
-    [SettingOption("--prf", "--print-results-full", FixedValue = "Results, Full")]
-    [SettingOption("--pl", "--print-link", FixedValue = "Link")]
-    [SettingOption("--pj", "--print-json", FixedValue = "Json")]
-    [SettingOption("--pjf", "--print-json-full", FixedValue = "Json, Full")]
+    [SettingOption("--print", Parser = nameof(ParsePrintOption), PerInvocation = true)]
+    [SettingOption("--print-jobs", FixedValue = "Jobs", PerInvocation = true)]
+    [SettingOption("--print-jobs-full", FixedValue = "Jobs, Full", PerInvocation = true)]
+    [SettingOption("--pt", "--print-tracks", FixedValue = "Jobs", PerInvocation = true)]
+    [SettingOption("--ptf", "--print-tracks-full", FixedValue = "Jobs, Full", PerInvocation = true)]
+    [SettingOption("--pr", "--print-results", FixedValue = "Results", PerInvocation = true)]
+    [SettingOption("--prf", "--print-results-full", FixedValue = "Results, Full", PerInvocation = true)]
+    [SettingOption("--pl", "--print-link", FixedValue = "Link", PerInvocation = true)]
+    [SettingOption("--pj", "--print-json", FixedValue = "Json", PerInvocation = true)]
+    [SettingOption("--pjf", "--print-json-full", FixedValue = "Json, Full", PerInvocation = true)]
     public PrintOption PrintOption { get; set; } = PrintOption.None;
 
     private static PrintOption ParsePrintOption(string s, string flag) => s.ToLower().Trim() switch

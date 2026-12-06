@@ -2,9 +2,11 @@
   import type { Schema } from '../../api/types';
   import Modal from '../../components/Modal.svelte';
 
-  let { configuration, epoch }: {
+  // The System page shows the restart notice itself, with the button to act on it.
+  let { configuration, epoch, quietRestart = false }: {
     configuration: Schema<'ConfigurationStatusDto'> | null | undefined;
     epoch: string | null;
+    quietRestart?: boolean;
   } = $props();
   const restartDismissalKey = 'sockseek.dismissedRestart';
   let dismissedFailure = $state(false);
@@ -31,7 +33,7 @@
   });
   const visible = $derived(configuration && (
     (configuration.reloadFailed && !dismissedFailure)
-    || (configuration.restartRequired && epoch && dismissedRestart !== epoch)));
+    || (configuration.restartRequired && !quietRestart && epoch && dismissedRestart !== epoch)));
 
   function dismiss(): void {
     dismissedFailure = !!configuration?.reloadFailed;

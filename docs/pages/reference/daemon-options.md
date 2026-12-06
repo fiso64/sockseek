@@ -10,6 +10,7 @@ sockseek room --help            Join rooms and manage room messages and members
 sockseek notifications --help   List notifications
 sockseek notification --help    Mark notifications as read
 sockseek share --help           Inspect and scan shared files
+sockseek settings --help        Show and change daemon settings
 sockseek transfers --help       List transfers and manage them in bulk
 sockseek transfer --help        Cancel or remove an individual transfer
 ```
@@ -57,6 +58,11 @@ sockseek daemon                 Start the HTTP/SignalR daemon
                                 Prefix with '+ ' to append one address.
 --allow-http-auth               Permit plaintext HTTP credentials/cookies (default: false)
 --no-auth                       Grant anonymous full access (default: false)
+--web-settings-policy <policy>  prefer-ui: settings changed in the WebUI or with sockseek settings
+                                replace configured ones (default). prefer-config: they apply
+                                only where the config file sets nothing. disabled: they are
+                                ignored, and settings cannot be read or changed through the
+                                WebUI or API.
 
 --web-ui-dir <path>             Serve a custom WebUI from this directory (requires restart)
 --web-theme <theme>             WebUI theme: flat (default), soft, 2009
@@ -227,6 +233,22 @@ sockseek notification read <id|all> Mark one or all notifications as read
 sockseek share status               Show the state of the share catalog
 sockseek share scan [--cancel]      Start or cancel a scan
 ```
+<!-- sockseek-help-topic:end -->
+
+<!-- sockseek-help-topic:start(settings) -->
+## Settings
+
+```text
+sockseek settings                   List settings that differ from their defaults
+sockseek settings --all             List every setting
+sockseek settings get <name>        Show one setting and where its value comes from
+sockseek settings set <name> <value>...
+                                    Store a value; several values make a list
+sockseek settings unset <name>      Remove the stored value
+```
+
+With `--remote` the command changes a running daemon. Without it, it edits the
+stored settings in the data directory (`--data-dir`).
 <!-- sockseek-help-topic:end -->
 
 ## Transfers

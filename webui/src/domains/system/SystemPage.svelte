@@ -16,20 +16,25 @@
   import PageTabs from '../../components/PageTabs.svelte';
   import ApiTab from './ApiTab.svelte';
   import ManagementTab from './ManagementTab.svelte';
+  import Modal from '../../components/Modal.svelte';
+  import SettingsTab from './SettingsTab.svelte';
   import type { SystemTab } from './tabs';
 
-  let { daemon, liveStatus, liveClient, tab, ontabchange }: {
+  let { daemon, liveStatus, liveClient, tab, ontabchange, settingsCategory = null, onsettingscategorychange }: {
     daemon: Schema<'DaemonStateDto'> | null;
     liveStatus: LiveConnectionStatus;
     liveClient: DaemonLiveClient;
     tab: SystemTab;
     ontabchange: (tab: SystemTab) => void;
+    settingsCategory?: string | null;
+    onsettingscategorychange?: (slug: string) => void;
   } = $props();
   const sharing = $derived(daemon?.sharing);
   const configuration = $derived(daemon?.configuration);
   const http = new DaemonHttpClient();
   const sharesSession: ShareBrowserSession = {};
   let pending = $state(false);
+  let restarting = $state(false);
   let statusLoading = $state(true);
   let error = $state<string | null>(null);
   let scanPending = $state(false);
@@ -51,6 +56,15 @@
     finally { scanPending = false; }
   }
 
+  async function restart(): Promise<void> {
+    pending = true;
+    try {
+      await http.post('/server/restart');
+      restarting = false;
+    } catch (cause) { error = message(cause); }
+    finally { pending = false; }
+  }
+
   async function logout(): Promise<void> {
     pending = true;
     try { await browserSession.logout(); }
@@ -66,7 +80,7 @@
       <h1>System</h1>
       <div class="page-heading-tabs">
         <PageTabs variant="segmented" id="system-tab" label="System sections" value={tab} onchange={ontabchange}
-          items={[{ id: 'status', label: 'Status' }, { id: 'shares', label: 'Shares' }, { id: 'management', label: 'Management' }, { id: 'api', label: 'API' }]} />
+          items={[{ id: 'status', label: 'Status' }, { id: 'shares', label: 'Shares' }, { id: 'settings', label: 'Settings' }, { id: 'management', label: 'Management' }, { id: 'api', label: 'API' }]} />
       </div>
     </div>
     <div class="settings-actions">
@@ -92,7 +106,8 @@
   {/if}
   {#if configuration?.restartRequired}
     <Notice variant="degraded">
-      <span>Some configuration changes require a daemon restart.</span>
+      <span class="restart-notice">Some changes take effect after the daemon restarts.
+        {#if configuration.canRestart}<button class="button" id="restart-daemon" type="button" onclick={() => { error = null; restarting = true; }}>Restart now</button>{/if}</span>
     </Notice>
   {/if}
   {#if scanError}
@@ -121,6 +136,8 @@
       <EmptyState icon="folder" title={sharing.state === 'Disabled' ? 'Sharing disabled' : 'No share catalog has been published yet.'}
         detail={sharing.state === 'Disabled' ? 'Configure shared folders in the daemon configuration to start sharing.' : 'Scan your shares to build one.'} />
     {/if}
+  {:else if tab === 'settings'}
+    <SettingsTab revision={configuration?.revision ?? 0} category={settingsCategory} oncategorychange={onsettingscategorychange} />
   {:else if tab === 'management'}
     <ManagementTab />
   {:else}
@@ -128,8 +145,22 @@
   {/if}
   </div>
 </section>
+{#if restarting}
+  <Modal title="Restart the daemon" compact locked={pending} onclose={() => restarting = false}>
+    <div class="restart-confirm">
+      <p>Searches and transfers in progress are interrupted and resume or requeue as after any restart. This page reconnects by itself.</p>
+      {#if error}<p class="restart-error" role="alert">{error}</p>{/if}
+      <button class="button primary" id="restart-daemon-confirm" type="button" disabled={pending} onclick={() => void restart()}>Restart</button>
+    </div>
+  </Modal>
+{/if}
 
 <style>
+  .restart-notice { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+  .restart-confirm { display: grid; gap: 12px; }
+  .restart-confirm p { margin: 0; color: var(--muted); font-size: var(--font-md); line-height: 1.5; }
+  .restart-confirm .restart-error { color: var(--danger); }
+  .restart-confirm button { justify-self: end; }
   .settings-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
   .settings-actions > :global(.button) { display: inline-flex; align-items: center; gap: 6px; --app-icon-size: 16px; }
   @media (max-width: 640px) {

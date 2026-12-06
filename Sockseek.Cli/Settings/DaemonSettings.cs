@@ -4,6 +4,11 @@ using Sockseek.Server;
 
 namespace Sockseek.Cli;
 
+/// PreferUi: a stored setting replaces the configured one. PreferConfig: a stored
+/// setting applies only where the configuration file sets nothing. Disabled:
+/// stored settings are ignored and cannot be read or changed remotely.
+public enum SettingsPolicy { PreferUi, PreferConfig, Disabled }
+
 /// Settings consumed by the CLI launcher when hosting `Sockseek daemon`.
 public class DaemonSettings
 {
@@ -11,7 +16,7 @@ public class DaemonSettings
     // defaults or share their collections with a bound settings instance.
     private static readonly ServerOptions Defaults = new();
 
-    [SettingOption("--web-ui-dir", DefaultProfileOnly = true)]
+    [SettingOption("--web-ui-dir", DefaultProfileOnly = true, OperatorOnly = true)]
     public string? WebUiDirectory { get; set; }
 
     [SettingOption("--web-theme", DefaultProfileOnly = true), SettingReloadable]
@@ -42,22 +47,26 @@ public class DaemonSettings
     [SettingOption("--no-update-check", Negate = true, DefaultProfileOnly = true), SettingReloadable]
     public bool CheckForUpdates { get; set; } = true;
 
-    [SettingOption("--no-config-watch", DefaultProfileOnly = true)]
+    [SettingOption("--no-config-watch", DefaultProfileOnly = true, OperatorOnly = true)]
     public bool NoConfigWatch { get; set; }
 
-    [SettingOption("--web-username", DefaultProfileOnly = true)]
+    /// Whether stored settings (web UI, `sockseek settings`) win over the configuration file.
+    [SettingOption("--web-settings-policy", DefaultProfileOnly = true, OperatorOnly = true), SettingReloadable]
+    public SettingsPolicy SettingsPolicy { get; set; }
+
+    [SettingOption("--web-username", DefaultProfileOnly = true, OperatorOnly = true)]
     public string WebUsername { get; set; } = Defaults.Authentication.Username;
-    [SettingOption("--web-password-file", DefaultProfileOnly = true)]
+    [SettingOption("--web-password-file", DefaultProfileOnly = true, OperatorOnly = true)]
     public string? WebPasswordFile { get; set; }
-    [SettingOption("--web-password-hash", DefaultProfileOnly = true)]
+    [SettingOption("--web-password-hash", DefaultProfileOnly = true, OperatorOnly = true, Secret = true)]
     public string? WebPasswordHash { get; set; }
     [SettingOption("--web-session-lifetime", Parser = nameof(ParseSessionLifetime), DefaultProfileOnly = true), SettingReloadable]
     public TimeSpan WebSessionLifetime { get; set; } = Defaults.Authentication.SessionLifetime;
-    [SettingOption("--trusted-proxies", ListSyntax = OptionListSyntax.CommaSeparated, DefaultProfileOnly = true)]
+    [SettingOption("--trusted-proxies", ListSyntax = OptionListSyntax.CommaSeparated, DefaultProfileOnly = true, OperatorOnly = true)]
     public string[] TrustedProxies { get; set; } = [.. Defaults.Authentication.TrustedProxies];
-    [SettingOption("--no-auth", Negate = true, DefaultProfileOnly = true)]
+    [SettingOption("--no-auth", Negate = true, DefaultProfileOnly = true, OperatorOnly = true)]
     public bool AuthenticationEnabled { get; set; } = Defaults.Authentication.Enabled;
-    [SettingOption("--allow-http-auth", DefaultProfileOnly = true)]
+    [SettingOption("--allow-http-auth", DefaultProfileOnly = true, OperatorOnly = true)]
     public bool AllowHttpAuthentication { get; set; } = Defaults.Authentication.AllowHttp;
 
     private static TimeSpan ParseSessionLifetime(string value, string flag)
@@ -75,7 +84,7 @@ public class DaemonSettings
     [SettingOption("--daemon-port", "--api-port", "--server-port")]
     [Range(1, 65535, ErrorMessage = "{0} must be a TCP port between 1 and 65535.")]
     public int ListenPort { get; set; } = 5030;
-    [SettingOption("--data-dir")]
+    [SettingOption("--data-dir", OperatorOnly = true)]
     public string? DataDirectory { get; set; }
     [SettingOption("--no-retention", FixedValue = "false")]
     public bool RetentionEnabled { get; set; } = Defaults.Persistence.RetentionEnabled;

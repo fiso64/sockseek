@@ -77,7 +77,7 @@ public class SearchSettings
     private static string ParseFormat(string value, string flag)
         => value.Trim().TrimStart('.').ToLowerInvariant();
 
-    [SettingOption("--atc", "--album-track-count")]
+    [SettingOption("--atc", "--album-track-count", Shorthand = true)]
     private static void ConfigureAlbumTrackCount(SettingWriter changes, string value)
     {
         if (value == "-1")
@@ -104,13 +104,13 @@ public class SearchSettings
         changes.Set("PreferredCond.AcceptMissingProps", !value);
     }
 
-    [SettingOption("--conditions", "--cond")]
+    [SettingOption("--conditions", "--cond", Shorthand = true)]
     private static void ConfigureConditions(SettingWriter changes, string value)
     {
         ConfigureConditions(changes, value, preferred: false);
     }
 
-    [SettingOption("--pc", "--preferred-conditions", "--pref")]
+    [SettingOption("--pc", "--preferred-conditions", "--pref", Shorthand = true)]
     private static void ConfigurePreferredConditions(SettingWriter changes, string value)
     {
         ConfigureConditions(changes, value, preferred: true);
@@ -226,7 +226,7 @@ public class SearchSettings
 
     /// When true, search all matching sources and download from each.
     /// Applies to both songs and albums.
-    [SettingOption("-g", "--aggregate", "--group")]
+    [SettingOption("-g", "--aggregate", "--group", PerInvocation = true)]
     public bool GroupResults { get; set; }
 
     /// Minimum distinct sharers for group results. Null uses the backend default.

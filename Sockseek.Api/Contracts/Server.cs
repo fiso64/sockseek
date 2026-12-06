@@ -87,9 +87,12 @@ public sealed record LocalUserProfileDto(string Description, string? PictureUrl)
 /// <summary>A release newer than the running daemon, and the page that describes it.</summary>
 public sealed record AvailableUpdateDto(string Version, string Url);
 
-/// <summary>File reload state. Restart-required settings remain at their startup values.</summary>
+/// <summary>
+/// Configuration reload state. Restart-required settings remain at their startup
+/// values; CanRestart says whether POST /api/server/restart is available.
+/// </summary>
 public sealed record ConfigurationStatusDto(bool Watching, bool RestartRequired, bool ReloadFailed,
-    string? Error = null, int? ErrorLine = null, int Revision = 0);
+    string? Error = null, int? ErrorLine = null, int Revision = 0, bool CanRestart = false);
 
 public sealed record PersistenceStatusDto(
     bool Enabled,

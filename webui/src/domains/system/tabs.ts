@@ -1,1 +1,1 @@
-export type SystemTab = 'status' | 'shares' | 'management' | 'api';
+export type SystemTab = 'status' | 'shares' | 'settings' | 'management' | 'api';

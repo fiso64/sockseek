@@ -52,6 +52,112 @@ public sealed class DaemonConfigWatcherTests
     }
 
     [TestMethod]
+    public async Task StoredSettingsLayerWithTheFileByPolicyAndSurviveRejectedEdits()
+    {
+        // prefer-ui: a stored value replaces the configured one, except on the command line.
+        await using (var fixture = new Fixture("web-color-scheme = light\nupload-slots = 2", ["--web-default-sort", "queue-depth"]))
+        {
+            await fixture.StartRuntimeAsync();
+            Assert.AreEqual("file", fixture.Setting("web-color-scheme").Source);
+            await fixture.Store("web-color-scheme", "auto");
+            await fixture.Store("user-description", "line one\n  line two\n");
+            await fixture.Store("upload-blocked-user", items: ["alice, #bob"]);
+            Assert.AreEqual("auto", fixture.ServerOptions.WebUi.ColorScheme);
+            var scheme = fixture.Setting("web-color-scheme");
+            Assert.AreEqual(("stored", "auto", "light", null), (scheme.Source, scheme.Value!.Text, scheme.Configured!.Text, scheme.Locked));
+            Assert.AreEqual("line one\n  line two\n", fixture.Setting("user-description").Value!.Text);
+            CollectionAssert.AreEqual(new[] { "alice", "#bob" }, fixture.Setting("upload-blocked-user").Value!.Items!.ToArray());
+            Assert.IsFalse(fixture.Supervisor.GetStatus().Configuration!.RestartRequired);
+
+            // Storing what the setting would be anyway stores nothing: the configured value, or the default.
+            await fixture.Store("upload-slots", "5");
+            await fixture.Store("upload-slots", "2");
+            await fixture.Store("no-docs", "true");
+            await fixture.Store("no-docs", "false");
+            Assert.IsNull(fixture.Setting("upload-slots").Stored);
+            Assert.IsNull(fixture.Setting("no-docs").Stored);
+
+            // Two flags for one on/off setting are one switch that shows the setting's state.
+            Assert.AreEqual("true", fixture.Setting("browse-folder").Value!.Text);
+            await fixture.Store("browse-folder", "false");
+            Assert.AreEqual(("false", "stored"), (fixture.Setting("browse-folder").Value!.Text, fixture.Setting("browse-folder").Source));
+            Assert.IsTrue(fixture.Settings().Search!.NoBrowseFolder);
+            await fixture.Store("browse-folder", "true");
+            Assert.IsNull(fixture.Setting("browse-folder").Stored);
+            Assert.IsFalse(fixture.Watcher.Read().Settings.Any(setting => setting.Name == "no-browse-folder"));
+            // Every switch shows its state, whatever kind of option sets it.
+            Assert.IsFalse(fixture.Watcher.Read().Settings.Any(setting => setting.Type == "bool" && setting.Value == null));
+            await fixture.Store("verbose", "true");
+            Assert.AreEqual(("true", "false"), (fixture.Setting("verbose").Value!.Text, fixture.Setting("trace").Value!.Text));
+            await fixture.Store("trace", "true");
+            Assert.AreEqual(("false", "true"), (fixture.Setting("verbose").Value!.Text, fixture.Setting("trace").Value!.Text));
+            await fixture.Store("trace", "false");
+            await fixture.Store("strict-conditions", "true");
+            Assert.AreEqual("true", fixture.Setting("strict-conditions").Value!.Text);
+            await fixture.Store("strict-conditions", "false");
+            Assert.AreEqual("auto", fixture.Setting("write-index").Value!.Text);
+            await fixture.Store("write-index", "false");
+            await fixture.Store("write-index", "auto");
+            foreach (string name in new[] { "verbose", "trace", "strict-conditions", "write-index" })
+                Assert.IsNull(fixture.Setting(name).Stored, name);
+
+            // An invalid or locked edit stores nothing, also when sent with a valid one.
+            string before = File.ReadAllText(fixture.StoredPath);
+            await Assert.ThrowsExactlyAsync<ArgumentException>(() => fixture.Watcher.UpdateAsync(
+                new([new("web-theme", "soft"), new("upload-slots", "many")]), CancellationToken.None));
+            await Assert.ThrowsExactlyAsync<ArgumentException>(() => fixture.Store("web-default-sort", "relevance"));
+            await Assert.ThrowsExactlyAsync<ArgumentException>(() => fixture.Store("data-dir", "/elsewhere"));
+            Assert.AreEqual(before, File.ReadAllText(fixture.StoredPath));
+            Assert.AreEqual("flat", fixture.ServerOptions.WebUi.Theme);
+            Assert.AreEqual("command-line", fixture.Setting("web-default-sort").Locked);
+            Assert.AreEqual("operator", fixture.Setting("data-dir").Locked);
+            // Options that describe one invocation, or repeat another, are not daemon settings.
+            await Assert.ThrowsExactlyAsync<ArgumentException>(() => fixture.Store("input-type", "csv"));
+            var names = fixture.Watcher.Read().Settings.Select(setting => setting.Name).ToHashSet();
+            Assert.IsFalse(names.Overlaps(["input", "print-json", "album", "password-file", "skip-existing", "cond", "pref"]));
+            Assert.IsTrue(names.IsSupersetOf(["no-skip-existing", "password", "verbose", "no-listen"]));
+
+            // Secrets are stored but never reported; startup-only settings ask for a restart.
+            await fixture.Store("pass", "hunter2");
+            var password = fixture.Setting("password");
+            Assert.AreEqual(("stored", null, null), (password.Source, password.Value, password.Stored));
+            Assert.IsTrue(fixture.Supervisor.GetStatus().Configuration!.RestartRequired);
+
+            // Changing the policy shadows the stored value without removing it.
+            fixture.Write("web-settings-policy = prefer-config\nweb-color-scheme = light\nupload-slots = 2");
+            Assert.IsTrue(await fixture.Watcher.ReloadAsync());
+            Assert.AreEqual("light", fixture.ServerOptions.WebUi.ColorScheme);
+            scheme = fixture.Setting("web-color-scheme");
+            Assert.AreEqual(("file", "configured", "auto"), (scheme.Source, scheme.Locked, scheme.Stored!.Text));
+            await Assert.ThrowsExactlyAsync<ArgumentException>(() => fixture.Store("web-color-scheme", "dark"));
+            await fixture.Store("web-theme", "soft");
+            Assert.AreEqual("soft", fixture.ServerOptions.WebUi.Theme);
+            await fixture.Store("web-color-scheme", unset: true);
+            Assert.IsNull(fixture.Setting("web-color-scheme").Stored);
+
+            // Disabled ignores what is stored and refuses changes; enabling it again brings the stored settings back.
+            fixture.Write("web-settings-policy = disabled");
+            Assert.IsTrue(await fixture.Watcher.ReloadAsync());
+            Assert.IsFalse(fixture.Watcher.Enabled);
+            Assert.AreEqual("flat", fixture.ServerOptions.WebUi.Theme);
+            await Assert.ThrowsExactlyAsync<ArgumentException>(() => fixture.Store("web-theme", "2009"));
+            fixture.Write("");
+            Assert.IsTrue(await fixture.Watcher.ReloadAsync());
+            Assert.AreEqual("soft", fixture.ServerOptions.WebUi.Theme);
+        }
+
+        // Stored settings apply from startup, and to the defaults of new jobs.
+        await using (var fixture = new Fixture("", [], stored: "web-theme = \"2009\"\npref-format = flac\n"))
+        {
+            Assert.AreEqual("2009", fixture.ServerOptions.WebUi.Theme);
+            CollectionAssert.AreEqual(new[] { "flac" }, fixture.Settings().Search!.PreferredCond!.Formats!.Replace!.ToArray());
+            await fixture.StartRuntimeAsync();
+            await fixture.Store("pref-format", unset: true);
+            Assert.AreNotEqual("flac", string.Join(",", fixture.Settings().Search!.PreferredCond!.Formats!.Replace!));
+        }
+    }
+
+    [TestMethod]
     public async Task RuntimeReloadUpdatesProfileAndUploadLimitsAndUsesNewRootsOnRescan()
     {
         await using var fixture = new Fixture("", []);
@@ -232,21 +338,27 @@ public sealed class DaemonConfigWatcherTests
         private readonly CancellationTokenSource lifetime = new();
         private Task? runtime;
 
-        public Fixture(string text, string[] args)
+        public string StoredPath => System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Path)!, StoredSettings.FileName);
+        public SettingDto Setting(string name) => Watcher.Read().Settings.Single(setting => setting.Name == name);
+        public Task<DaemonSettingsDto> Store(string name, string? text = null, string[]? items = null, bool unset = false)
+            => Watcher.UpdateAsync(new([new(name, text, items, unset)]), CancellationToken.None);
+
+        public Fixture(string text, string[] args, string? stored = null)
         {
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path)!);
+            if (stored != null) File.WriteAllText(StoredPath, stored);
             Write(text);
             var file = ConfigManager.Load(Path);
             var invocation = ConfigManager.ParseInvocation(args);
-            var (engine, _, _, daemon, _) = ConfigManager.BindAll(file, invocation);
-            var configured = daemon.CreateServerOptions(engine, file, invocation);
+            var configuration = StoredSettings.Resolve(file, invocation, StoredSettings.Read(StoredPath));
+            var configured = configuration.Daemon.CreateServerOptions(configuration.Engine, configuration.Merged, invocation);
             configured.ClientFactory = _ => Client;
             configured.Persistence.Enabled = false;
             configured.Persistence.DataDirectory = System.IO.Path.GetDirectoryName(Path)!;
             var options = Options.Create(configured);
             ServerOptions = options.Value;
             Supervisor = new EngineSupervisor(options, null, null, retireTerminalWorkflows: true);
-            Watcher = new(file, invocation, daemon.NoConfigWatch, Supervisor, Log);
+            Watcher = new(configuration, StoredPath, invocation, Supervisor, Log);
         }
         public void Write(string text) => File.WriteAllText(Path, text);
         public async Task StartRuntimeAsync()

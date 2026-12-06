@@ -29,8 +29,25 @@ public sealed class SettingOptionAttribute(params string[] names) : Attribute
     public bool AllowMultiple { get; init; } = true;
     public bool DefaultProfileOnly { get; init; }
     public bool CredentialFile { get; init; }
+    /// Only the configuration file and command line may set this; stored settings may not.
+    public bool OperatorOnly { get; init; }
+    /// Describes one invocation (its input, mode or console output), not a
+    /// standing default: a profile may set it, stored settings may not.
+    public bool PerInvocation { get; init; }
+    /// Only a shorter way to write settings that are also listed one by one:
+    /// the configuration file accepts it, settings pages leave it out.
+    public bool Shorthand { get; init; }
+    /// The value is accepted but never reported back.
+    public bool Secret { get; init; }
     public OptionValueKind ValueKind { get; init; }
     public OptionListSyntax ListSyntax { get; init; }
+}
+
+/// Settings pages show the options of this class together under one category.
+[AttributeUsage(AttributeTargets.Class)]
+public sealed class SettingCategoryAttribute(string name) : Attribute
+{
+    public string Name { get; } = name;
 }
 
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Field)]
@@ -39,6 +56,9 @@ public sealed class SettingValidationAttribute(Type validatorType, string method
     public Type ValidatorType { get; } = validatorType;
     public string Method { get; } = method;
 }
+
+/// One option's value in configuration syntax: text, or the items of a list.
+public sealed record OptionValue(string? Text = null, IReadOnlyList<string>? Items = null, bool Append = false);
 
 public sealed class SettingOption
 {
@@ -57,6 +77,7 @@ public sealed class SettingOption
         this.declaration = declaration;
         this.member = member;
         this.method = method;
+        Category = declaringType.GetCustomAttribute<SettingCategoryAttribute>()?.Name;
         valueType = member?.ValueType ?? method!.GetParameters()[1].ParameterType;
         parser = declaration.Parser == null ? null : declaringType.GetMethod(declaration.Parser,
             BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
@@ -72,6 +93,82 @@ public sealed class SettingOption
     public bool IsList => declaration.ListSyntax != OptionListSyntax.None;
     public bool DefaultProfileOnly => declaration.DefaultProfileOnly;
     public bool Reloadable => member?.Reloadable == true;
+    public bool OperatorOnly => declaration.OperatorOnly || declaration.CredentialFile;
+    public bool Secret => declaration.Secret || declaration.CredentialFile;
+    public bool PerInvocation => declaration.PerInvocation;
+    public bool Shorthand => declaration.Shorthand;
+    public bool CredentialFile => declaration.CredentialFile;
+    public bool Negated => declaration.Negate;
+    public string? MemberPath => member?.Path;
+    public string? Category { get; }
+    /// For a flag that switches an on/off setting to one state: that state.
+    public bool? FixedBool => declaration.FixedValue != null && parser == null && member != null
+        && (Nullable.GetUnderlyingType(valueType) ?? valueType) == typeof(bool) ? bool.Parse(declaration.FixedValue) : null;
+    /// A yes/no setting whose unset value means "decide automatically".
+    public bool IsAutomaticBool => member != null && !IsPresenceOnly && valueType == typeof(bool?);
+
+    /// Whether this option, given as on, would leave the settings as they are: for flags
+    /// (including ones that set an enum or clear a value) and on/off options that set
+    /// several fields. Null for any other option.
+    public bool? SwitchState(object root)
+    {
+        if (IsList || !(IsPresenceOnly && member != null || member == null && ConfigValueType == typeof(bool))) return null;
+        var changes = new SettingsPatchBuilder();
+        Bind(changes, "true", "--" + Name);
+        var copy = SettingsSchema.CopyValue(root)!;
+        changes.Build().ApplyTo(copy);
+        return SettingsSchema.ValuesEqual(copy, root);
+    }
+    /// The configuration name: the last long name, without its dashes.
+    public string Name => declaration.Names[^1].TrimStart('-');
+
+    /// The values a choice setting accepts, when its declaration states them.
+    public IReadOnlyList<string>? Choices
+    {
+        get
+        {
+            if (parser != null || IsList || IsPresenceOnly) return null;
+            if (ConfigValueType.IsEnum) return Enum.GetNames(ConfigValueType).Select(SettingParser.EnumName).ToArray();
+            string? pattern = member?.Attribute<System.ComponentModel.DataAnnotations.RegularExpressionAttribute>()?.Pattern;
+            return pattern is ['^', '(', .., ')', '$'] && pattern.IndexOfAny(['(', ')'], 2, pattern.Length - 4) < 0
+                ? pattern[2..^2].Split('|') : null;
+        }
+    }
+
+    /// The setting's current value as this option would spell it, or null when
+    /// the option cannot express it (custom parsers, compound and presence-only options).
+    public OptionValue? Format(object root)
+    {
+        if (member == null || IsPresenceOnly || declaration.CredentialFile) return null;
+        object? value = member.Get(root);
+        if (IsList)
+            return value is IEnumerable<string> items ? new OptionValue(Items: items.ToArray()) : null;
+        if (parser != null)
+        {
+            // A custom parser has no formatter: offer the usual spellings and keep the one it reads back.
+            if (value == null) return null;
+            static string Number(double number) => number.ToString(CultureInfo.InvariantCulture);
+            string[] spellings = value is TimeSpan time
+                ? [time.ToString("c"), Number(time.TotalDays), Number(time.TotalHours), Number(time.TotalMinutes), Number(time.TotalSeconds)]
+                : [Convert.ToString(value, CultureInfo.InvariantCulture) ?? ""];
+            foreach (string spelling in spellings)
+            {
+                try { if (SettingsSchema.ValuesEqual(Invoke(parser, [spelling, Name]), value)) return new(spelling); }
+                catch (Exception) { /* Not a spelling this option accepts. */ }
+            }
+            return null;
+        }
+        return value switch
+        {
+            null => null,
+            bool boolean => new((boolean != declaration.Negate) ? "true" : "false"),
+            int integer => new((declaration.Negate ? -integer : integer).ToString(CultureInfo.InvariantCulture)),
+            double number => new(number.ToString(CultureInfo.InvariantCulture)),
+            Enum choice => new(SettingParser.EnumName(choice)),
+            string text => new(text),
+            _ => null,
+        };
+    }
     public Type RootType { get; }
     public IReadOnlyList<string> Names => declaration.Names;
     public OptionValueKind ValueKind { get; }
@@ -88,15 +185,8 @@ public sealed class SettingOption
 
         if (IsList)
         {
-            string trimmed = text.TrimStart();
-            bool append = trimmed.StartsWith("+ ", StringComparison.Ordinal);
-            IEnumerable<string> items = append ? [trimmed[2..]] : declaration.ListSyntax switch
-            {
-                OptionListSyntax.CommaSeparated => SettingParser.CommaSeparatedItems(text),
-                OptionListSyntax.PlainCommaSeparated => text.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries),
-                _ => [text],
-            };
-            BindList(changes, items, flag, append);
+            var list = SplitList(text);
+            BindList(changes, list.Items!, flag, list.Append);
             return;
         }
 
@@ -108,6 +198,20 @@ public sealed class SettingOption
 
         if (member != null) BindMember(changes, value, flag, SettingOperation.Set);
         else Invoke(method!, [new SettingWriter(changes, prefix, flag), value]);
+    }
+
+    /// A list written on one line, as its items.
+    public OptionValue SplitList(string text)
+    {
+        string trimmed = text.TrimStart();
+        bool append = trimmed.StartsWith("+ ", StringComparison.Ordinal);
+        IEnumerable<string> items = append ? [trimmed[2..]] : declaration.ListSyntax switch
+        {
+            OptionListSyntax.CommaSeparated => SettingParser.CommaSeparatedItems(text),
+            OptionListSyntax.PlainCommaSeparated => text.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries),
+            _ => [text],
+        };
+        return new(Items: items.ToArray(), Append: append);
     }
 
     private static Lazy<string> FileCredential(string path, Func<string?>? configDirectory)
@@ -187,7 +291,7 @@ public static class SettingParser
         if (type == typeof(bool) && bool.TryParse(text, out var boolean)) return boolean;
         if (type == typeof(int) && int.TryParse(text.Replace("_", ""), out var integer)) return integer;
         if (type == typeof(double) && double.TryParse(text, NumberStyles.Any, CultureInfo.InvariantCulture, out var number)) return number;
-        if (type.IsEnum && Enum.TryParse(type, text, ignoreCase: true, out var value)) return value;
+        if (type.IsEnum && Enum.TryParse(type, text.Replace("-", ""), ignoreCase: true, out var value)) return value;
         string expected = type == typeof(bool) ? "boolean" : type == typeof(int) ? "integer" : type == typeof(double) ? "numeric" : type.Name;
         throw new Exception($"Input error: Option '{flag}' requires a {expected} parameter, got '{text}'");
     }
@@ -214,4 +318,9 @@ public static class SettingParser
     }
 
     public static int Integer(string text, string flag) => (int)Parse(text, typeof(int), flag)!;
+
+    /// How an enum value is written in configuration: PreferUi as prefer-ui.
+    public static string EnumName(Enum value) => EnumName(value.ToString());
+    internal static string EnumName(string name) => string.Concat(name.Select((c, i) =>
+        char.IsUpper(c) && i > 0 ? "-" + char.ToLowerInvariant(c) : char.ToLowerInvariant(c).ToString()));
 }

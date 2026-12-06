@@ -87,7 +87,7 @@ public class OutputSettings
         var invalid => throw new ArgumentException($"Input error: Invalid album art option '{invalid}'"),
     };
 
-    [SettingOption("--aao", "--aa-only", "--album-art-only")]
+    [SettingOption("--aao", "--aa-only", "--album-art-only", PerInvocation = true)]
     public bool AlbumArtOnly { get; set; }
 
     public AlbumArtOption EffectiveAlbumArtOption => AlbumArtOnly && AlbumArtOption == AlbumArtOption.Default

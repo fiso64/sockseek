@@ -51,6 +51,15 @@ export class DaemonHttpClient {
     });
   }
 
+  patch<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
+    return this.request<T>(path, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+      headers: { 'content-type': 'application/json' },
+      signal,
+    });
+  }
+
   postBlob<T>(path: string, body: Blob, signal?: AbortSignal): Promise<T> {
     return this.request<T>(path, {
       method: 'POST',

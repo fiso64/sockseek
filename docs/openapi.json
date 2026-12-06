@@ -3437,6 +3437,168 @@
         ]
       }
     },
+    "/api/settings": {
+      "get": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "Gets every daemon setting with its effective value and where it comes from.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DaemonSettingsDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked."
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "Stores or removes daemon settings and applies them.",
+        "description": "All changes are validated together against the configuration file and command line before any is stored. Settings that need a restart are stored and reported through the configuration status.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DaemonSettingsUpdateDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DaemonSettingsDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked."
+          },
+          "403": {
+            "description": "Access denied."
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ]
+      }
+    },
+    "/api/server/restart": {
+      "post": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "Restarts the daemon in place so that settings which need a restart take effect.",
+        "description": "The process keeps running; connections drop and active transfers stop as they do on any restart. Refused while the configuration is invalid.",
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked."
+          },
+          "403": {
+            "description": "Access denied."
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ]
+      }
+    },
     "/api/daemon/snapshot": {
       "get": {
         "tags": [
@@ -11949,6 +12111,10 @@
             "type": "integer",
             "format": "int32",
             "default": 0
+          },
+          "canRestart": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -12289,6 +12455,43 @@
           "Ready",
           "Degraded"
         ]
+      },
+      "DaemonSettingsDto": {
+        "required": [
+          "policy",
+          "revision",
+          "settings"
+        ],
+        "type": "object",
+        "properties": {
+          "policy": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "settings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SettingDto"
+            }
+          }
+        }
+      },
+      "DaemonSettingsUpdateDto": {
+        "required": [
+          "changes"
+        ],
+        "type": "object",
+        "properties": {
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SettingChangeDto"
+            }
+          }
+        }
       },
       "DaemonStateDetail": {
         "enum": [
@@ -15409,6 +15612,10 @@
                         "type": "integer",
                         "format": "int32",
                         "default": 0
+                      },
+                      "canRestart": {
+                        "type": "boolean",
+                        "default": false
                       }
                     }
                   },
@@ -21602,6 +21809,154 @@
           }
         }
       },
+      "SettingChangeDto": {
+        "required": [
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "text": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "items": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "unset": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "SettingDto": {
+        "required": [
+          "name",
+          "group",
+          "section",
+          "description",
+          "type",
+          "restartRequired",
+          "secret",
+          "source"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "group": {
+            "type": "string"
+          },
+          "section": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "choices": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "restartRequired": {
+            "type": "boolean"
+          },
+          "secret": {
+            "type": "boolean"
+          },
+          "source": {
+            "type": "string"
+          },
+          "locked": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "value": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SettingValueDto"
+              }
+            ]
+          },
+          "default": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SettingValueDto"
+              }
+            ]
+          },
+          "configured": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SettingValueDto"
+              }
+            ]
+          },
+          "stored": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SettingValueDto"
+              }
+            ]
+          }
+        }
+      },
+      "SettingValueDto": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "items": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "append": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
       "ShareCatalogStateDto": {
         "required": [
           "directoryCount",
@@ -22659,6 +23014,10 @@
                     "type": "integer",
                     "format": "int32",
                     "default": 0
+                  },
+                  "canRestart": {
+                    "type": "boolean",
+                    "default": false
                   }
                 }
               },
@@ -25298,6 +25657,10 @@
                         "type": "integer",
                         "format": "int32",
                         "default": 0
+                      },
+                      "canRestart": {
+                        "type": "boolean",
+                        "default": false
                       }
                     }
                   },

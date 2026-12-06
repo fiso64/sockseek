@@ -59,3 +59,19 @@ public sealed class ServerPersistenceOptions
     public int RetentionBatchSize { get; set; } = 500;
     public TimeSpan DrainTimeout { get; set; } = TimeSpan.FromSeconds(15);
 }
+
+/// <summary>
+/// Reads and changes the daemon's settings. Implemented by the host that owns
+/// configuration; a server embedded without one has no editable settings.
+/// </summary>
+public interface IDaemonSettingsEditor
+{
+    /// False when the operator has turned remote settings off: nothing below may then be called.
+    bool Enabled { get; }
+    DaemonSettingsDto Read();
+    /// <exception cref="ArgumentException">A change is unknown, locked or invalid; nothing was stored.</exception>
+    Task<DaemonSettingsDto> UpdateAsync(DaemonSettingsUpdateDto update, CancellationToken cancellationToken);
+    /// Restarts the daemon in place with its current configuration.
+    /// <exception cref="ArgumentException">The configuration is invalid, or this host cannot restart itself.</exception>
+    Task RestartAsync(CancellationToken cancellationToken);
+}

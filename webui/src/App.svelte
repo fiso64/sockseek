@@ -97,6 +97,7 @@
   // The search bar's own draft. The page never edits its text; its mode follows the view (showUserView).
   let userBrowse = $state<{ query: string; mode: UserBrowseView }>({ query: '', mode: 'user' });
   let systemTab = $state<SystemTab>('status');
+  let settingsCategory = $state<string | null>(null);
   let userBrowser = $state(loadUserBrowserSession());
   let userView = $state<UserBrowseView>('user');
   // The search bar's mode follows the view shown below; its text is the user's own.
@@ -260,7 +261,8 @@
     }
     if (root === 'system') {
       activePage = 'system';
-      systemTab = parts[1] === 'shares' || parts[1] === 'management' || parts[1] === 'api' ? parts[1] : 'status';
+      systemTab = parts[1] === 'shares' || parts[1] === 'settings' || parts[1] === 'management' || parts[1] === 'api' ? parts[1] : 'status';
+      settingsCategory = systemTab === 'settings' && parts[2] ? decodeSegment(parts[2]) : null;
       return;
     }
     if (root === 'downloads' || root === 'uploads' || root === 'overview') {
@@ -857,13 +859,14 @@
     <LazyView view={systemPage}>
       {#snippet children(SystemPage)}
         <SystemPage daemon={liveState.daemon} {liveStatus} {liveClient} tab={systemTab}
-          ontabchange={tab => { systemTab = tab; setPath(tab === 'status' ? '/system' : `/system/${tab}`); }} />
+          ontabchange={tab => { systemTab = tab; settingsCategory = null; setPath(tab === 'status' ? '/system' : `/system/${tab}`); }}
+          {settingsCategory} onsettingscategorychange={slug => setPath(`/system/settings/${slug}`, true)} />
       {/snippet}
     </LazyView>
   {/if}
 </AppShell>
 
-<ConfigurationDialog configuration={liveState.daemon?.configuration} epoch={liveState.epoch} />
+<ConfigurationDialog configuration={liveState.daemon?.configuration} epoch={liveState.epoch} quietRestart={activePage === 'system'} />
 
 {#if composer}
   {#key composer}
