@@ -22,6 +22,7 @@
   import ConfigurationDialog from './domains/system/ConfigurationDialog.svelte';
   import Notice from './components/Notice.svelte';
   import { setupStep } from './domains/system/setup';
+  import type { SettingTarget } from './components/SettingLink.svelte';
   import { DaemonHttpClient } from './api/http';
   import type { SystemTab } from './domains/system/tabs';
   import { DaemonLiveClient, type LiveConnectionStatus } from './api/live';
@@ -101,6 +102,8 @@
   let userBrowse = $state<{ query: string; mode: UserBrowseView }>({ query: '', mode: 'user' });
   let systemTab = $state<SystemTab>('status');
   let settingsCategory = $state<string | null>(null);
+  // A setting a link asked to show; the Settings tab opens its category and scrolls to it.
+  let settingsFocus = $state<SettingTarget | null>(null);
   let userBrowser = $state(loadUserBrowserSession());
   let userView = $state<UserBrowseView>('user');
   // The search bar's mode follows the view shown below; its text is the user's own.
@@ -286,6 +289,9 @@
       activePage = 'system';
       systemTab = parts[1] === 'shares' || parts[1] === 'settings' || parts[1] === 'management' || parts[1] === 'api' ? parts[1] : 'status';
       settingsCategory = systemTab === 'settings' && parts[2] ? decodeSegment(parts[2]) : null;
+      const linked = new URLSearchParams(window.location.search);
+      const setting = linked.get('setting'), section = linked.get('section');
+      settingsFocus = systemTab !== 'settings' ? null : setting ? { setting } : section ? { section } : null;
       return;
     }
     if (root === 'downloads' || root === 'uploads' || root === 'overview') {
@@ -895,7 +901,7 @@
         <SystemPage daemon={liveState.daemon} {liveStatus} {liveClient} tab={systemTab}
           workActive={liveState.activitySummary.active + liveState.activitySummary.runningJobCount > 0}
           ontabchange={tab => { systemTab = tab; settingsCategory = null; setPath(tab === 'status' ? '/system' : `/system/${tab}`); }}
-          {settingsCategory} onsettingscategorychange={slug => setPath(`/system/settings/${slug}`, true)} />
+          {settingsCategory} {settingsFocus} onsettingscategorychange={slug => { settingsFocus = null; setPath(`/system/settings/${slug}`, true); }} />
       {/snippet}
     </LazyView>
   {/if}

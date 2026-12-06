@@ -1,7 +1,8 @@
 <script lang="ts">
   import ManualLink from '../../components/ManualLink.svelte';
+  import SettingLink from '../../components/SettingLink.svelte';
   import HelpPopover from '../../components/HelpPopover.svelte';
-  import { onMount, tick, untrack } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { searchPanels } from '../../lib/search-panels.svelte';
   import { keyboardList } from '../../lib/keyboard';
   import EmptyState from '../../components/EmptyState.svelte';
@@ -168,7 +169,8 @@
     conditionsHighlight = fields ? { tab, fields } : undefined;
     conditionsOpen = true;
   }
-  function editSettings(tab: 'conditions' | 'ranking', fields: readonly string[]): void {
+  // Opens this search's settings from the filter bar, as its own button does.
+  function editSettings(tab: 'conditions' | 'ranking', fields?: readonly string[]): void {
     if (conditionsButton && !conditionsButton.disabled) openSettings(conditionsButton, tab, fields);
   }
   let conditionsButton = $state<HTMLButtonElement>();
@@ -1183,16 +1185,10 @@
             {/if}
             {#if tier === 'Preferred'}
               <HelpPopover title="Preferred matches" testId="preferred-matches-help">
-                {#snippet children(close, anchor)}
+                {#snippet children(close)}
                   <span>These results satisfy all your ranking conditions when using "Relevance" sorting. Other matches remain available below.</span>
-                  <span>Edit your preferences in your config, e.g. set <code>pref-format = flac</code> to prefer FLAC files. <ManualLink topic="rankingAndFiltering">How ranking works</ManualLink></span>
                   <span><button type="button" class="text-link" data-testid="edit-search-preferences" disabled={configurationLoading || !baseline}
-                    onclick={async () => {
-                      openSettings(anchor, 'ranking');
-                      close();
-                      await tick();
-                      conditionsPopover?.querySelector<HTMLButtonElement>('[aria-current="page"]')?.focus();
-                    }}>Edit preferences</button> for this search only.</span>
+                    onclick={() => { close(); editSettings('ranking'); }}>Edit for this search</button> · <SettingLink section="pref-format">Edit defaults</SettingLink> · <ManualLink topic="rankingAndFiltering">Docs</ManualLink></span>
                 {/snippet}
               </HelpPopover>
             {/if}

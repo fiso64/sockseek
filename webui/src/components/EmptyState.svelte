@@ -1,18 +1,21 @@
 <script lang="ts">
   import type { AppIconName } from '../app/icons';
+  import type { Snippet } from 'svelte';
   import Icon from './Icon.svelte';
 
-  let { icon, title, detail, class: layout = 'resource-state-notice empty blocking' }: {
+  // Detail with a link in it comes as children.
+  let { icon, title, detail, class: layout = 'resource-state-notice empty blocking', children }: {
     icon: AppIconName;
     title: string;
     detail?: string;
     class?: string;
+    children?: Snippet;
   } = $props();
 </script>
 
 <div class={layout} role="status">
   <span class="empty-state-icon" aria-hidden="true"><Icon name={icon} /></span>
-  <span class="empty-state-copy"><strong>{title}</strong>{#if detail}<small>{detail}</small>{/if}</span>
+  <span class="empty-state-copy"><strong>{title}</strong>{#if detail}<small>{detail}</small>{:else if children}<small>{@render children()}</small>{/if}</span>
 </div>
 
 <style>

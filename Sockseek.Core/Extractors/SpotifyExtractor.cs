@@ -99,7 +99,7 @@ namespace Sockseek.Core.Extractors;
                 || extraction.RemoveTracksFromSource;
 
             if (string.IsNullOrEmpty(_spotify.ClientId) || string.IsNullOrEmpty(_spotify.ClientSecret))
-                throw new Exception("Spotify client ID and secret are required. Create a Spotify developer app and pass --spotify-id and --spotify-secret.");
+                throw new Exception("Spotify client ID and secret are required. Create a Spotify developer app and set spotify-id and spotify-secret.");
 
             using var spotifySession = new Spotify(
                 _spotify.ClientId ?? "",

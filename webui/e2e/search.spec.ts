@@ -625,9 +625,9 @@ test.describe('live album conditions', () => {
     await expect(preferredExplanation).toBeVisible();
     // Focus moves into the popover, through its controls in reading order.
     await page.keyboard.press('Tab');
-    await expect(preferredExplanation.getByTestId('manual-rankingAndFiltering')).toBeFocused();
-    await page.keyboard.press('Tab');
     await expect(preferredExplanation.getByTestId('edit-search-preferences')).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(preferredExplanation.locator('[data-setting-link="pref-format"]')).toBeFocused();
     await page.getByRole('heading', { name: 'Album', exact: true }).click();
     await expect(preferredExplanation).toHaveCount(0);
     await page.locator('.folder-file-row input[type=checkbox]').first().check();

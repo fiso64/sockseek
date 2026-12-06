@@ -25,7 +25,7 @@
       {#if capabilities.nameFormat ?? true}
         <!-- The help button sits beside the label, not inside it, so the field keeps its plain name. -->
         <div>
-          <span><label for={nameFormatId}>Name format</label> <HelpPopover title="Name format" testId="name-format-help">A template for file names and folders, for example <code>{'{artist}/{album}/{title}'}</code>Leave it empty to keep the names peers use. <ManualLink topic="nameFormat">Name format in the manual</ManualLink></HelpPopover></span>
+          <span><label for={nameFormatId}>Name format</label> <HelpPopover title="Name format" testId="name-format-help"><span>A template for file names and folders, for example <code>{'{artist}/{album}/{title}'}</code>. Leave it empty to keep the names peers use.</span> <ManualLink topic="nameFormat">Name format</ManualLink></HelpPopover></span>
           <input id={nameFormatId} class="field" type="text" bind:value={value.nameFormat} placeholder={mixedFields.has('nameFormat') ? 'Mixed defaults' : 'Default'} oninput={() => onfieldchange?.('nameFormat')} />
         </div>
       {/if}

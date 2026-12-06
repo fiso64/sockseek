@@ -2624,7 +2624,7 @@ body:has(.floating-selection-actions) .app-notifications { bottom: calc(clamp(20
   body:has(.floating-selection-actions) .app-notifications { bottom: calc(14px + var(--tab-bar-height) + 64px); }
   .app-notification { width: auto; }
 }
-/* A pill's setting: a border zooms in around it, stays a moment, then fades. */
+/* A setting someone was sent to (from a pill, or a link to Settings): a border zooms in around it, stays a moment, then fades. */
 .config-highlight { border-radius: var(--radius-md); outline: 2px solid transparent; animation: config-highlight 2.4s ease-out; }
 @keyframes config-highlight {
   0% { outline-color: transparent; outline-offset: 16px; }

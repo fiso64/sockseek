@@ -458,9 +458,9 @@ public class SoulseekClientManager : IDisposable, IAsyncDisposable
 
         return (missingUsername, missingPassword) switch
         {
-            (true, true) => "Missing Soulseek username and password. Provide --user and --pass, or configure username/password.",
-            (true, false) => "Missing Soulseek username. Provide --user, or configure username.",
-            (false, true) => "Missing Soulseek password. Provide --pass, or configure password.",
+            (true, true) => "Missing Soulseek username and password. Set the username and password settings.",
+            (true, false) => "Missing Soulseek username. Set the username setting.",
+            (false, true) => "Missing Soulseek password. Set the password setting.",
             _ => null,
         };
     }

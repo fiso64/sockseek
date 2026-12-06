@@ -10,7 +10,7 @@
 </script>
 
 <section class="panel subtle config-section">
-  <h3>Column mapping <HelpPopover title="Column mapping" testId="csv-mapping-help">You only need to override column names when the CSV does not use common ones. <ManualLink topic="csvInput">CSV files in the manual</ManualLink></HelpPopover></h3>
+  <h3>Column mapping <HelpPopover title="Column mapping" testId="csv-mapping-help">You only need to override column names when the CSV does not use common ones. <ManualLink topic="csvInput">CSV files</ManualLink></HelpPopover></h3>
   <div class="config-grid new-job-csv-grid">
     {#each fields as [field, label] (field)}
       <label><span>{label}</span><input class="field" placeholder="Auto" value={value[field] ?? ''} oninput={(event) => onchange({ ...value, [field]: event.currentTarget.value })} /></label>

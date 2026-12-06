@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
   import { DaemonApiError, DaemonHttpClient } from '../../api/http';
   import type { Schema } from '../../api/types';
@@ -6,17 +7,20 @@
   import Icon from '../../components/Icon.svelte';
   import ResultFilterControl from '../../components/ResultFilterControl.svelte';
   import LoadingIndicator from '../../components/LoadingIndicator.svelte';
+  import type { SettingTarget } from '../../components/SettingLink.svelte';
 
   type Setting = Schema<'SettingDto'>;
   type Change = { text?: string; items?: string[]; unset?: boolean };
 
   // The daemon's revision changes whenever its configuration does, from any source.
   // The category is part of the address; choosing one replaces it rather than adding history.
-  let { revision, restartPending = false, category: initialCategory = null, oncategorychange }: {
+  let { revision, restartPending = false, category: initialCategory = null, focus = null, oncategorychange }: {
     revision: number;
     // Whether stored changes are waiting for a restart.
     restartPending?: boolean;
     category?: string | null;
+    // A setting or section to show, from a link elsewhere in the app. Its category becomes the address, which clears it.
+    focus?: SettingTarget | null;
     oncategorychange?: (slug: string) => void;
   } = $props();
   const http = new DaemonHttpClient();
@@ -43,6 +47,25 @@
         loadError = message(cause);
       });
     return () => abort.abort();
+  });
+
+  $effect(() => {
+    const target = focus;
+    const name = target && ('setting' in target ? target.setting : target.section);
+    const setting = name ? settings?.settings.find(other => other.name === name) : undefined;
+    if (!target || !setting) return;
+    query = '';
+    modifiedOnly = false;
+    category = slug(setting.group);
+    oncategorychange?.(category);
+    void tick().then(() => {
+      const row = document.querySelector<HTMLElement>(`[data-setting="${CSS.escape(setting.name)}"]`);
+      if ('section' in target) { row?.closest('section')?.scrollIntoView({ block: 'start' }); return; }
+      row?.scrollIntoView({ block: 'center' });
+      row?.classList.remove('config-highlight');
+      void row?.offsetWidth;
+      row?.classList.add('config-highlight');
+    });
   });
 
   const modified = (setting: Setting) => !!setting.stored || (setting.secret && setting.source === 'stored');
@@ -291,7 +314,7 @@
   .settings-policy { margin: 0; color: var(--muted); font-size: var(--font-sm); line-height: 1.5; }
 
   .settings-list { display: grid; gap: 12px; min-width: 0; max-width: 860px; }
-  section { border-radius: var(--radius-lg); padding: 4px 16px; }
+  section { border-radius: var(--radius-lg); padding: 4px 16px; scroll-margin-top: 12px; }
   h2 { margin: 12px 0 8px; font-size: var(--font-base); font-weight: 600; }
   ul { list-style: none; padding: 0; margin: 0; }
   /* Short controls sit beside the text; text and list editors get the full width below it. */

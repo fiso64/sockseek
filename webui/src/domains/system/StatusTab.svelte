@@ -1,6 +1,7 @@
 <script lang="ts">
   import ManualLink from '../../components/ManualLink.svelte';
   import HelpPopover from '../../components/HelpPopover.svelte';
+  import SettingLink from '../../components/SettingLink.svelte';
   import type { Schema } from '../../api/types';
   import type { DaemonLiveClient, LiveConnectionStatus } from '../../api/live';
   import { DaemonHttpClient } from '../../api/http';
@@ -87,7 +88,7 @@
     <section class="panel dim status-card profile-card" aria-label="Your profile">
       <div class="profile-body">
         <ProfilePicture src={profile?.pictureUrl ? appPath(profile.pictureUrl) : null} username={client?.username}
-          emptyLabel={profile ? 'No picture' : ''} emptyTitle={profile ? 'Set user-picture to show a picture to peers' : undefined} />
+          emptyLabel={profile ? 'No picture' : ''} />
         <div class="profile-copy">
           <strong>{client?.username ?? '—'}</strong>
           {#if profile?.description}
@@ -98,8 +99,8 @@
             {/if}
           {:else if profile}
             <p class="profile-empty">
-              {#if profile.pictureUrl}No description. Other users see it on your profile. Add one under Settings → Soulseek Account and Session.
-              {:else}No description or picture. Other users see these on your profile. Add them under Settings → Soulseek Account and Session.{/if}
+              {#if profile.pictureUrl}No description. Other users see it on your profile. <SettingLink setting="user-description">Edit</SettingLink>
+              {:else}No description or picture. Other users see these on your profile. <SettingLink section="user-description">Edit</SettingLink>{/if}
             </p>
           {/if}
         </div>
@@ -122,7 +123,7 @@
       <div><dt>Shared files</dt><dd>{sharing ? formatCount(sharing.catalog.fileCount) : '—'}</dd></div>
       <div><dt>Folders</dt><dd>{sharing ? formatCount(sharing.catalog.directoryCount) : '—'}</dd></div>
       <div><dt>Total size</dt><dd>{sharing ? formatBytes(sharing.catalog.totalBytes) : '—'}</dd></div>
-      <div><dt>Shared roots <HelpPopover title="Shared roots" testId="shared-roots-help">The folders other users can browse and download from. Add one with <code>share = /path/to/Music</code> in the config, then rescan. <ManualLink topic="sharing">Sharing a folder</ManualLink></HelpPopover></dt><dd>{sharing ? sharing.aliases.join(', ') || 'None' : '—'}</dd></div>
+      <div><dt>Shared roots <HelpPopover title="Shared roots" testId="shared-roots-help"><span>The folders other users can browse and download from. <SettingLink setting="share">Edit</SettingLink>, then rescan.</span> <ManualLink topic="sharing">Sharing</ManualLink></HelpPopover></dt><dd>{sharing ? sharing.aliases.join(', ') || 'None' : '—'}</dd></div>
       <div><dt>Published</dt><dd>{date(sharing?.catalog.publishedAtUtc)}</dd></div>
       {#if sharing?.lastScan}<div><dt>Last scan</dt><dd>{humanizeStateValue(sharing.lastScan.phase)}{sharing.lastScan.errorCount ? ` · ${formatCount(sharing.lastScan.errorCount)} errors` : ''}</dd></div>{/if}
     </dl>

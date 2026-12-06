@@ -20,8 +20,9 @@
   import SettingsTab from './SettingsTab.svelte';
   import type { SystemTab } from './tabs';
   import { setupStep } from './setup';
+  import SettingLink, { type SettingTarget } from '../../components/SettingLink.svelte';
 
-  let { daemon, liveStatus, liveClient, tab, ontabchange, settingsCategory = null, onsettingscategorychange, workActive = false }: {
+  let { daemon, liveStatus, liveClient, tab, ontabchange, settingsCategory = null, settingsFocus = null, onsettingscategorychange, workActive = false }: {
     daemon: Schema<'DaemonStateDto'> | null;
     // Whether searches or transfers are running, which a restart interrupts.
     workActive?: boolean;
@@ -30,6 +31,7 @@
     tab: SystemTab;
     ontabchange: (tab: SystemTab) => void;
     settingsCategory?: string | null;
+    settingsFocus?: SettingTarget | null;
     onsettingscategorychange?: (slug: string) => void;
   } = $props();
   const sharing = $derived(daemon?.sharing);
@@ -97,7 +99,7 @@
     <div class="settings-actions">
       <span class="page-loading">{#if tab === 'status' && statusLoading}<LoadingIndicator compact label="Loading system status" />{/if}</span>
       <button class="button auth-button" onclick={() => void rescan()} disabled={scanDisabled}
-        title={sharing?.state === 'Disabled' ? 'Configure shared folders before rescanning.' : undefined}>
+        title={sharing?.state === 'Disabled' ? 'Add shared folders under Settings first.' : undefined}>
         <Icon name="refresh" spin={scanning} />{scanning ? 'Scanning…' : 'Rescan shares'}
       </button>
       {#if browserSession.data?.authenticationEnabled}
@@ -146,10 +148,12 @@
       <LoadingIndicator />
     {:else}
       <EmptyState icon="folder" title={sharing.state === 'Disabled' ? 'Sharing disabled' : 'No share catalog has been published yet.'}
-        detail={sharing.state === 'Disabled' ? 'Configure shared folders in the daemon configuration to start sharing.' : 'Scan your shares to build one.'} />
+        detail={sharing.state === 'Disabled' ? undefined : 'Scan your shares to build one.'}>
+        {#if sharing.state === 'Disabled'}<SettingLink setting="share">Add shared folders</SettingLink> to start sharing.{/if}
+      </EmptyState>
     {/if}
   {:else if tab === 'settings'}
-    <SettingsTab revision={configuration?.revision ?? 0} restartPending={!!configuration?.restartRequired} category={settingsCategory} oncategorychange={onsettingscategorychange} />
+    <SettingsTab revision={configuration?.revision ?? 0} restartPending={!!configuration?.restartRequired} category={settingsCategory} focus={settingsFocus} oncategorychange={onsettingscategorychange} />
   {:else if tab === 'management'}
     <ManagementTab />
   {:else}
