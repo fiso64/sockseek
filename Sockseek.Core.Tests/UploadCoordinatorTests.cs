@@ -133,6 +133,12 @@ public sealed class UploadCoordinatorTests
         Assert.AreEqual(UploadFailureReason.Unavailable, failed.FailureReason);
         Assert.IsFalse(string.IsNullOrWhiteSpace(failed.FailureMessage));
         Assert.AreEqual(0, failed.BytesTransferred);
+        // The peer is never contacted for it, and asking again is declined
+        // until a rescan catches up.
+        CollectionAssert.DoesNotContain(protocol.RemotePaths.ToArray(), @"Public\Changed.bin");
+        var again = await coordinator.AdmitAsync("bob", null, @"Public\Changed.bin");
+        Assert.AreEqual(UploadAdmissionRejection.NotShared, again.Rejection);
+        Assert.IsNull(again.TransferId);
     }
 
     [TestMethod]
@@ -486,6 +492,7 @@ public sealed class UploadCoordinatorTests
         // The test owns this handoff; completing it inline avoids making the
         // asserted terminal transition depend on CI thread-pool availability.
         public TaskCompletionSource Release { get; } = new();
+        public ConcurrentQueue<string> RemotePaths { get; } = new();
 
         public async Task<UploadProtocolOutcome> UploadAsync(
             string username,
@@ -496,6 +503,7 @@ public sealed class UploadCoordinatorTests
             Action<long, double> progress,
             CancellationToken cancellationToken)
         {
+            RemotePaths.Enqueue(remotePath);
             await using Stream stream = await streamFactory(0);
             initializingCompleted();
             Started.TrySetResult();
