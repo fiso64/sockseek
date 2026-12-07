@@ -307,6 +307,19 @@ namespace Tests.ResultSorterTests
         }
 
         [TestMethod]
+        [DataRow(@"Music\Artist\Live at Wembley (1986)\03 - Track.flac", true)]
+        [DataRow(@"Music\Artist\Live at Wembley (1986)\CD1\03 - Track.flac", true)]
+        [DataRow(@"Music\Artist\Album\Track - Some Remix.mp3", true)]
+        [DataRow(@"Music\Artist\Track (Remixes)\01 - Track.mp3", false)]
+        [DataRow(@"Music\goreshit (telemist remix)\Track (2020)\goreshit - Track.flac", false)]
+        [DataRow(@"Music\Live\Artist\Album\03 - Track.flac", false)]
+        public void UnrequestedVersionTags_ReadTheFileNameAndItsAlbumFolder(string path, bool present)
+        {
+            var track = new ResultSorter.UnrequestedVersionTags(TestHelpers.CreateQuery(artist: "Artist", title: "Track"));
+            Assert.AreEqual(present, track.Present(path));
+        }
+
+        [TestMethod]
         public void OrderedResults_SelfTitledSong_RequiresFilenameToNameNothingElse()
         {
             var other = TestHelpers.CreateSlFile(

@@ -435,6 +435,10 @@ public static partial class ResultSorter
             System.Buffers.SearchValues.Create(VersionWords, StringComparison.OrdinalIgnoreCase);
         private static readonly HashSet<string>.AlternateLookup<ReadOnlySpan<char>> VersionWordSet =
             new HashSet<string>(VersionWords, StringComparer.OrdinalIgnoreCase).GetAlternateLookup<ReadOnlySpan<char>>();
+        // A remix names itself. A folder named for remixes usually holds the original too.
+        private static readonly HashSet<string>.AlternateLookup<ReadOnlySpan<char>> FileNameOnlyWordSet =
+            new HashSet<string>(["remix", "remixes", "rmx", "mix", "mixes"], StringComparer.OrdinalIgnoreCase)
+                .GetAlternateLookup<ReadOnlySpan<char>>();
 
         private readonly bool queryAllowsBrackets;
         // Version words the query itself contains; usually none.
@@ -448,12 +452,24 @@ public static partial class ResultSorter
                     requested = [.. requested, word.ToString()];
         }
 
+        // The file name can mark any version. Of the folders, only the album folder
+        // (above a disc folder) marks a version of the whole release, such as a live album;
+        // folders further up group artists or collections.
         public bool Present(string filename)
         {
             if (!queryAllowsBrackets && HasBracketedVersionText(filename))
                 return true;
-            for (ReadOnlySpan<char> rest = filename; NextVersionWord(ref rest) is { Length: > 0 } word;)
-                if (!Requested(word))
+            ReadOnlySpan<char> path = filename;
+            if (Unrequested(path[(path.LastIndexOfAny('\\', '/') + 1)..], albumFolder: false))
+                return true;
+            ReadOnlySpan<char> album = SearchResultProjector.AlbumDirectoryPath(path, combineDiscs: true);
+            return Unrequested(album[(album.LastIndexOfAny('\\', '/') + 1)..], albumFolder: true);
+        }
+
+        private bool Unrequested(ReadOnlySpan<char> text, bool albumFolder)
+        {
+            for (ReadOnlySpan<char> rest = text; NextVersionWord(ref rest) is { Length: > 0 } word;)
+                if (!(albumFolder && FileNameOnlyWordSet.Contains(word)) && !Requested(word))
                     return true;
             return false;
         }
