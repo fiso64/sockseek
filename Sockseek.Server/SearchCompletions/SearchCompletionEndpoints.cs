@@ -50,8 +50,7 @@ internal static class SearchCompletionEndpoints
         {
             return Results.Ok(await index.GetSizesAsync(cancellationToken).ConfigureAwait(false));
         }
-        catch (Exception exception) when (!cancellationToken.IsCancellationRequested
-            && exception is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+        catch (Exception exception) when (SearchCompletionWarning.IsUnreachable(exception, cancellationToken))
         {
             return Results.Json(new ApiErrorDto($"The published index is unavailable: {exception.Message}", "index-unavailable"),
                 statusCode: StatusCodes.Status503ServiceUnavailable);

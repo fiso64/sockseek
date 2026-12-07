@@ -285,8 +285,8 @@ export class DaemonApiClient {
     return this.http.patch('/settings', { changes: [{ name, text }] });
   }
 
-  /** Album, track or artist suggestions for search text from the daemon's index, when web-search-completions is on. */
-  /** With split search fields, q is the title and artist the artist. */
+  /** Album, track or artist suggestions for search text from the daemon's index, when web-search-completions is on.
+   *  With split search fields, q is the title and artist the artist. */
   getSearchCompletions(kind: 'album' | 'track' | 'artist', q: string, artist: string | null, signal?: AbortSignal, offset = 0): Promise<Schema<'SearchCompletionPageDto'>> {
     return this.http.get(`/search-completions${queryString({ kind, q, artist, offset: offset || null })}`, signal);
   }

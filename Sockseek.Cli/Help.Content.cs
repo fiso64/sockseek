@@ -1228,6 +1228,7 @@ WebUI
                                     rarely played music. Without it, the WebUI asks the first time
                                     someone searches. The daemon keeps the index in
                                     <data-dir>/search-completions and updates it from GitHub daily.
+                                    Turning suggestions off deletes the index.
     --web-search-completion-covers  Show album covers and artist pictures beside search
                                     suggestions. The daemon fetches covers from Deezer, or from the
                                     Cover Art Archive through Lidarr's image cache, and artist

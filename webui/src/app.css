@@ -689,6 +689,7 @@ a.linkified { padding-block: 2px; }
   display: flex;
   align-items: center;
   gap: 12px;
+  min-height: 50px;
   padding: 6px 10px;
   text-align: left;
   cursor: pointer;
@@ -715,7 +716,6 @@ a.linkified { padding-block: 2px; }
 .search-completion > span:not(.search-completion-picture, .search-completion-shortcut) { flex: 1; min-width: 0; }
 /* Fixed line heights: a title whose script falls back to a taller font, or an artist without
    a second line, keeps every row the same height. */
-.search-completion { min-height: 50px; }
 .search-completion :is(strong, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .search-completion strong { height: 20px; font-size: .88rem; font-weight: 550; line-height: 20px; }
 .search-completion small { height: 17px; margin-top: 1px; color: var(--muted); font-size: .78rem; line-height: 17px; }
@@ -751,7 +751,11 @@ a.linkified { padding-block: 2px; }
 .search-completion-options-button:hover { background-color: var(--surface-subtle); color: var(--text); }
 .search-completion-shortcut { flex: none; color: var(--muted); font-size: var(--font-xs); white-space: nowrap; }
 .search-completion-shortcut kbd { font: inherit; font-weight: 600; }
-@media (hover: none) { .search-completion-shortcut { display: none; } }
+/* Touch shows the chevron always, and has no keys for the shortcuts. */
+@media (hover: none) {
+  .search-completion-options-button { opacity: 1; }
+  .search-completion-shortcut { display: none; }
+}
 .search-completion-back { margin-bottom: 3px; padding-bottom: 3px; border-bottom: 1px solid var(--border); }
 .search-completion-back .menu-item {
   width: 100%;
@@ -767,7 +771,6 @@ a.linkified { padding-block: 2px; }
 .search-completion-back .menu-item:hover { color: var(--text); }
 .search-completion-back .app-icon { --app-icon-size: 14px; }
 .search-completion-back span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (hover: none) { .search-completion-options-button { opacity: 1; } }
 .search-completions-footer { margin-top: 3px; padding-top: 3px; border-top: 1px solid var(--border); }
 .search-completion-more {
   width: 100%;

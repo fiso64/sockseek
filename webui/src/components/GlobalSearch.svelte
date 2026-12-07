@@ -221,10 +221,9 @@
   }
 
   // Compilations credit no artist worth searching for.
-  const variousArtists = /^(various( artists)?|v\.? ?a\.?|v\/a|varios( artistas)?|vari( artisti)?|verschiedene( interpreten| künstler)?|artistes divers|diversos( artistas)?|multiple artists)$/i;
+  const variousArtistsRegex = /^(various( artists)?|v\.? ?a\.?|v\/a|varios( artistas)?|vari( artisti)?|verschiedene( interpreten| künstler)?|artistes divers|diversos( artistas)?|multiple artists)$/i;
+  const isVariousArtists = (artist: string) => variousArtistsRegex.test(artist.trim().replace(/\s+/g, ' '));
 
-  /** Tab on an album or track takes only its artist: the fields split, with the title to type next,
-   *  so suggestions continue among that artist's releases. */
   // The ways a title suggestion can be inserted besides the usual one. They replace the list
   // until one is chosen or Left goes back.
   type InsertOption = 'artist' | 'title' | 'unbounded' | 'album' | 'download';
@@ -235,7 +234,7 @@
   function insertOptions(item: Schema<'SearchCompletionDto'>): InsertChoice[] {
     if (!item.title) return [];
     const album = completionKind === 'album';
-    const various = variousArtists.test(item.artist.trim().replace(/\s+/g, ' '));
+    const various = isVariousArtists(item.artist);
     const both = (title: string) => various ? title : `${item.artist} – ${title}`;
     const bounded = album ? Boolean(item.minTrackCount && item.maxTrackCount) : Boolean(item.lengthSeconds);
     return [
@@ -259,8 +258,10 @@
     void tick().then(() => completionList?.querySelector('.search-completion.active')?.scrollIntoView({ block: 'nearest' }));
   }
 
+  /** An album or track's artist alone: the fields split, with the title to type next,
+   *  so suggestions continue among that artist's releases. */
   function chooseCompletionArtist(item: Schema<'SearchCompletionDto'>): void {
-    const artist = variousArtists.test(item.artist.trim().replace(/\s+/g, ' ')) ? '' : item.artist;
+    const artist = item.artist;
     const title = value.mode === 'split' ? value.title : '';
     completionIndex = -1;
     onchange({ ...value, mode: 'split', query: '', artist, title });
@@ -269,10 +270,6 @@
       input?.focus();
       input?.setSelectionRange(title.length, title.length);
     });
-  }
-
-  function foldedWords(text: string): string[] {
-    return text.toLowerCase().normalize('NFKD').replace(/\p{Mn}+/gu, '').match(/[\p{L}\p{N}]+/gu) ?? [];
   }
 
   /** A suggestion fills in artist and title, with its track count or length; Enter then searches.
@@ -305,7 +302,7 @@
       void tick().then(() => searchRoot?.querySelector<HTMLInputElement>('#global-search-title')?.focus());
       return Promise.resolve();
     }
-    const artist = option === 'title' || variousArtists.test(item.artist.trim().replace(/\s+/g, ' ')) ? '' : item.artist;
+    const artist = option === 'title' || isVariousArtists(item.artist) ? '' : item.artist;
     // A track's album switches to album search, grouped if the track search was.
     const title = option === 'album' && item.album ? item.album : item.title;
     const resultMode = option === 'album' ? searchModeFor('album', isGroupSearchMode(value.resultMode)) : value.resultMode;
@@ -585,7 +582,9 @@
     if (showCompletions && event.key === 'Tab' && !event.altKey && !event.ctrlKey && !event.metaKey
       && completionIndex < completions.length && completions[completionIndex]?.title) {
       event.preventDefault();
-      chooseCompletion(completions[completionIndex]!, event.shiftKey ? 'title' : 'artist');
+      // A compilation has no artist to insert.
+      const item = completions[completionIndex]!, option = event.shiftKey ? 'title' : 'artist';
+      if (insertOptions(item).some(choice => choice.option === option)) chooseCompletion(item, option);
       return;
     }
     // Ctrl+Enter on a suggestion inserts it and downloads, as it does for typed text.

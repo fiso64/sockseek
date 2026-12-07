@@ -22,8 +22,7 @@ public sealed partial class SearchCompletionService(ILogger<SearchCompletionServ
 {
     internal const int Limit = 8;
     private const int Window = 100;
-    private static readonly TimeSpan WarningInterval = TimeSpan.FromMinutes(10);
-    private long lastWarningTicks = long.MinValue;
+    private readonly SearchCompletionWarning warning = new(logger, "Search completions");
 
     /// <summary>One page of suggestions; <paramref name="offset"/> is a previous page's next offset.</summary>
     /// <param name="query">The text, or with <paramref name="artist"/> only the album's or track's title.</param>
@@ -33,13 +32,15 @@ public sealed partial class SearchCompletionService(ILogger<SearchCompletionServ
         bool covers, int offset, CancellationToken cancellationToken)
     {
         var text = new SearchText(Words(query), artist is null ? null : Words(artist));
-        if (text.Lookup.Count == 0 || string.Concat(text.Title.Concat(text.Artist ?? [])).Length < 2 || offset < 0)
+        if (text.Lookup.Count == 0 || string.Concat(text.Title.Concat(text.Artist ?? [])).Length < 2
+            // Every page comes from one window per file.
+            || offset < 0 || offset >= 2 * Window)
             return new([], null);
         var candidates = new List<(double Score, SearchCompletionDto Item)>(2 * Window);
         string main = Path.Combine(directory, "index.db");
         if (!File.Exists(main))
         {
-            Degraded($"No index at {main}", null);
+            warning.Log($"No index at {main}", null);
             indexMissing?.Invoke();
         }
         // The optional long tail holds what too few people listen to for the main index.
@@ -49,9 +50,10 @@ public sealed partial class SearchCompletionService(ILogger<SearchCompletionServ
             {
                 await ReadCandidatesAsync(path, kind, text, covers, candidates, cancellationToken).ConfigureAwait(false);
             }
-            catch (SqliteException exception)
+            // A damaged file, or one whose rows do not read as this version expects.
+            catch (Exception exception) when (exception is SqliteException or InvalidCastException or FormatException)
             {
-                Degraded($"Unreadable index at {path}", exception);
+                warning.Log($"Unreadable index at {path}", exception);
             }
         }
 
@@ -114,7 +116,7 @@ public sealed partial class SearchCompletionService(ILogger<SearchCompletionServ
             SELECT t.listeners, {details}
             FROM {table}_fts f JOIN {table} t ON t.rank = f.rowid
             {joins}
-            WHERE {table}_fts MATCH $match LIMIT {Window}
+            WHERE {table}_fts MATCH $match ORDER BY f.rowid LIMIT {Window}
             """;
         command.Parameters.AddWithValue("$match", MatchExpression(text.Lookup));
         await using SqliteDataReader reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
@@ -245,16 +247,6 @@ public sealed partial class SearchCompletionService(ILogger<SearchCompletionServ
 
     internal static string Key(string text) => NonWordRegex().Replace(Fold(text), "");
 
-    private void Degraded(string reason, Exception? exception)
-    {
-        long now = Environment.TickCount64;
-        long last = Interlocked.Read(ref lastWarningTicks);
-        if (last != long.MinValue && now - last < WarningInterval.TotalMilliseconds)
-            return;
-        if (Interlocked.CompareExchange(ref lastWarningTicks, now, last) == last)
-            SearchCompletionLogMessages.Unavailable(logger, reason, exception);
-    }
-
     [GeneratedRegex(@"\w+")]
     private static partial Regex WordRegex();
 
@@ -265,8 +257,23 @@ public sealed partial class SearchCompletionService(ILogger<SearchCompletionServ
 public enum SearchCompletionKind { Album, Track, Artist }
 
 
-internal static partial class SearchCompletionLogMessages
+/// <summary>A recoverable problem's warning, logged at most once every ten minutes.</summary>
+internal sealed class SearchCompletionWarning(ILogger logger, string subject)
 {
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Search completions are unavailable: {Reason}")]
-    public static partial void Unavailable(ILogger logger, string reason, Exception? exception);
+    private static readonly TimeSpan Interval = TimeSpan.FromMinutes(10);
+    private long last = long.MinValue;
+
+    public void Log(string reason, Exception? exception)
+    {
+        long now = Environment.TickCount64, previous = Interlocked.Read(ref last);
+        if (previous != long.MinValue && now - previous < Interval.TotalMilliseconds)
+            return;
+        if (Interlocked.CompareExchange(ref last, now, previous) == previous)
+            logger.LogWarning(exception, "{Subject} are unavailable: {Reason}", subject, reason);
+    }
+
+    /// <summary>Whether a web request failed because the service is unreachable, slow or answered nonsense, not because it was stopped.</summary>
+    public static bool IsUnreachable(Exception exception, CancellationToken cancellationToken)
+        => !cancellationToken.IsCancellationRequested
+            && exception is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException;
 }

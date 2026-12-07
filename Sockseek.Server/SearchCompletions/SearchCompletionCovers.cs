@@ -23,7 +23,6 @@ public sealed record SearchCompletionCover(byte[] Bytes, string ContentType);
 public sealed partial class SearchCompletionCovers(ILogger<SearchCompletionCovers> logger)
 {
     private const int MaximumCoverBytes = 512 * 1024;
-    private static readonly TimeSpan WarningInterval = TimeSpan.FromMinutes(10);
     private readonly HttpClient http = CreateClient();
     private readonly MemoryCache covers = new(new MemoryCacheOptions { SizeLimit = 32L * 1024 * 1024 });
     // Deezer allows about 50 requests per 5 seconds per address; keep a margin.
@@ -31,7 +30,7 @@ public sealed partial class SearchCompletionCovers(ILogger<SearchCompletionCover
     {
         PermitLimit = 40, Window = TimeSpan.FromSeconds(5), SegmentsPerWindow = 5, QueueLimit = 0,
     });
-    private long lastWarningTicks = long.MinValue;
+    private readonly SearchCompletionWarning warning = new(logger, "Suggestion covers and pictures");
 
     public Task<SearchCompletionCover?> GetAsync(Guid album, SearchCompletionCoverHints hints, CancellationToken cancellationToken)
         => FirstAsync(album, cancellationToken,
@@ -66,10 +65,15 @@ public sealed partial class SearchCompletionCovers(ILogger<SearchCompletionCover
                 if ((cover = await find().ConfigureAwait(false)) is not null)
                     break;
             }
-            catch (Exception exception) when (IsUnreachable(exception, cancellationToken))
+            catch (DeezerLimitReachedException)
+            {
+                // Fast typing reaches the limit the daemon keeps to; the next source may have it.
+                unsure = true;
+            }
+            catch (Exception exception) when (SearchCompletionWarning.IsUnreachable(exception, cancellationToken))
             {
                 unsure = true;
-                Degraded($"{name} is unreachable", exception);
+                warning.Log($"{name} is unreachable", exception);
             }
         }
         if (cover is null && unsure)
@@ -124,7 +128,7 @@ public sealed partial class SearchCompletionCovers(ILogger<SearchCompletionCover
     {
         using RateLimitLease lease = deezerLimit.AttemptAcquire();
         if (!lease.IsAcquired)
-            throw new HttpRequestException("Deezer's request limit is reached");
+            throw new DeezerLimitReachedException();
         T? answer = await http.GetFromJsonAsync<T>($"https://api.deezer.com/{path}", cancellationToken).ConfigureAwait(false);
         // Deezer reports a missing album, but also its quota, as an error in the answer.
         return answer?.Error switch
@@ -143,8 +147,12 @@ public sealed partial class SearchCompletionCovers(ILogger<SearchCompletionCover
     {
         using HttpResponseMessage response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
             .ConfigureAwait(false);
+        // A missing image is an answer; a failing server is not.
+        if (response.StatusCode is System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.Gone)
+            return null;
+        response.EnsureSuccessStatusCode();
         string? type = response.Content.Headers.ContentType?.MediaType;
-        if (!response.IsSuccessStatusCode || type?.StartsWith("image/", StringComparison.Ordinal) != true
+        if (type?.StartsWith("image/", StringComparison.Ordinal) != true
             || response.Content.Headers.ContentLength > MaximumCoverBytes)
             return null;
         byte[] bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
@@ -162,20 +170,6 @@ public sealed partial class SearchCompletionCovers(ILogger<SearchCompletionCover
 
     private static string Key(string text) => SearchCompletionService.WithoutThe(SearchCompletionService.Key(text));
 
-    private static bool IsUnreachable(Exception exception, CancellationToken cancellationToken)
-        => !cancellationToken.IsCancellationRequested
-            && exception is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException;
-
-    private void Degraded(string reason, Exception exception)
-    {
-        long now = Environment.TickCount64;
-        long last = Interlocked.Read(ref lastWarningTicks);
-        if (last != long.MinValue && now - last < WarningInterval.TotalMilliseconds)
-            return;
-        if (Interlocked.CompareExchange(ref lastWarningTicks, now, last) == last)
-            SearchCompletionLogMessages.Unavailable(logger, reason, exception);
-    }
-
     private static HttpClient CreateClient()
     {
         var client = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
@@ -192,6 +186,7 @@ public sealed partial class SearchCompletionCovers(ILogger<SearchCompletionCover
     [GeneratedRegex(@"\s+(?:&|and|feat\.?|ft\.?|featuring|x|vs\.?|with)\s+|,\s*|\s*/\s*", RegexOptions.IgnoreCase)]
     private static partial Regex ArtistSeparatorRegex();
 
+    private sealed class DeezerLimitReachedException : Exception;
     private abstract record DeezerAnswer(DeezerError? Error);
     private sealed record DeezerError(int Code, string? Message);
     private sealed record DeezerArtist(string? Name);

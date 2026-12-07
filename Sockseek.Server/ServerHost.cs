@@ -265,8 +265,8 @@ public static class ServerHost
             var index = new SearchCompletions.SearchCompletionIndex(sp.GetRequiredService<IOptions<ServerOptions>>(),
                 sp.GetRequiredService<EngineStateStore>(), sp.GetRequiredService<ILogger<SearchCompletions.SearchCompletionIndex>>(),
                 searchCompletions);
-            // A changed setting may choose, change or turn off the index.
-            sp.GetRequiredService<DaemonRuntime>().HostOptionsReloaded += index.Wake;
+            // A changed setting may choose, change or turn off the index, or covers.
+            sp.GetRequiredService<DaemonRuntime>().HostOptionsReloaded += index.OptionsChanged;
             return index;
         });
         builder.Services.AddHostedService(sp => sp.GetRequiredService<SearchCompletions.SearchCompletionIndex>());

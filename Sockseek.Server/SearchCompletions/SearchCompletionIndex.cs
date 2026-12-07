@@ -39,16 +39,35 @@ public sealed class SearchCompletionIndex(
     private readonly SemaphoreSlim wake = new(0);
     // Written by the sync loop only; the state published shows it.
     private SearchIndexDownloadDto? download;
+    // The running check, which a different choice of index stops.
+    private readonly Lock syncLock = new();
+    private CancellationTokenSource? sync;
 
     /// <summary>
-    /// Checks again soon: after a settings change, to retry a failed download, or when the index has gone
-    /// missing. Wakes while a check is pending or running add at most one more check.
+    /// Checks again soon: to retry a failed download, or when the index has gone missing. Wakes while a check is pending or running add at most one more check.
     /// </summary>
     public void Wake()
     {
         lock (wake)
             if (wake.CurrentCount == 0)
                 wake.Release();
+    }
+
+    /// <summary>
+    /// Follows a settings change: one that chooses another index, or turns suggestions on or off, stops the
+    /// running check and starts over; one of covers only updates the published state.
+    /// </summary>
+    public void OptionsChanged(ServerOptions previous, ServerOptions current)
+    {
+        if (Choice(previous.WebUi) == Choice(current.WebUi))
+        {
+            if (previous.WebUi.SearchCompletionCovers != current.WebUi.SearchCompletionCovers)
+                Publish();
+            return;
+        }
+        lock (syncLock)
+            sync?.Cancel();
+        Wake();
     }
 
     /// <summary>What each index costs to download and keep, from the latest release.</summary>
@@ -66,30 +85,56 @@ public sealed class SearchCompletionIndex(
         {
             while (true)
             {
-                await SyncAsync(stoppingToken).ConfigureAwait(false);
+                using var running = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+                lock (syncLock)
+                    sync = running;
+                try
+                {
+                    await SyncAsync(running.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (running.IsCancellationRequested && !stoppingToken.IsCancellationRequested)
+                {
+                    // Another index was chosen meanwhile; the next check works towards it.
+                    download = null;
+                }
+                catch (Exception exception) when (!stoppingToken.IsCancellationRequested)
+                {
+                    Fail(exception, "Could not update the search index");
+                }
+                finally
+                {
+                    lock (syncLock)
+                        sync = null;
+                }
                 await wake.WaitAsync(Interval, stoppingToken).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
     }
 
-    /// <summary>Downloads what the chosen index lacks and removes what it no longer needs.</summary>
+    // The index suggestions use, or null while they are off.
+    private static string? Choice(WebUiOptions web) => web.SearchCompletions ? web.SearchCompletionIndex : null;
+
+    /// <summary>Downloads what the chosen index lacks and removes what it no longer needs: everything while suggestions are off.</summary>
     internal async Task SyncAsync(CancellationToken cancellationToken)
     {
-        WebUiOptions web = options.Value.WebUi;
-        string? index = web.SearchCompletions ? web.SearchCompletionIndex : null;
+        string? index = Choice(options.Value.WebUi);
         // Without an index on disk, a chosen one shows as starting at once, not after the manifest arrives.
         if (index is not null && (download is null || download.Error is not null) && !File.Exists(Path.Combine(directory, "index.db")))
             download = new(0, 0);
         Publish();
+        Installed installed = ReadInstalled();
         if (index is null)
+        {
+            RemoveExcept(installed, []);
             return;
+        }
         Manifest manifest;
         try
         {
             manifest = await FetchManifestAsync(cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception exception) when (IsUnavailable(exception, cancellationToken))
+        catch (Exception exception) when (SearchCompletionWarning.IsUnreachable(exception, cancellationToken))
         {
             // An installed index keeps working offline; only a missing one makes this a failure.
             if (File.Exists(Path.Combine(directory, "index.db")))
@@ -101,15 +146,8 @@ public sealed class SearchCompletionIndex(
             return;
         }
 
-        Installed installed = ReadInstalled();
         List<ManifestFile> wanted = manifest.Files.Where(file => index == "full" || file.Index == "standard").ToList();
-        foreach (string name in installed.Files.Keys.Except(wanted.Select(file => file.Name)).ToList())
-        {
-            Remove(name);
-            installed.Files.Remove(name);
-            WriteInstalled(installed);
-            logger.LogInformation("Removed {File} from the search index", name);
-        }
+        RemoveExcept(installed, wanted.Select(file => file.Name));
         List<ManifestFile> missing = wanted
             .Where(file => installed.Files.GetValueOrDefault(file.Name) != file.Sha256 || !File.Exists(Path.Combine(directory, file.Name)))
             .ToList();
@@ -138,9 +176,7 @@ public sealed class SearchCompletionIndex(
                 WriteInstalled(installed with { Version = manifest.Version });
             }
         }
-        catch (Exception exception) when (!cancellationToken.IsCancellationRequested
-            && exception is HttpRequestException or IOException or InvalidDataException or UnauthorizedAccessException
-                or OperationCanceledException or JsonException)
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
             Fail(exception, $"Could not download search index {manifest.Version}");
             return;
@@ -177,6 +213,8 @@ public sealed class SearchCompletionIndex(
             // Suggestions read the file through pooled connections; let them go before replacing it.
             SearchCompletionService.Release(path);
             File.Move(part, path, overwrite: true);
+            // A query that opened the old file meanwhile would keep it alive in the pool.
+            SearchCompletionService.Release(path);
         }
         finally
         {
@@ -252,11 +290,18 @@ public sealed class SearchCompletionIndex(
             throw new InvalidDataException($"{file.Name} does not match its checksum.");
     }
 
-    private void Remove(string name)
+    private void RemoveExcept(Installed installed, IEnumerable<string> wanted)
     {
-        string path = Path.Combine(directory, name);
-        SearchCompletionService.Release(path);
-        File.Delete(path);
+        foreach (string name in installed.Files.Keys.Except(wanted).ToList())
+        {
+            string path = Path.Combine(directory, name);
+            SearchCompletionService.Release(path);
+            File.Delete(path);
+            SearchCompletionService.Release(path);
+            installed.Files.Remove(name);
+            WriteInstalled(installed);
+            logger.LogInformation("Removed {File} from the search index", name);
+        }
     }
 
     private void Fail(Exception exception, string message)
@@ -303,10 +348,6 @@ public sealed class SearchCompletionIndex(
         File.WriteAllText(path + ".part", JsonSerializer.Serialize(installed, Json));
         File.Move(path + ".part", path, overwrite: true);
     }
-
-    private static bool IsUnavailable(Exception exception, CancellationToken cancellationToken)
-        => !cancellationToken.IsCancellationRequested
-            && exception is HttpRequestException or OperationCanceledException or JsonException;
 
     private static HttpClient CreateClient(HttpMessageHandler? handler)
     {

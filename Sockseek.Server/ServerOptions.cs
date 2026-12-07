@@ -32,6 +32,14 @@ public sealed class ServerOptions
     /// <summary>Optional transport instrumentation, applied to the production client too.</summary>
     public Func<ISoulseekClient, ISoulseekClient>? ClientDecorator { get; set; }
     public ServerPersistenceOptions Persistence { get; set; } = new();
+
+    /// <summary>A copy that keeps today's values when a reload writes new ones, to compare with afterwards.</summary>
+    internal ServerOptions Snapshot()
+    {
+        var copy = (ServerOptions)MemberwiseClone();
+        copy.Authentication = Authentication.Snapshot();
+        return copy;
+    }
 }
 
 /// <param name="SearchCompletions">Suggest artists, albums and tracks while typing, from an index the daemon downloads.</param>

@@ -75,7 +75,7 @@ public sealed class SearchCompletionServiceTests
     }
 
     [TestMethod]
-    public async Task InstallsTheChosenIndexAndKeepsItWhenADownloadFails()
+    public async Task InstallsTheChosenIndexKeepsItWhenADownloadFailsAndRemovesItWhenOff()
     {
         string directory = Directory.CreateTempSubdirectory().FullName;
         try
@@ -111,6 +111,10 @@ public sealed class SearchCompletionServiceTests
             Assert.AreEqual("standard v2", File.ReadAllText(Path.Combine(directory, "index.db")));
             Assert.IsFalse(File.Exists(Path.Combine(directory, "long-tail.db")), "The standard index drops the long tail.");
             Assert.AreEqual(new SearchCompletionsStateDto(false, "standard", true), Current());
+
+            options.Value.WebUi = options.Value.WebUi with { SearchCompletions = false };
+            await index.SyncAsync(CancellationToken.None);
+            Assert.IsFalse(File.Exists(Path.Combine(directory, "index.db")), "Turning suggestions off frees the disk.");
         }
         finally
         {
