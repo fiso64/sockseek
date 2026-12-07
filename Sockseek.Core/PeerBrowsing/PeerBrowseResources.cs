@@ -42,7 +42,8 @@ public sealed record PeerBrowseResource(
     DateTimeOffset? CompletedAt,
     DateTimeOffset? ExpiresAt,
     PeerBrowseFailure? Failure,
-    long Revision);
+    long Revision,
+    long UnreadableFileCount = 0);
 
 public sealed record PeerBrowseDirectoryEntry(
     long DirectoryId,
@@ -73,7 +74,8 @@ public sealed record PeerBrowseFileEntry(
     int? BitDepth,
     int? SampleRate,
     int? Length,
-    IReadOnlyList<PeerBrowseFileAttribute>? Attributes);
+    IReadOnlyList<PeerBrowseFileAttribute>? Attributes,
+    bool InvalidName = false);
 
 public enum PeerBrowseSearchEntryKind
 {
@@ -108,7 +110,8 @@ public sealed record PeerBrowseSearchEntry(
     long? PublicSubtreeFileCount = null,
     long? PublicSubtreeBytes = null,
     long? TotalSubtreeFileCount = null,
-    long? TotalSubtreeBytes = null);
+    long? TotalSubtreeBytes = null,
+    bool InvalidName = false);
 
 public sealed record PeerBrowseSearchPage(
     IReadOnlyList<PeerBrowseSearchEntry> Items,

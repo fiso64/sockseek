@@ -32,6 +32,7 @@ internal sealed class InteractiveShareBrowser
         this.options = options;
         locations.Add(new Location(null, browse.Username, ""));
         pageHistory.Add(PageCursor.First);
+        message = UserCommands.UnreadableFilesNote(browse);
     }
 
     public async Task<StartUserShareDownloadsResponseDto?> RunAsync(
@@ -390,7 +391,8 @@ internal sealed class InteractiveShareBrowser
             BrowserRow.File file =>
                 UserCommands.FormatBytes(file.Value.File.Size)
                 + $" · {file.Value.File.Extension ?? "file"}"
-                + (file.Value.Visibility == ShareVisibility.Locked ? " · locked" : ""),
+                + (file.Value.Visibility == ShareVisibility.Locked ? " · locked" : "")
+                + (file.Value.InvalidName ? " · invalid name" : ""),
             _ => "",
         };
 
@@ -486,6 +488,8 @@ internal sealed class ShareSelectionCart
     {
         if (file.Visibility == ShareVisibility.Locked)
             return "Locked files cannot be selected.";
+        if (file.InvalidName)
+            return "The peer listed this file under a name that cannot be downloaded.";
         if (files.Remove(file.FileId))
             return "File removed from the selection.";
         string path = directoryDisplayPath + "\\" + file.File.Name;

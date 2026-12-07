@@ -2321,6 +2321,7 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
 .share-tree-icon { --app-icon-size: 17px; display: grid; place-items: center; color: var(--muted); }
 .share-tree-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
 .share-tree-folder-body > .share-tree-name { font-weight: 500; }
+.share-tree-row.invalid-name > .share-tree-name { color: var(--danger); }
 .share-tree-folder-meta { color: var(--muted); font-size: var(--font-sm); white-space: nowrap; }
 .share-tree-size { color: var(--muted); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 

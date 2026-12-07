@@ -24,7 +24,8 @@ internal static class UserBrowseDtoMapper
                 ? null
                 : resource.ExpiresAt,
             resource.Failure is null ? null : new ApiErrorDto(resource.Failure.Message, resource.Failure.Code),
-            resource.Revision);
+            resource.Revision,
+            resource.UnreadableFileCount);
 
     public static BrowseDirectoryEntryDto ToDto(PeerBrowseDirectoryEntry entry)
         => new(
@@ -57,7 +58,8 @@ internal static class UserBrowseDtoMapper
                 entry.SampleRate,
                 entry.Length,
                 entry.Attributes?.Select(static attribute => new FileAttributeDto(
-                    AttributeType(attribute.Type), attribute.Value)).ToArray()));
+                    AttributeType(attribute.Type), attribute.Value)).ToArray()),
+            entry.InvalidName);
 
     public static BrowseSearchEntryDto ToDto(PeerBrowseSearchEntry entry)
         => new(
@@ -81,7 +83,8 @@ internal static class UserBrowseDtoMapper
             entry.PublicSubtreeFileCount,
             entry.PublicSubtreeBytes,
             entry.TotalSubtreeFileCount,
-            entry.TotalSubtreeBytes);
+            entry.TotalSubtreeBytes,
+            entry.InvalidName);
 
     private static string AttributeType(int type)
         => type switch

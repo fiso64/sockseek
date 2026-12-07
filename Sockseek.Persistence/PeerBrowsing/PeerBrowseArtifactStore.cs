@@ -127,7 +127,8 @@ public sealed class PeerBrowseArtifactStore : IAsyncDisposable
                         failure_message TEXT,
                         artifact_file TEXT,
                         artifact_bytes INTEGER,
-                        revision INTEGER NOT NULL
+                        revision INTEGER NOT NULL,
+                        unreadable_file_count INTEGER NOT NULL DEFAULT 0
                     );
 
                     CREATE INDEX IF NOT EXISTS idx_browse_resources_key
@@ -136,6 +137,15 @@ public sealed class PeerBrowseArtifactStore : IAsyncDisposable
                         ON browse_resources(expires_at_utc);
                     """,
                     cancellationToken).ConfigureAwait(false);
+
+                await using (var columns = connection.CreateCommand())
+                {
+                    columns.CommandText = "SELECT COUNT(*) FROM pragma_table_info('browse_resources') WHERE name = 'unreadable_file_count';";
+                    if (Convert.ToInt64(await columns.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false)) == 0)
+                        await ExecuteAsync(connection,
+                            "ALTER TABLE browse_resources ADD COLUMN unreadable_file_count INTEGER NOT NULL DEFAULT 0;",
+                            cancellationToken).ConfigureAwait(false);
+                }
 
                 DateTimeOffset now = timeProvider.GetUtcNow();
                 await using var interrupted = connection.CreateCommand();
@@ -701,6 +711,7 @@ public sealed class PeerBrowseArtifactStore : IAsyncDisposable
         PeerBrowseResource resource,
         string stagingPath,
         PeerBrowseIndexProgress progress,
+        long unreadableFileCount,
         CancellationToken cancellationToken)
     {
         string fileName = resource.BrowseId.ToString("N") + ArtifactExtension;
@@ -727,6 +738,7 @@ public sealed class PeerBrowseArtifactStore : IAsyncDisposable
                     directory_count = $directories,
                     file_count = $files,
                     total_file_bytes = $total_bytes,
+                    unreadable_file_count = $unreadable,
                     updated_at_utc = $completed,
                     completed_at_utc = $completed,
                     expires_at_utc = $never,
@@ -744,6 +756,7 @@ public sealed class PeerBrowseArtifactStore : IAsyncDisposable
             Add(command, "$directories", progress.DirectoryCount);
             Add(command, "$files", progress.FileCount);
             Add(command, "$total_bytes", progress.TotalFileBytes);
+            Add(command, "$unreadable", unreadableFileCount);
             Add(command, "$completed", Format(now));
             Add(command, "$never", Format(NeverExpires));
             Add(command, "$artifact_file", fileName);
@@ -1044,7 +1057,8 @@ public sealed class PeerBrowseArtifactStore : IAsyncDisposable
             failureCode is null
                 ? null
                 : new PeerBrowseFailure(failureCode, reader.IsDBNull(17) ? "" : reader.GetString(17)),
-            reader.GetInt64(18));
+            reader.GetInt64(18),
+            reader.GetInt64(19));
     }
 
     private const string ResourceSelect =
@@ -1054,7 +1068,7 @@ public sealed class PeerBrowseArtifactStore : IAsyncDisposable
                directory_count, file_count,
                total_file_bytes, created_at_utc, updated_at_utc,
                completed_at_utc, expires_at_utc, artifact_file, artifact_bytes,
-               failure_code, failure_message, revision
+               failure_code, failure_message, revision, unreadable_file_count
         FROM browse_resources
         """;
 

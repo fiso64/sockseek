@@ -19,6 +19,9 @@ public static class PeerIdentityValidator
     public static string ValidateRemotePath(string remotePath)
         => Validate(remotePath, "Remote path", allowControls: true);
 
+    public static bool IsValidRemotePath(string remotePath)
+        => remotePath.Length > 0 && FirstInvalid(remotePath, allowControls: true) is null;
+
     /// <summary>
     /// Projects exact peer-supplied text to a single-line, terminal-safe display
     /// value without changing the wire identity retained by Sockseek.
@@ -66,19 +69,24 @@ public static class PeerIdentityValidator
         ArgumentNullException.ThrowIfNull(value);
         if (value.Length == 0)
             throw Invalid($"{label} cannot be empty.");
+        return FirstInvalid(value, allowControls) is { } problem
+            ? throw Invalid($"{label} {problem}.")
+            : value;
+    }
 
+    private static string? FirstInvalid(string value, bool allowControls)
+    {
         ReadOnlySpan<char> remaining = value.AsSpan();
         while (!remaining.IsEmpty)
         {
             var status = Rune.DecodeFromUtf16(remaining, out Rune rune, out int consumed);
             if (status != OperationStatus.Done)
-                throw Invalid($"{label} contains invalid Unicode.");
+                return "contains invalid Unicode";
             if (!allowControls && Rune.IsControl(rune))
-                throw Invalid($"{label} cannot contain control characters.");
+                return "cannot contain control characters";
             remaining = remaining[consumed..];
         }
-
-        return value;
+        return null;
     }
 
     private static ArgumentException Invalid(string message)

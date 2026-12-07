@@ -415,12 +415,17 @@ public sealed class PeerBrowseService : IPeerDirectorySource, IAsyncDisposable
             if (terminal.State != PeerBrowseState.Complete)
                 throw new InvalidDataException("The browse transport ended without completing its artifact.");
             Publish(terminal);
+            PeerBrowseEntryIssues issues = writer.Issues;
             PeerBrowseLogMessages.ArtifactCompleted(
                 logger,
                 terminal.BrowseId,
                 terminal.DirectoryCount,
                 terminal.FileCount,
-                terminal.TotalFileBytes);
+                terminal.TotalFileBytes,
+                issues.SkippedDirectories,
+                issues.SkippedFiles,
+                issues.InvalidFileNames,
+                issues.DuplicateFiles);
             operationLog.Succeeded(
                 "complete",
                 terminal.FileCount,
@@ -831,9 +836,12 @@ internal static partial class PeerBrowseLogMessages
         EventId = 4202,
         EventName = "peer-browse.artifact-completed",
         Level = LogLevel.Debug,
-        Message = "Peer browse {BrowseId} artifact contains {DirectoryCount} directories, {FileCount} files, and {TotalBytes} bytes")]
+        Message = "Peer browse {BrowseId} artifact contains {DirectoryCount} directories, {FileCount} files, and {TotalBytes} bytes; "
+            + "the peer listed {SkippedDirectoryCount} unusable directories holding {SkippedFileCount} files, "
+            + "{InvalidNameCount} files with invalid names and {DuplicateFileCount} duplicate files")]
     public static partial void ArtifactCompleted(
-        ILogger logger, Guid browseId, long directoryCount, long fileCount, long totalBytes);
+        ILogger logger, Guid browseId, long directoryCount, long fileCount, long totalBytes,
+        long skippedDirectoryCount, long skippedFileCount, long invalidNameCount, long duplicateFileCount);
 
     [LoggerMessage(
         EventId = 4203,

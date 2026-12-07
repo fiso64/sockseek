@@ -50,7 +50,7 @@ function resource(browseId: string, revision = 1): UserBrowseDto {
   return {
     browseId, username: 'ExactPeer', state: 'Running', phase: 'Receiving',
     compressedBytesReceived: 0, compressedBytesExpected: null, directoryCount: 0,
-    fileCount: revision, totalFileBytes: revision * 128, revision,
+    fileCount: revision, totalFileBytes: revision * 128, unreadableFileCount: 0, revision,
     createdAtUtc: '2026-10-22T00:00:00Z', updatedAtUtc: '2026-10-22T00:00:00Z',
     expiresAtUtc: null, failure: null,
   };

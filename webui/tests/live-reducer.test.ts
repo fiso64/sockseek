@@ -111,7 +111,7 @@ describe('UserBrowseStateReducer', () => {
   const resource: UserBrowseDto = {
     browseId: jobId, username: 'CaseExactPeer', state: 'Running', phase: 'Receiving',
     compressedBytesReceived: 10, compressedBytesExpected: null, directoryCount: 0,
-    fileCount: 0, totalFileBytes: 0, revision: 1,
+    fileCount: 0, totalFileBytes: 0, unreadableFileCount: 0, revision: 1,
     createdAtUtc: '2026-10-22T00:00:00Z', updatedAtUtc: '2026-10-22T00:00:00Z',
     expiresAtUtc: null, failure: null,
   };

@@ -28,7 +28,9 @@ public sealed class PeerBrowseArtifact : IDisposable
     internal static ReadOnlySpan<byte> Magic => "SSKBRWSE"u8;
     internal const int HeaderSize = 512;
     internal const int SectionCount = 15;
-    internal const byte LockedFlag = 1, ExceptionFlag = 2;
+    internal const byte LockedFlag = 1, ExceptionFlag = 2, InvalidNameFlag = 4;
+    // Neither kind of file can be downloaded.
+    private const byte UnavailableFlags = LockedFlag | InvalidNameFlag;
 
     internal enum Section
     {
@@ -245,7 +247,7 @@ public sealed class PeerBrowseArtifact : IDisposable
             if ((i & 4095) == 0)
                 cancellationToken.ThrowIfCancellationRequested();
             ref readonly FileRecord file = ref files[i];
-            if ((file.Flags & LockedFlag) == 0 && included[DirectoryIndex(file.Directory)])
+            if ((file.Flags & UnavailableFlags) == 0 && included[DirectoryIndex(file.Directory)])
                 targets.Add(Target(identity.Username, i));
         }
         return new(identity, targets, isComplete: true);
@@ -389,8 +391,12 @@ public sealed class PeerBrowseArtifact : IDisposable
                 cancellationToken.ThrowIfCancellationRequested();
             ref readonly FileRecord file = ref files[i];
             int directory = DirectoryIndex(file.Directory);
-            total.Add(file);
-            counts[directory].Add(file);
+            // A file with an invalid name is listed but counts toward no totals.
+            if ((file.Flags & InvalidNameFlag) == 0)
+            {
+                total.Add(file);
+                counts[directory].Add(file);
+            }
             included[directory] = true;
             Offer(new(i, PeerBrowseSearchEntryKind.File));
         }
@@ -421,11 +427,15 @@ public sealed class PeerBrowseArtifact : IDisposable
             if (hit.Kind == PeerBrowseSearchEntryKind.File)
             {
                 ref readonly FileRecord file = ref File(index);
-                bool locked = (file.Flags & LockedFlag) != 0;
+                bool invalidName = (file.Flags & InvalidNameFlag) != 0;
+                Counts own = default;
+                if (!invalidName)
+                    own.Add(file);
                 var (facts, _) = ReadAttributes<object>(index, null);
                 items.Add(new(hit.Kind, index + 1L, file.Directory, file.Directory, Utf8(Name(index)), KeyOf(hit).ToString(),
-                    Visibility(file), locked ? 0 : 1, locked ? 0 : file.Size, locked ? 1 : 0, locked ? file.Size : 0,
-                    file.Size, Extension(file), facts.BitRate, facts.BitDepth, facts.SampleRate, facts.Length));
+                    Visibility(file), own.Public, own.PublicBytes, own.Locked, own.LockedBytes,
+                    file.Size, Extension(file), facts.BitRate, facts.BitDepth, facts.SampleRate, facts.Length,
+                    InvalidName: invalidName));
             }
             else
             {
@@ -465,6 +475,8 @@ public sealed class PeerBrowseArtifact : IDisposable
             throw new PeerBrowseSelectionException("Locked directories cannot be selected for download.");
         if (selectedFiles.Any(index => (File(index).Flags & LockedFlag) != 0))
             throw new PeerBrowseSelectionException("Locked files cannot be selected for download.");
+        if (selectedFiles.Any(index => (File(index).Flags & InvalidNameFlag) != 0))
+            throw new PeerBrowseSelectionException("Files with invalid names cannot be selected for download.");
         int redundant = directoryIds.Count - selectedDirectories.Length + fileIds.Count - selectedFiles.Length;
         var selected = selectedDirectories.ToHashSet();
         var excluded = excludedDirectories.Select(id => (int)id - 1).ToHashSet();
@@ -509,7 +521,7 @@ public sealed class PeerBrowseArtifact : IDisposable
                 for (long position = record.FileStart; position < (long)record.FileStart + record.FileCount; position++)
                 {
                     int index = Index(Item<int>(Section.FileOrder, position), fileCount);
-                    if ((File(index).Flags & LockedFlag) != 0 || excludedFileSet.Contains(index))
+                    if ((File(index).Flags & UnavailableFlags) != 0 || excludedFileSet.Contains(index))
                         continue;
                     bool explicitFile = selectedFileSet.Contains(index);
                     if (explicitFile)
@@ -668,7 +680,8 @@ public sealed class PeerBrowseArtifact : IDisposable
         ref readonly FileRecord file = ref File(index);
         var (metadata, attributes) = ReadAttributes(index, static (type, value) => new PeerBrowseFileAttribute(type, value));
         return new(index + 1L, file.Directory, Visibility(file), Utf8(Name(index)), file.Size, Extension(file),
-            metadata.BitRate, metadata.BitDepth, metadata.SampleRate, metadata.Length, attributes);
+            metadata.BitRate, metadata.BitDepth, metadata.SampleRate, metadata.Length, attributes,
+            (file.Flags & InvalidNameFlag) != 0);
     }
 
     private PeerFileTarget Target(string username, int index)

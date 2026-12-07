@@ -45,7 +45,7 @@ public sealed class OneShotPeerDirectorySource(IPeerBrowseTransport transport)
         private string? currentExtension;
         private List<FileAttributeSnapshot>? currentAttributes;
         private PeerBrowseFileMetadata metadata;
-        private bool collectingDirectory;
+        private bool collectingDirectory, collectingFile;
         private bool completed;
 
         public PeerDirectorySnapshot Snapshot
@@ -60,9 +60,11 @@ public sealed class OneShotPeerDirectorySource(IPeerBrowseTransport transport)
             CancellationToken cancellationToken = default)
         {
             EnsureNoOpenFile();
-            string directoryIdentity = PeerBrowsePath.NormalizeDirectoryIdentity(wirePath);
-            collectingDirectory = visibility == PeerShareVisibility.Public
-                                  && PeerBrowsePath.IsSameOrDescendant(directoryIdentity, requestedIdentity);
+            // A folder or file the peer listed wrongly is left out, as in a daemon browse.
+            bool valid = PeerBrowsePath.TryNormalizeDirectoryIdentity(wirePath, out string? directoryIdentity);
+            collectingDirectory = valid
+                                  && visibility == PeerShareVisibility.Public
+                                  && PeerBrowsePath.IsSameOrDescendant(directoryIdentity!, requestedIdentity);
             currentDirectoryIdentity = directoryIdentity;
             currentDirectoryWirePath = wirePath;
             return ValueTask.CompletedTask;
@@ -74,21 +76,25 @@ public sealed class OneShotPeerDirectorySource(IPeerBrowseTransport transport)
         {
             ArgumentNullException.ThrowIfNull(file);
             EnsureNoOpenFile();
+            collectingFile = false;
             if (!collectingDirectory)
                 return ValueTask.CompletedTask;
             if (currentDirectoryIdentity is null || currentDirectoryWirePath is null)
                 throw Invalid("a file appeared before its directory");
-            if (file.Size < 0 || file.AttributeCount < 0)
-                throw Invalid("a file size or attribute count was negative");
+            if (file.AttributeCount < 0)
+                throw Invalid("a file attribute count was negative");
+            if (!PeerBrowsePath.TryResolveFile(
+                    currentDirectoryIdentity,
+                    currentDirectoryWirePath,
+                    file.Filename,
+                    out currentFilePath))
+                return ValueTask.CompletedTask;
 
+            collectingFile = true;
             currentFile = file;
-            currentFilePath = PeerBrowsePath.ResolveFile(
-                currentDirectoryIdentity,
-                currentDirectoryWirePath,
-                file.Filename);
             currentExtension = file.Extension.Length == 0
                 ? null
-                : PeerIdentityValidator.ValidateRemotePath(file.Extension);
+                : PeerBrowsePath.FileExtension(file.Extension);
             currentAttributes = file.AttributeCount == 0 ? null : [];
             metadata = default;
             return ValueTask.CompletedTask;
@@ -98,7 +104,7 @@ public sealed class OneShotPeerDirectorySource(IPeerBrowseTransport transport)
             PeerBrowseWireAttribute attribute,
             CancellationToken cancellationToken = default)
         {
-            if (!collectingDirectory)
+            if (!collectingFile)
                 return ValueTask.CompletedTask;
             if (currentFile is null || currentAttributes is null)
                 throw Invalid("a file attribute appeared outside its declared file");
@@ -115,7 +121,7 @@ public sealed class OneShotPeerDirectorySource(IPeerBrowseTransport transport)
 
         public ValueTask EndFileAsync(CancellationToken cancellationToken = default)
         {
-            if (!collectingDirectory)
+            if (!collectingFile)
                 return ValueTask.CompletedTask;
             if (currentFile is null)
                 throw Invalid("a file ended before it began");
@@ -124,13 +130,14 @@ public sealed class OneShotPeerDirectorySource(IPeerBrowseTransport transport)
 
             targets.Add(new PeerFileTarget(
                 new PeerFileIdentity(identity.Username, currentFilePath.WireFilename),
-                currentFile.Size,
+                Math.Max(0, currentFile.Size),
                 currentExtension,
                 metadata.BitRate,
                 metadata.BitDepth,
                 metadata.SampleRate,
                 metadata.Length,
                 currentAttributes));
+            collectingFile = false;
             currentFile = null;
             currentExtension = null;
             currentAttributes = null;

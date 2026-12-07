@@ -9,7 +9,7 @@ function directory(entryId: number, parentDirectoryId: number | null): Entry {
     name: 'Same name', displayPath: 'Not/a/hierarchy', visibility: 'Public',
     publicMatchingFileCount: 1, publicMatchingBytes: 128,
     lockedMatchingFileCount: 0, lockedMatchingBytes: 0,
-    fileSize: null, extension: null, bitRate: null, bitDepth: null, sampleRate: null, length: null,
+    fileSize: null, extension: null, bitRate: null, bitDepth: null, sampleRate: null, length: null, invalidName: false,
   };
 }
 

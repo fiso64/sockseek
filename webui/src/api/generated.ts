@@ -10150,6 +10150,8 @@ export interface components {
             directoryId: number;
             visibility: components["schemas"]["ShareVisibility"];
             file: components["schemas"]["FileMetadataDto"];
+            /** @default false */
+            invalidName: boolean;
         };
         BrowseSearchEntryDto: {
             kind: components["schemas"]["BrowseSearchEntryKind"];
@@ -10189,6 +10191,8 @@ export interface components {
             totalSubtreeFileCount?: null | number;
             /** Format: int64 */
             totalSubtreeBytes?: null | number;
+            /** @default false */
+            invalidName: boolean;
         };
         /** @enum {unknown} */
         BrowseSearchEntryKind: "Directory" | "File";
@@ -15239,6 +15243,11 @@ export interface components {
             failure?: null | components["schemas"]["ApiErrorDto"];
             /** Format: int64 */
             revision: number;
+            /**
+             * Format: int64
+             * @default 0
+             */
+            unreadableFileCount: number;
         };
         /** @enum {unknown} */
         UserBrowsePhase: "WaitingForPeer" | "Receiving" | "Indexing" | "Ready";

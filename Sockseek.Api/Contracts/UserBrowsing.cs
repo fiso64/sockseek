@@ -45,7 +45,8 @@ public sealed record UserBrowseDto(
     DateTimeOffset UpdatedAtUtc,
     DateTimeOffset? ExpiresAtUtc,
     ApiErrorDto? Failure,
-    long Revision);
+    long Revision,
+    long UnreadableFileCount = 0);
 
 public sealed record BrowseDirectoryEntryDto(
     long DirectoryId,
@@ -63,11 +64,16 @@ public sealed record BrowseDirectoryEntryDto(
     long? TotalRecursiveFileCount = null,
     long? TotalRecursiveFileBytes = null);
 
+/// <param name="InvalidName">
+/// The peer listed a name that cannot be told apart from a path elsewhere, such
+/// as one holding a backslash. The file is shown but cannot be downloaded.
+/// </param>
 public sealed record BrowseFileEntryDto(
     long FileId,
     long DirectoryId,
     ShareVisibility Visibility,
-    FileMetadataDto File);
+    FileMetadataDto File,
+    bool InvalidName = false);
 
 [JsonConverter(typeof(JsonStringEnumConverter<BrowseSearchEntryKind>))]
 public enum BrowseSearchEntryKind
@@ -102,7 +108,8 @@ public sealed record BrowseSearchEntryDto(
     long? PublicSubtreeFileCount = null,
     long? PublicSubtreeBytes = null,
     long? TotalSubtreeFileCount = null,
-    long? TotalSubtreeBytes = null);
+    long? TotalSubtreeBytes = null,
+    bool InvalidName = false);
 
 /// <summary>
 /// A cursor page over one immutable browse revision. Totals describe the whole

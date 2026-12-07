@@ -23,7 +23,10 @@ public sealed class PeerBrowseArtifactWriter : IPeerBrowseRowSink
     private PeerBrowseFilePath filePath;
     private string? extension;
     private int attributeCount;
-    private long wireDirectoryCount, totalBytes;
+    private long directoryCount, totalBytes;
+    // The current directory or file is left out; its rows are still read through.
+    private bool skippingDirectory, skippingFile, invalidName;
+    private long skippedDirectories, skippedFiles, duplicateFiles, invalidFileNames;
     private bool completed, disposed;
 
     private PeerBrowseArtifactWriter(PeerBrowseArtifactStore store, PeerBrowseResource resource)
@@ -41,6 +44,8 @@ public sealed class PeerBrowseArtifactWriter : IPeerBrowseRowSink
         return ValueTask.FromResult(new PeerBrowseArtifactWriter(store, resource));
     }
 
+    public PeerBrowseEntryIssues Issues => new(skippedDirectories, skippedFiles, duplicateFiles, invalidFileNames);
+
     public ValueTask BeginDirectoryAsync(string wirePath, PeerShareVisibility visibility, int fileCount,
         CancellationToken cancellationToken = default)
     {
@@ -49,9 +54,16 @@ public sealed class PeerBrowseArtifactWriter : IPeerBrowseRowSink
             throw Invalid("a new directory began before the previous file ended");
         if (fileCount < 0)
             throw Invalid("directory file count cannot be negative");
-        string identity = PeerBrowsePath.NormalizeDirectoryIdentity(wirePath);
-        string[] components = identity.Split('\\');
         var directories = builder.Directories;
+        skippingDirectory = !PeerBrowsePath.TryNormalizeDirectoryIdentity(wirePath, out string? identity)
+            || directoryIds.TryGetValue(identity, out int listed) && !directories[listed - 1].Synthetic;
+        if (skippingDirectory)
+        {
+            skippedDirectories++;
+            directoryIdentity = directoryWirePath = null;
+            return ValueTask.CompletedTask;
+        }
+        string[] components = identity!.Split('\\');
         int parent = 0;
         string prefix = "";
         for (int index = 0; index < components.Length; index++)
@@ -61,8 +73,6 @@ public sealed class PeerBrowseArtifactWriter : IPeerBrowseRowSink
             if (directoryIds.TryGetValue(prefix, out int id))
             {
                 var existing = directories[id - 1];
-                if (!synthetic && !existing.Synthetic)
-                    throw Invalid("the response contains a duplicate directory identity");
                 if (!synthetic || existing.Synthetic)
                     directories[id - 1] = existing with
                     {
@@ -84,7 +94,7 @@ public sealed class PeerBrowseArtifactWriter : IPeerBrowseRowSink
         directoryIdentity = identity;
         directoryWirePath = wirePath;
         this.visibility = visibility;
-        wireDirectoryCount++;
+        directoryCount++;
         return ValueTask.CompletedTask;
     }
 
@@ -92,19 +102,23 @@ public sealed class PeerBrowseArtifactWriter : IPeerBrowseRowSink
     {
         EnsureWritable(cancellationToken);
         ArgumentNullException.ThrowIfNull(file);
-        if (directoryIdentity is null || directoryWirePath is null)
+        if (!skippingDirectory && (directoryIdentity is null || directoryWirePath is null))
             throw Invalid("a file appeared before its directory");
         if (this.file is not null)
             throw Invalid("a new file began before the previous file ended");
-        if (file.Code is < byte.MinValue or > byte.MaxValue)
-            throw Invalid("file code is outside the protocol byte range");
-        if (file.Size < 0 || file.AttributeCount < 0)
-            throw Invalid("file size or attribute count cannot be negative");
-        filePath = PeerBrowsePath.ResolveFile(directoryIdentity, directoryWirePath, file.Filename);
-        extension = file.Extension.Length > 0 ? PeerIdentityValidator.ValidateRemotePath(file.Extension) : null;
+        if (file.AttributeCount < 0)
+            throw Invalid("file attribute count cannot be negative");
         this.file = file;
         attributes.Clear();
         attributeCount = 0;
+        skippingFile = skippingDirectory;
+        if (skippingFile)
+        {
+            skippedFiles++;
+            return ValueTask.CompletedTask;
+        }
+        invalidName = !PeerBrowsePath.TryResolveFile(directoryIdentity!, directoryWirePath!, file.Filename, out filePath);
+        extension = file.Extension.Length > 0 ? PeerBrowsePath.FileExtension(file.Extension) : null;
         return ValueTask.CompletedTask;
     }
 
@@ -130,15 +144,36 @@ public sealed class PeerBrowseArtifactWriter : IPeerBrowseRowSink
             throw Invalid("a file ended before it began");
         if (attributeCount != file.AttributeCount)
             throw Invalid("a file contained fewer attributes than declared");
+        PeerBrowseWireFile ended = file;
+        file = null;
+        if (skippingFile)
+            return ValueTask.CompletedTask;
+        // A garbled size or code costs only that value.
+        long size = Math.Max(0, ended.Size);
+        int code = ended.Code is >= byte.MinValue and <= byte.MaxValue ? ended.Code : 1;
+        bool locked = visibility == PeerShareVisibility.Locked;
+        if (invalidName)
+        {
+            // Shown under its own folder so the user knows it exists, but never
+            // turned into a path: its name would point somewhere else.
+            string name = ended.Filename.Length == 0 ? "(no name)" : PeerIdentityValidator.ToDisplayText(ended.Filename);
+            if (builder.AddFile(directoryId, name, null, size, extension, code, attributes.WrittenSpan, locked, invalidName: true))
+                invalidFileNames++;
+            else
+                duplicateFiles++;
+            return ValueTask.CompletedTask;
+        }
         // Usually the wire filename is exactly the declared directory plus its
         // raw leaf. Retain an override only when the peer used different spelling.
         string? wireOverride = StringComparer.Ordinal.Equals(filePath.WireFilename, directoryWirePath + "\\" + filePath.LeafName)
             ? null : filePath.WireFilename;
-        builder.AddFile(directoryId, filePath.LeafName, wireOverride, file.Size, extension, file.Code,
-            attributes.WrittenSpan, visibility == PeerShareVisibility.Locked);
-        fileCount++;
-        totalBytes = PeerBrowseArtifact.Sum(totalBytes, file.Size);
-        file = null;
+        if (builder.AddFile(directoryId, filePath.LeafName, wireOverride, size, extension, code, attributes.WrittenSpan, locked))
+        {
+            fileCount++;
+            totalBytes = PeerBrowseArtifact.Sum(totalBytes, size);
+        }
+        else
+            duplicateFiles++;
         return ValueTask.CompletedTask;
     }
 
@@ -150,7 +185,7 @@ public sealed class PeerBrowseArtifactWriter : IPeerBrowseRowSink
         builder.Complete(cancellationToken);
         builder.Dispose();
         await store.PromoteAsync(resource, stagingPath,
-            new(wireDirectoryCount, fileCount, totalBytes), cancellationToken).ConfigureAwait(false);
+            new(directoryCount, fileCount, totalBytes), Issues.UnreadableFileCount, cancellationToken).ConfigureAwait(false);
         completed = true;
         directoryIds.Clear();
     }

@@ -201,7 +201,8 @@ internal static class UserCommands
             else
             {
                 foreach (BrowseFileEntryDto file in page.Items)
-                    Console.WriteLine($"F\t{file.FileId}\t{FormatBytes(file.File.Size)}\t{Safe(file.File.Name)}");
+                    Console.WriteLine($"F\t{file.FileId}\t{FormatBytes(file.File.Size)}\t"
+                        + $"{(file.InvalidName ? "invalid-name" : Visibility(file.Visibility))}\t{Safe(file.File.Name)}");
                 WriteNextCursor(page.NextCursor);
             }
         }
@@ -504,6 +505,11 @@ internal static class UserCommands
 
     private static string State(UserBrowseState value) => value.ToString().ToLowerInvariant();
     private static string Visibility(ShareVisibility value) => value.ToString().ToLowerInvariant();
+
+    internal static string? UnreadableFilesNote(UserBrowseDto browse)
+        => browse.UnreadableFileCount > 0
+            ? $"{browse.UnreadableFileCount:N0} listed {(browse.UnreadableFileCount == 1 ? "file" : "files")} could not be read and cannot be downloaded."
+            : null;
 
     private static string? CombineCounts(long? first, string firstLabel, long? second, string secondLabel)
         => JoinFacts(

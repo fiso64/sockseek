@@ -11210,6 +11210,10 @@
           },
           "file": {
             "$ref": "#/components/schemas/FileMetadataDto"
+          },
+          "invalidName": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -11339,6 +11343,10 @@
               "integer"
             ],
             "format": "int64"
+          },
+          "invalidName": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -30224,6 +30232,11 @@
           "revision": {
             "type": "integer",
             "format": "int64"
+          },
+          "unreadableFileCount": {
+            "type": "integer",
+            "format": "int64",
+            "default": 0
           }
         }
       },

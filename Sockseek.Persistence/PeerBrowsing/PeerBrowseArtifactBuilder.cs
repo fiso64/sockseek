@@ -34,7 +34,6 @@ internal sealed class PeerBrowseArtifactBuilder : IDisposable
     private readonly HashSet<string> runRawNames = new(StringComparer.Ordinal);
     private readonly ArrayBufferWriter<byte> text = new();
     private int runDirectory, runStart, fileCount;
-    private bool duplicate;
 
     public PeerBrowseArtifactBuilder(string path)
     {
@@ -64,8 +63,12 @@ internal sealed class PeerBrowseArtifactBuilder : IDisposable
         }
     }
 
-    public void AddFile(int directory, string rawName, string? wireOverride, long size, string? extension,
-        int code, ReadOnlySpan<byte> attributeBytes, bool locked)
+    /// <summary>
+    /// Adds a file unless its folder already has one of that name. A file with an
+    /// invalid name is listed but counts toward no totals: it cannot be downloaded.
+    /// </summary>
+    public bool AddFile(int directory, string rawName, string? wireOverride, long size, string? extension,
+        int code, ReadOnlySpan<byte> attributeBytes, bool locked, bool invalidName = false)
     {
         if (directory != runDirectory)
         {
@@ -75,8 +78,8 @@ internal sealed class PeerBrowseArtifactBuilder : IDisposable
             runDirectory = directory;
             runStart = fileCount;
         }
-        // Duplicates are reported when the response completes, as before.
-        duplicate |= !runRawNames.Add(rawName);
+        if (!runRawNames.Add(rawName))
+            return false;
         string display = PeerIdentityValidator.ToDisplayText(rawName);
         runNames.Add(display);
         Write(names, nameEnds, display);
@@ -99,21 +102,23 @@ internal sealed class PeerBrowseArtifactBuilder : IDisposable
             Directory = directory,
             Extension = extensionId,
             Code = checked((byte)code),
-            Flags = (byte)((locked ? LockedFlag : 0) | (exception ? ExceptionFlag : 0)),
+            Flags = (byte)((locked ? LockedFlag : 0) | (exception ? ExceptionFlag : 0) | (invalidName ? InvalidNameFlag : 0)),
         });
         while (directCounts.Count < directory)
             directCounts.Add(default);
-        var counts = directCounts[directory - 1];
-        counts.Add(size, locked);
-        directCounts[directory - 1] = counts;
+        if (!invalidName)
+        {
+            var counts = directCounts[directory - 1];
+            counts.Add(size, locked);
+            directCounts[directory - 1] = counts;
+        }
         fileCount++;
+        return true;
     }
 
     public void Complete(CancellationToken cancellationToken)
     {
         CloseRun();
-        if (duplicate)
-            throw PeerBrowseArtifactWriter.Invalid("the response contains a duplicate path identity");
         int count = Directories.Count;
         while (directCounts.Count < count)
             directCounts.Add(default);

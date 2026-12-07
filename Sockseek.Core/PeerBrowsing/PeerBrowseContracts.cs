@@ -56,6 +56,21 @@ public interface IPeerBrowseRowSink : IAsyncDisposable
     ValueTask CompleteAsync(CancellationToken cancellationToken = default);
 }
 
+/// <summary>
+/// What a browse left out or marked because the peer listed it wrongly. A bad
+/// entry costs only itself: a folder with an impossible path or listed twice, a
+/// repeated file name, or a file whose name cannot be placed in its folder.
+/// </summary>
+public readonly record struct PeerBrowseEntryIssues(
+    long SkippedDirectories,
+    long SkippedFiles,
+    long DuplicateFiles,
+    long InvalidFileNames)
+{
+    /// <summary>Listed files that cannot be downloaded from this browse.</summary>
+    public long UnreadableFileCount => SkippedFiles + InvalidFileNames;
+}
+
 public sealed record PeerBrowseIndexProgress(
     long DirectoryCount,
     long FileCount,

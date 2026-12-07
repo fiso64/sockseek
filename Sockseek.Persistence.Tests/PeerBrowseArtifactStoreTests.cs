@@ -333,9 +333,8 @@ public sealed class PeerBrowseArtifactStoreTests
         await store.MarkRunningAsync(resource.BrowseId);
         await using (PeerBrowseArtifactWriter writer = await store.BeginWriteAsync(resource))
         {
-            await writer.BeginDirectoryAsync("Music", PeerShareVisibility.Public, 1);
             await Assert.ThrowsExactlyAsync<PeerBrowseProtocolException>(
-                async () => await writer.BeginFileAsync(new PeerBrowseWireFile(1, @"Other\track.mp3", 1, "mp3", 0)));
+                async () => await writer.BeginFileAsync(new PeerBrowseWireFile(1, "track.mp3", 1, "mp3", 0)));
         }
 
         Assert.AreEqual(0, Directory.EnumerateFiles(Path.Combine(store.RootDirectory, "staging")).Count());
@@ -343,28 +342,62 @@ public sealed class PeerBrowseArtifactStoreTests
     }
 
     [TestMethod]
-    public async Task DeferredDuplicateFileIdentityRejectsArtifactBeforePromotion()
+    public async Task PeerListingMistakesCostOnlyTheirOwnEntries()
     {
         await using var directory = new TemporaryDirectory();
         await using var store = new PeerBrowseArtifactStore(directory.Path);
         PeerBrowseResource resource = await store.CreateQueuedAsync("local", "Peer");
         await store.MarkRunningAsync(resource.BrowseId);
-
+        PeerBrowseEntryIssues issues;
         await using (PeerBrowseArtifactWriter writer = await store.BeginWriteAsync(resource))
         {
-            await writer.BeginDirectoryAsync("Music", PeerShareVisibility.Public, 2);
-            for (int index = 0; index < 2; index++)
-            {
-                await writer.BeginFileAsync(new PeerBrowseWireFile(1, "same.mp3", 1, "mp3", 0));
-                await writer.EndFileAsync();
-            }
-
-            await Assert.ThrowsExactlyAsync<PeerBrowseProtocolException>(
-                async () => await writer.CompleteAsync());
+            await writer.BeginDirectoryAsync(@"Music\Album", PeerShareVisibility.Public, 4);
+            // A Big5 name read byte by byte: its second byte became a backslash.
+            await AddFileAsync(writer, @"09 ╗\¬.mp3", 5, "mp3");
+            await AddFileAsync(writer, "same.mp3", 10, "mp3");
+            await AddFileAsync(writer, "same.mp3", 10, "mp3");
+            await AddFileAsync(writer, "garbled.mp3", -1, "\ud800");
+            await writer.BeginDirectoryAsync(@"Music\..\Escape", PeerShareVisibility.Public, 1);
+            await AddFileAsync(writer, "outside.mp3", 20, "mp3");
+            await writer.BeginDirectoryAsync(@"Music/Album", PeerShareVisibility.Public, 1);
+            await AddFileAsync(writer, "again.mp3", 30, "mp3");
+            await writer.CompleteAsync();
+            issues = writer.Issues;
         }
 
-        Assert.AreEqual(0, Directory.EnumerateFiles(Path.Combine(store.RootDirectory, "staging")).Count());
-        Assert.AreEqual(0, Directory.EnumerateFiles(Path.Combine(store.RootDirectory, "artifacts")).Count());
+        Assert.AreEqual(new PeerBrowseEntryIssues(SkippedDirectories: 2, SkippedFiles: 2, DuplicateFiles: 1, InvalidFileNames: 1), issues);
+        PeerBrowseResource complete = (await store.GetAsync(resource.BrowseId))!;
+        Assert.AreEqual(PeerBrowseState.Complete, complete.State);
+        Assert.AreEqual(3, complete.UnreadableFileCount);
+        Assert.AreEqual(2, complete.FileCount);
+        Assert.AreEqual(10, complete.TotalFileBytes);
+        PeerBrowseDirectoryEntry album = (await store.ReadDirectoriesAsync(
+            resource.BrowseId, null, null, true, null, null, 10)).Items.Single(item => item.DisplayPath == @"Music\Album");
+        Assert.AreEqual(2, album.RecursiveFileCount);
+        var files = (await store.ReadFilesAsync(resource.BrowseId, album.DirectoryId, null, null, null, 10)).Items;
+        Assert.AreEqual(3, files.Count);
+        PeerBrowseFileEntry invalid = files.Single(file => file.InvalidName);
+        PeerBrowseFileEntry garbled = files.Single(file => file.Name == "garbled.mp3");
+        Assert.AreEqual(0, garbled.Size);
+        Assert.IsNull(garbled.Extension);
+
+        PeerBrowseDownloadResolution resolution = await store.ResolveDownloadSelectionAsync(
+            resource.BrowseId, [album.DirectoryId], []);
+        CollectionAssert.AreEquivalent(
+            new[] { @"Music\Album\garbled.mp3", @"Music\Album\same.mp3" },
+            resolution.Plans.Single().Entries.Select(entry => entry.Target.Filename).ToArray());
+        await Assert.ThrowsExactlyAsync<PeerBrowseSelectionException>(
+            async () => await store.ResolveDownloadSelectionAsync(resource.BrowseId, [], [invalid.FileId]));
+        PeerDirectorySnapshot snapshot = await store.ReadDirectoryAsync(
+            resource.BrowseId, new PeerDirectoryIdentity("Peer", @"Music\Album"));
+        Assert.AreEqual(2, snapshot.Files.Count);
+
+        // Filtering to the folder, as its link does, lists it too, outside the totals.
+        PeerBrowseSearchPage filtered = await store.SearchAsync(resource.BrowseId, @"Music\Album", null, null, null, 10);
+        PeerBrowseSearchEntry listed = filtered.Items.Single(item => item.InvalidName);
+        Assert.AreEqual(invalid.FileId, listed.EntryId);
+        Assert.AreEqual(0, listed.PublicMatchingFileCount);
+        Assert.AreEqual(2, filtered.PublicMatchingFileCount);
     }
 
     [TestMethod]

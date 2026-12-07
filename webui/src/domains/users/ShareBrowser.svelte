@@ -48,6 +48,7 @@
   // The parent keys the browser by immutable generation.
   const source = untrack(() => input);
   const browse = source;
+  const INVALID_NAME = 'The peer listed this file under a name that cannot be downloaded';
   const sharePageSize = 1_000;
   const saved = untrack(() => session.snapshot?.browseId === source.browseId ? session.snapshot : undefined);
   const previous = untrack(() => position);
@@ -257,7 +258,7 @@
     const counts = new Map<string, number>();
     if (!filterQuery || !selected.size) return counts;
     const matches = new Set(collectedMatches);
-    for (const item of filterItems) if (item.kind === 'File' && item.visibility === 'Public') matches.add(`f:${item.entryId}`);
+    for (const item of filterItems) if (item.kind === 'File' && item.visibility === 'Public' && !item.invalidName) matches.add(`f:${item.entryId}`);
     for (const key of matches) {
       if (!isSelectionChecked(key)) continue;
       const visited = new Set<string>();
@@ -519,7 +520,7 @@
           parents.set(key, item.parentDirectoryId == null ? null : String(item.parentDirectoryId));
           continue;
         }
-        if (item.visibility !== 'Public') continue;
+        if (item.visibility !== 'Public' || item.invalidName) continue;
         matches.add(key);
         const parent = String(item.directoryId);
         let matched = false;
@@ -608,9 +609,10 @@
     } else {
       const file = loadedFiles.get(id);
       const visibility = file?.visibility ?? filtered?.visibility;
+      const downloadable = visibility === 'Public' && !(file?.invalidName ?? filtered?.invalidName);
       if (visibility != null) return {
-        count: visibility === 'Public' ? 1 : 0,
-        bytes: visibility === 'Public' ? file?.file.size ?? filtered?.fileSize ?? 0 : 0,
+        count: downloadable ? 1 : 0,
+        bytes: downloadable ? file?.file.size ?? filtered?.fileSize ?? 0 : 0,
       };
     }
     return selectedSizes.get(key) ?? { count: 0, bytes: 0 };
@@ -763,6 +765,7 @@
             <span class="shares-username" data-testid="shares-username">{browse.username}</span>
             <span class="shares-identity-facts">
               <span>{formatBytes(browse.totalFileBytes)} shared</span>
+              {#if browse.unreadableFileCount}<span data-testid="shares-unreadable" title="The peer listed these files under names or folders that cannot be downloaded.">{formatCount(browse.unreadableFileCount)} {browse.unreadableFileCount === 1 ? 'file' : 'files'} could not be read</span>{/if}
               {#if fetchedAt}<span class="shares-fetched" data-testid="shares-fetched">Fetched <RelativeTime timestamp={fetchedAt} lowercase /></span>{/if}
             </span>
           </div>
@@ -842,8 +845,8 @@
                     <button type="button" class="share-row-more" tabindex="-1" aria-label="More actions" aria-haspopup="menu" data-action="share-row-menu" onclick={openRowMenu}></button>
                   </div>
                 {:else}
-                  <label data-keyboard-item={key} data-range-toggle data-range-disabled={selectionCount(key) === 0 || undefined} tabindex="-1" class="share-tree-row file" style={`--share-depth:${depth}`} title={isInheritedSelection(key) && isSelectionChecked(key) ? 'Included by a selected parent folder' : undefined}>
-                    {#if item.visibility === 'Locked'}<LockedIndicator />{:else if source.download}<input type="checkbox" checked={isSelectionChecked(key)}  onchange={(event) => setSelection([key], (event.currentTarget as HTMLInputElement).checked)}/>{/if}
+                  <label data-keyboard-item={key} data-range-toggle data-range-disabled={selectionCount(key) === 0 || undefined} tabindex="-1" class="share-tree-row file" class:invalid-name={item.invalidName} style={`--share-depth:${depth}`} title={isInheritedSelection(key) && isSelectionChecked(key) ? 'Included by a selected parent folder' : undefined}>
+                    {#if item.visibility === 'Locked'}<LockedIndicator />{:else if item.invalidName}<LockedIndicator reason={INVALID_NAME} />{:else if source.download}<input type="checkbox" checked={isSelectionChecked(key)}  onchange={(event) => setSelection([key], (event.currentTarget as HTMLInputElement).checked)}/>{/if}
                     <span class="share-tree-toggle-spacer"></span>
                     <span class="share-tree-icon">{@render fileTypeMark(typeMark({ extension: item.extension, filename: item.name }))}</span>
                     <strong class="share-tree-name" title={item.displayPath}>{@render matchedFileName(item.name)}</strong>
@@ -901,9 +904,9 @@
                 </div>
               {:else}
                 {@const key = `f:${row.entry.fileId}`}
-                <label data-keyboard-item={key} data-range-toggle data-range-disabled={selectionCount(key) === 0 || undefined} tabindex="-1" class="share-tree-row file" style={`--share-depth:${row.depth}`}
+                <label data-keyboard-item={key} data-range-toggle data-range-disabled={selectionCount(key) === 0 || undefined} tabindex="-1" class="share-tree-row file" class:invalid-name={row.entry.invalidName} style={`--share-depth:${row.depth}`}
                   title={isInheritedSelection(key) && isSelectionChecked(key) ? 'Included by a selected parent folder' : undefined}>
-                  {#if row.entry.visibility === 'Locked'}<LockedIndicator />{:else if source.download}<input type="checkbox" checked={isSelectionChecked(key)}
+                  {#if row.entry.visibility === 'Locked'}<LockedIndicator />{:else if row.entry.invalidName}<LockedIndicator reason={INVALID_NAME} />{:else if source.download}<input type="checkbox" checked={isSelectionChecked(key)}
                     onchange={(event) => setSelection([key], (event.currentTarget as HTMLInputElement).checked)}/>{/if}
                   <span class="share-tree-toggle-spacer"></span>
                   <span class="share-tree-icon">
