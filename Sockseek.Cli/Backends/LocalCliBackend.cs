@@ -24,7 +24,7 @@ internal sealed class LocalCliBackend
     private readonly DaemonClientStore daemonStore = new();
     private readonly IAsyncDisposable publication;
     private readonly ConcurrentDictionary<Guid, byte> liveWorkflowSubscriptions = [];
-    private readonly ConcurrentDictionary<LocalFileProjectionKey, LocalFileProjectionState>
+    private readonly ConcurrentDictionary<(Guid JobId, FileSearchProjection Projection), LocalFileProjectionState>
         fileProjectionStates = [];
     private volatile bool liveDaemonSubscription;
     private readonly SoulseekClientManager? session;
@@ -177,7 +177,7 @@ internal sealed class LocalCliBackend
                         ?? new SongQuery { Title = searchJob.QueryText }))
                     with { IncludeFullResults = request.IncludeFullResults };
             LocalFileProjectionState state = fileProjectionStates.GetOrAdd(
-                LocalFileProjectionKey.Create(searchJob.Id, projection),
+                (searchJob.Id, projection),
                 _ => new LocalFileProjectionState(
                     projection,
                     searchJob.Config.Search,
@@ -502,30 +502,6 @@ internal sealed class LocalCliBackend
     private TJob? GetRuntimeJob<TJob>(Guid jobId)
         where TJob : Job
         => engine.GetJob(jobId) as TJob;
-
-    private sealed record LocalFileProjectionKey(
-        Guid JobId,
-        string Artist,
-        string Title,
-        string Album,
-        string Uri,
-        int Length,
-        bool ArtistMaybeWrong,
-        bool IncludeFullResults)
-    {
-        public static LocalFileProjectionKey Create(
-            Guid jobId,
-            FileSearchProjection projection)
-            => new(
-                jobId,
-                projection.Query.Artist,
-                projection.Query.Title,
-                projection.Query.Album,
-                projection.Query.URI,
-                projection.Query.Length,
-                projection.Query.ArtistMaybeWrong,
-                projection.IncludeFullResults);
-    }
 
     private sealed class LocalFileProjectionState
     {
