@@ -1,0 +1,378 @@
+using System.IO.Compression;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text.Json;
+using Microsoft.Extensions.Options;
+using Sockseek.Api;
+
+namespace Sockseek.Server.SearchCompletions;
+
+/// <summary>
+/// Keeps the suggestion index in the data directory matching the latest release of
+/// sockseek-search-index: the standard files, plus the long tail for the full index.
+/// Nothing is downloaded until an index is chosen, in the web UI or the settings.
+/// </summary>
+/// <remarks>
+/// Each release has a manifest per index format; a daemon reads only the format it
+/// understands, so a release that changes the format leaves older daemons on their
+/// last index. Files are decompressed beside their place and checked before they
+/// replace it, so a failed download leaves the index as it was.
+/// </remarks>
+public sealed class SearchCompletionIndex(
+    IOptions<ServerOptions> options,
+    EngineStateStore state,
+    ILogger<SearchCompletionIndex> logger,
+    string directory,
+    HttpMessageHandler? handler = null) : BackgroundService
+{
+    internal const int Format = 2;
+    private const string Releases = "https://github.com/fiso64/sockseek-search-index/releases/";
+    private const string InstalledFile = "installed.json";
+    private static readonly TimeSpan Interval = TimeSpan.FromHours(24);
+    private static readonly TimeSpan ProgressInterval = TimeSpan.FromMilliseconds(500);
+    // A whole file may take hours on a slow line; a connection that stops delivering is given up.
+    private static readonly TimeSpan StallTimeout = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan ManifestTimeout = TimeSpan.FromSeconds(30);
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
+
+    private readonly HttpClient http = CreateClient(handler);
+    private readonly SemaphoreSlim wake = new(0);
+    // Written by the sync loop only; the state published shows it.
+    private SearchIndexDownloadDto? download;
+
+    /// <summary>
+    /// Checks again soon: after a settings change, to retry a failed download, or when the index has gone
+    /// missing. Wakes while a check is pending or running add at most one more check.
+    /// </summary>
+    public void Wake()
+    {
+        lock (wake)
+            if (wake.CurrentCount == 0)
+                wake.Release();
+    }
+
+    /// <summary>What each index costs to download and keep, from the latest release.</summary>
+    public async Task<SearchIndexSizesDto> GetSizesAsync(CancellationToken cancellationToken)
+    {
+        Manifest manifest = await FetchManifestAsync(cancellationToken).ConfigureAwait(false);
+        SearchIndexSizeDto Size(IEnumerable<ManifestFile> files)
+            => new(files.Sum(file => file.DownloadBytes), files.Sum(file => file.DiskBytes));
+        return new(Size(manifest.Files.Where(file => file.Index == "standard")), Size(manifest.Files));
+    }
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        try
+        {
+            while (true)
+            {
+                await SyncAsync(stoppingToken).ConfigureAwait(false);
+                await wake.WaitAsync(Interval, stoppingToken).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
+    }
+
+    /// <summary>Downloads what the chosen index lacks and removes what it no longer needs.</summary>
+    internal async Task SyncAsync(CancellationToken cancellationToken)
+    {
+        WebUiOptions web = options.Value.WebUi;
+        string? index = web.SearchCompletions ? web.SearchCompletionIndex : null;
+        // Without an index on disk, a chosen one shows as starting at once, not after the manifest arrives.
+        if (index is not null && (download is null || download.Error is not null) && !File.Exists(Path.Combine(directory, "index.db")))
+            download = new(0, 0);
+        Publish();
+        if (index is null)
+            return;
+        Manifest manifest;
+        try
+        {
+            manifest = await FetchManifestAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (IsUnavailable(exception, cancellationToken))
+        {
+            // An installed index keeps working offline; only a missing one makes this a failure.
+            if (File.Exists(Path.Combine(directory, "index.db")))
+            {
+                logger.LogDebug(exception, "Could not check for a newer search index");
+                return;
+            }
+            Fail(exception, "Could not read the search index manifest");
+            return;
+        }
+
+        Installed installed = ReadInstalled();
+        List<ManifestFile> wanted = manifest.Files.Where(file => index == "full" || file.Index == "standard").ToList();
+        foreach (string name in installed.Files.Keys.Except(wanted.Select(file => file.Name)).ToList())
+        {
+            Remove(name);
+            installed.Files.Remove(name);
+            WriteInstalled(installed);
+            logger.LogInformation("Removed {File} from the search index", name);
+        }
+        List<ManifestFile> missing = wanted
+            .Where(file => installed.Files.GetValueOrDefault(file.Name) != file.Sha256 || !File.Exists(Path.Combine(directory, file.Name)))
+            .ToList();
+        if (missing.Count == 0)
+        {
+            download = null;
+            Publish();
+            return;
+        }
+
+        long total = missing.Sum(file => file.DownloadBytes);
+        long started = TimeProvider.System.GetTimestamp();
+        logger.LogInformation("Downloading search index {Version}: {Files}, {Bytes} bytes",
+            manifest.Version, string.Join(", ", missing.Select(file => file.Name)), total);
+        long done = 0;
+        download = new(0, total);
+        Publish();
+        try
+        {
+            Directory.CreateDirectory(directory);
+            foreach (ManifestFile file in missing)
+            {
+                await InstallAsync(manifest.Version, file, done, total, cancellationToken).ConfigureAwait(false);
+                done += file.DownloadBytes;
+                installed.Files[file.Name] = file.Sha256;
+                WriteInstalled(installed with { Version = manifest.Version });
+            }
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested
+            && exception is HttpRequestException or IOException or InvalidDataException or UnauthorizedAccessException
+                or OperationCanceledException or JsonException)
+        {
+            Fail(exception, $"Could not download search index {manifest.Version}");
+            return;
+        }
+        download = null;
+        Publish();
+        logger.LogInformation("Installed search index {Version} in {Duration}", manifest.Version,
+            TimeProvider.System.GetElapsedTime(started));
+    }
+
+    private async Task InstallAsync(string version, ManifestFile file, long done, long total, CancellationToken cancellationToken)
+    {
+        string path = Path.Combine(directory, file.Name), part = path + ".part", packed = path + ".br.part";
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        try
+        {
+            // The download writes the packed file at network speed while unpacking follows it, so the
+            // progress reaches its end when the download does even if the disk is still catching up.
+            // Unbuffered, so every byte counted as written is in the file for the reader.
+            var growing = new GrowingFile(new FileStream(packed, FileMode.Create, FileAccess.Write, FileShare.Read | FileShare.Delete, bufferSize: 0));
+            Task downloading = StopOtherOnFailure(DownloadAsync(version, file, growing, done, total, stop.Token), stop);
+            Task unpacking = StopOtherOnFailure(UnpackAsync(packed, growing, part, file, stop.Token), stop);
+            try
+            {
+                await Task.WhenAll(downloading, unpacking).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                // One side stopped the other: report what went wrong rather than the stop.
+                Exception? cause = downloading.Exception?.InnerException ?? unpacking.Exception?.InnerException;
+                if (cause is null) throw;
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(cause);
+            }
+            // Suggestions read the file through pooled connections; let them go before replacing it.
+            SearchCompletionService.Release(path);
+            File.Move(part, path, overwrite: true);
+        }
+        finally
+        {
+            File.Delete(packed);
+            File.Delete(part);
+        }
+    }
+
+    private static async Task StopOtherOnFailure(Task task, CancellationTokenSource stop)
+    {
+        try
+        {
+            await task.ConfigureAwait(false);
+        }
+        catch
+        {
+            stop.Cancel();
+            throw;
+        }
+    }
+
+    private async Task DownloadAsync(string version, ManifestFile file, GrowingFile growing, long done, long total, CancellationToken cancellationToken)
+    {
+        await using FileStream output = growing.Output;
+        using var stall = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        stall.CancelAfter(StallTimeout);
+        try
+        {
+            using HttpResponseMessage response = await http.GetAsync($"{Releases}download/{Uri.EscapeDataString(version)}/{Uri.EscapeDataString(file.Asset)}",
+                HttpCompletionOption.ResponseHeadersRead, stall.Token).ConfigureAwait(false);
+            response.EnsureSuccessStatusCode();
+            await using Stream body = await response.Content.ReadAsStreamAsync(stall.Token).ConfigureAwait(false);
+            byte[] buffer = new byte[1 << 20];
+            long received = 0, lastReport = 0;
+            int read;
+            while ((read = await body.ReadAsync(buffer, stall.Token).ConfigureAwait(false)) > 0)
+            {
+                stall.CancelAfter(StallTimeout);
+                await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+                received += read;
+                growing.Grew(received);
+                if (TimeProvider.System.GetElapsedTime(lastReport) >= ProgressInterval)
+                {
+                    lastReport = TimeProvider.System.GetTimestamp();
+                    download = new(done + received, total);
+                    Publish();
+                }
+            }
+        }
+        catch (OperationCanceledException) when (stall.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            throw new IOException("The download stalled.");
+        }
+        growing.Complete();
+        download = new(done + file.DownloadBytes, total, Unpacking: true);
+        Publish();
+    }
+
+    private static async Task UnpackAsync(string packed, GrowingFile growing, string part, ManifestFile file, CancellationToken cancellationToken)
+    {
+        await using var input = new FileStream(packed, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 0);
+        await using var unpacked = new BrotliStream(new FollowingStream(input, growing, cancellationToken), CompressionMode.Decompress);
+        await using FileStream output = File.Create(part);
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        byte[] buffer = new byte[1 << 20];
+        int read;
+        while ((read = await unpacked.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+        {
+            hash.AppendData(buffer, 0, read);
+            await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+        }
+        if (!Convert.ToHexStringLower(hash.GetHashAndReset()).Equals(file.Sha256, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException($"{file.Name} does not match its checksum.");
+    }
+
+    private void Remove(string name)
+    {
+        string path = Path.Combine(directory, name);
+        SearchCompletionService.Release(path);
+        File.Delete(path);
+    }
+
+    private void Fail(Exception exception, string message)
+    {
+        logger.LogError(exception, "{Message}", message);
+        download = new(download?.ReceivedBytes ?? 0, download?.TotalBytes ?? 0, exception.Message);
+        Publish();
+    }
+
+    private void Publish()
+    {
+        WebUiOptions web = options.Value.WebUi;
+        state.UpdateSearchCompletions(web.SearchCompletions
+            ? new(web.SearchCompletionCovers, web.SearchCompletionIndex, File.Exists(Path.Combine(directory, "index.db")),
+                web.SearchCompletionIndex is null ? null : download)
+            : null);
+    }
+
+    private async Task<Manifest> FetchManifestAsync(CancellationToken cancellationToken)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(ManifestTimeout);
+        return await http.GetFromJsonAsync<Manifest>($"{Releases}latest/download/manifest-{Format}.json", Json, timeout.Token)
+            .ConfigureAwait(false) ?? throw new JsonException("The manifest is empty.");
+    }
+
+    private Installed ReadInstalled()
+    {
+        try
+        {
+            using FileStream stream = File.OpenRead(Path.Combine(directory, InstalledFile));
+            return JsonSerializer.Deserialize<Installed>(stream, Json) ?? new(null, []);
+        }
+        catch (Exception exception) when (exception is IOException or JsonException or UnauthorizedAccessException)
+        {
+            // Without a record, every file counts as missing and is downloaded again.
+            return new(null, []);
+        }
+    }
+
+    private void WriteInstalled(Installed installed)
+    {
+        string path = Path.Combine(directory, InstalledFile);
+        File.WriteAllText(path + ".part", JsonSerializer.Serialize(installed, Json));
+        File.Move(path + ".part", path, overwrite: true);
+    }
+
+    private static bool IsUnavailable(Exception exception, CancellationToken cancellationToken)
+        => !cancellationToken.IsCancellationRequested
+            && exception is HttpRequestException or OperationCanceledException or JsonException;
+
+    private static HttpClient CreateClient(HttpMessageHandler? handler)
+    {
+        var client = handler is null ? new HttpClient() : new HttpClient(handler, disposeHandler: false);
+        client.Timeout = Timeout.InfiniteTimeSpan;
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("Sockseek");
+        return client;
+    }
+
+    /// <param name="Index">The smallest index that includes the file: standard, or full for the long tail.</param>
+    /// <param name="Asset">The compressed file's name among the release's assets.</param>
+    private sealed record ManifestFile(string Name, string Index, string Asset, long DownloadBytes, long DiskBytes, string Sha256);
+    private sealed record Manifest(string Version, List<ManifestFile> Files);
+    private sealed record Installed(string? Version, Dictionary<string, string> Files);
+
+    /// <summary>A file being written, which a reader follows up to where the writer has got.</summary>
+    private sealed class GrowingFile(FileStream output)
+    {
+        private readonly SemaphoreSlim grown = new(0);
+        private long length;
+        private bool complete;
+        public FileStream Output => output;
+        public long Length => Volatile.Read(ref length);
+        public bool IsComplete => Volatile.Read(ref complete);
+        public void Grew(long written) { Volatile.Write(ref length, written); Signal(); }
+        public void Complete() { Volatile.Write(ref complete, true); Signal(); }
+        public Task WaitAsync(CancellationToken cancellationToken) => grown.WaitAsync(cancellationToken);
+        private void Signal()
+        {
+            lock (grown)
+                if (grown.CurrentCount == 0)
+                    grown.Release();
+        }
+    }
+
+    /// <summary>Reads a growing file, waiting at its end until the writer adds more or finishes.</summary>
+    private sealed class FollowingStream(FileStream input, GrowingFile file, CancellationToken stop) : Stream
+    {
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => input.Position; set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => ReadAsync(buffer.AsMemory(offset, count)).AsTask().GetAwaiter().GetResult();
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            while (true)
+            {
+                // Completion is read before the length, so a finished writer's last bytes are never missed.
+                bool complete = file.IsComplete;
+                long available = file.Length - input.Position;
+                if (available > 0)
+                    return await input.ReadAsync(buffer[..(int)Math.Min(buffer.Length, available)], cancellationToken).ConfigureAwait(false);
+                if (complete)
+                    return 0;
+                await file.WaitAsync(stop).ConfigureAwait(false);
+            }
+        }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) input.Dispose();
+            base.Dispose(disposing);
+        }
+    }
+}

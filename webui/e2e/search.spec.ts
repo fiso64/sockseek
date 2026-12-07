@@ -1164,48 +1164,76 @@ test('distinguishes waiting for peers from a completed search with no returned f
   await expect(page.locator('.search-results-empty')).toHaveText('No resultsNo files were returned by peers.');
 });
 
-test('explains search modes once, until the mode menu is found', async ({ page }) => {
-  // The query keeps the fixtures from marking the hint as seen.
-  await page.goto('/jobs?search-modes-hint');
-  const hint = page.getByTestId('search-modes-hint');
-  await expect(hint).toHaveCount(0);
+test('asks which suggestion index to download before downloading one', async ({ page, daemon }) => {
+  await daemon.command('search-completions-unchosen');
+  await page.route('**/api/search-completions/index', route => route.fulfill({ json: {
+    standard: { downloadBytes: 450_000_000, diskBytes: 900_000_000 },
+    full: { downloadBytes: 1_600_000_000, diskBytes: 2_700_000_000 },
+  } }));
+  const stored: unknown[] = [];
+  // Tests have no settings file; the choice is what the window stores.
+  await page.route('**/api/settings', route => {
+    stored.push(route.request().postDataJSON());
+    return route.fulfill({ json: { settings: [] } });
+  });
+  await page.goto('/jobs');
+  const prompt = page.getByTestId('search-index');
+  await expect(page.locator('#global-search-simple')).toBeVisible();
+  await expect(prompt).toHaveCount(0);
+  await chooseSearchMode(page, 'Album Search');
   await page.locator('#global-search-simple').focus();
-  await expect(hint).toContainText('Album Search');
-  await page.getByRole('button', { name: /Search result mode:.*Choose mode/ }).click();
-  await expect(hint).toHaveCount(0);
-  await page.reload();
+  await expect(prompt.locator('[data-action="search-index-standard"]')).toContainText('450 MB');
+  // Opening the mode menu from an unfocused bar shows nothing behind it; closing the menu does.
+  await page.locator('#global-search-simple').press('Escape');
+  await expect(prompt).toHaveCount(0);
+  const picker = page.getByRole('button', { name: /Search result mode:.*Choose mode/ });
+  await picker.click();
+  await expect(page.getByRole('menuitemradio', { name: 'Album Search', exact: true })).toBeVisible();
+  await expect(prompt).toHaveCount(0);
+  await picker.click();
+  await expect(prompt).toBeVisible();
+  await prompt.locator('[data-action="search-index-standard"]').click();
+  expect(stored).toEqual([{ changes: [{ name: 'web-search-completion-index', text: 'standard' }] }]);
+  // File Search has no suggestions to offer.
+  await chooseSearchMode(page, 'File Search');
   await page.locator('#global-search-simple').focus();
-  await expect(page.locator('#global-search-simple')).toBeFocused();
-  await expect(hint).toHaveCount(0);
+  await expect(prompt).toHaveCount(0);
 });
 
-test('fills in a chosen album suggestion with its track count', async ({ page, daemon }) => {
+test('fills in a chosen album suggestion with its track counts', async ({ page, daemon }) => {
   await daemon.command('search-completions');
-  // Deezer is not reachable from tests: the daemon's answer is stubbed in the browser.
+  // The daemon's answer is stubbed in the browser: tests have no index.
   const asked: string[] = [];
   let answer = () => {};
   const held = new Promise<void>(resolve => answer = resolve);
   await page.route('**/api/search-completions?**', async route => {
-    asked.push(new URL(route.request().url()).searchParams.get('q')!);
+    const q = new URL(route.request().url()).searchParams.get('q')!;
+    if (q === 'zzyzx') return route.fulfill({ json: { items: [], nextOffset: null } });
+    asked.push(q);
     await held;
     if (new URL(route.request().url()).searchParams.get('offset') === '16')
       return route.fulfill({ json: { items: [
-        { title: 'Kid A', artist: 'Radiohead', coverUrl: null, trackCount: 10 },
-        { title: 'Amnesiac', artist: 'Radiohead', coverUrl: null, trackCount: 11 },
+        { title: 'Kid A', artist: 'Radiohead', coverUrl: null, minTrackCount: 10, maxTrackCount: 11 },
+        { title: 'Amnesiac', artist: 'Radiohead', coverUrl: null, minTrackCount: 11, maxTrackCount: 11 },
       ], nextOffset: null } });
     return route.fulfill({ json: { items: [
-      { title: 'OK Computer', artist: 'Radiohead', coverUrl: null, trackCount: 12 },
-      { title: 'Kid A', artist: 'Radiohead', coverUrl: null, trackCount: 10 },
+      { title: 'OK Computer', artist: 'Radiohead', coverUrl: null, minTrackCount: 12, maxTrackCount: 23 },
+      { title: 'Kid A', artist: 'Radiohead', coverUrl: null, minTrackCount: 10, maxTrackCount: 11 },
     ], nextOffset: 16 } });
   });
   await page.goto('/jobs');
   await chooseSearchMode(page, 'Album Search');
   const input = page.locator('#global-search-simple');
-  await input.fill('radioh');
   const list = page.getByTestId('search-completions');
-  // Placeholder rows show while the first suggestions load.
-  await expect(list).toHaveAttribute('aria-busy', 'true');
-  await expect(list.getByRole('option')).toHaveCount(0);
+  // Text that matches nothing never opens the menu.
+  const unmatched = page.waitForResponse(response => response.url().includes('q=zzyzx'));
+  await input.fill('zzyzx');
+  await unmatched;
+  await expect(list).toHaveCount(0);
+  // Nor does a pending answer: the menu opens with the suggestions.
+  await input.fill('radioh');
+  await expect.poll(() => asked).toEqual(['radioh']);
+  await expect(list).toHaveCount(0);
   answer();
   await expect(list.getByRole('option')).toHaveCount(3);
   await expect(list).toHaveAttribute('aria-busy', 'false');
@@ -1241,11 +1269,59 @@ test('fills in a chosen album suggestion with its track count', async ({ page, d
   await title.press('Enter');
   const job = (await submitted).postDataJSON();
   expect(job.job.albumQuery).toMatchObject({ artist: 'Radiohead', album: 'Kid A' });
-  expect(job.options.downloadSettings.search.necessaryFolderCond).toMatchObject({ minTrackCount: 10, maxTrackCount: 10 });
-  // Emptying the field removes what the suggestion inserted.
-  await page.locator('#global-search-artist').fill('');
+  // The minimum only: an album-search auto-profile turns extract-max-tracks off.
+  expect(job.options.downloadSettings.search.necessaryFolderCond).toEqual({ minTrackCount: 10 });
+  // Emptying the title removes what the suggestion inserted, even with the artist kept.
   await page.locator('#global-search-title').fill('');
   await expect(page.getByTestId('search-config-toggle').locator('.settings-disclosure-customized')).toHaveCount(0);
+  await page.locator('#global-search-artist').fill('');
+  // Alt+S merges and splits, starting at the first field. Tab takes only a suggestion's artist;
+  // the title is left to type.
+  await page.locator('#global-search-title').press('Alt+s');
+  await input.fill('radiohead kid');
+  await page.locator('#global-search-simple').press('Alt+s');
+  await expect(page.locator('#global-search-artist')).toBeFocused();
+  await expect(title).toHaveValue('radiohead kid');
+  await page.locator('#global-search-artist').press('Alt+s');
+  await expect(list).toBeVisible();
+  await input.press('ArrowDown');
+  await input.press('Tab');
+  await expect(page.locator('#global-search-artist')).toHaveValue('Radiohead');
+  await expect(title).toHaveValue('');
+  await expect(title).toBeFocused();
+  // Right opens a suggestion's other ways to insert it, and Left goes back.
+  const customized = page.getByTestId('search-config-toggle').locator('.settings-disclosure-customized');
+  await title.fill('ok');
+  await expect(list.getByRole('option')).toHaveCount(3);
+  await title.press('ArrowDown');
+  await title.press('ArrowRight');
+  await expect(list.locator('[data-action^="search-completion-insert-"]')).toHaveCount(4);
+  await title.press('ArrowLeft');
+  await expect(list.getByRole('option').first()).toHaveAttribute('aria-selected', 'true');
+  // Shift+Tab inserts the title alone, with its track counts.
+  await title.press('Shift+Tab');
+  await expect(page.locator('#global-search-artist')).toHaveValue('');
+  await expect(title).toHaveValue('OK Computer');
+  await expect(customized).toBeVisible();
+  // The chevron opens them too: artist and title without the track counts.
+  await title.fill('');
+  await expect(customized).toHaveCount(0);
+  await title.fill('ok');
+  await expect(list.getByRole('option')).toHaveCount(3);
+  await list.locator('[data-action="search-completion-options"]').first().click();
+  await list.locator('[data-action="search-completion-insert-unbounded"]').click();
+  await expect(page.locator('#global-search-artist')).toHaveValue('Radiohead');
+  await expect(title).toHaveValue('OK Computer');
+  await expect(customized).toHaveCount(0);
+  // Ctrl+Enter on a suggestion inserts it and downloads, as it does for typed text.
+  await title.fill('');
+  await title.fill('ok');
+  await expect(list.getByRole('option')).toHaveCount(3);
+  await title.press('ArrowDown');
+  await title.press('Control+Enter');
+  const dialog = page.getByRole('dialog', { name: 'New job', exact: true });
+  await expect(dialog.getByPlaceholder('Artist…', { exact: true })).toHaveValue('Radiohead');
+  await expect(dialog.getByPlaceholder('Album title…', { exact: true })).toHaveValue('OK Computer');
 });
 
 test('cycles search modes from focused inputs', async ({ page }) => {

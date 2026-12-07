@@ -662,6 +662,8 @@ static async Task RunScenarioAsync(string distribution, ScenarioOptions scenario
             new ServerOptions
             {
                 Authentication = new() { PasswordHash = "AQAAAAIAAYagAAAAEXNvY2tzZWVrLWZpeHR1cmUhLYKb2YbUDRN/4hvcRClorEeUEsqeimyd/peWr4DCr5Q=", AllowHttp = true },
+                // Journeys that use suggestions turn them on; the others never see the index prompt.
+                WebUi = new() { SearchCompletions = false },
                 Engine = new EngineSettings
                 {
                     Username = "e2e-local",
@@ -770,10 +772,35 @@ static async Task RunScenarioAsync(string distribution, ScenarioOptions scenario
                             bool.Parse(parts[3]) ? 17 : null));
                     break;
                 }
+                case "search-completions-unchosen":
+                {
+                    var webUi = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<ServerOptions>>().Value;
+                    webUi.WebUi = webUi.WebUi with { SearchCompletions = true };
+                    app.Services.GetRequiredService<Sockseek.Server.SearchCompletions.SearchCompletionIndex>().Wake();
+                    break;
+                }
                 case "search-completions":
                 {
                     var webUi = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<ServerOptions>>().Value;
                     webUi.WebUi = webUi.WebUi with { SearchCompletions = true };
+                    // The browser stubs the suggestions; an index file only has to be there for them to be offered.
+                    Directory.CreateDirectory(Path.Combine(dataDirectory, "search-completions"));
+                    File.WriteAllBytes(Path.Combine(dataDirectory, "search-completions", "index.db"), []);
+                    app.Services.GetRequiredService<Sockseek.Server.SearchCompletions.SearchCompletionIndex>().Wake();
+                    // As in the auto-profiles guide: album searches from the search bar keep their own maximum.
+                    app.Services.GetRequiredService<EngineSupervisor>().Submissions.ReloadProfiles(new ProfileCatalog
+                    {
+                        DefaultProfile = new SettingsProfile { Name = "defaults" },
+                        AutoProfiles =
+                        [
+                            new SettingsProfile
+                            {
+                                Name = "album-search",
+                                Condition = "input-type == \"manual-search\" && download-mode == \"album\"",
+                                Download = new SettingsPatch([new("Extraction.SetAlbumMaxTrackCount", false)]),
+                            },
+                        ],
+                    });
                     break;
                 }
                 case string preferences when preferences.StartsWith("webui-settings:", StringComparison.Ordinal):
@@ -781,6 +808,7 @@ static async Task RunScenarioAsync(string distribution, ScenarioOptions scenario
                     string[] parts = preferences.Split(':');
                     app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<ServerOptions>>().Value.WebUi = new()
                     {
+                        SearchCompletions = false,
                         Theme = parts[1], ColorScheme = parts[2], DefaultSearchMode = parts[3],
                         DefaultSort = parts[4],
                         FileTypeLabels = parts.Length < 6 || bool.Parse(parts[5]),

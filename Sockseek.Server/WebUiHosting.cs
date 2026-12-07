@@ -60,8 +60,7 @@ internal static class WebUiHosting
                 + $"data-search-mode=\"{HtmlEncoder.Default.Encode(settings.DefaultSearchMode)}\" "
                 + $"data-search-sort=\"{HtmlEncoder.Default.Encode(settings.DefaultSort)}\" "
                 + $"data-file-type-labels=\"{(settings.FileTypeLabels ? "on" : "off")}\" "
-                + $"data-sidebar-icons=\"{(settings.SidebarIcons ? "on" : "off")}\" "
-                + (settings.SearchCompletions ? "data-search-completions " : "");
+                + $"data-sidebar-icons=\"{(settings.SidebarIcons ? "on" : "off")}\" ";
             context.Response.Headers.CacheControl = "no-cache";
             // A stripping reverse proxy can serve the same shell at any prefix.
             // Resolve relative assets from the app root, including on deep bookmarks.

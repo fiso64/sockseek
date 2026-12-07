@@ -148,7 +148,9 @@ public sealed record DaemonStateDto(
     long TerminalTransferCommitRevision = 0,
     ConfigurationStatusDto? Configuration = null,
     // Null when the daemon is current, has not checked yet or does not check.
-    AvailableUpdateDto? Update = null);
+    AvailableUpdateDto? Update = null,
+    // Null while search suggestions are off.
+    SearchCompletionsStateDto? SearchCompletions = null);
 
 /// <summary>Typed compact state changes carried by one stream batch.</summary>
 public sealed record StateDeltaDto(

@@ -1,6 +1,11 @@
+using System.IO.Compression;
 using System.Net;
-using System.Text;
+using System.Security.Cryptography;
+using System.Text.Json;
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Sockseek.Api;
 using Sockseek.Server.SearchCompletions;
 
 namespace Sockseek.Server.Tests;
@@ -8,61 +13,186 @@ namespace Sockseek.Server.Tests;
 [TestClass]
 public sealed class SearchCompletionServiceTests
 {
-    private const string Cover = "05a186e0a859a36f9cd51cdae2158fe1";
-
     [TestMethod]
-    public async Task SuggestsDistinctReleasesWithDaemonCoversAndCachesThem()
+    public async Task RanksByHowWellTheTextNamesAReleaseThenByListeners()
     {
-        var handler = new StubHandler(_ => Json($$$"""
-            {"data":[
-              {"title":"OK Computer","artist":{"name":"Radiohead"},"md5_image":"{{{Cover}}}","nb_tracks":12},
-              {"title":"OK Computer","artist":{"name":"Radiohead"},"md5_image":"{{{Cover}}}"},
-              {"title":"Unsafe","artist":{"name":"Peer"},"md5_image":"../../etc"},
-              {"title":"","artist":{"name":"Nobody"}}
-            ],"next":"https://api.deezer.com/search/album?index=16"}
-            """));
-        using var service = new SearchCompletionService(NullLogger<SearchCompletionService>.Instance, handler);
+        string directory = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            // Rowids follow popularity, as in a built index.
+            CreateIndex(Path.Combine(directory, "index.db"), "album",
+                ("Radiohead", "OK Computer", 26_000, 12, 23),
+                ("Radiohead", "Kid A", 18_000, 10, 10),
+                ("Radiohead", "OK Computer", 50, 12, 12),
+                ("Sigur Rós", "Ágætis byrjun", 8_000, 10, 10),
+                ("Radiohead", "Radiohead", 1_000, 4, 4));
+            var service = new SearchCompletionService(NullLogger<SearchCompletionService>.Instance, directory);
 
-        var page = await service.CompleteAsync(tracks: false, " ok comp ", 0, CancellationToken.None);
-        await service.CompleteAsync(tracks: false, "OK COMP", 0, CancellationToken.None);
-        var found = page.Items;
-        Assert.AreEqual(16, page.NextOffset);
+            var artistOnly = await service.CompleteAsync(SearchCompletionKind.Album, "radiohead", null, covers: false, 0, CancellationToken.None);
+            CollectionAssert.AreEqual(new[] { "OK Computer", "Kid A", "Radiohead" }, artistOnly.Items.Select(item => item.Title).ToArray(),
+                "Typing only the artist orders by listeners, without favouring a self-titled release; editions appear once.");
+            Assert.AreEqual((12, 23), (artistOnly.Items[0].MinTrackCount, artistOnly.Items[0].MaxTrackCount));
 
-        Assert.AreEqual(2, found.Count);
-        Assert.AreEqual($"/api/search-completions/covers/{Cover}", found[0].CoverUrl);
-        Assert.IsNull(found[1].CoverUrl);
-        Assert.AreEqual(12, found[0].TrackCount);
-        Assert.IsNull(found[0].LengthSeconds);
-        Assert.AreEqual(1, handler.Requests.Count, "A repeated query is answered from the cache.");
-        StringAssert.Contains(handler.Requests[0].ToString(), "search/album");
-        Assert.IsNull(await service.GetCoverAsync("../not-a-cover", CancellationToken.None));
+            CollectionAssert.AreEqual(new[] { "Kid A" },
+                (await service.CompleteAsync(SearchCompletionKind.Album, "radiohead k", null, covers: false, 0, CancellationToken.None)).Items.Select(item => item.Title).ToArray(),
+                "A lone last letter narrows the suggestions rather than emptying them.");
+
+            var split = await service.CompleteAsync(SearchCompletionKind.Album, "radiohead", "radiohe", covers: false, 0, CancellationToken.None);
+            Assert.AreEqual("Radiohead", split.Items[0].Title,
+                "With an artist field, the title field's words rank the title: here the self-titled album.");
+
+            var folded = await service.CompleteAsync(SearchCompletionKind.Album, "sigur ros agae", null, covers: false, 0, CancellationToken.None);
+            Assert.AreEqual("Ágætis byrjun", folded.Items.Single().Title);
+
+            using (var connection = new SqliteConnection($"Data Source={Path.Combine(directory, "index.db")}"))
+            {
+                connection.Open();
+                using var command = connection.CreateCommand();
+                command.CommandText = """
+                    CREATE TABLE artist (rank INTEGER PRIMARY KEY, name TEXT NOT NULL, comment TEXT, listeners INT NOT NULL, mbid BLOB, deezer INT);
+                    CREATE VIRTUAL TABLE artist_fts USING fts5(text, content='', tokenize='unicode61 remove_diacritics 2', detail=none);
+                    INSERT INTO artist VALUES (1, 'Michael Jackson', NULL, 26000, NULL, NULL), (2, 'Wolfgang Amadeus Mozart', NULL, 1800, NULL, NULL);
+                    INSERT INTO artist_fts (rowid, text) VALUES (1, 'michael jackson micheal w a mozart'), (2, 'wolfgang amadeus mozart');
+                    """;
+                command.ExecuteNonQuery();
+            }
+            CollectionAssert.AreEqual(new[] { "Wolfgang Amadeus Mozart", "Michael Jackson" },
+                (await service.CompleteAsync(SearchCompletionKind.Artist, "mozart", null, covers: false, 0, CancellationToken.None)).Items.Select(item => item.Artist).ToArray(),
+                "An artist matched only by an alias follows one whose name matches, however well known.");
+
+            Assert.AreEqual(0, (await service.CompleteAsync(SearchCompletionKind.Track, "ok comp", null, covers: false, 0, CancellationToken.None)).Items.Count,
+                "An index without tracks yields no track suggestions.");
+            CreateIndex(Path.Combine(directory, "long-tail.db"), "track", ("Fortran Ash", "Lunar Lander", 2, 0, 0));
+            Assert.AreEqual("Lunar Lander",
+                (await service.CompleteAsync(SearchCompletionKind.Track, "fortran lu", null, covers: false, 0, CancellationToken.None)).Items.Single().Title,
+                "The optional long tail adds its tracks.");
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            Directory.Delete(directory, recursive: true);
+        }
     }
 
     [TestMethod]
-    public async Task DeezerErrorsAndShortQueriesYieldNoSuggestions()
+    public async Task InstallsTheChosenIndexAndKeepsItWhenADownloadFails()
     {
-        var handler = new StubHandler(_ => Json("""{"error":{"type":"Exception","message":"Quota limit exceeded","code":4}}"""));
-        using var service = new SearchCompletionService(NullLogger<SearchCompletionService>.Instance, handler);
+        string directory = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            var github = new FakeReleases();
+            github.Publish("2026-12", ("index.db", "standard", "standard v1"u8.ToArray()), ("long-tail.db", "full", "tail v1"u8.ToArray()));
+            var options = Options.Create(new ServerOptions());
+            var state = new EngineStateStore();
+            var index = new SearchCompletionIndex(options, state, NullLogger<SearchCompletionIndex>.Instance, directory, github);
+            SearchCompletionsStateDto? Current() => state.GetDaemonSnapshot().Daemon!.SearchCompletions;
 
-        Assert.AreEqual(0, (await service.CompleteAsync(tracks: true, "a", 0, CancellationToken.None)).Items.Count);
-        Assert.AreEqual(0, handler.Requests.Count);
-        Assert.AreEqual(0, (await service.CompleteAsync(tracks: true, "paranoid", 0, CancellationToken.None)).Items.Count);
-        // A failure is not cached: the next keystroke may succeed.
-        await service.CompleteAsync(tracks: true, "paranoid", 0, CancellationToken.None);
-        Assert.AreEqual(2, handler.Requests.Count);
+            await index.SyncAsync(CancellationToken.None);
+            Assert.AreEqual(0, github.Requests, "Nothing is downloaded before an index is chosen.");
+            Assert.AreEqual(new SearchCompletionsStateDto(false, null, false), Current());
+
+            options.Value.WebUi = options.Value.WebUi with { SearchCompletionIndex = "full" };
+            await index.SyncAsync(CancellationToken.None);
+            Assert.AreEqual("standard v1", File.ReadAllText(Path.Combine(directory, "index.db")));
+            Assert.AreEqual("tail v1", File.ReadAllText(Path.Combine(directory, "long-tail.db")));
+            Assert.AreEqual(new SearchCompletionsStateDto(false, "full", true), Current());
+
+            // A newer release whose file arrives damaged: the installed index stays, and the failure shows.
+            github.Publish("2027-01", ("index.db", "standard", "standard v2"u8.ToArray()), ("long-tail.db", "full", "tail v1"u8.ToArray()));
+            github.Damage("2027-01/index.db.br");
+            await index.SyncAsync(CancellationToken.None);
+            Assert.AreEqual("standard v1", File.ReadAllText(Path.Combine(directory, "index.db")));
+            Assert.IsNotNull(Current()!.Download?.Error);
+            Assert.IsFalse(File.Exists(Path.Combine(directory, "index.db.part")));
+
+            github.Publish("2027-01", ("index.db", "standard", "standard v2"u8.ToArray()), ("long-tail.db", "full", "tail v1"u8.ToArray()));
+            options.Value.WebUi = options.Value.WebUi with { SearchCompletionIndex = "standard" };
+            await index.SyncAsync(CancellationToken.None);
+            Assert.AreEqual("standard v2", File.ReadAllText(Path.Combine(directory, "index.db")));
+            Assert.IsFalse(File.Exists(Path.Combine(directory, "long-tail.db")), "The standard index drops the long tail.");
+            Assert.AreEqual(new SearchCompletionsStateDto(false, "standard", true), Current());
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
     }
 
-    private static HttpResponseMessage Json(string body)
-        => new(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
-
-    private sealed class StubHandler(Func<Uri, HttpResponseMessage> respond) : HttpMessageHandler
+    // GitHub release downloads: the latest manifest and each release's compressed files.
+    private sealed class FakeReleases : HttpMessageHandler
     {
-        public List<Uri> Requests { get; } = [];
+        private readonly Dictionary<string, byte[]> assets = [];
+        private string manifest = "";
+        public int Requests { get; private set; }
+
+        public void Publish(string version, params (string Name, string Index, byte[] Content)[] files)
+        {
+            var entries = new List<object>();
+            foreach (var (name, index, content) in files)
+            {
+                using var packed = new MemoryStream();
+                using (var brotli = new BrotliStream(packed, CompressionLevel.Fastest, leaveOpen: true))
+                    brotli.Write(content);
+                assets[$"{version}/{name}.br"] = packed.ToArray();
+                entries.Add(new { name, index, asset = $"{name}.br", downloadBytes = packed.Length, diskBytes = content.Length,
+                    sha256 = Convert.ToHexStringLower(SHA256.HashData(content)) });
+            }
+            manifest = JsonSerializer.Serialize(new { version, files = entries });
+        }
+
+        public void Damage(string key)
+        {
+            using var packed = new MemoryStream();
+            using (var brotli = new BrotliStream(packed, CompressionLevel.Fastest, leaveOpen: true))
+                brotli.Write("damaged"u8);
+            assets[key] = packed.ToArray();
+        }
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            Requests.Add(request.RequestUri!);
-            return Task.FromResult(respond(request.RequestUri!));
+            Requests++;
+            string path = request.RequestUri!.AbsolutePath;
+            byte[]? body = path.EndsWith($"/latest/download/manifest-{SearchCompletionIndex.Format}.json", StringComparison.Ordinal)
+                ? System.Text.Encoding.UTF8.GetBytes(manifest)
+                : assets.GetValueOrDefault(path[(path.IndexOf("/download/", StringComparison.Ordinal) + "/download/".Length)..]);
+            return Task.FromResult(body is null
+                ? new HttpResponseMessage(HttpStatusCode.NotFound)
+                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(body) });
+        }
+    }
+
+    // A table of the built layout, numbers being track counts or a length's shortening and lengthening.
+    private static void CreateIndex(string path, string table,
+        params (string Artist, string Title, long Listeners, int First, int Second)[] rows)
+    {
+        using var connection = new SqliteConnection($"Data Source={path}");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        string numbers = table == "album" ? "min_tracks, max_tracks" : "shorter, longer";
+        string albumColumns = table == "album" ? ", type INT, secondary TEXT, bootleg INT NOT NULL DEFAULT 0, mbid BLOB, deezer INT, cover_release BLOB, cover_image INT" : ", album INT";
+        command.CommandText = $"""
+            CREATE TABLE credit (id INTEGER PRIMARY KEY, name TEXT);
+            CREATE TABLE album_type (id INTEGER PRIMARY KEY, name TEXT);
+            {(table == "album" ? "" : "CREATE TABLE album (rank INTEGER PRIMARY KEY, title TEXT, credit INT, mbid BLOB, deezer INT, cover_release BLOB, cover_image INT);")}
+            CREATE TABLE {table} (rank INTEGER PRIMARY KEY, title TEXT, credit INT, year INT, length INT, {numbers}, listeners INT{albumColumns});
+            CREATE VIRTUAL TABLE {table}_fts USING fts5(text, content='', tokenize='unicode61 remove_diacritics 2', detail=none);
+            """;
+        command.ExecuteNonQuery();
+        foreach (var (artist, title, listeners, first, second) in rows)
+        {
+            command.CommandText = $"""
+                INSERT INTO credit (name) VALUES ($artist);
+                INSERT INTO {table} (title, credit, length, {numbers}, listeners) VALUES ($title, last_insert_rowid(), 200, $first, $second, $listeners);
+                INSERT INTO {table}_fts (rowid, text) VALUES (last_insert_rowid(), $text);
+                """;
+            command.Parameters.Clear();
+            command.Parameters.AddWithValue("$title", title);
+            command.Parameters.AddWithValue("$artist", artist);
+            command.Parameters.AddWithValue("$listeners", listeners);
+            command.Parameters.AddWithValue("$first", first);
+            command.Parameters.AddWithValue("$second", second);
+            command.Parameters.AddWithValue("$text", SearchCompletionService.Fold($"{artist} {title}"));
+            command.ExecuteNonQuery();
         }
     }
 }

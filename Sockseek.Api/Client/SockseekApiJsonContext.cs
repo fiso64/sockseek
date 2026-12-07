@@ -25,6 +25,7 @@ namespace Sockseek.Api;
 [JsonSerializable(typeof(ResourceSectionState))]
 [JsonSerializable(typeof(SearchCompletionDto))]
 [JsonSerializable(typeof(SearchCompletionPageDto))]
+[JsonSerializable(typeof(SearchIndexSizesDto))]
 [JsonSerializable(typeof(UserShareSelectionDto))]
 [JsonSerializable(typeof(UserShareDirectorySelectionDto))]
 [JsonSerializable(typeof(UserShareFileSelectionDto))]

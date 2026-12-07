@@ -93,7 +93,7 @@
   <div class="workspace">
     <header class="topbar">
       <div class="topbar-inner">
-        <GlobalSearch variant={activePage === 'users' ? 'user' : 'content'} value={search} userValue={userBrowse} busy={searchBusy} onchange={onsearchchange} onsubmit={onsearchsubmit} {ondownloadrequest} onuserchange={onuserbrowsechange} onusersubmit={onuserbrowsesubmit} />
+        <GlobalSearch variant={activePage === 'users' ? 'user' : 'content'} searchCompletions={liveState.daemon?.searchCompletions ?? null} value={search} userValue={userBrowse} busy={searchBusy} onchange={onsearchchange} onsubmit={onsearchsubmit} {ondownloadrequest} onuserchange={onuserbrowsechange} onusersubmit={onuserbrowsesubmit} />
       </div>
     </header>
     <main class:chat-content={activePage === 'chat'} class="page-content">

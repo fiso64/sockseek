@@ -34,10 +34,14 @@ public sealed class ServerOptions
     public ServerPersistenceOptions Persistence { get; set; } = new();
 }
 
-/// <param name="SearchCompletions">Suggest albums and tracks from Deezer while typing; sends search text to Deezer.</param>
+/// <param name="SearchCompletions">Suggest artists, albums and tracks while typing, from an index the daemon downloads.</param>
+/// <param name="SearchCompletionIndex">Which index to download, standard or full; null asks in the web UI first.</param>
+/// <param name="SearchCompletionCovers">Show album covers and artist pictures beside suggestions, fetched by the daemon from Deezer, the Cover Art Archive or fanart.tv.</param>
 public sealed record WebUiOptions(string Theme = "flat", string ColorScheme = "dark", string DefaultSearchMode = "album",
     string DefaultSort = "relevance", bool FileTypeLabels = true, bool SidebarIcons = false,
-    bool SearchCompletions = false);
+    bool SearchCompletions = true,
+    bool SearchCompletionCovers = false,
+    string? SearchCompletionIndex = null);
 
 public sealed class ServerPersistenceOptions
 {

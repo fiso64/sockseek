@@ -142,7 +142,8 @@ jobs:
       run: npx playwright install --only-shell chromium
     - name: Browser journeys
       working-directory: webui
-      # The SPA and fixture are already built; do not rebuild them here.
+      # Its global setup rebuilds the SPA and test daemon too; the steps above keep restore locked
+      # and build failures in their own step.
       run: npx playwright test --grep-invert '@Performance'
     - name: Full browser Load qualification
       if: github.event_name == 'schedule' || inputs.full_load

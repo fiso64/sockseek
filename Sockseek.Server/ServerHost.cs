@@ -256,8 +256,21 @@ public static class ServerHost
         builder.Services.AddHostedService(sp => sp.GetRequiredService<ServerEventBroadcaster>());
         builder.Services.AddHostedService<EngineRuntimeHostedService>();
         builder.Services.AddSingleton<UpdateCheck>();
+        string searchCompletions = Path.Combine(SockseekDataPaths.ResolveDataDirectory(options.Persistence.DataDirectory), "search-completions");
         builder.Services.AddSingleton(sp => new SearchCompletions.SearchCompletionService(
-            sp.GetRequiredService<ILogger<SearchCompletions.SearchCompletionService>>()));
+            sp.GetRequiredService<ILogger<SearchCompletions.SearchCompletionService>>(), searchCompletions,
+            () => sp.GetRequiredService<SearchCompletions.SearchCompletionIndex>().Wake()));
+        builder.Services.AddSingleton(sp =>
+        {
+            var index = new SearchCompletions.SearchCompletionIndex(sp.GetRequiredService<IOptions<ServerOptions>>(),
+                sp.GetRequiredService<EngineStateStore>(), sp.GetRequiredService<ILogger<SearchCompletions.SearchCompletionIndex>>(),
+                searchCompletions);
+            // A changed setting may choose, change or turn off the index.
+            sp.GetRequiredService<DaemonRuntime>().HostOptionsReloaded += index.Wake;
+            return index;
+        });
+        builder.Services.AddHostedService(sp => sp.GetRequiredService<SearchCompletions.SearchCompletionIndex>());
+        builder.Services.AddSingleton<SearchCompletions.SearchCompletionCovers>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<UpdateCheck>());
         builder.Services.AddHostedService(sp => sp.GetRequiredService<SearchViewCoordinator>());
 

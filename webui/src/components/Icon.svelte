@@ -48,6 +48,8 @@
     <path d="M12 4v11" />
     <path d="m7.5 10.5 4.5 4.5 4.5-4.5" />
     <path d="M5 20h14" />
+  {:else if name === 'fast-forward'}
+    <path d="M2.5 5.5v13l8.5-6.5zM12.5 5.5v13l8.5-6.5z" />
   {:else if name === 'upload'}
     <path d="M12 20V9" />
     <path d="m7.5 13.5 4.5-4.5 4.5 4.5" />
@@ -78,6 +80,8 @@
     <path d="M12 7.5V12l3 2" />
   {:else if name === 'chevron-down'}
     <path d="m6 9.5 6 6 6-6" />
+  {:else if name === 'chevron-right'}
+    <path d="m9.5 6 6 6-6 6" />
   {:else if name === 'arrow-left'}
     <path d="M20 12H4m6-6-6 6 6 6" />
   {:else if name === 'x'}
