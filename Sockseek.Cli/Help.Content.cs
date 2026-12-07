@@ -163,7 +163,7 @@ Filtering & Ranking
 
 Automatic Downloads
   These apply when Sockseek searches for a song, album or list and picks the files itself, from the
-  command line or New job in the WebUI. They don't affect the Search page.
+  command line or an automatic download in the WebUI. They don't affect the Search page.
 
   Preparing Searches
 
@@ -204,7 +204,8 @@ Automatic Downloads
     --fallback-level <0-3>          Try simpler searches when no results are found.
                                     0: normal searches only
                                     1: retry with the first artist, without feat./ft. credits
-                                    2: also try each remaining artist (default)
+                                    2: also try each remaining artist (default;
+                                    0 for search-bar searches)
                                     3: also try broader searches for artist/album/title only and
                                     relax length requirements.
     --max-fallback-attempts <num>   Maximum fallback searches when no results are found (default: 8)
@@ -394,7 +395,7 @@ Automatic downloads and inputs
   Sockseek can download automatically and in bulk. You give it an input, such as a search string, a
   playlist link or a CSV file, and for each item it searches, picks the best match using your
   ranking and filtering conditions, and downloads it.
-  - In the WebUI, open Searches → New Job.
+  - In the WebUI, open Searches → Automatic download.
   - In the CLI, every download works this way, unless you add -t/--interactive to pick album folders
     yourself.
   The rest of this page lists the input types. The CLI usually detects the type of an input; to set
@@ -1161,8 +1162,8 @@ Daemon and remote access
     bar has several modes, which can be chosen with the button on the left. For an album, try Artist
     - Album Title. Group modes combine same songs or albums into groups so you can view an artist's
     discography in the search results. See more info about download modes.
-    For an automatic download, create a download job in Searches → New Job. Sockseek can take a
-    search string, a playlist, a CSV, or a list and pick matches using your file conditions. Filter
+    For an automatic download, open Searches → Automatic download. Sockseek can take a search
+    string, a playlist, a CSV, or a list and pick matches using your file conditions. Filter
     conditions decide which results qualify. Ranking conditions help choose among the qualifying
     results. See download modes and supported inputs for examples.
 

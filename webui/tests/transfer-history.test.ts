@@ -228,7 +228,7 @@ it('keeps a resumed partially transferred file queued when its current owner sta
     status: { canCancel: false, canRetry: false, attemptCount: 2, queuePosition: 3, phase: 'QueuedRemotely', isTerminal: false, terminalOutcome: 'None' },
     scheduling: { requestedAtUtc: '2026-09-10T00:00:00Z', startedAtUtc: '2026-09-10T00:00:00Z' },
   } as unknown as TransferStateDto;
-  expect(liveTransferPresentation(live)).toMatchObject({ state: 'Queued remotely', tone: 'queued', queuePosition: 3, attempt: 2 });
+  expect(liveTransferPresentation(live)).toMatchObject({ state: 'Queued', tone: 'queued', queuePosition: 3, attempt: 2 });
   expect(liveTransferPresentation(live).speed).toBeUndefined();
   const retained = { revision: 1,
     transferId: 'retry',
@@ -238,7 +238,7 @@ it('keeps a resumed partially transferred file queued when its current owner sta
     progress: { totalBytes: 1_000_000, bytesTransferred: 500_000, bytesPerSecond: 250_000 },
     scheduling: { requestedAtUtc: '2026-09-10T00:00:00Z', startedAtUtc: '2026-09-10T00:00:00Z' }
   } as TransferStateDto;
-  expect(buildTransferGroups([retained], [], 'download')[0]!.items[0]!.transfer).toMatchObject({ state: 'Queued remotely', tone: 'queued' });
+  expect(buildTransferGroups([retained], [], 'download')[0]!.items[0]!.transfer).toMatchObject({ state: 'Queued', tone: 'queued' });
   expect(buildTransferGroups([retained], [], 'download')[0]!.items[0]!.transfer.speed).toBeUndefined();
 });
 

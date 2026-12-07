@@ -141,10 +141,8 @@ public partial class Searcher : IDisposable
                     await RunSearchAttempt(SearchQuery.FromText(job.QueryText), Options(search.SearchTimeout),
                         session.AddResponse, ct, activityJob, onSearch);
                 else
-                    // A person reads an empty result and decides what to try next: a manual
-                    // search sends no fallbacks. Album searches run here for their job.
                     await RunSearchAttempts(job.NetworkQuery, session, attempt => Options(attempt.Timeout),
-                        session.AddResponse, search, ct, activityJob, onSearch, fallbacks: phaseOwner != null);
+                        session.AddResponse, search, ct, activityJob, onSearch);
             }
             finally { concurrencySemaphore.Release(); }
 
@@ -693,9 +691,9 @@ public partial class Searcher : IDisposable
     private async Task RunSearchAttempts(SongQuery query, SearchSession session,
         Func<SearchAttempt, SearchOptions> getSearchOptions,
         Action<SearchResponse> responseHandler, SearchSettings search,
-        CancellationToken ct, Job ownerJob, Action? onSearch = null, bool fallbacks = true)
+        CancellationToken ct, Job ownerJob, Action? onSearch = null)
     {
-        var batches = SearchAttemptPlanner.Create(query, search, fallbacks);
+        var batches = SearchAttemptPlanner.Create(query, search);
         for (int i = 0; i < batches.Count; i++)
         {
             // Track execution counts admitted matches; raw album/user discovery

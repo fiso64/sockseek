@@ -1319,7 +1319,7 @@ test('fills in a chosen album suggestion with its track counts', async ({ page, 
   await expect(list.getByRole('option')).toHaveCount(3);
   await title.press('ArrowDown');
   await title.press('Control+Enter');
-  const dialog = page.getByRole('dialog', { name: 'New job', exact: true });
+  const dialog = page.getByRole('dialog', { name: 'Automatic download', exact: true });
   await expect(dialog.getByPlaceholder('Artist…', { exact: true })).toHaveValue('Radiohead');
   await expect(dialog.getByPlaceholder('Album title…', { exact: true })).toHaveValue('OK Computer');
 });
@@ -1381,8 +1381,8 @@ test('manual-search auto-profiles set per-mode search defaults and leave automat
     await config.click();
   }
 
-  await page.getByRole('button', { name: 'New job', exact: false }).click();
-  const dialog = page.getByRole('dialog', { name: 'New job', exact: true });
+  await page.getByTestId('new-job').click();
+  const dialog = page.getByRole('dialog', { name: 'Automatic download', exact: true });
   for (const type of ['song', 'album']) {
     await dialog.getByTestId(`job-type-${type}`).click();
     await dialog.locator('#new-job-options-filtering').click();
@@ -2082,7 +2082,7 @@ test('navigates result pages by keyboard without stealing editing or modal contr
   await input.blur();
   await page.keyboard.press('2');
   await expect(page.getByRole('heading', { name: 'Searches', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'New job', exact: false }).click();
+  await page.getByTestId('new-job').click();
   await page.keyboard.press('1');
   await expect(page.getByRole('heading', { name: 'Searches', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');

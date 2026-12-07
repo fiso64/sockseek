@@ -45,7 +45,7 @@ internal sealed record SearchViewSource(
         // Other jobs can need their retained plan to recover the accepted definition.
         var prepared = (job as SearchJob)?.Definition;
         return new(session, prepared ?? job.ExecutedSearchDefinition, job.Config.ResolveSearchSettings(),
-            SearchResultReader.PeerFailureFeedback(job, peerFailureCountSnapshot),
+            PeerFailureTracker.Feedback(job, peerFailureCountSnapshot),
             prepared is null ? job.SubmissionSpecificationJson : null);
     }
 }

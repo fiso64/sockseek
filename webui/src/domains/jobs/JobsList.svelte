@@ -105,7 +105,7 @@
         </div>
       {/if}
     </div>
-    <button type="button" data-testid="new-job" class="button primary action-button new-job-button" onclick={onnew}><span>+</span> New job</button>
+    <button type="button" data-testid="new-job" class="button tinted action-button new-job-button" onclick={onnew}><span>+</span> Automatic download</button>
   </header>
 
   <div role={tab === 'downloads' ? 'tabpanel' : undefined} id="jobs-tab-panel" aria-labelledby={tab === 'downloads' ? 'downloads-view-requests' : undefined}>

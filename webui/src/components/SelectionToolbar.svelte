@@ -84,7 +84,7 @@
     {/if}
     <button type="button" class="button primary floating-download-action" class:recounting={countPending && !display.counting && !actionDisabled}
       aria-keyshortcuts="Control+Enter" aria-busy={countPending || undefined} disabled={downloadDisabled} onclick={onaction}>
-      <span>{display.label}</span><kbd aria-hidden="true">Ctrl+Enter</kbd>
+      <span>{display.label}</span><kbd class="button-shortcut" aria-hidden="true">Ctrl+Enter</kbd>
     </button>
   </div>
 {/if}

@@ -30,6 +30,9 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
   color: var(--text);
   cursor: pointer;
 }
+/* A keyboard shortcut shown inside the button it triggers. Phones have no keyboard. */
+.button-shortcut { font: inherit; font-weight: inherit; opacity: 0.7; }
+@media (max-width: 640px) { .button-shortcut { display: none; } }
 .button.secondary { border-color: var(--border); background-color: var(--secondary-control-background); color: var(--muted); }
 .button.option { border-color: var(--border); background-color: var(--option-control-background); color: var(--muted); }
 .button:hover:not(:disabled) { background-color: var(--surface-raised); border-color: var(--border-strong); }
@@ -43,6 +46,9 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .button:is(.active, [aria-pressed="true"]):hover:not(:disabled) { border-color: var(--accent); background-color: color-mix(in srgb, var(--accent-soft) 85%, var(--surface-raised)); }
 .button.primary { background-color: var(--accent-fill); border-color: transparent; color: white; }
 .button.primary:hover:not(:disabled) { background-color: color-mix(in srgb, var(--accent-fill) 85%, #000); }
+/* A page's own action, inviting but quieter than a primary button. */
+.button.tinted { border-color: color-mix(in srgb, var(--accent) 30%, var(--border)); background-color: var(--accent-soft); color: var(--accent-text); }
+.button.tinted:hover:not(:disabled) { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); background-color: color-mix(in srgb, var(--accent-soft) 85%, var(--accent)); }
 .button.danger { color: var(--danger); }
 /* Heading actions beside a single primary read as quiet text buttons. */
 .quiet-buttons .button:not(.primary, .active, [aria-pressed="true"]) {

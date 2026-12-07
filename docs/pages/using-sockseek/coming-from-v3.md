@@ -51,7 +51,7 @@ Downloads no longer open a Spotify login in the browser, and `--spotify-token` i
 
 - **It requires sign-in.** Set a WebUI password before starting it, or run it with `--no-auth` on a computer only you can reach. See [daemon and remote access](./daemon.md).
 - **The remote CLI needs an API key**, passed with `--remote-api-key` or `--remote-api-key-file`, unless the daemon runs with `--no-auth`.
-- **Everything the download tool does is in the WebUI** under **New job**, so a playlist or CSV download no longer needs a terminal.
+- **Everything the download tool does is in the WebUI** under **Automatic download**, so a playlist or CSV download no longer needs a terminal.
 
 ## Found something else?
 

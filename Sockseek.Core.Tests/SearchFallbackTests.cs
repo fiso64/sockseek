@@ -179,11 +179,6 @@ public class SearchFallbackTests
         using var searcher = CreateSearcher(client);
         await searcher.Search(new SearchJob("First;Second Some Song (feat. Guest)"), new SearchSettings(), CancellationToken.None);
         Assert.AreEqual(1, client.SearchCallCount);
-
-        // A manual track search with nothing found sends no fallbacks either.
-        await searcher.Search(new SearchJob(new SongQuery { Artist = "First;Second", Title = "Some Song (feat. Guest)" }),
-            new SearchSettings { FallbackLevel = 3 }, CancellationToken.None);
-        Assert.AreEqual(2, client.SearchCallCount);
     }
 
     [TestMethod]
@@ -344,12 +339,6 @@ public class SearchFallbackTests
         var uncertain = SearchAttemptPlanner.Create(new SongQuery { Artist = "Uploader", Title = "Actual Artist - Song", ArtistMaybeWrong = true }, new SearchSettings { FallbackLevel = 0 });
         Assert.AreEqual(2, uncertain.Count);
         Assert.IsFalse(uncertain[1][0].Conditions.StrictArtist);
-
-        // A manual search plans the same batches whatever fallback level is configured.
-        var manual = SearchAttemptPlanner.Create(new SongQuery { Artist = "Björk;Guest", Title = "Song" },
-            new SearchSettings { FallbackLevel = 3 }, fallbacks: false);
-        Assert.AreEqual(1, manual.Count);
-        Assert.AreEqual(2, manual[0].Length);
     }
 
     [TestMethod]

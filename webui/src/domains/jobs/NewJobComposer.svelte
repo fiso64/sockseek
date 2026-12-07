@@ -356,8 +356,8 @@
 
 </script>
 
-<Modal title="Create new job" label="New job" closeLabel="Close new job" wide locked={Boolean(preview.committing)} {onclose}>
-<section class="new-job-composer" aria-label="New job">
+<Modal title="Run an automatic download" label="Automatic download" closeLabel="Close automatic download" wide locked={Boolean(preview.committing)} {onclose}>
+<section class="new-job-composer" aria-label="Automatic download">
   <div class="new-job-layout" inert={preparing || preview.committing ? true : undefined}>
     <JobTypeNav value={draft.choice} onchange={choose} />
     <div class="new-job-workspace">
@@ -431,13 +431,13 @@
           <span class="new-job-footer-status">{selectedCount} selected</span>
           <div class="new-job-footer-actions">
             <button type="button" class="button new-job-review-button" disabled={!valid || busy} onclick={() => plan(false)}>Review again</button>
-            <button type="button" class="button primary new-job-start-button" aria-keyshortcuts="Control+Enter" title="Start (Ctrl+Enter)" disabled={!committable || !selectedCount || busy} onclick={startReviewed}>{preview.committing ? 'Starting…' : `Start ${selectedCount} ${selectedCount === 1 ? 'job' : 'jobs'}`}</button>
+            <button type="button" class="button primary new-job-start-button" aria-keyshortcuts="Control+Enter" disabled={!committable || !selectedCount || busy} onclick={startReviewed}><span>{preview.committing ? 'Starting…' : `Start ${selectedCount} ${selectedCount === 1 ? 'job' : 'jobs'}`}</span><kbd class="button-shortcut" aria-hidden="true">Ctrl+Enter</kbd></button>
           </div>
         {:else}
           <span class="new-job-footer-status" role="status">{preview.loading ? 'Planning…' : ''}</span>
           <div class="new-job-footer-actions">
             <button type="button" class="button new-job-review-button" disabled={!valid || busy} onclick={() => plan(false)}>Review</button>
-            <button type="button" class="button primary new-job-start-button" aria-keyshortcuts="Control+Enter" title="Start (Ctrl+Enter)" disabled={!valid || busy} onclick={() => plan(true)}>Start</button>
+            <button type="button" class="button primary new-job-start-button" aria-keyshortcuts="Control+Enter" disabled={!valid || busy} onclick={() => plan(true)}><span>Start</span><kbd class="button-shortcut" aria-hidden="true">Ctrl+Enter</kbd></button>
           </div>
         {/if}
       </footer>

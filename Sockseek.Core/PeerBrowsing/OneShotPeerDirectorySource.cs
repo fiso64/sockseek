@@ -38,6 +38,8 @@ public sealed class OneShotPeerDirectorySource(IPeerBrowseTransport transport)
         private readonly string requestedIdentity =
             PeerBrowsePath.NormalizeDirectoryIdentity(identity.FolderPath);
         private readonly List<PeerFileTarget> targets = [];
+        private readonly HashSet<string> directories = new(StringComparer.Ordinal);
+        private readonly HashSet<string> files = new(StringComparer.Ordinal);
         private string? currentDirectoryIdentity;
         private string? currentDirectoryWirePath;
         private PeerBrowseWireFile? currentFile;
@@ -60,8 +62,10 @@ public sealed class OneShotPeerDirectorySource(IPeerBrowseTransport transport)
             CancellationToken cancellationToken = default)
         {
             EnsureNoOpenFile();
-            // A folder or file the peer listed wrongly is left out, as in a daemon browse.
-            bool valid = PeerBrowsePath.TryNormalizeDirectoryIdentity(wirePath, out string? directoryIdentity);
+            // As in a daemon browse, a folder or file the peer listed wrongly is left
+            // out, and one listed twice keeps its first listing.
+            bool valid = PeerBrowsePath.TryNormalizeDirectoryIdentity(wirePath, out string? directoryIdentity)
+                         && directories.Add(directoryIdentity!);
             collectingDirectory = valid
                                   && visibility == PeerShareVisibility.Public
                                   && PeerBrowsePath.IsSameOrDescendant(directoryIdentity!, requestedIdentity);
@@ -87,14 +91,13 @@ public sealed class OneShotPeerDirectorySource(IPeerBrowseTransport transport)
                     currentDirectoryIdentity,
                     currentDirectoryWirePath,
                     file.Filename,
-                    out currentFilePath))
+                    out currentFilePath)
+                || !files.Add(currentFilePath.IdentityFilename))
                 return ValueTask.CompletedTask;
 
             collectingFile = true;
             currentFile = file;
-            currentExtension = file.Extension.Length == 0
-                ? null
-                : PeerBrowsePath.FileExtension(file.Extension);
+            currentExtension = PeerBrowsePath.FileExtension(file.Extension);
             currentAttributes = file.AttributeCount == 0 ? null : [];
             metadata = default;
             return ValueTask.CompletedTask;

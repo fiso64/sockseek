@@ -19,7 +19,7 @@ export function createNewJobDraft(): NewJobDraft {
   return { choice: 'song', artist: '', title: '', album: '', source: '', spotifyInput: 'url', fileInput: 'upload', artifactId: null };
 }
 
-/** What the New job dialog opens with: an input, and settings that are
+/** What the automatic download dialog opens with: an input, and settings that are
  * treated as its starting point rather than as edits. */
 export interface NewJobStart {
   draft: NewJobDraft;
@@ -60,7 +60,7 @@ export function newJobStartFromRerun(rerun: Schema<'JobRerunDraftDto'>): NewJobS
     if (saved) draft.spotifyInput = saved;
     else draft.source = input;
   } else {
-    throw new Error('This job cannot be edited in the New job dialog.');
+    throw new Error('This job cannot be edited in the automatic download dialog.');
   }
   return { draft, profileNames: [...rerun.profileNames], settings: rerun.downloadSettings ?? undefined };
 }

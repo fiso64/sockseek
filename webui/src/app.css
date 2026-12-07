@@ -48,7 +48,7 @@ input[type="number"]::-webkit-inner-spin-button { appearance: none; -webkit-appe
   overflow: hidden;
 }
 
-.sidebar, .new-job-type-nav { background: var(--sidebar-background); }
+.sidebar { background: var(--sidebar-background); }
 
 .sidebar {
   min-height: 0;
@@ -1498,6 +1498,7 @@ a.linkified { padding-block: 2px; }
   align-items: center;
   gap: 8px;
   padding: 6px;
+  background: var(--floating-bar-background);
 }
 .floating-select-action,
 .floating-deselect-action,
@@ -1825,8 +1826,14 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
 }
 .search-results-empty { display: grid; gap: 8px; padding: 38px 20px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); text-align: center; }
 .redesigned-search-page .search-results-empty { margin-top: 8px; }
+/* Ctrl+A selected both split fields: the unfocused one shows its text selected too. */
+/* The other field's text looks selected, as the focused field's is. */
+.search-bar.both-fields-selected .search-field input:not(:focus) {
+  background: linear-gradient(Highlight, Highlight) left center / min(var(--selected-text-width, 0px), 100%) 1.3em no-repeat content-box;
+  color: HighlightText;
+}
 .search-empty-hint { display: block; margin-top: 4px; }
-.search-empty-hint .text-link { min-height: 0; padding: 0; }
+.search-empty-hint .text-link { min-height: 0; padding: 0; color: inherit; }
 
 @media (max-width: 980px) {
   .result-refine-row { align-items: stretch; flex-wrap: wrap; }
@@ -3256,6 +3263,10 @@ body:has(.floating-selection-actions) .app-notifications { bottom: calc(clamp(20
 .job-preview-details { display: flex; align-items: center; gap: 4px; min-width: 0; max-width: min(45vw, 360px); color: var(--muted); font-size: var(--font-xs); white-space: nowrap; }
 .job-preview-error { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--danger); }
 .new-job-start-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   min-height: 36px;
   min-width: 76px;
   padding: 6px 16px;
@@ -3396,7 +3407,6 @@ body:has(.floating-selection-actions) .app-notifications { bottom: calc(clamp(20
 
 @media (max-width: 640px) {
   .floating-options-action { width: 40px; min-height: 40px; }
-  .floating-download-action kbd { display: none; }
   .floating-download-options-popover { right: 14px; bottom: calc(14px + var(--tab-bar-height) + var(--selection-toolbar-height, 58px) + 12px); width: calc(100vw - 28px); max-height: calc(100dvh - 130px - var(--tab-bar-height)); }
 }
 
@@ -3450,11 +3460,6 @@ body:has(.floating-selection-actions) .app-notifications { bottom: calc(clamp(20
 /* Absolute positioning starts inside the card's 1px border. Match its outer curve. */
 :is(.result-card, .group-result-group).keyboard-current::after { inset: -1px; }
 .search-history-row.keyboard-current .search-history-open:focus-visible { outline: none; }
-.floating-download-action kbd {
-  font: inherit;
-  opacity: 0.7;
-}
-
 .download-options-actions { display: flex; align-items: center; gap: 4px; }
 
 /* Phones: a page heading is the title with its actions on one row, and the

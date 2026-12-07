@@ -32,7 +32,7 @@ test(`reviews 10k CSV rows and durably accepts ${allExcept ? 'all except one' : 
         elapsedMs: Math.round(request.timing().responseEnd) });
   });
   await page.goto('/jobs');
-  await page.getByRole('button', { name: 'New job', exact: false }).click();
+  await page.getByTestId('new-job').click();
   await page.getByRole('button', { name: 'CSV file', exact: true }).click();
   await page.locator('input[type=file]').setInputFiles({
     name: 'large-review.csv', mimeType: 'text/csv',

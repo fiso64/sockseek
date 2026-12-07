@@ -35,11 +35,8 @@
   let retry = $state(0);
   let loadedKey: string | null = null;
   let validationKey: string | null = null;
-  // Split and merged fields share a key; edits to the text or search mode still
-  // resolve again because auto-profiles can depend on the search intent.
-  let queryKey = $derived(JSON.stringify([draft.resultMode, draft.profileNames, draft.mode === 'split'
-    ? (draft.artist && draft.title ? `${draft.artist} - ${draft.title}` : draft.artist || draft.title)
-    : draft.query.replace(/ [—–] /, ' - ')]));
+  // Auto-profiles see a search's mode, never its text, so typing keeps the resolved settings.
+  let queryKey = $derived(JSON.stringify([draft.resultMode, draft.profileNames]));
 
   $effect(() => {
     const key = queryKey;

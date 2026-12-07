@@ -181,7 +181,7 @@ internal sealed class LocalCliBackend
                 _ => new LocalFileProjectionState(
                     projection,
                     searchJob.Config.Search,
-                    engine.GetPeerFailureCounts(searchJob.WorkflowId).ToDictionary(
+                    PeerFailureTracker.Feedback(searchJob, engine.GetPeerFailureCounts(searchJob.WorkflowId)).ToDictionary(
                         pair => pair.Key,
                         pair => pair.Value,
                         StringComparer.Ordinal)));
@@ -226,7 +226,7 @@ internal sealed class LocalCliBackend
                     ? defaultProjection with { IncludeFiles = includeFiles }
                     : new FolderSearchProjection(AlbumViewQuery(searchJob), includeFiles);
 
-            var snapshot = searchJob.GetAlbumFolders(projection, searchJob.Config.Search, includeLocked: true, peerFailureCounts: engine.GetPeerFailureCounts(searchJob.WorkflowId));
+            var snapshot = searchJob.GetAlbumFolders(projection, searchJob.Config.Search, includeLocked: true, peerFailureCounts: PeerFailureTracker.Feedback(searchJob, engine.GetPeerFailureCounts(searchJob.WorkflowId)));
             return Task.FromResult<SearchResultSnapshotDto<AlbumFolderDto>?>(new(
                 snapshot.Revision,
                 snapshot.IsComplete,
@@ -261,7 +261,7 @@ internal sealed class LocalCliBackend
                         ? new TrackGroupProjection(fileProjection.Query)
                         : new TrackGroupProjection(new SongQuery { Title = searchJob.QueryText }));
             bool includeCandidates = request.IncludeCandidates;
-            var snapshot = searchJob.GetTrackGroups(projection, searchJob.Config.Search, engine.GetPeerFailureCounts(searchJob.WorkflowId), includeLocked: true);
+            var snapshot = searchJob.GetTrackGroups(projection, searchJob.Config.Search, PeerFailureTracker.Feedback(searchJob, engine.GetPeerFailureCounts(searchJob.WorkflowId)), includeLocked: true);
             return Task.FromResult<SearchResultSnapshotDto<TrackGroupCandidateDto>?>(new(
                 snapshot.Revision,
                 snapshot.IsComplete,
@@ -306,7 +306,7 @@ internal sealed class LocalCliBackend
                         : new AlbumGroupProjection(AlbumViewQuery(searchJob)));
 
             bool includeFolders = request?.IncludeFolders ?? false;
-            var snapshot = searchJob.GetAlbumGroups(projection, searchJob.Config.Search, includeLocked: true, peerFailureCounts: engine.GetPeerFailureCounts(searchJob.WorkflowId));
+            var snapshot = searchJob.GetAlbumGroups(projection, searchJob.Config.Search, includeLocked: true, peerFailureCounts: PeerFailureTracker.Feedback(searchJob, engine.GetPeerFailureCounts(searchJob.WorkflowId)));
             return Task.FromResult<SearchResultSnapshotDto<AlbumGroupCandidateDto>?>(new(
                 snapshot.Revision,
                 snapshot.IsComplete,
@@ -351,7 +351,7 @@ internal sealed class LocalCliBackend
         var folder = JobRequestMapper.FindAlbumFolderForRetrieval(
             sourceJob,
             request.Folder,
-            engine.GetPeerFailureCounts(sourceJob.WorkflowId),
+            PeerFailureTracker.Feedback(sourceJob, engine.GetPeerFailureCounts(sourceJob.WorkflowId)),
             request.AlbumQuery)
             ?? throw new ArgumentException("Requested folder was not found in this job's album candidates.");
         return (sourceJob, folder);

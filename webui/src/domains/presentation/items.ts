@@ -123,12 +123,13 @@ export function isBusyTransfer(transfer?: TransferPresentation): boolean {
   return transfer?.phase != null && transfer.tone === 'active' && transfer.phase !== 'InProgress';
 }
 
-/** The one web label per transfer phase. An upload waits only in our own queue. */
-export function transferPhaseLabel(phase: Schema<'TransferPhase'>, direction: 'download' | 'upload', fallback = false): string {
+/** The one web label per transfer phase. Rows say only "Queued"; `detailed`, as in the
+ *  transfer details, says whose queue. An upload waits only in our own queue. */
+export function transferPhaseLabel(phase: Schema<'TransferPhase'>, direction: 'download' | 'upload', fallback = false, detailed = false): string {
   switch (phase) {
-    case 'QueuedRemotely': return 'Queued remotely';
+    case 'QueuedRemotely': return detailed ? 'Queued remotely' : 'Queued';
     case 'QueuedForPeer': return 'Waiting for peer';
-    case 'QueuedLocally': return direction === 'upload' ? 'Queued' : 'Queued locally';
+    case 'QueuedLocally': return detailed && direction === 'download' ? 'Queued locally' : 'Queued';
     // An upload is finished by the peer: it closes the connection once it has every byte.
     case 'Finalizing': return direction === 'upload' ? 'Finishing' : 'Finalizing';
     case 'Retrying': return 'Retrying';

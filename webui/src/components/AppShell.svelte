@@ -8,6 +8,7 @@
   import GlobalSearch from './GlobalSearch.svelte';
   import type { UserBrowseDraft } from './GlobalSearch.svelte';
   import { keyboardShortcutsBlocked } from '../lib/keyboard';
+  import { pressed } from '../lib/shortcuts';
   import Sidebar from './Sidebar.svelte';
   import { dismissedUpdate } from '../domains/system/update.svelte';
 
@@ -61,7 +62,7 @@
 
   function navigateByKey(event: KeyboardEvent): void {
     // The key test first: the blocked check searches the whole page.
-    if (event.repeat || !/^[1-9]$/.test(event.key) || keyboardShortcutsBlocked(event)) return;
+    if (event.repeat || !pressed(event, 'openPage') || keyboardShortcutsBlocked(event)) return;
     const item = navigationItems[Number(event.key) - 1];
     if (item) { event.preventDefault(); onnavigate(item.id); }
   }
@@ -93,7 +94,7 @@
   <div class="workspace">
     <header class="topbar">
       <div class="topbar-inner">
-        <GlobalSearch variant={activePage === 'users' ? 'user' : 'content'} searchCompletions={liveState.daemon?.searchCompletions ?? null} value={search} userValue={userBrowse} busy={searchBusy} onchange={onsearchchange} onsubmit={onsearchsubmit} {ondownloadrequest} onuserchange={onuserbrowsechange} onusersubmit={onuserbrowsesubmit} />
+        <GlobalSearch variant={activePage === 'users' || userBrowse.mode === 'link' ? 'user' : 'content'} searchCompletions={liveState.daemon?.searchCompletions ?? null} value={search} userValue={userBrowse} busy={searchBusy} onchange={onsearchchange} onsubmit={onsearchsubmit} {ondownloadrequest} onuserchange={onuserbrowsechange} onusersubmit={onuserbrowsesubmit} />
       </div>
     </header>
     <main class:chat-content={activePage === 'chat'} class="page-content">

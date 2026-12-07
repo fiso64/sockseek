@@ -20,12 +20,6 @@ internal sealed class SearchResultReader(
 {
     internal sealed record Source(Guid Id, Guid WorkflowId, string? ItemName, Job? RuntimeJob, PersistedJob? RetainedJob);
 
-    // Failed downloads steer only the sources Sockseek picks itself. A manual search
-    // shows and offers every peer, whatever happened to the files picked from it.
-    internal static TCounts PeerFailureFeedback<TCounts>(Job job, TCounts counts)
-        where TCounts : IReadOnlyDictionary<string, int>, new()
-        => job is SearchJob ? new() : counts;
-
     public async Task<Source?> GetSourceAsync(Guid id, CancellationToken ct)
     {
         if (currentJob(id) is { Config: not null } job)
@@ -39,7 +33,7 @@ internal sealed class SearchResultReader(
     public async Task<(FileCandidate Candidate, string? SearchQuery)> GetFileAsync(Source source, FileCandidateRefDto file, CancellationToken ct)
     {
         if (source.RuntimeJob is { } current)
-            return (JobRequestMapper.FindFileCandidate(current, file, PeerFailureFeedback(current, peerFailureCounts(source.WorkflowId)))
+            return (JobRequestMapper.FindFileCandidate(current, file, PeerFailureTracker.Feedback(current, peerFailureCounts(source.WorkflowId)))
                 ?? throw new ArgumentException("Requested file was not found in this job's file candidates."), null);
         if (persistence?.SearchHistory is null)
             throw new NotSupportedException("Retained search results are unavailable.");
@@ -76,7 +70,7 @@ internal sealed class SearchResultReader(
     {
         if (source.RuntimeJob is { } current)
         {
-            var counts = PeerFailureFeedback(current, peerFailureCounts(source.WorkflowId));
+            var counts = PeerFailureTracker.Feedback(current, peerFailureCounts(source.WorkflowId));
             var currentFolder = forRetrieval
                 ? JobRequestMapper.FindAlbumFolderForRetrieval(current, folderRef, counts, requestedQuery)
                 : JobRequestMapper.FindAlbumFolder(current, folderRef, counts, requestedQuery);

@@ -166,7 +166,7 @@ Required conditions filter search results; preferred conditions rank the files t
 
 ## Automatic Downloads
 
-These apply when Sockseek searches for a song, album or list and picks the files itself, from the command line or New job in the WebUI. They don't affect the Search page.
+These apply when Sockseek searches for a song, album or list and picks the files itself, from the command line or an automatic download in the WebUI. They don't affect the Search page.
 
 ### Preparing Searches
 
@@ -212,7 +212,8 @@ These apply when Sockseek searches for a song, album or list and picks the files
 --fallback-level <0-3>          Try simpler searches when no results are found.
                                 0: normal searches only
                                 1: retry with the first artist, without feat./ft. credits
-                                2: also try each remaining artist (default)
+                                2: also try each remaining artist (default;
+                                0 for search-bar searches)
                                 3: also try broader searches for artist/album/title only and
                                 relax length requirements.
 --max-fallback-attempts <num>   Maximum fallback searches when no results are found (default: 8)

@@ -12,13 +12,17 @@
   import { draftInMode, editableSearchDraft, groupCopiesLabel, searchJobDraft, isGroupSearchMode, searchDelimiter, searchFamilyOptions as modes, searchModeFor, searchModeOptions, parseSearchResultMode, searchModeFamily as family } from '../domains/search/model';
   import ModeIconToggle from './ModeIconToggle.svelte';
   import Icon from './Icon.svelte';
+  import { pressed } from '../lib/shortcuts';
+  import { isSoulseekLink } from '../domains/users/soulseek-link';
+  import { keyboardShortcutsBlocked } from '../lib/keyboard';
   import type { AppIconName } from '../app/icons';
   import Modal from './Modal.svelte';
   import SearchConfiguration from '../domains/search/SearchConfiguration.svelte';
 
   export interface UserBrowseDraft {
     query: string;
-    mode: 'user' | 'shares';
+    /** Link opens a slsk:// link; a link typed into either bar switches to it. */
+    mode: 'user' | 'shares' | 'link';
   }
 
   interface Props {
@@ -361,7 +365,15 @@
   let settingsCustomized = $derived(settingsMounted ? configurationCustomized
     : Boolean(value.expectedLength || value.profileNames?.length
       || (value.searchSettings && Object.keys(value.searchSettings).length)));
-  $effect(() => { variant; modeMenuOpen = false; modeHelpOpen = false; });
+  // A link typed into the search bar swaps it for the user bar, and clearing it swaps back: typing continues there.
+  let typingBeforeSwap = false;
+  $effect.pre(() => { variant; typingBeforeSwap = Boolean(searchRoot?.contains(document.activeElement)); });
+  $effect(() => {
+    variant;
+    modeMenuOpen = false;
+    modeHelpOpen = false;
+    if (untrack(() => typingBeforeSwap)) focusSearch();
+  });
   // Grouping survives a detour through File Search, which has nothing to group.
   let group = $state(false);
   $effect(() => { if (value.resultMode !== 'generic') group = isGroupSearchMode(value.resultMode); });
@@ -405,10 +417,26 @@
     if ((searchEngaged || settingsOpen) && event.target instanceof Node && !searchRoot?.contains(event.target)) dismissSearch();
   }
 
-  const userModes = [
+  const userModes: { value: UserBrowseDraft['mode']; label: string }[] = [
     { value: 'user', label: 'Profile' },
     { value: 'shares', label: 'Files' },
+    { value: 'link', label: 'Link' },
   ];
+  /** A slsk:// link typed or pasted into a search field opens in the user bar's Link mode. */
+  function linkTyped(text: string, previous: string, setField: (text: string) => void): boolean {
+    if (!isSoulseekLink(text)) return false;
+    // Typed, the link's first characters already reached the field.
+    if (previous.trim() && 'slsk://'.startsWith(previous.trim().toLowerCase())) setField('');
+    onuserchange({ query: text.trim(), mode: 'link' });
+    return true;
+  }
+
+  function userInput(text: string): void {
+    onuserchange({ ...userValue, query: text, mode: isSoulseekLink(text) ? 'link' : userValue.mode });
+  }
+
+  const userPlaceholder = (mode: UserBrowseDraft['mode']) =>
+    mode === 'link' ? 'Paste a slsk:// link…' : mode === 'shares' ? 'Browse user files…' : 'Search users…';
 
   function setSimple(query: string): void {
     onchange({ ...editableSearchDraft(value), mode: 'simple', query, artist: '', title: '' });
@@ -446,6 +474,7 @@
 
   function handleInput(event: Event): void {
     const query = (event.currentTarget as HTMLInputElement).value;
+    if (linkTyped(query, value.query, setSimple)) return;
     if (value.resultMode === 'generic' || (event instanceof InputEvent && event.isComposing)) return setSimple(query);
     const delimiter = searchDelimiter(query);
     if (!delimiter || suppressAutoSplit) {
@@ -540,7 +569,7 @@
   function keydown(event: KeyboardEvent): void {
     if (event.isComposing) return;
     // Alt+S splits or merges the fields. The key, not the character: Alt+S types ß on a Mac.
-    if (event.code === 'KeyS' && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && value.resultMode !== 'generic') {
+    if (pressed(event, 'splitFields') && value.resultMode !== 'generic') {
       event.preventDefault();
       if (value.mode === 'split') merge();
       else splitQuery(value.query, undefined, true);
@@ -641,8 +670,47 @@
     if (!configurationError) submitDraft(download);
   }
 
+  /** Ctrl+A in a fully selected split field selects the other one too, as if they were one field. */
+  let bothFieldsSelected = $state(false);
+
+  /** The width of a field's text, so the other field can paint it as selected. */
+  function textWidth(input: HTMLInputElement): number {
+    const context = document.createElement('canvas').getContext('2d');
+    if (!context) return input.clientWidth;
+    const style = getComputedStyle(input);
+    context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    return Math.ceil(context.measureText(input.value).width);
+  }
+
   function splitKeydown(event: KeyboardEvent, field: 'artist' | 'title'): void {
     if (event.isComposing) return;
+    const input = event.currentTarget as HTMLInputElement;
+    if (pressed(event, 'selectBothFields') && input.value && input.selectionStart === 0 && input.selectionEnd === input.value.length) {
+      event.preventDefault();
+      bothFieldsSelected = true;
+      const other = searchRoot?.querySelector<HTMLInputElement>(field === 'artist' ? '#global-search-title' : '#global-search-artist');
+      other?.style.setProperty('--selected-text-width', `${textWidth(other)}px`);
+      return;
+    }
+    if (bothFieldsSelected && !['Control', 'Meta', 'Shift', 'Alt'].includes(event.key)) {
+      bothFieldsSelected = false;
+      if (event.key === 'Backspace' || event.key === 'Delete') {
+        event.preventDefault();
+        clear();
+        return;
+      }
+      // Typing replaces both, as it replaces a selection.
+      if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        event.preventDefault();
+        setSimple(event.key);
+        void tick().then(() => {
+          const simple = searchRoot?.querySelector<HTMLInputElement>('#global-search-simple');
+          simple?.focus();
+          simple?.setSelectionRange(simple.value.length, simple.value.length);
+        });
+        return;
+      }
+    }
     if (event.key === 'Backspace' && !value[field]) {
       event.preventDefault();
       merge();
@@ -653,9 +721,10 @@
 
   function userKeydown(event: KeyboardEvent): void {
     if (event.isComposing) return;
-    if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+    if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && !event.altKey && !event.ctrlKey && !event.metaKey) {
       event.preventDefault();
-      onuserchange({ ...userValue, mode: userValue.mode === 'user' ? 'shares' : 'user' });
+      const index = userModes.findIndex(option => option.value === userValue.mode);
+      onuserchange({ ...userValue, mode: userModes.at((index + (event.key === 'ArrowDown' ? 1 : -1)) % userModes.length)!.value });
       return;
     }
     if (event.key !== 'Enter') return;
@@ -672,7 +741,7 @@
       dismissSearch();
       return;
     }
-    if (event.key === '/' && !target?.matches('input, textarea, select, [contenteditable="true"]')) {
+    if (pressed(event, 'focusSearch') && !keyboardShortcutsBlocked(event)) {
       event.preventDefault();
       focusSearch();
     }
@@ -689,9 +758,9 @@
   <div class="search-controls-row">
     {#if variant === 'user'}
       <div class="search-entry">
-        <ModeIconToggle value={userValue.mode} options={userModes} ariaLabel="User browse mode" onchange={(mode) => { if (mode === 'user' || mode === 'shares') onuserchange({ ...userValue, mode }); }} bind:open={modeMenuOpen} onfocussearch={focusSearch} />
+        <ModeIconToggle value={userValue.mode} options={userModes} ariaLabel="User browse mode" onchange={(mode) => { const next = userModes.find(option => option.value === mode); if (next) onuserchange({ ...userValue, mode: next.value }); }} bind:open={modeMenuOpen} onfocussearch={focusSearch} />
         <div class="field-group search-bar simple has-mode-picker user-browser-global-search">
-          <input id="global-user-search" value={userValue.query} placeholder={userValue.mode === 'shares' ? 'Browse user files…' : 'Search users…'} autocomplete="off" spellcheck="false" aria-label={userValue.mode === 'shares' ? 'Browse user files' : 'Search users'} oninput={(event) => onuserchange({ ...userValue, query: (event.currentTarget as HTMLInputElement).value })} onkeydown={userKeydown} />
+          <input id="global-user-search" value={userValue.query} placeholder={userPlaceholder(userValue.mode)} autocomplete="off" spellcheck="false" aria-label={userPlaceholder(userValue.mode).replace('…', '')} oninput={(event) => userInput((event.currentTarget as HTMLInputElement).value)} onkeydown={userKeydown} />
           {#if userValue.query}
             <button type="button" class="search-clear-button" aria-label="Clear search" title="Clear search" onclick={() => { onuserchange({ ...userValue, query: '' }); focusSearch(); }}><Icon name="x" /></button>
           {:else}
@@ -702,7 +771,8 @@
     {:else}
     <div class="search-entry">
       <ModeIconToggle value={currentFamily} options={modes} current={searchModeOptions.find(mode => mode.value === value.resultMode)} toggle={groupToggle} ariaLabel="Search result mode" onchange={setFamily} onhelp={() => { settingsOpen = false; modeHelpOpen = true; }} bind:open={modeMenuOpen} onfocussearch={focusSearch} />
-      <div class="field-group search-bar has-mode-picker" class:simple={value.mode === 'simple'} class:split={value.mode === 'split'}>
+      <div class="field-group search-bar has-mode-picker" class:simple={value.mode === 'simple'} class:split={value.mode === 'split'}
+        class:both-fields-selected={bothFieldsSelected && value.mode === 'split'} onfocusout={() => bothFieldsSelected = false}>
         {#if value.mode === 'simple'}
           <input id="global-search-simple" value={value.query} disabled={busy} placeholder={placeholder()} autocomplete="off" spellcheck="false" aria-label={placeholder().replace('…', '')} oninput={handleInput} onkeydown={keydown} />
           {#if value.query}
@@ -712,9 +782,9 @@
           {/if}
           {#if value.resultMode !== 'generic'}<button type="button" class="search-mode-button" aria-label="split" title="Split search fields (Alt+S)" onclick={() => splitQuery(value.query, undefined, true)}><Icon name="search-split" /></button>{/if}
         {:else}
-          <label class="search-field"><span>artist</span><input id="global-search-artist" value={value.artist} placeholder="artist…" autocomplete="off" spellcheck="false" oninput={(event) => setSplit((event.currentTarget as HTMLInputElement).value, value.title)} onkeydown={(event) => splitKeydown(event, 'artist')} /></label>
+          <label class="search-field"><span>artist</span><input id="global-search-artist" value={value.artist} placeholder="artist…" autocomplete="off" spellcheck="false" oninput={(event) => { const text = (event.currentTarget as HTMLInputElement).value; if (!linkTyped(text, value.artist, artist => setSplit(artist, value.title))) setSplit(text, value.title); }} onkeydown={(event) => splitKeydown(event, 'artist')} onpointerdown={() => bothFieldsSelected = false} /></label>
           <span class="search-divider" aria-hidden="true"></span>
-          <label class="search-field"><span>{family(value.resultMode) === 'album' ? 'album' : 'track'}</span><input id="global-search-title" value={value.title} placeholder={family(value.resultMode) === 'album' ? 'album…' : 'track…'} autocomplete="off" spellcheck="false" oninput={(event) => setSplit(value.artist, (event.currentTarget as HTMLInputElement).value)} onkeydown={(event) => splitKeydown(event, 'title')} /></label>
+          <label class="search-field"><span>{family(value.resultMode) === 'album' ? 'album' : 'track'}</span><input id="global-search-title" value={value.title} placeholder={family(value.resultMode) === 'album' ? 'album…' : 'track…'} autocomplete="off" spellcheck="false" oninput={(event) => { const text = (event.currentTarget as HTMLInputElement).value; if (!linkTyped(text, value.title, title => setSplit(value.artist, title))) setSplit(value.artist, text); }} onkeydown={(event) => splitKeydown(event, 'title')} onpointerdown={() => bothFieldsSelected = false} /></label>
           <!-- Always laid out, so the fields keep their width when it appears. -->
           <button type="button" class="search-clear-button" aria-label="Clear search" title="Clear search" disabled={!value.artist && !value.title} onclick={clear}><Icon name="x" /></button>
           <button type="button" class="search-mode-button" aria-label="merge"

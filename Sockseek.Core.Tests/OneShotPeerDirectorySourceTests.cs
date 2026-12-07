@@ -67,6 +67,10 @@ public sealed class OneShotPeerDirectorySourceTests
                 new PeerBrowseWireFile(1, "Root/Music/Sub/two.flac", 34, "flac", 0),
                 cancellationToken);
             await sink.EndFileAsync(cancellationToken);
+            // Listed twice: the repeats are left out, as a daemon browse leaves them out.
+            await sink.BeginFileAsync(new PeerBrowseWireFile(1, "two.flac", 34, "flac", 0), cancellationToken);
+            await sink.EndFileAsync(cancellationToken);
+            await DirectoryAsync(@"Root\Music", PeerShareVisibility.Public, "repeated.bin");
 
             await DirectoryAsync(@"Root\Music\Secret", PeerShareVisibility.Locked, "locked.bin");
             await sink.CompleteAsync(cancellationToken);

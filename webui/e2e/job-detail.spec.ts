@@ -91,7 +91,7 @@ for (const mode of ['song', 'album'] as const) {
       // Editing the job again starts from what was asked for, settings included.
       await page.getByTestId('run-again-menu').click();
       await page.getByTestId('run-again-options').click();
-      const composer = page.getByRole('dialog', { name: 'New job' });
+      const composer = page.getByRole('dialog', { name: 'Automatic download' });
       if (mode === 'song') await expect(composer.getByPlaceholder('Song title…')).toHaveValue('Fixture song');
       await expect(composer.getByLabel('Output directory', { exact: true })).toHaveValue(testInfo.outputPath(mode));
       await page.keyboard.press('Escape');

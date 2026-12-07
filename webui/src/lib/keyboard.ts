@@ -1,4 +1,5 @@
 import { tick } from 'svelte';
+import { pressed } from './shortcuts';
 
 function keyboardTargetIsEditing(target: EventTarget | null): boolean {
   return target instanceof Element && Boolean(target.closest(
@@ -219,7 +220,8 @@ export function keyboardList(root: HTMLElement, initial: KeyboardListOptions) {
     const arrow = event.key === 'ArrowDown' || event.key === 'ArrowUp';
     const extend = Boolean(options.beginRange && event.shiftKey && arrow);
     // The key test first: the blocked check searches the whole page.
-    if (!arrow && !['Escape', 'ArrowLeft', 'ArrowRight', 'Enter', 'Tab', ' ', 'r', 'R'].includes(event.key)) return;
+    const retrieve = pressed(event, 'retrieveFolders');
+    if (!arrow && !retrieve && !['Escape', 'ArrowLeft', 'ArrowRight', 'Enter', 'Tab', ' '].includes(event.key)) return;
     if (options.enabled === false || keyboardShortcutsBlocked(event, extend, extend)) return;
     if (event.key === 'Escape' && current && !document.querySelector('[role="menu"]')) {
       event.preventDefault();
@@ -261,7 +263,7 @@ export function keyboardList(root: HTMLElement, initial: KeyboardListOptions) {
       event.preventDefault();
       startAt(current);
       selectionControl(current)?.click();
-    } else if (!event.repeat && event.key.toLowerCase() === 'r' && options.retrieve) {
+    } else if (!event.repeat && retrieve && options.retrieve) {
       event.preventDefault();
       options.retrieve();
     }

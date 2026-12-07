@@ -71,7 +71,7 @@ it('uses available live identity and progress while the child payload is not que
   expect(selectedJobFileTransfer({ ...live, progress: { ...live.progress, bytesPerSecond: 32 } }))
     .toMatchObject({ speed: '32 B/s', eta: '2s' });
   expect(selectedJobFileTransfer({ ...live, status: { ...live.status, phase: 'QueuedRemotely' },
-    progress: { bytesTransferred: 0, totalBytes: 128 } })).toMatchObject({ state: 'Queued remotely', tone: 'queued' });
+    progress: { bytesTransferred: 0, totalBytes: 128 } })).toMatchObject({ state: 'Queued', tone: 'queued' });
 });
 
 

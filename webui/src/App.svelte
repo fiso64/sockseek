@@ -18,7 +18,9 @@
   import { TransferTimelineController } from './domains/transfers/controller.svelte';
   import Overview from './domains/overview/Overview.svelte';
   import { userBrowserSession, loadUserBrowserSession, saveUserBrowserUsername, type UserBrowseView } from './domains/users/session';
-  import { soulseekLinkPath } from './domains/users/soulseek-link';
+  import { isSoulseekLink, parseSoulseekLink, soulseekLinkPath } from './domains/users/soulseek-link';
+  import { notify } from './lib/notifications.svelte';
+  import type { UserBrowseDraft } from './components/GlobalSearch.svelte';
   import ConfigurationDialog from './domains/system/ConfigurationDialog.svelte';
   import Notice from './components/Notice.svelte';
   import { setupStep } from './domains/system/setup';
@@ -106,7 +108,7 @@
     });
   });
   // The search bar's own draft. The page never edits its text; its mode follows the view (showUserView).
-  let userBrowse = $state<{ query: string; mode: UserBrowseView }>({ query: '', mode: 'user' });
+  let userBrowse = $state<UserBrowseDraft>({ query: '', mode: 'user' });
   let systemTab = $state<SystemTab>('status');
   let settingsCategory = $state<string | null>(null);
   // A setting a link asked to show; the Settings tab opens its category and scrolls to it.
@@ -701,9 +703,40 @@
     navigate('users');
   }
 
-  function submitUserBrowse(value: { query: string; mode: UserBrowseView }): void {
-    const username = value.query.trim();
-    if (username) openUserView(value.mode, username);
+  function submitUserBrowse(value: UserBrowseDraft): void {
+    const query = value.query.trim();
+    if (value.mode !== 'link') {
+      if (query) openUserView(value.mode, query);
+      return;
+    }
+    const path = soulseekLinkPath(query);
+    if (!path) {
+      notify({ key: 'soulseek-link', tone: 'error', title: 'Not a Soulseek link', details: ['Links look like slsk://user/folder/'] });
+      return;
+    }
+    userBrowse = { query: parseSoulseekLink(query)!.username, mode: userView };
+    setPath(path);
+    applyPath(path);
+  }
+
+  // A link not opened is dropped on leaving the page it was typed on, which brings the search bar back.
+  $effect(() => {
+    navigationPage;
+    untrack(() => { if (userBrowse.mode === 'link') userBrowse = { query: '', mode: userView }; });
+  });
+
+  // Off the Users page the bar becomes the user bar only to open a link: clearing
+  // the link brings the search bar back, and Profile or Files opens the Users page.
+  function changeUserBrowse(value: UserBrowseDraft): void {
+    // A link is not a username: leaving Link mode drops it.
+    if (value.mode !== 'link' && isSoulseekLink(value.query)) value = { ...value, query: '' };
+    if (activePage === 'users' || value.mode === 'link' && value.query.trim()) userBrowse = value;
+    else if (value.mode === 'link') userBrowse = { query: '', mode: userView };
+    else {
+      userBrowse = value;
+      showUserView(value.mode);
+      navigate('users');
+    }
   }
 
   function backToJobs(): void {
@@ -727,7 +760,7 @@
 
 <svelte:document onclick={openSoulseekLink} />
 
-<AppShell activePage={navigationPage} {liveStatus} {liveState} {search} {userBrowse} {searchBusy} onnavigate={navigate} onsearchchange={(value) => (search = value)} onsearchsubmit={(value) => { if (!searchBusy) search = { ...value }; void submit(value); }} ondownloadrequest={composeSearchDownload} onuserbrowsechange={(value) => (userBrowse = value)} onuserbrowsesubmit={submitUserBrowse}>
+<AppShell activePage={navigationPage} {liveStatus} {liveState} {search} {userBrowse} {searchBusy} onnavigate={navigate} onsearchchange={(value) => (search = value)} onsearchsubmit={(value) => { if (!searchBusy) search = { ...value }; void submit(value); }} ondownloadrequest={composeSearchDownload} onuserbrowsechange={changeUserBrowse} onuserbrowsesubmit={submitUserBrowse}>
   {#if showSetup}
     <div class="page setup-notice" id="setup-notice">
       <Notice variant="degraded">

@@ -47,7 +47,12 @@ test('documentation screenshots', async ({ page, daemon }) => {
   await page.locator('#global-search-simple').fill('Lake Vesper Static Bloom');
   await page.locator('#global-search-simple').press('Enter');
   await expect(page.getByText('mossgarden', { exact: true }).first()).toBeVisible({ timeout: 30_000 });
+  // With the first folder selected, so its download button shows.
+  const firstFolder = page.locator('.folder-item-card input[type="checkbox"]').first();
+  await firstFolder.check();
+  await expect(page.locator('.floating-download-action')).toBeVisible();
   await capture(page, 'search-results');
+  await firstFolder.uncheck();
 
   // Downloads list the newest peer first. Request the in-progress hi-res folder
   // last, once the finished one is listed, so it is always on top.

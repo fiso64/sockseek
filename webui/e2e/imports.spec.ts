@@ -5,7 +5,7 @@ test('folds a running text extraction into one source-labelled root and opens it
   await daemon.command('music-search');
   await daemon.command('hold-download');
   // Seed an ordinary public extraction submission, as a remote CLI can.
-  // New Job preview commit exercises the same import presentation separately.
+  // Automatic download preview commit exercises the same import presentation separately.
   const accepted = await page.request.post('/api/jobs', { data: jobRequest('Extract', {
     input: 'Fixture song', inputType: 'string', options: {
       downloadSettings: { extraction: { requestedMode: 'Song' } },

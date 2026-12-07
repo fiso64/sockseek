@@ -85,6 +85,8 @@ internal static class BuiltInModeDefaults
     [
         // An unattended download moves on sooner than a person watching results arrive.
         Rule("input-type != \"manual-search\"", "Search.SearchTimeout", 5_000),
+        // A person reads an empty result and decides what to try next.
+        Rule("input-type == \"manual-search\"", "Search.FallbackLevel", 0),
         // Only a download that picks the folder itself judges it by the track count most
         // folders share. A person choosing sees every release an underspecified query
         // matches; their track counts say nothing about each other.

@@ -25,7 +25,7 @@ public sealed class PeerBrowseArtifactWriter : IPeerBrowseRowSink
     private int attributeCount;
     private long directoryCount, totalBytes;
     // The current directory or file is left out; its rows are still read through.
-    private bool skippingDirectory, skippingFile, invalidName;
+    private bool skippingDirectory, invalidName;
     private long skippedDirectories, skippedFiles, duplicateFiles, invalidFileNames;
     private bool completed, disposed;
 
@@ -55,6 +55,7 @@ public sealed class PeerBrowseArtifactWriter : IPeerBrowseRowSink
         if (fileCount < 0)
             throw Invalid("directory file count cannot be negative");
         var directories = builder.Directories;
+        // A folder listed twice keeps its first listing. Files only in the second are lost.
         skippingDirectory = !PeerBrowsePath.TryNormalizeDirectoryIdentity(wirePath, out string? identity)
             || directoryIds.TryGetValue(identity, out int listed) && !directories[listed - 1].Synthetic;
         if (skippingDirectory)
@@ -111,14 +112,13 @@ public sealed class PeerBrowseArtifactWriter : IPeerBrowseRowSink
         this.file = file;
         attributes.Clear();
         attributeCount = 0;
-        skippingFile = skippingDirectory;
-        if (skippingFile)
+        if (skippingDirectory)
         {
             skippedFiles++;
             return ValueTask.CompletedTask;
         }
         invalidName = !PeerBrowsePath.TryResolveFile(directoryIdentity!, directoryWirePath!, file.Filename, out filePath);
-        extension = file.Extension.Length > 0 ? PeerBrowsePath.FileExtension(file.Extension) : null;
+        extension = PeerBrowsePath.FileExtension(file.Extension);
         return ValueTask.CompletedTask;
     }
 
@@ -146,7 +146,7 @@ public sealed class PeerBrowseArtifactWriter : IPeerBrowseRowSink
             throw Invalid("a file contained fewer attributes than declared");
         PeerBrowseWireFile ended = file;
         file = null;
-        if (skippingFile)
+        if (skippingDirectory)
             return ValueTask.CompletedTask;
         // A garbled size or code costs only that value.
         long size = Math.Max(0, ended.Size);

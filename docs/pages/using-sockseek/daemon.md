@@ -23,7 +23,7 @@ Open [http://127.0.0.1:5030](http://127.0.0.1:5030) and sign in as `admin` with 
 
 Use the main search bar to inspect results and choose the files or folder you want. The search bar has several modes, which can be chosen with the button on the left. For an album, try `Artist - Album Title`. Group modes combine same songs or albums into groups so you can view an artist's discography in the search results.  See more info about [download modes](../downloading/download-modes.md). 
 
-For an automatic download, create a download job in **Searches → New Job**. Sockseek can take a search string, a playlist, a CSV, or a list and pick matches using your [file conditions](../downloading/ranking-and-filtering.md). Filter conditions decide which results qualify. Ranking conditions help choose among the qualifying results. See [download modes](../downloading/download-modes.md) and [supported inputs](../downloading/auto-downloads.md) for examples.
+For an automatic download, open **Searches → Automatic download**. Sockseek can take a search string, a playlist, a CSV, or a list and pick matches using your [file conditions](../downloading/ranking-and-filtering.md). Filter conditions decide which results qualify. Ranking conditions help choose among the qualifying results. See [download modes](../downloading/download-modes.md) and [supported inputs](../downloading/auto-downloads.md) for examples.
 
 ![Downloads in progress](../screenshots/downloads.png)
 

@@ -29,7 +29,7 @@
   "extract-min-tracks": {"type":"bool","description":"For sources that report an album's track count, such as Spotify, MusicBrainz or a chosen search suggestion: use it as the minimum (default: on)"},
   "fails-to-downrank": {"type":"int","description":"Failed downloads from a peer within one job before its files rank lower (default: 2)"},
   "fails-to-ignore": {"type":"int","description":"Failed downloads from a peer within one job before its files are skipped (default: 3)"},
-  "fallback-level": {"type":"int","description":"Try simpler searches when no results are found. 0: normal searches only 1: retry with the first artist, without feat./ft. credits 2: also try each remaining artist (default) 3: also try broader searches for artist/album/title only and relax length requirements."},
+  "fallback-level": {"type":"int","description":"Try simpler searches when no results are found. 0: normal searches only 1: retry with the first artist, without feat./ft. credits 2: also try each remaining artist (default; 0 for search-bar searches) 3: also try broader searches for artist/album/title only and relax length requirements."},
   "fast-search": {"type":"bool","description":"Begin downloading as soon as a file satisfying the preferred conditions is found. Only for song downloads."},
   "fast-search-delay": {"type":"int","description":"Delay before accepting fast-search candidates (default: 300)"},
   "fast-search-min-up-speed": {"type":"number","description":"Minimum upload speed for fast-search candidates (default: 1)"},

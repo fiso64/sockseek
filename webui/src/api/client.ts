@@ -229,7 +229,7 @@ export class DaemonApiClient {
     return this.http.post(`/jobs/${encodeURIComponent(jobId)}/rerun${queryString({ extractAgain: extractAgain || undefined })}`);
   }
 
-  /** A job's request read back as a draft for the New job dialog. */
+  /** A job's request read back as a draft for the automatic download dialog. */
   getSearchDraft(jobId: string): Promise<Schema<'JobSearchDraftDto'>> {
     return this.http.get(`/jobs/${encodeURIComponent(jobId)}/search-draft`);
   }

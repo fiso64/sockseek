@@ -275,7 +275,7 @@ public sealed class PeerBrowseArtifact : IDisposable
         }
         else
             (source, count) = (Section.Roots, 0);
-        byte[]? needle = string.IsNullOrEmpty(query) ? null : SearchBytes(Utils.FoldDisplayText(query));
+        byte[]? needle = string.IsNullOrEmpty(query) ? null : SearchBytes(FilterText(query));
         byte[]? after = afterKey is null ? null : Encoding.UTF8.GetBytes(afterKey);
         var rows = new List<PeerBrowseDirectoryEntry>();
         for (long position = start; position < start + count; position++)
@@ -305,7 +305,7 @@ public sealed class PeerBrowseArtifact : IDisposable
         if (!Valid(directoryId, directoryCount))
             return Page(rows, limit, row => row.Name, row => row.FileId);
         ref readonly DirectoryRecord directory = ref Directory((int)directoryId - 1);
-        byte[]? needle = string.IsNullOrEmpty(query) ? null : SearchBytes(Utils.FoldDisplayText(query));
+        byte[]? needle = string.IsNullOrEmpty(query) ? null : SearchBytes(FilterText(query));
         byte[]? after = afterKey is null ? null : Encoding.UTF8.GetBytes(afterKey);
         for (long position = directory.FileStart; position < (long)directory.FileStart + directory.FileCount; position++)
         {
@@ -338,7 +338,7 @@ public sealed class PeerBrowseArtifact : IDisposable
         long? afterId, int limit, CancellationToken cancellationToken)
     {
         using var scope = Enter();
-        query = Utils.FoldDisplayText(query);
+        query = FilterText(query);
         int separator = query.LastIndexOf('\\');
         byte[] needle = SearchBytes(query);
         byte[] directorySuffix = separator < 0 ? [] : SearchBytes(query[..separator]);
@@ -815,6 +815,9 @@ public sealed class PeerBrowseArtifact : IDisposable
     /// the two as equal (it does not, for example, equate long s with s).
     /// Each run of whitespace becomes one space, so "A B" finds "A  B" and the reverse.
     /// </summary>
+    // Paths are stored with backslashes only, so a '/' typed in a filter is the same separator.
+    private static string FilterText(string query) => Utils.FoldDisplayText(query).Replace('/', '\\');
+
     internal static byte[] SearchBytes(string folded)
     {
         char[] map = OrdinalUpper.Value;

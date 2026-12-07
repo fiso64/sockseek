@@ -11,6 +11,7 @@
   import ResultFilterControl from '../../components/ResultFilterControl.svelte';
   import LoadingIndicator from '../../components/LoadingIndicator.svelte';
   import type { SettingTarget } from '../../components/SettingLink.svelte';
+  import ShortcutsReference from './ShortcutsReference.svelte';
 
   type Setting = Schema<'SettingDto'>;
   type Change = { text?: string; items?: string[]; unset?: boolean };
@@ -113,8 +114,12 @@
     return result;
   });
   const filtering = $derived(query.trim() !== '' || onlyModified);
+  // Not a category of settings: the keyboard shortcuts, listed from the same registry the handlers use.
+  const SHORTCUTS = 'keyboard-shortcuts';
+  const showingShortcuts = $derived(!filtering && category === SHORTCUTS);
   const selected = $derived(filtering
     ? [...matches.keys()].find(group => slug(group) === resultCategory) ?? null
+    : showingShortcuts ? null
     : [...matches.keys()].find(group => slug(group) === category) ?? [...matches.keys()][0] ?? null);
   // One card per section of each visible category.
   const shown = $derived([...matches].filter(([group, entries]) => entries.length && (selected === null || group === selected))
@@ -245,6 +250,10 @@
           </button>
         {/if}
       {/each}
+      {#if !filtering}
+        <button class="choice settings-shortcuts-choice" class:active={showingShortcuts} type="button" data-category="keyboard-shortcuts"
+          onclick={() => { category = SHORTCUTS; oncategorychange?.(SHORTCUTS); }}><span>Keyboard shortcuts</span></button>
+      {/if}
     </nav>
     {#if modifiedCount}
       <button class="button settings-modified" id="settings-modified-only" type="button" aria-pressed={onlyModified}
@@ -254,8 +263,8 @@
   </div>
 
   <div class="settings-list">
-    {#if !shown.length}<p class="settings-empty">No settings match.</p>{/if}
-    {#each shown as [section, entries] (`${entries[0]?.group}/${section}`)}
+    {#if showingShortcuts}<ShortcutsReference />{:else if !shown.length}<p class="settings-empty">No settings match.</p>{/if}
+    {#each showingShortcuts ? [] : shown as [section, entries] (`${entries[0]?.group}/${section}`)}
       <section class="panel dim" aria-label={section}>
         <h2>{section}{#if sectionManual[section]}<ManualLink topic={sectionManual[section]} class="help-button" label={`${section} in the manual`}><Icon name="help" /></ManualLink>{/if}</h2>
         <ul>
@@ -350,6 +359,7 @@
     border-radius: var(--radius-md); font: inherit; font-size: var(--font-md); text-align: left; cursor: pointer; }
   small { color: var(--faint); font-size: var(--font-sm); font-variant-numeric: tabular-nums; }
   .settings-modified { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; padding: 4px 10px; font-size: var(--font-md); }
+  .settings-shortcuts-choice { margin-top: 8px; }
   .settings-policy { margin: 0; color: var(--muted); font-size: var(--font-sm); line-height: 1.5; }
 
   .settings-list { display: grid; gap: 12px; min-width: 0; max-width: 860px; }

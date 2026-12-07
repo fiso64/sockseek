@@ -4,7 +4,7 @@
   import AppliedProfiles from '../AppliedProfiles.svelte';
   import Modal from '../Modal.svelte';
   import { jobSkipExplanation, rejectionLines } from '../../domains/jobs/status';
-  import { folderSources, isBusyTransfer, type FolderItemFile, type TransferPresentation } from '../../domains/presentation/items';
+  import { folderSources, isBusyTransfer, transferPhaseLabel, type FolderItemFile, type TransferPresentation } from '../../domains/presentation/items';
   import { formatBytes, formatCount, humanizeStateValue } from '../../app/format';
 
   let { transfer, path, sizeBytes, files, filesComplete = false, percent, children, actions, class: extraClass = '' }: {
@@ -60,7 +60,8 @@
     const total = reportedTotal != null && Number(reportedTotal) >= 0 ? reportedTotal : undefined;
     const details: { title: string; fields: Field[] }[] = [
       { title: 'Transfer', fields: [
-        ['Status', transfer.state],
+        ['Status', transfer.phase === 'QueuedRemotely' || transfer.phase === 'QueuedLocally'
+          ? transferPhaseLabel(transfer.phase, transfer.direction ?? 'download', false, true) : transfer.state],
         ['Direction', meaningful(transfer.direction)],
         ['Peer', peer ?? undefined],
         ['Provider', fallback?.provider],

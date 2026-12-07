@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Sockseek.Core.Settings;
+using Sockseek.Core.Jobs;
 
 namespace Sockseek.Core.Services;
 
@@ -20,6 +21,12 @@ public sealed class PeerFailureTracker : IPeerFailureStats
     public ConcurrentDictionary<string, int> GetCounts(Guid workflowId)
         => workflows.TryGetValue(workflowId, out var counts)
             ? counts : new(StringComparer.Ordinal);
+
+    // Failed downloads steer only the sources Sockseek picks itself. A manual search
+    // shows and offers every peer, whatever happened to the files picked from it.
+    public static TCounts Feedback<TCounts>(Job job, TCounts counts)
+        where TCounts : IReadOnlyDictionary<string, int>, new()
+        => job is SearchJob ? new() : counts;
 
     public void RecordFailure(Guid workflowId, string username)
         => workflows.GetOrAdd(workflowId, static _ => new(StringComparer.Ordinal))

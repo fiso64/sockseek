@@ -81,7 +81,7 @@ export function searchConditionsPatch(mode: SearchResultMode, before: SearchCond
   return patch;
 }
 
-/** Shared settings mapping for search drafts and mixed-source New Job drafts. */
+/** Shared settings mapping for search drafts and mixed-source automatic download drafts. */
 export function searchConditionsPatchForFamily(
   family: SearchModeFamily | 'mixed', before: SearchConditions, after: SearchConditions,
 ): Settings {

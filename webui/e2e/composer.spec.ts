@@ -7,10 +7,10 @@ import { join, relative } from 'node:path';
 test('uses filtering and output settings for a direct Start download', async ({ page, daemon }, testInfo) => {
   await daemon.command('music-search');
   await page.goto('/jobs');
-  await page.getByRole('button', { name: 'New job', exact: false }).click();
+  await page.getByTestId('new-job').click();
   await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeDisabled();
   await page.getByPlaceholder('Song title…').press('Control+Enter');
-  await expect(page.getByRole('dialog', { name: 'New job' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Automatic download' })).toBeVisible();
   await expect(page.locator('#new-job-options-download')).toHaveAttribute('aria-selected', 'true');
   await page.getByPlaceholder('Song title…').fill('Fixture song');
   await page.locator('#new-job-options-filtering').click();
@@ -86,7 +86,7 @@ test('uses filtering and output settings for a direct Start download', async ({ 
     .toEqual([join('direct', 'Fixture song.flac')]);
 });
 
-test('Ctrl+Enter opens New Job with the current query and edited search conditions', async ({ page }) => {
+test('Ctrl+Enter opens an automatic download with the current query and edited search conditions', async ({ page }) => {
   let searches = 0;
   page.on('request', request => {
     if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/jobs') searches++;
@@ -103,7 +103,7 @@ test('Ctrl+Enter opens New Job with the current query and edited search conditio
     await panel.getByRole('button', { name: format, exact: true }).click();
     const input = page.locator(mode === 'Album Search' ? '#global-search-title' : '#global-search-simple');
     await input.press('Control+Enter');
-    const dialog = page.getByRole('dialog', { name: 'New job', exact: true });
+    const dialog = page.getByRole('dialog', { name: 'Automatic download', exact: true });
     await expect(dialog).toBeVisible();
     await expect(dialog.getByPlaceholder('Artist…', { exact: true })).toBeFocused();
     await expect(page).toHaveURL(new RegExp(`${origin}$`));
@@ -123,13 +123,13 @@ test('Ctrl+Enter opens New Job with the current query and edited search conditio
     expect(preview.job.kind).toBe(mode === 'Album Search' ? 'Album' : 'Song');
     expect(preview.options?.downloadSettings?.search?.necessaryCond?.formats?.replace)
       .toEqual(mode === 'Track Search' ? ['flac', 'mp3'] : [format.toLowerCase()]);
-    await dialog.getByRole('button', { name: 'Close new job', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Close automatic download', exact: true }).click();
     await expect(page.locator('.new-job-composer')).toHaveCount(0);
     await expect(page).toHaveURL(new RegExp(`${origin}$`));
   }
   expect(searches).toBe(0);
   await page.locator('#global-search-simple').press('Control+Enter');
-  const dialog = page.getByRole('dialog', { name: 'New job', exact: true });
+  const dialog = page.getByRole('dialog', { name: 'Automatic download', exact: true });
   await expect(dialog).toBeVisible();
   const origin = page.url();
   const committed = page.waitForResponse(reply => reply.request().method() === 'POST'
@@ -177,15 +177,15 @@ test('Ctrl+Enter opens New Job with the current query and edited search conditio
 test('keeps Review reachable with edited Album settings on narrow screens', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 900 });
   await page.goto('/jobs');
-  await page.getByRole('button', { name: 'New job', exact: false }).click();
-  const dialog = page.getByRole('dialog', { name: 'New job' });
+  await page.getByTestId('new-job').click();
+  const dialog = page.getByRole('dialog', { name: 'Automatic download' });
   await expect(dialog.locator('.new-job-source-disclosure')).not.toHaveAttribute('open', '');
   await expect(dialog.getByRole('button', { name: 'Spotify', exact: true })).not.toBeVisible();
   await dialog.getByPlaceholder('Song title…').fill('Unsubmitted song');
   // Phones show the dialog full screen; closing it still discards the draft.
-  await dialog.getByRole('button', { name: 'Close new job', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Close automatic download', exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  await page.getByRole('button', { name: 'New job', exact: false }).click();
+  await page.getByTestId('new-job').click();
   await expect(dialog.getByPlaceholder('Song title…')).toHaveValue('');
   await dialog.getByRole('button', { name: 'Album', exact: true }).click();
   await dialog.getByPlaceholder('Album title…').fill('Fixture Album');
@@ -210,7 +210,7 @@ test('keeps Review reachable with edited Album settings on narrow screens', asyn
 test('shows a failed source preview and allows correcting the same draft', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 900 });
   await page.goto('/jobs');
-  await page.getByRole('button', { name: 'New job', exact: false }).click();
+  await page.getByTestId('new-job').click();
   await page.locator('.new-job-source-disclosure summary').click();
   await page.getByRole('complementary', { name: 'Job type' }).getByRole('button', { name: 'Soulseek link', exact: true }).click();
   await expect(page.locator('#new-job-options-filtering, #new-job-options-ranking')).toHaveCount(0);
@@ -223,7 +223,7 @@ test('shows a failed source preview and allows correcting the same draft', async
   await expect(preview.locator('.job-preview-row')).toContainText('missing path');
   await expect(preview.locator('.job-preview-row input[type=checkbox]')).toBeDisabled();
   await expect(page.getByRole('button', { name: /^Start.*job/ })).toBeDisabled();
-  const dialog = await page.getByRole('dialog', { name: 'New job' }).boundingBox();
+  const dialog = await page.getByRole('dialog', { name: 'Automatic download' }).boundingBox();
   const failedRow = await preview.locator('.job-preview-row').boundingBox();
   expect(dialog).not.toBeNull();
   expect(failedRow).not.toBeNull();
@@ -240,7 +240,7 @@ test('shows a failed source preview and allows correcting the same draft', async
 
 test('edits source settings before upload and rebases them when the artifact arrives', async ({ page }) => {
   await page.goto('/jobs');
-  await page.getByRole('button', { name: 'New job', exact: false }).click();
+  await page.getByTestId('new-job').click();
   const provisional = page.waitForResponse(response => new URL(response.url()).pathname === '/api/jobs/effective-settings'
     && response.request().method() === 'POST' && response.request().postDataJSON()?.job?.inputType === 'csv'
     && !response.request().postDataJSON()?.job?.artifactId);
@@ -273,7 +273,7 @@ test('edits source settings before upload and rebases them when the artifact arr
 
 test('blocks stale settings after a failed refresh and retries the shared resolver', async ({ page }) => {
   await page.goto('/jobs');
-  await page.getByRole('button', { name: 'New job', exact: false }).click();
+  await page.getByTestId('new-job').click();
   await expect(page.getByLabel('Output directory', { exact: true })).toBeVisible();
   const output = page.getByLabel('Output directory', { exact: true });
   const originalControl = await output.elementHandle();
@@ -316,7 +316,7 @@ test('blocks stale settings after a failed refresh and retries the shared resolv
 
 test('clears source-specific drafts and resets the options tab when choosing a job type', async ({ page }) => {
   await page.goto('/jobs');
-  await page.getByRole('button', { name: 'New job', exact: false }).click();
+  await page.getByTestId('new-job').click();
   await page.locator('.new-job-source-disclosure summary').click();
   await page.getByRole('button', { name: 'YouTube', exact: true }).click();
   await page.getByPlaceholder('Paste a YouTube URL…').fill('https://www.youtube.com/playlist?list=fixture');
@@ -354,7 +354,7 @@ test('uploads and reviews a CSV with custom column mapping', async ({ page, daem
     if (path === '/api/jobs/effective-settings') settingsReads++;
   });
   await page.goto('/jobs');
-  await page.getByRole('button', { name: 'New job', exact: false }).click();
+  await page.getByTestId('new-job').click();
   await page.getByRole('button', { name: 'CSV file', exact: true }).click();
   await page.locator('input[type=file]').setInputFiles({
     name: 'browser-input.csv', mimeType: 'text/csv',
@@ -389,7 +389,7 @@ test('uploads and reviews a CSV with custom column mapping', async ({ page, daem
   await expect(mappingExplanation).toBeVisible();
   await mappingHelp.press('Escape');
   await expect(mappingExplanation).toHaveCount(0);
-  await expect(page.getByRole('dialog', { name: 'New job', exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Automatic download', exact: true })).toBeVisible();
   await expect(mappingHelp).toBeFocused();
   await mappingHelp.press('Enter');
   await expect(mappingExplanation).toBeVisible();
@@ -499,7 +499,7 @@ test('uploads and reviews a CSV with custom column mapping', async ({ page, daem
   const receipt = await accepted.json() as Schema<'CommitJobPreviewResponseDto'>;
   expect(Number(receipt.requestedCount)).toBe(1);
   expect(Number(receipt.submittedCount)).toBe(1);
-  await expect(page.getByRole('dialog', { name: 'New job' })).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: 'Automatic download' })).toHaveCount(0);
   expect(receipt.rootJobId).toBeTruthy();
   await expect(page.locator('.automatic-job-detail h1')).toHaveText('browser-input');
   await expect(page.locator('[data-testid="job-row"]')).toHaveCount(1);
@@ -514,7 +514,7 @@ test('uploads and reviews a CSV with custom column mapping', async ({ page, daem
 
 test('pages a CSV Review and commits an item beyond the first preview page', async ({ page }) => {
   await page.goto('/jobs');
-  await page.getByRole('button', { name: 'New job', exact: false }).click();
+  await page.getByTestId('new-job').click();
   await page.getByRole('button', { name: 'CSV file', exact: true }).click();
   const total = nestedPageSize + 1;
   const lastTitle = `Paged Item ${String(total).padStart(3, '0')}`;
@@ -555,7 +555,7 @@ test('reviews and starts daemon CSV and list paths without uploading', async ({ 
         'slsk://fixture-peer/Fixture/', 'slsk://fixture-peer/Fixture/Other.flac',
         `"${join(folder, 'songs.csv')}"`, ''].join('\n'));
     await page.goto('/jobs');
-    await page.getByRole('button', { name: 'New job', exact: false }).click();
+    await page.getByTestId('new-job').click();
     await page.getByTestId(`job-type-${choice}`).click();
     await page.getByTestId('job-file-path').click();
     await expect(page.locator('.new-job-start-button')).toBeDisabled();

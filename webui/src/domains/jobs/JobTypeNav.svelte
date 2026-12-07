@@ -3,7 +3,7 @@
   import type { NewJobChoice } from './submission';
 
   const groups: { title: string; choices: { value: NewJobChoice; label: string; detail: string; icon: AppIconName }[] }[] = [
-    { title: 'Download automatically', choices: [
+    { title: 'Search', choices: [
       { value: 'song', label: 'Song', detail: 'Find and download one song', icon: 'track' },
       { value: 'album', label: 'Album', detail: 'Find and download one album', icon: 'album' },
     ] },

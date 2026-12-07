@@ -420,14 +420,16 @@ public static partial class ResultSorter
     }
 
     // Unrequested version tags: bracketed filename text (artists put arbitrary edition
-    // names there, "(tommy hardcore REdrum)") or a common version word anywhere in the
-    // path, unless the query itself contains it. Bracketed numbers (track, disc, year)
+    // names there, "(tommy hardcore REdrum)") or a common version word in the file name
+    // or the album folder, unless the query itself contains it. Bracketed numbers (track, disc, year)
     // and label catalogue numbers ("THGO-009", "C104", "TIRCD001") name no version.
     internal sealed class UnrequestedVersionTags
     {
+        // A remix names itself. A folder named for remixes usually holds the original too.
+        private static readonly string[] RemixWords = ["remix", "remixes", "rmx", "mix", "mixes"];
         private static readonly string[] VersionWords =
         [
-            "live", "bootleg", "rehearsal", "demo", "demos", "remix", "remixes", "rmx", "mix", "mixes",
+            "live", "bootleg", "rehearsal", "demo", "demos", .. RemixWords,
             "edit", "acoustic", "instrumental", "karaoke", "cover", "covers", "acapella", "nightcore", "slowed",
         ];
 
@@ -435,10 +437,8 @@ public static partial class ResultSorter
             System.Buffers.SearchValues.Create(VersionWords, StringComparison.OrdinalIgnoreCase);
         private static readonly HashSet<string>.AlternateLookup<ReadOnlySpan<char>> VersionWordSet =
             new HashSet<string>(VersionWords, StringComparer.OrdinalIgnoreCase).GetAlternateLookup<ReadOnlySpan<char>>();
-        // A remix names itself. A folder named for remixes usually holds the original too.
         private static readonly HashSet<string>.AlternateLookup<ReadOnlySpan<char>> FileNameOnlyWordSet =
-            new HashSet<string>(["remix", "remixes", "rmx", "mix", "mixes"], StringComparer.OrdinalIgnoreCase)
-                .GetAlternateLookup<ReadOnlySpan<char>>();
+            new HashSet<string>(RemixWords, StringComparer.OrdinalIgnoreCase).GetAlternateLookup<ReadOnlySpan<char>>();
 
         private readonly bool queryAllowsBrackets;
         // Version words the query itself contains; usually none.
@@ -455,16 +455,15 @@ public static partial class ResultSorter
         // The file name can mark any version. Of the folders, only the album folder
         // (above a disc folder) marks a version of the whole release, such as a live album;
         // folders further up group artists or collections.
-        public bool Present(string filename)
+        public bool Present(string path)
         {
-            if (!queryAllowsBrackets && HasBracketedVersionText(filename))
+            if (!queryAllowsBrackets && HasBracketedVersionText(path))
                 return true;
-            ReadOnlySpan<char> path = filename;
-            if (Unrequested(path[(path.LastIndexOfAny('\\', '/') + 1)..], albumFolder: false))
-                return true;
-            ReadOnlySpan<char> album = SearchResultProjector.AlbumDirectoryPath(path, combineDiscs: true);
-            return Unrequested(album[(album.LastIndexOfAny('\\', '/') + 1)..], albumFolder: true);
+            return Unrequested(Leaf(path), albumFolder: false)
+                || Unrequested(Leaf(SearchResultProjector.AlbumDirectoryPath(path.AsSpan(), combineDiscs: true)), albumFolder: true);
         }
+
+        private static ReadOnlySpan<char> Leaf(ReadOnlySpan<char> path) => path[(path.LastIndexOfAny('\\', '/') + 1)..];
 
         private bool Unrequested(ReadOnlySpan<char> text, bool albumFolder)
         {

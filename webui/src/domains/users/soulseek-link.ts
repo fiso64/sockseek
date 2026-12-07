@@ -23,6 +23,9 @@ export function parseSoulseekLink(href: string): { username: string; path: strin
  * The app address a link opens: the link without its scheme, under /shares,
  * or /users for a profile. Both use the same encoding, so the path carries over.
  */
+/** Whether the text starts as a `slsk://` link, whether or not the rest is valid. */
+export const isSoulseekLink = (text: string) => /^\s*slsk:\/\//i.test(text);
+
 export function soulseekLinkPath(href: string): string | null {
   if (!parseSoulseekLink(href)) return null;
   const rest = href.slice('slsk://'.length);
