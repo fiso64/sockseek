@@ -13,7 +13,8 @@ namespace Sockseek.Server.SearchCompletions;
 /// </summary>
 /// <remarks>
 /// index.db holds artists, albums and the tracks enough people listen to; the optional
-/// long-tail.db holds the other tracks. Each table has an FTS5 table whose rowids follow
+/// long-tail.db holds the other tracks, and recent.db what MusicBrainz gained since the two
+/// were built, ranked by its artists' listeners. Each table has an FTS5 table whose rowids follow
 /// popularity, so the first matches are the best known. A window of them from each file
 /// is reordered together by how well the text names the release, then by listeners.
 /// </remarks>
@@ -43,8 +44,8 @@ public sealed partial class SearchCompletionService(ILogger<SearchCompletionServ
             warning.Log($"No index at {main}", null);
             indexMissing?.Invoke();
         }
-        // The optional long tail holds what too few people listen to for the main index.
-        foreach (string path in new[] { main, Path.Combine(directory, "long-tail.db") }.Where(File.Exists))
+        // The optional long tail holds what too few people listen to for the main index; recent.db the newest releases.
+        foreach (string path in new[] { main, Path.Combine(directory, "long-tail.db"), Path.Combine(directory, "recent.db") }.Where(File.Exists))
         {
             try
             {

@@ -112,9 +112,17 @@ public sealed class SearchCompletionServiceTests
             Assert.IsFalse(File.Exists(Path.Combine(directory, "long-tail.db")), "The standard index drops the long tail.");
             Assert.AreEqual(new SearchCompletionsStateDto(false, "standard", true), Current());
 
+            // A release of new releases adds their file; the unchanged base is not downloaded again.
+            github.Publish("2027-02", ("index.db", "standard", "standard v2"u8.ToArray()), ("recent.db", "standard", "recent v1"u8.ToArray()));
+            int requests = github.Requests;
+            await index.SyncAsync(CancellationToken.None);
+            Assert.AreEqual("recent v1", File.ReadAllText(Path.Combine(directory, "recent.db")));
+            Assert.AreEqual(2, github.Requests - requests, "Only the manifest and the new file are downloaded.");
+
             options.Value.WebUi = options.Value.WebUi with { SearchCompletions = false };
             await index.SyncAsync(CancellationToken.None);
-            Assert.IsFalse(File.Exists(Path.Combine(directory, "index.db")), "Turning suggestions off frees the disk.");
+            Assert.IsFalse(File.Exists(Path.Combine(directory, "index.db")) || File.Exists(Path.Combine(directory, "recent.db")),
+                "Turning suggestions off frees the disk.");
         }
         finally
         {
@@ -138,7 +146,7 @@ public sealed class SearchCompletionServiceTests
                 using (var brotli = new BrotliStream(packed, CompressionLevel.Fastest, leaveOpen: true))
                     brotli.Write(content);
                 assets[$"{version}/{name}.br"] = packed.ToArray();
-                entries.Add(new { name, index, asset = $"{name}.br", downloadBytes = packed.Length, diskBytes = content.Length,
+                entries.Add(new { name, index, release = version, asset = $"{name}.br", downloadBytes = packed.Length, diskBytes = content.Length,
                     sha256 = Convert.ToHexStringLower(SHA256.HashData(content)) });
             }
             manifest = JsonSerializer.Serialize(new { version, files = entries });

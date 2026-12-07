@@ -25,7 +25,7 @@ public sealed class SearchCompletionIndex(
     string directory,
     HttpMessageHandler? handler = null) : BackgroundService
 {
-    internal const int Format = 2;
+    internal const int Format = 3;
     private const string Releases = "https://github.com/fiso64/sockseek-search-index/releases/";
     private const string InstalledFile = "installed.json";
     private static readonly TimeSpan Interval = TimeSpan.FromHours(24);
@@ -170,7 +170,7 @@ public sealed class SearchCompletionIndex(
             Directory.CreateDirectory(directory);
             foreach (ManifestFile file in missing)
             {
-                await InstallAsync(manifest.Version, file, done, total, cancellationToken).ConfigureAwait(false);
+                await InstallAsync(file, done, total, cancellationToken).ConfigureAwait(false);
                 done += file.DownloadBytes;
                 installed.Files[file.Name] = file.Sha256;
                 WriteInstalled(installed with { Version = manifest.Version });
@@ -187,7 +187,7 @@ public sealed class SearchCompletionIndex(
             TimeProvider.System.GetElapsedTime(started));
     }
 
-    private async Task InstallAsync(string version, ManifestFile file, long done, long total, CancellationToken cancellationToken)
+    private async Task InstallAsync(ManifestFile file, long done, long total, CancellationToken cancellationToken)
     {
         string path = Path.Combine(directory, file.Name), part = path + ".part", packed = path + ".br.part";
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -197,7 +197,7 @@ public sealed class SearchCompletionIndex(
             // progress reaches its end when the download does even if the disk is still catching up.
             // Unbuffered, so every byte counted as written is in the file for the reader.
             var growing = new GrowingFile(new FileStream(packed, FileMode.Create, FileAccess.Write, FileShare.Read | FileShare.Delete, bufferSize: 0));
-            Task downloading = StopOtherOnFailure(DownloadAsync(version, file, growing, done, total, stop.Token), stop);
+            Task downloading = StopOtherOnFailure(DownloadAsync(file, growing, done, total, stop.Token), stop);
             Task unpacking = StopOtherOnFailure(UnpackAsync(packed, growing, part, file, stop.Token), stop);
             try
             {
@@ -236,14 +236,14 @@ public sealed class SearchCompletionIndex(
         }
     }
 
-    private async Task DownloadAsync(string version, ManifestFile file, GrowingFile growing, long done, long total, CancellationToken cancellationToken)
+    private async Task DownloadAsync(ManifestFile file, GrowingFile growing, long done, long total, CancellationToken cancellationToken)
     {
         await using FileStream output = growing.Output;
         using var stall = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         stall.CancelAfter(StallTimeout);
         try
         {
-            using HttpResponseMessage response = await http.GetAsync($"{Releases}download/{Uri.EscapeDataString(version)}/{Uri.EscapeDataString(file.Asset)}",
+            using HttpResponseMessage response = await http.GetAsync($"{Releases}download/{Uri.EscapeDataString(file.Release)}/{Uri.EscapeDataString(file.Asset)}",
                 HttpCompletionOption.ResponseHeadersRead, stall.Token).ConfigureAwait(false);
             response.EnsureSuccessStatusCode();
             await using Stream body = await response.Content.ReadAsStreamAsync(stall.Token).ConfigureAwait(false);
@@ -358,8 +358,9 @@ public sealed class SearchCompletionIndex(
     }
 
     /// <param name="Index">The smallest index that includes the file: standard, or full for the long tail.</param>
+    /// <param name="Release">The release whose assets hold the file: an unchanged file stays in the release that added it.</param>
     /// <param name="Asset">The compressed file's name among the release's assets.</param>
-    private sealed record ManifestFile(string Name, string Index, string Asset, long DownloadBytes, long DiskBytes, string Sha256);
+    private sealed record ManifestFile(string Name, string Index, string Release, string Asset, long DownloadBytes, long DiskBytes, string Sha256);
     private sealed record Manifest(string Version, List<ManifestFile> Files);
     private sealed record Installed(string? Version, Dictionary<string, string> Files);
 
