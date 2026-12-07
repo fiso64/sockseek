@@ -5,7 +5,7 @@ import base from './playwright.config';
 // "showcase" network: npm run docs:screenshots. Not part of the test suite.
 export default defineConfig({
   ...base,
-  testMatch: 'screenshots.ts',
+  testMatch: 'screenshots/screenshots.ts',
   testIgnore: [],
   workers: 1,
   reporter: 'list',

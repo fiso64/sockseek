@@ -8,7 +8,10 @@ Sockseek is a self-hosted Soulseek client. Run the daemon to search, download, s
   <tr>
     <td><img src="docs/pages/screenshots/search-results.png" alt="Album search results"></td>
     <td><img src="docs/pages/screenshots/downloads.png" alt="Downloads in progress"></td>
+  </tr>
+  <tr>
     <td><img src="docs/pages/screenshots/shares.png" alt="Browsing a user's shares"></td>
+    <td><img src="docs/pages/screenshots/search-suggestions.png" alt="Album suggestions with covers while typing a search"></td>
   </tr>
 </table>
 
@@ -53,7 +56,6 @@ See [one-shot downloads](https://fiso64.github.io/sockseek/using-sockseek/one-sh
 
 Upcoming features:
 
-- Search completions for albums and songs when typing in the search bar.
 - Wishlists that can search periodically and download automatically.
 - A proper desktop app.
 - Soulseek protocol extensions. For example, [shared playlists](https://github.com/fiso64/sockseek/discussions/199).

@@ -779,10 +779,10 @@ static async Task RunScenarioAsync(string distribution, ScenarioOptions scenario
                     app.Services.GetRequiredService<Sockseek.Server.SearchCompletions.SearchCompletionIndex>().Wake();
                     break;
                 }
-                case "search-completions":
+                case "search-completions" or "search-completions:covers":
                 {
                     var webUi = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<ServerOptions>>().Value;
-                    webUi.WebUi = webUi.WebUi with { SearchCompletions = true };
+                    webUi.WebUi = webUi.WebUi with { SearchCompletions = true, SearchCompletionCovers = command.EndsWith(":covers", StringComparison.Ordinal) };
                     // The browser stubs the suggestions; an index file only has to be there for them to be offered.
                     Directory.CreateDirectory(Path.Combine(dataDirectory, "search-completions"));
                     File.WriteAllBytes(Path.Combine(dataDirectory, "search-completions", "index.db"), []);

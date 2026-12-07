@@ -1,0 +1,85 @@
+{
+ "items": [
+  {
+   "title": "Fetch",
+   "artist": "Melt‐Banana",
+   "coverUrl": "/api/search-completions/covers/ebde320c-2869-423b-beed-47e1df6b459e?deezer=6941431&archive=e8889601-6fe1-4f1c-8919-6825a3aa3238/39826347158&artist=Melt%E2%80%90Banana&title=Fetch",
+   "year": 2013,
+   "type": "Album",
+   "bootleg": false,
+   "minTrackCount": 12,
+   "maxTrackCount": 12
+  },
+  {
+   "title": "Cell-Scape",
+   "artist": "Melt‐Banana",
+   "coverUrl": "/api/search-completions/covers/017735fd-739d-3388-aa2c-cbab351828c1?deezer=6291546&archive=d469aa29-719b-4a66-86c3-edc8e09727f0/15272301209&artist=Melt%E2%80%90Banana&title=Cell-Scape",
+   "year": 2003,
+   "type": "Album",
+   "bootleg": false,
+   "minTrackCount": 10,
+   "maxTrackCount": 10
+  },
+  {
+   "title": "Bambi’s Dilemma",
+   "artist": "Melt‐Banana",
+   "coverUrl": "/api/search-completions/covers/e2dc0c5a-0b65-3050-8279-479adddfd122?archive=08028878-b8ce-4da2-a0e8-750b1c45536f/26407642998&artist=Melt%E2%80%90Banana&title=Bambi%E2%80%99s%20Dilemma",
+   "year": 2007,
+   "type": "Album",
+   "bootleg": false,
+   "minTrackCount": 18,
+   "maxTrackCount": 18
+  },
+  {
+   "title": "Charlie",
+   "artist": "Melt‐Banana",
+   "coverUrl": "/api/search-completions/covers/554d5175-cdcf-3553-9414-0c673639accb?archive=d1a77bdf-11fa-4ed5-90ba-569485fe16b8/3687451714&artist=Melt%E2%80%90Banana&title=Charlie",
+   "year": 1998,
+   "type": "Album",
+   "bootleg": false,
+   "minTrackCount": 14,
+   "maxTrackCount": 15
+  },
+  {
+   "title": "Scratch or Stitch",
+   "artist": "Melt‐Banana",
+   "coverUrl": "/api/search-completions/covers/8066c32c-9492-33ae-b10e-8bc91ddc7ff5?archive=07f1edeb-7ce5-4e32-a276-37e3fdc8d192/35429826696&artist=Melt%E2%80%90Banana&title=Scratch%20or%20Stitch",
+   "year": 1995,
+   "type": "Album",
+   "bootleg": false,
+   "minTrackCount": 22,
+   "maxTrackCount": 22
+  },
+  {
+   "title": "Speak Squeak Creak",
+   "artist": "Melt‐Banana",
+   "coverUrl": "/api/search-completions/covers/8f8c501b-5289-3774-9fe8-f252a129ed24?archive=53e474c5-4330-456f-940f-4e9c2469b369/26756783243&artist=Melt%E2%80%90Banana&title=Speak%20Squeak%20Creak",
+   "year": 1994,
+   "type": "Album",
+   "bootleg": false,
+   "minTrackCount": 25,
+   "maxTrackCount": 25
+  },
+  {
+   "title": "3+5",
+   "artist": "Melt‐Banana",
+   "coverUrl": "/api/search-completions/covers/80d9f8e6-6fd6-4511-b290-6498dcb06273?deezer=591280762&archive=018dcce4-5908-428c-97a1-11a9ae3b9b07/39683687378&artist=Melt%E2%80%90Banana&title=3%2B5",
+   "year": 2024,
+   "type": "Album",
+   "bootleg": false,
+   "minTrackCount": 9,
+   "maxTrackCount": 9
+  },
+  {
+   "title": "Melt-Banana / Three Studies for a Crucifixion",
+   "artist": "Melt‐Banana / Three Studies for a Crucifixion",
+   "coverUrl": "/api/search-completions/covers/936ff1bb-42f2-3b56-a251-3dd4c23a9169?artist=Melt%E2%80%90Banana%20%2F%20Three%20Studies%20for%20a%20Crucifixion&title=Melt-Banana%20%2F%20Three%20Studies%20for%20a%20Crucifixion",
+   "year": 2001,
+   "type": "EP",
+   "bootleg": false,
+   "minTrackCount": 8,
+   "maxTrackCount": 8
+  }
+ ],
+ "nextOffset": null
+}
