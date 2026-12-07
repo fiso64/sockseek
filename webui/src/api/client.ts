@@ -175,7 +175,8 @@ export class DaemonApiClient {
   }
 
   async openSearchJob(job: JobSummaryDto, signal?: AbortSignal,
-    knownDetail?: Schema<'JobDetailDto'>, requestedMode?: SearchResultMode | null): Promise<SubmittedSearch> {
+    knownDetail?: Schema<'JobDetailDto'>, requestedMode?: SearchResultMode | null,
+    refinement?: Pick<SearchViewRequest, 'profileNames' | 'refinementSettings'>): Promise<SubmittedSearch> {
     if (!job.jobId) throw new Error('The search job has no ID.');
     const detail = knownDetail ?? await this.getJob(job.jobId, signal);
     const payload = detail.payload?.kind === 'Search' ? detail.payload : null;
@@ -192,6 +193,7 @@ export class DaemonApiClient {
     // Any search can be viewed in any mode, under its own stored conditions.
     const mode = requestedMode ?? defaultMode;
     const view = await this.createSearchView(job.jobId, {
+      ...refinement,
       kind: mode ? searchViewKind(mode) : undefined,
     }, signal);
     return { job: detail.summary, view, draft: searchDraftFromDetail(detail, view.kind) };

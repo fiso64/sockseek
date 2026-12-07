@@ -167,6 +167,9 @@ export const SEARCH_CONFIG_FIELDS = {
 } as const satisfies Record<string, SearchConfigFieldDefinition>;
 
 export const SEARCH_AUDIO_FORMATS = ['FLAC', 'MP3', 'OGG', 'OPUS', 'M4A', 'WAV'] as const;
+/** Matches Core's Utils.KnownAudioExtensions: the files track and album searches match. */
+export const AUDIO_EXTENSIONS: ReadonlySet<string> = new Set(['mp3', 'flac', 'ogg', 'm4a', 'm4b', 'opus', 'wav', 'aac', 'alac',
+  'aif', 'aiff', 'ape', 'wv', 'wma', 'dsf', 'mka', 'mpc']);
 export const SEARCH_GENERIC_FORMATS = ['PDF', 'EPUB', 'ZIP', 'TXT', 'JPG', 'PNG'] as const;
 export const SEARCH_SAMPLE_RATES = [
   { value: 44100, label: '44.1 kHz' },

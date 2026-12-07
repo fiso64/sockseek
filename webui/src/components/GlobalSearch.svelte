@@ -9,7 +9,7 @@
   import { appPath } from '../app/paths';
   import { formatLength } from '../domains/presentation/items';
   import type { SearchDraft } from '../domains/search/model';
-  import { editableSearchDraft, groupCopiesLabel, searchJobDraft, isGroupSearchMode, searchDelimiter, searchFamilyOptions as modes, searchModeFor, searchModeOptions, parseSearchResultMode, searchModeFamily as family } from '../domains/search/model';
+  import { draftInMode, editableSearchDraft, groupCopiesLabel, searchJobDraft, isGroupSearchMode, searchDelimiter, searchFamilyOptions as modes, searchModeFor, searchModeOptions, parseSearchResultMode, searchModeFamily as family } from '../domains/search/model';
   import ModeIconToggle from './ModeIconToggle.svelte';
   import Icon from './Icon.svelte';
   import type { AppIconName } from '../app/icons';
@@ -421,19 +421,8 @@
   function setMode(next: string): void {
     const resultMode = parseSearchResultMode(next);
     if (!resultMode || resultMode === value.resultMode) return;
-    // The prototype starts a fresh condition set across the generic/music
-    // boundary. The daemon then resolves defaults for the new concrete intent.
-    const crossingGeneric = resultMode === 'generic' || value.resultMode === 'generic';
-    const base = family(resultMode) === family(value.resultMode) ? value : editableSearchDraft(value);
-    if (crossingGeneric) {
-      base.searchSettings = undefined;
-      base.expectedLength = undefined;
-    }
-    if (resultMode === 'generic' && value.mode === 'split') {
-      onchange({ ...base, mode: 'simple', resultMode, query: [value.artist.trim(), value.title.trim()].filter(Boolean).join(' '), artist: '', title: '' });
-    } else {
-      onchange({ ...base, resultMode });
-    }
+    // The daemon resolves defaults for the new concrete intent.
+    onchange(draftInMode(value, resultMode));
   }
 
   function setFamily(next: string): void {

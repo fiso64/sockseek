@@ -11,13 +11,14 @@ internal static class SearchAttemptPlanner
 {
     private sealed record Variant(string Text, FileConditions Conditions, int Timeout);
 
-    public static IReadOnlyList<SearchAttempt[]> Create(SongQuery query, SearchSettings search)
+    /// Without fallbacks, only the normal search and its uncertain-artist recovery are planned.
+    public static IReadOnlyList<SearchAttempt[]> Create(SongQuery query, SearchSettings search, bool fallbacks = true)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(search.FallbackLevel);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(search.FallbackLevel, 3);
         ArgumentOutOfRangeException.ThrowIfNegative(search.MaxFallbackAttempts);
 
-        int level = search.FallbackLevel;
+        int level = fallbacks ? search.FallbackLevel : 0;
         int remaining = search.MaxFallbackAttempts;
         var batches = new List<SearchAttempt[]>();
         var seen = new List<(string Key, FileConditions Conditions)>();

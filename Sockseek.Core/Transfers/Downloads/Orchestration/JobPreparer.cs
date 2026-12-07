@@ -299,7 +299,8 @@ public static class JobPreparer
         Dictionary<(string, OutputFileKind, bool), DownloadOutputFile> editors, bool syntheticOwner)
     {
         var config = job.Config;
-        if (!config.Output.WritePlaylist) return;
+        // A playlist records what an automatic download found, not files picked by hand.
+        if (!config.Output.WritePlaylist || job.IsHandPicked) return;
 
         string m3uPath;
         if (config.Output.M3uFilePath != null)

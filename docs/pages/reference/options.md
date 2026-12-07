@@ -89,7 +89,7 @@ These apply to the searches Sockseek sends to the Soulseek network.
 
 ```
 --search-timeout <ms>           Stop a search attempt after this long without an accepted
-                                response (default: 5000; 15000 on the Search page)
+                                response (default: 15000; 5000 for automatic downloads)
 --response-limit <num>          Max accepted peer responses per search attempt (default: 250)
 --concurrent-searches <num>     Max concurrent Soulseek searches (default: 2)
 --searches-per-time <num>       Max searches per time interval. Higher values may cause
@@ -186,6 +186,8 @@ These apply when Sockseek searches for a song, album or list and picks the files
                                 could just be an uploader. Note that when downloading a
                                 YouTube playlist via URL, this option is set automatically
                                 on a per-track basis, so it is best kept off in that case.
+--upgrade-to-album              Upgrade song-shaped sources such as CSV song rows or Spotify
+                                playlist tracks into album jobs when possible.
 ```
 
 ### Choosing Files
@@ -261,8 +263,8 @@ These apply when Sockseek searches for a song, album or list and picks the files
                                 ranked by coverage.
 --[no-]pref-common-track-count  Prefer album folders holding at least the track count most
                                 matching folders share, so incomplete folders rank after
-                                complete ones (default: on, except for manual searches and
-                                --interactive)
+                                complete ones (default: off, except for automatic downloads
+                                without --interactive)
 --min-album-track-count <num>   Minimum number of tracks in an album folder
 --max-album-track-count <num>   Maximum number of tracks in an album folder
 --[no-]extract-min-tracks       For sources that report an album's track count, such as
@@ -274,8 +276,6 @@ These apply when Sockseek searches for a song, album or list and picks the files
 --album-track-count-max-retries <num>
                                 How many folders to try when a chosen folder turns out to
                                 have the wrong number of tracks (default: 5)
---upgrade-to-album              Upgrade song-shaped sources such as CSV song rows or Spotify
-                                playlist tracks into album jobs when possible.
 ```
 
 ## Group Downloads

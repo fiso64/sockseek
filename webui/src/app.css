@@ -1825,6 +1825,8 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
 }
 .search-results-empty { display: grid; gap: 8px; padding: 38px 20px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); text-align: center; }
 .redesigned-search-page .search-results-empty { margin-top: 8px; }
+.search-empty-hint { display: block; margin-top: 4px; }
+.search-empty-hint .text-link { min-height: 0; padding: 0; }
 
 @media (max-width: 980px) {
   .result-refine-row { align-items: stretch; flex-wrap: wrap; }
@@ -2764,6 +2766,7 @@ body:has(.floating-selection-actions) .app-notifications { bottom: calc(clamp(20
 
 .search-config-notice { margin: 0 0 12px; color: var(--muted); font-size: var(--font-sm); }
 .search-config-notice .text-link { padding: 0; font-size: inherit; }
+.search-config-notice.field-notice { margin: -4px 0 12px; }
 .mutation-status { display: inline-flex; align-items: baseline; gap: 6px; margin: 0 0 12px; color: var(--muted); font-size: var(--font-xs); }
 .mutation-status small { color: var(--faint); }
 .mutation-status.pending { color: var(--accent); }

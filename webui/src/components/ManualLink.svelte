@@ -5,9 +5,12 @@
     rankingAndFiltering: 'downloading/ranking-and-filtering.html',
     downloadModes: 'downloading/download-modes.html',
     nameFormat: 'downloading/name-format.html',
+    onComplete: 'downloading/on-complete.html',
+    rateLimits: 'downloading/troubleshoot.html#rate-limits',
     csvInput: 'downloading/auto-downloads.html#csv-file',
     spotifyInput: 'downloading/auto-downloads.html#spotify',
     soundcloudInput: 'downloading/auto-downloads.html#soundcloud',
+    youtubeKey: 'downloading/auto-downloads.html#getting-a-youtube-api-key',
     listInput: 'downloading/auto-downloads.html#list-file',
     profiles: 'using-sockseek/configuration.html#configuration-profiles',
     sharing: 'using-sockseek/sharing.html',
@@ -30,7 +33,9 @@
   import type { Snippet } from 'svelte';
 
   /** A link to one topic in the manual. A class replaces the inline-link look, e.g. for a menu row. */
-  let { topic, class: className = 'text-link', children }: { topic: keyof typeof manualPages; class?: string; children: Snippet } = $props();
+  let { topic, class: className = 'text-link', label, children }: {
+    topic: keyof typeof manualPages; class?: string; label?: string; children: Snippet;
+  } = $props();
 </script>
 
-<a class={className} href={manualUrl(manualPages[topic])} target="_blank" rel="noopener" data-testid={`manual-${topic}`}>{@render children()}</a>
+<a class={className} href={manualUrl(manualPages[topic])} target="_blank" rel="noopener" aria-label={label} title={label} data-testid={`manual-${topic}`}>{@render children()}</a>

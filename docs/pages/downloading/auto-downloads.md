@@ -21,7 +21,18 @@ See [CSV options](../reference/options.md#csv-files) for all options.
 
 A YouTube playlist URL.
 
-The default method to retrieve playlists might not reliably return all videos. If you're having issues, you can use the official API by providing a key with `--youtube-key`. A key can be obtained at https://console.cloud.google.com (create a new project, click 'Enable API' and search for 'YouTube Data', then follow the prompts).
+The default method to retrieve playlists might not reliably return all videos. If you're having issues, use the official API by providing a key with `--youtube-key`.
+
+### Getting a YouTube API key
+
+YouTube playlists download without a key. Set one up only if the default method stops working or misses videos.
+
+1. Open https://console.cloud.google.com and create a project, or pick an existing one.
+2. Go to **APIs & Services > Library**, search for **YouTube Data API v3** and click **Enable**.
+3. Go to **APIs & Services > Credentials**, click **Create credentials** and choose **API key**.
+4. Set `youtube-key` to the key, in Settings or in the config file. To keep it out of the config file, put it in a file of its own and set `youtube-key-file` to that file's path instead.
+
+The key needs no billing account. You can restrict it to the YouTube Data API v3 on its Credentials page.
 
 See [YouTube options](../reference/options.md#youtube) for all options.
 

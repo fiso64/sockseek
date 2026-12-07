@@ -7,9 +7,9 @@
   import ProfilePicker from '../../components/ProfilePicker.svelte';
   import LoadingIndicator from '../../components/LoadingIndicator.svelte';
   import type { Schema } from '../../api/types';
-  import { searchJobDraft, searchSubmissionOptions, type SearchDraft } from './model';
+  import { draftInMode, searchJobDraft, searchSubmissionOptions, type SearchDraft } from './model';
   import { createEmptySearchConditions, type SearchConditions } from './config-state';
-  import { readSearchConditions, editedSearchSettings, searchExpectedLength } from './config-mapping';
+  import { readSearchConditions, editedSearchSettings, requiredFormatsSettings, searchExpectedLength } from './config-mapping';
 
   let { draft, active, conditions = $bindable(createEmptySearchConditions()), resolved = $bindable(false), customized = $bindable(false), onchange, onvalidation, onclose }: {
     draft: SearchDraft;
@@ -140,6 +140,7 @@
         <SearchConfigPanel mode={displayedMode} bind:conditions {onclose}
           title="New search" notice={searchPanels.resultsShown > 0 ? scopeNotice : undefined} {rankingNotice}
           {profiles}
+          onswitchtogeneric={formats => onchange({ ...draftInMode(draft, 'generic'), searchSettings: requiredFormatsSettings(formats) })}
           loadDefaults={async signal => {
             const response = await daemonApi.resolveEffectiveSettings({ job: searchJobDraft(draft), options: { profileNames: draft.profileNames } }, signal);
             const search = response.settings.values.search;

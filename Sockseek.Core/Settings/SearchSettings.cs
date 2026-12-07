@@ -140,15 +140,15 @@ public class SearchSettings
     public bool StrictAlbumQuality { get; set; }
 
     /// Rank album folders holding fewer tracks than most matching folders share
-    /// after the others. Manual searches default to off: an underspecified query
-    /// matches several releases, whose track counts say nothing about each other.
+    /// after the others. Only automatic downloads default to on: an underspecified
+    /// query matches several releases, whose track counts say nothing about each other.
     [SettingOption("--pctc", "--pref-common-track-count")]
-    public bool PreferCommonTrackCount { get; set; } = true;
+    public bool PreferCommonTrackCount { get; set; } = false;
 
     // ── Timing ────────────────────────────────────────────────────────────────
 
     [SettingOption("--st", "--search-time", "--search-timeout")]
-    public int SearchTimeout { get; set; } = 5_000;
+    public int SearchTimeout { get; set; } = 15_000;
 
     [SettingOption("--response-limit")]
     [Range(1, int.MaxValue)]

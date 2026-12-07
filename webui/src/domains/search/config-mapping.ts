@@ -60,6 +60,11 @@ function changedNumber(before: number | null, after: number | null, label: strin
   return after;
 }
 
+/** Settings that require exactly these formats, as the panel writes them. */
+export function requiredFormatsSettings(formats: readonly string[]): Settings {
+  return { necessaryCond: { formats: { replace: formats.map(format => format.toLowerCase()) } } };
+}
+
 /** Only edited fields become overrides; all other fields retain daemon inheritance. */
 export function searchConditionsPatch(mode: SearchResultMode, before: SearchConditions, after: SearchConditions): Settings {
   const patch = searchConditionsPatchForFamily(searchModeFamily(mode), before, after);

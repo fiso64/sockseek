@@ -204,7 +204,7 @@ namespace Tests.ConfigParsingTests
         public void PreferCommonTrackCount_NoFlag_IsIncludedInRemoteDownloadSettingsPatch()
         {
             var config = new DownloadSettings();
-            Assert.IsTrue(config.Search.PreferCommonTrackCount);
+            config.Search.PreferCommonTrackCount = true;
 
             ConfigManager.CreateCliDownloadSettingsPatch(["--no-pref-common-track-count"])?.ApplyTo(config);
 

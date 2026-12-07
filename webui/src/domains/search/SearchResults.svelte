@@ -30,13 +30,13 @@
   import { missCounts, missedPreferences } from './applied-conditions';
   import SearchConfigPanel from '../../components/SearchConfigPanel.svelte';
   import { anchoredPopover } from '../../lib/anchored-menu';
-  import { readSearchConditions, rebaseSearchConditions, editedSearchSettings, searchExpectedLength } from './config-mapping';
+  import { readSearchConditions, rebaseSearchConditions, editedSearchSettings, searchExpectedLength, searchConditionsPatch, mergeSearchSettings, requiredFormatsSettings } from './config-mapping';
   import { createEmptySearchConditions, type SearchConditions } from './config-state';
   import type { DownloadOptions } from '../jobs/download-options';
   import { buildSearchSelectionDownloadPatch, searchDownloadOptionDefaults, type SearchDownloadOptionDefaults } from './download-options';
   import type { UserLinkActions } from '../../app/navigation';
   import { audioAttributes as audio, type FolderItemFile } from '../presentation/items';
-  import { directoryTotals, isGroupSearchMode, searchModeFamily, searchModeLabel } from './model';
+  import { directoryTotals, editableSearchDraft, isGroupSearchMode, searchModeFamily, searchModeLabel, type SearchDraft, type SearchResultMode } from './model';
   import { progressiveCount } from '../../lib/progressive.svelte';
   import { notify } from '../../lib/notifications.svelte';
   import { activateOnKey } from '../../lib/text-selection';
@@ -88,6 +88,10 @@
     /** Names the list the back link returns to. */
     backLabel: string;
     onsearchagain: () => void;
+    /** Starts a new search from this one. */
+    onsearch: (draft: SearchDraft) => void;
+    /** Shows this search in another result mode, with these refinements. */
+    onviewmode: (mode: SearchResultMode, refinement: Pick<SearchViewRequest, 'profileNames' | 'refinementSettings'>) => void;
   }
 
   let {
@@ -133,6 +137,8 @@
     onback,
     backLabel,
     onsearchagain,
+    onsearch,
+    onviewmode,
   }: Props = $props();
 
   let status = $derived(liveJob?.lifecycle ?? viewState.job?.lifecycle);
@@ -310,6 +316,26 @@
     const count = receivedFileCount();
     if (!count) return 'No files were returned by peers.';
     return `${formatCountWithNoun(count, 'file')} received, but none match the current ${filterText.trim() ? 'text filter or ' : ''}${groupMode ? 'conditions and grouping requirements' : 'result conditions'}.`;
+  }
+
+  let canSearchWithoutArtist = $derived(viewState.draft?.mode === 'split'
+    && Boolean(viewState.draft.artist.trim() && viewState.draft.title.trim()));
+
+  // The new search keeps this view's conditions, edits included.
+  function searchWithoutArtist(): void {
+    const draft = viewState.draft!;
+    let searchSettings = draft.searchSettings;
+    try {
+      if (baseline && baselineConditions) searchSettings = mergeSearchSettings(baseline.effectiveSearchSettings,
+        searchConditionsPatch(draft.resultMode, baselineConditions, conditions));
+    } catch (error) {
+      notify({ key: 'search-without-artist', tone: 'error', title: 'Search failed', details: [error instanceof Error ? error.message : String(error)] });
+      return;
+    }
+    onsearch({
+      ...editableSearchDraft(draft), artist: '', searchSettings,
+      profileNames: viewProfileNames.length ? [...viewProfileNames] : draft.profileNames,
+    });
   }
 
   function currentFingerprint(): string {
@@ -1089,7 +1115,11 @@
         <SearchConfigPanel mode={viewState.draft.resultMode} bind:conditions title="This search"
           profiles={{ value: viewProfileNames, onchange: names => viewProfileNames = names }}
           loadDefaults={() => inheritedConditions!} initialTab={conditionsInitialTab} highlight={conditionsHighlight}
-          rankingAvailable={viewState.sortOrder === 'Relevance'} onclose={() => (conditionsOpen = false)} />
+          rankingAvailable={viewState.sortOrder === 'Relevance'} onclose={() => (conditionsOpen = false)}
+          onswitchtogeneric={formats => { conditionsOpen = false; onviewmode('generic', {
+            profileNames: viewProfileNames.length ? [...viewProfileNames] : undefined,
+            refinementSettings: requiredFormatsSettings(formats),
+          }); }} />
       </section>
     {/if}
   </div>
@@ -1148,8 +1178,16 @@
       {/if}
     {:else}
       <!-- The same compact card as the searching notice it replaces, so it does not change shape. -->
-      <EmptyState class="resource-state-notice empty blocking search-results-empty" icon="search" title={emptyResultsHeading()}
-        detail={retentionNotice || searching || (viewState.summary?.isComplete && !viewState.refining) ? emptyResultsDetail() : undefined} />
+      {@const settled = Boolean(viewState.summary?.isComplete && !viewState.refining && !searching && !retentionNotice)}
+      {@const filtered = receivedFileCount() > 0}
+      <EmptyState class="resource-state-notice empty blocking search-results-empty" icon="search" title={emptyResultsHeading()}>
+        {#if retentionNotice || searching || settled}{emptyResultsDetail()}{/if}
+        {#if settled && (filtered || canSearchWithoutArtist)}
+          <span class="search-empty-hint" data-testid="search-empty-hint">
+            Try {#if filtered}removing a filter{#if canSearchWithoutArtist}{', or '}{/if}{/if}{#if canSearchWithoutArtist}<button type="button" class="text-link" data-testid="search-without-artist" onclick={searchWithoutArtist}>{filtered ? 'search' : 'searching'} without the artist</button>{/if}.
+          </span>
+        {/if}
+      </EmptyState>
     {/if}
   {:else if viewState.draft?.resultMode === 'song-groups' || viewState.draft?.resultMode === 'album-groups'}
     {#if libraryStatus}

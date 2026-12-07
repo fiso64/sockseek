@@ -107,7 +107,7 @@ Some cases are handled specially:
 
 Sockseek uses other heuristics in addition to the `pref-strict-*` checks, most of which are not worth mentioning. The notable ones:
 
-- **Incomplete albums.** Peers sometimes share only some tracks of an album. Sockseek takes the track count that most matching folders share as the reference, and ranks folders with fewer tracks below complete ones, after matching but before audio quality. This is `pref-common-track-count`, on by default except in manual searches and `--interactive`.
+- **Incomplete albums.** Peers sometimes share only some tracks of an album. Sockseek takes the track count that most matching folders share as the reference, and ranks folders with fewer tracks below complete ones, after matching but before audio quality. This is `pref-common-track-count`, off by default except in automatic downloads without `--interactive`.
 - **Unrequested versions.** For songs, a file marked as a different version in brackets, such as `(Live)`, `(Remix)` or `[Instrumental]`, ranks below the original unless your search includes that word.
 - **Near matches.** Results that contain your search terms loosely rank between strict matches and results that don't contain them.
 - **Unreliable peers in automated downloads.** A peer with 2 failed downloads in a run ranks lower; after 3, it's ignored.

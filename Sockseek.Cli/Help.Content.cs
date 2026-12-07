@@ -92,7 +92,7 @@ Search
   These apply to the searches Sockseek sends to the Soulseek network.
 
   --search-timeout <ms>           Stop a search attempt after this long without an accepted
-                                  response (default: 5000; 15000 on the Search page)
+                                  response (default: 15000; 5000 for automatic downloads)
   --response-limit <num>          Max accepted peer responses per search attempt (default: 250)
   --concurrent-searches <num>     Max concurrent Soulseek searches (default: 2)
   --searches-per-time <num>       Max searches per time interval. Higher values may cause
@@ -182,6 +182,8 @@ Automatic Downloads
                                     could just be an uploader. Note that when downloading a
                                     YouTube playlist via URL, this option is set automatically
                                     on a per-track basis, so it is best kept off in that case.
+    --upgrade-to-album              Upgrade song-shaped sources such as CSV song rows or Spotify
+                                    playlist tracks into album jobs when possible.
 
   Choosing Files
 
@@ -249,8 +251,8 @@ Album Downloads
                                   ranked by coverage.
   --[no-]pref-common-track-count  Prefer album folders holding at least the track count most
                                   matching folders share, so incomplete folders rank after
-                                  complete ones (default: on, except for manual searches and
-                                  --interactive)
+                                  complete ones (default: off, except for automatic downloads
+                                  without --interactive)
   --min-album-track-count <num>   Minimum number of tracks in an album folder
   --max-album-track-count <num>   Maximum number of tracks in an album folder
   --[no-]extract-min-tracks       For sources that report an album's track count, such as
@@ -262,8 +264,6 @@ Album Downloads
   --album-track-count-max-retries <num>
                                   How many folders to try when a chosen folder turns out to
                                   have the wrong number of tracks (default: 5)
-  --upgrade-to-album              Upgrade song-shaped sources such as CSV song rows or Spotify
-                                  playlist tracks into album jobs when possible.
 
 Group Downloads
 
@@ -412,10 +412,19 @@ Automatic downloads and inputs
   YouTube
     A YouTube playlist URL.
     The default method to retrieve playlists might not reliably return all videos. If you're having
-    issues, you can use the official API by providing a key with --youtube-key. A key can be
-    obtained at https://console.cloud.google.com (create a new project, click 'Enable API' and
-    search for 'YouTube Data', then follow the prompts).
-    See YouTube options for all options.
+    issues, use the official API by providing a key with --youtube-key.
+
+    Getting a YouTube API key
+      YouTube playlists download without a key. Set one up only if the default method stops working
+      or misses videos.
+      1. Open https://console.cloud.google.com and create a project, or pick an existing one.
+      2. Go to APIs & Services > Library, search for YouTube Data API v3 and click Enable.
+      3. Go to APIs & Services > Credentials, click Create credentials and choose API key.
+      4. Set youtube-key to the key, in Settings or in the config file. To keep it out of the config
+         file, put it in a file of its own and set youtube-key-file to that file's path instead.
+      The key needs no billing account. You can restrict it to the YouTube Data API v3 on its
+      Credentials page.
+      See YouTube options for all options.
 
   Spotify
     Spotify inputs support:
@@ -713,7 +722,7 @@ Ranking and filtering
     - Incomplete albums. Peers sometimes share only some tracks of an album. Sockseek takes the
       track count that most matching folders share as the reference, and ranks folders with fewer
       tracks below complete ones, after matching but before audio quality. This is
-      pref-common-track-count, on by default except in manual searches and --interactive.
+      pref-common-track-count, off by default except in automatic downloads without --interactive.
     - Unrequested versions. For songs, a file marked as a different version in brackets, such as
       (Live), (Remix) or [Instrumental], ranks below the original unless your search includes that
       word.

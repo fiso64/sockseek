@@ -675,6 +675,7 @@ namespace Tests.Unit
         {
             var query = new AlbumQuery { Artist = "Artist", Album = "Album" };
             var search = TestHelpers.CreateDefaultSettings().Download.Search;
+            search.PreferCommonTrackCount = true;
             var fragment = AlbumPeer("fragment", 2, 10_000_000);
             var complete = AlbumPeer("complete1", 12, 1000).Concat(AlbumPeer("complete2", 12, 1000)).ToArray();
             var incremental = new IncrementalAlbumFolderProjector(query, search, new ConcurrentDictionary<string, int>());
@@ -703,6 +704,7 @@ namespace Tests.Unit
             var query = new AlbumQuery { Artist = "Artist", Album = "Album" };
             var search = TestHelpers.CreateDefaultSettings().Download.Search;
             search.NecessaryFolderCond.MaxTrackCount = maxTrackCount;
+            search.PreferCommonTrackCount = true;
             var results = AlbumPeer("standard1", 12, 2000).Concat(AlbumPeer("standard2", 12, 1000))
                 .Concat(AlbumPeer("deluxe1", 14, 2000)).Concat(AlbumPeer("deluxe2", 14, 1000)).Concat(AlbumPeer("deluxe3", 14, 1000))
                 .Concat(AlbumPeer("fragment", 2, 20_000_000)).ToArray();

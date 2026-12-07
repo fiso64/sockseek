@@ -28,10 +28,11 @@
   import { DaemonLiveClient, type LiveConnectionStatus } from './api/live';
     import { updatedJob } from './api/state.svelte';
   import { daemonApi, type SubmittedSearch } from './api/client';
-  import { type JobSummaryDto, type Schema } from './api/types';
+  import { type JobSummaryDto, type Schema, type SearchViewRequest } from './api/types';
   import { SearchViewController, type SearchViewState } from './domains/search/controller';
   import { selectedSearchCount as countSearchSelection } from './domains/search/selection';
-  import { emptySearchDraft, parseSearchResultMode, searchJobPath, type SearchDraft, type SearchResultMode } from './domains/search/model';
+  import { draftInMode, emptySearchDraft, networkQuery, parseSearchResultMode, searchJobPath, type SearchDraft, type SearchResultMode } from './domains/search/model';
+  import { pageSettings } from './lib/page-settings.svelte';
   import { canReplaySearch } from './domains/search/replay';
   import type { DownloadsView, PageId, UserLinkActions, ViewId } from './app/navigation';
 
@@ -95,8 +96,14 @@
   let openingJobKey = $state<string | null>(null);
   const searchModeByJob = new Map<string, SearchResultMode>();
   let search = $state<SearchDraft>({ ...emptySearchDraft,
-    resultMode: parseSearchResultMode(document.documentElement.dataset.searchMode ?? null)
-      ?? emptySearchDraft.resultMode,
+    resultMode: parseSearchResultMode(pageSettings.searchMode ?? null) ?? emptySearchDraft.resultMode,
+  });
+  // A changed default search mode applies to the search bar until something is typed in it.
+  $effect(() => {
+    const mode = parseSearchResultMode(pageSettings.searchMode ?? null);
+    untrack(() => {
+      if (mode && mode !== search.resultMode && !networkQuery(search)) search = draftInMode(search, mode);
+    });
   });
   // The search bar's own draft. The page never edits its text; its mode follows the view (showUserView).
   let userBrowse = $state<{ query: string; mode: UserBrowseView }>({ query: '', mode: 'user' });
@@ -537,7 +544,8 @@
     setPath(`/jobs/${encodeURIComponent(jobId)}`, replace);
   }
 
-  async function openJob(job: JobSummaryDto | string, detail?: Schema<'JobDetailDto'>, replace = false): Promise<void> {
+  async function openJob(job: JobSummaryDto | string, detail?: Schema<'JobDetailDto'>, replace = false,
+    refinement?: Pick<SearchViewRequest, 'profileNames' | 'refinementSettings'>): Promise<void> {
     if (typeof job === 'string') {
       await openJobFromPath(job, routeLocation());
       return;
@@ -575,7 +583,7 @@
     try {
       const requestedMode = parseSearchResultMode(new URLSearchParams(window.location.search).get('results'))
         ?? searchModeByJob.get(job.jobId);
-      const opened = await daemonApi.openSearchJob(job, undefined, detail, requestedMode);
+      const opened = await daemonApi.openSearchJob(job, undefined, detail, requestedMode, refinement);
       if (openingJobKey !== openKey || routeLocation() !== route) return;
       await openSearch(opened);
       if (openingJobKey !== openKey || routeLocation() !== route) return;
@@ -791,6 +799,13 @@
           onopendownload={(id) => void openJob(id)}
           onback={backToJobs} backLabel={jobsListLabel()}
           onsearchagain={() => void rerunActiveSearch()}
+          onsearch={(draft) => void submit(draft)}
+          onviewmode={(mode, refinement) => {
+            const job = activeSearchJob;
+            if (!job?.jobId) return;
+            setPath(searchJobPath(job.jobId, mode));
+            void openJob(job, undefined, false, refinement);
+          }}
         />
       {/snippet}
     </LazyView>

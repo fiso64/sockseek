@@ -709,8 +709,8 @@ public sealed class SearchViewCoordinatorTests
             Assert.IsNull(supervisor.GetRuntimeJob<Job>(source.JobId));
             Assert.IsFalse(persistence.WaitForJobHandoffAsync(source.JobId, CancellationToken.None).IsCompleted);
             Assert.IsNotNull(persistence.GetRetiringSearchSource(source.JobId));
-            Assert.AreEqual(2, persistence.GetRetiringSearchSource(source.JobId)!.PeerFailureCounts["Exact Péér"],
-                "The read handoff preserves this workflow's last counters after engine disposal.");
+            Assert.AreEqual(0, persistence.GetRetiringSearchSource(source.JobId)!.PeerFailureCounts.Count,
+                "A manual search's views show every peer, whatever failed downloads were picked from it.");
             Assert.AreEqual(0, engine.GetPeerFailureCounts(source.Display.WorkflowId).Count);
 
             var pendingViews = new Dictionary<SearchViewProjectionKind, Task<SearchViewSummaryDto?>>();

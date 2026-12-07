@@ -277,7 +277,7 @@ public class RemoteProfileTests
             Assert.AreEqual(!overrideDownloadSettings, settings.Extraction.Reverse);
             Assert.AreEqual(overrideDownloadSettings ? 11 : 7, settings.Transfer.MaxDownloadRetries,
                 "A client-only setting must not fill gaps in the daemon profile.");
-            Assert.AreEqual(clientProfile ? 12345 : 5000, settings.Search.SearchTimeout);
+            Assert.AreEqual(clientProfile ? 12345 : new SearchSettings().SearchTimeout, settings.Search.SearchTimeout);
             CollectionAssert.AreEqual(clientProfile ? new[] { "client-no-progress" } : Array.Empty<string>(),
                 resolved.AppliedProfiles.Where(profile => profile.Source == "automatic").Select(profile => profile.Name).ToArray());
         }

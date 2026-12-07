@@ -83,11 +83,12 @@ internal static class BuiltInModeDefaults
 {
     private static readonly (string[] Condition, SettingsPatch Defaults)[] Rules =
     [
-        // A person watching results arrive waits longer than an unattended download.
-        Rule("input-type == \"manual-search\"", "Search.SearchTimeout", 15_000),
-        // A person choosing from the results sees every release an underspecified
-        // query matches; their track counts say nothing about each other.
-        Rule("input-type == \"manual-search\" || interactive", "Search.PreferCommonTrackCount", false),
+        // An unattended download moves on sooner than a person watching results arrive.
+        Rule("input-type != \"manual-search\"", "Search.SearchTimeout", 5_000),
+        // Only a download that picks the folder itself judges it by the track count most
+        // folders share. A person choosing sees every release an underspecified query
+        // matches; their track counts say nothing about each other.
+        Rule("input-type != \"manual-search\" && !interactive", "Search.PreferCommonTrackCount", true),
     ];
 
     public static void ApplyTo(DownloadSettings settings, JobSettingsContext job, ProfileContext context)

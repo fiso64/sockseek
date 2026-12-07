@@ -121,6 +121,20 @@ export function searchDraftFromJob({ songQuery: song, albumQuery: album, searchS
   };
 }
 
+/** The draft in another result mode. Across the generic/music boundary its conditions start afresh and a split query merges. */
+export function draftInMode(draft: SearchDraft, resultMode: SearchResultMode): SearchDraft {
+  const crossingGeneric = resultMode === 'generic' || draft.resultMode === 'generic';
+  const base = searchModeFamily(resultMode) === searchModeFamily(draft.resultMode) ? { ...draft } : editableSearchDraft(draft);
+  if (crossingGeneric) {
+    base.searchSettings = undefined;
+    base.expectedLength = undefined;
+  }
+  if (resultMode === 'generic' && draft.mode === 'split') {
+    return { ...base, mode: 'simple', resultMode, query: [draft.artist.trim(), draft.title.trim()].filter(Boolean).join(' '), artist: '', title: '' };
+  }
+  return { ...base, resultMode };
+}
+
 /** Retained query metadata belongs to the original input, not a newly edited search. */
 export function editableSearchDraft(draft: SearchDraft): SearchDraft {
   const { albumSearchHint, albumContext, sourceUri, artistMaybeWrong, ...editable } = draft;

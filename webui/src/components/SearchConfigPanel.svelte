@@ -6,6 +6,7 @@
   import {
     SEARCH_BIT_DEPTHS as bitDepths,
     SEARCH_GENERIC_FORMATS as genericFormats,
+    AUDIO_EXTENSIONS,
     SEARCH_SAMPLE_RATES as sampleRates,
     SEARCH_CONFIG_FIELDS as fields,
     type SearchConfigTab as ConfigTab,
@@ -47,6 +48,8 @@
     rankingNotice?: string;
     /** False hides the Ranking tab, for a search whose sort ignores ranking. */
     rankingAvailable?: boolean;
+    /** Offered when a music search requires only non-audio formats, which it cannot match. */
+    onswitchtogeneric?: (formats: string[]) => void;
   }
 
   let {
@@ -67,11 +70,17 @@
     highlight,
     rankingNotice,
     rankingAvailable = true,
+    onswitchtogeneric,
   }: Props = $props();
 
   const panelId = $props.id();
   let family = $derived(configurationFamily ?? searchModeFamily(mode));
   let genericMode = $derived(family === 'generic');
+  // Music searches name the field after what they match: audio files.
+  const formatsLabel = (tab: 'conditions' | 'ranking'): string => genericMode ? fields.formats[tab].label
+    : tab === 'conditions' ? 'Audio formats' : 'Preferred audio formats';
+  let onlyNonAudioFormats = $derived(!genericMode && conditions.common.formats.length > 0
+    && conditions.common.formats.every(format => !AUDIO_EXTENSIONS.has(format.trim().replace(/^\./, '').toLowerCase())));
   let groupMode = $derived(isGroupSearchMode(mode));
   let activeTab = $state<PanelTab>('conditions');
   $effect(() => { activeTab = section ?? initialTab; });
@@ -243,12 +252,18 @@
       <h3>{genericMode ? 'File conditions' : 'Audio quality'}</h3>
       <div data-config-field="formats"><SearchFormatControl
         bind:values={conditions.common.formats}
-        label={fields.formats.conditions.label}
+        label={formatsLabel('conditions')}
         ariaLabel="Comma-separated required formats"
         idPrefix="search-config-conditions"
         suggestions={genericMode ? genericFormats : undefined}
         customPlaceholder={genericMode ? 'pdf, epub, zip, txt…' : undefined}
-      /></div>
+      />
+      {#if onlyNonAudioFormats && onswitchtogeneric}
+        <p class="search-config-notice field-notice" data-testid="generic-formats-notice">
+          Track and album searches only match audio files.
+          <button type="button" class="text-link" data-testid="switch-to-generic" onclick={() => onswitchtogeneric([...conditions.common.formats])}>Switch to generic mode</button> to find other file types.
+        </p>
+      {/if}</div>
 
       {@render qualityRanges(conditions.common, 'conditions')}
 
@@ -382,7 +397,7 @@
       <h3>{genericMode ? 'File ranking' : 'Audio ranking'}</h3>
       <div data-config-field="formats"><SearchFormatControl
         bind:values={conditions.ranking.common.formats}
-        label={fields.formats.ranking.label}
+        label={formatsLabel('ranking')}
         ariaLabel="Comma-separated preferred formats"
         idPrefix="search-config-ranking"
         suggestions={genericMode ? genericFormats : undefined}

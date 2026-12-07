@@ -6,6 +6,8 @@
   import EmptyState from '../../components/EmptyState.svelte';
   import Icon from '../../components/Icon.svelte';
   import SettingLink from '../../components/SettingLink.svelte';
+  import { refreshPageSettings } from '../../lib/page-settings.svelte';
+  import ManualLink, { type manualPages } from '../../components/ManualLink.svelte';
   import ResultFilterControl from '../../components/ResultFilterControl.svelte';
   import LoadingIndicator from '../../components/LoadingIndicator.svelte';
   import type { SettingTarget } from '../../components/SettingLink.svelte';
@@ -137,6 +139,18 @@
     return text.split(/(--[a-z][a-z0-9-]*)/).filter(Boolean)
       .map(part => names.has(part.slice(2)) && part.startsWith('--') ? { text: part.slice(2), setting: part.slice(2) } : { text: part });
   }
+  // Manual pages for what a description cannot explain in a line.
+  type ManualTopic = keyof typeof manualPages;
+  const settingManual: Record<string, ManualTopic> = {
+    'name-format': 'nameFormat', 'on-complete': 'onComplete',
+    'searches-per-time': 'rateLimits', 'searches-renew-time': 'rateLimits',
+    listen: 'connectivity', 'listen-port': 'connectivity',
+  };
+  const sectionManual: Record<string, ManualTopic> = {
+    'Sharing and Uploads': 'sharing', Required: 'rankingAndFiltering', Preferred: 'rankingAndFiltering',
+    Spotify: 'spotifyInput', YouTube: 'youtubeKey', SoundCloud: 'soundcloudInput',
+  };
+
   function message(cause: unknown): string { return cause instanceof Error ? cause.message : 'Request failed.'; }
 
   async function store(setting: Setting, change: Change): Promise<boolean> {
@@ -144,6 +158,8 @@
     try {
       settings = await http.patch<Schema<'DaemonSettingsDto'>>('/settings', { changes: [{ name: setting.name, ...change }] });
       delete errors[setting.name];
+      // Settings served in the page itself, such as the theme, apply without a reload.
+      void refreshPageSettings().catch(() => {});
       return true;
     } catch (cause) { errors[setting.name] = message(cause); return false; }
     finally { pending.delete(setting.name); }
@@ -241,12 +257,13 @@
     {#if !shown.length}<p class="settings-empty">No settings match.</p>{/if}
     {#each shown as [section, entries] (`${entries[0]?.group}/${section}`)}
       <section class="panel dim" aria-label={section}>
-        <h2>{section}</h2>
+        <h2>{section}{#if sectionManual[section]}<ManualLink topic={sectionManual[section]} class="help-button" label={`${section} in the manual`}><Icon name="help" /></ManualLink>{/if}</h2>
         <ul>
           {#each entries as setting (setting.name)}
             {@const id = `setting-${setting.name}`}
             {@const busy = pending.has(setting.name)}
             {@const toggles = setting.type === 'bool' && !setting.locked}
+            {@const manual = settingManual[setting.name]}
             <!-- The switch is the keyboard control; the row is a larger target for the pointer. -->
             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
             <li data-setting={setting.name} class:modified={modified(setting) && !setting.locked} class:long={long(setting) && !setting.locked}
@@ -257,6 +274,7 @@
               <div class="setting-about">
                 <div class="setting-title">
                   <label for={id}>{title(setting)}</label>
+                  {#if manual}<ManualLink topic={manual} class="help-button" label={`${title(setting)} in the manual`}><Icon name="help" /></ManualLink>{/if}
                   <code>{setting.name}</code>
                   {#if !setting.locked}
                     {#if !modified(setting)}
@@ -336,7 +354,7 @@
 
   .settings-list { display: grid; gap: 12px; min-width: 0; max-width: 860px; }
   section { border-radius: var(--radius-lg); padding: 4px 16px; scroll-margin-top: 12px; }
-  h2 { margin: 12px 0 8px; font-size: var(--font-base); font-weight: 600; }
+  h2 { display: flex; align-items: center; gap: 6px; margin: 12px 0 8px; font-size: var(--font-base); font-weight: 600; }
   ul { list-style: none; padding: 0; margin: 0; }
   /* Short controls sit beside the text; text and list editors get the full width below it. */
   li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 24px; align-items: center;
@@ -347,6 +365,7 @@
   li.toggles :is(p, label) { cursor: pointer; }
   .setting-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
   .setting-title label { font-weight: 600; color: var(--text); }
+  .setting-title :global(.help-button) { align-self: center; margin-left: -4px; }
   code { color: var(--faint); font-size: var(--font-sm); }
   p :global(.text-link code) { color: inherit; white-space: nowrap; }
   .setting-title .text-link { font-size: var(--font-sm); }

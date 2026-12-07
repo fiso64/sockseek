@@ -37,7 +37,7 @@ internal sealed record SearchViewSource(
         }
     }
 
-    public static SearchViewSource? Capture(Job job, IReadOnlyDictionary<string, int> peerFailureCountSnapshot)
+    public static SearchViewSource? Capture(Job job, Dictionary<string, int> peerFailureCountSnapshot)
     {
         if (job.Config == null || job.SearchObservationSession is not { } session)
             return null;
@@ -45,7 +45,8 @@ internal sealed record SearchViewSource(
         // Other jobs can need their retained plan to recover the accepted definition.
         var prepared = (job as SearchJob)?.Definition;
         return new(session, prepared ?? job.ExecutedSearchDefinition, job.Config.ResolveSearchSettings(),
-            peerFailureCountSnapshot, prepared is null ? job.SubmissionSpecificationJson : null);
+            SearchResultReader.PeerFailureFeedback(job, peerFailureCountSnapshot),
+            prepared is null ? job.SubmissionSpecificationJson : null);
     }
 }
 
