@@ -1,5 +1,5 @@
 namespace Sockseek.Core.Models;
-    public class AlbumQuery
+    public record AlbumQuery
     {
         public string Artist { get; init; } = "";
         public string Album  { get; init; } = "";

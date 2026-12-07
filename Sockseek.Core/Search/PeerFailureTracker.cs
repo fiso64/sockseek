@@ -24,9 +24,17 @@ public sealed class PeerFailureTracker : IPeerFailureStats
 
     // Failed downloads steer only the sources Sockseek picks itself. A manual search
     // shows and offers every peer, whatever happened to the files picked from it.
+    // The empty counts are one shared instance: search projections are cached by the
+    // counts they rank with, and a new instance per request would project again each time.
     public static TCounts Feedback<TCounts>(Job job, TCounts counts)
         where TCounts : IReadOnlyDictionary<string, int>, new()
-        => job is SearchJob ? new() : counts;
+        => job is SearchJob ? NoFailures<TCounts>.Instance : counts;
+
+    // Never written: only the tracker records failures, in its own per-workflow counts.
+    private static class NoFailures<TCounts> where TCounts : new()
+    {
+        public static readonly TCounts Instance = new();
+    }
 
     public void RecordFailure(Guid workflowId, string username)
         => workflows.GetOrAdd(workflowId, static _ => new(StringComparer.Ordinal))

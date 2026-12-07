@@ -246,46 +246,17 @@ public class SearchJob : Job
             .Where(result => includeLocked || result.Visibility == SearchResultVisibility.Public)
             .ToList();
 
+    // A view is cached by what shapes it. The projection, with its query, compares by
+    // value; whether folders carry their files shapes only the response, not the view.
+    // Settings and failure counts compare by instance: callers pass the job's own.
     private ProjectionCacheKey ProjectionKey(
         string name,
         object projection,
         SearchSettings search,
         object? supplemental = null,
         bool includeLocked = false)
-        => new(name, ProjectionIdentity(projection), search, supplemental, includeLocked,
-            Config?.DefaultMinGroupShares ?? SearchSettings.DefaultMinShares);
-
-    private static object ProjectionIdentity(object projection)
-        => projection switch
-        {
-            FileSearchProjection value => new FileProjectionKey(
-                SongKey(value.Query),
-                value.IncludeFullResults),
-            FolderSearchProjection value => new FolderProjectionKey(
-                AlbumKey(value.Query),
-                value.IgnoreStringSortConditions,
-                value.SortMode),
-            TrackGroupProjection value => new TrackGroupProjectionKey(SongKey(value.Query)),
-            AlbumGroupProjection value => new AlbumGroupProjectionKey(AlbumKey(value.Query)),
-            _ => throw new ArgumentException("Unsupported search projection type.", nameof(projection)),
-        };
-
-    private static SongQueryKey SongKey(SongQuery query)
-        => new(
-                query.Artist,
-                query.Title,
-                query.Album,
-                query.URI,
-                query.Length,
-                query.ArtistMaybeWrong);
-
-    private static AlbumQueryKey AlbumKey(AlbumQuery query)
-        => new(
-                query.Artist,
-                query.Album,
-                query.SearchHint,
-                query.URI,
-                query.ArtistMaybeWrong);
+        => new(name, projection is FolderSearchProjection folder ? folder with { IncludeFiles = false } : projection,
+            search, supplemental, includeLocked, Config?.DefaultMinGroupShares ?? SearchSettings.DefaultMinShares);
 
     private readonly record struct ProjectionCacheKey(
         string Name,
@@ -294,26 +265,6 @@ public class SearchJob : Job
         object? Supplemental,
         bool IncludeLocked,
         int DefaultMinShares);
-    private sealed record FileProjectionKey(SongQueryKey Query, bool IncludeFullResults);
-    private sealed record FolderProjectionKey(
-        AlbumQueryKey Query,
-        bool IgnoreStringSortConditions,
-        FolderSortMode SortMode);
-    private sealed record TrackGroupProjectionKey(SongQueryKey Query);
-    private sealed record AlbumGroupProjectionKey(AlbumQueryKey Query);
-    private sealed record SongQueryKey(
-        string? Artist,
-        string? Title,
-        string? Album,
-        string? Uri,
-        int? Length,
-        bool ArtistMaybeWrong);
-    private sealed record AlbumQueryKey(
-        string? Artist,
-        string? Album,
-        string? SearchHint,
-        string? Uri,
-        bool ArtistMaybeWrong);
 
     /// <summary>
     /// One cached view of this search's results, fed only the results that

@@ -2,7 +2,7 @@ import { jobSummary } from './job-fixture';
 import { expect, it, vi } from 'vitest';
 import { DaemonApiClient } from '../src/api/client';
 import { DaemonHttpClient } from '../src/api/http';
-import { albumQuery, defaultSortOrder, editableSearchDraft, emptySearchDraft, parseSearchResultMode, searchJobDraft, searchJobPath, songQuery, type SearchResultMode } from '../src/domains/search/model';
+import { albumQuery, defaultSortOrder, mergedSearchQuery, editableSearchDraft, emptySearchDraft, parseSearchResultMode, searchJobDraft, searchJobPath, songQuery, type SearchResultMode } from '../src/domains/search/model';
 import { showsSearchResults } from '../src/domains/jobs/presentation';
 
 it.each([
@@ -24,6 +24,14 @@ it.each([
   expect(opened.draft).toMatchObject({ resultMode: mode, artist: 'Artist', title: mode.includes('album') ? 'Album' : 'Track' });
   expect(showsSearchResults(jobSummary({ display: { kind: 'Search' } }))).toBe(true);
   expect(showsSearchResults(jobSummary({ display: { kind: 'Extract', printOption: 6 } }))).toBe(false);
+});
+
+it('merges split fields back with the delimiter that split them', () => {
+  expect(mergedSearchQuery('Artist', '', ' - ')).toBe('Artist - ');
+  expect(mergedSearchQuery('Artist', 'Track', ' — ')).toBe('Artist — Track');
+  expect(mergedSearchQuery('Artist', 'Track', null)).toBe('Artist - Track');
+  expect(mergedSearchQuery('Artist', '', null)).toBe('Artist');
+  expect(mergedSearchQuery('', 'Track', ' - ')).toBe('Track');
 });
 
 it('keeps only known result modes in search-detail URLs', () => {

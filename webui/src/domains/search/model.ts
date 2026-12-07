@@ -171,6 +171,11 @@ export function searchDelimiter(input: string): { index: number; length: number 
     .filter(item => item.index >= 0).sort((a, b) => a.index - b.index)[0] ?? null;
 }
 
+/** The split fields as one query, with the delimiter typed to split them, if any, back in place. */
+export function mergedSearchQuery(artist: string, title: string, delimiter: string | null): string {
+  return artist && (title || delimiter) ? `${artist}${delimiter ?? ' - '}${title}` : artist || title;
+}
+
 // Merging two group fields keeps their meaning when submitted again.
 function groupInput(query: string): { artist: string | null; title: string | null } {
   const delimiter = searchDelimiter(query);

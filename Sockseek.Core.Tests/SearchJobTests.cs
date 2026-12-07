@@ -390,12 +390,15 @@ namespace Tests.Unit
             ]));
 
             var search = TestHelpers.CreateDefaultSettings().Download.Search;
-            var peerFailureCounts = new ConcurrentDictionary<string, int>();
-            var first = job.GetSortedTrackCandidates(search, peerFailureCounts);
-            var second = job.GetSortedTrackCandidates(search, peerFailureCounts);
+            // Each request reads the counts afresh, as the daemon and CLI do; a manual
+            // search ranks without them and must still find its cached projection.
+            var tracker = new PeerFailureTracker();
+            ConcurrentDictionary<string, int> Counts() => PeerFailureTracker.Feedback(job, tracker.GetCounts(job.WorkflowId));
+            var first = job.GetSortedTrackCandidates(search, Counts());
+            var second = job.GetSortedTrackCandidates(search, Counts());
 
             job.Session.Complete();
-            var completed = job.GetSortedTrackCandidates(search, peerFailureCounts);
+            var completed = job.GetSortedTrackCandidates(search, Counts());
 
             Assert.AreSame(first, second, "Typed projections should reuse the same snapshot while revision and completion state are unchanged.");
             Assert.AreEqual(1, first.Revision);

@@ -9,7 +9,7 @@
   import { appPath } from '../app/paths';
   import { formatLength } from '../domains/presentation/items';
   import type { SearchDraft } from '../domains/search/model';
-  import { draftInMode, editableSearchDraft, groupCopiesLabel, searchJobDraft, isGroupSearchMode, searchDelimiter, searchFamilyOptions as modes, searchModeFor, searchModeOptions, parseSearchResultMode, searchModeFamily as family } from '../domains/search/model';
+  import { draftInMode, editableSearchDraft, groupCopiesLabel, searchJobDraft, isGroupSearchMode, mergedSearchQuery, searchDelimiter, searchFamilyOptions as modes, searchModeFor, searchModeOptions, parseSearchResultMode, searchModeFamily as family } from '../domains/search/model';
   import ModeIconToggle from './ModeIconToggle.svelte';
   import Icon from './Icon.svelte';
   import { pressed } from '../lib/shortcuts';
@@ -41,6 +41,8 @@
 
   let { variant = 'content', searchCompletions = null, value, userValue, busy = false, onchange, onsubmit, ondownloadrequest, onuserchange, onusersubmit }: Props = $props();
   let suppressAutoSplit = $state(false);
+  // The delimiter typed to split the fields, which merging puts back.
+  let splitDelimiter: string | null = null;
   let settingsOpen = $state(false);
   let modeMenuOpen = $state(false);
   let modeHelpOpen = $state(false);
@@ -439,6 +441,7 @@
     mode === 'link' ? 'Paste a slsk:// link…' : mode === 'shares' ? 'Browse user files…' : 'Search users…';
 
   function setSimple(query: string): void {
+    splitDelimiter = null;
     onchange({ ...editableSearchDraft(value), mode: 'simple', query, artist: '', title: '' });
   }
 
@@ -492,8 +495,10 @@
       divider: (textX(typed, query.slice(0, delimiter.index)) + textX(typed, query.slice(0, delimiter.index + delimiter.length))) / 2,
       title: textX(typed, query.slice(0, delimiter.index + delimiter.length)),
     } : null;
-    if (delimiter) setSplit(query.slice(0, delimiter.index), query.slice(delimiter.index + delimiter.length));
-    else if (loneTitle) setSplit('', query);
+    if (delimiter) {
+      setSplit(query.slice(0, delimiter.index), query.slice(delimiter.index + delimiter.length));
+      splitDelimiter = query.slice(delimiter.index, delimiter.index + delimiter.length);
+    } else if (loneTitle) setSplit('', query);
     else setSplit(query, '');
 
     const field = focusFirst || loneTitle && query.trim() ? 'artist' : 'title';
@@ -550,7 +555,7 @@
 
   function merge(): void {
     if (!canMerge) return;
-    const combined = value.artist && value.title ? `${value.artist} - ${value.title}` : value.artist || value.title;
+    const combined = mergedSearchQuery(value.artist, value.title, splitDelimiter);
     suppressAutoSplit = true;
     setSimple(combined);
     void tick().then(() => {
@@ -685,10 +690,11 @@
   function splitKeydown(event: KeyboardEvent, field: 'artist' | 'title'): void {
     if (event.isComposing) return;
     const input = event.currentTarget as HTMLInputElement;
-    if (pressed(event, 'selectBothFields') && input.value && input.selectionStart === 0 && input.selectionEnd === input.value.length) {
+    const other = searchRoot?.querySelector<HTMLInputElement>(field === 'artist' ? '#global-search-title' : '#global-search-artist');
+    // An empty field counts as fully selected, so Ctrl+A goes straight to the other one.
+    if (pressed(event, 'selectBothFields') && (input.value || other?.value) && input.selectionStart === 0 && input.selectionEnd === input.value.length) {
       event.preventDefault();
       bothFieldsSelected = true;
-      const other = searchRoot?.querySelector<HTMLInputElement>(field === 'artist' ? '#global-search-title' : '#global-search-artist');
       other?.style.setProperty('--selected-text-width', `${textWidth(other)}px`);
       return;
     }
