@@ -221,8 +221,10 @@ static class Showcase
                 foreach (Soulseek.File file in AlbumFiles(own, album, fullPath: true).Where(file => file.Extension == ".flac"))
                 {
                     time += file.Size * 1000 / 1_400_000;
+                    // Drawn before the time check, so the history is the same at any time of day.
+                    string? failure = random.NextDouble() < 0.04 ? "PeerDisconnected" : null;
                     if (time < now)
-                        await Transfer("Upload", downloader, own.Folder(album), file, time, random.NextDouble() < 0.04 ? "PeerDisconnected" : null);
+                        await Transfer("Upload", downloader, own.Folder(album), file, time, failure);
                 }
             }
         }
