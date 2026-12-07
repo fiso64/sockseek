@@ -1,0 +1,41 @@
+namespace Sockseek.Api;
+
+/// <param name="NextOffset">Where the next page starts, when there are more.</param>
+public sealed record SearchCompletionPageDto(IReadOnlyList<SearchCompletionDto> Items, int? NextOffset);
+
+/// <summary>An album, track or artist suggested while typing a search. An artist suggestion has no title.</summary>
+/// <param name="Year">The year an album or track first came out, when known.</param>
+/// <param name="Album">The album a track first came out on, when known.</param>
+/// <param name="Type">An album's MusicBrainz primary type, such as Album, Single or EP, when known.</param>
+/// <param name="SecondaryTypes">An album's MusicBrainz secondary types, such as Live or Compilation.</param>
+/// <param name="Bootleg">Whether every release of an album is a bootleg.</param>
+/// <param name="MinTrackCount">An album's fewest tracks among its common editions, when known.</param>
+/// <param name="MaxTrackCount">An album's most tracks among its common editions, when known.</param>
+/// <param name="LengthSeconds">A track's usual length, when known.</param>
+/// <param name="MinLengthSeconds">A track's shortest length among its common recordings, when known.</param>
+/// <param name="MaxLengthSeconds">A track's longest length among its common recordings, when known.</param>
+/// <param name="Disambiguation">What tells an artist apart from others of the same name, when known.</param>
+public sealed record SearchCompletionDto(string Title, string Artist, string? CoverUrl, int? Year = null, string? Album = null,
+    string? Type = null, IReadOnlyList<string>? SecondaryTypes = null, bool Bootleg = false,
+    int? MinTrackCount = null, int? MaxTrackCount = null, int? LengthSeconds = null, int? MinLengthSeconds = null, int? MaxLengthSeconds = null,
+    string? Disambiguation = null);
+
+/// <summary>Search suggestions while they are on: the index they read and its download.</summary>
+/// <param name="Covers">Whether album suggestions show covers.</param>
+/// <param name="Index">The index chosen, standard or full; null until someone chooses.</param>
+/// <param name="Ready">Whether an index is on disk, so suggestions work.</param>
+/// <param name="Download">The download under way, or the one that failed last.</param>
+public sealed record SearchCompletionsStateDto(bool Covers, string? Index, bool Ready, SearchIndexDownloadDto? Download = null);
+
+/// <param name="ReceivedBytes">Compressed bytes received so far.</param>
+/// <param name="TotalBytes">Compressed bytes to receive in all.</param>
+/// <param name="Error">Why the download failed; null while it runs.</param>
+/// <param name="Unpacking">Whether a downloaded file is being unpacked and checked.</param>
+public sealed record SearchIndexDownloadDto(long ReceivedBytes, long TotalBytes, string? Error = null, bool Unpacking = false);
+
+/// <summary>What each index costs, from the latest published index.</summary>
+public sealed record SearchIndexSizesDto(SearchIndexSizeDto Standard, SearchIndexSizeDto Full);
+
+/// <param name="DownloadBytes">Bytes to download.</param>
+/// <param name="DiskBytes">Bytes on disk once installed.</param>
+public sealed record SearchIndexSizeDto(long DownloadBytes, long DiskBytes);

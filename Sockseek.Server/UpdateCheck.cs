@@ -28,7 +28,11 @@ public sealed class UpdateCheck(
 
         // Turning the check on asks at once; turning it off withdraws the answer.
         var reloaded = new SemaphoreSlim(0);
-        void Wake() => reloaded.Release();
+        void Wake(ServerOptions previous, ServerOptions current)
+        {
+            if (previous.CheckForUpdates != current.CheckForUpdates)
+                reloaded.Release();
+        }
         runtime.HostOptionsReloaded += Wake;
         try
         {

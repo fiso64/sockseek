@@ -30,7 +30,10 @@ public sealed class PersistenceArchitectureTests
             "SqliteConnection",
         ];
 
-        foreach (string file in Directory.EnumerateFiles(serverRoot, "*.cs", SearchOption.AllDirectories))
+        // Search suggestions read a downloaded, read-only index file: data shipped to the daemon, not its state.
+        string suggestionIndex = Path.Combine(serverRoot, "SearchCompletions") + Path.DirectorySeparatorChar;
+        foreach (string file in Directory.EnumerateFiles(serverRoot, "*.cs", SearchOption.AllDirectories)
+            .Where(file => !file.StartsWith(suggestionIndex, StringComparison.Ordinal)))
         {
             string source = File.ReadAllText(file);
             foreach (string token in forbidden)

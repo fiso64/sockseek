@@ -270,6 +270,27 @@ export class DaemonApiClient {
     return this.http.get(`/transfers/analytics${queryString({ range })}`, signal);
   }
 
+  /** What the standard and full suggestion indexes cost to download and keep. */
+  getSearchIndexSizes(signal?: AbortSignal): Promise<Schema<'SearchIndexSizesDto'>> {
+    return this.http.get('/search-completions/index', signal);
+  }
+
+  /** Checks the suggestion index again, retrying a failed download. */
+  retrySearchIndex(): Promise<void> {
+    return this.http.post('/search-completions/index/retry');
+  }
+
+  /** Stores one daemon setting, as the Settings page does. */
+  changeSetting(name: string, text: string): Promise<Schema<'DaemonSettingsDto'>> {
+    return this.http.patch('/settings', { changes: [{ name, text }] });
+  }
+
+  /** Album, track or artist suggestions for search text from the daemon's index, when web-search-completions is on.
+   *  With split search fields, q is the title and artist the artist. */
+  getSearchCompletions(kind: 'album' | 'track' | 'artist', q: string, artist: string | null, signal?: AbortSignal, offset = 0): Promise<Schema<'SearchCompletionPageDto'>> {
+    return this.http.get(`/search-completions${queryString({ kind, q, artist, offset: offset || null })}`, signal);
+  }
+
   getUserProfile(username: string, refresh = false, signal?: AbortSignal, partial = false): Promise<UserProfileDto> {
     return this.http.get(`/users/${encodeURIComponent(username)}/profile${queryString(partial ? { partial } : { refresh })}`, signal);
   }

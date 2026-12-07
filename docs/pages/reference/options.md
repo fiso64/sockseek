@@ -266,9 +266,11 @@ These apply when Sockseek searches for a song, album or list and picks the files
 --min-album-track-count <num>   Minimum number of tracks in an album folder
 --max-album-track-count <num>   Maximum number of tracks in an album folder
 --[no-]extract-min-tracks       For sources that report an album's track count, such as
-                                Spotify or MusicBrainz: use it as the minimum (default: on)
+                                Spotify, MusicBrainz or a chosen search suggestion: use it
+                                as the minimum (default: on)
 --[no-]extract-max-tracks       For sources that report an album's track count, such as
-                                Spotify or MusicBrainz: use it as the maximum (default: on)
+                                Spotify, MusicBrainz or a chosen search suggestion: use it
+                                as the maximum (default: on)
 --album-track-count-max-retries <num>
                                 How many folders to try when a chosen folder turns out to
                                 have the wrong number of tracks (default: 5)

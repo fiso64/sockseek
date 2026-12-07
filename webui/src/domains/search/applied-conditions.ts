@@ -53,7 +53,10 @@ export function conditionPills(mode: SearchResultMode, conditions: SearchConditi
 
   if (family === 'track') {
     if (track.strictTitle) add(['strictTitle'], 'exact title', () => { track.strictTitle = false; });
-    if (track.expectedLength) add(['expectedLength', 'lengthTolerance'], `length ${track.expectedLength}s ±${track.lengthTolerance ?? 0}s`, () => { track.expectedLength = null; });
+    // Without a required tolerance the length only ranks results; it filters nothing.
+    if (track.expectedLength) add(['expectedLength', 'lengthTolerance'], track.lengthTolerance == null
+      ? `expected length ${track.expectedLength}s` : `length ${track.expectedLength}s ±${track.lengthTolerance}s`,
+    () => { track.expectedLength = null; });
   } else if (family === 'album') {
     if (album.strictAlbum) add(['strictAlbum'], 'exact album name', () => { album.strictAlbum = false; });
     if (album.minTrackCount != null && album.minTrackCount === album.maxTrackCount)

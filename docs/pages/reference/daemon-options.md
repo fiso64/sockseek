@@ -61,6 +61,19 @@ sockseek daemon                 Start the HTTP/SignalR daemon
                                 queue-depth. Modes without that sort use relevance.
 --[no-]web-file-type-labels     Show file type labels beside file names in the WebUI (default: on)
 --web-sidebar-icons             Show icons beside the pages in the WebUI sidebar
+--[no-]web-search-completions   Suggest artists, albums and tracks while typing a music search
+                                (default: on)
+--web-search-completion-index <index>
+                                The suggestion index to download: standard, or full, which adds
+                                rarely played music. Without it, the WebUI asks the first time
+                                someone searches. The daemon keeps the index in
+                                <data-dir>/search-completions and updates it from GitHub daily.
+                                Turning suggestions off deletes the index.
+--web-search-completion-covers  Show album covers and artist pictures beside search
+                                suggestions. The daemon fetches covers from Deezer, or from the
+                                Cover Art Archive through Lidarr's image cache, and artist
+                                pictures from Deezer, or from fanart.tv through Lidarr's metadata.
+                                Album and artist names or IDs are sent to these services.
 ```
 
 ### Access

@@ -41,6 +41,16 @@ public class DaemonSettings
     [SettingOption("--web-sidebar-icons", DefaultProfileOnly = true), SettingReloadable]
     public bool WebSidebarIcons { get; set; } = Defaults.WebUi.SidebarIcons;
 
+    [SettingOption("--web-search-completions", DefaultProfileOnly = true), SettingReloadable]
+    public bool WebSearchCompletions { get; set; } = Defaults.WebUi.SearchCompletions;
+
+    [SettingOption("--web-search-completion-index", DefaultProfileOnly = true), SettingReloadable]
+    [RegularExpression("^(standard|full)$")]
+    public string? WebSearchCompletionIndex { get; set; } = Defaults.WebUi.SearchCompletionIndex;
+
+    [SettingOption("--web-search-completion-covers", DefaultProfileOnly = true), SettingReloadable]
+    public bool WebSearchCompletionCovers { get; set; } = Defaults.WebUi.SearchCompletionCovers;
+
     [SettingOption("--docs", DefaultProfileOnly = true), SettingReloadable]
     public bool ServeDocumentation { get; set; } = Defaults.ServeDocumentation;
 
@@ -157,7 +167,8 @@ public class DaemonSettings
     /// </summary>
     public void ApplyReloadable(ServerOptions options)
     {
-        options.WebUi = new(WebTheme, WebColorScheme, WebDefaultSearchMode, WebDefaultSort, WebFileTypeLabels, WebSidebarIcons);
+        options.WebUi = new(WebTheme, WebColorScheme, WebDefaultSearchMode, WebDefaultSort, WebFileTypeLabels, WebSidebarIcons, WebSearchCompletions,
+            WebSearchCompletionCovers, WebSearchCompletionIndex);
         options.ServeDocumentation = ServeDocumentation;
         options.CheckForUpdates = CheckForUpdates;
         options.Authentication.SessionLifetime = WebSessionLifetime;

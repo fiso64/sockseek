@@ -313,6 +313,345 @@
         ]
       }
     },
+    "/api/search-completions": {
+      "get": {
+        "tags": [
+          "Search"
+        ],
+        "summary": "Suggests albums, tracks or artists for search text from the local index, when web-search-completions is on.",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": ""
+            }
+          },
+          {
+            "name": "artist",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchCompletionPageDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked."
+          },
+          "403": {
+            "description": "Access denied."
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ]
+      }
+    },
+    "/api/search-completions/covers/{album}": {
+      "get": {
+        "tags": [
+          "Search"
+        ],
+        "summary": "Gets an album suggestion's cover through the daemon, when web-search-completion-covers is on.",
+        "parameters": [
+          {
+            "name": "album",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "artist",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": ""
+            }
+          },
+          {
+            "name": "title",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": ""
+            }
+          },
+          {
+            "name": "deezer",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "archive",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "byte"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked."
+          },
+          "403": {
+            "description": "Access denied."
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ]
+      }
+    },
+    "/api/search-completions/artist-pictures": {
+      "get": {
+        "tags": [
+          "Search"
+        ],
+        "summary": "Gets an artist suggestion's picture through the daemon, by its Deezer artist or MBID, when web-search-completion-covers is on.",
+        "parameters": [
+          {
+            "name": "deezer",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "artist",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "byte"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked."
+          },
+          "403": {
+            "description": "Access denied."
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ]
+      }
+    },
+    "/api/search-completions/index": {
+      "get": {
+        "tags": [
+          "Search"
+        ],
+        "summary": "Gets what the standard and full suggestion indexes cost to download and keep, from the latest published index.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchIndexSizesDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked."
+          },
+          "403": {
+            "description": "Access denied."
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ]
+      }
+    },
+    "/api/search-completions/index/retry": {
+      "post": {
+        "tags": [
+          "Search"
+        ],
+        "summary": "Checks the suggestion index again, retrying a failed download.",
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked."
+          },
+          "403": {
+            "description": "Access denied."
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ]
+      }
+    },
     "/api/user-browses/download-settings": {
       "post": {
         "tags": [
@@ -12600,6 +12939,16 @@
                 "$ref": "#/components/schemas/AvailableUpdateDto"
               }
             ]
+          },
+          "searchCompletions": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SearchCompletionsStateDto"
+              }
+            ]
           }
         }
       },
@@ -15668,6 +16017,54 @@
                       },
                       "url": {
                         "type": "string"
+                      }
+                    }
+                  },
+                  "searchCompletions": {
+                    "required": [
+                      "covers",
+                      "ready"
+                    ],
+                    "type": "object",
+                    "properties": {
+                      "covers": {
+                        "type": "boolean"
+                      },
+                      "index": {
+                        "type": [
+                          "null",
+                          "string"
+                        ]
+                      },
+                      "ready": {
+                        "type": "boolean"
+                      },
+                      "download": {
+                        "required": [
+                          "receivedBytes",
+                          "totalBytes"
+                        ],
+                        "type": "object",
+                        "properties": {
+                          "receivedBytes": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "totalBytes": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "error": {
+                            "type": [
+                              "null",
+                              "string"
+                            ]
+                          },
+                          "unpacking": {
+                            "type": "boolean",
+                            "default": false
+                          }
+                        }
                       }
                     }
                   }
@@ -20438,6 +20835,152 @@
           }
         }
       },
+      "SearchCompletionDto": {
+        "required": [
+          "title",
+          "artist"
+        ],
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "artist": {
+            "type": "string"
+          },
+          "coverUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "year": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "album": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "secondaryTypes": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "bootleg": {
+            "type": "boolean",
+            "default": false
+          },
+          "minTrackCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "maxTrackCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "lengthSeconds": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "minLengthSeconds": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "maxLengthSeconds": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "disambiguation": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "SearchCompletionPageDto": {
+        "required": [
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchCompletionDto"
+            }
+          },
+          "nextOffset": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "SearchCompletionsStateDto": {
+        "required": [
+          "covers",
+          "ready"
+        ],
+        "type": "object",
+        "properties": {
+          "covers": {
+            "type": "boolean"
+          },
+          "index": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "ready": {
+            "type": "boolean"
+          },
+          "download": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SearchIndexDownloadDto"
+              }
+            ]
+          }
+        }
+      },
       "SearchDefaultProjectionKind": {
         "enum": [
           "GenericFile",
@@ -20445,6 +20988,65 @@
           "Album",
           null
         ]
+      },
+      "SearchIndexDownloadDto": {
+        "required": [
+          "receivedBytes",
+          "totalBytes"
+        ],
+        "type": "object",
+        "properties": {
+          "receivedBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "error": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "unpacking": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "SearchIndexSizeDto": {
+        "required": [
+          "downloadBytes",
+          "diskBytes"
+        ],
+        "type": "object",
+        "properties": {
+          "downloadBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "diskBytes": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "SearchIndexSizesDto": {
+        "required": [
+          "standard",
+          "full"
+        ],
+        "type": "object",
+        "properties": {
+          "standard": {
+            "$ref": "#/components/schemas/SearchIndexSizeDto"
+          },
+          "full": {
+            "$ref": "#/components/schemas/SearchIndexSizeDto"
+          }
+        }
       },
       "SearchPreferenceCondition": {
         "enum": [
@@ -23058,6 +23660,54 @@
                   },
                   "url": {
                     "type": "string"
+                  }
+                }
+              },
+              "searchCompletions": {
+                "required": [
+                  "covers",
+                  "ready"
+                ],
+                "type": "object",
+                "properties": {
+                  "covers": {
+                    "type": "boolean"
+                  },
+                  "index": {
+                    "type": [
+                      "null",
+                      "string"
+                    ]
+                  },
+                  "ready": {
+                    "type": "boolean"
+                  },
+                  "download": {
+                    "required": [
+                      "receivedBytes",
+                      "totalBytes"
+                    ],
+                    "type": "object",
+                    "properties": {
+                      "receivedBytes": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "totalBytes": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "error": {
+                        "type": [
+                          "null",
+                          "string"
+                        ]
+                      },
+                      "unpacking": {
+                        "type": "boolean",
+                        "default": false
+                      }
+                    }
                   }
                 }
               }
@@ -25718,6 +26368,54 @@
                       },
                       "url": {
                         "type": "string"
+                      }
+                    }
+                  },
+                  "searchCompletions": {
+                    "required": [
+                      "covers",
+                      "ready"
+                    ],
+                    "type": "object",
+                    "properties": {
+                      "covers": {
+                        "type": "boolean"
+                      },
+                      "index": {
+                        "type": [
+                          "null",
+                          "string"
+                        ]
+                      },
+                      "ready": {
+                        "type": "boolean"
+                      },
+                      "download": {
+                        "required": [
+                          "receivedBytes",
+                          "totalBytes"
+                        ],
+                        "type": "object",
+                        "properties": {
+                          "receivedBytes": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "totalBytes": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "error": {
+                            "type": [
+                              "null",
+                              "string"
+                            ]
+                          },
+                          "unpacking": {
+                            "type": "boolean",
+                            "default": false
+                          }
+                        }
                       }
                     }
                   }
@@ -30057,6 +30755,9 @@
     },
     {
       "name": "Profiles"
+    },
+    {
+      "name": "Search"
     },
     {
       "name": "Search Views"

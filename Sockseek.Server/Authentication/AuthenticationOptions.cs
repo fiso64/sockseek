@@ -51,4 +51,6 @@ public sealed class AuthenticationOptions
             throw new ArgumentException("The WebUI password must contain between 1 and 4096 characters.");
         return new PasswordHasher<string>().HashPassword("operator", password);
     }
+
+    internal AuthenticationOptions Snapshot() => (AuthenticationOptions)MemberwiseClone();
 }

@@ -96,8 +96,8 @@
   $effect(() => {
     if (draft.profileNames?.length) customized = true;
     else if (baseline && defaults) customized = JSON.stringify(conditions) !== JSON.stringify(defaults);
-    else if (baseline) customized = Boolean(draft.expectedLength || (draft.searchSettings && Object.keys(draft.searchSettings).length));
-    else if (!draft.searchSettings && !draft.expectedLength) customized = false;
+    // Until the settings resolve for this search, as while the panel is closed, any setting the draft carries counts.
+    else customized = Boolean(draft.expectedLength || (draft.searchSettings && Object.keys(draft.searchSettings).length));
   });
 
   $effect(() => {

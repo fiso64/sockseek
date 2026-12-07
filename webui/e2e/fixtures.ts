@@ -105,7 +105,7 @@ export async function deferInitialDaemonSnapshot(page: Page): Promise<() => void
 }
 
 type FixtureCommand = `configuration:${boolean}:${boolean}:${boolean}` | `webui-settings:${'flat' | 'soft' | '2009'}:${'dark' | 'light' | 'auto'}:${'generic' | 'track' | 'album' | 'song-groups' | 'album-groups'}:${'relevance' | 'upload-speed' | 'queue-depth'}${'' | `:${boolean}:${boolean}`}` | `prune-search-results:${string}` | `wait-job-complete:${string}` | 'hold-download' | 'wait-download-started' | 'wait-search-started' | 'release-download' | 'reject-next-download' | 'report-peer-browses' | 'music-search' | 'ordinary-track-search'
-  | 'large-search' | 'large-directory-search' | 'large-distributed-search' | 'staged-large-directory-search' | 'large-music-search' | 'large-music-search-100k' | 'large-single-peer-music-search' | 'large-varied-music-search' | 'large-shared-album-search' | 'paced-music-search' | 'large-peer-shares' | 'large-retained-transfers' | 'retained-imports' | 'expire-search-views' | 'expire-job-previews' | 'forget-job-previews' | 'mixed-visibility-search' | 'staged-rich-group-search' | 'local-group-library'
+  | 'large-search' | 'large-directory-search' | 'large-distributed-search' | 'staged-large-directory-search' | 'large-music-search' | 'large-music-search-100k' | 'large-single-peer-music-search' | 'large-varied-music-search' | 'large-shared-album-search' | 'paced-music-search' | 'large-peer-shares' | 'large-retained-transfers' | 'retained-imports' | 'expire-search-views' | 'expire-job-previews' | 'forget-job-previews' | 'mixed-visibility-search' | 'staged-rich-group-search' | 'local-group-library' | 'search-completions' | 'search-completions-unchosen'
   | 'empty-search' | 'staged-search' | 'next-search-batch' | 'finish-search' | 'incoming-chat' | 'directory-selection-search' | 'concurrent-retrieval-search' | 'mixed-retrieval-search' | 'hold-directory-browse' | 'release-directory-browse' | 'group-search' | 'rich-group-search' | 'album-group-search' | 'rich-album-group-search' | 'paged-album-group-search'
   | 'fail-next-upload' | 'fail-next-peer-browse' | 'request-upload' | 'request-queued-upload' | 'release-upload' | 'incoming-room-chat' | 'seed-chat-history' | 'seed-chat-outage'
   | 'album-art-search' | 'bare-filename-search' | 'hold-art-download' | 'release-art-download' | 'wait-directory-complete' | 'staged-conditioned-music-search' | 'mixed-album-group-search'
@@ -215,10 +215,6 @@ export const test = base.extend<{
     // of plain HTTP LAN access in every browser journey, without duplicating them.
     await context.addInitScript(() => {
       Object.defineProperty(crypto, 'randomUUID', { value: undefined, configurable: true });
-      // The first-use search hint has its own test; elsewhere it would float over pages.
-      try {
-        if (!location.search.includes('search-modes-hint')) localStorage.setItem('sockseek-search-modes-hint-seen', '1');
-      } catch { /* No storage on the blank start page. */ }
     });
     const errors: Error[] = [];
     const record = (error: import('@playwright/test').WebError) => { errors.push(error.error()); };

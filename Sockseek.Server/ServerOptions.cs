@@ -32,10 +32,24 @@ public sealed class ServerOptions
     /// <summary>Optional transport instrumentation, applied to the production client too.</summary>
     public Func<ISoulseekClient, ISoulseekClient>? ClientDecorator { get; set; }
     public ServerPersistenceOptions Persistence { get; set; } = new();
+
+    /// <summary>A copy that keeps today's values when a reload writes new ones, to compare with afterwards.</summary>
+    internal ServerOptions Snapshot()
+    {
+        var copy = (ServerOptions)MemberwiseClone();
+        copy.Authentication = Authentication.Snapshot();
+        return copy;
+    }
 }
 
+/// <param name="SearchCompletions">Suggest artists, albums and tracks while typing, from an index the daemon downloads.</param>
+/// <param name="SearchCompletionIndex">Which index to download, standard or full; null asks in the web UI first.</param>
+/// <param name="SearchCompletionCovers">Show album covers and artist pictures beside suggestions, fetched by the daemon from Deezer, the Cover Art Archive or fanart.tv.</param>
 public sealed record WebUiOptions(string Theme = "flat", string ColorScheme = "dark", string DefaultSearchMode = "album",
-    string DefaultSort = "relevance", bool FileTypeLabels = true, bool SidebarIcons = false);
+    string DefaultSort = "relevance", bool FileTypeLabels = true, bool SidebarIcons = false,
+    bool SearchCompletions = true,
+    bool SearchCompletionCovers = false,
+    string? SearchCompletionIndex = null);
 
 public sealed class ServerPersistenceOptions
 {

@@ -307,12 +307,16 @@ public sealed class DaemonRuntime
         }
         // Host options are read where they are used. The few owners that hold
         // work open on one (a timer, say) listen for the reload instead.
+        ServerOptions before = options.Snapshot();
         applyHostOptions(options);
-        HostOptionsReloaded?.Invoke();
+        HostOptionsReloaded?.Invoke(before, options);
     }
 
-    /// <summary>Raised after a config reload has written the reloadable host options.</summary>
-    public event Action? HostOptionsReloaded;
+    /// <summary>
+    /// Raised after any config reload has written the reloadable host options, with their previous and current
+    /// values: a listener acts only when what it depends on changed.
+    /// </summary>
+    public event Action<ServerOptions, ServerOptions>? HostOptionsReloaded;
 
     public static SoulseekClientStatusDto ToSoulseekClientStatusDto(SoulseekClientStates state, string? username)
     {

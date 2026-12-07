@@ -308,6 +308,341 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/search-completions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Suggests albums, tracks or artists for search text from the local index, when web-search-completions is on. */
+        get: {
+            parameters: {
+                query: {
+                    kind: string;
+                    q?: string;
+                    artist?: string;
+                    offset?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SearchCompletionPageDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorDto"];
+                    };
+                };
+                /** @description Authentication required or credential expired/revoked. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Access denied. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/search-completions/covers/{album}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Gets an album suggestion's cover through the daemon, when web-search-completion-covers is on. */
+        get: {
+            parameters: {
+                query?: {
+                    artist?: string;
+                    title?: string;
+                    deezer?: number;
+                    archive?: string;
+                };
+                header?: never;
+                path: {
+                    album: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "image/jpeg": string;
+                    };
+                };
+                /** @description Authentication required or credential expired/revoked. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Access denied. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/search-completions/artist-pictures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Gets an artist suggestion's picture through the daemon, by its Deezer artist or MBID, when web-search-completion-covers is on. */
+        get: {
+            parameters: {
+                query?: {
+                    deezer?: number;
+                    artist?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "image/jpeg": string;
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorDto"];
+                    };
+                };
+                /** @description Authentication required or credential expired/revoked. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Access denied. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/search-completions/index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Gets what the standard and full suggestion indexes cost to download and keep, from the latest published index. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SearchIndexSizesDto"];
+                    };
+                };
+                /** @description Authentication required or credential expired/revoked. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Access denied. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorDto"];
+                    };
+                };
+                /** @description Service Unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/search-completions/index/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Checks the suggestion index again, retrying a failed download. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Accepted */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Authentication required or credential expired/revoked. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Access denied. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/user-browses/download-settings": {
         parameters: {
             query?: never;
@@ -10289,6 +10624,7 @@ export interface components {
             terminalTransferCommitRevision: number;
             configuration?: null | components["schemas"]["ConfigurationStatusDto"];
             update?: null | components["schemas"]["AvailableUpdateDto"];
+            searchCompletions?: null | components["schemas"]["SearchCompletionsStateDto"];
         };
         DeleteCompletedJobsRequestDto: {
             category: components["schemas"]["CompletedJobCategory"];
@@ -11000,6 +11336,20 @@ export interface components {
                     update?: {
                         version: string;
                         url: string;
+                    };
+                    searchCompletions?: {
+                        covers: boolean;
+                        index?: null | string;
+                        ready: boolean;
+                        download?: {
+                            /** Format: int64 */
+                            receivedBytes: number;
+                            /** Format: int64 */
+                            totalBytes: number;
+                            error?: null | string;
+                            /** @default false */
+                            unpacking: boolean;
+                        };
                     };
                 };
                 workflows: {
@@ -12317,8 +12667,61 @@ export interface components {
             revision: number;
             complete: boolean;
         };
+        SearchCompletionDto: {
+            title: string;
+            artist: string;
+            coverUrl?: null | string;
+            /** Format: int32 */
+            year?: null | number;
+            album?: null | string;
+            type?: null | string;
+            secondaryTypes?: null | string[];
+            /** @default false */
+            bootleg: boolean;
+            /** Format: int32 */
+            minTrackCount?: null | number;
+            /** Format: int32 */
+            maxTrackCount?: null | number;
+            /** Format: int32 */
+            lengthSeconds?: null | number;
+            /** Format: int32 */
+            minLengthSeconds?: null | number;
+            /** Format: int32 */
+            maxLengthSeconds?: null | number;
+            disambiguation?: null | string;
+        };
+        SearchCompletionPageDto: {
+            items: components["schemas"]["SearchCompletionDto"][];
+            /** Format: int32 */
+            nextOffset?: null | number;
+        };
+        SearchCompletionsStateDto: {
+            covers: boolean;
+            index?: null | string;
+            ready: boolean;
+            download?: null | components["schemas"]["SearchIndexDownloadDto"];
+        };
         /** @enum {unknown} */
         SearchDefaultProjectionKind: "GenericFile" | "Track" | "Album" | null;
+        SearchIndexDownloadDto: {
+            /** Format: int64 */
+            receivedBytes: number;
+            /** Format: int64 */
+            totalBytes: number;
+            error?: null | string;
+            /** @default false */
+            unpacking: boolean;
+        };
+        SearchIndexSizeDto: {
+            /** Format: int64 */
+            downloadBytes: number;
+            /** Format: int64 */
+            diskBytes: number;
+        };
+        SearchIndexSizesDto: {
+            standard: components["schemas"]["SearchIndexSizeDto"];
+            full: components["schemas"]["SearchIndexSizeDto"];
+        };
         /** @enum {unknown} */
         SearchPreferenceCondition: "Format" | "Length" | "Bitrate" | "SampleRate" | "BitDepth" | "Title" | "Artist" | "Album" | "Username" | "ExcludeLocked";
         SearchPreferenceMissesDto: {
@@ -13004,6 +13407,20 @@ export interface components {
                 update?: {
                     version: string;
                     url: string;
+                };
+                searchCompletions?: {
+                    covers: boolean;
+                    index?: null | string;
+                    ready: boolean;
+                    download?: {
+                        /** Format: int64 */
+                        receivedBytes: number;
+                        /** Format: int64 */
+                        totalBytes: number;
+                        error?: null | string;
+                        /** @default false */
+                        unpacking: boolean;
+                    };
                 };
             };
             workflows: {
@@ -13748,6 +14165,20 @@ export interface components {
                     update?: {
                         version: string;
                         url: string;
+                    };
+                    searchCompletions?: {
+                        covers: boolean;
+                        index?: null | string;
+                        ready: boolean;
+                        download?: {
+                            /** Format: int64 */
+                            receivedBytes: number;
+                            /** Format: int64 */
+                            totalBytes: number;
+                            error?: null | string;
+                            /** @default false */
+                            unpacking: boolean;
+                        };
                     };
                 };
                 workflows: {

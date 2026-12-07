@@ -256,6 +256,21 @@ public static class ServerHost
         builder.Services.AddHostedService(sp => sp.GetRequiredService<ServerEventBroadcaster>());
         builder.Services.AddHostedService<EngineRuntimeHostedService>();
         builder.Services.AddSingleton<UpdateCheck>();
+        string searchCompletions = Path.Combine(SockseekDataPaths.ResolveDataDirectory(options.Persistence.DataDirectory), "search-completions");
+        builder.Services.AddSingleton(sp => new SearchCompletions.SearchCompletionService(
+            sp.GetRequiredService<ILogger<SearchCompletions.SearchCompletionService>>(), searchCompletions,
+            () => sp.GetRequiredService<SearchCompletions.SearchCompletionIndex>().Wake()));
+        builder.Services.AddSingleton(sp =>
+        {
+            var index = new SearchCompletions.SearchCompletionIndex(sp.GetRequiredService<IOptions<ServerOptions>>(),
+                sp.GetRequiredService<EngineStateStore>(), sp.GetRequiredService<ILogger<SearchCompletions.SearchCompletionIndex>>(),
+                searchCompletions);
+            // A changed setting may choose, change or turn off the index, or covers.
+            sp.GetRequiredService<DaemonRuntime>().HostOptionsReloaded += index.OptionsChanged;
+            return index;
+        });
+        builder.Services.AddHostedService(sp => sp.GetRequiredService<SearchCompletions.SearchCompletionIndex>());
+        builder.Services.AddSingleton<SearchCompletions.SearchCompletionCovers>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<UpdateCheck>());
         builder.Services.AddHostedService(sp => sp.GetRequiredService<SearchViewCoordinator>());
 
@@ -358,6 +373,7 @@ public static class ServerHost
     private static void MapEndpoints(WebApplication app)
     {
         UserProfileEndpoints.Map(app);
+        SearchCompletions.SearchCompletionEndpoints.Map(app);
         UserBrowseEndpoints.Map(app);
         InputArtifactEndpoints.Map(app);
         JobPreviewEndpoints.Map(app);
