@@ -1,7 +1,7 @@
 namespace Sockseek.Core.Models;
 
 // Search/browse result file inside an album folder. This is candidate data only;
-// executable per-file download jobs are materialized on AlbumJob.TrackJobs.
+// executable per-file download jobs are materialized on AlbumJob.FolderJobs.
 public sealed class AlbumFile
 {
     private readonly Lazy<SongQuery> query;

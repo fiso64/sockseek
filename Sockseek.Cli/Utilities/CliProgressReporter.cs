@@ -340,16 +340,16 @@ public class CliProgressReporter
         int? totalChildren = null;
         if (job.Display.Kind == ServerJobKind.Album)
         {
-            var songs = jobsById.Values
+            var files = jobsById.Values
                 .Where(child =>
                     child.Relationships.ParentJobId == job.JobId
-                    && child.Display.Kind == ServerJobKind.Song)
+                    && child.Display.Kind is ServerJobKind.Song or ServerJobKind.RemoteFile)
                 .OrderBy(child => child.Display.DisplayId)
                 .ToList();
-            doneChildren = songs.Count(child =>
+            doneChildren = files.Count(child =>
                 child.Lifecycle.LifecycleState == JobLifecycleState.Terminal);
-            totalChildren = songs.Count;
-            children = songs
+            totalChildren = files.Count;
+            children = files
                 .Where(child =>
                     child.Lifecycle.LifecycleState != JobLifecycleState.Terminal)
                 .Select(child => ProjectAlbumChild(
@@ -426,7 +426,7 @@ public class CliProgressReporter
     private static bool IsInlineAlbumChild(
         JobSummaryDto job,
         IReadOnlyDictionary<Guid, JobSummaryDto> jobsById)
-        => job.Display.Kind == ServerJobKind.Song
+        => job.Display.Kind is ServerJobKind.Song or ServerJobKind.RemoteFile
             && job.Relationships.ParentJobId is Guid parentId
             && jobsById.TryGetValue(parentId, out var parent)
             && parent.Display.Kind == ServerJobKind.Album;

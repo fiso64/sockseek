@@ -363,7 +363,7 @@ public class StaleDownloadTests
             await runTask.WaitAsync(SignalTimeout);
             AssertFailed(album, JobFailureReason.AllDownloadsFailed);
             Assert.AreEqual(JobCancellationSource.None, album.CancellationSource);
-            Assert.IsTrue(album.TrackJobs.Any(song =>
+            Assert.IsTrue(album.FolderJobs.Any(song =>
                 song.TerminalOutcome == JobTerminalOutcome.Failed
                 && song.FailureReason == JobFailureReason.AllDownloadsFailed
                 && StaleDownloadException.IsStaleFailureMessage(song.FailureMessage)));
@@ -428,7 +428,7 @@ public class StaleDownloadTests
             await runTask.WaitAsync(SignalTimeout);
             Assert.AreEqual(JobTerminalOutcome.Succeeded, album.TerminalOutcome);
             Assert.AreSame(goodFolder, album.ResolvedTarget);
-            Assert.IsTrue(album.TrackJobs.All(song => song.TerminalOutcome == JobTerminalOutcome.Succeeded));
+            Assert.IsTrue(album.FolderJobs.All(song => song.TerminalOutcome == JobTerminalOutcome.Succeeded));
             Assert.IsTrue(warnings.Any(message =>
                 message.Contains("album candidate became stale", StringComparison.Ordinal)
                 && message.Contains("trying next album candidate", StringComparison.Ordinal)));
@@ -518,7 +518,7 @@ public class StaleDownloadTests
 
             await runTask.WaitAsync(SignalTimeout);
             AssertFailed(group, JobFailureReason.AllDownloadsFailed);
-            Assert.IsTrue(group.Albums.SelectMany(album => album.TrackJobs).Any(song =>
+            Assert.IsTrue(group.Albums.SelectMany(album => album.FolderJobs).Any(song =>
                 song.FailureReason == JobFailureReason.AllDownloadsFailed
                 && StaleDownloadException.IsStaleFailureMessage(song.FailureMessage)));
         }
@@ -576,7 +576,7 @@ public class StaleDownloadTests
             Assert.AreEqual(0, engine.RunPeerTransferChecksForTesting(),
                 "A queued song job should inherit fresh activity from another active download by the same user.");
             var queuedSong = new[] { firstSong, secondSong }.Single(song =>
-                !song.ResolvedTarget!.Filename.Equals(sameUserQueue.ActiveFilename, StringComparison.OrdinalIgnoreCase));
+                !AlbumJob.TargetOf(song).Filename.Equals(sameUserQueue.ActiveFilename, StringComparison.OrdinalIgnoreCase));
             Assert.IsFalse(queuedSong.Cts?.IsCancellationRequested == true);
             Assert.AreNotEqual(JobFailureReason.Cancelled, queuedSong.FailureReason);
         }
@@ -632,8 +632,8 @@ public class StaleDownloadTests
 
             Assert.AreEqual(0, engine.RunPeerTransferChecksForTesting(),
                 "A queued download should inherit fresh activity from another active download by the same user.");
-            var queuedSong = album.TrackJobs.Single(song =>
-                !song.ResolvedTarget!.Filename.Equals(sameUserQueue.ActiveFilename, StringComparison.OrdinalIgnoreCase));
+            var queuedSong = album.FolderJobs.Single(song =>
+                !AlbumJob.TargetOf(song).Filename.Equals(sameUserQueue.ActiveFilename, StringComparison.OrdinalIgnoreCase));
             Assert.IsFalse(queuedSong.Cts?.IsCancellationRequested == true);
             Assert.AreNotEqual(JobFailureReason.Cancelled, queuedSong.FailureReason);
         }

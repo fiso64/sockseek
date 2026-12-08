@@ -359,6 +359,7 @@ namespace Tests.OnCompleteExecutorTests
             Assert.IsTrue(InvokeShouldExecute("-- cmd", folder: false));
             Assert.IsTrue(InvokeShouldExecute("-- cmd", folder: true, terminalOutcome: JobTerminalOutcome.Failed));
             Assert.IsFalse(InvokeShouldExecute("-- cmd", folder: false, terminalOutcome: JobTerminalOutcome.Skipped, skipReason: JobSkipReason.AlreadyExists));
+            Assert.IsFalse(InvokeShouldExecute("-- cmd", folder: false, terminalOutcome: JobTerminalOutcome.Cancelled));
         }
 
         [TestMethod]
@@ -562,7 +563,8 @@ namespace Tests.OnCompleteExecutorTests
             var output = Directory.CreateTempSubdirectory().FullName;
             try
             {
-                var names = new[] { @"PeerRoot\Album\Disc 1\one.mp3", @"PeerRoot\Album\Disc 2\two.mp3", @"PeerRoot\Album\Disc 2\three.mp3" };
+                // The peer refuses the cover: the tracks alone decide the album.
+                var names = new[] { @"PeerRoot\Album\Disc 1\one.mp3", @"PeerRoot\Album\Disc 2\two.mp3", @"PeerRoot\Album\Disc 2\three.mp3", @"PeerRoot\Album\cover.jpg" };
                 var files = names.Select(name => TestHelpers.CreateSlFile(name, length: 180)).ToList();
                 var response = new Soulseek.SearchResponse("alice", 1, true, 100_000, 0, files);
                 var folder = new AlbumFolder("alice", @"PeerRoot\Album", files.Select(f => TestHelpers.CreateAlbumFile(response, f)).ToList());
@@ -595,6 +597,8 @@ namespace Tests.OnCompleteExecutorTests
                 ];
                 var engine = new EngineSettings { Username = "test", Password = "test" };
                 var client = new ClientTests.MockSoulseekClient([response]);
+                client.BeforeDownloadStartsAsync = (_, filename, _) => filename.EndsWith(".jpg", StringComparison.Ordinal)
+                    ? throw new Soulseek.TransferRejectedException("The peer refused the cover.") : Task.CompletedTask;
                 var app = new DownloadEngine(engine, TestHelpers.CreateMockClientManager(client, engine));
                 app.Enqueue(album, settings);
                 app.CompleteEnqueue();
@@ -920,7 +924,7 @@ namespace Tests.OnCompleteExecutorTests
                     "user",
                     @"remote\Artist\Album",
                     [new AlbumFile(firstAudio.Query, candidate)]);
-                album.TrackJobs.Add(firstAudio);
+                album.FolderJobs.Add(firstAudio);
 
                 await OnCompleteExecutor.ExecuteAsync(album, null, new JobContext(), JobOutcome.Done(albumPath));
 
@@ -954,7 +958,7 @@ namespace Tests.OnCompleteExecutorTests
                 ? "cmd /d /c \"echo PRIVATE-STDOUT & echo PRIVATE-STDERR 1>&2 & exit /b 7\""
                 : "/bin/sh -c \"echo PRIVATE-STDOUT; echo PRIVATE-STDERR >&2; exit 7\"";
 
-        private static string AppendMarkerCommand(string markerPath, string marker)
+        internal static string AppendMarkerCommand(string markerPath, string marker)
         {
             if (OperatingSystem.IsWindows())
             {

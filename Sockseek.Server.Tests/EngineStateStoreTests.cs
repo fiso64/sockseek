@@ -1703,7 +1703,7 @@ public class EngineStateStoreTests
         var album = new AlbumJob(new AlbumQuery { Album = "Root" });
         var trackFile = File(@"Root\Track.flac", 10, ".flac");
         var folder = new AlbumFolder("Peer", "Root", [trackFile]);
-        var track = album.EnsureTrackJobs(folder).Single();
+        var track = album.EnsureFolderJobs(folder).Single();
         album.BeginDirectoryAttempt(new DirectoryTransferPlan("Root", [
             new DirectoryTransferEntry(trackFile.Candidate.Target, []),
         ]));

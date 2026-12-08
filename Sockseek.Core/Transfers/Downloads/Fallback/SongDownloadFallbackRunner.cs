@@ -119,7 +119,7 @@ internal sealed class SongDownloadFallbackRunner
             if (transferId == null || descriptor == null || string.IsNullOrWhiteSpace(outcome.DownloadPath))
                 throw new InvalidOperationException("A successful fallback must report transfer start and a produced file path.");
 
-            context.PendingTerminalTransfers[song.Id] = new PendingTerminalTransfer(
+            context.TransfersAwaitingPlacement[song.Id] = new ReceivedTransfer(
                 transferId.Value,
                 AttemptCount: 1,
                 Target: null,

@@ -574,7 +574,7 @@ namespace Tests.Index
             ]);
             folder.IsFullyRetrieved = true;
             album.ResolvedTarget = folder;
-            album.TrackJobs.AddRange([audioSong, imageSong]);
+            album.FolderJobs.AddRange([audioSong, imageSong]);
             album.SetDone();
             queue.Add(album);
 

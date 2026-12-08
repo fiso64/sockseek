@@ -26,7 +26,9 @@
   });
 
   function keydown(event: KeyboardEvent): void {
-    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    // With a modifier the keys are the browser's, such as Alt+Left for back.
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)
+      || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     event.preventDefault();
     const current = items.findIndex(item => item.id === value);
     const index = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1

@@ -132,8 +132,8 @@ internal sealed class DiscoveryCoordinator
                 break;
 
             case AlbumJob album:
-                foreach (var song in album.TrackJobs)
-                    EnsureDisplayIdsForExecutableSubtree(song);
+                foreach (var child in album.FolderJobs)
+                    EnsureDisplayIdsForExecutableSubtree(child);
                 break;
         }
     }

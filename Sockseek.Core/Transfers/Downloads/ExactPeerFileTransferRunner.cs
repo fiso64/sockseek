@@ -106,7 +106,7 @@ public sealed class ExactPeerFileTransferRunner
         CancellationToken? ct = null,
         bool publishToDuplicateCache = true,
         Job? parentJob = null,
-        bool deferTerminalCompletion = false,
+        bool completeAfterPlacement = false,
         bool allowOverwrite = true,
         bool allowReuse = true)
     {
@@ -503,7 +503,7 @@ public sealed class ExactPeerFileTransferRunner
             long reusedBytes = File.Exists(reusedPath) ? new FileInfo(reusedPath).Length : totalBytes;
             owner.BytesTransferred = reusedBytes;
             // A caller that completes the transfer itself gets it as its own, like a sent file.
-            if (deferTerminalCompletion && reusedAtOpen.Status == ExactFileTransferStatus.Completed)
+            if (completeAfterPlacement && reusedAtOpen.Status == ExactFileTransferStatus.Completed)
                 return ExactFileTransferOutcome.Completed(
                     new ExactFileTransferResult(reusedPath, target, transferId, Math.Max(attemptCount, 1)));
             events.RaiseTransferCompleted(transferId, owner, target, reusedPath, reusedBytes, Math.Max(attemptCount, 1));
@@ -583,7 +583,7 @@ public sealed class ExactPeerFileTransferRunner
                 Utils.MoveAndDeleteParent(incompleteOutputPath, outputPath, directory);
             }
             if (publishToDuplicateCache) cache.Publish(outputPath, target, owner.WorkflowId);
-            return !deferTerminalCompletion && File.Exists(outputPath)
+            return !completeAfterPlacement && File.Exists(outputPath)
                 ? new FileInfo(outputPath).Length : target.Size ?? owner.BytesTransferred;
         }
         try
@@ -618,7 +618,7 @@ public sealed class ExactPeerFileTransferRunner
         if (target.Size is > 0)
             owner.BytesTransferred = target.Size.Value;
 
-        if (!deferTerminalCompletion)
+        if (!completeAfterPlacement)
         {
             events.RaiseTransferCompleted(
                 transferId,

@@ -132,7 +132,7 @@ internal sealed class FollowUpDownloads(SearchResultReader results, IFollowUpHos
             var (candidate, searchQuery) = await results.GetFileAsync(source, file, ct).ConfigureAwait(false);
             Job followUp = sourceJob is not null
                 ? JobRequestMapper.CreateFileSelectionFollowUp(sourceJob, candidate, request.RequestedMode)
-                : request.RequestedMode == ExtractionMode.General
+                : request.RequestedMode == ExtractionMode.General || !Utils.IsMusicFile(candidate.Filename)
                     ? new RemoteFileJob(candidate.Target)
                     : new SongJob(Searcher.InferSongQuery(candidate.Filename, new SongQuery { Title = searchQuery ?? "" }))
                         { ResolvedTarget = candidate, ExactTarget = candidate.Target };

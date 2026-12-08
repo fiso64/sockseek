@@ -594,7 +594,7 @@
         chooseCompletion(completions[insertOptionsFor]!, options[insertOptionIndex]!.option, event.ctrlKey);
         return;
       }
-      if (event.key === 'ArrowLeft' || event.key === 'Escape') {
+      if (event.key === 'ArrowLeft' && !event.altKey || event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
         closeInsertOptions();

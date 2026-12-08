@@ -14,7 +14,8 @@ internal sealed class RemoteFileDownloadExecutor
         this.context = context;
     }
 
-    public async Task<JobOutcome> Process(RemoteFileJob job, Job? parentJob, string? plannedPath)
+    public async Task<JobOutcome> Process(RemoteFileJob job, Job? parentJob, string? plannedPath,
+        bool publishToDuplicateCache = true)
     {
         var config = job.Config;
         string destination = plannedPath ?? job.RetainedDestination
@@ -28,6 +29,7 @@ internal sealed class RemoteFileDownloadExecutor
             config.Output.ParentDir,
             config.Search.MaxStaleTime,
             ct: job.Cts!.Token,
+            publishToDuplicateCache: publishToDuplicateCache,
             parentJob: parentJob,
             allowOverwrite: !config.Skip.SkipExisting, allowReuse: config.Skip.SkipExisting);
 

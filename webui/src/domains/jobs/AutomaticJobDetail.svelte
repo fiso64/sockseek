@@ -308,7 +308,7 @@
     return progress;
   });
   let skippedOutput = $derived(job?.lifecycle.terminalOutcome !== 'Skipped' ? null
-    : payload?.kind === 'Song' ? payload.file : payload?.kind === 'Album' ? payload.directory : null);
+    : payload?.kind === 'Song' || payload?.kind === 'RemoteFile' ? payload.file : payload?.kind === 'Album' ? payload.directory : null);
   let title = $derived(jobName(job) ?? jobKindLabel(job?.display.kind));
   let hasContent = $derived(Boolean(selectedFile) || payload?.kind === 'RemoteDirectory'
     || payload?.kind === 'Album' && !skippedOutput && Boolean(payload.resolvedFolderPath || manifest));

@@ -24,8 +24,8 @@ internal sealed class DownloadExecutorCoordinator
         logger = context.LoggerFactory.CreateLogger<DownloadExecutorCoordinator>();
         groupDownloads = new GroupDownloadExecutor(context, jobs);
         songDownloads = new SongDownloadExecutor(context, jobs);
-        albumDownloads = new AlbumDownloadExecutor(context, jobs, songDownloads);
         remoteFileDownloads = new RemoteFileDownloadExecutor(context);
+        albumDownloads = new AlbumDownloadExecutor(context, jobs, songDownloads, this);
         remoteDirectoryDownloads = new RemoteDirectoryDownloadExecutor(context, this);
     }
 
@@ -82,14 +82,14 @@ internal sealed class DownloadExecutorCoordinator
     }
 
     internal async Task<JobOutcome> ProcessRemoteDownload(Job job, JobContext ctx, Job? parentJob,
-        CancellationToken parentToken, string? plannedFilePath = null)
+        CancellationToken parentToken, string? plannedFilePath = null, bool publishToDuplicateCache = true)
     {
         JobOutcome outcome;
         try
         {
             outcome = job switch
             {
-                RemoteFileJob file => await remoteFileDownloads.Process(file, parentJob, plannedFilePath),
+                RemoteFileJob file => await remoteFileDownloads.Process(file, parentJob, plannedFilePath, publishToDuplicateCache),
                 RemoteDirectoryJob folder => await remoteDirectoryDownloads.Process(folder),
                 _ => throw new ArgumentException("Expected a remote file or directory.", nameof(job)),
             };

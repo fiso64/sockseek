@@ -175,6 +175,11 @@ public sealed class TransferHistoryReader(
             .OrderBy(t => t.CreatedAtUtc).Select(t => t.Id).ToListAsync(ct);
     }
 
+    // TODO: Consider leaving out a Failed or Interrupted transfer whose retry
+    // has started (retry_job_id set), here and in GetGroupProjectionAsync, so a
+    // file resumed after a restart or retried by hand shows once. Its earlier
+    // attempts would then not be shown, and it would show again if the retry
+    // job is removed.
     public async Task<PersistedTransferPage> GetTransfersAsync(TransferQuery query, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(query);

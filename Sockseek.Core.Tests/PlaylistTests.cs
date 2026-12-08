@@ -43,7 +43,7 @@ namespace Tests.Playlist
             successful.SetDone("Music/variant.mp3");
             editor.Observe(successful);
             var child = new SongJob(new SongQuery { Title = "Album track" });
-            album.TrackJobs.Add(child);
+            album.FolderJobs.Add(child);
             editor.RegisterChildren(album);
             child.SetDone("Music/album.mp3");
             editor.Observe(child);
@@ -80,7 +80,7 @@ namespace Tests.Playlist
                 TestHelpers.CreateAlbumFile("user", "AlbumArtist\\Album1\\TrackB.mp3"),
             ]);
             album1.ResolvedTarget = folder;
-            var tracks = album1.EnsureTrackJobs(folder);
+            var tracks = album1.EnsureFolderJobs(folder);
             tracks[0].SetDone();
             tracks[0].DownloadPath = "AlbumArtist/Album1/TrackA.mp3";
             tracks[1].SetDone();
@@ -141,10 +141,9 @@ namespace Tests.Playlist
             audioSong.SetDone();
             audioSong.DownloadPath = "Artist/Album/Track.mp3";
 
-            var imageSong = new SongJob(new SongQuery());
-            imageSong.ResolvedTarget = SoulseekSearchAdapter.ToFileCandidate(new Soulseek.SearchResponse("user", 1, true, 100, 0, []), new Soulseek.File(2, "Cover.jpg", 100, ".jpg"));
-            imageSong.SetDone();
-            imageSong.DownloadPath = "Artist/Album/Cover.jpg";
+            var image = new RemoteFileJob(SoulseekSearchAdapter.ToFileCandidate(new Soulseek.SearchResponse("user", 1, true, 100, 0, []), new Soulseek.File(2, "Cover.jpg", 100, ".jpg")).Target);
+            image.SetDone();
+            image.DownloadPath = "Artist/Album/Cover.jpg";
 
             var folder = new AlbumFolder("user", "Artist\\Album",
             [
@@ -152,7 +151,7 @@ namespace Tests.Playlist
                 TestHelpers.CreateAlbumFile(new Soulseek.SearchResponse("user", 1, true, 100, 0, []), new Soulseek.File(2, "Cover.jpg", 100, ".jpg")),
             ]);
             album.ResolvedTarget = folder;
-            album.TrackJobs.AddRange([audioSong, imageSong]);
+            album.FolderJobs.AddRange([audioSong, image]);
             album.SetDone();
             queue.Add(album);
 
@@ -178,7 +177,7 @@ namespace Tests.Playlist
             aiff.SetDone();
             queue.Add(aiff);
 
-            var pdf = new SongJob(new SongQuery { Artist = "Artist", Title = "Booklet" })
+            var pdf = new RemoteFileJob(SoulseekSearchAdapter.ToFileCandidate(response, TestHelpers.CreateSlFile(@"Music\Booklet.pdf")).Target)
             {
                 DownloadPath = "Music/Booklet.pdf",
             };

@@ -22,7 +22,7 @@ namespace Sockseek.Core.Jobs;
     public class AlbumJob : DirectoryDownloadJob, IUpgradeable
     {
         public override JobSnapshotKind Kind => JobSnapshotKind.Album;
-        internal override IReadOnlyList<Job> Children => TrackJobs;
+        internal override IReadOnlyList<Job> Children => FolderJobs;
 
         public AlbumQuery Query { get; set; }
 
@@ -47,70 +47,76 @@ namespace Sockseek.Core.Jobs;
         // Set by the engine after the user/callback selects a folder.
         // When pre-set (e.g. direct link), the search phase is skipped.
         private AlbumFolder? _resolvedTarget;
-        private AlbumFolder? _trackJobFolder;
+        private AlbumFolder? _folderJobsFolder;
         public AlbumFolder? ResolvedTarget
         {
             get => _resolvedTarget;
             set { if (!ReferenceEquals(_resolvedTarget, value)) { _resolvedTarget = value; OnPropertyChanged(); } }
         }
 
-        // Runtime child jobs for the currently selected/downloaded album folder.
+        // Runtime child jobs for the files of the currently selected/downloaded
+        // album folder: a song for each audio file, a remote file for the rest.
         // AlbumFolder.Files stays as pure search-result candidate data.
-        public List<SongJob> TrackJobs { get; } = [];
+        public List<FileDownloadJob> FolderJobs { get; } = [];
         internal IReadOnlyList<string>? ExistingPlaylistTracks { get; set; }
 
-        public List<SongJob> EnsureTrackJobs(AlbumFolder folder)
+        public List<FileDownloadJob> EnsureFolderJobs(AlbumFolder folder)
         {
-            if (!ReferenceEquals(_trackJobFolder, folder))
+            if (!ReferenceEquals(_folderJobsFolder, folder))
             {
-                TrackJobs.Clear();
+                FolderJobs.Clear();
                 ClearDirectoryChildren();
-                _trackJobFolder = folder;
+                _folderJobsFolder = folder;
             }
 
-            var existing = TrackJobs
-                .Where(song => song.ResolvedTarget != null)
-                .Select(song => (song.ResolvedTarget!.Username, song.ResolvedTarget!.Filename))
-                .ToHashSet();
-
+            var existing = FolderJobs.Select(child => TargetOf(child).Identity).ToHashSet();
             foreach (var file in folder.Files)
             {
-                var key = (file.Candidate.Username, file.Candidate.Filename);
-                if (existing.Add(key))
-                    TrackJobs.Add(CreateTrackJob(file));
+                if (existing.Add(file.Candidate.Target.Identity))
+                    FolderJobs.Add(CreateFolderJob(file));
             }
 
-            return TrackJobs;
+            return FolderJobs;
         }
 
         public DirectoryTransferAttempt BeginAlbumTransferAttempt(AlbumFolder folder)
         {
             ArgumentNullException.ThrowIfNull(folder);
-            var tracks = EnsureTrackJobs(folder);
+            var children = EnsureFolderJobs(folder);
             var attempt = BeginDirectoryAttempt(AlbumTransferPlanner.FromSelectedDirectory(folder));
-            var byTarget = tracks.ToDictionary(song => song.ResolvedPeerTarget!.Identity);
+            var byTarget = children.ToDictionary(child => TargetOf(child).Identity);
             MaterializeDirectoryChildren(attempt.Plan.Entries.Select(entry => byTarget[entry.Target.Identity]));
             BeginDirectoryTransfer();
             return attempt;
         }
 
-        internal SongJob CreateTrackJob(AlbumFile file)
+        internal FileDownloadJob CreateFolderJob(AlbumFile file)
         {
-            var child = new SongJob(new SongQuery(file.Query))
-            {
-                ResolvedTarget = file.Candidate,
-                ExactTarget = !CanBeSkipped ? file.Candidate.Target : null,
-                Candidates = [file.Candidate],
-                FileSize = file.Candidate.Target.Size,
-            };
+            FileDownloadJob child = file.IsNotAudio
+                ? new RemoteFileJob(file.Candidate.Target)
+                : new SongJob(new SongQuery(file.Query))
+                {
+                    ResolvedTarget = file.Candidate,
+                    ExactTarget = !CanBeSkipped ? file.Candidate.Target : null,
+                    Candidates = [file.Candidate],
+                    FileSize = file.Candidate.Target.Size,
+                };
             SubmissionIdentity.AssignExecutionChild(this, child);
             return child;
         }
 
-        public void ClearTrackJobs()
+        /// <summary>The peer file a child of this album downloads.</summary>
+        internal static PeerFileTarget TargetOf(FileDownloadJob child) => child switch
         {
-            TrackJobs.Clear();
-            _trackJobFolder = null;
+            SongJob song => song.ResolvedPeerTarget!,
+            RemoteFileJob file => file.Target,
+            _ => throw new ArgumentException("An album child is a song or a remote file.", nameof(child)),
+        };
+
+        public void ClearFolderJobs()
+        {
+            FolderJobs.Clear();
+            _folderJobsFolder = null;
             ClearDirectoryChildren();
         }
 

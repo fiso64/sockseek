@@ -57,7 +57,9 @@ These are general options and options for one-shot downloads. Daemon, WebUI and 
                                 (default: 30000). Files you pick in Search or peer Shares can wait
                                 longer if the peer confirms they’re still queued.
 --unknown-error-retries <num>   Extra attempts for a download that fails with a transient
-                                error (default: 2)
+                                error (default: 2). Files you pick in Search or peer Shares
+                                wait without limit for a peer that is offline, has a full
+                                queue or can't be reached.
 ```
 
 ## Skipping Existing Files

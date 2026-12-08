@@ -120,6 +120,76 @@ public sealed class HistoricalSongPayloadTests
         }
     }
 
+    // Non-audio files were stored as songs, such as an album's cover. They become
+    // remote files of the same peer file; audio stays a song.
+    [TestMethod]
+    public async Task NonAudioFilesStoredAsSongsAreRemoteFilesAfterMigration()
+    {
+        SongJobSnapshotPayload Stored(string filename) => new(new("Artist", "Title", "Album", null, null, false), 1,
+            new FileCandidateSnapshot("Peer", filename, new("Peer", true, 1000), 2048, null, null, null, null, "",
+                [new("BitDepth", 24)]),
+            null, SongDownloadSource.Soulseek, new("/downloads/Album/x", 2048, 2048), null);
+        string cover = RetainedJobPayloadCodec.Capture(Stored(@"Music\Album\Cover.JPG")).Value!;
+        string track = RetainedJobPayloadCodec.Capture(Stored(@"Music\Album\01. Title.FLAC")).Value!;
+        // A file hand-picked from a music search holds its exact target.
+        var pickedTarget = new Sockseek.Core.Models.PeerFileTarget(new("Peer", @"Shared/notes.txt"), 64, "txt");
+        string picked = RetainedJobPayloadCodec.Capture(Stored(@"Shared/notes.txt") with { ExactTarget = pickedTarget }).Value!;
+
+        string directory = Directory.CreateTempSubdirectory("sockseek-album-file-migration-").FullName;
+        var options = new SockseekSqliteOptions(Path.Combine(directory, "sockseek.db"));
+        var factory = new SockseekDbContextFactory(SockseekDbContextOptions.Create(options));
+        try
+        {
+            using var owner = SqliteDatabaseOwner.Acquire(options);
+            await using var context = await factory.CreateDbContextAsync();
+            await context.Database.MigrateAsync("20261206150000_DirectoriesHaveOnlyPlannedFiles");
+            await context.Database.OpenConnectionAsync();
+            await context.Database.ExecuteSqlRawAsync("PRAGMA foreign_keys = OFF;");
+            int displayId = 0;
+            foreach (var (id, parent, kind, payload) in new[]
+                { ("album", (string?)null, "Album", (string?)null), ("cover", "album", "Song", cover), ("track", "album", "Song", track),
+                    ("picked", null, "Song", picked) })
+                await context.Database.ExecuteSqlAsync($"""
+                    INSERT INTO jobs (id, workflow_id, semantic_role, parent_job_id, last_runtime_id, last_sequence, display_id, kind,
+                        lifecycle_state, activity_phase, terminal_outcome, skip_reason, cancellation_source, failure_reason,
+                        item_name, created_at_utc, updated_at_utc, completed_at_utc, revision, payload_schema_version, payload_json,
+                        print_option, applied_profiles_json)
+                    VALUES ({id}, 'workflow', 'ExecutionChild', {parent}, 'runtime', 1, {++displayId}, {kind}, 'Terminal', 'None',
+                        'Succeeded', 'None', 'None', 'None', 'Artist — Title', 0, 0, 0, 1, 1, {payload}, 0, '[]');
+                    """);
+
+            await context.Database.MigrateAsync();
+
+            var rows = await context.Database.SqlQuery<MigratedJob>(
+                $"SELECT id AS Id, kind AS Kind, item_name AS ItemName, payload_json AS PayloadJson FROM jobs WHERE kind <> 'Album'")
+                .ToDictionaryAsync(row => row.Id);
+            Assert.AreEqual("Song", rows["track"].Kind);
+            Assert.IsInstanceOfType<SongJobSnapshotPayload>(RetainedJobPayloadCodec.Read(
+                RetainedJobFixture.Create("Song") with { PayloadJson = rows["track"].PayloadJson }));
+            Assert.AreEqual("RemoteFile", rows["cover"].Kind);
+            Assert.AreEqual("Cover.JPG", rows["cover"].ItemName);
+            var file = (RemoteFileJobSnapshotPayload)RetainedJobPayloadCodec.Read(
+                RetainedJobFixture.Create("RemoteFile") with { PayloadJson = rows["cover"].PayloadJson })!;
+            Assert.AreEqual(new Sockseek.Core.Models.PeerFileIdentity("Peer", @"Music\Album\Cover.JPG"), file.Target.Identity);
+            Assert.AreEqual(2048, file.Target.Size);
+            Assert.AreEqual(24, file.Target.Attributes!.Single().Value);
+            CollectionAssert.AreEqual(new[] { "Cover.JPG" }, file.OutputPath.Components.ToArray());
+            Assert.AreEqual("/downloads/Album/x", file.File.DownloadPath);
+            Assert.AreEqual("RemoteFile", rows["picked"].Kind);
+            var pickedFile = (RemoteFileJobSnapshotPayload)RetainedJobPayloadCodec.Read(
+                RetainedJobFixture.Create("RemoteFile") with { PayloadJson = rows["picked"].PayloadJson })!;
+            Assert.AreEqual(pickedTarget, pickedFile.Target);
+            CollectionAssert.AreEqual(new[] { "notes.txt" }, pickedFile.OutputPath.Components.ToArray());
+        }
+        finally
+        {
+            global::Tests.TestDatabase.ClearPool(factory);
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    private sealed record MigratedJob(string Id, string Kind, string? ItemName, string? PayloadJson);
+
     [TestMethod]
     public void RetainedSongPreservesSelectedIdentityAndUnknownMetadata()
     {

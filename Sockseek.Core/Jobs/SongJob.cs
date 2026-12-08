@@ -31,15 +31,6 @@ namespace Sockseek.Core.Jobs;
         // A selected peer file is an exact request, not a music-history lookup.
         protected override bool DefaultCanBeSkipped => ExactTarget == null;
 
-        // True for non-audio files inside album folders (cover art, .txt, etc.).
-        // Prefer the remote candidate classification, but fall back to a known local
-        // path for already-existing/index-restored standalone files.
-        public bool IsNotAudio => ResolvedPeerTarget != null
-            ? !Utils.IsMusicFile(ResolvedPeerTarget.Filename)
-            : !string.IsNullOrWhiteSpace(DownloadPath)
-                ? !Utils.IsMusicFile(DownloadPath)
-                : false;
-
         // Populated after search; ordered best-first. Null = not yet searched.
         public List<FileCandidate>? Candidates { get; set; }
 

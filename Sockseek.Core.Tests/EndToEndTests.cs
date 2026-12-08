@@ -848,8 +848,8 @@ namespace Tests.EndToEnd
             {
                 Results = [folder],
             };
-            album.EnsureTrackJobs(folder)
-                .Single(song => song.ResolvedTarget!.Filename == completedRemoteFile.Filename)
+            album.EnsureFolderJobs(folder)
+                .Single(child => AlbumJob.TargetOf(child).Filename == completedRemoteFile.Filename)
                 .SetDone(completedPath);
 
             try
@@ -966,8 +966,8 @@ namespace Tests.EndToEnd
             {
                 Results = [folder],
             };
-            album.EnsureTrackJobs(folder)
-                .Single(song => song.ResolvedTarget!.Filename == completedRemoteFile.Filename)
+            album.EnsureFolderJobs(folder)
+                .Single(child => AlbumJob.TargetOf(child).Filename == completedRemoteFile.Filename)
                 .SetDone(completedPath);
 
             var testClient = new ClientTests.MockSoulseekClient([response])
@@ -1060,8 +1060,8 @@ namespace Tests.EndToEnd
             {
                 Results = [folder],
             };
-            album.EnsureTrackJobs(folder)
-                .Single(song => song.ResolvedTarget!.Filename == completedRemoteFile.Filename)
+            album.EnsureFolderJobs(folder)
+                .Single(child => AlbumJob.TargetOf(child).Filename == completedRemoteFile.Filename)
                 .SetDone(completedPath);
 
             try
@@ -1125,8 +1125,8 @@ namespace Tests.EndToEnd
                 if (albumJob2 != null)
                 {
                     Console.WriteLine($"[Trace] AlbumJob state={albumJob2.LifecycleState}/{albumJob2.ActivityPhase}/{albumJob2.TerminalOutcome}/{albumJob2.SkipReason} failureReason={albumJob2.FailureReason} resolvedTarget={albumJob2.ResolvedTarget?.FolderPath} results={albumJob2.Results.Count}");
-                    foreach (var f in albumJob2.TrackJobs)
-                        Console.WriteLine($"[Trace]   file: {f.Query.Title} state={f.LifecycleState}/{f.ActivityPhase}/{f.TerminalOutcome}/{f.SkipReason} dp={f.DownloadPath} candidates={f.Candidates?.Count} rt={f.ResolvedTarget?.Filename}");
+                    foreach (var f in albumJob2.FolderJobs)
+                        Console.WriteLine($"[Trace]   file: {f.ItemName} state={f.LifecycleState}/{f.ActivityPhase}/{f.TerminalOutcome}/{f.SkipReason} dp={f.DownloadPath} rt={AlbumJob.TargetOf(f).Filename}");
                 }
                 var downloadedFiles = System.IO.Directory.GetFiles(Path.Combine(outputDir, "(2011) testalbum [MP3]"), "*", SearchOption.AllDirectories);
                 Assert.AreEqual(4, downloadedFiles.Length, "Should download 4 files for the album.");

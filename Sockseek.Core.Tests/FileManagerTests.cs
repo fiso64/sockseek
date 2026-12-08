@@ -438,15 +438,14 @@ namespace Tests.FileManagerTests
             };
             file2.SetDone();
 
-            var coverFile = new SongJob(new SongQuery())
+            var coverFile = new RemoteFileJob(SoulseekSearchAdapter.ToFileCandidate(new Soulseek.SearchResponse("user", 0, false, 0, 0, null),
+                                                   new Soulseek.File(0, @"Artist1\Album1\Cover.jpg", 0, "jpg")).Target)
             {
-                ResolvedTarget = SoulseekSearchAdapter.ToFileCandidate(new Soulseek.SearchResponse("user", 0, false, 0, 0, null),
-                                                   new Soulseek.File(0, @"Artist1\Album1\Cover.jpg", 0, "jpg")),
                 DownloadPath = coverBase,
             };
             coverFile.SetDone();
 
-            var allFiles = new List<SongJob> { file1, file2, coverFile };
+            var allFiles = new List<FileDownloadJob> { file1, file2, coverFile };
 
             manager.OrganizeAlbum(job, allFiles, remainingOnly: false);
 
@@ -619,46 +618,17 @@ namespace Tests.FileManagerTests
         }
 
         [TestMethod]
-        public void IsAudioVariable_UsesKnownAudioClassification()
+        public void IsAudioVariable_IsTrueForASong()
         {
             var aiff = DownloadedSong(@"User1\Track.aiff", Path.Combine(testRoot, "Track.aiff"));
-            var pdf = DownloadedSong(@"User1\Booklet.pdf", Path.Combine(testRoot, "Booklet.pdf"));
 
-            bool aiffFound = FileManager.TryGetCleanVarValue(
+            Assert.IsTrue(FileManager.TryGetCleanVarValue(
                 "is-audio",
                 FileManagerContext.FromSongJob(aiff, aiff),
                 () => null,
                 "_",
-                out string aiffValue);
-            bool pdfFound = FileManager.TryGetCleanVarValue(
-                "is-audio",
-                FileManagerContext.FromSongJob(pdf, pdf),
-                () => null,
-                "_",
-                out string pdfValue);
-
-            Assert.IsTrue(aiffFound);
-            Assert.IsTrue(pdfFound);
-            Assert.AreEqual("true", aiffValue);
-            Assert.AreEqual("false", pdfValue);
-        }
-
-        [TestMethod]
-        public void IsAudioVariable_ClassifiesAlreadyExistingFileFromLocalPath()
-        {
-            var pdf = new SongJob(new SongQuery { Artist = "Artist1", Title = "Booklet" })
-            {
-                DownloadPath = Path.Combine(testRoot, "Artist1 - Booklet.pdf"),
-            };
-
-            FileManager.TryGetCleanVarValue(
-                "is-audio",
-                FileManagerContext.FromSongJob(pdf, pdf),
-                () => null,
-                "_",
-                out string value);
-
-            Assert.AreEqual("false", value);
+                out string value));
+            Assert.AreEqual("true", value);
         }
 
         [TestMethod]

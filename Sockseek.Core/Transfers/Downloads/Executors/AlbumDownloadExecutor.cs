@@ -13,9 +13,12 @@ internal sealed class AlbumDownloadExecutor
     private readonly DownloadExecutionContext context;
     private readonly JobOrchestrator jobs;
     private readonly SongDownloadExecutor songDownloads;
+    private readonly DownloadExecutorCoordinator downloads;
 
-    public AlbumDownloadExecutor(DownloadExecutionContext context, JobOrchestrator jobs, SongDownloadExecutor songDownloads)
+    public AlbumDownloadExecutor(DownloadExecutionContext context, JobOrchestrator jobs, SongDownloadExecutor songDownloads,
+        DownloadExecutorCoordinator downloads)
     {
+        this.downloads = downloads;
         this.context = context;
         this.jobs = jobs;
         this.songDownloads = songDownloads;
@@ -33,9 +36,9 @@ internal sealed class AlbumDownloadExecutor
         }
         finally
         {
-            // Files placed by the album owner must publish their current paths,
-            // including retained payloads when album organization fails.
-            await songDownloads.CompleteAlbumTransfersAsync(job.TrackJobs);
+            // A track that was received but never placed, such as one cancelled
+            // before placement, still completes its transfer at its current path.
+            await songDownloads.CompleteReceivedTransfersAsync(job.FolderJobs);
         }
     }
 
@@ -90,30 +93,32 @@ internal sealed class AlbumDownloadExecutor
         var folder = job.ResolvedTarget!;
         organizer.SetremoteBaseDir(folder.FolderPath);
         job.BeginAlbumTransferAttempt(folder);
-        await RunTracks(job.TrackJobs, async song =>
+        await RunFolderJobs(job.FolderJobs, async child =>
         {
-            if (job.Retry!.RestoreOrDefer(song, song.ResolvedTarget!.Target))
+            if (job.Retry!.RestoreOrDefer(child, AlbumJob.TargetOf(child)))
             {
-                song.Config = job.Config;
-                context.RegisterJob(song, job);
-                organizer.MarkOrganized(song);
-                context.Events.RaiseJobExecutionCompleted(song);
+                child.Config = job.Config;
+                context.RegisterJob(child, job);
+                organizer.MarkOrganized(child);
+                context.Events.RaiseJobExecutionCompleted(child);
                 return;
             }
-            await songDownloads.DownloadEmbeddedSong(song, job, job.Config, organizer, job.Cts!,
-                cancelGroupOnFail: false, finalizePlacement: !song.IsNotAudio);
+            await DownloadFolderJob(job, child, job.Config, organizer, job.Cts!, failFast: false);
         });
 
-        if (job.TrackJobs.All(song => song.IsSuccessfulTerminal))
+        // The tracks decide the album's outcome, as on its first attempt; another file's failure is its own.
+        var tracks = job.FolderJobs.OfType<SongJob>().ToList<FileDownloadJob>();
+        bool tracksSucceeded = tracks.All(child => child.IsSuccessfulTerminal);
+        if (tracksSucceeded)
             await context.OutputFinalizer.RestoreCompletedAlbumFiles(job);
-        var completed = job.TrackJobs.Where(song => song.IsSuccessfulTerminal && song.DownloadPath != null).ToList();
+        var completed = job.FolderJobs.Where(child => child.IsSuccessfulTerminal && child.DownloadPath != null).ToList();
         if (completed.Count > 0)
-            job.DownloadPath = Utils.GreatestCommonDirectory(completed.Select(song => song.DownloadPath!));
-        var outcome = DirectoryTransferRunner.GroupOutcome(job.TrackJobs);
+            job.DownloadPath = Utils.GreatestCommonDirectory(completed.Select(child => child.DownloadPath!));
+        var outcome = DirectoryTransferRunner.GroupOutcome(tracks.Count > 0 ? tracks : job.FolderJobs);
         var placed = await context.OutputFinalizer.FinalizeAlbumPlacementAsync(job, organizer, completed,
             outcome, allowOverwrite: !job.Config.Skip.SkipExisting);
         outcome = DownloadExecutorCoordinator.OutcomeWithCurrentMetadata(job, placed.Outcome);
-        if (!job.Retry!.FolderAlreadyCompleted && (job.Retry.RequestedFiles == null || job.TrackJobs.All(song => song.IsSuccessfulTerminal)))
+        if (!job.Retry!.FolderAlreadyCompleted && (job.Retry.RequestedFiles == null || tracksSucceeded))
             outcome = await songDownloads.RunOnCompleteIfApplicable(job, null, ctx, outcome);
         JobOutcomeCommitter.Commit(job, outcome);
         context.UpdateOutputs(job, ctx);
@@ -128,8 +133,8 @@ internal sealed class AlbumDownloadExecutor
         if (audioResult.Succeeded && chosenFiles != null)
         {
             // Existing audio still anchors ancillary-file placement in the album folder.
-            var completedAudio = chosenFiles
-                .Where(af => !af.IsNotAudio && af.IsSuccessfulTerminal && !string.IsNullOrEmpty(af.DownloadPath));
+            var completedAudio = chosenFiles.OfType<SongJob>()
+                .Where(song => song.IsSuccessfulTerminal && !string.IsNullOrEmpty(song.DownloadPath));
 
             if (completedAudio.Any())
             {
@@ -170,12 +175,12 @@ internal sealed class AlbumDownloadExecutor
         }
     }
 
-    sealed record AlbumDownloadCompletion(JobOutcome Outcome, List<SongJob>? ChosenFiles);
+    sealed record AlbumDownloadCompletion(JobOutcome Outcome, List<FileDownloadJob>? ChosenFiles);
 
     sealed record AlbumAudioDownloadResult(
         bool Succeeded,
         JobOutcome? Outcome,
-        List<SongJob>? ChosenFiles,
+        List<FileDownloadJob>? ChosenFiles,
         AlbumFolder? LastChosenFolder);
 
     sealed class AlbumAudioDownloadState
@@ -228,7 +233,7 @@ internal sealed class AlbumDownloadExecutor
             if (attempt.Result != null)
                 return attempt.Result;
             if (attempt.Succeeded)
-                return new(true, null, job.EnsureTrackJobs(selection.Folder), state.LastChosenFolder);
+                return new(true, null, job.EnsureFolderJobs(selection.Folder), state.LastChosenFolder);
 
             organizer.SetremoteBaseDir(null);
             if (state.Tried >= config.Transfer.MaxDownloadRetries || job.Results.Count == 1)
@@ -237,8 +242,8 @@ internal sealed class AlbumDownloadExecutor
             job.ResolvedTarget = null;
             // Completed files from the discarded candidate still own transfer
             // histories, even though the next candidate replaces these children.
-            await songDownloads.CompleteAlbumTransfersAsync(job.TrackJobs);
-            job.ClearTrackJobs();
+            await songDownloads.CompleteReceivedTransfersAsync(job.FolderJobs);
+            job.ClearFolderJobs();
             job.Results.RemoveAt(state.Index);
 
             // Reset state so the next iteration transitions to Downloading naturally
@@ -451,11 +456,11 @@ internal sealed class AlbumDownloadExecutor
 
             if (job.Cts != null && job.Cts.IsCancellationRequested)
             {
-                var outcome = JobOutcome.Cancelled(JobOrchestrator.CancellationSourceForDerivedCancellation(job, job.EnsureTrackJobs(chosenFolder).Cast<Job>().ToArray()));
+                var outcome = JobOutcome.Cancelled(JobOrchestrator.CancellationSourceForDerivedCancellation(job, job.EnsureFolderJobs(chosenFolder).Cast<Job>().ToArray()));
                 return new(false, new(false, outcome, null, state.LastChosenFolder));
             }
 
-            state.LastDownloadFailure = AlbumTrackFailure(job.TrackJobs);
+            state.LastDownloadFailure = AlbumTrackFailure(job.FolderJobs);
             if (selection.WasPreselected)
                 return new(false, ReturnSelectedFolderToManualPicker(job, ctx, organizer, state, chosenFolder, state.LastDownloadFailure));
 
@@ -475,30 +480,58 @@ internal sealed class AlbumDownloadExecutor
         // folder has no alternative: its other files still download, and the
         // folder retry covers the rest.
         bool failFast = !job.IsHandPicked;
-        await RunTracks(
-            job.EnsureTrackJobs(folder),
-            async af =>
-            {
-                if (af.LifecycleState != JobLifecycleState.Pending) return;
-                if (af.ResolvedTarget != null && af.Candidates == null)
-                    af.Candidates = new List<FileCandidate> { af.ResolvedTarget };
-                await songDownloads.DownloadEmbeddedSong(
-                    af,
-                    job,
-                    config,
-                    organizer,
-                    cts,
-                    cancelGroupOnFail: failFast && !af.IsNotAudio,
-                    finalizePlacement: !af.IsNotAudio);
-            });
+        await RunFolderJobs(
+            job.EnsureFolderJobs(folder),
+            child => DownloadFolderJob(job, child, config, organizer, cts, failFast));
     }
 
     /// <summary>
     /// Asks the peer for every file of the folder, a few requests at a time.
     /// Files the peer has queued do not hold the others back.
     /// </summary>
-    private Task RunTracks(IEnumerable<SongJob> tracks, Func<SongJob, Task> download)
-        => context.Runtime.Slots.ForEachFileAsync(tracks, track => track, download);
+    private Task RunFolderJobs(IEnumerable<FileDownloadJob> children, Func<FileDownloadJob, Task> download)
+        => context.Runtime.Slots.ForEachFileAsync(children, child => child, download);
+
+    // A track places itself. Other files of the folder are placed beside the
+    // album's tracks once they are all in, and never end the folder early.
+    private Task DownloadFolderJob(AlbumJob job, FileDownloadJob child, DownloadSettings config,
+        FileManager organizer, CancellationTokenSource groupCts, bool failFast) => child switch
+    {
+        SongJob song => songDownloads.DownloadEmbeddedSong(song, job, config, organizer, groupCts, cancelGroupOnFail: failFast),
+        RemoteFileJob file => DownloadOtherFile(job, file, config, organizer, groupCts),
+        _ => throw new ArgumentException("An album child is a song or a remote file.", nameof(child)),
+    };
+
+    private async Task DownloadOtherFile(AlbumJob job, RemoteFileJob file, DownloadSettings config,
+        FileManager organizer, CancellationTokenSource groupCts)
+    {
+        if (file.LifecycleState != JobLifecycleState.Pending) return;
+        file.WorkflowId = job.WorkflowId;
+        file.Config = config;
+        context.RegisterForExecution(file, groupCts.Token, job);
+        try
+        {
+            var destination = OutputFinalizer.GetInitialDownloadTarget(config, file, organizer, file.Target.Filename);
+            var outcome = await downloads.ProcessRemoteDownload(file, context.Ctx(job), job, file.Cts!.Token,
+                destination.Path, destination.PublishToDuplicateCache);
+            JobOutcomeCommitter.Commit(file, outcome);
+        }
+        catch (OperationCanceledException) when (file.Cts!.IsCancellationRequested)
+        {
+            JobOutcomeCommitter.Commit(file, JobOutcome.Cancelled(file.CancellationSource != JobCancellationSource.None
+                ? file.CancellationSource : JobCancellationSource.ParentJob));
+        }
+        catch (Exception ex)
+        {
+            // A file the album could not even start is that file's failure alone.
+            JobOutcomeCommitter.Commit(file, JobOutcome.Failed(JobFailureReason.AllDownloadsFailed,
+                ex.Message, Diagnostics.ExceptionText.Detail(ex)));
+        }
+        finally
+        {
+            context.Events.RaiseJobExecutionCompleted(file);
+        }
+    }
 
     AlbumAudioDownloadResult ReturnSelectedFolderToManualPicker(
         AlbumJob job,
@@ -528,8 +561,8 @@ internal sealed class AlbumDownloadExecutor
 
     void ReportStaleAlbumCandidateIfNeeded(AlbumJob job, AlbumFolder folder, bool wasPreselected, bool willTryNextFolder)
     {
-        var staleTrack = job.EnsureTrackJobs(folder)
-            .FirstOrDefault(song => StaleDownloadException.IsStaleFailureMessage(song.FailureMessage));
+        var staleTrack = job.EnsureFolderJobs(folder)
+            .FirstOrDefault(child => StaleDownloadException.IsStaleFailureMessage(child.FailureMessage));
         if (staleTrack == null)
             return;
 
@@ -548,7 +581,7 @@ internal sealed class AlbumDownloadExecutor
 
     JobOutcome? TryGetInterruptedAlbumOutcome(AlbumJob job, AlbumFolder folder)
     {
-        var tracks = job.EnsureTrackJobs(folder);
+        var tracks = job.EnsureFolderJobs(folder);
         if (job.Cts?.IsCancellationRequested == true)
         {
             var source = JobOrchestrator.CancellationSourceForDerivedCancellation(job, tracks.Cast<Job>().ToArray());
@@ -556,7 +589,7 @@ internal sealed class AlbumDownloadExecutor
             return JobOutcome.Cancelled(source);
         }
 
-        if (tracks.Any(song => !song.IsNotAudio && song.TerminalOutcome == JobTerminalOutcome.Failed))
+        if (tracks.Any(child => child is SongJob && child.TerminalOutcome == JobTerminalOutcome.Failed))
             return AlbumTrackFailure(tracks);
 
         var cancelledTracks = tracks
@@ -569,13 +602,13 @@ internal sealed class AlbumDownloadExecutor
             return JobOutcome.Cancelled(source);
         }
 
-        return tracks.Any(song => !song.IsNotAudio && song.LifecycleState == JobLifecycleState.Terminal
-            && !JobOrchestrator.IsSuccessfulTerminal(song)) ? AlbumTrackFailure(tracks) : null;
+        return tracks.Any(child => child is SongJob && child.LifecycleState == JobLifecycleState.Terminal
+            && !JobOrchestrator.IsSuccessfulTerminal(child)) ? AlbumTrackFailure(tracks) : null;
     }
 
-    static JobOutcome AlbumTrackFailure(IReadOnlyList<SongJob> tracks)
+    static JobOutcome AlbumTrackFailure(IReadOnlyList<FileDownloadJob> children)
     {
-        var audio = tracks.Where(song => !song.IsNotAudio).ToArray();
+        var audio = children.OfType<SongJob>().ToArray();
         int complete = audio.Count(JobOrchestrator.IsSuccessfulTerminal);
         var failed = audio.FirstOrDefault(song => song.TerminalOutcome == JobTerminalOutcome.Failed);
         if (complete == 0)
@@ -600,9 +633,9 @@ internal sealed class AlbumDownloadExecutor
 
     void MarkUnfinishedAlbumFilesCancelled(AlbumJob job, AlbumFolder folder)
     {
-        foreach (var song in job.EnsureTrackJobs(folder).Where(song => song.LifecycleState != JobLifecycleState.Terminal))
+        foreach (var child in job.EnsureFolderJobs(folder).Where(child => child.LifecycleState != JobLifecycleState.Terminal))
         {
-            JobOutcomeCommitter.Commit(song, JobOutcome.Cancelled(JobCancellationSource.ParentJob));
+            JobOutcomeCommitter.Commit(child, JobOutcome.Cancelled(JobCancellationSource.ParentJob));
         }
     }
 

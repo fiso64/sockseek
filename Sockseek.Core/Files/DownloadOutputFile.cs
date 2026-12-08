@@ -450,7 +450,7 @@ public sealed class DownloadOutputFile
             }
             bool audio = job switch
             {
-                SongJob track => !track.IsNotAudio,
+                SongJob => true,
                 RemoteFileJob remote => Utils.IsMusicFile(remote.Target.Filename),
                 _ => false,
             };

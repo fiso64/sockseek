@@ -52,7 +52,6 @@ public struct FileManagerContext
             TerminalOutcome = song.TerminalOutcome,
             SkipReason = song.SkipReason,
             FailureReason = song.FailureReason,
-            IsNotAudio = song.IsNotAudio,
             LineNumber = song.LineNumber,
             ItemNumber = song.ItemNumber,
             RemoteBaseDir = remoteBaseDir,
@@ -113,7 +112,7 @@ public sealed class OutputScope
 }
 
 
-public delegate string PlaceDownloadedFile(SongJob file, string destination, string cleanupRoot);
+public delegate string PlaceDownloadedFile(FileDownloadJob file, string destination, string cleanupRoot);
 
 public class FileManager
 {
@@ -170,9 +169,9 @@ public class FileManager
         }
     }
 
-    internal void MarkOrganized(SongJob song)
+    internal void MarkOrganized(FileDownloadJob file)
     {
-        lock (sync) organized.Add(song);
+        lock (sync) organized.Add(file);
     }
 
     public void SetremoteBaseDir(string? dir)
@@ -182,26 +181,27 @@ public class FileManager
     }
 
     // Organizes all files in a completed album download.
-    public void OrganizeAlbum(Job albumJob, List<SongJob> allFiles, bool remainingOnly = true, PlaceDownloadedFile? placeFile = null)
+    public void OrganizeAlbum(Job albumJob, List<FileDownloadJob> allFiles, bool remainingOnly = true, PlaceDownloadedFile? placeFile = null)
     {
         lock (sync)
         {
-            foreach (var file in allFiles.Where(f => !f.IsNotAudio))
+            var tracks = allFiles.OfType<SongJob>().ToList();
+            foreach (var track in tracks)
             {
-                if (remainingOnly && organized.Contains(file))
+                if (remainingOnly && organized.Contains(track))
                     continue;
-                OrganizeDownloadedFile(file, placeFile);
+                OrganizeDownloadedFile(track, placeFile);
             }
 
-            // Without a name format, non-audio files already sit where the peer's layout put them.
+            // Without a name format, other files already sit where the peer's layout put them.
             if (string.IsNullOrEmpty(output.NameFormat))
                 return;
-            var nonAudioToOrganize = allFiles.Where(f => f.IsNotAudio).ToList();
+            var nonAudioToOrganize = allFiles.OfType<RemoteFileJob>().ToList();
             if (nonAudioToOrganize.Count == 0)
                 return;
 
-            var completedAudioPaths = allFiles
-                .Where(f => !f.IsNotAudio && f.IsSuccessfulTerminal && !string.IsNullOrEmpty(f.DownloadPath))
+            var completedAudioPaths = tracks
+                .Where(f => f.IsSuccessfulTerminal && !string.IsNullOrEmpty(f.DownloadPath))
                 .Select(f => f.DownloadPath!)
                 .ToList();
             string parent = completedAudioPaths.Count == 0 ? OutputParentDir : Utils.GreatestCommonDirectory(
@@ -251,14 +251,14 @@ public class FileManager
         }
     }
 
-    private void OrganizeNonAudio(SongJob file, string parent, PlaceDownloadedFile? placeFile)
+    private void OrganizeNonAudio(RemoteFileJob file, string parent, PlaceDownloadedFile? placeFile)
     {
         if (string.IsNullOrEmpty(file.DownloadPath))
             return;
 
         string? part = null;
         string? rcd = remoteBaseDir;
-        string filename = file.ResolvedTarget?.Filename ?? file.DownloadPath;
+        string filename = file.Target.Filename;
 
         if (rcd != null && Utils.IsInDirectory(Utils.GetDirectoryNameSlsk(filename), rcd, true))
             part = Utils.GetFileNameSlsk(Utils.GetDirectoryNameSlsk(filename));
@@ -268,7 +268,7 @@ public class FileManager
         PlaceOrganizedFile(file, newFilePath, placeFile);
     }
 
-    private void PlaceOrganizedFile(SongJob file, string destination, PlaceDownloadedFile? placeFile)
+    private void PlaceOrganizedFile(FileDownloadJob file, string destination, PlaceDownloadedFile? placeFile)
     {
         string source = file.DownloadPath!;
         if (Utils.NormalizedPath(destination) != Utils.NormalizedPath(source))

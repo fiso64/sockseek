@@ -9,7 +9,8 @@ using Sockseek.Core.Planning;
 
 namespace Sockseek.Core.Transfers.Downloads;
 
-internal sealed record PendingTerminalTransfer(
+/// <summary>A transfer whose file has arrived. It completes, or fails, once the file is placed.</summary>
+internal sealed record ReceivedTransfer(
     Guid TransferId,
     int AttemptCount,
     PeerFileTarget? Target,
@@ -77,7 +78,7 @@ internal sealed class DownloadExecutionContext
     public SkipEvaluationCoordinator SkipEvaluation { get; }
     public DownloadRunScope Runtime { get; }
     public ILoggerFactory LoggerFactory { get; }
-    public ConcurrentDictionary<Guid, PendingTerminalTransfer> PendingTerminalTransfers { get; } = new();
+    public ConcurrentDictionary<Guid, ReceivedTransfer> TransfersAwaitingPlacement { get; } = new();
 
     public JobContext Ctx(Job job) => Contexts.Get(job);
 
@@ -181,13 +182,13 @@ internal sealed class DownloadExecutionContext
     {
         musicDirectoryIndexBuildLoggedByWorkflow.TryRemove(workflowId, out _);
         foreach (Guid jobId in jobIds)
-            PendingTerminalTransfers.TryRemove(jobId, out _);
+            TransfersAwaitingPlacement.TryRemove(jobId, out _);
         AutoProfiles.Retire(workflowId);
     }
 
-    internal (int WorkflowDiagnostics, int PendingTerminalTransfers, int AutoProfileWorkflows) RetainedStateCounts
+    internal (int WorkflowDiagnostics, int TransfersAwaitingPlacement, int AutoProfileWorkflows) RetainedStateCounts
         => (musicDirectoryIndexBuildLoggedByWorkflow.Count,
-            PendingTerminalTransfers.Count,
+            TransfersAwaitingPlacement.Count,
             AutoProfiles.RetainedWorkflowCount);
 
     public void RaiseBuildingMusicDirectoryIndex(Job job)

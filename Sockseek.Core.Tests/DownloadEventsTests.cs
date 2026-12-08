@@ -737,7 +737,7 @@ namespace Tests.Eventing
 
                 Assert.AreEqual(1, maxActiveAlbums, "One job slot should allow only one album job to download at a time.");
                 Assert.IsTrue(new[] { album1, album2 }.All(album => album.TerminalOutcome == JobTerminalOutcome.Succeeded));
-                Assert.IsTrue(new[] { album1, album2 }.SelectMany(album => album.TrackJobs).All(song => song.TerminalOutcome == JobTerminalOutcome.Succeeded));
+                Assert.IsTrue(new[] { album1, album2 }.SelectMany(album => album.FolderJobs).All(song => song.TerminalOutcome == JobTerminalOutcome.Succeeded));
             }
             finally
             {
@@ -1248,7 +1248,7 @@ namespace Tests.Eventing
                     Assert.AreEqual(expand ? 1 : 0, client.BrowseCallCount, "Only the user's full-folder option may expand a selection.");
                     Assert.AreEqual(expand && !excludeRetrievedFile ? 2 : 1, downloadsStarted);
                     Assert.AreEqual(expand && !excludeRetrievedFile ? 2 : 1, client.DownloadCallCount);
-                    Assert.IsTrue(album.TrackJobs.Any(track => track.ResolvedTarget!.Filename.EndsWith(".mp3")), "The explicitly selected MP3 must survive FLAC-only discovery conditions.");
+                    Assert.IsTrue(album.FolderJobs.Any(track => AlbumJob.TargetOf(track).Filename.EndsWith(".mp3")), "The explicitly selected MP3 must survive FLAC-only discovery conditions.");
                 }
                 else
                 {

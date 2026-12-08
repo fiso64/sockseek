@@ -44,12 +44,12 @@ internal sealed class OutputFinalizer
     }
 
     public static InitialDownloadTarget GetInitialDownloadTarget(
-        DownloadSettings config, SongJob song, FileManager organizer, string filename)
+        DownloadSettings config, FileDownloadJob file, FileManager organizer, string filename)
     {
         if (string.IsNullOrWhiteSpace(config.Output.NameFormat))
             return new(organizer.GetSavePath(filename), PublishToDuplicateCache: true);
         string sourceName = Utils.FitPathComponent(Utils.GetFileNameSlsk(filename).CleanPath(config.Output.InvalidReplaceStr));
-        return new(Path.Join(OutputStaging.Root(config.Output), song.Id.ToString("N"), sourceName), PublishToDuplicateCache: false);
+        return new(Path.Join(OutputStaging.Root(config.Output), file.Id.ToString("N"), sourceName), PublishToDuplicateCache: false);
     }
 
     public ValueTask<OutputFinalizationResult> FinalizeSongPlacementAsync(
@@ -91,7 +91,7 @@ internal sealed class OutputFinalizer
     public ValueTask<OutputFinalizationResult> FinalizeAlbumPlacementAsync(
         AlbumJob album,
         FileManager organizer,
-        List<SongJob>? chosenFiles,
+        List<FileDownloadJob>? chosenFiles,
         JobOutcome outcome,
         bool allowOverwrite)
     {
@@ -159,23 +159,33 @@ internal sealed class OutputFinalizer
 
     private static void PublishDownloadedFileCache(DownloadFileOperations.Cache cache, SongJob song, JobOutcome outcome)
     {
-        if (outcome.TerminalOutcome != JobTerminalOutcome.Succeeded) return;
-        PeerFileTarget? target = song.ResolvedPeerTarget;
-        if (target == null || string.IsNullOrEmpty(song.DownloadPath)) return;
-        if (song.Config != null && OutputStaging.Contains(song.DownloadPath, song.Config.Output)) return;
-        cache.Publish(song.DownloadPath, target, song.WorkflowId);
+        if (outcome.TerminalOutcome == JobTerminalOutcome.Succeeded)
+            PublishDownloadedFile(cache, song);
     }
 
-    private static void PublishDownloadedFileCache(DownloadFileOperations.Cache cache, IEnumerable<SongJob>? songs)
+    private static void PublishDownloadedFileCache(DownloadFileOperations.Cache cache, IEnumerable<FileDownloadJob>? files)
     {
-        if (songs == null) return;
-        foreach (var song in songs)
-            if (song.TerminalOutcome == JobTerminalOutcome.Succeeded)
-                PublishDownloadedFileCache(cache, song, JobOutcome.Done(song.DownloadPath, song.ResolvedTarget, song.DownloadSource));
+        if (files == null) return;
+        foreach (var file in files)
+            if (file.TerminalOutcome == JobTerminalOutcome.Succeeded)
+                PublishDownloadedFile(cache, file);
+    }
+
+    private static void PublishDownloadedFile(DownloadFileOperations.Cache cache, FileDownloadJob file)
+    {
+        PeerFileTarget? target = file switch
+        {
+            SongJob song => song.ResolvedPeerTarget,
+            RemoteFileJob remote => remote.Target,
+            _ => null,
+        };
+        if (target == null || string.IsNullOrEmpty(file.DownloadPath)) return;
+        if (file.Config != null && OutputStaging.Contains(file.DownloadPath, file.Config.Output)) return;
+        cache.Publish(file.DownloadPath, target, file.WorkflowId);
     }
 
     private static string PlaceFile(
-        DownloadFileOperations.Cache cache, SongJob file, string destination, string cleanupRoot,
+        DownloadFileOperations.Cache cache, FileDownloadJob file, string destination, string cleanupRoot,
         Job parentJob, bool allowOverwrite, out bool skipped)
     {
         string source = file.DownloadPath!;
@@ -184,17 +194,21 @@ internal sealed class OutputFinalizer
         bool selection = file.IsHandPicked || parentJob.IsHandPicked;
         var placed = cache.PlaceFile(source, destination, cleanupRoot,
             allowOverwrite: !selection && allowOverwrite,
-            replaceExisting: selection ? null : path => !TrackSkipperContext.KeepExistingOutput(file, path));
+            replaceExisting: selection ? null : path => !TrackSkipperContext.KeepExistingOutput(file as SongJob, path));
         skipped = placed.Matched && !selection;
         if (placed.Matched && OutputStaging.Contains(source, output))
             Utils.DeleteFileAndParentsIfEmpty(source, cleanupRoot);
         return placed.Path;
     }
 
+    // TODO: The original transfers of restored files keep their incomplete-album
+    // path in transfer history. A retry's file jobs are new, so the server would
+    // have to find those transfers by workflow, peer file and old path, store the
+    // new path, and republish any still in live state.
     public async ValueTask RestoreCompletedAlbumFiles(AlbumJob album)
         => _ = await files.WithCacheAsync(cache =>
         {
-            foreach (var child in album.TrackJobs)
+            foreach (var child in album.FolderJobs)
             {
                 if (child.PathBeforeIncompleteMove is not { } destination || child.DownloadPath is not { } source) continue;
                 var placed = cache.PlaceFile(source, destination, album.Config.ResolveIncompleteAlbumAction().Path);
@@ -213,7 +227,7 @@ internal sealed class OutputFinalizer
 
         var failedAlbumPath = action.Path;
         var outputParentDir = config.Output.ParentDir;
-        var tracks = job.EnsureTrackJobs(folder);
+        var tracks = job.EnsureFolderJobs(folder);
         var filesToHandle = await files.WithCacheAsync(_ => tracks
             .Where(song => IsIncompleteAlbumActionFile(song, config.Output)).ToList());
 
@@ -299,12 +313,12 @@ internal sealed class OutputFinalizer
             events?.RaiseJobStatus(job, $"moved to {failedAlbumPath}");
     }
 
-    static bool IsIncompleteAlbumActionFile(SongJob song, OutputSettings output)
-        => song.TerminalOutcome == JobTerminalOutcome.Succeeded
-            && !string.IsNullOrEmpty(song.DownloadPath)
-            && !OutputStaging.Contains(song.DownloadPath, output)
-            && !song.DownloadPath.EndsWith(".incomplete", StringComparison.OrdinalIgnoreCase)
-            && File.Exists(song.DownloadPath);
+    static bool IsIncompleteAlbumActionFile(FileDownloadJob file, OutputSettings output)
+        => file.TerminalOutcome == JobTerminalOutcome.Succeeded
+            && !string.IsNullOrEmpty(file.DownloadPath)
+            && !OutputStaging.Contains(file.DownloadPath, output)
+            && !file.DownloadPath.EndsWith(".incomplete", StringComparison.OrdinalIgnoreCase)
+            && File.Exists(file.DownloadPath);
 
     private static void EnsureFileLeftStaging(SongJob song, OutputSettings output)
     {
@@ -320,7 +334,7 @@ internal sealed class OutputFinalizer
 
     private static void EnsureAlbumFilesLeftStaging(
         AlbumJob album,
-        IEnumerable<SongJob>? chosenFiles,
+        IEnumerable<FileDownloadJob>? chosenFiles,
         JobOutcome outcome)
     {
         if (outcome.TerminalOutcome != JobTerminalOutcome.Succeeded)
@@ -338,14 +352,14 @@ internal sealed class OutputFinalizer
             new InvalidOperationException("A successful album cannot retain a successfully downloaded child in staging."));
     }
 
-    private static IEnumerable<SongJob> SuccessfulFiles(IEnumerable<SongJob>? chosenFiles)
+    private static IEnumerable<FileDownloadJob> SuccessfulFiles(IEnumerable<FileDownloadJob>? chosenFiles)
         => (chosenFiles ?? [])
             .Where(file => file.TerminalOutcome == JobTerminalOutcome.Succeeded)
             .Distinct();
 
     private static void RefreshSuccessfulAlbumPath(
         AlbumJob album,
-        IEnumerable<SongJob> files,
+        IEnumerable<FileDownloadJob> files,
         JobOutcome outcome)
     {
         if (outcome.TerminalOutcome != JobTerminalOutcome.Succeeded)

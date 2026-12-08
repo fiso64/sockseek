@@ -759,8 +759,45 @@ namespace Tests.Core
                 Assert.AreEqual(JobTerminalOutcome.Succeeded, firstAlbum.TerminalOutcome);
                 Assert.AreEqual(JobTerminalOutcome.Succeeded, secondAlbum.TerminalOutcome);
                 Assert.AreEqual(4, testClient.DownloadCallCount);
-                Assert.IsTrue(firstAlbum.TrackJobs.Any(file => file.IsNotAudio && System.IO.File.Exists(file.DownloadPath)));
-                Assert.IsTrue(secondAlbum.TrackJobs.Any(file => file.IsNotAudio && System.IO.File.Exists(file.DownloadPath)));
+                Assert.IsTrue(firstAlbum.FolderJobs.Any(file => file is RemoteFileJob && System.IO.File.Exists(file.DownloadPath)));
+                Assert.IsTrue(secondAlbum.FolderJobs.Any(file => file is RemoteFileJob && System.IO.File.Exists(file.DownloadPath)));
+            }
+            finally
+            {
+                if (Directory.Exists(outputDir)) Directory.Delete(outputDir, true);
+            }
+        }
+
+        [TestMethod]
+        public async Task AlbumOtherFileFailureDoesNotEndTheAlbum()
+        {
+            var outputDir = Path.Combine(Path.GetTempPath(), "Sockseek-album-other-file-failure-" + Guid.NewGuid());
+            Directory.CreateDirectory(outputDir);
+
+            var audio = TestHelpers.CreateSlFile(@"Music\Album\01. Artist - Song.mp3", size: 18000, length: 180);
+            var cover = TestHelpers.CreateSlFile(@"Music\Album\cover.jpg", size: 4096);
+            var testClient = new ClientTests.MockSoulseekClient([new SearchResponse("user1", 1, true, 100, 0, [audio, cover])]);
+            testClient.BeforeDownloadStartsAsync = (_, filename, _) => filename.EndsWith(".jpg", StringComparison.Ordinal)
+                ? throw new TransferRejectedException("The peer refused the cover.") : Task.CompletedTask;
+
+            try
+            {
+                var eng = new EngineSettings { Username = "u", Password = "p" };
+                var dl = new DownloadSettings();
+                dl.Output.ParentDir = outputDir;
+                dl.Output.NameFormat = "{artist}/{album}/{title}";
+                var album = new AlbumJob(new AlbumQuery { Artist = "Artist", Album = "Album" });
+                var app = new DownloadEngine(eng, TestHelpers.CreateMockClientManager(testClient, eng));
+                app.Enqueue(album, dl);
+                app.CompleteEnqueue();
+
+                await app.RunAsync(CancellationToken.None);
+
+                Assert.AreEqual(JobTerminalOutcome.Succeeded, album.TerminalOutcome);
+                var track = album.FolderJobs.OfType<SongJob>().Single();
+                Assert.AreEqual(JobTerminalOutcome.Succeeded, track.TerminalOutcome);
+                Assert.IsTrue(System.IO.File.Exists(track.DownloadPath));
+                Assert.AreEqual(JobTerminalOutcome.Failed, album.FolderJobs.OfType<RemoteFileJob>().Single().TerminalOutcome);
             }
             finally
             {
@@ -800,33 +837,35 @@ namespace Tests.Core
 
                 var album = new AlbumJob(new AlbumQuery { Artist = "Artist", Album = "Album" });
                 var app = new DownloadEngine(eng, TestHelpers.CreateMockClientManager(testClient, eng));
-                var completedTransfers = new ConcurrentQueue<TransferCompletedChange>();
-                app.Events.TransferCompleted += completedTransfers.Enqueue;
+                // A transfer completes when its file arrives; album placement republishes its path.
+                var transferPaths = new ConcurrentDictionary<Guid, (Guid JobId, string? Path)>();
+                app.Events.TransferCompleted += change => transferPaths[change.Transfer.Id] = (change.Job.Id, change.FinalLocalPath);
+                app.Events.TransferOutputChanged += change => transferPaths[change.Transfer.Id] = (change.Job.Id, change.Transfer.LocalPath);
                 app.Enqueue(album, dl);
                 app.CompleteEnqueue();
 
                 await app.RunAsync(CancellationToken.None);
 
-                Assert.AreEqual(JobTerminalOutcome.Succeeded, album.TerminalOutcome, album.FailureMessage + "\n" + string.Join("\n", album.TrackJobs.Select(file => $"{file.TerminalOutcome}: {file.FailureMessage} {file.FailureDetail}")));
-                Assert.AreEqual(4, album.TrackJobs.Count);
-                Assert.IsTrue(album.TrackJobs.All(file => file.IsSuccessfulTerminal));
+                Assert.AreEqual(JobTerminalOutcome.Succeeded, album.TerminalOutcome, album.FailureMessage + "\n" + string.Join("\n", album.FolderJobs.Select(file => $"{file.TerminalOutcome}: {file.FailureMessage} {file.FailureDetail}")));
+                Assert.AreEqual(4, album.FolderJobs.Count);
+                Assert.IsTrue(album.FolderJobs.All(file => file.IsSuccessfulTerminal));
                 Assert.AreEqual(0, album.ProgressSummary.SkippedFileCount);
                 Assert.AreEqual(4, album.ProgressSummary.DownloadedFileCount);
-                foreach (var track in album.TrackJobs)
-                    Assert.AreEqual(track.ResolvedPeerTarget!.Size, new FileInfo(track.DownloadPath!).Length);
+                foreach (var track in album.FolderJobs)
+                    Assert.AreEqual(AlbumJob.TargetOf(track).Size, new FileInfo(track.DownloadPath!).Length);
                 Assert.AreEqual(0, album.ProgressSummary.FailedFileCount);
                 foreach (var name in names.Take(existingCount))
                     Assert.AreEqual("keep", await System.IO.File.ReadAllTextAsync(Path.Combine(finalDir, name)));
                 foreach (var filename in new[] { "01. Artist - Song.flac", "cover.jpg", "booklet.pdf", "rip.log" })
                     Assert.IsTrue(System.IO.File.Exists(Path.Combine(outputDir, "Organized", "Album", filename)), $"Missing finalized album file '{filename}'.");
 
-                Assert.IsTrue(album.TrackJobs.All(file =>
+                Assert.IsTrue(album.FolderJobs.All(file =>
                     !string.IsNullOrEmpty(file.DownloadPath)
                     && !Utils.IsInDirectory(file.DownloadPath, Path.Combine(outputDir, ".sockseek-staging"), strict: true)));
-                Assert.AreEqual(4, completedTransfers.Count);
-                foreach (var transfer in completedTransfers)
-                    Assert.AreEqual(album.TrackJobs.Single(file => file.Id == transfer.Job.Id).DownloadPath,
-                        transfer.FinalLocalPath, "Transfer history must use each file's organized destination.");
+                Assert.AreEqual(4, transferPaths.Count);
+                foreach (var (jobId, path) in transferPaths.Values)
+                    Assert.AreEqual(album.FolderJobs.Single(file => file.Id == jobId).DownloadPath,
+                        path, "Transfer history must use each file's organized destination.");
             }
             finally
             {
@@ -870,7 +909,7 @@ namespace Tests.Core
                 Assert.AreEqual(JobTerminalOutcome.Failed, album.TerminalOutcome);
                 StringAssert.Contains(album.FailureMessage ?? "", blockedBookletPath);
                 StringAssert.Contains(album.FailureMessage ?? "", "Downloaded payload retained at:");
-                var pdf = album.TrackJobs.Single(file => file.IsNotAudio);
+                var pdf = album.FolderJobs.OfType<RemoteFileJob>().Single();
                 Assert.AreEqual(JobTerminalOutcome.Succeeded, pdf.TerminalOutcome);
                 Assert.IsNotNull(pdf.DownloadPath);
                 Assert.IsTrue(Utils.IsInDirectory(pdf.DownloadPath, Path.Combine(outputDir, ".sockseek-staging"), strict: true));
@@ -882,7 +921,7 @@ namespace Tests.Core
                 {
                     var update = outputUpdates.SingleOrDefault(change => change.Transfer.Id == transfer.Transfer.Id);
                     var current = update?.Transfer ?? transfer.Transfer;
-                    Assert.AreEqual(album.TrackJobs.Single(file => file.Id == transfer.Job.Id).DownloadPath, current.LocalPath);
+                    Assert.AreEqual(album.FolderJobs.Single(file => file.Id == transfer.Job.Id).DownloadPath, current.LocalPath);
                     Assert.IsTrue(System.IO.File.Exists(current.LocalPath));
                     Assert.AreEqual(transfer.Transfer.TerminalOutcome, current.TerminalOutcome);
                     Assert.AreEqual(transfer.Transfer.StartedAtUtc, current.StartedAtUtc);
@@ -936,7 +975,7 @@ namespace Tests.Core
                 app.Events.TransferFailed += failedTransfers.Enqueue;
                 app.Events.JobExecutionCompleted += change =>
                 {
-                    if (change.Job.Payload is SongJobSnapshotPayload { File.DownloadPath: { } path }
+                    if (change.Job.Payload is RemoteFileJobSnapshotPayload { File.DownloadPath: { } path }
                         && path.EndsWith(".pdf", StringComparison.Ordinal))
                         bookletDownloaded.TrySetResult();
                 };
@@ -1214,7 +1253,7 @@ namespace Tests.Core
                 app.CompleteEnqueue();
                 await app.RunAsync(CancellationToken.None);
 
-                var tracks = album.EnsureTrackJobs(folder);
+                var tracks = album.EnsureFolderJobs(folder);
                 Assert.AreEqual(JobTerminalOutcome.Failed, tracks[0].TerminalOutcome);
                 Assert.IsTrue(tracks[1].IsSuccessfulTerminal, "A failed file must not cancel the rest of a folder the user chose.");
                 Assert.IsTrue(System.IO.File.Exists(tracks[1].DownloadPath) && !Directory.Exists(Path.Combine(outputDir, "failed")),
@@ -1434,7 +1473,7 @@ namespace Tests.Core
                 SongJob? organizedTrack = null;
                 await changes.WaitUntilAsync(() =>
                 {
-                    organizedTrack = album.TrackJobs.FirstOrDefault(track =>
+                    organizedTrack = album.FolderJobs.OfType<SongJob>().FirstOrDefault(track =>
                         track.TerminalOutcome == JobTerminalOutcome.Succeeded
                         && !string.IsNullOrEmpty(track.DownloadPath)
                         && !Utils.IsInDirectory(track.DownloadPath, Path.Combine(outputDir, ".sockseek-staging"), strict: true));
@@ -1450,7 +1489,7 @@ namespace Tests.Core
                 await runTask.WaitAsync(TimeSpan.FromSeconds(5));
 
                 Assert.AreEqual(JobTerminalOutcome.Succeeded, album.TerminalOutcome);
-                Assert.IsTrue(album.TrackJobs.Where(track => !track.IsNotAudio).All(track =>
+                Assert.IsTrue(album.FolderJobs.OfType<SongJob>().All(track =>
                     !string.IsNullOrEmpty(track.DownloadPath)
                     && System.IO.File.Exists(track.DownloadPath)
                     && !Utils.IsInDirectory(track.DownloadPath, Path.Combine(outputDir, ".sockseek-staging"), strict: true)));
@@ -1501,7 +1540,7 @@ namespace Tests.Core
                 Assert.IsNotNull(albumJob);
                 Assert.IsTrue(albumJob.IsUnsuccessfulTerminal, "An album with a track that cannot be finalized must not be reported as successful.");
                 Assert.AreEqual(JobFailureReason.AllDownloadsFailed, albumJob.FailureReason);
-                var failedTrack = albumJob.TrackJobs.FirstOrDefault();
+                var failedTrack = albumJob.FolderJobs.FirstOrDefault();
                 Assert.IsNotNull(failedTrack);
                 Assert.IsTrue(failedTrack.IsUnsuccessfulTerminal, "The track whose final placement failed should be terminal unsuccessful.");
                 Assert.IsTrue(Directory.Exists(finalPath), "The blocked destination directory should be left untouched.");

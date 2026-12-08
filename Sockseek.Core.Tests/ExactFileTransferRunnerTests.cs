@@ -784,7 +784,7 @@ public sealed class ExactFileTransferRunnerTests
         {
             var outcome = await runner.DownloadFile(target, destination, owner,
                 new TransferSettings { UnknownErrorRetries = 3 }, root, 30_000, publishToDuplicateCache: false,
-                deferTerminalCompletion: callerCompletes);
+                completeAfterPlacement: callerCompletes);
 
             Assert.AreEqual(ExactFileTransferStatus.Completed, outcome.Status);
             Assert.AreEqual(1, client.DownloadCallCount);

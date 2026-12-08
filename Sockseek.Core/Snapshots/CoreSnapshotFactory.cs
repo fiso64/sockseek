@@ -324,7 +324,7 @@ public static class CoreSnapshotFactory
                 CreateAlbumQuery(album.Query),
                 album.Results.Count,
                 album.ResolvedTarget == null ? null : CreateAlbumFolder(album.ResolvedTarget, includeFiles: false),
-                SnapshotCollections.Freeze(album.TrackJobs.Select(child => CreateJob(child, 0, visited))),
+                SnapshotCollections.Freeze(album.FolderJobs.Select(child => CreateJob(child, 0, visited))),
                 CreateDirectoryDownloadState(album),
                 album.ExecutedSearchDefinition,
                 CreateDirectoryManifest(album),

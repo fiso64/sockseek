@@ -309,7 +309,7 @@ public static class ServerSnapshotMapper
     private static IEnumerable<JobSnapshot> DirectNestedJobs(JobSnapshot container)
         => container.Payload switch
         {
-            AlbumJobSnapshotPayload album => album.TrackJobs,
+            AlbumJobSnapshotPayload album => album.FolderJobs,
             RemoteDirectoryJobSnapshotPayload directory => directory.FileJobs,
             SongGroupsJobSnapshotPayload group => group.Songs,
             JobListSnapshotPayload list => list.Jobs,

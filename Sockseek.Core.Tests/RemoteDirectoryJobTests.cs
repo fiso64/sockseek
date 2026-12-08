@@ -153,7 +153,7 @@ public sealed class RemoteDirectoryJobTests
         Assert.IsTrue(payload.Manifest.ChildrenMaterialized);
         Assert.AreEqual(1, payload.Manifest.Plan.Entries.Count);
         Assert.AreEqual(@"Root\Track.flac", payload.Manifest.Plan.Entries[0].Target.Identity.Filename);
-        CollectionAssert.AreEqual(job.TrackJobs.Select(track => track.Id).ToArray(),
+        CollectionAssert.AreEqual(job.FolderJobs.Select(track => track.Id).ToArray(),
             payload.Manifest.EntryJobIds.ToArray());
     }
 

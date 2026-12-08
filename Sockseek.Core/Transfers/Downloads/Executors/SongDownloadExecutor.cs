@@ -51,7 +51,9 @@ internal sealed class SongDownloadExecutor
     {
         DownloadExecutorCoordinator.ApplyPreCommitOutcomeMetadata(song, outcome);
         if (outcome.FailureReason != JobFailureReason.Cancelled)
-            outcome = await CompleteSongBeforeCommit(song, parentJob, outcome, jobCtx, organizer, finalizePlacement);
+            outcome = await PlaceSongAndCompleteTransfer(song, parentJob, outcome, jobCtx, organizer, finalizePlacement);
+        else
+            outcome = await RunOnCompleteIfApplicable(parentJob, song, jobCtx, outcome);
 
         outcome = DownloadExecutorCoordinator.OutcomeWithCurrentMetadata(song, outcome);
         JobOutcomeCommitter.Commit(song, outcome);
@@ -95,8 +97,7 @@ internal sealed class SongDownloadExecutor
         DownloadSettings config,
         FileManager organizer,
         CancellationTokenSource groupCts,
-        bool cancelGroupOnFail,
-        bool finalizePlacement)
+        bool cancelGroupOnFail)
     {
         if (song.LifecycleState != JobLifecycleState.Pending) return JobOutcome.NoChange();
 
@@ -116,12 +117,6 @@ internal sealed class SongDownloadExecutor
                 song.Cts,
                 () => CancellationSourceForEmbeddedSong(song, parentJob, groupCts));
 
-            if (outcome.FailureReason == JobFailureReason.Cancelled && !groupCts.IsCancellationRequested)
-            {
-                JobOutcomeCommitter.Commit(song, outcome);
-                return outcome;
-            }
-
             if (cancelGroupOnFail && ShouldCancelGroupOnEmbeddedOutcome(outcome))
             {
                 JobOutcomeCommitter.Commit(song, outcome);
@@ -135,7 +130,7 @@ internal sealed class SongDownloadExecutor
                 outcome,
                 context.Ctx(parentJob),
                 organizer,
-                finalizePlacement,
+                finalizePlacement: true,
                 updateIndexes: false);
 
             if (cancelGroupOnFail && ShouldCancelGroupOnEmbeddedOutcome(finalOutcome))
@@ -164,7 +159,7 @@ internal sealed class SongDownloadExecutor
         }
     }
 
-    private async Task<JobOutcome> CompleteSongBeforeCommit(
+    private async Task<JobOutcome> PlaceSongAndCompleteTransfer(
         SongJob song,
         Job parentJob,
         JobOutcome outcome,
@@ -184,16 +179,15 @@ internal sealed class SongDownloadExecutor
             var error = finalization.OrganizationException;
             var reason = error.InnerException is { } cause && DownloadDestinationException.IsFileError(cause)
                 ? TransferFailureReason.LocalStorageError : TransferFailureReason.Finalization;
-            FailPendingTerminalTransfer(song, error, reason);
+            FailReceivedTransfer(song, error, reason);
             return finalization.Outcome;
         }
 
         var postProcessOutcome = DownloadExecutorCoordinator.OutcomeWithCurrentMetadata(song, finalization.Outcome);
         // Organization can replace the transfer's staging path. Publish the
-        // same updated path that the job commits. Album-owned placement finishes
-        // later, after all of the album's files have been organized together.
-        if (finalizePlacement)
-            await CompletePendingTerminalTransferAsync(song, postProcessOutcome.DownloadPath);
+        // same updated path that the job commits. If an album moves the file
+        // later, it republishes the transfer's path.
+        await CompleteReceivedTransferAsync(song, postProcessOutcome.DownloadPath);
 
         postProcessOutcome = await RunOnCompleteIfApplicable(parentJob, song, jobCtx, postProcessOutcome);
         DownloadExecutorCoordinator.ApplyPreCommitOutcomeMetadata(song, postProcessOutcome);
@@ -211,11 +205,10 @@ internal sealed class SongDownloadExecutor
     {
         if (song.LifecycleState != JobLifecycleState.Pending) return JobOutcome.NoChange();
 
-        await context.ClientManager.WaitUntilReadyAsync(cts.Token);
-        cts.Token.ThrowIfCancellationRequested();
-
         try
         {
+            await context.ClientManager.WaitUntilReadyAsync(cts.Token);
+            cts.Token.ThrowIfCancellationRequested();
             return await SearchAndDownloadSong(song, job, config, organizer, cts);
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
@@ -354,7 +347,7 @@ internal sealed class SongDownloadExecutor
                         var result = fastDownload.Result;
                         if (result.TransferId is Guid transferId)
                         {
-                            context.PendingTerminalTransfers[song.Id] = new PendingTerminalTransfer(
+                            context.TransfersAwaitingPlacement[song.Id] = new ReceivedTransfer(
                                 transferId,
                                 result.AttemptCount,
                                 result.Target,
@@ -482,7 +475,7 @@ internal sealed class SongDownloadExecutor
                 ?? throw new InvalidOperationException($"Completed download outcome missing result for '{candidate.Username}\\{candidate.Filename}'.");
             if (result.TransferId is Guid transferId)
             {
-                context.PendingTerminalTransfers[song.Id] = new PendingTerminalTransfer(
+                context.TransfersAwaitingPlacement[song.Id] = new ReceivedTransfer(
                     transferId,
                     result.AttemptCount,
                     candidate.Target,
@@ -523,7 +516,7 @@ internal sealed class SongDownloadExecutor
             ct: cancellationToken,
             publishToDuplicateCache: publishToDuplicateCache,
             parentJob: DownloadParentFor(song, parentJob),
-            deferTerminalCompletion: true,
+            completeAfterPlacement: true,
             allowOverwrite: !config.Skip.SkipExisting,
             allowReuse: config.Skip.SkipExisting);
 
@@ -551,7 +544,7 @@ internal sealed class SongDownloadExecutor
                 + $"'{target.Username}\\{PeerIdentityValidator.ToDisplayText(target.Filename)}'.");
         if (result.TransferId is Guid transferId)
         {
-            context.PendingTerminalTransfers[song.Id] = new PendingTerminalTransfer(
+            context.TransfersAwaitingPlacement[song.Id] = new ReceivedTransfer(
                 transferId,
                 result.AttemptCount,
                 target,
@@ -562,19 +555,19 @@ internal sealed class SongDownloadExecutor
         return JobOutcome.Done(result.OutputPath, downloadSource: SongDownloadSource.Soulseek, reused: result.Reused);
     }
 
-    internal ValueTask<bool> CompleteAlbumTransfersAsync(IEnumerable<SongJob> files)
+    internal ValueTask<bool> CompleteReceivedTransfersAsync(IEnumerable<FileDownloadJob> files)
         => context.Runtime.Files.WithCacheAsync(_ =>
         {
-            foreach (var file in files) CompletePendingTerminalTransfer(file, file.DownloadPath);
+            foreach (var song in files.OfType<SongJob>()) CompleteReceivedTransfer(song, song.DownloadPath);
             return true;
         });
 
-    private ValueTask<bool> CompletePendingTerminalTransferAsync(SongJob song, string? finalPath)
-        => context.Runtime.Files.WithCacheAsync(_ => { CompletePendingTerminalTransfer(song, finalPath); return true; });
+    private ValueTask<bool> CompleteReceivedTransferAsync(SongJob song, string? finalPath)
+        => context.Runtime.Files.WithCacheAsync(_ => { CompleteReceivedTransfer(song, finalPath); return true; });
 
-    private void CompletePendingTerminalTransfer(SongJob song, string? finalPath)
+    private void CompleteReceivedTransfer(SongJob song, string? finalPath)
     {
-        if (!context.PendingTerminalTransfers.TryRemove(song.Id, out var pending))
+        if (!context.TransfersAwaitingPlacement.TryRemove(song.Id, out var pending))
             return;
 
         var resolvedPath = string.IsNullOrWhiteSpace(finalPath) ? pending.InitialOutputPath : finalPath;
@@ -589,9 +582,9 @@ internal sealed class SongDownloadExecutor
         context.Events.RaiseTransferCompleted(pending.Subject(song), resolvedPath, size, pending.AttemptCount);
     }
 
-    private void FailPendingTerminalTransfer(SongJob song, Exception exception, TransferFailureReason reason)
+    private void FailReceivedTransfer(SongJob song, Exception exception, TransferFailureReason reason)
     {
-        if (!context.PendingTerminalTransfers.TryRemove(song.Id, out var pending))
+        if (!context.TransfersAwaitingPlacement.TryRemove(song.Id, out var pending))
             return;
 
         bool peer = pending.Target is not null;

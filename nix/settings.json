@@ -156,7 +156,7 @@
   "trace": {"type":"bool","description":"Print trace-level debug info","restartRequired":true},
   "transfer-retention-days": {"type":"string","description":"Transfer history, attempts and byte accounting retention (default: forever)","restartRequired":true},
   "trusted-proxies": {"type":"list","description":"Forwarding proxy IPs, comma-separated (default: 127.0.0.1,::1). Prefix with '+ ' to append one address.","restartRequired":true,"defaultOnly":true},
-  "unknown-error-retries": {"type":"int","description":"Extra attempts for a download that fails with a transient error (default: 2)"},
+  "unknown-error-retries": {"type":"int","description":"Extra attempts for a download that fails with a transient error (default: 2). Files you pick in Search or peer Shares wait without limit for a peer that is offline, has a full queue or can't be reached."},
   "unsuccessful-job-retention-days": {"type":"string","description":"Failed, cancelled, and interrupted job retention (default: forever)","restartRequired":true},
   "update-check": {"type":"bool","description":"Ask GitHub daily whether a newer release exists (default: on)","defaultOnly":true},
   "upgrade-to-album": {"type":"bool","description":"Upgrade song-shaped sources such as CSV song rows or Spotify playlist tracks into album jobs when possible."},

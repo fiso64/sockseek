@@ -260,7 +260,7 @@ public sealed record AlbumJobSnapshotPayload(
     AlbumQuerySnapshot Query,
     int ResultCount,
     AlbumFolderSnapshot? ResolvedTarget,
-    IReadOnlyList<JobSnapshot> TrackJobs,
+    IReadOnlyList<JobSnapshot> FolderJobs,
     DirectoryDownloadStateSnapshot Directory,
     SearchDefinition? Definition,
     DirectoryManifestSnapshot? Manifest = null,

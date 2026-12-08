@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using Sockseek.Api;
+using Sockseek.Core;
 using Sockseek.Core.Jobs;
 using Sockseek.Core.Models;
 using Sockseek.Core.Services;
@@ -168,7 +169,7 @@ public sealed class SearchViewSelections
             ServerJobKind? kind = item switch
             {
                 { File: { } file } when file.Input.Visibility != SearchResultVisibility.Locked
-                    => UsesMusicFileDownloads(view) ? ServerJobKind.Song : ServerJobKind.RemoteFile,
+                    => DownloadsAsSong(view, file) ? ServerJobKind.Song : ServerJobKind.RemoteFile,
                 { Directory: { PublicMatchingFileCount: > 0 } }
                     => view.ProjectionKind == SearchViewProjectionKind.AlbumDirectories
                         ? ServerJobKind.Album : ServerJobKind.RemoteDirectory,
@@ -784,10 +785,14 @@ public sealed class SearchViewSelections
         _ => true,
     };
 
+    // A song is an audio file; other files of a music search download as they are.
+    private static bool DownloadsAsSong(SearchViewInfo view, SearchViewFile file)
+        => UsesMusicFileDownloads(view) && Utils.IsMusicFile(file.Input.Filename);
+
     private static Job CreateFileSelectionJob(SearchViewInfo view, SearchViewFile file)
     {
         FileCandidate candidate = file.Input.ToFileCandidate();
-        if (!UsesMusicFileDownloads(view))
+        if (!DownloadsAsSong(view, file))
             return new RemoteFileJob(candidate.Target);
         SongQuery query = view.Definition.Projection.SongQuery
             ?? view.Definition.Source.FileQuery?.ToQuery()

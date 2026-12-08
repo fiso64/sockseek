@@ -461,7 +461,8 @@ public static class JobRequestMapper
         FileCandidate candidate,
         ExtractionMode? requestedMode)
     {
-        Job followUp = requestedMode == ExtractionMode.General
+        // A song is an audio file; other files download as they are.
+        Job followUp = requestedMode == ExtractionMode.General || !Utils.IsMusicFile(candidate.Filename)
             ? new RemoteFileJob(candidate.Target)
             : new SongJob(new SongQuery(sourceJob switch
             {

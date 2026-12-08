@@ -26,7 +26,7 @@ namespace Tests.Cancellation
         }
 
         private static (DownloadEngine engine, string outputDir) CreateEngine(
-            ISoulseekClient client, string input, string[] extra = null!)
+            ISoulseekClient client, string input, string[] extra = null!, List<string>? onComplete = null)
         {
             var outputDir = Path.Combine(Path.GetTempPath(), "slsk-cancel-" + Guid.NewGuid());
             System.IO.Directory.CreateDirectory(outputDir);
@@ -36,6 +36,7 @@ namespace Tests.Cancellation
             dl.Extraction.Input = input;
             dl.Extraction.RequestedMode = ExtractionMode.Song;
             dl.Output.ParentDir = outputDir;
+            dl.Output.OnComplete = onComplete;
 
             extra ??= Array.Empty<string>();
             var inputTypeIndex = Array.IndexOf(extra, "--input-type");
@@ -362,10 +363,12 @@ namespace Tests.Cancellation
         public async Task CancelOneSong_DoesNotAffect_Sibling()
         {
             var listFile  = Path.GetTempFileName();
+            var markerPath = Path.Combine(Path.GetTempPath(), "slsk-cancel-marker-" + Guid.NewGuid());
             var (engine, outputDir) = CreateEngine(
                 CreateBlockedSearchClient(out var searchGate),
                 listFile,
-                new[] { "--input-type", "list" });
+                new[] { "--input-type", "list" },
+                [$"when=cancelled hidden -- {Tests.OnCompleteExecutorTests.ExecuteAsyncTests.AppendMarkerCommand(markerPath, "cancelled")}"]);
 
             try
             {
@@ -404,10 +407,12 @@ namespace Tests.Cancellation
                     "song1 should be Failed after being cancelled mid-search");
                 Assert.AreEqual(JobTerminalOutcome.Succeeded, song2.TerminalOutcome,
                     "song2 should be Done — it was not cancelled and found a match");
+                CollectionAssert.AreEqual(new[] { "cancelled" }, System.IO.File.ReadAllLines(markerPath));
             }
             finally
             {
                 System.IO.File.Delete(listFile);
+                System.IO.File.Delete(markerPath);
                 if (System.IO.Directory.Exists(outputDir))
                     System.IO.Directory.Delete(outputDir, recursive: true);
             }
@@ -1493,22 +1498,22 @@ namespace Tests.Cancellation
                 engine.CompleteEnqueue();
                 var runTask = engine.RunAsync(CancellationToken.None);
 
-                await WaitForAsync(engine, () => albumJob?.TrackJobs.Any(song => song.ActivityPhase == JobActivityPhase.Downloading) == true, 5000);
+                await WaitForAsync(engine, () => albumJob?.FolderJobs.Any(song => song.ActivityPhase == JobActivityPhase.Downloading) == true, 5000);
 
                 albumJob!.Cancel(JobCancellationSource.UserRequestedJob);
                 await IgnoreCancellation(runTask);
 
                 Assert.IsNotNull(folder);
                 Assert.IsFalse(
-                    albumJob!.TrackJobs.Any(song => song.LifecycleState == JobLifecycleState.Pending || song.ActivityPhase is JobActivityPhase.Searching or JobActivityPhase.Downloading),
+                    albumJob!.FolderJobs.Any(song => song.LifecycleState == JobLifecycleState.Pending || song.ActivityPhase is JobActivityPhase.Searching or JobActivityPhase.Downloading),
                     "Cancelling an album should not leave unresolved folder files in active states.");
                 Assert.IsTrue(
-                    albumJob.TrackJobs.Any(song => song.IsUnsuccessfulTerminal && song.FailureReason == JobFailureReason.Cancelled),
+                    albumJob.FolderJobs.Any(song => song.IsUnsuccessfulTerminal && song.FailureReason == JobFailureReason.Cancelled),
                     "At least one unfinished album file should be marked as cancelled.");
 
                 Assert.IsNotNull(albumJob);
                 Assert.IsFalse(
-                    albumJob.TrackJobs.Any(song => song.LifecycleState == JobLifecycleState.Pending || song.ActivityPhase is JobActivityPhase.Searching or JobActivityPhase.Downloading),
+                    albumJob.FolderJobs.Any(song => song.LifecycleState == JobLifecycleState.Pending || song.ActivityPhase is JobActivityPhase.Searching or JobActivityPhase.Downloading),
                     "The album's resolved folder should not expose stale active child states after cancellation.");
             }
             finally

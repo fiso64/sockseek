@@ -789,7 +789,7 @@ internal sealed class JobState
                 if (album.Manifest is { } albumManifest)
                     directoryProjections[job.Id] = new DirectoryProjection(
                         album.Directory, albumManifest,
-                        CurrentDirectoryFiles(album.TrackJobs, albumManifest)
+                        CurrentDirectoryFiles(album.FolderJobs, albumManifest)
                             .Select(child => jobs.GetValueOrDefault(child.Id) ?? child));
                 else
                     directoryProjections.Remove(job.Id);

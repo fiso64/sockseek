@@ -46,7 +46,7 @@ export function jobDetailInfo(job: JobSummaryDto, payload: Schema<'JobPayloadDto
   }
 
   if (job.lifecycle.terminalOutcome === 'Skipped' && terminal) {
-    const output = payload?.kind === 'Song' ? payload.file : payload?.kind === 'Album' ? payload.directory : null;
+    const output = payload?.kind === 'Song' || payload?.kind === 'RemoteFile' ? payload.file : payload?.kind === 'Album' ? payload.directory : null;
     info.message = jobSkipExplanation(job, output?.existingFileSource);
     if (output?.downloadPath) info.facts.push({ label: 'Existing path', value: output.downloadPath });
   }
@@ -66,7 +66,7 @@ export function jobDetailInfo(job: JobSummaryDto, payload: Schema<'JobPayloadDto
   if (!terminal && !hasContent) {
     if (!collection) info.counts = automaticJobCountStats(job);
   } else if (terminal && !hasContent && !info.message && !collection && job.lifecycle.terminalOutcome !== 'Skipped') {
-    if (payload?.kind === 'Song') info.message = 'This job has no downloaded file to show.';
+    if (payload?.kind === 'Song' || payload?.kind === 'RemoteFile') info.message = 'This job has no downloaded file to show.';
     if (payload?.kind === 'Album') info.message = 'This job has no downloaded folder to show.';
   }
   // An empty successful collection is useful information, not a missing result.

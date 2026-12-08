@@ -1225,14 +1225,17 @@ public class EngineSupervisorTests
         }
     }
 
+    // A song is an audio file: other files picked for a music download are remote files too.
     [TestMethod]
-    public async Task StartDownloads_Files_GeneralIntentCreatesRemoteFileJob()
+    [DataRow("Track.mp3", ExtractionMode.General)]
+    [DataRow("Cover.jpg", ExtractionMode.Song)]
+    public async Task StartDownloads_Files_GeneralIntentOrNonAudioCreatesRemoteFileJob(string filename, ExtractionMode mode)
     {
         string root = Path.Combine(Path.GetTempPath(), "Sockseek-server-general-file-" + Guid.NewGuid());
         string output = Path.Combine(root, "out");
         Directory.CreateDirectory(Path.Combine(root, "Artist"));
         Directory.CreateDirectory(output);
-        File.WriteAllText(Path.Combine(root, "Artist", "Track.mp3"), "data");
+        File.WriteAllText(Path.Combine(root, "Artist", filename), "data");
         using var cts = new CancellationTokenSource();
         Task runTask = Task.CompletedTask;
 
@@ -1241,14 +1244,14 @@ public class EngineSupervisorTests
             var supervisor = CreateSupervisor(root, output);
             runTask = supervisor.RunAsync(cts.Token);
             var search = await supervisor.Submissions.SubmitJobAsync(
-                new SearchJobDraftDto("Track.mp3"), null,
+                new SearchJobDraftDto(filename), null,
                 CancellationToken.None);
             await WaitForJobStateAsync(supervisor, search.JobId, ExpectedJobStatus.Succeeded);
             var downloads = await supervisor.StartDownloadsAsync(
                 search.JobId,
                 new JobResultSelectionDto(
-                    Files: [new FileCandidateRefDto("local", @"Artist\Track.mp3")],
-                    RequestedMode: ExtractionMode.General),
+                    Files: [new FileCandidateRefDto("local", @"Artist\" + filename)],
+                    RequestedMode: mode),
                 CancellationToken.None);
 
             Assert.IsNotNull(downloads);

@@ -291,7 +291,7 @@ public static class OnCompleteExecutor
     {
         // Album-level on-complete uses the album as the event context, but
         // reads tag variables from the first audio file as its representative.
-        var representativeFile = albumJob.TrackJobs.FirstOrDefault(f => !f.IsNotAudio);
+        var representativeFile = albumJob.FolderJobs.OfType<SongJob>().FirstOrDefault();
 
         var variables = new FileManagerContext
         {
@@ -492,7 +492,8 @@ public static class OnCompleteExecutor
 
         return config.When switch
         {
-            CommandWhen.Default => outcome.TerminalOutcome != JobTerminalOutcome.Skipped,
+            // Work that ran to an end: a skip or a cancellation is not completed work.
+            CommandWhen.Default => outcome.TerminalOutcome is not (JobTerminalOutcome.Skipped or JobTerminalOutcome.Cancelled),
             CommandWhen.Any => true,
             CommandWhen.Success => outcome.TerminalOutcome == JobTerminalOutcome.Succeeded,
             CommandWhen.Failure => outcome.TerminalOutcome is JobTerminalOutcome.Failed or JobTerminalOutcome.PartialSuccess,

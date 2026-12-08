@@ -232,7 +232,7 @@ public sealed class JobPlanner(
     {
         SongGroupsJob group => group.Songs.Count,
         AlbumGroupsJob group => group.Albums.Count,
-        AlbumJob album => album.TrackJobs.Count,
+        AlbumJob album => album.FolderJobs.Count,
         RemoteDirectoryJob directory => directory.FileJobs.Count,
         _ => 0,
     };
