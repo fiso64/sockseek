@@ -21,6 +21,7 @@ The docs now live at https://fiso64.github.io/sockseek/.
 
 ### Changed
 
+- Album and song searches now return more results.
 - Album and song ranking is significantly better at picking the right folder or file.
 - "Aggregate" mode is now "Groups": `--aggregate` is `--group`, `--aggregate-length-tol` is `--group-length-tol`, and `--min-shares-aggregate` is `--min-group-shares`. The short flag `-g` is unchanged.
 - `--input-type soulseek` is now `--input-type soulseek-link`.
