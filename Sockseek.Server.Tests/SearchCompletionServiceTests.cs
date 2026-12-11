@@ -25,7 +25,14 @@ public sealed class SearchCompletionServiceTests
                 ("Radiohead", "Kid A", 18_000, 10, 10),
                 ("Radiohead", "OK Computer", 50, 12, 12),
                 ("Sigur Rós", "Ágætis byrjun", 8_000, 10, 10),
-                ("Radiohead", "Radiohead", 1_000, 4, 4));
+                ("Radiohead", "Radiohead", 1_000, 4, 4),
+                ("P!nk", "Funhouse", 5_000, 12, 12),
+                ("Led Zeppelin", "[Led Zeppelin IV]", 9_000, 8, 8),
+                ("Nirvana", "Nevermind", 20_000, 12, 12),
+                ("Mogwai", "Rave Tapes Volume 04", 700, 8, 8),
+                ("!!!", "Myth Takes", 900, 10, 10),
+                ("Hi-Tek", "Beatbox Studios 2", 40, 10, 10),
+                ("Various Artists", "03-BEATBOX-002", 0, 8, 8));
             var service = new SearchCompletionService(NullLogger<SearchCompletionService>.Instance, directory);
 
             var artistOnly = await service.CompleteAsync(SearchCompletionKind.Album, "radiohead", null, covers: false, 0, CancellationToken.None);
@@ -43,6 +50,21 @@ public sealed class SearchCompletionServiceTests
 
             var folded = await service.CompleteAsync(SearchCompletionKind.Album, "sigur ros agae", null, covers: false, 0, CancellationToken.None);
             Assert.AreEqual("Ágætis byrjun", folded.Items.Single().Title);
+
+            // Names are found however they are spelled: symbols as letters or as typed, numbers by value,
+            // abbreviations, words run together, and names of symbols alone.
+            foreach (var (text, title) in new[]
+            {
+                ("pink funhouse", "Funhouse"), ("p!nk", "Funhouse"), ("led zeppelin 4", "[Led Zeppelin IV]"),
+                ("nirvana never mind", "Nevermind"), ("rave tapes vol 4", "Rave Tapes Volume 04"), ("!!!", "Myth Takes"),
+                ("beatbox-002", "03-BEATBOX-002"),
+            })
+            {
+                var spelled = await service.CompleteAsync(SearchCompletionKind.Album, text, null, covers: false, 0, CancellationToken.None);
+                Assert.AreEqual(title, spelled.Items.FirstOrDefault()?.Title, text);
+            }
+            Assert.AreEqual(0, (await service.CompleteAsync(SearchCompletionKind.Album, "kid-04", null, covers: false, 0, CancellationToken.None)).Items.Count,
+                "A number joined to a word by a hyphen needs the word too.");
 
             using (var connection = new SqliteConnection($"Data Source={Path.Combine(directory, "index.db")}"))
             {
@@ -66,6 +88,22 @@ public sealed class SearchCompletionServiceTests
             Assert.AreEqual("Lunar Lander",
                 (await service.CompleteAsync(SearchCompletionKind.Track, "fortran lu", null, covers: false, 0, CancellationToken.None)).Items.Single().Title,
                 "The optional long tail adds its tracks.");
+
+            CreateIndex(Path.Combine(directory, "recent.db"), "track", ("Britney Spears", "Baby One More Time", 30_000, 0, 0), ("Max Martin", "Lunar Lander", 1_000, 0, 0));
+            using (var connection = new SqliteConnection($"Data Source={Path.Combine(directory, "recent.db")}"))
+            {
+                connection.Open();
+                using var command = connection.CreateCommand();
+                // The index's text of a track holds its writers, which it does not show.
+                command.CommandText = $"""
+                    INSERT INTO track_fts (track_fts, rowid, text) VALUES ('delete', 1, '{SearchCompletionText.IndexText("Britney Spears Baby One More Time")}');
+                    INSERT INTO track_fts (rowid, text) VALUES (1, '{SearchCompletionText.IndexText("Britney Spears Baby One More Time Max Martin")}');
+                    """;
+                command.ExecuteNonQuery();
+            }
+            CollectionAssert.AreEqual(new[] { "Max Martin", "Britney Spears" },
+                (await service.CompleteAsync(SearchCompletionKind.Track, "max martin", null, covers: false, 0, CancellationToken.None)).Items.Select(item => item.Artist).ToArray(),
+                "A track found only through its writer follows a track nearly as well known that shows the words typed.");
         }
         finally
         {
@@ -203,7 +241,7 @@ public sealed class SearchCompletionServiceTests
             command.Parameters.AddWithValue("$listeners", listeners);
             command.Parameters.AddWithValue("$first", first);
             command.Parameters.AddWithValue("$second", second);
-            command.Parameters.AddWithValue("$text", SearchCompletionService.Fold($"{artist} {title}"));
+            command.Parameters.AddWithValue("$text", SearchCompletionText.IndexText($"{artist} {title}"));
             command.ExecuteNonQuery();
         }
     }

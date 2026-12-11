@@ -168,7 +168,7 @@ public sealed partial class SearchCompletionCovers(ILogger<SearchCompletionCover
         return title;
     }
 
-    private static string Key(string text) => SearchCompletionService.WithoutThe(SearchCompletionService.Key(text));
+    private static string Key(string text) => SearchCompletionService.WithoutThe(SearchCompletionText.Key(text));
 
     private static HttpClient CreateClient()
     {

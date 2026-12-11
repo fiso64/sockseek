@@ -1,8 +1,6 @@
-using System.Globalization;
-using System.Text;
-using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
 using Sockseek.Api;
+using static Sockseek.Server.SearchCompletions.SearchCompletionText;
 
 namespace Sockseek.Server.SearchCompletions;
 
@@ -19,7 +17,7 @@ namespace Sockseek.Server.SearchCompletions;
 /// is reordered together by how well the text names the release, then by listeners.
 /// </remarks>
 /// <param name="indexMissing">Called when the index is gone, so it can be downloaded again.</param>
-public sealed partial class SearchCompletionService(ILogger<SearchCompletionService> logger, string directory, Action? indexMissing = null)
+public sealed class SearchCompletionService(ILogger<SearchCompletionService> logger, string directory, Action? indexMissing = null)
 {
     internal const int Limit = 8;
     private const int Window = 100;
@@ -32,8 +30,8 @@ public sealed partial class SearchCompletionService(ILogger<SearchCompletionServ
     public async Task<SearchCompletionPageDto> CompleteAsync(SearchCompletionKind kind, string query, string? artist,
         bool covers, int offset, CancellationToken cancellationToken)
     {
-        var text = new SearchText(Words(query), artist is null ? null : Words(artist));
-        if (text.Lookup.Count == 0 || string.Concat(text.Title.Concat(text.Artist ?? [])).Length < 2
+        var text = new SearchText(Terms(query), artist is null ? null : Terms(artist));
+        if (text.Lookup.Count == 0 || string.Concat(text.Fields.SelectMany(terms => terms).SelectMany(term => term.Words.Count > 0 ? term.Words : term.Spellings)).Length < 2
             // Every page comes from one window per file.
             || offset < 0 || offset >= 2 * Window)
             return new([], null);
@@ -75,23 +73,32 @@ public sealed partial class SearchCompletionService(ILogger<SearchCompletionServ
     /// to look up, so the other words find the candidates and the letter keeps those with a
     /// word in that field that starts with it.
     /// </summary>
-    private sealed record SearchText(List<string> Title, List<string>? Artist)
+    private sealed record SearchText(List<Term> Title, List<Term>? Artist)
     {
-        public List<List<string>> Fields { get; } = Artist is null ? [Title] : [Title, Artist];
-        private bool Several => Fields.Sum(words => words.Count) > 1;
+        public List<List<Term>> Fields { get; } = Artist is null ? [Title] : [Title, Artist];
+        private bool Several => Fields.Sum(terms => terms.Count) > 1;
 
-        public List<List<string>> Lookup => Fields
-            .Select(words => Several && words is [.., { Length: 1 }] ? words[..^1] : words)
-            .Where(words => words.Count > 0).ToList();
+        public List<string> TitleWords { get; } = Words(Title);
+
+        public List<string>? ArtistWords { get; } = Artist is null ? null : Words(Artist);
+
+        /// <summary>The text typed in the title field, or the one text, folded with its words one space apart.</summary>
+        public string Typed { get; } = string.Join(' ', Title.Select(term => term.Text));
+
+        // A stray symbol beside words (÷, !!!) need not be in the name.
+        public List<List<Term>> Lookup => Fields
+            .Select(terms => Significant(Initial(terms) is null ? terms : terms[..^1]))
+            .Where(terms => terms.Count > 0).ToList();
 
         public bool Admits(SearchCompletionDto item)
             => StartsAWord(Initial(Title), Artist is null ? $"{item.Artist} {item.Title}" : item.Title)
                 && (Artist is null || StartsAWord(Initial(Artist), item.Artist));
 
-        private string? Initial(List<string> words) => Several && words is [.., { Length: 1 } last] ? last : null;
+        private string? Initial(List<Term> terms)
+            => Several && terms is [.., { Words: [{ Length: 1 } letter], Spellings: [] }] ? letter : null;
 
         private static bool StartsAWord(string? initial, string text)
-            => initial is null || Words(text).Any(word => word.StartsWith(initial, StringComparison.Ordinal));
+            => initial is null || Forms(text).Any(word => word.StartsWith(initial, StringComparison.Ordinal));
     }
 
     private static async Task ReadCandidatesAsync(string path, SearchCompletionKind kind, SearchText text, bool covers,
@@ -139,11 +146,10 @@ public sealed partial class SearchCompletionService(ILogger<SearchCompletionServ
                     SecondaryTypes: reader.IsDBNull(7) ? null : reader.GetString(7).Split('+'),
                     Bootleg: reader.GetBoolean(8), MinTrackCount: Number(4), MaxTrackCount: Number(5)),
             };
-            // An artist's name is what the text should name, as a release's title is. A match only through
-            // an alias, such as another script or spelling, follows artists whose shown name matches.
+            // An artist's name is what the text should name, as a release's title is.
             double score = kind == SearchCompletionKind.Artist
-                ? Score(text.Title, null, artist, "", reader.GetInt64(0)) - (Covers(text.Title, Words(artist)) ? 0 : 2)
-                : Score(text.Title, text.Artist, title, artist, reader.GetInt64(0));
+                ? Score(text.TitleWords, null, text.Typed, artist, "", reader.GetInt64(0))
+                : Score(text.TitleWords, text.ArtistWords, text.Typed, title, artist, reader.GetInt64(0));
             // An album search is after studio albums: live albums and compilations follow those as well
             // known, and a song's single comes after them as if a fifth as well known.
             candidates.Add((item.Type switch
@@ -193,70 +199,50 @@ public sealed partial class SearchCompletionService(ILogger<SearchCompletionServ
         return hints.Count == 0 ? null : $"/api/search-completions/artist-pictures?{string.Join('&', hints)}";
     }
 
-    // Each field's earlier words are complete; its last is a prefix once it has two letters.
-    private static string MatchExpression(List<List<string>> fields)
-        => string.Join(' ', fields.SelectMany(field => field.Select((token, index) =>
-            index == field.Count - 1 && token.Length >= 2 ? $"\"{token}\"*" : $"\"{token}\"")));
-
     // Exact title > title prefix > every word in the title > words spread over artist and title,
     // with a bonus for naming the artist, then log listeners. A leading "the" is optional.
     // With an artist field, the title's words rank the title and the artist's must name the artist.
-    internal static double Score(List<string> tokens, List<string>? artistTokens, string title, string artist, long listeners)
+    // The tokens are the words typed, canonical (SearchCompletionText.Words); a release's words match in any spelling.
+    // A candidate found only through names it does not show (an artist's alias, an album's label, a track's writer)
+    // follows those as well known whose shown names hold the words typed.
+    // A name holding the text typed, unbroken (beatbox-002 in 03-BEATBOX-002), comes a little ahead.
+    // Called for every candidate: each name is split once.
+    internal static double Score(List<string> tokens, List<string>? artistTokens, string typed, string title, string artist, long listeners)
     {
-        HashSet<string> artistWords = [.. Words(artist)];
+        List<Term> titleTerms = Terms(title), artistTerms = Terms(artist);
+        HashSet<string> artistWords = Forms(artistTerms), titleWords = Forms(titleTerms);
+        // A typed symbol counts where the release has it and is stray where it does not.
+        bool Kept(string token) => !IsSymbols(token) || artistWords.Contains(token) || titleWords.Contains(token);
+        tokens = tokens.Where(Kept).ToList();
+        artistTokens = artistTokens?.Where(Kept).ToList();
         List<string> rest = artistTokens is null ? tokens.Where(token => !artistWords.Contains(token)).ToList() : tokens;
-        string restKey = WithoutThe(string.Concat(rest)), titleKey = WithoutThe(Key(title));
+        string restKey = WithoutThe(Key(rest)), titleKey = WithoutThe(Key(titleTerms));
         double tier = rest.Count == 0 ? 2.0 // Only the artist was typed: popularity orders the releases.
             : titleKey == restKey ? 4.5
             : titleKey.StartsWith(restKey, StringComparison.Ordinal) ? 3.5
-            : Covers(rest, Words(title)) ? 3.0
+            : Covers(rest, titleWords) ? 3.0
             : artistTokens is null ? 2.0
             : 0.5; // The title field's words are not in the title.
         if (artistTokens is not null)
-            tier += artistTokens.Count > 0 && Covers(artistTokens, [.. artistWords]) ? 2.5 : 0;
+            tier += artistTokens.Count > 0 && Covers(artistTokens, artistWords) ? 2.5 : 0;
         else if (rest.Count < tokens.Count)
-            tier += WithoutThe(Key(artist)) == WithoutThe(string.Concat(tokens.Where(artistWords.Contains))) ? 1.5 : 1.0;
-        return tier + 1.5 * Math.Log10(listeners + 1);
+            tier += WithoutThe(Key(artistTerms)) == WithoutThe(Key(tokens.Where(artistWords.Contains).ToList())) ? 1.5 : 1.0;
+        // Words typed apart may be one word of the name (day dream, Daydream).
+        bool Shown(string token) => artistWords.Contains(token) || titleWords.Contains(token)
+            || artistWords.Concat(titleWords).Any(word => word.Contains(token, StringComparison.Ordinal));
+        bool shown = tokens.Concat(artistTokens ?? []).Select((token, index) => index == 0 && token == "the" || Shown(token)).All(found => found);
+        bool whole = Fold(title).Contains(typed, StringComparison.Ordinal) || artistTokens is null && Fold(artist).Contains(typed, StringComparison.Ordinal);
+        return tier + 1.5 * Math.Log10(listeners + 1) - (shown ? 0 : 2) + (whole ? 0.5 : 0);
     }
 
     internal static string WithoutThe(string key) => key.Length > 3 && key.StartsWith("the", StringComparison.Ordinal) ? key[3..] : key;
 
-    private static bool Covers(List<string> tokens, List<string> words)
+    private static bool Covers(List<string> tokens, HashSet<string> words)
         => tokens.Select((token, index) => words.Contains(token)
             || index == tokens.Count - 1 && words.Any(word => word.StartsWith(token, StringComparison.Ordinal))).All(found => found);
-
-    /// <summary>The index build's normalization: lower case, no marks, ligatures spelled out, '&amp;' as 'and'.</summary>
-    internal static string Fold(string text)
-    {
-        var folded = new StringBuilder(text.Length);
-        foreach (char ch in text.ToLowerInvariant().Normalize(NormalizationForm.FormKD))
-        {
-            if (CharUnicodeInfo.GetUnicodeCategory(ch) == UnicodeCategory.NonSpacingMark)
-                continue;
-            folded.Append(ch switch
-            {
-                'æ' => "ae", 'œ' => "oe", 'ø' => "o", 'ß' => "ss", 'đ' or 'ð' => "d", 'þ' => "th", 'ł' => "l", 'ı' => "i",
-                '&' => " and ",
-                _ => ch.ToString(),
-            });
-        }
-        return folded.ToString();
-    }
-
-    private static List<string> Words(string text)
-        => WordRegex().Matches(Fold(text)).Select(match => match.Value).ToList();
-
-    internal static string Key(string text) => NonWordRegex().Replace(Fold(text), "");
-
-    [GeneratedRegex(@"\w+")]
-    private static partial Regex WordRegex();
-
-    [GeneratedRegex(@"\W+")]
-    private static partial Regex NonWordRegex();
 }
 
 public enum SearchCompletionKind { Album, Track, Artist }
-
 
 /// <summary>A recoverable problem's warning, logged at most once every ten minutes.</summary>
 internal sealed class SearchCompletionWarning(ILogger logger, string subject)
