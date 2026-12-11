@@ -5,8 +5,15 @@ namespace Sockseek.Core.Services;
 // Derived matching/search terms only; source metadata remains unchanged.
 internal static class QueryMatching
 {
+    // Sources join several artists with ';' or ','. A name that itself has a comma
+    // is rare enough that splitting it costs less than never finding joined artists.
+    public static readonly char[] ArtistSeparators = [';', ','];
+
+    public static string[] ArtistNames(string artist)
+        => artist.Split(ArtistSeparators, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+
     public static string[] Artists(string artist)
-        => artist.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+        => ArtistNames(artist)
             .SelectMany(Titles)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();

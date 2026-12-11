@@ -174,7 +174,7 @@ internal static class JobEndpoints
                     excludeExtractResults ?? false,
                     excludeKinds),
                 cursor,
-                limit ?? ServerProtocol.DefaultNestedPageSize,
+                limit ?? ServerProtocol.DefaultJobPageSize,
                 cancellationToken);
             return Results.Ok(new PageDto<JobSummaryDto>(page.Items, page.NextCursor));
         })

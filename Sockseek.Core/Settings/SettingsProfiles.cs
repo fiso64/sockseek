@@ -177,18 +177,11 @@ public sealed class ProfileJobSettingsResolver : IJobSettingsResolver, IDetailed
 
 public static class SettingsNormalizer
 {
-    public static void Normalize(DownloadSettings dl)
-    {
-        string format = dl.Output.NameFormat.Trim();
-        if (format != dl.Output.NameFormat) dl.Output.NameFormat = format;
-    }
-
     public static void NormalizeDownloadPaths(DownloadSettings dl)
         => NormalizeDownloadPaths(dl, PathVariableContext.Empty);
 
     public static void NormalizeDownloadPaths(DownloadSettings dl, PathVariableContext pathContext)
     {
-        Normalize(dl);
         dl.RuntimePathContext = pathContext;
 
         if (string.IsNullOrWhiteSpace(dl.Output.ParentDir))

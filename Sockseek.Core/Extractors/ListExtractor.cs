@@ -49,7 +49,7 @@ namespace Sockseek.Core.Extractors;
 
             var result = new JobList
             {
-                ItemName = Path.GetFileNameWithoutExtension(listFilePath), EnablesIndexByDefault = true,
+                ItemName = Path.GetFileNameWithoutExtension(listFilePath).Trim(), EnablesIndexByDefault = true,
                 SourceCollectionInputType = InputType.List,
             };
 

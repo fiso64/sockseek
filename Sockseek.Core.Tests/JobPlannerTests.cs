@@ -36,7 +36,7 @@ public sealed class JobPlannerTests
         Assert.AreEqual(2222, song.PlannedSettings!.ReadSettings().Search.MaxStaleTime);
         Assert.AreEqual(2222, remote.PlannedSettings!.ReadSettings().Search.MaxStaleTime);
         Assert.AreEqual("{artist}/{filename}", song.Config.Output.NameFormat);
-        Assert.AreEqual("", remote.Config.Output.NameFormat);
+        Assert.AreEqual(OutputSettings.AutoNameFormat, remote.Config.Output.NameFormat);
         CollectionAssert.AreEqual(new[] { "flac" }, song.Config.Search.NecessaryCond.Formats);
         CollectionAssert.AreEqual(resolved.Search.NecessaryCond.Formats,
             remote.Config.Search.NecessaryCond.Formats,
@@ -50,7 +50,7 @@ public sealed class JobPlannerTests
             JobPreparer.PrepareSubtree(prepared, new DownloadSettings(), resolver);
             Assert.AreEqual(3333, prepared.Config.Search.MaxStaleTime);
             Assert.AreEqual("{artist}/{filename}", prepared[0].PlannedSettings!.ReadSettings().Output.NameFormat);
-            Assert.AreEqual("", prepared[1].PlannedSettings!.ReadSettings().Output.NameFormat);
+            Assert.AreEqual(OutputSettings.AutoNameFormat, prepared[1].PlannedSettings!.ReadSettings().Output.NameFormat);
         }
     }
 

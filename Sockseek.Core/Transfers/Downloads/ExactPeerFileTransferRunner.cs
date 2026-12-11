@@ -115,8 +115,12 @@ public sealed class ExactPeerFileTransferRunner
         if (maxStaleTimeMs <= 0)
             throw new ArgumentOutOfRangeException(nameof(maxStaleTimeMs));
 
-        // Interactive selections settle filename collisions with the finished bytes.
-        bool selectionLayout = owner.IsHandPicked || parentJob?.IsHandPicked == true;
+        // Interactive selections settle filename collisions with the finished bytes. So does
+        // a track downloaded on its own: its name is whatever the peer called the file, so a
+        // file already at that path says nothing about being the same track. Inside a folder
+        // download the path does identify the file, and an existing one is kept.
+        bool handPicked = owner.IsHandPicked || parentJob?.IsHandPicked == true;
+        bool selectionLayout = handPicked || owner is SongJob && parentJob is not DirectoryDownloadJob;
         CancellationToken cancellationToken = ct ?? CancellationToken.None;
         // The slot covers asking the peer and nothing else: every wait below
         // gives it up, and each request takes it again. A file in a fan-out
@@ -130,7 +134,7 @@ public sealed class ExactPeerFileTransferRunner
 
         var transferId = TransferIds.New();
         string directory = Path.GetDirectoryName(outputPath)!;
-        string incompleteOutputPath = IncompletePath(outputPath, transfer.NoIncompleteExt, selectionLayout ? transferId : null);
+        string incompleteOutputPath = IncompletePath(outputPath, transfer.NoIncompleteExt, handPicked ? transferId : null);
         try
         {
             // Decided before the peer is asked, and while disconnected: a file
@@ -452,11 +456,12 @@ public sealed class ExactPeerFileTransferRunner
 
                     DownloadLogMessages.TransferAttemptFailed(
                         logger,
-                        e,
+                        FailureReason(e) is TransferFailureReason.PeerFailure or TransferFailureReason.LocalStorageError ? e : null,
                         transferId,
                         attemptCount,
                         maxRetries,
-                        owner.Id);
+                        owner.Id,
+                        $"{e.GetType().Name}: {e.Message}");
                     events.RaiseTransferAttemptFailed(
                         transferId,
                         currentAttemptId,

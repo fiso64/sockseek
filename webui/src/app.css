@@ -1864,6 +1864,15 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
   .search-history-open:has(> .search-history-counts) > .search-history-copy { grid-row: 1; }
   .search-history-counts { grid-area: 2 / 2 / auto / -1; display: flex; gap: 8px; font-size: var(--font-xs); text-align: left; }
   .search-history-open > .job-row-status { grid-area: 2 / 3; }
+  /* A download's title takes the first line; its facts, number and status share the second. */
+  .search-history-open:not(:has(> .search-history-counts)) { grid-template-columns: 45px minmax(0, 1fr) auto auto; }
+  .search-history-open:not(:has(> .search-history-counts)) > .search-history-copy { display: contents; }
+  .search-history-open:not(:has(> .search-history-counts)) .search-history-query { grid-area: 1 / 2 / auto / -1; }
+  .search-history-open:not(:has(> .search-history-counts)) .job-row-detail { grid-area: 2 / 2; align-self: center; }
+  .search-history-open:not(:has(> .search-history-counts)) > .search-history-stats { grid-area: 2 / 3; }
+  .search-history-open:not(:has(> .search-history-counts)) > .job-row-status { grid-area: 2 / 4; }
+  /* A row without a mark gives its column back; the column gap is then the row's left padding. */
+  .search-history-open.unmarked { grid-template-columns: 0 minmax(0, 1fr) auto auto; padding-left: 0; }
   .search-results-summary > span:nth-last-child(-n+2) { display: none; }
   .result-refine-row { align-items: stretch; }
   .edit-conditions-button { margin-left: 0; }
@@ -3364,6 +3373,8 @@ body:has(.floating-selection-actions) .app-notifications { bottom: calc(clamp(20
   .job-info-card { padding: 12px; }
   .job-info-facts > div { grid-template-columns: 1fr; gap: 2px; }
   .job-info-heading { flex-wrap: wrap; }
+  /* Wrapped counts would start a line with a separator. */
+  .job-info-counts > span + span::before { content: none; }
   .job-source-summary { flex-wrap: wrap; justify-content: flex-end; }
 }
 

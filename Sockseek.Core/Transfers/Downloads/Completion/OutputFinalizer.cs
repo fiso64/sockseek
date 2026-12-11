@@ -46,7 +46,7 @@ internal sealed class OutputFinalizer
     public static InitialDownloadTarget GetInitialDownloadTarget(
         DownloadSettings config, FileDownloadJob file, FileManager organizer, string filename)
     {
-        if (string.IsNullOrWhiteSpace(config.Output.NameFormat))
+        if (config.Output.UsesAutoLayout)
             return new(organizer.GetSavePath(filename), PublishToDuplicateCache: true);
         string sourceName = Utils.FitPathComponent(Utils.GetFileNameSlsk(filename).CleanPath(config.Output.InvalidReplaceStr));
         return new(Path.Join(OutputStaging.Root(config.Output), file.Id.ToString("N"), sourceName), PublishToDuplicateCache: false);

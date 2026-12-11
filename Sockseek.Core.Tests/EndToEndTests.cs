@@ -573,8 +573,7 @@ namespace Tests.EndToEnd
                     defaultProfile: null,
                     autoProfiles: [autoProfile],
                     namedProfiles: [],
-                    cliProfile: null,
-                    normalize: SettingsNormalizer.Normalize);
+                    cliProfile: null);
 
                 var album = new AlbumJob(new AlbumQuery { Artist = "Artist", Album = "Album" });
                 var app = new DownloadEngine(eng, TestHelpers.CreateMockClientManager(testClient, eng), resolver);
@@ -622,8 +621,7 @@ namespace Tests.EndToEnd
                     defaultProfile: null,
                     autoProfiles: [autoProfile],
                     namedProfiles: [],
-                    cliProfile: null,
-                    normalize: SettingsNormalizer.Normalize);
+                    cliProfile: null);
 
                 var extract = new ExtractJob(csvPath, InputType.None);
                 var app = new DownloadEngine(
@@ -680,8 +678,7 @@ namespace Tests.EndToEnd
                     defaultProfile: null,
                     autoProfiles: [autoProfile],
                     namedProfiles: [],
-                    cliProfile: null,
-                    normalize: SettingsNormalizer.Normalize);
+                    cliProfile: null);
 
                 var messages = new List<(string Scope, LogLevel Level, string Message)>();
                 var app = new DownloadEngine(eng, TestHelpers.CreateMockClientManager(new ClientTests.MockSoulseekClient([]), eng), resolver);
@@ -1179,8 +1176,7 @@ namespace Tests.EndToEnd
                     defaultProfile: null,
                     autoProfiles: [],
                     namedProfiles: [new SettingsProfile { Name = "wishlist" }],
-                    cliProfile: null,
-                    normalize: SettingsNormalizer.Normalize);
+                    cliProfile: null);
                 var app = new DownloadEngine(engineSettings, clientManager, resolver);
                 app.Enqueue(new ExtractJob(listPath, InputType.List), rootSettings);
                 app.CompleteEnqueue();
@@ -1236,8 +1232,7 @@ namespace Tests.EndToEnd
                     defaultProfile: null,
                     autoProfiles: [],
                     namedProfiles: [new SettingsProfile { Name = "wishlist" }],
-                    cliProfile: null,
-                    normalize: SettingsNormalizer.Normalize);
+                    cliProfile: null);
                 var app = new DownloadEngine(engineSettings, clientManager, resolver);
                 app.Enqueue(new ExtractJob(listPath, InputType.List), rootSettings);
                 app.CompleteEnqueue();
@@ -1323,8 +1318,7 @@ namespace Tests.EndToEnd
                     defaultProfile: null,
                     autoProfiles: [],
                     namedProfiles: [new SettingsProfile { Name = "wishlist" }],
-                    cliProfile: null,
-                    normalize: SettingsNormalizer.Normalize);
+                    cliProfile: null);
                 var app = new DownloadEngine(engineSettings, clientManager, resolver);
                 AlbumJob? albumJob = null;
                 app.Events.JobRegistered += change =>
@@ -1415,8 +1409,7 @@ namespace Tests.EndToEnd
                     defaultProfile: null,
                     autoProfiles: [],
                     namedProfiles: [new SettingsProfile { Name = "wishlist" }],
-                    cliProfile: null,
-                    normalize: SettingsNormalizer.Normalize);
+                    cliProfile: null);
                 var app = new DownloadEngine(engineSettings, clientManager, resolver);
                 AlbumJob? albumJob = null;
                 app.Events.JobRegistered += change =>

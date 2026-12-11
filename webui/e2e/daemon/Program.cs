@@ -925,7 +925,7 @@ static async Task RunScenarioAsync(string distribution, ScenarioOptions scenario
                 case "retained-imports":
                 {
                     // Seed a page of retained imports, each with its source Extract and generated Song.
-                    const int retainedCount = Sockseek.Api.ServerProtocol.DefaultNestedPageSize;
+                    const int retainedCount = Sockseek.Api.ServerProtocol.DefaultJobPageSize;
                     var persistence = app.Services.GetRequiredService<Sockseek.Server.Persistence.PersistenceCoordinator>();
                     int firstDisplayId = Sockseek.Core.Jobs.JobDisplayIds.Next();
                     Sockseek.Core.Jobs.JobDisplayIds.ContinueAfter(firstDisplayId + retainedCount * 2);

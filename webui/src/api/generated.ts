@@ -11164,7 +11164,7 @@ export interface components {
             query: components["schemas"]["JobQuery"];
             /**
              * Format: int32
-             * @default 80
+             * @default 160
              */
             limit: number;
         };
@@ -11932,6 +11932,10 @@ export interface components {
             resolvedFolderUsername?: null | string;
             resolvedFolderPath?: null | string;
             rejections?: null | components["schemas"]["ResultRejectionCount"][];
+            /** Format: int32 */
+            minTrackCount?: null | number;
+            /** Format: int32 */
+            maxTrackCount?: null | number;
         };
         JobPayloadDtoExtractJobPayloadDto: {
             /** @enum {string} */
@@ -12062,6 +12066,8 @@ export interface components {
             lastAttemptedFile?: null | components["schemas"]["PeerFileDto"];
             fallback?: null | components["schemas"]["FallbackSourceDto"];
             rejections?: null | components["schemas"]["ResultRejectionCount"][];
+            /** Format: int32 */
+            lengthTolerance?: null | number;
         };
         JobPreviewNodeDto: {
             ref: string;

@@ -10,9 +10,21 @@ namespace Sockseek.Core.Extractors;
         public JobSourceInfo? DescribeSource(ExtractJob source, Job item)
         {
             if (ReferenceEquals(source, item)) return new(Detail: "CSV import", PreviewDetail: "CSV import");
-            string? detail = item is JobList ? "Mixed jobs"
+            string? detail = item is JobList list ? ContentSummary(list)
                 : item is SongJob or AlbumJob && item.LineNumber > 0 ? $"CSV row {item.LineNumber}" : null;
             return detail is null ? null : new(Detail: detail, PreviewDetail: detail);
+        }
+
+        private static string ContentSummary(JobList list)
+        {
+            int albums = 0;
+            foreach (Job job in list.Jobs)
+                if (job is AlbumJob) albums++;
+            int tracks = list.Count - albums;
+            static string Count(int count, string noun) => $"{count} {noun}{(count == 1 ? "" : "s")}";
+            return albums == 0 ? Count(tracks, "track")
+                : tracks == 0 ? Count(albums, "album")
+                : $"{Count(albums, "album")}, {Count(tracks, "track")}";
         }
 
         [GeneratedRegex(@"\(.*?\)")]
@@ -62,7 +74,7 @@ namespace Sockseek.Core.Extractors;
             if (reverse)
                 rows.Reverse();
 
-            var csvName = Path.GetFileNameWithoutExtension(csvFilePath);
+            var csvName = Path.GetFileNameWithoutExtension(csvFilePath).Trim();
             var list = new JobList { ItemName = csvName, EnablesIndexByDefault = true };
             list.AddRange(rows.Skip(offset).Take(maxTracks));
             return list;
@@ -71,7 +83,7 @@ namespace Sockseek.Core.Extractors;
         // Returns a list of rows — either SongJob (song row) or AlbumJob (album row).
         async Task<List<Job>> ParseCsvRows(string path, string artistCol = "", string trackCol = "",
             string lengthCol = "", string albumCol = "", string descCol = "", string ytIdCol = "", string trackCountCol = "",
-            string timeUnit = "s", bool ytParse = false, IJobLog? log = null)
+            string timeUnit = AutoTimeFormat, bool ytParse = false, IJobLog? log = null)
         {
             log ??= ExtractorContext.None.Log;
             ValidateTimeFormat(timeUnit);
@@ -240,6 +252,11 @@ namespace Sockseek.Core.Extractors;
             if (string.IsNullOrEmpty(format))
                 throw new ArgumentException("Duration format string empty");
             duration = LettersRegex().Replace(duration, "");
+            if (format == AutoTimeFormat)
+            {
+                // Seconds, or a clock time: "124", "2:04", "1:02:04".
+                format = duration.Count(c => c == ':') switch { 0 => "s", 1 => "m:s", _ => "h:m:s" };
+            }
             var formatParts   = NonWordRegex().Split(format).Where(s => !string.IsNullOrEmpty(s)).ToArray();
             var durationParts = NonWordRegex().Split(duration).Where(s => !string.IsNullOrEmpty(s)).ToArray();
             if (formatParts is ["m", "s"] && durationParts.Length == 3 && duration.Count(c => c == ':') == 2)
@@ -261,8 +278,12 @@ namespace Sockseek.Core.Extractors;
             return totalSeconds;
         }
 
+        public const string AutoTimeFormat = "auto";
+
         public static void ValidateTimeFormat(string format)
         {
+            if (format == AutoTimeFormat)
+                return;
             var parts = NonWordRegex()
                 .Split(format)
                 .Where(part => !string.IsNullOrWhiteSpace(part))

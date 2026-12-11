@@ -9,10 +9,15 @@ namespace Sockseek.Core.Services;
 public sealed class RejectionTally
 {
     private readonly int[] counts = new int[Enum.GetValues<ResultRejection>().Length];
+    private int evaluated;
+
+    /// <summary>Whether any result was judged at all, passed or not: a peer answered.</summary>
+    public bool AnyEvaluated => Volatile.Read(ref evaluated) != 0;
 
     /// <summary>Counts a rejection and reports whether the result passed.</summary>
     public bool Admit(ResultRejection rejection)
     {
+        if (evaluated == 0) Volatile.Write(ref evaluated, 1);
         if (rejection == ResultRejection.None) return true;
         Interlocked.Increment(ref counts[(int)rejection]);
         return false;
@@ -20,6 +25,7 @@ public sealed class RejectionTally
 
     public void Add(ResultRejection rejection, int count = 1)
     {
+        if (evaluated == 0) Volatile.Write(ref evaluated, 1);
         if (rejection != ResultRejection.None && count > 0)
             Interlocked.Add(ref counts[(int)rejection], count);
     }

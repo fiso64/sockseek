@@ -1,4 +1,4 @@
-import { nestedPageSize, type DaemonApiClient } from '../../api/client';
+import { jobPageSize, type DaemonApiClient } from '../../api/client';
 import type { DaemonLiveClient, LiveConnectionStatus } from '../../api/live';
 import { updatedJob } from '../../api/state.svelte';
 import type { JobSummaryDto, Schema } from '../../api/types';
@@ -28,7 +28,7 @@ export class JobListController {
   scrollTop = 0;
   private rows = new Map<string, JobSummaryDto>();
   private ids: string[] = [];
-  private limit = nestedPageSize;
+  private limit = jobPageSize;
   private active = false;
   private status: LiveConnectionStatus = 'connecting';
   private generation = 0;
@@ -56,7 +56,7 @@ export class JobListController {
 
   loadMore(): void {
     if (!this.cursor || this.loading) return;
-    this.limit += nestedPageSize;
+    this.limit += jobPageSize;
     this.refresh();
   }
 

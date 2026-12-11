@@ -1893,7 +1893,7 @@
             "schema": {
               "type": "integer",
               "format": "int32",
-              "default": 80
+              "default": 160
             }
           }
         ],
@@ -15398,7 +15398,7 @@
           "limit": {
             "type": "integer",
             "format": "int32",
-            "default": 80
+            "default": 160
           }
         }
       },
@@ -18171,6 +18171,20 @@
             "items": {
               "$ref": "#/components/schemas/ResultRejectionCount"
             }
+          },
+          "minTrackCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "maxTrackCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -18658,6 +18672,13 @@
             "items": {
               "$ref": "#/components/schemas/ResultRejectionCount"
             }
+          },
+          "lengthTolerance": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },

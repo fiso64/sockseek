@@ -13,7 +13,7 @@ public sealed class JobSettingsComposerTests
     {
         var composer = new JobSettingsComposer(null, ProfileCatalog.Empty);
         var song = new SongJob(new SongQuery()) { SelectionSource = JobSelectionSource.ManualSearch };
-        foreach (string requested in new[] { "", "{foldername}/{filename}" })
+        foreach (string requested in new[] { OutputSettings.AutoNameFormat, "{foldername}/{filename}" })
         {
             var composed = composer.ComposeDetailed(new DownloadSettings(), song, request: new(
                 Download: new SettingsPatch([new("Output.NameFormat", requested)])));
@@ -37,7 +37,7 @@ public sealed class JobSettingsComposerTests
 
         Assert.IsTrue(automatic.PreferCommonTrackCount);
         Assert.AreEqual(5_000, automatic.SearchTimeout);
-        Assert.AreEqual(2, automatic.FallbackLevel);
+        Assert.AreEqual(3, automatic.FallbackLevel);
         Assert.IsFalse(picked.PreferCommonTrackCount);
         Assert.AreEqual(5_000, picked.SearchTimeout);
         Assert.IsFalse(manual.Settings.Search.PreferCommonTrackCount);

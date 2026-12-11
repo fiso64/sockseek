@@ -56,8 +56,8 @@
 <div data-testid="job-row" data-job-kind={job.display.kind} data-keyboard-item={identity.jobId} tabindex="-1"
   class="search-history-row" class:panel={separate} class:inset={separate} class:automatic-history-row={!search}>
   <button type="button" data-testid="job-open" data-keyboard-focus class="search-history-open"
-    class:automatic-history-open={!search} onclick={() => onopen(job)}>
-    <span class="file-type-mark job-kind-mark" data-kind={mark.tone} role="img" aria-label={typeLabel} title={typeLabel}>{mark.word}</span>
+    class:automatic-history-open={!search} class:unmarked={!mark} onclick={() => onopen(job)}>
+    {#if mark}<span class="file-type-mark job-kind-mark" data-kind={mark.tone} role="img" aria-label={typeLabel} title={typeLabel}>{mark.word}</span>{/if}
     <span class="search-history-copy">
       <span class="search-history-query">{title}</span>
       <!-- No whitespace between parts: the separators supply the spacing. -->
@@ -83,7 +83,7 @@
     <!-- Download statuses share one column; a search shows one only while it is not complete. -->
     {#if showStatus}
       <span class="job-row-status">
-        {#if !search}<span class="status-label job-row-status-minimum" aria-hidden="true">Complete</span>{/if}
+        {#if !search}<span class="status-label job-row-status-minimum" aria-hidden="true">Downloading</span>{/if}
         <span class={`status-label search-status-badge ${statusClass}`}>{statusLabel}</span>
       </span>
     {/if}

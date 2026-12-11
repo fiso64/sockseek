@@ -1,5 +1,5 @@
 import { jobSummary } from './job-fixture';
-import { nestedPageSize } from '../api-defaults';
+import { jobPageSize } from '../api-defaults';
 import { expect, test, vi } from 'vitest';
 import { JobListController, jobsTabQuery } from '../src/domains/jobs/job-list.svelte';
 import type { DaemonLiveClient } from '../src/api/live';
@@ -100,7 +100,7 @@ test('Jobs uses one server scope for navigation, expansion and authoritative rec
   expect(f.controller.loading).toBe(true);
   expect(f.observe).not.toHaveBeenCalled();
   f.controller.setActive(true, 'connected');
-  expect(f.observe.mock.lastCall?.[0].limit).toBe(nestedPageSize);
+  expect(f.observe.mock.lastCall?.[0].limit).toBe(jobPageSize);
   expect(f.observe.mock.lastCall?.[0].query.kind).toBe('Search');
   f.subscriptions[0]!.next(listSnapshot(listedJob('2', 20), listedJob('1')));
   const unchanged = f.controller.items[1];
@@ -111,7 +111,7 @@ test('Jobs uses one server scope for navigation, expansion and authoritative rec
   expect(f.controller.items[0]!.lifecycle.terminalOutcome).toBe('Succeeded');
   f.controller.loadMore();
   expect(f.subscriptions[0]!.stop).toHaveBeenCalledOnce();
-  expect(f.observe.mock.lastCall?.[0].limit).toBe(2 * nestedPageSize);
+  expect(f.observe.mock.lastCall?.[0].limit).toBe(2 * jobPageSize);
   f.subscriptions[1]!.next(listSnapshot(listedJob('2', 0), listedJob('1', 0)));
   expect(f.controller.items[0]!.lifecycle.lifecycleState).toBe('Running');
   f.subscriptions[1]!.error(new Error('Connection interrupted'));
@@ -121,7 +121,7 @@ test('Jobs uses one server scope for navigation, expansion and authoritative rec
   expect(f.controller.error).toBeNull();
   expect(f.controller.items.map(row => row.jobId)).toEqual(['2', '1']);
   f.controller.setActive(true, 'connected');
-  expect(f.observe.mock.lastCall?.[0].limit).toBe(2 * nestedPageSize);
+  expect(f.observe.mock.lastCall?.[0].limit).toBe(2 * jobPageSize);
   f.subscriptions[2]!.next(listSnapshot(listedJob('3', 0)));
   f.subscriptions[1]!.next(listSnapshot(listedJob('99')));
   expect(f.controller.items.map(row => row.jobId)).toEqual(['3']);
@@ -161,8 +161,8 @@ test('Download jobs scopes exclude searches and retrievals before paging and ret
   downloads.loadMore();
   downloads.setActive(false, 'connected');
   f.controller.setActive(true, 'connected');
-  expect(f.observe.mock.lastCall?.[0]).toMatchObject({ limit: nestedPageSize, query: { kind: 'Search' } });
+  expect(f.observe.mock.lastCall?.[0]).toMatchObject({ limit: jobPageSize, query: { kind: 'Search' } });
   f.controller.setActive(false, 'connected');
   downloads.setActive(true, 'connected');
-  expect(f.observe.mock.lastCall?.[0].limit).toBe(2 * nestedPageSize);
+  expect(f.observe.mock.lastCall?.[0].limit).toBe(2 * jobPageSize);
 });

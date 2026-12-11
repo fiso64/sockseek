@@ -77,6 +77,11 @@ namespace Tests.ClientTests
             KickedFromServer?.Invoke(this, EventArgs.Empty);
         }
 
+        public override string Username => "mock-user";
+
+        public override void Disconnect(string? message = null, Exception? exception = null)
+            => RaiseStateChanged(SoulseekClientStates.Disconnected, exception);
+
         public void RaiseExcludedSearchPhrases(params string[] phrases)
             => ExcludedSearchPhrasesReceived?.Invoke(this, phrases);
 

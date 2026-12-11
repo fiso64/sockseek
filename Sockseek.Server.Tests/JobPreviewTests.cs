@@ -527,7 +527,7 @@ public sealed class JobPreviewTests
                     null,
                     10,
                     CancellationToken.None))!;
-                Assert.AreEqual("Mixed jobs", listPage.Items.Single().SourceDetail);
+                Assert.AreEqual("2 tracks", listPage.Items.Single().SourceDetail);
 
                 PageDto<JobPreviewNodeDto> resultPage = (await coordinator.GetNodesAsync(
                     preview.PreviewId,

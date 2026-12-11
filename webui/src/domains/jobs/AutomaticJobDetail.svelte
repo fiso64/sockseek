@@ -9,7 +9,7 @@
   import { newJobStartFromRerun, type NewJobStart } from './submission';
   import TransferItemActionButton from '../../components/items/TransferItemActionButton.svelte';
   import { audioAttributes, basename, type TransferPresentation } from '../presentation/items';
-  import { daemonApi, defaultPageSize, nestedPageSize } from '../../api/client';
+  import { daemonApi, defaultPageSize, jobPageSize } from '../../api/client';
   import { DaemonApiError } from '../../api/http';
   import type { JobSummaryDto, Schema } from '../../api/types';
   import type { DaemonLiveClient, LiveConnectionStatus } from '../../api/live';
@@ -20,12 +20,12 @@
   import { directoryManifestFileRow, directoryKnownSize } from './directory-files';
   import { canReuseJobDetail, jobDetailVersion, startJobDetailRefresh, loadJobAncestors, readJobSummaries, type JobSummaryRead } from './detail-reads';
   import { completedExtract, presentedChildren, resolvePresentedJob } from './presentation';
-  import { jobDetailInfo } from './detail-info';
+  import { jobDetailInfo, jobRequestFacts } from './detail-info';
   import { jobStatusLabel, jobStatusClass, jobTransferTone } from './status';
   import { jobKindLabel, jobName, jobTypeLine } from './kind';
   import { canDeleteSubmission } from './deletion';
   import RelativeTime from '../../components/RelativeTime.svelte';
-  import { formatCount, humanizeStateValue } from '../../app/format';
+  import { formatCount, formatSpeed, humanizeStateValue } from '../../app/format';
   import Icon from '../../components/Icon.svelte';
   import { searchDraftFromJob, type SearchDraft } from '../search/model';
   import FileItemCard from '../../components/items/FileItemCard.svelte';
@@ -96,7 +96,7 @@
   let liveRoot = $derived(liveJobsById.get(jobId));
   // A parent can enter RunningChildren before its first displayed children are
   // registered. Observe their arrival, not progress or every undisplayed child.
-  let liveChildExtent = $derived(Math.min(observedChildCount ?? 0, nestedPageSize));
+  let liveChildExtent = $derived(Math.min(observedChildCount ?? 0, jobPageSize));
   let liveDetailVersion = $derived(`${liveChildExtent}:${jobDetailVersion(liveRoot ?? undefined)}`);
   let observedDetailVersion = '';
   let invalidateDetail: () => void = () => {};
@@ -201,6 +201,9 @@
     && !ancestors.some(ancestor => ancestor.display.kind === 'Album'
       || jobName(ancestor) === payload.query.album)
     ? payload.query.album : null);
+  // A song or album lists what was asked for; other jobs describe themselves.
+  let requested = $derived(payload?.kind === 'Song' || payload?.kind === 'Album');
+  let requestFacts = $derived(jobRequestFacts(payload, albumContext));
   let relatedTotal = $derived.by(() => {
     const complete = relatedList && !relatedList.loading && !relatedList.cursor && !relatedList.error;
     if (payload?.kind === 'Album') return complete ? relatedRows.length : null;
@@ -498,13 +501,15 @@
     </div>
     {#if job}
       <div class="detail-heading-meta job-detail-meta">
-        {#each ancestors as ancestor (ancestor.jobId)}
+        <!-- The back link names the parent; only what lies above it needs a path. -->
+        {#each ancestors.slice(0, -1) as ancestor (ancestor.jobId)}
           {@const name = jobName(ancestor) ?? 'Parent job'}
           <button type="button" title={name} onclick={() => onopenjob(ancestor)}>{name}</button><span aria-hidden="true">/</span>
         {/each}
-        {#if albumContext}<span>{albumContext}</span><span aria-hidden="true">/</span>{/if}
-        <span>{jobTypeLine(job)}</span>
+        <span>{requested ? jobKindLabel(job.display.kind) : jobTypeLine(job)}</span>
         <div class="detail-heading-facts job-detail-heading-summary">
+          {#each requestFacts as fact}<span>{fact}</span>{/each}
+          {#if requested && job.display.sourceDetail}<span>{job.display.sourceDetail}</span>{/if}
           {#if job.display.createdAtUtc}<span class="job-detail-age"><RelativeTime timestamp={job.display.createdAtUtc} /></span>{/if}
           {#if !info && !hasContent}<TransferStateLabel transfer={detailTransfer} class={`search-status-badge ${jobStatusClass(job)}`}>{jobStatusLabel(job)}</TransferStateLabel>{/if}
         </div>
@@ -586,7 +591,7 @@
         <div class="job-source-summary">
           <span class="job-source-identity">From: {#if target}<UsernameLink username={target.username} actions={userActions} />{:else}{selectedFile.sourceName}{/if}</span>
           {#if target && payload?.kind === 'Song'}
-            {#if selectedPeerUploadSpeed != null}<span>{(Number(selectedPeerUploadSpeed) / 1_000_000).toFixed(1)} MB/s</span>{/if}
+            {#if formatSpeed(selectedPeerUploadSpeed)}<span title="Upload speed reported in this search">{formatSpeed(selectedPeerUploadSpeed)}</span>{/if}
             {#if selectedPeerHasFreeUploadSlot != null}<span title="Slot availability when the peer answered the search" class:available={selectedPeerHasFreeUploadSlot}>{selectedPeerHasFreeUploadSlot ? 'Free slot' : 'No free slot'}</span>{/if}
           {/if}
         </div>

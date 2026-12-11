@@ -53,8 +53,8 @@ Input
 Downloads
 
   -o, --output-dir <path>         Download directory
-  --name-format <format>          Name format for downloaded tracks; empty uses the built-in
-                                  layout. See `--help name-format`
+  --name-format <format>          Name format for downloaded tracks (default: auto, the
+                                  built-in layout). See `--help name-format`
   --on-complete <command>         Run a command when a download completes. See `--help
                                   on-complete`
 
@@ -203,15 +203,16 @@ Automatic Downloads
 
   Fallbacks
 
-    --fallback-level <0-3>          Try simpler searches when no results are found.
+    --fallback-level <0-4>          Try other searches when no results are found.
                                     0: normal searches only
                                     1: retry with the first artist, without feat./ft. credits
-                                    2: also try each remaining artist (default;
-                                    0 for search-bar searches)
-                                    3: also try broader searches for artist/album/title only and
+                                    2: also try each remaining artist
+                                    3: also search with wildcards, to get past phrases the
+                                    server blocks (default; 0 for search-bar searches)
+                                    4: also try broader searches for artist/album/title only and
                                     relax length requirements.
     --max-fallback-attempts <num>   Maximum fallback searches when no results are found (default: 8)
-    -d, --desperate                 Equivalent to --fallback-level 3
+    -d, --desperate                 Equivalent to --fallback-level 4
 
     --yt-dlp-fallback               Use yt-dlp to download songs that weren't found on
                                     Soulseek. yt-dlp must be available from the command line.
@@ -321,7 +322,8 @@ Extractors
     --yt-id-col <name>              YouTube video id column (improves --yt-parse)
 
     --time-format <format>          Time format in Length column of the CSV file (e.g h:m:s.ms
-                                    for durations like 1:04:35.123). Default: s
+                                    for durations like 1:04:35.123). Default: auto (seconds,
+                                    m:s or h:m:s)
     --yt-parse                      Enable if the CSV contains YouTube video titles and channel
                                     names; attempt to parse them into title and artist names.
 
@@ -739,7 +741,7 @@ Ranking and filtering
     const string nameFormatHelp = @"
 Name format
   Use --name-format to choose how Sockseek names downloaded files and arranges them in folders.
-  When --name-format is blank (the default), songs keep their filenames, albums and whole folders
+  When --name-format is auto (the default), songs keep their filenames, albums and whole folders
   keep their tree, and a named list or playlist may add an enclosing folder.
   Suppose 01.flac has the artist tag North Yard and the title tag Opening. Sockseek substitutes
   those values wherever you write {artist} and {title}:

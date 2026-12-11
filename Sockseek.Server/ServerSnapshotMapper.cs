@@ -83,7 +83,9 @@ public static class ServerSnapshotMapper
                 ToDirectoryDownloadStateDto(album.Directory),
                 album.ResolvedTarget?.Username,
                 album.ResolvedTarget?.FolderPath,
-                album.Rejections),
+                album.Rejections,
+                RequiredTrackCount(album.Definition?.ProjectionSettings.NecessaryFolder.MinTrackCount),
+                RequiredTrackCount(album.Definition?.ProjectionSettings.NecessaryFolder.MaxTrackCount)),
             RemoteFileJobSnapshotPayload remoteFile => new RemoteFileJobPayloadDto(
                 ToPeerFileTargetDto(remoteFile.Target),
                 remoteFile.OutputPath.Components,
@@ -110,7 +112,9 @@ public static class ServerSnapshotMapper
                 retrieve.RetrievalOutcome.ToServer()),
             AlbumExecutionPayload album => new AlbumJobPayloadDto(
                 ToAlbumQueryDto(album.Query), album.ResultCount, ToDirectoryDownloadStateDto(album.Directory),
-                album.ResolvedTarget?.Username, album.ResolvedTarget?.FolderPath, album.Rejections),
+                album.ResolvedTarget?.Username, album.ResolvedTarget?.FolderPath, album.Rejections,
+                RequiredTrackCount(album.Definition?.ProjectionSettings.NecessaryFolder.MinTrackCount),
+                RequiredTrackCount(album.Definition?.ProjectionSettings.NecessaryFolder.MaxTrackCount)),
             RemoteDirectoryExecutionPayload directory => new RemoteDirectoryJobPayloadDto(
                 directory.SourceKind == RemoteDirectorySourceSnapshotKind.PeerDirectory
                     ? RemoteDirectorySourceKindDto.PeerDirectory : RemoteDirectorySourceKindDto.Resolved,
@@ -118,10 +122,10 @@ public static class ServerSnapshotMapper
                 ToDirectoryDownloadStateDto(directory.Directory), directory.DisplayRoot),
             SongGroupsExecutionPayload group => new SongGroupsJobPayloadDto(
                 ToSongQueryDto(group.Query), group.Outcomes.Total, group.Outcomes.Completed,
-                group.Outcomes.Succeeded, group.Outcomes.Failed),
+                group.Outcomes.Succeeded, group.Outcomes.Failed, group.Outcomes.Skipped),
             JobListExecutionPayload list => new JobListPayloadDto(
                 list.Outcomes.Total, list.Outcomes.Total - list.Outcomes.Completed,
-                list.Outcomes.Completed, list.Outcomes.Succeeded, list.Outcomes.Failed),
+                list.Outcomes.Completed, list.Outcomes.Succeeded, list.Outcomes.Failed, list.Outcomes.Skipped),
             RetrieveFolderExecutionPayload retrieve => new RetrieveFolderJobPayloadDto(
                 retrieve.Directory.FolderPath, retrieve.Directory.Username, retrieve.NewFilesFoundCount,
                 retrieve.RetrievalOutcome.ToServer()),
@@ -245,8 +249,16 @@ public static class ServerSnapshotMapper
             song.ExactTarget == null ? null : ToPeerFileTargetDto(song.ExactTarget),
             ToPeerFileDto(song.LastAttemptedCandidate),
             ToFallbackSourceDto(song.Fallback),
-            song.Rejections);
+            song.Rejections,
+            RequiredLengthTolerance(song));
     }
+
+    // The conditions a job searched with are known once its search has started.
+    private static int? RequiredLengthTolerance(SongJobSnapshotPayload song)
+        => song.Query.Length > 0 && song.Definition?.ProjectionSettings.NecessaryFile.LengthTolerance is >= 0 and var tolerance
+            ? tolerance : null;
+
+    private static int? RequiredTrackCount(int? count) => count > 0 ? count : null;
 
     internal static FallbackSourceDto? ToFallbackSourceDto(FallbackSource? source)
         => source == null ? null : new(source.Provider, source.Title, source.Reference);

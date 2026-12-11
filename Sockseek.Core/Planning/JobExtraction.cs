@@ -26,7 +26,7 @@ public static class JobExtraction
             .ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         if (source.UploadedFilePath is not null && result is JobList)
-            result.ItemName = Path.GetFileNameWithoutExtension(source.Input);
+            result.ItemName = Path.GetFileNameWithoutExtension(source.Input).Trim();
         return new(Normalize(source, result, settings.UpgradeToAlbum, extractor), inputType, extractor);
     }
 

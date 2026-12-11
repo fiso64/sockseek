@@ -49,6 +49,7 @@ export interface CursorPage<T> {
 
 export const defaultPageSize = 500;
 export const nestedPageSize = __DEFAULT_NESTED_PAGE_SIZE__;
+export const jobPageSize = __DEFAULT_JOB_PAGE_SIZE__;
 export const searchFilePageSize = 100;
 export const searchDirectoryPageSize = 50;
 
@@ -127,7 +128,7 @@ export class DaemonApiClient {
     return this.http.get(`/job-previews/${encodeURIComponent(previewId)}${queryString({ waitForCompletion: waitForCompletion || undefined })}`, signal);
   }
 
-  getJobPreviewNodes(previewId: string, parentRef?: string | null, cursor?: string | null, limit = nestedPageSize, signal?: AbortSignal): Promise<CursorPage<Schema<'JobPreviewNodeDto'>>> {
+  getJobPreviewNodes(previewId: string, parentRef?: string | null, cursor?: string | null, limit = jobPageSize, signal?: AbortSignal): Promise<CursorPage<Schema<'JobPreviewNodeDto'>>> {
     return this.http.get(`/job-previews/${encodeURIComponent(previewId)}/nodes${queryString({ parentRef, cursor, limit })}`, signal);
   }
 

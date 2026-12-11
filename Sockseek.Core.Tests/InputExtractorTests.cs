@@ -454,6 +454,10 @@ namespace Tests.Extractors
 
         [TestMethod]
         [DataRow("200", "s", 200)]
+        [DataRow("200", "auto", 200)]
+        [DataRow("2:03", "auto", 123)]
+        [DataRow("1:02:03", "auto", 3723)]
+        [DataRow("2:03", "s", -1)]
         [DataRow("2:03", "m:s", 123)]
         [DataRow("1:02:03", "m:s", 3723)]
         [DataRow("1:02:03:04", "m:s", -1)]

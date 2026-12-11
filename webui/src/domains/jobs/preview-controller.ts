@@ -1,5 +1,5 @@
 import { randomUUID } from '../../app/uuid';
-import { daemonApi, nestedPageSize, type DaemonApiClient } from '../../api/client';
+import { daemonApi, jobPageSize, type DaemonApiClient } from '../../api/client';
 import { DaemonApiError } from '../../api/http';
 import type { Schema } from '../../api/types';
 import { sameWireInteger } from '../../api/types';
@@ -136,7 +136,7 @@ export class PreviewController {
     const pending: Branch = { items: previous?.items ?? [], nextCursor: previous?.nextCursor ?? null, loading: true, error: null };
     this.publish({ ...this.state, branches: new Map(this.state.branches).set(parentRef, pending) });
     try {
-      const page = await this.api.getJobPreviewNodes(summary.previewId, parentRef, pending.nextCursor, nestedPageSize, signal);
+      const page = await this.api.getJobPreviewNodes(summary.previewId, parentRef, pending.nextCursor, jobPageSize, signal);
       if (signal.aborted || this.state.branches.get(parentRef) !== pending) return;
       if (page.items.some((node) => (node.parentRef ?? null) !== parentRef)) throw new Error('Preview returned nodes from a different parent.');
       this.publish({ ...this.state, branches: new Map(this.state.branches).set(parentRef, { items: [...pending.items, ...page.items], nextCursor: page.nextCursor ?? null, loading: false, error: null }) });

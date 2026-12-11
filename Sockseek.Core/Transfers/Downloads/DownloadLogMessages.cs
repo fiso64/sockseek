@@ -42,18 +42,26 @@ internal static partial class DownloadLogMessages
     [LoggerMessage(3009, LogLevel.Debug, "Search completed for job {JobId} with {ResultCount} candidate files")]
     internal static partial void SearchCompleted(ILogger logger, Guid jobId, int resultCount);
 
+    [LoggerMessage(3023, LogLevel.Debug, "Search for job {JobId} repeats after a Soulseek connection loss")]
+    internal static partial void SearchRepeatedAfterConnectionLoss(ILogger logger, Guid jobId);
+
     [LoggerMessage(3010, LogLevel.Error, "Remote folder completion failed for directory hash {DirectoryHash}")]
     internal static partial void FolderCompletionFailed(ILogger logger, Exception exception, string directoryHash);
 
-    [LoggerMessage(3011, LogLevel.Debug, "Transfer {TransferId} attempt {AttemptCount}/{MaximumAttempts} failed for job {JobId}")]
-    internal static partial void TransferAttemptFailed(ILogger logger, Exception exception, Guid transferId, int attemptCount, int maximumAttempts, Guid jobId);
+    // Peers refusing, timing out and going offline are routine: callers pass the
+    // exception, and so its stack trace, only for a failure they cannot classify.
+    [LoggerMessage(3011, LogLevel.Debug, "Transfer {TransferId} attempt {AttemptCount}/{MaximumAttempts} failed for job {JobId}: {Failure}")]
+    internal static partial void TransferAttemptFailed(ILogger logger, Exception? exception, Guid transferId, int attemptCount, int maximumAttempts, Guid jobId, string failure);
 
     [LoggerMessage(3012, LogLevel.Information, "Started job {JobId} ({JobType})")]
     internal static partial void RootJobStarted(ILogger logger, Guid jobId, JobSnapshotKind jobType);
 
     internal static void RootJobFinished(ILogger logger, Job job, long durationMilliseconds)
     {
-        var state = job.StateSnapshot;
+        // An extraction that succeeded says nothing about the list it produced.
+        var state = (job is ExtractJob { Result: { } result } && job.StateSnapshot.TerminalOutcome == JobTerminalOutcome.Succeeded
+            ? result : job).StateSnapshot;
+        var list = job as JobList ?? (job as ExtractJob)?.Result as JobList;
         if (state.LifecycleState == JobLifecycleState.Running)
             RootJobUnsuccessful(logger, job.Id, durationMilliseconds, "execution stopped while the job was still running");
         else if (state.TerminalOutcome == JobTerminalOutcome.Failed)
@@ -70,6 +78,20 @@ internal static partial class DownloadLogMessages
             });
         else if (job is SearchJob search && state.TerminalOutcome == JobTerminalOutcome.Succeeded)
             SearchJobCompleted(logger, job.Id, durationMilliseconds, search.ResultCount, search.Session.LockedFileCount, search.Session.ObservedPeerCount);
+        else if (list != null && state.LifecycleState == JobLifecycleState.Terminal)
+        {
+            int succeeded = 0, skipped = 0, failed = 0;
+            foreach (var member in list.Jobs)
+            {
+                switch (member.StateSnapshot.TerminalOutcome)
+                {
+                    case JobTerminalOutcome.Succeeded or JobTerminalOutcome.PartialSuccess: succeeded++; break;
+                    case JobTerminalOutcome.Skipped: skipped++; break;
+                    case JobTerminalOutcome.Failed: failed++; break;
+                }
+            }
+            JobListCompleted(logger, job.Id, state.TerminalOutcome, durationMilliseconds, list.Count, succeeded, skipped, failed);
+        }
         else
             RootJobCompleted(logger, job.Id, durationMilliseconds, state.LifecycleState switch
             {
@@ -81,6 +103,9 @@ internal static partial class DownloadLogMessages
 
     [LoggerMessage(3022, LogLevel.Information, "Search {JobId} finished in {DurationMilliseconds} ms: {PublicCount} public files, {LockedCount} locked files, {PeerCount} peers")]
     private static partial void SearchJobCompleted(ILogger logger, Guid jobId, long durationMilliseconds, int publicCount, int lockedCount, int peerCount);
+
+    [LoggerMessage(3024, LogLevel.Information, "Job {JobId}: {Outcome} after {DurationMilliseconds} ms ({JobCount} jobs: {SucceededCount} succeeded, {SkippedCount} skipped, {FailedCount} failed)")]
+    private static partial void JobListCompleted(ILogger logger, Guid jobId, JobTerminalOutcome outcome, long durationMilliseconds, int jobCount, int succeededCount, int skippedCount, int failedCount);
 
     [LoggerMessage(3013, LogLevel.Information, "Job {JobId}: {Outcome} after {DurationMilliseconds} ms")]
     private static partial void RootJobCompleted(ILogger logger, Guid jobId, long durationMilliseconds, string outcome);

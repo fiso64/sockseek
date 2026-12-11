@@ -11,10 +11,10 @@ public class SearchFallbackConfigTests
         => ConfigManager.Bind(new ConfigFile("none", new Dictionary<string, ProfileEntry>()), ["Some input", .. args]).Download;
 
     [TestMethod]
-    public void Defaults_EnableBoundedLevelTwo()
+    public void Defaults_EnableBoundedLevelThree()
     {
         var search = Bind().Search;
-        Assert.AreEqual(2, search.FallbackLevel);
+        Assert.AreEqual(3, search.FallbackLevel);
         Assert.AreEqual(8, search.MaxFallbackAttempts);
     }
 
@@ -53,22 +53,22 @@ public class SearchFallbackConfigTests
     }
 
     [TestMethod]
-    public void Desperate_IsLevelThree_AndTheLaterOptionWins()
+    public void Desperate_IsLevelFour_AndTheLaterOptionWins()
     {
         Assert.AreEqual(0, Bind("--desperate", "--fallback-level", "0").Search.FallbackLevel);
-        Assert.AreEqual(3, Bind("--fallback-level", "0", "--desperate").Search.FallbackLevel);
+        Assert.AreEqual(4, Bind("--fallback-level", "0", "--desperate").Search.FallbackLevel);
 
         var remote = new DownloadSettings();
         RoundTrip(ConfigManager.CreateCliDownloadSettingsPatch(["--desperate", "--fallback-level", "0"])!).ApplyTo(remote);
         Assert.AreEqual(0, remote.Search.FallbackLevel);
         remote = new DownloadSettings();
         RoundTrip(ConfigManager.CreateCliDownloadSettingsPatch(["--fallback-level", "0", "--desperate"])!).ApplyTo(remote);
-        Assert.AreEqual(3, remote.Search.FallbackLevel);
+        Assert.AreEqual(4, remote.Search.FallbackLevel);
     }
 
     [TestMethod]
     [DataRow("--fallback-level", "-1")]
-    [DataRow("--fallback-level", "4")]
+    [DataRow("--fallback-level", "5")]
     [DataRow("--max-fallback-attempts", "-1")]
     [DataRow("--response-limit", "0")]
     public void InvalidLimits_AreRejected(string flag, string value)
@@ -76,7 +76,7 @@ public class SearchFallbackConfigTests
 
     [TestMethod]
     [DataRow("Search.FallbackLevel", -1)]
-    [DataRow("Search.FallbackLevel", 4)]
+    [DataRow("Search.FallbackLevel", 5)]
     [DataRow("Search.MaxFallbackAttempts", -1)]
     [DataRow("Search.ResponseLimit", 0)]
     public void RemotePatches_RejectInvalidLimits(string path, int value)

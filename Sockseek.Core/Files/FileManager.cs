@@ -194,7 +194,7 @@ public class FileManager
             }
 
             // Without a name format, other files already sit where the peer's layout put them.
-            if (string.IsNullOrEmpty(output.NameFormat))
+            if (output.UsesAutoLayout)
                 return;
             var nonAudioToOrganize = allFiles.OfType<RemoteFileJob>().ToList();
             if (nonAudioToOrganize.Count == 0)
@@ -223,7 +223,7 @@ public class FileManager
             if (string.IsNullOrEmpty(song.DownloadPath))
                 return;
 
-            if (output.NameFormat.Length == 0)
+            if (output.UsesAutoLayout)
             {
                 organized.Add(song);
                 return;

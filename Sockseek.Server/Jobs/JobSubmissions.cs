@@ -843,7 +843,7 @@ public sealed partial class JobSubmissions
         if (RetainedJobPayloadCodec.Read(owner) is SongJobSnapshotPayload song)
         {
             job = new SongJob(song.Query.ToQuery()) { ExactTarget = target };
-            if (string.IsNullOrWhiteSpace(settings.Output.NameFormat))
+            if (settings.Output.UsesAutoLayout)
                 settings.Output.ParentDir = Path.GetDirectoryName(row.LocalPath);
             else
                 job.InheritedFolders = command.InheritedFolders;

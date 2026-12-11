@@ -1,7 +1,27 @@
 import type { JobSummaryDto, Schema } from '../../api/types';
 import { formatCountWithNoun, humanizeStateValue } from '../../app/format';
+import { formatLength } from '../presentation/items';
 import { automaticJobCountStats } from './list-stats';
 import { jobOutcomeDetail, jobSkipExplanation, jobStatusLabel, rejectionLines } from './status';
+
+/** What a request asked for beyond its name, as the detail heading lists it when known. */
+export function jobRequestFacts(payload: Schema<'JobPayloadDto'> | null | undefined, album: string | null): string[] {
+  if (payload?.kind === 'Song') {
+    const facts = album ? [album] : [];
+    const length = Number(payload.query.length ?? 0);
+    // The tolerance is the one the search required; it is known once the job has searched.
+    if (length > 0) facts.push(payload.lengthTolerance == null ? formatLength(length) : `${formatLength(length)} ±${payload.lengthTolerance} s`);
+    return facts;
+  }
+  if (payload?.kind === 'Album') {
+    const min = payload.minTrackCount == null ? null : Number(payload.minTrackCount);
+    const max = payload.maxTrackCount == null ? null : Number(payload.maxTrackCount);
+    if (min != null && max != null) return [min === max ? formatCountWithNoun(min, 'track') : `${min}–${max} tracks`];
+    if (min != null) return [`at least ${formatCountWithNoun(min, 'track')}`];
+    if (max != null) return [`at most ${formatCountWithNoun(max, 'track')}`];
+  }
+  return [];
+}
 
 export interface JobDetailInfo {
   message: string;

@@ -237,6 +237,31 @@ public class SoulseekClientManagerTests
     }
 
     [TestMethod]
+    public async Task UnansweredServerProbe_DropsTheSessionAndReconnects()
+    {
+        var settings = new EngineSettings { Username = "user", Password = "pass" };
+        var client = new MockSoulseekClient([]);
+        var reconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int probes = 0;
+        client.Presence = _ => Interlocked.Increment(ref probes) == 1
+            ? throw new TimeoutException()
+            : UserPresence.Online;
+        await using var manager = new SoulseekClientManager(settings, client, null,
+            static (_, _) => Task.CompletedTask, serverProbeInterval: TimeSpan.FromMilliseconds(1));
+        bool dropped = false;
+        manager.StateChanged += state =>
+        {
+            if (!state.HasFlag(SoulseekClientStates.LoggedIn)) dropped = true;
+            else if (dropped) reconnected.TrySetResult();
+        };
+
+        await reconnected.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.AreEqual(1, client.ConnectCallCount);
+        await manager.WaitUntilReadyAsync().WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    [TestMethod]
     public async Task ShortLivedLoginsBackOffAndWaitersOnlyResumeAfterSessionSetup()
     {
         var settings = new EngineSettings { Username = "user", Password = "pass" };

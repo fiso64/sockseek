@@ -74,7 +74,7 @@ internal static class JobPreviewEndpoints
         CancellationToken cancellationToken,
         string? parentRef = null,
         string? cursor = null,
-        int limit = ServerProtocol.DefaultNestedPageSize)
+        int limit = ServerProtocol.DefaultJobPageSize)
     {
         PageDto<JobPreviewNodeDto>? page = await coordinator.GetNodesAsync(
             previewId,

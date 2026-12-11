@@ -20,7 +20,7 @@ public sealed record JobObservationUpdateDto(
 /// Displayed prefix of one job query. Increasing Limit expands the fetched extent;
 /// each observation begins with authoritative membership and rows, including on reconnect.
 /// </summary>
-public sealed record JobListScopeDto(JobQuery Query, int Limit = ServerProtocol.DefaultNestedPageSize);
+public sealed record JobListScopeDto(JobQuery Query, int Limit = ServerProtocol.DefaultJobPageSize);
 
 /// <summary>
 /// Initial WindowJobIds replaces the scope, regardless of revisions in an old scope.

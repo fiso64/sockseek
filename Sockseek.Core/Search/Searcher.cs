@@ -28,6 +28,8 @@ public partial class Searcher : IDisposable
     private readonly IPeerDirectorySource directorySource;
     private readonly ILoggerFactory loggerFactory;
     private readonly ILogger<Searcher> logger;
+    private readonly Func<CancellationToken, Task>? waitUntilReady;
+    private int connectionLosses;
 
     public Searcher(ISoulseekClient client,
                     IPeerFailureStats peerFailures,
@@ -36,9 +38,12 @@ public partial class Searcher : IDisposable
                     SearchEvents? searchEvents = null,
                     TimeProvider? timeProvider = null,
                     IPeerDirectorySource? directorySource = null,
-                    ILoggerFactory? loggerFactory = null)
+                    ILoggerFactory? loggerFactory = null,
+                    Func<CancellationToken, Task>? waitUntilReady = null)
     {
         this.client = client;
+        this.waitUntilReady = waitUntilReady;
+        client.StateChanged += OnClientStateChanged;
         this.peerFailures = peerFailures;
         this.downloadEvents = downloadEvents;
         this.searchEvents = searchEvents ?? new SearchEvents();
@@ -52,8 +57,15 @@ public partial class Searcher : IDisposable
         concurrencySemaphore = new SemaphoreSlim(concurrentSearches);
     }
 
+    private void OnClientStateChanged(object? sender, SoulseekClientStateChangedEventArgs e)
+    {
+        if (e.PreviousState.HasFlag(SoulseekClientStates.LoggedIn) && !e.State.HasFlag(SoulseekClientStates.LoggedIn))
+            Interlocked.Increment(ref connectionLosses);
+    }
+
     public void Dispose()
     {
+        client.StateChanged -= OnClientStateChanged;
         rateSemaphore.Dispose();
         concurrencySemaphore.Dispose();
         GC.SuppressFinalize(this);
@@ -133,8 +145,14 @@ public partial class Searcher : IDisposable
                     responseFilter: _ => true,
                     fileFilter: _ => true);
 
-            activityJob.UpdateActivity(JobActivityPhase.WaitingForSearchConcurrency);
-            await concurrencySemaphore.WaitAsync(ct);
+            // A search the user started does not queue behind a list's searches.
+            // The server's rate limit, in RunSearchAttempt, still applies to it.
+            bool queued = phaseOwner != null || job.SemanticRole != JobSemanticRole.UserRoot;
+            if (queued)
+            {
+                activityJob.UpdateActivity(JobActivityPhase.WaitingForSearchConcurrency);
+                await concurrencySemaphore.WaitAsync(ct);
+            }
             try
             {
                 if (job.DefaultFileProjection == null && job.DefaultFolderProjection == null)
@@ -144,7 +162,7 @@ public partial class Searcher : IDisposable
                     await RunSearchAttempts(job.NetworkQuery, session, attempt => Options(attempt.Timeout),
                         session.AddResponse, search, ct, activityJob, onSearch);
             }
-            finally { concurrencySemaphore.Release(); }
+            finally { if (queued) concurrencySemaphore.Release(); }
 
             activityJob.UpdateActivity(JobActivityPhase.ProcessingSearchResults);
             progress.Flush();
@@ -699,6 +717,9 @@ public partial class Searcher : IDisposable
             // Track execution counts admitted matches; raw album/user discovery
             // keeps its existing collection semantics while applying fallbacks.
             if (i > 0 && session.PublicFileCount != 0) break;
+            // Files a search option rejected never reach the session; the job's tally saw them.
+            if (batches[i][0].OnlyWhenUnanswered
+                && (session.ObservedPeerCount != 0 || ownerJob.Discovery?.Rejections.AnyEvaluated == true)) continue;
             await Task.WhenAll(batches[i].Select(attempt => RunSearchAttempt(
                 attempt.Query,
                 getSearchOptions(attempt),
@@ -709,23 +730,48 @@ public partial class Searcher : IDisposable
     private async Task RunSearchAttempt(SearchQuery query, SearchOptions options, Action<SearchResponse> responseHandler,
         CancellationToken ct, Job ownerJob, Action? onSearch = null)
     {
-        await rateSemaphore.WaitAsync(
-            () =>
+        while (true)
+        {
+            // A search sent while the server connection is down fails at once, and one
+            // cut short by a connection loss reports whatever arrived before it. Neither
+            // says anything about what peers share: wait for the login and search again.
+            if (waitUntilReady != null)
+                await waitUntilReady(ct);
+            int lossesBefore = Volatile.Read(ref connectionLosses);
+            await rateSemaphore.WaitAsync(
+                () =>
+                {
+                    ownerJob.UpdateActivity(JobActivityPhase.SearchRateLimited, rateSemaphore.NextResetTime);
+                    searchEvents.RaiseSearchRateLimited(rateSemaphore.NextResetTime);
+                },
+                () =>
+                {
+                    if (ownerJob.ActivityPhase == JobActivityPhase.SearchRateLimited)
+                        ownerJob.UpdateActivity(JobActivityPhase.Searching);
+                    searchEvents.RaiseSearchResumed();
+                },
+                ct);
+            ownerJob.UpdateActivity(JobActivityPhase.Searching);
+            onSearch?.Invoke();
+            try
             {
-                ownerJob.UpdateActivity(JobActivityPhase.SearchRateLimited, rateSemaphore.NextResetTime);
-                searchEvents.RaiseSearchRateLimited(rateSemaphore.NextResetTime);
-            },
-            () =>
+                await SoulseekSearchRunner.RunAsync(client, query, options, responseHandler, ct, logger);
+            }
+            catch (Exception) when (!ct.IsCancellationRequested && ConnectionWasLost(lossesBefore))
             {
-                if (ownerJob.ActivityPhase == JobActivityPhase.SearchRateLimited)
-                    ownerJob.UpdateActivity(JobActivityPhase.Searching);
-                searchEvents.RaiseSearchResumed();
-            },
-            ct);
-        ownerJob.UpdateActivity(JobActivityPhase.Searching);
-        onSearch?.Invoke();
-        await SoulseekSearchRunner.RunAsync(client, query, options, responseHandler, ct, logger);
+            }
+
+            if (!ConnectionWasLost(lossesBefore))
+                return;
+            ct.ThrowIfCancellationRequested();
+            DownloadLogMessages.SearchRepeatedAfterConnectionLoss(logger, ownerJob.Id);
+        }
     }
+
+    private bool ConnectionWasLost(int lossesBefore)
+        => waitUntilReady != null
+            && (Volatile.Read(ref connectionLosses) != lossesBefore
+                || !client.State.HasFlag(SoulseekClientStates.Connected | SoulseekClientStates.LoggedIn));
 
     internal static string CleanSearchString(string str, bool removeSpecialChars)
     {
@@ -817,5 +863,14 @@ public partial class Searcher : IDisposable
         ["look", "outside", "your", "window"],
         ["paper", "kingdom"],
         ["linkin", "park"],
+        ["winter", "wonderland"],
+        ["silver", "bells"],
+        ["first", "noel", "the"],
+        ["christmas", "song", "the"],
+        ["have", "yourself", "merry", "little", "christmas"],
+        ["comes", "here", "santa", "claus"],
+        ["herald", "hark", "angels", "sing"],
+        ["little", "boy"],
+        ["bethlehem", "little", "town"],
     ];
 }

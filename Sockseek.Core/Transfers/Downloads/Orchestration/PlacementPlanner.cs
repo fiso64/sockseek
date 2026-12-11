@@ -43,7 +43,7 @@ public sealed class PlacementPlanner(OutputScope outputScope)
         string parent = Path.GetFullPath(OutputScope.OutputParentDir(output));
         string placementRoot = PlacementRoot(output);
         string remoteLeaf = RemoteLeaf(target.Filename);
-        var plannedRelative = string.IsNullOrWhiteSpace(output.NameFormat)
+        var plannedRelative = output.UsesAutoLayout
             ? relativePath
             : RenderRelativePath(
                 target,
@@ -93,7 +93,7 @@ public sealed class PlacementPlanner(OutputScope outputScope)
         foreach (var entry in plan.Entries)
         {
             IReadOnlyList<string> components;
-            if (string.IsNullOrWhiteSpace(output.NameFormat))
+            if (output.UsesAutoLayout)
             {
                 string leaf = RemoteLeaf(entry.Target.Filename);
                 var tree = new List<string>(entry.RelativeDirectoryComponents.Count + 2);
@@ -130,7 +130,7 @@ public sealed class PlacementPlanner(OutputScope outputScope)
     // Containers supply the default hierarchy for every download type. An explicit
     // format replaces that hierarchy, and can opt back in with {default-folder}.
     private string PlacementRoot(OutputSettings output)
-        => Path.GetFullPath(string.IsNullOrWhiteSpace(output.NameFormat)
+        => Path.GetFullPath(output.UsesAutoLayout
             ? outputScope.DefaultDirectory(output)
             : OutputScope.OutputParentDir(output));
 

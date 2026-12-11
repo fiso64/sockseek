@@ -4,17 +4,18 @@ using Soulseek;
 
 namespace Sockseek.Core.Services;
 
-internal sealed record SearchAttempt(SearchQuery Query, FileConditions Conditions, int Timeout);
+/// <param name="OnlyWhenUnanswered">Run only if no peer has answered an earlier attempt.</param>
+internal sealed record SearchAttempt(SearchQuery Query, FileConditions Conditions, int Timeout, bool OnlyWhenUnanswered = false);
 
 // Each batch completes before the executor decides whether to try the next one.
 internal static class SearchAttemptPlanner
 {
-    private sealed record Variant(string Text, FileConditions Conditions, int Timeout);
+    private sealed record Variant(string Text, FileConditions Conditions, int Timeout, bool OnlyWhenUnanswered = false);
 
     public static IReadOnlyList<SearchAttempt[]> Create(SongQuery query, SearchSettings search)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(search.FallbackLevel);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(search.FallbackLevel, 3);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(search.FallbackLevel, 4);
         ArgumentOutOfRangeException.ThrowIfNegative(search.MaxFallbackAttempts);
 
         int level = search.FallbackLevel;
@@ -50,7 +51,7 @@ internal static class SearchAttemptPlanner
                     continue;
 
                 seen.Add((key, variant.Conditions));
-                attempts.Add(new SearchAttempt(networkQuery, variant.Conditions, variant.Timeout));
+                attempts.Add(new SearchAttempt(networkQuery, variant.Conditions, variant.Timeout, variant.OnlyWhenUnanswered));
                 if (!normalSearch)
                     remaining--;
             }
@@ -78,6 +79,11 @@ internal static class SearchAttemptPlanner
                 yield return batch;
 
         if (level >= 3)
+            foreach (var variant in BlockedPhraseFallbacks(query, title, search))
+                yield return [variant];
+        
+        // TODO: Level 4 isn't very useful in its current form, but could be.
+        if (level >= 4)
         {
             yield return AlbumAndLengthFallbacks(query, search);
             yield return BroadFallbacks(query, search);
@@ -112,7 +118,7 @@ internal static class SearchAttemptPlanner
         if (cleanTitle.Length == 0)
             yield break;
 
-        IEnumerable<string> artists = query.Artist.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        IEnumerable<string> artists = QueryMatching.ArtistNames(query.Artist);
         if (level == 1)
             artists = artists.Take(1);
 
@@ -122,6 +128,47 @@ internal static class SearchAttemptPlanner
             if (cleanArtist.Length > 0)
                 yield return WithDiacritics($"{cleanArtist} {cleanTitle}", search.NecessaryCond, search.SearchTimeout);
         }
+    }
+
+    // The server drops a search that contains every word of a phrase it blocks, and
+    // answers a word written as "*ord". Which phrases it blocks is not published, and
+    // each has a word in the artist or in the title, so wildcarding one field at a
+    // time gets past any of them. A blocked search is answered by nobody, so these
+    // run only then. Peers match a wildcard loosely; the wildcarded field is
+    // therefore required to match the result exactly.
+    private static IEnumerable<Variant> BlockedPhraseFallbacks(SongQuery query, string title, SearchSettings search)
+    {
+        string artist = QueryMatching.ArtistNames(query.Artist).FirstOrDefault()?.RemoveFt() ?? "";
+        title = title.RemoveFt();
+        if (artist.Length == 0 || title.Length == 0)
+            yield break;
+
+        bool clean = !search.NoRemoveSpecialChars;
+        if (Wildcarded(artist, clean) is { } wildArtist)
+            yield return new Variant($"{wildArtist} {title}",
+                new FileConditions(search.NecessaryCond) { StrictArtist = !query.ArtistMaybeWrong }, search.SearchTimeout, OnlyWhenUnanswered: true);
+        if (Wildcarded(title, clean) is { } wildTitle)
+            yield return new Variant($"{artist} {wildTitle}",
+                query.Title.Length > 0
+                    ? new FileConditions(search.NecessaryCond) { StrictTitle = true }
+                    : new FileConditions(search.NecessaryCond) { StrictAlbum = true },
+                search.SearchTimeout, OnlyWhenUnanswered: true);
+    }
+
+    // Words of one or two letters are left alone: a wildcard on them matches nearly anything.
+    private static string? Wildcarded(string text, bool removeSpecialChars)
+    {
+        string[] words = Searcher.CleanSearchString(text, removeSpecialChars)
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        bool any = false;
+        for (int i = 0; i < words.Length; i++)
+        {
+            if (words[i].Length < 3 || words[i][0] == '*')
+                continue;
+            words[i] = "*" + words[i][1..];
+            any = true;
+        }
+        return any ? string.Join(' ', words) : null;
     }
 
     private static IEnumerable<Variant> AlbumAndLengthFallbacks(SongQuery query, SearchSettings search)

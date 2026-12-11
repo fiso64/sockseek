@@ -312,7 +312,7 @@ public sealed class RemoteDirectoryJobTests
 
         JobPreparer.PrepareSubtree(job, settings);
 
-        Assert.AreEqual("", job.Config.Output.NameFormat);
+        Assert.AreEqual(OutputSettings.AutoNameFormat, job.Config.Output.NameFormat);
     }
 
     private static async Task Run(

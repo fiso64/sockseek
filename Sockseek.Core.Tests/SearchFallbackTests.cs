@@ -59,7 +59,7 @@ public class SearchFallbackTests
     {
         var client = new MockSoulseekClient([Response("Knock2")]);
         using var searcher = CreateSearcher(client);
-        var query = new SongQuery { Artist = "Henry Fong;Knock2;General Degree", Title = "Some Song", Length = 200 };
+        var query = new SongQuery { Artist = "Henry Fong;Knock2,General Degree", Title = "Some Song", Length = 200 };
         var song = new SongJob(query);
         var search = new SearchSettings { FallbackLevel = level };
         search.NecessaryCond.StrictArtist = true;
@@ -69,7 +69,7 @@ public class SearchFallbackTests
 
         Assert.AreEqual(calls, client.SearchCallCount);
         Assert.AreEqual(candidates, song.Candidates?.Count ?? 0);
-        Assert.AreEqual("Henry Fong;Knock2;General Degree", song.Query.Artist);
+        Assert.AreEqual("Henry Fong;Knock2,General Degree", song.Query.Artist);
     }
 
     [TestMethod]
@@ -116,7 +116,7 @@ public class SearchFallbackTests
         var client = new MockSoulseekClient([Response("Artist", length: 240)]);
         using var searcher = CreateSearcher(client);
         var song = new SongJob(new SongQuery { Artist = "Artist", Title = "Some Song", Album = "Some Song", Length = 200 });
-        var search = new SearchSettings { FallbackLevel = desperate ? 3 : 2 };
+        var search = new SearchSettings { FallbackLevel = desperate ? 4 : 2 };
         search.NecessaryCond.LengthTolerance = 3;
 
         await searcher.SearchSong(song, search, CancellationToken.None);
@@ -194,7 +194,6 @@ public class SearchFallbackTests
 
     [TestMethod]
     [DataRow("Simon & Garfunkel", "Simon", false)]
-    [DataRow("Tyler, the Creator", "Tyler", false)]
     [DataRow("AC/DC;Beyoncé", "AC_DC", true)]
     [DataRow("AC/DC;Beyoncé", "Beyonce", true)]
     [DataRow("First;Second", "Secondhand", false)]
@@ -295,10 +294,10 @@ public class SearchFallbackTests
     [TestMethod]
     public void Planner_DeduplicatesEffectiveQueriesAndKeepsConditionOverrides()
     {
-        var normal = SearchAttemptPlanner.Create(new SongQuery { Artist = "Artist;artist;Artist?", Title = "Song" }, new SearchSettings());
+        var normal = SearchAttemptPlanner.Create(new SongQuery { Artist = "Artist;artist;Artist?", Title = "Song" }, new SearchSettings { FallbackLevel = 2 });
         Assert.AreEqual(1, normal.SelectMany(x => x).Count());
 
-        var search = new SearchSettings { FallbackLevel = 3 };
+        var search = new SearchSettings { FallbackLevel = 4 };
         search.NecessaryCond.LengthTolerance = 3;
         var desperate = SearchAttemptPlanner.Create(new SongQuery { Artist = "Artist", Title = "Song", Length = 200 }, search);
         var sameText = desperate.SelectMany(x => x).Where(x => x.Query.SearchText == "artist song").ToArray();
@@ -312,11 +311,24 @@ public class SearchFallbackTests
     {
         var attempts = SearchAttemptPlanner.Create(
             new SongQuery { Artist = "Artist", Title = "Song", Length = 200 },
-            new SearchSettings { FallbackLevel = 3 });
+            new SearchSettings { FallbackLevel = 4 });
         var sameText = attempts.SelectMany(x => x).Where(x => x.Query.SearchText == "artist song").ToArray();
 
         Assert.AreEqual(1, sameText.Length);
         Assert.IsNull(sameText[0].Conditions.LengthTolerance);
+    }
+
+    [TestMethod]
+    public void Planner_LevelThreeWildcardsOneFieldAtATimeForUnansweredSearches()
+    {
+        var attempts = SearchAttemptPlanner.Create(new SongQuery { Artist = "Some Artist,Guest", Title = "A Good Tune" },
+            new SearchSettings { FallbackLevel = 3 }).SelectMany(x => x).Where(x => x.OnlyWhenUnanswered).ToArray();
+
+        CollectionAssert.AreEqual(new[] { "*ome *rtist a good tune", "some artist a *ood *une" },
+            attempts.Select(x => x.Query.SearchText).ToArray());
+        Assert.IsTrue(attempts[0].Conditions.StrictArtist && attempts[1].Conditions.StrictTitle);
+        Assert.IsFalse(SearchAttemptPlanner.Create(new SongQuery { Title = "A Good Tune" }, new SearchSettings { FallbackLevel = 3 })
+            .SelectMany(x => x).Any(x => x.OnlyWhenUnanswered));
     }
 
     [TestMethod]
@@ -383,10 +395,9 @@ public class SearchFallbackTests
 
     [TestMethod]
     [DataRow("Simon & Garfunkel")]
-    [DataRow("Tyler, the Creator")]
     public void Planner_DoesNotSplitConservativeArtistNames(string artist)
     {
-        var attempts = SearchAttemptPlanner.Create(new SongQuery { Artist = artist, Title = "Song" }, new SearchSettings());
+        var attempts = SearchAttemptPlanner.Create(new SongQuery { Artist = artist, Title = "Song" }, new SearchSettings { FallbackLevel = 2 });
         Assert.AreEqual(1, attempts.SelectMany(x => x).Count());
     }
 

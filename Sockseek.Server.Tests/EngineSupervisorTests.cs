@@ -1490,7 +1490,7 @@ public class EngineSupervisorTests
             var remote = extract?.Result as RemoteFileJob;
             Assert.IsNotNull(remote);
             await WaitForJobStateAsync(supervisor, remote.Id, ExpectedJobStatus.Succeeded);
-            Assert.AreEqual("", remote.Config.Output.NameFormat);
+            Assert.AreEqual(OutputSettings.AutoNameFormat, remote.Config.Output.NameFormat);
             Assert.IsTrue(File.Exists(Path.Combine(output, "File.bin")));
         }
         finally

@@ -1,4 +1,4 @@
-import { nestedPageSize } from '../api-defaults';
+import { jobPageSize } from '../api-defaults';
 import { readFile, readdir, rm } from 'node:fs/promises';
 import { performance } from 'node:perf_hooks';
 import type { Page } from '@playwright/test';
@@ -165,7 +165,7 @@ test('retains 100-candidate Song and group fallback without leaking peer penalti
     expect(new Set(browserDetailReads)).toEqual(new Set([root.jobId, songId].map(id => `/api/jobs/${id}`)));
     if (group) {
       expect(childPages.length).toBeGreaterThan(0);
-      expect(childPages.every(query => query.get('kind') === 'Song' && query.get('limit') === String(nestedPageSize))).toBe(true);
+      expect(childPages.every(query => query.get('kind') === 'Song' && query.get('limit') === String(jobPageSize))).toBe(true);
     } else expect(childPages).toHaveLength(0);
     page.off('request', onRequest);
     measurements.push({ mode, acceptanceMs, fallbackUiMs, detailMs, timelineMs, attemptsMs,

@@ -112,7 +112,8 @@ internal sealed class DownloadRunScope : IDisposable, IAsyncDisposable
             searchEvents,
             timeProvider,
             effectiveDirectorySource,
-            loggerFactory);
+            loggerFactory,
+            clientManager.WaitUntilReadyAsync);
         exactFileTransfers = new ExactPeerFileTransferRunner(
             client,
             clientManager,

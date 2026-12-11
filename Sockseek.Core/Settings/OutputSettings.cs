@@ -21,9 +21,23 @@ public class OutputSettings
         return value;
     }
 
-    /// Empty selects the built-in layout for every download mode.
+    public const string AutoNameFormat = "auto";
+
+    /// "auto" is the built-in layout: files keep their names and folders their tree.
+    /// A blank value means the same, and is stored as "auto".
     [SettingOption("--nf", "--name-format")]
-    public string NameFormat { get; set; } = "";
+    public string NameFormat
+    {
+        get;
+        set => field = string.IsNullOrWhiteSpace(value) || value.Trim().Equals(AutoNameFormat, StringComparison.OrdinalIgnoreCase)
+            ? AutoNameFormat : value.Trim();
+    } = AutoNameFormat;
+
+    // TODO: resolve "auto" to a real format per job type where the other mode defaults
+    // are resolved, and render any format that needs no tags before the download starts.
+    // The layouts behind this check (FileManager.GetSavePath, PlacementPlanner, the
+    // single-file retry) then become one renderer, and staging applies only to tag formats.
+    public bool UsesAutoLayout => NameFormat == AutoNameFormat;
 
     [SettingOption("--irs", "--invalid-replace-str")]
     public string InvalidReplaceStr { get; set; } = " ";

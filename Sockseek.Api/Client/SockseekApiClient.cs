@@ -237,7 +237,7 @@ public sealed class SockseekApiClient
         Guid previewId,
         string? parentRef = null,
         string? cursor = null,
-        int limit = ServerProtocol.DefaultNestedPageSize,
+        int limit = ServerProtocol.DefaultJobPageSize,
         CancellationToken ct = default)
     {
         string url = $"api/job-previews/{previewId}/nodes?limit={limit.ToString(System.Globalization.CultureInfo.InvariantCulture)}"
@@ -467,7 +467,7 @@ public sealed class SockseekApiClient
     public async Task<PageDto<JobSummaryDto>> GetJobsPageAsync(
         JobQuery query,
         string? cursor = null,
-        int limit = ServerProtocol.DefaultNestedPageSize,
+        int limit = ServerProtocol.DefaultJobPageSize,
         CancellationToken ct = default)
     {
         var url = "api/jobs"

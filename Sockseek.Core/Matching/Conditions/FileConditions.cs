@@ -209,8 +209,8 @@ namespace Sockseek.Core.Models;
                 return true;
 
             // Keep the common single-artist path allocation-free apart from existing preprocessing.
-            if (aname.Contains(';'))
-                return StrictStringAny(fname, aname, ';', optionalCredits: true, boundarySkipWs: false);
+            if (aname.AsSpan().ContainsAny(QueryMatching.ArtistSeparators))
+                return StrictStringAny(fname, aname, QueryMatching.ArtistSeparators, optionalCredits: true, boundarySkipWs: false);
             return Utils.HasFeatureCredit(aname)
                 ? StrictStringAny(fname, QueryMatching.Titles(aname), boundarySkipWs: false)
                 : StrictString(fname, aname, diacrRemove: true, ignoreCase: true, boundarySkipWs: false);
@@ -473,12 +473,12 @@ namespace Sockseek.Core.Models;
             return false;
         }
 
-        internal static bool StrictStringAny(string fname, string alternatives, char separator,
+        internal static bool StrictStringAny(string fname, string alternatives, ReadOnlySpan<char> separators,
             bool optionalCredits = false, bool boundarySkipWs = true)
         {
             fname = StrictStringPreprocess(fname);
             var source = alternatives.AsSpan();
-            foreach (var range in source.Split(separator))
+            foreach (var range in source.SplitAny(separators))
             {
                 var alternative = source[range].Trim();
                 if (alternative.IsEmpty)

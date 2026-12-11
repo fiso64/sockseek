@@ -47,7 +47,7 @@ The docs now live at https://fiso64.github.io/sockseek/.
 
 - **Disable required track-length matching by default**. Length still affects ranking. Use `--length-tol 3` to restore the previous three-second limit.
 - List files now use two or more spaces or a tab between fields, so double quotes are no longer strictly necessary for inputs containing spaces (as long as they're not consecutive).
-- Rework `--desperate` mode into `--fallback-level` (and `--max-fallback-attempts`). `--desperate` is equivalent to fallback level 3.
+- Rework `--desperate` mode into `--fallback-level` (and `--max-fallback-attempts`). `--desperate` is equivalent to fallback level 4.
 
 ### Fixed
 

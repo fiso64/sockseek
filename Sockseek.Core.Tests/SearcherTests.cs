@@ -153,7 +153,7 @@ namespace Tests.Unit
                 "Fixed automatic discovery must not retain rejected hits or count them against fallback eligibility.");
             Assert.AreEqual(1, client.SearchCallCount);
 
-            settings.Search.FallbackLevel = 3;
+            settings.Search.FallbackLevel = 4;
             var relaxed = await Discover();
             Assert.AreEqual(1, relaxed.Job.SearchObservationSession?.RawSnapshot().Count);
             Assert.AreEqual(1, relaxed.Candidates, "Projection must preserve candidates admitted by a deliberately relaxed fallback.");
@@ -226,6 +226,49 @@ namespace Tests.Unit
             var job = new SearchJob(text);
             await searcher.Search(job, settings.Search, CancellationToken.None);
             Assert.AreEqual(1, job.ResultCount);
+        }
+
+        [TestMethod]
+        public async Task Search_StartedByTheUser_DoesNotQueueBehindAutomaticSearches()
+        {
+            var client = CreateMockClient(TestHelpers.CreateTestIndex());
+            var settings = TestHelpers.CreateDefaultSettings().Download;
+            var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            int searches = 0;
+            client.BeforeSearchAsync = (_, _) => Interlocked.Increment(ref searches) == 1 ? held.Task : Task.CompletedTask;
+            using var searcher = new Searcher(client, TestHelpers.CreatePeerFailureTracker(), new DownloadEvents(), 10, 10,
+                concurrentSearches: 1);
+            Task automatic = searcher.SearchSong(new SongJob(new SongQuery { Artist = "testartist", Title = "testsong" }),
+                settings.Search, CancellationToken.None);
+
+            var manual = new SearchJob("testartist testsong");
+            await searcher.Search(manual, settings.Search, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5));
+
+            Assert.IsFalse(automatic.IsCompleted);
+            held.SetResult();
+            await automatic;
+        }
+
+        [TestMethod]
+        public async Task SearchSong_ConnectionLostDuringSearch_WaitsForLoginAndSearchesAgain()
+        {
+            var client = CreateMockClient(TestHelpers.CreateTestIndex());
+            client.FailNextSearchWithDisconnect();
+            var settings = TestHelpers.CreateDefaultSettings().Download;
+            int waits = 0;
+            using var searcher = new Searcher(client, TestHelpers.CreatePeerFailureTracker(), new DownloadEvents(), 10, 10,
+                waitUntilReady: _ =>
+                {
+                    if (Interlocked.Increment(ref waits) == 2)
+                        client.RaiseStateChanged(SoulseekClientStates.Connected | SoulseekClientStates.LoggedIn);
+                    return Task.CompletedTask;
+                });
+            var song = new SongJob(new SongQuery { Artist = "testartist", Title = "testsong" });
+
+            await searcher.SearchSong(song, settings.Search, CancellationToken.None);
+
+            Assert.AreEqual(2, client.SearchCallCount);
+            Assert.IsTrue(song.Candidates!.Count > 0);
         }
 
         [TestMethod]

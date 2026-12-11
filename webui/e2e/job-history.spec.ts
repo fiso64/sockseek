@@ -1,4 +1,4 @@
-import { nestedPageSize } from '../api-defaults';
+import { jobPageSize } from '../api-defaults';
 import { test, expect, deferInitialDaemonSnapshot, jobRequest } from './fixtures';
 import type { Schema } from '../src/api/types';
 
@@ -113,8 +113,8 @@ test('keeps loaded Jobs rows visible when a later observation fails', async ({ p
 test.describe('Jobs paging', () => {
 
 test('renders full Jobs scopes and child pages without redundant detail reads', async ({ page, daemon }) => {
-  const total = nestedPageSize + 1;
-  const visibleImports = nestedPageSize - 1;
+  const total = jobPageSize + 1;
+  const visibleImports = jobPageSize - 1;
   const parentName = (index: number) => `Paging parent ${index}`;
   await daemon.command('retained-imports');
   // This result exists only in history: completion must not depend on a live event.
@@ -133,14 +133,14 @@ test('renders full Jobs scopes and child pages without redundant detail reads', 
   expect(newestPage.status()).toBe(200);
   const newest = await newestPage.json() as Schema<'PageDtoOfJobSummaryDto'>;
   const newestRows = newest.items;
-  expect(newestRows.map((job) => job.display.itemName)).toEqual([parentName(total), parentName(nestedPageSize), parentName(nestedPageSize)]);
+  expect(newestRows.map((job) => job.display.itemName)).toEqual([parentName(total), parentName(jobPageSize), parentName(jobPageSize)]);
   const newestCursor = newest.nextCursor;
   expect(newestCursor).toBeTruthy();
   const wrongDirection = await page.request.get(`/api/jobs?includeAll=false&limit=3&cursor=${encodeURIComponent(newestCursor!)}`);
   expect(wrongDirection.status()).toBe(400);
   const olderPage = await page.request.get(`/api/jobs?includeAll=false&newestFirst=true&limit=3&cursor=${encodeURIComponent(newestCursor!)}`);
   expect((await olderPage.json() as Schema<'PageDtoOfJobSummaryDto'>).items.map((job) => job.display.itemName))
-    .toEqual([parentName(nestedPageSize - 1), parentName(nestedPageSize - 1), parentName(nestedPageSize - 2)]);
+    .toEqual([parentName(jobPageSize - 1), parentName(jobPageSize - 1), parentName(jobPageSize - 2)]);
   // Root lists and a job's children are both live list scopes.
   const observedLimits: number[] = [];
   const childLimits: number[] = [];
@@ -169,33 +169,33 @@ test('renders full Jobs scopes and child pages without redundant detail reads', 
   await daemon.command('wait-download-started');
   await page.goto(`/jobs/${latest!.jobId}`);
   await expect(page.getByTestId('job-info-card').locator('.search-status-badge')).toHaveText('Running');
-  await expect(page.locator('[data-testid="job-row"]')).toHaveCount(nestedPageSize);
+  await expect(page.locator('[data-testid="job-row"]')).toHaveCount(jobPageSize);
   await page.getByRole('button', { name: 'Load more', exact: true }).click();
   await expect(page.locator('[data-testid="job-row"]')).toHaveCount(total);
-  expect(childLimits.slice(-2)).toEqual([nestedPageSize, 2 * nestedPageSize]);
+  expect(childLimits.slice(-2)).toEqual([jobPageSize, 2 * jobPageSize]);
   await expect(page.getByRole('button', { name: 'Load more', exact: true })).toHaveCount(0);
   await daemon.command('release-download');
   await expect(page.locator('[data-testid="job-row"] .search-status-badge')).toHaveText(Array(total).fill('Complete'));
   listing = true;
   await page.getByRole('button', { name: 'Downloads', exact: true }).click();
   await expect(page.locator('.search-history-query')).toHaveText(
-    Array.from({ length: nestedPageSize }, (_, index) => parentName(total - index)));
-  await expect(page.locator('.search-history-row .search-status-badge.complete')).toHaveCount(nestedPageSize);
+    Array.from({ length: jobPageSize }, (_, index) => parentName(total - index)));
+  await expect(page.locator('.search-history-row .search-status-badge.complete')).toHaveCount(jobPageSize);
   await expect(page.getByRole('img', { name: 'Text import' })).toHaveCount(visibleImports);
   // Import results arrive with the list rows; nothing is looked up separately.
   expect(lookups).toEqual([]);
   expect(detailReads).toEqual([]);
   const earlier = page.getByRole('button', { name: 'Load more', exact: true });
   await expect(earlier).toBeEnabled();
-  expect(observedLimits).toEqual([nestedPageSize]);
+  expect(observedLimits).toEqual([jobPageSize]);
   expect(historyReads).toBe(0);
   await earlier.click();
   await expect(page.locator('.search-history-row')).toHaveCount(total);
   await expect(page.locator('.search-history-query').last()).toHaveText('Paging parent 1');
-  expect(observedLimits).toEqual([nestedPageSize, 2 * nestedPageSize]);
+  expect(observedLimits).toEqual([jobPageSize, 2 * jobPageSize]);
   expect(historyReads).toBe(0);
   await expect(earlier).toHaveCount(0);
-  await expect(page.getByRole('img', { name: 'Text import' })).toHaveCount(nestedPageSize);
+  await expect(page.getByRole('img', { name: 'Text import' })).toHaveCount(jobPageSize);
   await expect(page.locator('.search-history-row .search-status-badge.complete')).toHaveCount(total);
   expect(lookups).toEqual([]);
   expect(detailReads).toEqual([]);
@@ -206,7 +206,7 @@ test('renders full Jobs scopes and child pages without redundant detail reads', 
   await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button', { name: 'Downloads', exact: true }).click();
   await expect(page.locator('.search-history-row')).toHaveCount(total);
   expect(Math.abs(await page.locator('.page-content').evaluate(element => element.scrollTop) - 400)).toBeLessThan(20);
-  expect(observedLimits.slice(-2)).toEqual([nestedPageSize, 2 * nestedPageSize]);
+  expect(observedLimits.slice(-2)).toEqual([jobPageSize, 2 * jobPageSize]);
 });
 
 });

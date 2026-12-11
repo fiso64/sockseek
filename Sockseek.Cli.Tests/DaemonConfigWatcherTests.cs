@@ -82,7 +82,7 @@ public sealed class DaemonConfigWatcherTests
             Assert.AreEqual("off", fixture.Setting("skip-check").Value!.Text);
             Assert.IsNull(fixture.Setting("skip-check").Stored);
             // Values a parser builds are shown in option syntax, and stored only when they differ.
-            Assert.AreEqual(("2", "auto"), (fixture.Setting("fallback-level").Value!.Text, fixture.Setting("incomplete-album-action").Value!.Text));
+            Assert.AreEqual(("3", "auto"), (fixture.Setting("fallback-level").Value!.Text, fixture.Setting("incomplete-album-action").Value!.Text));
             await fixture.Store("incomplete-album-action", "move:/tmp/failed");
             Assert.AreEqual("move:/tmp/failed", fixture.Setting("incomplete-album-action").Value!.Text);
             await fixture.Store("incomplete-album-action", "auto");
@@ -93,7 +93,7 @@ public sealed class DaemonConfigWatcherTests
             Assert.IsNull(fixture.Setting("min-group-shares").Stored);
             Assert.IsNull(fixture.Setting("successful-job-retention-days").Stored);
             Assert.AreEqual(("-1", YtDlpSettings.DefaultArgument), (fixture.Setting("length-tol").Value!.Text, fixture.Setting("yt-dlp-argument").Value!.Text));
-            await fixture.Store("fallback-level", "2");
+            await fixture.Store("fallback-level", "3");
             Assert.IsNull(fixture.Setting("incomplete-album-action").Stored);
             Assert.IsNull(fixture.Setting("fallback-level").Stored);
             Assert.IsNull(fixture.Setting("upload-slots").Stored);

@@ -183,15 +183,15 @@ public class SearchSettings
     // ── Search strategy ───────────────────────────────────────────────────────
 
     /// Fallbacks: 0 normal, 1 first artist without credits, 2 other artists,
-    /// 3 legacy desperate searches.
+    /// 3 wildcards past phrases the server blocks, 4 desperate searches.
     [SettingOption("--fallback-level")]
-    [Range(0, 3, ErrorMessage = "{0} must be between 0 and 3.")]
-    public int FallbackLevel { get; set; } = 2;
+    [Range(0, 4, ErrorMessage = "{0} must be between 0 and 4.")]
+    public int FallbackLevel { get; set; } = 3;
 
     [SettingOption("-d", "--desperate", Shorthand = true)]
     private static void ConfigureDesperate(SettingWriter changes, bool value)
     {
-        if (value) changes.Set(nameof(FallbackLevel), 3);
+        if (value) changes.Set(nameof(FallbackLevel), 4);
     }
 
     /// Maximum additional searches after deduplication; normal searches do not count.

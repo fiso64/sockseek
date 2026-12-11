@@ -1092,7 +1092,7 @@ namespace Tests.Core
         }
 
         [TestMethod]
-        public async Task SongJob_FailsWhenFinalRenameCannotReplaceBlockedPath()
+        public async Task SongJob_TakesTheNextFreeNameWhenItsPathIsOccupied()
         {
             var outputDir = Path.Combine(Path.GetTempPath(), "Sockseek-final-rename-blocked-" + Guid.NewGuid());
             Directory.CreateDirectory(outputDir);
@@ -1121,12 +1121,11 @@ namespace Tests.Core
 
                 var songJob = app.Queue.AllSongs().FirstOrDefault();
                 Assert.IsNotNull(songJob);
-                Assert.IsTrue(songJob.IsUnsuccessfulTerminal, "A failed final rename must not be reported as a successful download.");
-                Assert.AreEqual(JobFailureReason.AllDownloadsFailed, songJob.FailureReason);
-                Assert.IsTrue(Directory.Exists(finalPath), "The blocked destination directory should be left untouched.");
-                Assert.IsFalse(System.IO.File.Exists(incompletePath), "The incomplete file should be cleaned up after a failed final rename.");
-                Assert.IsTrue(app.GetPeerFailureCounts(songJob.WorkflowId).GetValueOrDefault("user1") == 0,
-                    "A blocked local destination must not downrank the remote peer.");
+                Assert.AreEqual(JobTerminalOutcome.Succeeded, songJob.TerminalOutcome);
+                Assert.IsTrue(Directory.Exists(finalPath));
+                Assert.AreNotEqual(finalPath, songJob.DownloadPath);
+                Assert.IsTrue(System.IO.File.Exists(songJob.DownloadPath));
+                Assert.IsFalse(System.IO.File.Exists(incompletePath));
             }
             finally
             {

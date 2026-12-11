@@ -4,7 +4,7 @@
 
 Use `--name-format` to choose how Sockseek names downloaded files and arranges them in folders.
 
-When `--name-format` is blank (the default), songs keep their filenames, albums and whole folders keep their tree, and a named list or playlist may add an enclosing folder.
+When `--name-format` is `auto` (the default), songs keep their filenames, albums and whole folders keep their tree, and a named list or playlist may add an enclosing folder.
 
 Suppose `01.flac` has the artist tag `North Yard` and the title tag `Opening`. Sockseek substitutes those values wherever you write `{artist}` and `{title}`:
 

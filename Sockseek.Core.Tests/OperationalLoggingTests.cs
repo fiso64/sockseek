@@ -142,6 +142,8 @@ public sealed class OperationalLoggingTests
             .AddProvider(provider));
         var args = new UnobservedTaskExceptionEventArgs(new AggregateException(
             new TimeoutException("peer timeout"),
+            new Soulseek.TransferRejectedException("File not shared."),
+            new Soulseek.TransferReportedFailedException("Download reported as failed by remote client"),
             new IOException(
                 "transport stopped",
                 new SocketException((int)SocketError.OperationAborted)),

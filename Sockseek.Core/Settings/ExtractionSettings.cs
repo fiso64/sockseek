@@ -98,7 +98,7 @@ public class CsvSettings
 
     [SettingOption("--tf", "--time-format", PerInvocation = true)]
     [SettingValidation(typeof(CsvExtractor), nameof(CsvExtractor.ValidateTimeFormat))]
-    public string TimeUnit { get; set; } = "s";
+    public string TimeUnit { get; set; } = CsvExtractor.AutoTimeFormat;
 
     [SettingOption("--yp", "--yt-parse", PerInvocation = true)]
     public bool YtParse { get; set; }

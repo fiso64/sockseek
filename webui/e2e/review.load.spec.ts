@@ -1,4 +1,4 @@
-import { nestedPageSize } from '../api-defaults';
+import { jobPageSize } from '../api-defaults';
 import { performance } from 'node:perf_hooks';
 import { stat } from 'node:fs/promises';
 import { test, expect, measureApi } from './fixtures';
@@ -40,7 +40,7 @@ test(`reviews 10k CSV rows and durably accepts ${allExcept ? 'all except one' : 
       ...Array.from({ length: 9_999 }, (_, index) => `Fixture,Review Item ${String(index + 1).padStart(5, '0')}`), ''].join('\n')),
   });
   // Measure display from the click itself; locator assertions remain watchdogs.
-  const previewRows = 2 + nestedPageSize; // Extract row, list row, and first page of leaves.
+  const previewRows = 2 + jobPageSize; // Extract row, list row, and first page of leaves.
   const previewTiming = await page.evaluateHandle(expectedRows => {
     let clickedAt: number | null = null;
     const timing = { readyDomMs: null as number | null, treeDomMs: null as number | null };
@@ -161,7 +161,7 @@ test(`reviews 10k CSV rows and durably accepts ${allExcept ? 'all except one' : 
       if (start && document.querySelector('.automatic-job-detail h1')?.textContent === 'large-review'
         && document.querySelectorAll('[data-testid="job-row"]').length === count)
         return { elapsedMs: performance.now() - start.startTime };
-    }, Math.min(expectedCount, nestedPageSize));
+    }, Math.min(expectedCount, jobPageSize));
     await expect(root).toBeVisible();
     await root.click();
     const detailTiming = await detailReady;
@@ -176,7 +176,7 @@ test(`reviews 10k CSV rows and durably accepts ${allExcept ? 'all except one' : 
     expect(detailApiMs, 'Accepted root metadata must not scan its selected descendants.').toBeLessThan(100);
     const detail = JSON.parse(detailResponse.body) as Schema<'JobDetailDto'>;
     expect(detail.payload).toMatchObject({ kind: 'JobList', count: expectedCount });
-    await expect(page.locator('[data-testid="job-row"]')).toHaveCount(Math.min(expectedCount, nestedPageSize));
+    await expect(page.locator('[data-testid="job-row"]')).toHaveCount(Math.min(expectedCount, jobPageSize));
     console.log('PERF_REVIEW_PHASE ' + JSON.stringify({ allExcept, phase: 'accepted detail visible', elapsedMs: detailUiMs, jobReads }));
     if (allExcept) expect(detailUiMs, 'The accepted plan must appear without waiting for a one-second detail polling tick.')
       .toBeLessThan(1_000);
@@ -237,7 +237,7 @@ test(`reviews 10k CSV rows and durably accepts ${allExcept ? 'all except one' : 
         childCount: queuedDetail.childCount }));
       try {
         await page.getByRole('button', { name: 'Load more', exact: true }).click();
-        await expect(page.locator('[data-testid="job-row"]')).toHaveCount(2 * nestedPageSize);
+        await expect(page.locator('[data-testid="job-row"]')).toHaveCount(2 * jobPageSize);
       } finally {
         console.log('PERF_REVIEW_PAGING ' + JSON.stringify({ jobReads, childPages }));
       }
@@ -253,7 +253,7 @@ test(`reviews 10k CSV rows and durably accepts ${allExcept ? 'all except one' : 
       expect((await queuedCancellation).status()).toBe(202);
       console.log('PERF_REVIEW_QUEUED ' + JSON.stringify({ declaredChildren: expectedCount,
         visibleChildren: queuedDetail.childCount, queuedRootApiMs, queuedPageApiMs,
-        displayedRows: 2 * nestedPageSize, cancelledQueuedJobId: queuedChild.jobId }));
+        displayedRows: 2 * jobPageSize, cancelledQueuedJobId: queuedChild.jobId }));
       const running = await page.request.get(`/api/jobs?workflowId=${receipt.workflowId}&includeAll=true&limit=100`);
       expect(running.ok(), await running.text()).toBe(true);
       const jobs = (await running.json() as Schema<'PageDtoOfJobSummaryDto'>).items;

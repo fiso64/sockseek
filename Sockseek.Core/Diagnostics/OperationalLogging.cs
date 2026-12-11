@@ -263,6 +263,14 @@ public sealed class ProcessExceptionObserver : IDisposable
         if (exception is TimeoutException or OperationCanceledException
             or Services.SoulseekConnectionUnavailableException)
             return true;
+        // Soulseek.NET nests the read failures of a connection we closed ourselves.
+        if (exception is AggregateException nested)
+            return nested.InnerExceptions.Count > 0 && nested.InnerExceptions.All(IsExpectedSoulseekPeerNetworkException);
+        // [UPSTREAM-BUG] Soulseek.NET also faults an internal wait that nothing awaits
+        // when a peer refuses or fails a transfer. The download call reports the same
+        // refusal to its caller, which handles it.
+        if (exception is Soulseek.TransferRejectedException or Soulseek.TransferReportedFailedException)
+            return true;
         // [UPSTREAM-BUG] Soulseek.NET creates never-thrown faults for disposed connection
         // disconnect tasks. Thrown/disposed application objects remain errors.
         if (exception is ObjectDisposedException

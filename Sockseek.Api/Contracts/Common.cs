@@ -29,6 +29,9 @@ public static class ServerProtocol
 
     /// <summary>Default collection size for items with nested presentation data.</summary>
     public const int DefaultNestedPageSize = 80;
+
+    /// <summary>Default collection size for job and search history rows.</summary>
+    public const int DefaultJobPageSize = 160;
 }
 
 /// <summary>

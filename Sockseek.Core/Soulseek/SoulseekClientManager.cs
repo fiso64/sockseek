@@ -31,6 +31,7 @@ public class SoulseekClientManager : IDisposable, IAsyncDisposable
     // stalled in the library's connection writer. Per-download stale detection
     // normally fires sooner.
     internal const int PeerConnectionInactivityTimeoutMilliseconds = 300_000;
+    private static readonly TimeSpan ServerProbeTimeout = TimeSpan.FromSeconds(10);
     // How long a peer may take to answer a transfer request. The library's 15
     // seconds cuts off peers that answer a little late and then ask again;
     // Nicotine+ allows 45 seconds for the same step.
@@ -47,6 +48,7 @@ public class SoulseekClientManager : IDisposable, IAsyncDisposable
     private readonly ISoulseekInboundRequestRouter? inboundRouter;
     private readonly LocalUserProfile? localProfile;
     private readonly Func<TimeSpan, CancellationToken, Task> monitorDelay;
+    private readonly TimeSpan serverProbeInterval;
     private readonly ILogger<SoulseekClientManager> logger;
     private readonly RepeatedWarningGate reconnectWarningGate = new();
     private readonly RepeatedWarningGate protocolWarningGate = new();
@@ -124,8 +126,10 @@ public class SoulseekClientManager : IDisposable, IAsyncDisposable
         Func<TimeSpan, CancellationToken, Task> monitorDelay,
         LocalUserProfile? localProfile = null,
         ILogger<SoulseekClientManager>? logger = null,
-        Func<ISoulseekClient, ISoulseekClient>? clientDecorator = null)
+        Func<ISoulseekClient, ISoulseekClient>? clientDecorator = null,
+        TimeSpan? serverProbeInterval = null)
     {
+        this.serverProbeInterval = serverProbeInterval ?? TimeSpan.FromSeconds(30);
         this.clientDecorator = clientDecorator;
         _initialSettings = initialSettings ?? throw new ArgumentNullException(nameof(initialSettings));
         maximumUploadSpeed = initialSettings.Uploads.SpeedLimitKiBPerSecond ?? int.MaxValue;
@@ -477,8 +481,11 @@ public class SoulseekClientManager : IDisposable, IAsyncDisposable
                     // StateChanged is the normal wake-up path. The timeout is a
                     // low-frequency safety net for an implementation that mutates
                     // State without raising the interface event.
-                    if (!await connectionStateChanged.WaitAsync(TimeSpan.FromSeconds(30), ct) && IsConnectedAndLoggedIn)
+                    if (!await connectionStateChanged.WaitAsync(serverProbeInterval, ct) && IsConnectedAndLoggedIn)
+                    {
                         retryDelay = 1; // A short-lived login should not reset outage backoff.
+                        await DisconnectUnresponsiveServerAsync(ct);
+                    }
                     continue;
                 }
 
@@ -501,6 +508,53 @@ public class SoulseekClientManager : IDisposable, IAsyncDisposable
             }
             retryDelay = Math.Min(retryDelay * 2, 300);
         }
+    }
+
+    // The server can stop answering while its socket stays open, which TCP keepalive
+    // cannot see: searches then return nothing and peer lookups time out. Dropping
+    // the connection hands the session to the normal reconnect path. The server
+    // does not answer its ping message, so the probe asks for our own status.
+    private async Task DisconnectUnresponsiveServerAsync(CancellationToken ct)
+    {
+        if (_client is not { } client)
+            return;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(ServerProbeTimeout);
+        try
+        {
+            await client.GetUserStatusAsync(client.Username, timeout.Token).ConfigureAwait(false);
+            return;
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested
+            && (timeout.IsCancellationRequested || IsTimeout(ex)))
+        {
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            // Not an answer about liveness, such as a connection that closed meanwhile.
+            logger.LogDebug("Soulseek server probe was inconclusive: {Failure}", $"{ex.GetType().Name}: {ex.Message}");
+            return;
+        }
+
+        if (!IsConnectedAndLoggedIn)
+            return;
+        try
+        {
+            client.Disconnect("The server stopped answering.");
+        }
+        catch (Exception ex)
+        {
+            // Soulseek.NET can throw while it clears its own collections during a
+            // disconnect. The session is closed by then; the monitor reconnects.
+            logger.LogWarning(ex, "Closing the unresponsive Soulseek server connection failed part-way");
+        }
+    }
+
+    private static bool IsTimeout(Exception? e)
+    {
+        for (; e != null; e = e.InnerException)
+            if (e is TimeoutException) return true;
+        return false;
     }
 
     public async Task UpdateUploadSpeedLimitAsync(int? kibPerSecond, CancellationToken cancellationToken = default)

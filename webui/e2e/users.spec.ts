@@ -522,7 +522,8 @@ test('excludes an unloaded subfolder and restores a deeper branch with a file ex
   await expect(page.locator('.share-tree-row.keyboard-current')).toHaveCount(0);
   await page.keyboard.press('ArrowDown');
   await expect(page.locator('.share-tree-row').first()).toBeFocused();
-  await page.getByRole('heading', { name: 'Users', exact: true }).click();
+  // A pointer press outside the tree; the page's own padding holds nothing to activate.
+  await page.locator('main').click({ position: { x: 4, y: 4 } });
   await expect(page.locator('.share-tree-row.keyboard-current')).toHaveCount(0);
   await page.keyboard.press('ArrowDown');
   await expect(page.locator('.share-tree-row').first()).toBeFocused();

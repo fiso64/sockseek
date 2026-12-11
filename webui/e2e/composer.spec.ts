@@ -1,4 +1,4 @@
-import { nestedPageSize } from '../api-defaults';
+import { jobPageSize } from '../api-defaults';
 import { test, expect, chooseSearchMode } from './fixtures';
 import type { Schema } from '../src/api/types';
 import { readdir, stat, mkdir, writeFile } from 'node:fs/promises';
@@ -516,7 +516,7 @@ test('pages a CSV Review and commits an item beyond the first preview page', asy
   await page.goto('/jobs');
   await page.getByTestId('new-job').click();
   await page.getByRole('button', { name: 'CSV file', exact: true }).click();
-  const total = nestedPageSize + 1;
+  const total = jobPageSize + 1;
   const lastTitle = `Paged Item ${String(total).padStart(3, '0')}`;
   const rows = Array.from({ length: total }, (_, index) => `Fixture Artist,Paged Item ${String(index + 1).padStart(3, '0')}`);
   await page.locator('input[type=file]').setInputFiles({

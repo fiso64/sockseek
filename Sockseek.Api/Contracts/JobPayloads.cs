@@ -159,7 +159,8 @@ public sealed record SongJobPayloadDto(
     PeerFileTargetDto? ExactTarget = null,
     PeerFileDto? LastAttemptedFile = null,
     FallbackSourceDto? Fallback = null,
-    IReadOnlyList<ResultRejectionCount>? Rejections = null) : JobPayloadDto;
+    IReadOnlyList<ResultRejectionCount>? Rejections = null,
+    int? LengthTolerance = null) : JobPayloadDto;
 
 public sealed record FallbackSourceDto(string Provider, string? Title = null, string? Reference = null);
 
@@ -178,7 +179,9 @@ public sealed record AlbumJobPayloadDto(
     DirectoryDownloadStateDto Directory,
     string? ResolvedFolderUsername,
     string? ResolvedFolderPath,
-    IReadOnlyList<ResultRejectionCount>? Rejections = null) : JobPayloadDto;
+    IReadOnlyList<ResultRejectionCount>? Rejections = null,
+    int? MinTrackCount = null,
+    int? MaxTrackCount = null) : JobPayloadDto;
 
 public sealed record RemoteFileJobPayloadDto(
     PeerFileTargetDto Target,

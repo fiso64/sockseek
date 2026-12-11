@@ -168,7 +168,8 @@ internal static partial class Program
             engineSettings.LogFilePath,
             LogLevel.Debug);
         ILogger logger = loggerFactory.CreateLogger("Sockseek.Cli.Program");
-        using var exceptionObserver = ProcessExceptionObserver.Install(logger);
+        // The daemon reports process faults through its own log, once its host exists.
+        using var exceptionObserver = daemonMode ? null : ProcessExceptionObserver.Install(logger);
 
         if (daemonMode)
         {
@@ -1448,6 +1449,7 @@ internal static partial class Program
         });
         var logger = app.Services.GetRequiredService<ILoggerFactory>()
             .CreateLogger("Sockseek.Cli.Daemon");
+        using var exceptionObserver = ProcessExceptionObserver.Install(logger);
         CliLogMessages.DaemonStarting(logger, url);
         if (IsDaemonListenAddressNetworkExposed(daemonSettings))
             CliLogMessages.DaemonNetworkExposed(logger);

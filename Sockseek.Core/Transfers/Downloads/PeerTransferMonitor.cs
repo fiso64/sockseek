@@ -471,7 +471,9 @@ internal sealed class PeerTransferMonitor
         }
         catch (Exception ex)
         {
-            logger.LogDebug(ex, "Could not read the queue position for transfer {TransferId}", attempt.Download.TransferId);
+            // Most peers never answer this; the trace would only repeat the call site.
+            logger.LogDebug("Could not read the queue position for transfer {TransferId}: {Failure}",
+                attempt.Download.TransferId, $"{ex.GetType().Name}: {ex.Message}");
         }
 
         bool lost = false;
