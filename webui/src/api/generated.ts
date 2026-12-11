@@ -15111,6 +15111,13 @@ export interface components {
             /** Format: date-time */
             startedAtUtc?: null | string;
         };
+        TransferScopeTotalsDto: {
+            /** Format: int64 */
+            fileCount: number;
+            /** Format: int64 */
+            userCount: number;
+            retainedCoverage: components["schemas"]["TransferRetainedCoverageDto"];
+        };
         TransferSettingsPatchDto: {
             /** Format: int32 */
             maxDownloadRetries?: null | number;
@@ -15188,6 +15195,8 @@ export interface components {
              */
             folderCompletionLimit: number;
             expandedGroups?: null | components["schemas"]["TransferGroupExtentDto"][];
+            /** @default false */
+            includeScopeTotals: boolean;
         };
         TransferTimelineUpdateDto: {
             items: components["schemas"]["TransferStateDto"][];
@@ -15200,6 +15209,7 @@ export interface components {
             readPosition?: null | components["schemas"]["StateStreamPositionDto"];
             changes?: null | components["schemas"]["TransferDeltaDto"][];
             groupSummaries?: null | components["schemas"]["TransferGroupSummariesResponseDto"];
+            scopeTotals?: null | components["schemas"]["TransferScopeTotalsDto"];
         };
         UploadRuntimeStateDto: {
             state: components["schemas"]["DaemonFeatureState"];

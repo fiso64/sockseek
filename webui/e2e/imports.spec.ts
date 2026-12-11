@@ -41,7 +41,7 @@ test('folds a running text extraction into one source-labelled root and opens it
   const row = page.getByTestId('job-row').filter({ hasText: 'Fixture song' });
   await expect(page.locator('.search-history-row')).toHaveCount(1);
   await expect(row).toHaveAttribute('data-job-kind', 'Song');
-  await expect(row.locator('.search-status-badge')).toHaveClass(/\breceiving\b/);
+  await expect(row.locator('.search-status-badge')).toHaveClass(/\bdownloading\b/);
   await expect(row.getByRole('img', { name: 'Text import' })).toHaveAttribute('title', 'Text import');
   await expect(row.getByTestId('job-cancel')).toBeVisible();
   await expect(row.getByTestId('job-remove')).toHaveCount(0);

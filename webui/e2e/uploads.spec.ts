@@ -139,7 +139,7 @@ test('serves a peer upload through live progress and retained history', async ({
   await expect(card.locator('.folder-heading-progress')).toHaveCount(0);
   historyReads = 0;
   await page.reload();
-  await expect(page.getByLabel('Connection status')).toContainText('Connected');
+  await expect(page.getByLabel('Connection status')).toContainText('Logged in');
   await expect(card.getByRole('button', { name: 'Complete', exact: true })).toBeVisible();
   await expect(card.locator('.folder-heading-progress')).toHaveCount(0);
   expect(historyReads).toBe(1);

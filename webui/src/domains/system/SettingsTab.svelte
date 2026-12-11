@@ -230,7 +230,7 @@
   }
 </script>
 
-{#if disabled}<EmptyState icon="lock" title="Settings are managed in the config file." detail="This daemon's settings policy does not allow changing them here." />
+{#if disabled}<EmptyState title="Settings are managed in the config file" detail="To change them here, set web-settings-policy in the config file." />
 {:else if loadError}<p class="setting-error" role="alert">{loadError}</p>
 {:else if !settings}<LoadingIndicator />
 {:else}

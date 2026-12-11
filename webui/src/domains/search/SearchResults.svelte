@@ -4,6 +4,7 @@
   import HelpPopover from '../../components/HelpPopover.svelte';
   import { onMount, untrack } from 'svelte';
   import { searchPanels } from '../../lib/search-panels.svelte';
+  import { jobActivityClass, jobActivityLabel } from '../jobs/status';
   import { keyboardList } from '../../lib/keyboard';
   import EmptyState from '../../components/EmptyState.svelte';
   import LoadingIndicator from '../../components/LoadingIndicator.svelte';
@@ -765,7 +766,8 @@
     }
     if (status.lifecycleState === 'Terminal') return searchOutcome(status.terminalOutcome);
     if (status.lifecycleState === 'AwaitingSelection') return 'Awaiting selection';
-    return humanizeStateValue(status.activityPhase === 'None' ? status.lifecycleState : status.activityPhase);
+    return status.lifecycleState === 'Running' && status.activityPhase !== 'None'
+      ? jobActivityLabel(status, 'Search') : humanizeStateValue(status.lifecycleState);
   }
 
   function searchOutcome(outcome: string | null | undefined): string {
@@ -993,7 +995,7 @@
     <div class="detail-heading-facts search-results-summary">
       {#if viewState.phase === 'ready'}
       {#if statusLabel !== 'Complete'}
-        <span class={`status-label search-status-badge ${isActive ? 'searching' : retentionNotice ? '' : 'complete'}`}>{statusLabel}</span>
+        <span class={`status-label search-status-badge ${isActive ? status?.lifecycleState === 'Running' ? jobActivityClass(status, 'Search') : 'searching' : retentionNotice ? '' : 'complete'}`}>{statusLabel}</span>
       {/if}
       {#if (!retentionNotice && !viewUnavailable) || viewState.rows.length > 0}
       {#if viewState.draft?.resultMode === 'generic'}<span>{formatCountWithNoun(viewState.summary?.counters.topLevelItemCount, hasBareFileGroups ? 'group' : 'directory', hasBareFileGroups ? 'groups' : 'directories')}</span>{/if}
@@ -1180,7 +1182,7 @@
       <!-- The same compact card as the searching notice it replaces, so it does not change shape. -->
       {@const settled = Boolean(viewState.summary?.isComplete && !viewState.refining && !searching && !retentionNotice)}
       {@const filtered = receivedFileCount() > 0}
-      <EmptyState class="resource-state-notice empty blocking search-results-empty" icon="search" title={emptyResultsHeading()}>
+      <EmptyState class="search-results-empty" title={emptyResultsHeading()}>
         {#if retentionNotice || searching || settled}{emptyResultsDetail()}{/if}
         {#if settled && (filtered || canSearchWithoutArtist)}
           <span class="search-empty-hint" data-testid="search-empty-hint">
@@ -1375,7 +1377,7 @@
       </header>
       <div class="group-options-list">
         {#if panel.filterText && !panel.items.length && !panel.loading && !panel.error}
-          <EmptyState class="search-results-empty" icon="search" title="No matching options." />
+          <EmptyState class="search-results-empty" title="No matching options" />
         {/if}
         {#each panel.items as option (option.ref)}
           {@const peer = option.value.peer}

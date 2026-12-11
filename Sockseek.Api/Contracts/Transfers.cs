@@ -278,7 +278,15 @@ public sealed record TransferTimelineScopeDto(
     string? GroupRef = null,
     bool IncludeGroupSummaries = false,
     int FolderCompletionLimit = ServerProtocol.DefaultNestedPageSize,
-    IReadOnlyList<TransferGroupExtentDto>? ExpandedGroups = null);
+    IReadOnlyList<TransferGroupExtentDto>? ExpandedGroups = null,
+    bool IncludeScopeTotals = false);
+
+/// <summary>
+/// Every transfer a timeline scope covers in visible history, regardless of its
+/// row limit, and the distinct users among them. Counts are zero unless
+/// RetainedCoverage is Available.
+/// </summary>
+public sealed record TransferScopeTotalsDto(long FileCount, long UserCount, TransferRetainedCoverageDto RetainedCoverage);
 
 /// <summary>How many members of one folder a timeline extent shows.</summary>
 public sealed record TransferGroupExtentDto(string? Username, string GroupRef, int MemberLimit);
@@ -291,6 +299,10 @@ public sealed record TransferGroupExtentDto(string? Username, string GroupRef, i
 /// lie beyond it. Changes carries coalesced patches to those same rows;
 /// runtime retirement after persistence does not remove a row from the extent.
 /// GroupSummaries, when present, replaces totals for all groups in this extent.
+/// ScopeTotals, requested with IncludeScopeTotals, count everything the scope's
+/// direction, user and folder filters cover. They are supplied with the initial
+/// rows and when transfers arrive or leave history; absent, the previous totals
+/// still hold. Their own coverage says when they could not be counted.
 /// It is supplied with the initial rows and when relevant group facts change;
 /// its independent coverage keeps valid rows usable if totals are unavailable.
 /// ReadPosition uses the transfer-fact epoch/sequence shared with group summaries;
@@ -305,7 +317,8 @@ public sealed record TransferTimelineUpdateDto(
     Guid? BoundaryTransferId = null,
     StateStreamPositionDto? ReadPosition = null,
     IReadOnlyList<TransferDeltaDto>? Changes = null,
-    TransferGroupSummariesResponseDto? GroupSummaries = null);
+    TransferGroupSummariesResponseDto? GroupSummaries = null,
+    TransferScopeTotalsDto? ScopeTotals = null);
 
 public sealed record TransferAttemptHistoryDto(
     Guid AttemptId,

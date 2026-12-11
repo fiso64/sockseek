@@ -12,6 +12,7 @@
   import { updatedJob } from '../../api/state.svelte';
     import LoadMoreButton from '../../components/LoadMoreButton.svelte';
   import { presentedJobs, sortPresentedJobsNewestFirst, type PresentedJob } from './presentation';
+  import { formatCount } from '../../app/format';
 
   interface Props {
     jobs: JobSummaryDto[];
@@ -55,6 +56,12 @@
     return summaries;
   });
   let ordered = $derived(sortPresentedJobsNewestFirst(presentedJobs(jobs, known)));
+  // The loaded list counts itself; a further page makes it a lower bound.
+  let summary = $derived.by(() => {
+    if (!ordered.length) return '';
+    const noun = tab === 'downloads' ? 'request' : 'search';
+    return `${formatCount(ordered.length)}${hasMore ? '+' : ''} ${ordered.length === 1 && !hasMore ? noun : noun === 'search' ? 'searches' : 'requests'}`;
+  });
 
   // Extract roots and their executable results are distinct records. Observe
   // only the active linked summaries being displayed; the server handles their
@@ -104,6 +111,7 @@
           <PageTabs variant="segmented" id="downloads-view" label="Downloads" value="requests" onchange={ondownloadsview} items={downloadsViews} />
         </div>
       {/if}
+      {#if summary}<span class="page-summary" data-testid="page-summary">{summary}</span>{/if}
     </div>
     <button type="button" data-testid="new-job" class="button tinted action-button new-job-button" onclick={onnew}><span>+</span> Automatic download</button>
   </header>
@@ -118,7 +126,7 @@
   {:else if error && !ordered.length}
     <div class={`resource-state-notice ${daemonOffline ? 'offline' : 'unavailable'} blocking`} role="alert"><span class="resource-state-dot"></span><span class="resource-state-copy"><strong>{daemonOffline ? 'Daemon unavailable' : 'Jobs unavailable'}</strong><small>{daemonOffline ? 'This can’t be loaded while the daemon is offline.' : error.message}</small></span>{#if !daemonOffline}<button class="button" type="button" onclick={onretry}>Retry</button>{/if}</div>
   {:else if !ordered.length && !error && !hasMore}
-    <EmptyState icon={tab === 'searches' ? 'search' : 'jobs'} title={tab === 'searches' ? 'No searches yet' : 'No download jobs yet'} />
+    <EmptyState title={tab === 'searches' ? 'No searches yet' : 'No download jobs yet'} />
   {:else}
     <div class="search-history-list separate">
       {#each ordered as entry (entry.root.jobId)}

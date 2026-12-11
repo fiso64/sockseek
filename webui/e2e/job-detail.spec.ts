@@ -292,7 +292,7 @@ test('reconciles an open job when a recovery snapshot misses its entire live wor
     });
   });
   await page.goto('/overview');
-  await expect(page.getByLabel('Connection status').locator('strong')).toContainText('Connected');
+  await expect(page.getByLabel('Connection status').locator('strong')).toContainText('Logged in');
   expect(snapshots).toBe(1);
   dropState = true;
   await daemon.command('hold-download');
@@ -495,7 +495,7 @@ test('shows the accepted remote-directory files and keeps them after completion'
     await expect(page.getByLabel('Connection status').locator('strong')).toHaveText('Daemon reconnecting');
     await expect(progressNotice).toHaveCount(0);
   } finally { reconnecting = false; resumeConnection(); }
-  await expect(page.getByLabel('Connection status')).toContainText('Connected');
+  await expect(page.getByLabel('Connection status')).toContainText('Logged in');
 
   let manifestRead: 'failed' | 'missing' | 'ready' = 'failed';
   await page.route(manifestPath, route => manifestRead === 'failed' ? route.abort('failed')

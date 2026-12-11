@@ -223,6 +223,14 @@ public sealed class EngineStateStore
         }
     }
 
+    /// <summary>Every live transfer a timeline scope covers, queued uploads included.</summary>
+    internal IReadOnlyList<TransferReadSnapshot> GetTransferScopeSnapshot(Func<TransferReadSnapshot, bool> covers)
+    {
+        lock (gate)
+            return activeTransfers.Values.Concat(liveUploadTransfers.Values)
+                .Where(covers).DistinctBy(transfer => transfer.TransferId).ToArray();
+    }
+
     // Capture immutable source facts; the read owner reconciles retained keys
     // and chooses the page before any wire metadata is built.
     internal IReadOnlyList<TransferReadSnapshot> GetTransferPageCandidates(

@@ -578,6 +578,17 @@ public sealed class ReadServiceTests
             var flat = await facade.GetTransferTimelineSnapshotAsync(
                 new(TransferCommandDirection.Upload, Limit: 1), events, deadline.Token);
             Assert.IsNull(flat.GroupSummaries, "Flat readers did not request grouping.");
+            Assert.IsNull(flat.ScopeTotals, "Readers that did not ask for totals do not pay for them.");
+            // Six uploads are visible: stored rows replaced by their live revisions,
+            // live-only queued ones, and not the stored row removed from history.
+            var available = new TransferRetainedCoverageDto(TransferCoverageState.Available);
+            var whole = await facade.GetTransferTimelineSnapshotAsync(
+                new(TransferCommandDirection.Upload, Limit: 1, IncludeScopeTotals: true), events, deadline.Token);
+            Assert.AreEqual(new TransferScopeTotalsDto(6, 1, available), whole.ScopeTotals);
+            // A folder scope counts that folder, beyond the one row it shows.
+            var folder = await facade.GetTransferTimelineSnapshotAsync(new(TransferCommandDirection.Upload, Limit: 1,
+                Username: "peer", GroupRef: groupRef, IncludeScopeTotals: true), events, deadline.Token);
+            Assert.AreEqual(new TransferScopeTotalsDto(2, 1, available), folder.ScopeTotals);
             await using var observation = facade.ObserveTransferTimelineAsync(
                 new(TransferCommandDirection.Upload, Limit: 1, Username: "peer", GroupRef: groupRef,
                     IncludeGroupSummaries: true), events, deadline.Token).GetAsyncEnumerator();
@@ -626,6 +637,28 @@ public sealed class ReadServiceTests
             Assert.AreEqual(TransferCoverageState.Available, readable.RetainedCoverage.State);
             Assert.AreEqual(TransferCoverageState.Unavailable, readable.GroupSummaries!.RetainedCoverage.State);
             Assert.AreEqual(0, readable.GroupSummaries.Items.Count);
+            // Arrivals adjust the count by key: a stored transfer coming back to
+            // life is already counted, a new one adds a file and its user.
+            Guid storedOnly = Guid.NewGuid();
+            Assert.IsTrue(persistence.MutationSink!.TryEnqueue(initialMutation with
+                { TransferId = storedOnly, Sequence = 3, RemotePath = @"Other\Stored.bin", GroupRef = "other folder" }));
+            await WaitForPersistedTransferAsync(persistence, storedOnly);
+            await using (var counting = facade.ObserveTransferTimelineAsync(
+                new(TransferCommandDirection.Upload, Limit: 1, IncludeScopeTotals: true), events, deadline.Token).GetAsyncEnumerator())
+            {
+                Assert.IsTrue(await counting.MoveNextAsync());
+                var start = counting.Current.ScopeTotals!;
+                Assert.AreEqual(available, start.RetainedCoverage);
+                AddLive(storedOnly, 2, @"Other\Stored.bin", 100, 30,
+                    Sockseek.Core.Transfers.Uploads.UploadTransferState.InProgress, targetGroup: "other folder");
+                live.UpdateUploadTransfer(new Sockseek.Core.Transfers.Uploads.UploadTransferSnapshot(Guid.NewGuid(), 1,
+                    "second peer", @"Share\New.bin", 100, requested, Sockseek.Core.Transfers.Uploads.UploadTransferState.Queued,
+                    Sockseek.Core.Transfers.Uploads.UploadFailureReason.None, Sockseek.Core.Transfers.Uploads.UploadCancellationSource.None,
+                    0, 0, null, null, null, GroupRef: "other folder", GroupDisplayPath: "Other"));
+                TransferScopeTotalsDto? next = null;
+                while (next is null && await counting.MoveNextAsync()) next = counting.Current.ScopeTotals;
+                Assert.AreEqual(start with { FileCount = start.FileCount + 1, UserCount = start.UserCount + 1 }, next);
+            }
         }
         finally
         {

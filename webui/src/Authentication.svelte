@@ -88,24 +88,7 @@
 
 <style>
   .session-screen { min-height: 100dvh; display: grid; place-items: center; padding: 24px 20px; background: var(--bg); }
-  .login-screen {
-    position: relative;
-    isolation: isolate;
-    background-image:
-      radial-gradient(ellipse 70% 85% at 28% 28%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 75%),
-      radial-gradient(ellipse 65% 75% at 76% 72%, rgb(111 104 190 / 12%), transparent 75%),
-      radial-gradient(ellipse 55% 45% at 58% 42%, rgb(78 143 166 / 7%), transparent 80%);
-  }
-  .login-screen::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    opacity: .045;
-    /* A small, static tile adds grain without animating or filtering the page. */
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='grain'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Cpath fill='%23808080' filter='url(%23grain)' d='M0 0h180v180H0z'/%3E%3C/svg%3E");
-  }
-  .login-card { position: relative; width: min(100%, 360px); display: grid; gap: 20px; padding: 24px; border-radius: var(--radius-lg); }
+  .login-card { width: min(100%, 360px); display: grid; gap: 20px; padding: 24px; border-radius: var(--radius-lg); }
   header { display: grid; gap: 20px; }
   .login-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px; }
   .brand { padding: 0; }

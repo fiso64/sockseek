@@ -31,13 +31,20 @@ export function jobStatusLabel(job: JobSummaryDto, transfer?: TransferStateDto):
   }
   if (job.lifecycle.lifecycleState === 'AwaitingSelection') return 'Awaiting selection';
   if (job.lifecycle.lifecycleState !== 'Running') return 'Pending';
-  switch (job.lifecycle.activityPhase) {
-    case 'WaitingForSearchConcurrency': return 'Waiting for search capacity';
-    case 'SearchRateLimited': return job.lifecycle.activityUntilUtc
-      ? `Search resumes at ${resumeTimeFormat.format(new Date(job.lifecycle.activityUntilUtc))}`
+  return jobActivityLabel(job.lifecycle, job.display.kind, transfer);
+}
+
+type JobLifecycle = JobSummaryDto['lifecycle'];
+
+/** What a running job is doing, as its status badge says it. */
+export function jobActivityLabel(lifecycle: JobLifecycle, kind: JobSummaryDto['display']['kind'], transfer?: TransferStateDto): string {
+  switch (lifecycle.activityPhase) {
+    case 'WaitingForSearchConcurrency': return 'Waiting to search';
+    case 'SearchRateLimited': return lifecycle.activityUntilUtc
+      ? `Search resumes at ${resumeTimeFormat.format(new Date(lifecycle.activityUntilUtc))}`
       : 'Search rate limited';
     case 'Searching': return 'Searching';
-    case 'ProcessingSearchResults': return job.display.kind === 'Search' ? 'Preparing results' : 'Choosing results';
+    case 'ProcessingSearchResults': return kind === 'Search' ? 'Preparing results' : 'Choosing results';
     case 'Extracting': return 'Importing';
     case 'Downloading': return transfer && !transfer.status.isTerminal
       ? transferPhaseLabel(transfer.status.phase, 'download', transfer.identity.source === 'Fallback') : 'Downloading';
@@ -50,6 +57,21 @@ export function jobStatusLabel(job: JobSummaryDto, transfer?: TransferStateDto):
     case 'DownloadingFallback': return 'Downloading fallback';
     case 'ProcessingFallback': return 'Processing fallback';
     default: return 'Running';
+  }
+}
+
+/** A running job's badge class. Waiting and downloading are steady states; only other work spins. */
+export function jobActivityClass(lifecycle: JobLifecycle, kind: JobSummaryDto['display']['kind'], transfer?: TransferStateDto): string {
+  switch (lifecycle.activityPhase) {
+    case 'WaitingForSearchConcurrency':
+    case 'SearchRateLimited':
+      return 'pending';
+    case 'Downloading':
+      return !transfer?.status.isTerminal && transfer?.status.phase.startsWith('Queued') ? 'pending' : 'downloading';
+    case 'DownloadingFallback':
+      return 'downloading';
+    default:
+      return kind === 'Search' ? 'searching' : 'receiving';
   }
 }
 
@@ -120,9 +142,7 @@ export function rejectionLines(payload: Schema<'JobPayloadDto'> | null | undefin
 export function jobStatusClass(job: JobSummaryDto, transfer?: TransferStateDto): string {
   if (job.lifecycle.lifecycleState !== 'Terminal') {
     if (job.lifecycle.lifecycleState === 'Pending') return 'pending';
-    if (job.lifecycle.activityPhase === 'Downloading' && !transfer?.status.isTerminal
-      && transfer?.status.phase.startsWith('Queued')) return 'pending';
-    return job.display.kind === 'Search' ? 'searching' : 'receiving';
+    return jobActivityClass(job.lifecycle, job.display.kind, transfer);
   }
   switch (job.lifecycle.terminalOutcome) {
     case 'Succeeded': return 'complete';

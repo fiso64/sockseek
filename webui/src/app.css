@@ -219,10 +219,18 @@ input[type="number"]::-webkit-inner-spin-button { appearance: none; -webkit-appe
 }
 /* One heading for every page: the title and its view tabs on the left, actions
    on the right. A detail heading keeps the same title row and adds a line of facts. */
-.page-heading, .detail-heading { min-height: 52px; padding-top: 16px; margin-bottom: 20px; }
+.detail-heading { min-height: 52px; padding-top: 16px; margin-bottom: 20px; }
+.page-heading { margin-bottom: 20px; }
+/* A quiet line of facts where the page title would be, as detail pages have under theirs. */
+.page-summary { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--font-md); font-variant-numeric: tabular-nums; }
 .page-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; }
 .page-heading > div:first-child { min-width: 0; }
-.page-heading h1 { margin: 0; font-size: var(--font-3xl); font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; }
+/* The sidebar names the page on desktop; the heading stays for screen readers, and phones show it. */
+.page-heading h1 {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  margin: 0; font-size: var(--font-3xl); font-weight: 700; letter-spacing: -0.02em; line-height: 1.2;
+}
+.page-heading > :last-child { margin-left: auto; }
 .page-heading-title { display: flex; align-items: center; gap: 16px; min-width: 0; }
 .page-heading-tabs { display: flex; flex: none; align-items: center; height: 0; max-width: 100%; }
 .page-heading .page-heading-title .page-tabs { position: static; margin-bottom: 0; }
@@ -568,7 +576,8 @@ a.linkified { padding-block: 2px; }
   :root { --content-gutter: 12px; }
   .page { padding-top: 12px; padding-bottom: 24px; }
   .page-heading, .detail-heading { min-height: 0; padding-top: 4px; margin-bottom: 16px; }
-  .page-heading h1 { font-size: var(--font-2xl); }
+  .page-summary { display: none; }
+  .page-heading h1 { position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal; font-size: var(--font-2xl); }
 }
 
 
@@ -931,7 +940,7 @@ a.linkified { padding-block: 2px; }
 .config-grid.track-count-grid.split { grid-template-columns: repeat(2, minmax(0, 1fr)) auto; }
 .track-count-mode { width: 34px; height: 34px; display: grid; place-items: center; padding: 0; --app-icon-size: 17px; }
 .config-grid.single-config-field { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-.config-subgroup-label { margin: 9px 0 4px; color: var(--faint); font-size: var(--font-xs); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
+.config-subgroup-label { margin: 9px 0 4px; color: var(--muted); font-size: var(--font-sm); font-weight: 600; }
 /* Format choices read as plain words; the chosen ones as raised neutral chips. */
 .search-config-flow .format-buttons { gap: 2px; }
 .search-config-flow :is(.format-buttons button, .format-view-button) {
@@ -1094,7 +1103,6 @@ a.linkified { padding-block: 2px; }
 .summary-card-heading { margin: 0 0 8px; padding: 0; color: var(--muted); font-size: var(--font-sm); font-weight: 600; }
 .activity-panel { margin-top: 28px; padding-bottom: 12px; }
 .overview-panel-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
-.panel-context { color: var(--faint); font-size: var(--font-xs); }
 .activity-chart { container-type: inline-size; position: relative; margin-top: 12px; }
 .chart-canvas { min-width: 0; position: relative; }
 .chart-canvas svg { width: 100%; height: 200px; display: block; overflow: visible; border-radius: var(--radius-sm); background: var(--chart-background); box-shadow: var(--chart-shadow); }
@@ -1824,8 +1832,7 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
 :is(.result-tier, .group-result-group, .group-options-list) .item-card :is(.file-result-row, .folder-file-row, .folder-subfolder-row) {
   padding-inline-end: clamp(16px, 2vw, 28px);
 }
-.search-results-empty { display: grid; gap: 8px; padding: 38px 20px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); text-align: center; }
-.redesigned-search-page .search-results-empty { margin-top: 8px; }
+.search-results-empty { padding: 38px 20px; }
 /* Ctrl+A selected both split fields: the unfocused one shows its text selected too. */
 /* The other field's text looks selected, as the focused field's is. */
 .search-bar.both-fields-selected .search-field input:not(:focus) {
@@ -2685,23 +2692,20 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
 .resource-state-notice button { margin-left: auto; min-height: 28px; padding: 0 8px; border-radius: var(--radius-md); }
 .resource-state-notice.blocking {
   width: min(520px, 100%);
-  min-height: 178px;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   justify-items: center;
   align-content: center;
   gap: 8px;
   margin: clamp(34px, 8vh, 78px) auto;
-  padding: 26px 28px;
-  border-radius: var(--radius-lg);
+  padding: 0 20px;
+  border: 0;
   text-align: center;
-  background: var(--panel-background);
-  box-shadow: var(--surface-shadow);
+  background: none;
+  box-shadow: none;
 }
-.resource-state-notice.blocking .resource-state-dot { width: 22px; height: 22px; margin-bottom: 2px; background: color-mix(in srgb, var(--muted) 18%, transparent); border: 1px solid var(--border-strong); }
-.resource-state-notice.blocking.loading .resource-state-dot { width: 22px; height: 22px; border-width: 2px; border-color: var(--accent); border-right-color: transparent; background: transparent; }
-.resource-state-notice.blocking.offline .resource-state-dot,
-.resource-state-notice.blocking.unavailable .resource-state-dot { background: color-mix(in srgb, var(--danger) 14%, transparent); border-color: color-mix(in srgb, var(--danger) 38%, var(--border)); }
+.resource-state-notice.blocking:not(.loading) .resource-state-dot { display: none; }
+.resource-state-notice.blocking.loading .resource-state-dot { width: 22px; height: 22px; margin-bottom: 2px; border-width: 2px; border-color: var(--accent); border-right-color: transparent; background: transparent; }
 .resource-state-notice.blocking .resource-state-copy { display: grid; justify-items: center; gap: 4px; }
 .resource-state-notice.blocking .resource-state-copy strong { font-size: var(--font-base); }
 .resource-state-notice.blocking .resource-state-copy small { max-width: 390px; font-size: var(--font-md); line-height: 1.5; }
@@ -3129,11 +3133,9 @@ body:has(.floating-selection-actions) .app-notifications { bottom: calc(clamp(20
 .new-job-type-nav h3,
 .new-job-source-disclosure summary {
   margin: 0 8px 4px;
-  color: var(--faint);
-  font-size: var(--font-2xs);
+  color: var(--muted);
+  font-size: var(--font-sm);
   font-weight: 600;
-  letter-spacing: .06em;
-  text-transform: uppercase;
 }
 .new-job-type-choice {
   width: 100%;
@@ -3324,7 +3326,11 @@ body:has(.floating-selection-actions) .app-notifications { bottom: calc(clamp(20
 .job-info-note { margin: 0; color: var(--muted); font-size: var(--font-sm); }
 /* Why no result matched: one line per condition, in the job card and transfer details. */
 .rejection-list { margin: 0; padding-left: 20px; color: var(--muted); font-size: var(--font-sm); line-height: 1.5; }
-.inline-empty-state { display: flex; align-items: center; gap: 8px; padding-block: 12px; }
+.empty-state { display: grid; justify-items: center; gap: 4px; color: var(--muted); text-align: center; }
+.empty-state strong { color: var(--text); font-size: var(--font-base); font-weight: 600; }
+.empty-state small { max-width: 420px; color: var(--muted); font-size: var(--font-md); line-height: 1.5; }
+.page-empty-state { margin: clamp(34px, 8vh, 78px) auto; padding-inline: 20px; }
+.inline-empty-state { justify-items: start; padding-block: 12px; text-align: left; }
 
 @media (max-width: 900px) {
   .new-job-layout { grid-template-columns: 190px minmax(0, 1fr); }

@@ -645,7 +645,7 @@
           {/if}
         {:else}
           {#if relatedList && !relatedList.loading && !relatedList.cursor && !relatedList.error}
-            <EmptyState class="inline-empty-state" icon="jobs" title="No child jobs" />
+            <EmptyState class="inline-empty-state" title="No child jobs" />
           {/if}
         {/each}
       </div>

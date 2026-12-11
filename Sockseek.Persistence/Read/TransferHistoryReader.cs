@@ -119,6 +119,11 @@ public sealed record TransferGroupMember(
 public sealed record PersistedTransferGroupProjection(
     IReadOnlyList<PersistedTransferGroupSummary> Summaries,
     IReadOnlyList<TransferGroupMember> OverlappingTransfers);
+// A scope's visible files per user, and the stored rows of live transfers
+// read from the same snapshot so the caller can count each transfer once.
+public sealed record PersistedTransferScopeProjection(
+    IReadOnlyDictionary<string, long> FilesByUser,
+    IReadOnlyList<TransferGroupMember> OverlappingTransfers);
 public sealed record PersistedTransferAttemptPage(IReadOnlyList<PersistedTransferAttempt> Items, int? NextAttemptNumber);
 public sealed record TransferRemovalFilter(
     Guid? TransferId = null,
@@ -144,6 +149,15 @@ public interface ITransferHistoryReader
         IReadOnlyCollection<TransferGroupKey> keys,
         IReadOnlyCollection<Guid> overlappingTransferIds,
         CancellationToken cancellationToken = default);
+    Task<PersistedTransferScopeProjection> GetScopeProjectionAsync(
+        string direction,
+        string? username,
+        string? groupRef,
+        IReadOnlyCollection<Guid> overlappingTransferIds,
+        CancellationToken cancellationToken = default);
+    /// <summary>The stored counting facts of these transfers, by primary key.</summary>
+    Task<IReadOnlyList<TransferGroupMember>> GetMembersAsync(
+        IReadOnlyCollection<Guid> transferIds, CancellationToken cancellationToken = default);
     Task<PersistedTransferDetail?> GetTransferAsync(Guid transferId, CancellationToken cancellationToken = default);
     Task<PersistedTransferAttemptPage?> GetAttemptsAsync(Guid transferId, int afterAttemptNumber, int limit, CancellationToken cancellationToken = default);
     Task<TransferRemovalResult> RemoveAsync(
@@ -327,6 +341,63 @@ public sealed class TransferHistoryReader(
             """, [new SqliteParameter("$ids", EncodeIds(ids))], cancellationToken);
     }
 
+    public async Task<IReadOnlyList<TransferGroupMember>> GetMembersAsync(
+        IReadOnlyCollection<Guid> transferIds, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(transferIds);
+        if (transferIds.Count == 0) return [];
+        await using var context = await contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        return await ReadMembersAsync(context, transferIds, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<PersistedTransferScopeProjection> GetScopeProjectionAsync(
+        string direction,
+        string? username,
+        string? groupRef,
+        IReadOnlyCollection<Guid> overlappingTransferIds,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(direction);
+        ArgumentNullException.ThrowIfNull(overlappingTransferIds);
+        await using var context = await contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await SqliteReadSnapshot.BeginAsync(context, cancellationToken).ConfigureAwait(false);
+        var overlapping = await ReadMembersAsync(context, overlappingTransferIds, cancellationToken).ConfigureAwait(false);
+        // One row per user: the group index holds every filtered column, so the
+        // count never reads the transfer rows themselves, and seeks a folder.
+        var users = await SqliteReadQuery.ReadAsync(context, """
+            SELECT COALESCE(t.username, ''), COUNT(*)
+            FROM transfers t INDEXED BY IX_transfers_group_ref_username_direction_removed_at_utc
+            WHERE t.removed_at_utc IS NULL AND t.direction = $direction
+                AND ($username IS NULL OR t.username = $username)
+                AND ($group IS NULL OR t.group_ref = $group)
+            GROUP BY t.username
+            """, [new SqliteParameter("$direction", direction),
+                new SqliteParameter("$username", (object?)username ?? DBNull.Value),
+                new SqliteParameter("$group", (object?)groupRef ?? DBNull.Value)],
+            static row => (Username: row.GetString(0), Files: row.GetInt64(1)), cancellationToken).ConfigureAwait(false);
+        return new(users.ToDictionary(user => user.Username, user => user.Files), overlapping);
+    }
+
+    private static async Task<IReadOnlyList<TransferGroupMember>> ReadMembersAsync(
+        SockseekDbContext context, IReadOnlyCollection<Guid> transferIds, CancellationToken cancellationToken)
+    {
+        if (transferIds.Count == 0) return [];
+        return await SqliteReadQuery.ReadAsync(context, """
+                SELECT t.id, t.revision, t.direction, t.username, t.group_ref, t.state, t.terminal_outcome,
+                    NULLIF(t.total_bytes, $unknown),
+                    CASE WHEN t.file_name IS NOT NULL THEN t.file_size_bytes END,
+                    t.transferred_bytes, t.bytes_per_second, t.removed_at_utc
+                FROM json_each($ids) requested CROSS JOIN transfers t
+                WHERE t.id = requested.value
+                """, [new SqliteParameter("$ids", EncodeIds(transferIds)), new SqliteParameter("$unknown", long.MaxValue)],
+                static row => new TransferGroupMember(row.GetGuid(0), row.GetInt64(1), row.GetString(2),
+                    row.IsDBNull(3) ? null : row.GetString(3), row.IsDBNull(4) ? null : row.GetString(4),
+                    row.GetString(5), row.GetString(6), row.IsDBNull(7) ? null : row.GetInt64(7),
+                    row.IsDBNull(8) ? null : row.GetInt64(8), row.GetInt64(9),
+                    row.IsDBNull(10) ? null : row.GetInt64(10), FromUnix(row.IsDBNull(11) ? null : row.GetInt64(11))),
+                cancellationToken).ConfigureAwait(false);
+    }
+
     public async Task<PersistedTransferGroupProjection> GetGroupProjectionAsync(
         IReadOnlyCollection<TransferGroupKey> keys,
         IReadOnlyCollection<Guid> overlappingTransferIds,
@@ -339,24 +410,7 @@ public sealed class TransferHistoryReader(
             .Select(key => new string?[] { key.Direction, key.Username, key.GroupRef }));
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await SqliteReadSnapshot.BeginAsync(context, cancellationToken).ConfigureAwait(false);
-        IReadOnlyList<TransferGroupMember> overlapping = [];
-        if (overlappingTransferIds.Count > 0)
-        {
-            overlapping = await SqliteReadQuery.ReadAsync(context, """
-                SELECT t.id, t.revision, t.direction, t.username, t.group_ref, t.state, t.terminal_outcome,
-                    NULLIF(t.total_bytes, $unknown),
-                    CASE WHEN t.file_name IS NOT NULL THEN t.file_size_bytes END,
-                    t.transferred_bytes, t.bytes_per_second, t.removed_at_utc
-                FROM json_each($ids) requested CROSS JOIN transfers t
-                WHERE t.id = requested.value
-                """, [new SqliteParameter("$ids", EncodeIds(overlappingTransferIds)), new SqliteParameter("$unknown", long.MaxValue)],
-                static row => new TransferGroupMember(row.GetGuid(0), row.GetInt64(1), row.GetString(2),
-                    row.IsDBNull(3) ? null : row.GetString(3), row.IsDBNull(4) ? null : row.GetString(4),
-                    row.GetString(5), row.GetString(6), row.IsDBNull(7) ? null : row.GetInt64(7),
-                    row.IsDBNull(8) ? null : row.GetInt64(8), row.GetInt64(9),
-                    row.IsDBNull(10) ? null : row.GetInt64(10), FromUnix(row.IsDBNull(11) ? null : row.GetInt64(11))),
-                cancellationToken).ConfigureAwait(false);
-        }
+        var overlapping = await ReadMembersAsync(context, overlappingTransferIds, cancellationToken).ConfigureAwait(false);
         // This fixed scalar query needs no EF expression compilation or
         // intermediate row model. Read directly within the same WAL snapshot
         // as the overlap facts above, including on the first request.

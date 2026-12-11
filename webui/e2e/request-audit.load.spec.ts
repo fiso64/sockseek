@@ -54,7 +54,7 @@ test('measures common UI requests and a 10k-file search @Load', async ({ page, d
   const jobsStart = performance.now();
   await page.getByRole('navigation', { name: 'Primary navigation' })
     .getByRole('button', { name: 'Searches' }).click();
-  await expect(page.locator('.resource-state-notice.empty.blocking')).toBeVisible();
+  await expect(page.locator('.empty-state')).toBeVisible();
   expect(jobListObservations).toBe(1);
   expect(requests.filter(item => item.path.startsWith('/api/jobs?') || item.path === '/api/jobs/snapshot')).toHaveLength(0);
   expect(requests.filter(item => item.method === 'GET' && item.path.startsWith('/api/transfers/analytics?'))).toHaveLength(1);
@@ -214,7 +214,7 @@ test('measures common UI requests and a 10k-file search @Load', async ({ page, d
     .getByRole('button', { name: 'Downloads' }).click();
     await page.getByRole('tab', { name: 'Files', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Downloads', exact: true })).toBeVisible();
-  await expect(page.locator('.resource-state-notice.empty.blocking')).toContainText('No downloads');
+  await expect(page.locator('.empty-state')).toContainText('No downloads');
   expect(requests.filter(item => item.phase === 'downloads' && item.method === 'POST'
     && item.path === '/api/transfers/timeline')).toHaveLength(0);
   const downloadsMs = performance.now() - downloadsStart;

@@ -796,6 +796,7 @@
     </aside>
 
     <div class="panel chat-thread">
+      {#if target}
       <header class="chat-thread-heading">
         <button type="button" class="button quiet icon-button back-button chat-back-button" aria-label="Back to chats"
           onclick={() => showThread(false)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4.5L7 10l5.5 5.5M7.5 10H16" /></svg></button>
@@ -811,13 +812,15 @@
         {:else if activeRoom}
           <div class="chat-thread-identity">
             <strong>#{activeRoom.name}</strong>
-            <small>{activeRoom.kind === 'Private' ? 'Private room' : 'Public room'} · {formatCount(activeRoom.memberCount)} users · {activeRoom.rosterComplete ? 'roster complete' : 'roster partial'}{activeRoom.phase !== 'Joined' ? ` · ${activeRoom.phase}` : ''}</small>
+            <small>{activeRoom.kind === 'Private' ? 'Private room' : 'Public room'} · {formatCount(activeRoom.memberCount)} users{activeRoom.rosterComplete ? '' : ' · member list incomplete'}{activeRoom.phase !== 'Joined' ? ` · ${activeRoom.phase}` : ''}</small>
           </div>
         {/if}
         <div class="chat-thread-options" bind:this={chatOptionsElement}>
-          <button type="button" class="button quiet chat-options-button" aria-label="Chat options"
-            aria-haspopup="menu" aria-expanded={menuOpen} disabled={!activeConversation && !activeRoom}
-            onclick={() => (menuOpen = !menuOpen)}><Icon name="more"/></button>
+          {#if activeConversation || activeRoom}
+            <button type="button" class="button quiet chat-options-button" aria-label="Chat options"
+              aria-haspopup="menu" aria-expanded={menuOpen}
+              onclick={() => (menuOpen = !menuOpen)}><Icon name="more"/></button>
+          {/if}
           {#if menuOpen}
             <div class="popover-panel chat-options-menu" role="menu" aria-label="Chat options"
               use:anchoredMenu={{ anchor: chatOptionsElement, align: 'end' }}>
@@ -832,6 +835,7 @@
           {/if}
         </div>
       </header>
+      {/if}
 
       <div class="chat-resource-state">
         {#if listsError || targetError}
@@ -862,7 +866,7 @@
           {#if targetError || (listsError && !target)}
             <div class="chat-empty-thread"><strong>Messages unavailable</strong></div>
           {:else}
-            <EmptyState class="chat-empty-thread" icon="chat"
+            <EmptyState class="chat-empty-thread"
               title={target?.kind === 'draft' ? 'New chat' : target ? 'No messages yet' : 'Choose a room or user'} />
           {/if}
         {:else if activeRoom}
@@ -904,6 +908,7 @@
           {/each}
         {/if}
       </div>
+      {#if target}
       <div class="chat-composer">
         {#if liveStatus === 'offline'}
           <span class="composer-state">Chat disabled · Daemon unavailable</span>
@@ -928,6 +933,7 @@
             onclick={() => void sendMessage()}>Send</button>
         </div>
       </div>
+      {/if}
     </div>
   </div>
 </section>

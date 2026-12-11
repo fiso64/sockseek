@@ -91,7 +91,7 @@ test('retains 100-candidate Song and group fallback without leaking peer penalti
     expect(JSON.parse(report.slice('E2E_FALLBACK_DOWNLOADS '.length))).toEqual(
       group ? [...expectedPeers, ...expectedPeers] : expectedPeers);
 
-    await expect(page.getByLabel('Connection status').locator('strong')).toContainText('Connected');
+    await expect(page.getByLabel('Connection status').locator('strong')).toContainText('Logged in');
     await daemon.command('release-download');
     await retired;
     await expect(page.locator('.job-detail-heading-summary > .search-status-badge')).toHaveCount(0);

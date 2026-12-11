@@ -266,7 +266,7 @@ test('filters shared files through the daemon and restores the tree when cleared
   await daemon.command('hold-directory-browse');
   try {
     await page.goto('/shares/fixture-peer');
-    await expect(page.getByLabel('Connection status').locator('strong')).toContainText('Connected');
+    await expect(page.getByLabel('Connection status').locator('strong')).toContainText('Logged in');
     await expect(page.locator('.share-tree-row.file')).toHaveCount(0);
     measuringLiveBrowse = true;
     await page.clock.fastForward(5_000);
@@ -606,7 +606,7 @@ test('retries a failed profile request and opens a conversation with that exact 
     await expect(page.getByRole('alert')).toHaveCount(0);
     await expect(page.locator('[data-presence]')).toHaveAttribute('data-presence', 'checking');
   } finally { releaseSnapshot(); }
-  await expect(page.getByLabel('Connection status')).toContainText('Connected');
+  await expect(page.getByLabel('Connection status')).toContainText('Logged in');
   await expect(page.locator('[data-presence]')).toHaveAttribute('data-presence', 'online');
   await page.getByRole('button', { name: 'Message', exact: true }).click();
   await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveAttribute('placeholder', `Message ${username}…`);

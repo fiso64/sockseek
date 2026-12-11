@@ -74,7 +74,7 @@
             <button class="button auth-button" disabled={pending} aria-label={`Revoke ${key.name}`} onclick={() => { error = null; revoking = key; }}>Revoke</button></li>
         {/each}
       </ul>
-    {:else if !error}<EmptyState class="inline-empty-state" icon="lock" title="No API keys yet." />{/if}
+    {:else if !error}<EmptyState class="inline-empty-state" title="No API keys yet" />{/if}
   </section>
 
 {#if creating}

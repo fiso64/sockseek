@@ -147,7 +147,7 @@
     {:else if !sharing}
       <LoadingIndicator />
     {:else}
-      <EmptyState icon="folder" title={sharing.state === 'Disabled' ? 'Sharing disabled' : 'No share catalog has been published yet.'}
+      <EmptyState title={sharing.state === 'Disabled' ? 'Sharing disabled' : 'No shares published yet'}
         detail={sharing.state === 'Disabled' ? undefined : 'Scan your shares to build one.'}>
         {#if sharing.state === 'Disabled'}<SettingLink setting="share">Add shared folders</SettingLink> to start sharing.{/if}
       </EmptyState>

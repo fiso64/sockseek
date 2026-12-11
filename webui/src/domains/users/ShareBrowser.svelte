@@ -859,7 +859,7 @@
             </div>
           {/if}
           {#if filterPage && !filterLoading && !filterError && !filterItems.length}
-            <EmptyState class="search-results-empty" icon="search" title="No matching files" />
+            <EmptyState class="search-results-empty" title="No matching files" />
           {/if}
           {#if filterPage?.nextCursor}<div data-keyboard-page="filter" data-loading={filterLoading} data-failed={Boolean(filterError)}><LoadMoreButton loading={filterLoading} onclick={() => browse && void loadFilter(browse.browseId, filterQuery, filterPage?.nextCursor ?? null, false)}/></div>{/if}
         {:else if treeRows.length}
@@ -920,7 +920,7 @@
             {/each}
           </div>
         {:else if pageStates.get('root')?.loaded && !pageStates.get('root')?.error}
-          <EmptyState class="search-results-empty" icon="folder" title="No shared files" />
+          <EmptyState class="search-results-empty" title="No shared files" />
         {/if}
 
       </div>

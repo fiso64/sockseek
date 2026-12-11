@@ -50,6 +50,10 @@ internal static partial class ServerLogMessages
     internal static partial void TransferGroupReadFailed(ILogger logger, Exception exception,
         string readId, int groupCount, long durationMs, long suppressedCount);
 
+    [LoggerMessage(4017, LogLevel.Warning, "Transfer scope totals read {ReadId} failed after {DurationMs} ms; direction={Direction}, suppressed={SuppressedCount}; file rows remain available")]
+    internal static partial void TransferScopeTotalsReadFailed(ILogger logger, Exception exception,
+        string readId, string direction, long durationMs, long suppressedCount);
+
     [LoggerMessage(4500, LogLevel.Warning, "Uploaded inputs are unavailable. Server-local and inline inputs remain available.")]
     internal static partial void InputArtifactUnavailable(ILogger logger, Exception? exception = null);
 

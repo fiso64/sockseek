@@ -290,12 +290,13 @@ input[type="checkbox"]:indeterminate {
   white-space: nowrap;
   text-decoration: none;
 }
-.status-label:is(.active, .searching, .receiving) { --status-color: var(--status-active); }
+.status-label:is(.active, .searching, .receiving, .downloading) { --status-color: var(--status-active); }
 .status-label.complete { --status-color: var(--status-complete); }
 .status-label.failed { --status-color: var(--status-failed); }
 .status-label:is(.partial, .interrupted) { --status-color: var(--status-partial); }
-/* Work in progress spins, unless it shows how far it has got. */
-.status-label:is(.active, .searching, .receiving):not(.percent)::before {
+/* Searching and other work in progress spins, as does a transfer busy connecting or finishing.
+   Waiting and downloading are steady states, and a percentage shows its own progress. */
+.status-label:is(.searching, .receiving, .transfer-state.busy):not(.percent, .downloading, .pending)::before {
   content: "";
   flex: 0 0 auto;
   border-radius: 50%;
@@ -311,7 +312,7 @@ button.status-label { cursor: pointer; }
 button.status-label:hover { text-decoration: underline; text-underline-offset: 3px; }
 button.status-label:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (prefers-reduced-motion: no-preference) {
-  .status-label:is(.active, .searching, .receiving):not(.percent)::before { animation: search-job-spin 700ms linear infinite; }
+  .status-label:is(.searching, .receiving, .transfer-state.busy):not(.percent, .downloading, .pending)::before { animation: search-job-spin 700ms linear infinite; }
 }
 @keyframes search-job-spin { to { transform: rotate(360deg); } }
 

@@ -106,7 +106,7 @@ test('shows offline states and recovers history after daemon startup returns', a
   unavailable = false;
   await page.clock.fastForward(2_000);
 
-  await expect(daemonStatus).toContainText('Connected', { timeout: 20_000 });
+  await expect(daemonStatus).toContainText('Logged in', { timeout: 20_000 });
   await expect(offline).toHaveCount(0);
   await expect(page.getByText('No uploads', { exact: true })).toBeVisible();
 });
@@ -145,7 +145,7 @@ test('reloads an open Jobs page when the daemon first becomes reachable', async 
   await page.clock.fastForward(2_000);
 
   await expect(page.getByLabel('Connection status').locator('strong'))
-    .toContainText('Connected', { timeout: 20_000 });
+    .toContainText('Logged in', { timeout: 20_000 });
   await expect(offline).toHaveCount(0);
   await expect(page.getByText('No searches yet', { exact: true })).toBeVisible();
   historyReads = 0;
@@ -158,7 +158,7 @@ test('reloads an open Jobs page when the daemon first becomes reachable', async 
     await expect(page.getByRole('alert')).toHaveCount(0);
     outage = false;
     release();
-    await expect(page.getByLabel('Connection status').locator('strong')).toContainText('Connected');
+    await expect(page.getByLabel('Connection status').locator('strong')).toContainText('Logged in');
     await expect(page.getByText('No searches yet', { exact: true })).toBeVisible();
     expect(historyReads).toBe(0);
     expect(observations).toBe(1);
@@ -187,7 +187,7 @@ test('reopens a search deep link after a fresh offline read fails', async ({ pag
   await page.clock.fastForward(2_000);
 
   await expect(page.getByLabel('Connection status').locator('strong'))
-    .toContainText('Connected', { timeout: 20_000 });
+    .toContainText('Logged in', { timeout: 20_000 });
   await expect(offline).toHaveCount(0);
   await expect(page.locator('.folder-item-card')).toHaveCount(1);
   await expect(page).toHaveURL(/\?results=generic$/);
@@ -210,13 +210,12 @@ test('recovers an open Chat list and disables sending during a fresh offline sta
   await page.goto('/chat');
   const offline = page.locator('.chat-resource-state .resource-state-notice.offline');
   await expect(offline).toContainText('Daemon unavailable');
-  await expect(page.locator('.composer-state')).toHaveText('Chat disabled · Daemon unavailable');
-  await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toBeDisabled();
+  await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveCount(0);
   unavailable = false;
   await page.clock.fastForward(2_000);
 
   await expect(page.getByLabel('Connection status').locator('strong'))
-    .toContainText('Connected', { timeout: 20_000 });
+    .toContainText('Logged in', { timeout: 20_000 });
   await expect(offline).toHaveCount(0);
   await expect(page.locator('.chat-messages')).toContainText('Retained hello');
   await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toBeEnabled();

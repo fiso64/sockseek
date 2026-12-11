@@ -198,6 +198,7 @@
 <section class="page overview-page">
   <header class="page-heading overview-heading">
     <h1>Overview</h1>
+    <span class="page-summary">{rangeContext[range]}</span>
     <div class="overview-range-control" aria-label="Overview history range">
       <span class="page-loading">{#if loading}<LoadingIndicator compact label="Loading analytics" />{/if}</span>
       <div class="segmented-control range-buttons">
@@ -246,7 +247,6 @@
   <section class="panel dim summary-card activity-panel" data-bucket-seconds={data?.range.bucketSeconds}>
     <div class="overview-panel-heading">
       <span class="chart-legend"><span><i class="upload"></i>Uploads</span><span><i class="download"></i>Downloads</span></span>
-      <span class="panel-context">{rangeContext[range]}</span>
     </div>
     <div class="activity-chart">
       <div class="chart-canvas">

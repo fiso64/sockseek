@@ -66,7 +66,7 @@ test('separates search and download tabs with narrow rows, retained jobs and bro
     });
     historyReads = 0;
     await page.reload();
-    await expect(page.getByLabel('Connection status').locator('strong')).toContainText('Connected');
+    await expect(page.getByLabel('Connection status').locator('strong')).toContainText('Logged in');
     await expect(page.locator('.search-history-row')).toHaveCount(1);
     expect(historyReads).toBe(0);
   } finally { releaseSnapshot(); }

@@ -134,7 +134,7 @@ test('recovers a silently missed chat batch without a connection transition', as
   const messages = page.locator('.chat-messages');
   await expect(messages).toContainText('Before gap');
   const status = page.locator('.connection-status').locator('strong').last();
-  await expect(status).toContainText('Connected');
+  await expect(status).toContainText('Logged in');
   const send = async (text: string) => {
     const response = await page.request.post('/api/chat/private-messages', {
       data: { username: 'Gap Peer', text, messageId: crypto.randomUUID() },
@@ -147,7 +147,7 @@ test('recovers a silently missed chat batch without a connection transition', as
   await expect(messages.getByText('Missed while connected', { exact: true })).toBeAttached();
   await expect(messages.getByText('After the gap', { exact: true })).toBeAttached();
   await expect(messages.locator('[data-message-id]')).toHaveCount(3);
-  await expect(status).toContainText('Connected');
+  await expect(status).toContainText('Logged in');
   expect(snapshotReads).toBeGreaterThan(2);
 });
 
@@ -174,7 +174,7 @@ test('preserves reading position and catches up across a multi-page connection o
   await send(Array.from({ length: 300 }, (_, i) => `Reading line ${i}`).join(' '));
   await page.goto('/chat/users/Reconnect%20Peer');
   const status = page.locator('.connection-status').locator('strong').last();
-  await expect(status).toContainText('Connected');
+  await expect(status).toContainText('Logged in');
   const presence = page.locator('.chat-thread-identity [data-presence]');
   await expect(presence).toHaveAttribute('data-presence', 'online');
   const messages = page.locator('.chat-messages');
@@ -197,7 +197,7 @@ test('preserves reading position and catches up across a multi-page connection o
     restoreConnection();
   }
   await page.clock.fastForward(2_000); // Resume SignalR without waiting for its retry delay.
-  await expect(status).toContainText('Connected');
+  await expect(status).toContainText('Logged in');
   await expect(presence).toHaveAttribute('data-presence', 'online');
   await expect(page.getByRole('button', { name: 'Open conversation with Another collector', exact: true })).toBeVisible();
   await expect(messages.getByText('Offline 502', { exact: true })).toBeAttached();
@@ -274,7 +274,7 @@ test('keeps the first visible message anchored when loading an older page', asyn
   // the paging action to be ready, then drain its queued initial scroll before
   // choosing the reading position; visibility alone does not mean on-screen.
   const loadMore = page.getByRole('button', { name: 'Load more', exact: true });
-  await expect(page.getByLabel('Connection status')).toContainText('Connected');
+  await expect(page.getByLabel('Connection status')).toContainText('Logged in');
   await expect(loadMore).toBeEnabled();
   await messages.evaluate(async element => {
     await new Promise(requestAnimationFrame);

@@ -25,7 +25,7 @@ test('retries unavailable transfer history without presenting it as empty', asyn
     await expect(page.getByText(`No ${direction}s`, { exact: true })).toBeVisible();
 
   } finally { releaseSnapshot(); }
-  await expect(page.getByLabel('Connection status')).toContainText('Connected');
+  await expect(page.getByLabel('Connection status')).toContainText('Logged in');
 });
 
 test('retries one refused file from Downloads and from its job', async ({ page, daemon }) => {
@@ -356,12 +356,17 @@ test('groups directory downloads in live and retained transfer views', async ({ 
   expect(rows[0]?.identity.groupRef).toBe(rows[1]?.identity.groupRef);
   expect(rows.every(row => row.identity.groupDisplayPath === 'Fixture')).toBeTruthy();
   const totals = await page.request.post('/api/transfers/timeline', { data: {
-    direction: 'Download', limit: 500, includeGroupSummaries: true, folderCompletionLimit: 80,
+    direction: 'Download', limit: 500, includeGroupSummaries: true, includeScopeTotals: true, folderCompletionLimit: 80,
   } satisfies Schema<'TransferTimelineScopeDto'> });
   expect(totals.ok()).toBeTruthy();
-  const summary = (await totals.json() as Schema<'TransferTimelineUpdateDto'>).groupSummaries!.items[0]!;
+  const timeline = await totals.json() as Schema<'TransferTimelineUpdateDto'>;
+  const summary = timeline.groupSummaries!.items[0]!;
   expect(Number(summary.fileCount)).toBe(2);
   expect(Number(summary.knownTotalBytes)).toBe(256);
+  // The direction's totals count each retained transfer once, as the page header shows them.
+  expect(timeline.scopeTotals).toMatchObject({ fileCount: 2, userCount: 1, retainedCoverage: { state: 'Available' } });
+  await page.goto('/downloads');
+  await expect(page.getByTestId('page-summary')).toHaveText('2 downloads · 1 user');
   let resolveUnrelatedHistory!: () => void;
   const unrelatedHistory = new Promise<void>((resolve) => { resolveUnrelatedHistory = resolve; });
   // Ask the real daemon for an extent of one transfer and no rows to complete

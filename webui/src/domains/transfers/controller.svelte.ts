@@ -19,6 +19,8 @@ type TransferTimelineState = Readonly<{
   summaries: readonly TransferGroupSummary[];
   summaryCoverage: Schema<'TransferRetainedCoverageDto'> | null;
   summaryError: Error | null;
+  /** Everything the scope covers in visible history; null until the daemon reports it. */
+  totals: Schema<'TransferScopeTotalsDto'> | null;
   loading: boolean;
   error: Error | null;
 }>;
@@ -37,8 +39,8 @@ export class TransferTimelineController {
   // Each response replaces a snapshot; individual wire fields are not mutable
   // UI state. Deep proxies would create subscriptions for every file property.
   timeline = $state.raw<Readonly<Record<TransferDirection, TransferTimelineState>>>({
-    download: { items: [], cursor: null, coverage: null, summaries: [], summaryCoverage: null, summaryError: null, loading: false, error: null },
-    upload: { items: [], cursor: null, coverage: null, summaries: [], summaryCoverage: null, summaryError: null, loading: false, error: null },
+    download: { items: [], cursor: null, coverage: null, summaries: [], summaryCoverage: null, summaryError: null, totals: null, loading: false, error: null },
+    upload: { items: [], cursor: null, coverage: null, summaries: [], summaryCoverage: null, summaryError: null, totals: null, loading: false, error: null },
   });
   private scopeRevision = $state({ download: 0, upload: 0 });
   private pageLimit = { download: defaultPageSize, upload: defaultPageSize };
@@ -75,7 +77,7 @@ export class TransferTimelineController {
       const scope: Schema<'TransferTimelineScopeDto'> = {
         direction: direction === 'download' ? 'Download' : 'Upload', limit,
         knownRevisions: Object.fromEntries(this.timeline[direction].items.map(row => [row.transferId, this.rows[direction].get(row.transferId)?.revision ?? row.revision])),
-        includeGroupSummaries: true, folderCompletionLimit: nestedPageSize,
+        includeGroupSummaries: true, includeScopeTotals: true, folderCompletionLimit: nestedPageSize,
         expandedGroups: [...this.expandedGroups[direction].values()],
       };
       let ids = new Set<string>();
@@ -139,6 +141,7 @@ export class TransferTimelineController {
       ...current, items: rows, coverage: update.retainedCoverage, cursor: update.nextCursor ?? null,
       summaries, summaryCoverage: update.groupSummaries?.retainedCoverage ?? current.summaryCoverage,
       summaryError: update.groupSummaries ? summaryFailure(update.groupSummaries) : current.summaryError,
+      totals: update.scopeTotals ?? current.totals,
       loading: update.windowTransferIds ? false : current.loading,
       error: update.windowTransferIds ? null : current.error,
     } };
@@ -205,7 +208,7 @@ export class TransferTimelineController {
       // its rows/totals; a refresh needs no stale cursors or per-page merging.
       const page = await this.api.getTransferTimeline({
         direction: direction === 'download' ? 'Download' : 'Upload', limit,
-        includeGroupSummaries: true, folderCompletionLimit: nestedPageSize,
+        includeGroupSummaries: true, includeScopeTotals: true, folderCompletionLimit: nestedPageSize,
         expandedGroups: [...this.expandedGroups[direction].values()],
       });
       this.pageLimit[direction] = limit;

@@ -107,6 +107,105 @@ public sealed partial class TransferReadService(EngineStateStore live, DaemonRun
         }
     }
 
+    /// <summary>
+    /// What a timeline scope covers in visible history, once per transfer: stored
+    /// rows, with live transfers taking the place of their stored revisions.
+    /// Counted once, then kept by applying arrivals; a history change counts again.
+    /// </summary>
+    private sealed class ScopeTotals(TransferTimelineScopeDto scope)
+    {
+        public TransferTimelineScopeDto Scope => scope;
+        public string Direction { get; } = scope.Direction.ToString();
+        public Dictionary<string, long> FilesByUser = [];
+        /// <summary>Transfers whose live revision is already counted.</summary>
+        public HashSet<Guid> Counted = [];
+        public TransferRetainedCoverageDto Coverage = new(TransferCoverageState.Unavailable);
+        public TransferScopeTotalsDto? Published;
+
+        public bool Covers(string rowDirection, string? username, string? groupRef)
+            => string.Equals(rowDirection, Direction, StringComparison.OrdinalIgnoreCase)
+                && (scope.Username is null || username == scope.Username)
+                && (scope.GroupRef is null || groupRef == scope.GroupRef);
+
+        /// <summary>Count a live transfer in place of its stored row.</summary>
+        public void Apply(TransferReadSnapshot row, TransferGroupMember? stored)
+        {
+            if (!Counted.Add(row.TransferId)) return;
+            if (stored is not null) Add(stored, -1);
+            Add(TransferReadModel.ForGroup(row, stored), 1);
+        }
+
+        private void Add(TransferGroupMember row, int sign)
+        {
+            if (row.RemovedAtUtc is not null || !Covers(row.Direction, row.Username, row.GroupRef)) return;
+            FilesByUser[row.Username ?? ""] = FilesByUser.GetValueOrDefault(row.Username ?? "") + sign;
+        }
+
+        public TransferScopeTotalsDto ToDto() => Coverage.State == TransferCoverageState.Available
+            ? new(FilesByUser.Values.Sum(), FilesByUser.Count(user => user.Key.Length > 0 && user.Value > 0), Coverage)
+            : new(0, 0, Coverage);
+    }
+
+    /// <summary>
+    /// Bring a reader's totals up to date: count again when asked, otherwise look
+    /// up only the arrivals by key. Returns the totals when they changed. A failed
+    /// read reports itself unavailable; the scope's rows do not depend on it.
+    /// </summary>
+    private async Task<TransferScopeTotalsDto?> UpdateScopeTotalsAsync(ScopeTotals totals, bool recount,
+        IReadOnlyCollection<TransferReadSnapshot> arrivals, CancellationToken cancellationToken)
+    {
+        var coverage = RetainedTransferCoverage();
+        recount |= coverage != totals.Coverage;
+        if (!recount && arrivals.All(row => totals.Counted.Contains(row.TransferId))) return null;
+        if (persistence.TransferHistory is not { } history || coverage.State == TransferCoverageState.Unavailable)
+        {
+            totals.Coverage = coverage.State == TransferCoverageState.Unavailable ? coverage
+                : new(TransferCoverageState.Unavailable, "Transfer history is not stored.");
+            return Publish();
+        }
+        using var activity = TransferReads.StartActivity(recount ? "timeline.totals" : "timeline.totals.arrivals");
+        long started = System.Diagnostics.Stopwatch.GetTimestamp();
+        try
+        {
+            if (recount)
+            {
+                var current = live.GetTransferScopeSnapshot(row => totals.Covers(row.Direction, row.Username, row.GroupRef));
+                var retained = await history.GetScopeProjectionAsync(totals.Direction, totals.Scope.Username, totals.Scope.GroupRef,
+                    current.Select(row => row.TransferId).ToArray(), cancellationToken).ConfigureAwait(false);
+                totals.FilesByUser = retained.FilesByUser.ToDictionary();
+                totals.Counted = [];
+                var stored = retained.OverlappingTransfers.ToDictionary(row => row.Id);
+                foreach (var row in current) totals.Apply(row, stored.GetValueOrDefault(row.TransferId));
+            }
+            else
+            {
+                var added = arrivals.Where(row => !totals.Counted.Contains(row.TransferId)).ToArray();
+                var stored = (await history.GetMembersAsync(added.Select(row => row.TransferId).ToArray(), cancellationToken)
+                    .ConfigureAwait(false)).ToDictionary(row => row.Id);
+                foreach (var row in added) totals.Apply(row, stored.GetValueOrDefault(row.TransferId));
+            }
+            totals.Coverage = coverage;
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            activity?.SetStatus(System.Diagnostics.ActivityStatusCode.Error);
+            if (groupReadWarnings.TryAcquire(out long suppressed))
+                ServerLogMessages.TransferScopeTotalsReadFailed(logger ?? NullLogger<TransferReadService>.Instance,
+                    ex, activity?.TraceId.ToString() ?? Guid.NewGuid().ToString("N"), totals.Direction,
+                    (long)System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds, suppressed);
+            // Unavailable totals differ from any coverage read later, so the next flush counts again.
+            totals.Coverage = new(TransferCoverageState.Unavailable, "Transfer totals could not be read.");
+        }
+        return Publish();
+
+        TransferScopeTotalsDto? Publish()
+        {
+            var next = totals.ToDto();
+            if (next == totals.Published) return null;
+            return totals.Published = next;
+        }
+    }
+
     public async Task<TransferGroupSummariesResponseDto> GetTransferGroupSummariesAsync(
         IReadOnlyList<TransferGroupKeyDto> groups,
         CancellationToken cancellationToken = default)

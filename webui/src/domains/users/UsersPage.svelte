@@ -394,7 +394,7 @@
           <strong>{liveStatus === 'offline' ? 'Daemon unavailable' : 'Shares unavailable'}</strong>
           <small>{liveStatus === 'offline' ? 'Shared files can’t be loaded while the daemon is offline.' : browseError.message}</small>
         </span>
-        {#if !displayedBrowse}
+        {#if !displayedBrowse && liveStatus !== 'offline'}
           <button type="button" class="button" disabled={browsePending}
             onclick={() => void acquireBrowse(username, true)}>Retry</button>
         {/if}

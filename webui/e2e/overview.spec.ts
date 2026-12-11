@@ -17,7 +17,7 @@ test('serves the WebUI at the daemon root without replacing API routes', async (
   expect(response?.headers()['content-type']).toContain('text/html');
   expect(response?.headers()['cache-control']).toBe('no-cache');
   await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible();
-  await expect(page.getByLabel('Connection status')).toHaveText('Connected, Logged In');
+  await expect(page.getByLabel('Connection status')).toHaveText('Logged in');
   await expect(page.getByText('History range', { exact: true })).toHaveCount(0);
   const scriptUrl = await page.locator('script[type="module"][src]').evaluate(node => (node as HTMLScriptElement).src);
   expect(new URL(scriptUrl).origin).toBe(new URL(page.url()).origin);
@@ -41,7 +41,7 @@ test('serves the WebUI at the daemon root without replacing API routes', async (
   expect(jobReads).toBe(0);
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Searches', exact: true })).toBeVisible();
-  await expect(page.locator('.resource-state-notice.empty.blocking')).toContainText('No searches yet');
+  await expect(page.locator('.empty-state')).toContainText('No searches yet');
   expect(analyticsReads, 'A cold Jobs route must not mount and immediately discard Overview.').toBe(0);
 });
 
@@ -62,7 +62,7 @@ test('retries analytics and never labels previous-range data as the selected ran
   await expect(page.locator('.activity-panel')).toHaveAttribute('data-bucket-seconds', /\d+/);
   // This fresh daemon cannot have a full month of retained accounting.
   await expect(page.locator('.resource-state-notice.degraded')).toHaveCount(0);
-  await expect(page.locator('.activity-panel .panel-context')).toHaveText('Last 30 days');
+  await expect(page.locator('.overview-heading .page-summary')).toHaveText('Last 30 days');
   await expect(page.getByRole('button', { name: '30d', exact: true })).toHaveClass(/active/);
   await page.getByRole('button', { name: '24h', exact: true }).click();
   await expect(page.locator('.chart-x-labels span').first()).toHaveText(/^\d{2}:\d{2}$/);
@@ -83,7 +83,7 @@ test('retries analytics and never labels previous-range data as the selected ran
   expect((await page.locator('.activity-panel').boundingBox())!.height).toBe(graphHeight);
   expect((await page.locator('.overview-lower-area').boundingBox())!.y).toBe(rankingsTop);
   await expect(downloaded).toHaveText('—');
-  await expect(page.locator('.activity-panel .panel-context')).toHaveText('Last 7 days');
+  await expect(page.locator('.overview-heading .page-summary')).toHaveText('Last 7 days');
   release();
   await expect(page.getByRole('alert')).toContainText('Overview analytics unavailable');
   await expect(downloaded).toHaveText('—');
@@ -127,7 +127,7 @@ test('charts transferred amounts and shows both directions for the hovered inter
   await expect(tooltip.locator('.upload')).toHaveText('Uploaded 30.0 MB');
   await expect(tooltip.locator('time').first()).toHaveAttribute('datetime', '2026-11-05T00:00:00.000Z');
   await expect(tooltip.locator('time').last()).toHaveAttribute('datetime', '2026-11-05T01:00:00.000Z');
-  await page.getByRole('heading', { name: 'Overview', exact: true }).hover();
+  await page.getByLabel('Overview history range').hover();
   await expect(tooltip).toHaveCount(0);
   expect(reads).toBe(1);
 });
@@ -141,7 +141,7 @@ test('refreshes retained analytics after the terminal transfer commit', async ({
   const jobCounts = (running: string, rest: string) => Promise.all([
     expect(runningJobs.locator('strong')).toHaveText(running), expect(runningJobs.locator('small')).toHaveText(rest)]);
   await jobCounts('0', 'jobs');
-  await expect(page.getByLabel('Connection status')).toHaveText('Connected, Logged In');
+  await expect(page.getByLabel('Connection status')).toHaveText('Logged in');
   const requests: string[] = [];
   page.on('request', request => {
     const path = new URL(request.url()).pathname;

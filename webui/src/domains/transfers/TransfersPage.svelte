@@ -4,6 +4,7 @@
   import { runTransferCommands } from './commands';
   import { downloadsViews, type DownloadsView, type UserLinkActions } from '../../app/navigation';
   import PageTabs from '../../components/PageTabs.svelte';
+  import { formatCountWithNoun } from '../../app/format';
   import UsernameLink from '../../components/UsernameLink.svelte';
   import type { TransferStateDto, Schema } from '../../api/types';
   import { daemonApi } from '../../api/client';
@@ -38,6 +39,8 @@
     userActions: UserLinkActions;
     /** Hold the cards back for a frame so the page itself paints first. */
     deferred?: boolean;
+    /** The direction's whole visible history, when the daemon has reported it. */
+    totals?: Schema<'TransferScopeTotalsDto'> | null;
   }
 
   let {
@@ -60,8 +63,11 @@
     expandingGroups = [],
     userActions,
     deferred = false,
+    totals = null,
   }: Props = $props();
 
+  let summary = $derived(totals?.retainedCoverage.state === 'Available'
+    ? `${formatCountWithNoun(Number(totals.fileCount), direction)} · ${formatCountWithNoun(Number(totals.userCount), 'user')}` : '');
   let mutation = $state<MutationState>({ phase: 'idle' });
   let bulkCancelMode = $state<BulkCancelMode>('all');
   let retryingSummaries = $state(false);
@@ -237,6 +243,7 @@
           <PageTabs variant="segmented" id="downloads-view" label="Downloads" value="files" onchange={ondownloadsview} items={downloadsViews} />
         </div>
       {/if}
+      {#if summary}<span class="page-summary" data-testid="page-summary">{summary}</span>{/if}
     </div>
     <TransferBulkActions
       mode={bulkCancelMode}
@@ -266,7 +273,7 @@
   {:else if error && !groups.length}
     <div class={`resource-state-notice ${daemonOffline ? 'offline' : 'unavailable'} blocking`} role="alert"><span class="resource-state-dot"></span><span class="resource-state-copy"><strong>{daemonOffline ? 'Daemon unavailable' : 'Transfers unavailable'}</strong><small>{daemonOffline ? direction === 'download' ? 'Downloads can’t be loaded while the daemon is offline.' : 'Uploads can’t be loaded while the daemon is offline.' : error.message}</small></span>{#if !daemonOffline}<button class="button" type="button" onclick={() => void onchanged()}>Retry</button>{/if}</div>
   {:else if !groups.length && !error && coverage?.state === 'Available'}
-    <EmptyState icon={direction} title={`No ${direction}s`} />
+    <EmptyState title={`No ${direction}s`} />
   {:else if groups.length}
     <div class="transfer-peer-list">
       {#each groups as group (group.key)}

@@ -73,6 +73,11 @@ public sealed partial class TransferReadService
         bool reload = false;
         bool pendingOverflow = false;
         bool groupsChanged = false;
+        // Scope totals count beyond the extent. Arrivals adjust them by key;
+        // a history or coverage change counts them again.
+        var scopeTotals = new ScopeTotals(scope);
+        bool recountTotals = false;
+        Dictionary<Guid, TransferReadSnapshot> totalArrivals = [];
         bool initializing = true;
         HashSet<TransferGroupKeyDto> requestedGroups = [];
         (long CreatedAt, Guid Id)? oldest = null;
@@ -115,10 +120,13 @@ public sealed partial class TransferReadService
                     dirty = true;
                     reload = true;
                     groupsChanged = scope.IncludeGroupSummaries;
+                    recountTotals = scope.IncludeScopeTotals;
                     changed.Writer.TryWrite(true);
                     return;
                 }
                 var row = change.Current ?? change.Previous!;
+                if (scope.IncludeScopeTotals && change.Previous is null && Matches(row))
+                    totalArrivals[row.TransferId] = row;
                 bool matches = change.Current is not null && Matches(change.Current);
                 bool relevant = Matches(row) || change.Previous is { } previous && Matches(previous);
                 positionChanged |= relevant || requestedGroups.Count > 0;
@@ -180,8 +188,9 @@ public sealed partial class TransferReadService
                     dirty = true;
                     reload = true;
                     groupsChanged = scope.IncludeGroupSummaries;
+                    recountTotals = scope.IncludeScopeTotals;
                 }
-                if (dirty || groupsChanged || positionChanged) changed.Writer.TryWrite(true);
+                if (dirty || groupsChanged || recountTotals || totalArrivals.Count > 0 || positionChanged) changed.Writer.TryWrite(true);
             }
         }
 
@@ -210,6 +219,8 @@ public sealed partial class TransferReadService
                 bool readHistory;
                 bool knownMore;
                 bool refreshGroups;
+                bool recount;
+                Dictionary<Guid, TransferReadSnapshot> arrivals;
                 bool publishPosition;
                 long revision;
                 TransferReadSnapshot[] rowUpdates;
@@ -221,6 +232,10 @@ public sealed partial class TransferReadService
                     readHistory = first || reload;
                     knownMore = hasMore || pendingOverflow;
                     refreshGroups = groupsChanged;
+                    recount = scope.IncludeScopeTotals && (first || recountTotals);
+                    recountTotals = false;
+                    arrivals = totalArrivals;
+                    totalArrivals = [];
                     publishPosition = positionChanged;
                     revision = pendingRevision;
                     positionChanged = false;
@@ -256,7 +271,10 @@ public sealed partial class TransferReadService
                         ? await ReadRequestedTransferGroupSummariesAsync(requestedGroups, cancellationToken).ConfigureAwait(false)
                         : null;
                     RememberFileCounts(summaries);
-                    if (refreshGroups || publishPosition && revision > publishedRevision
+                    var progressTotals = scope.IncludeScopeTotals
+                        ? await UpdateScopeTotalsAsync(scopeTotals, recount, arrivals.Values, cancellationToken).ConfigureAwait(false)
+                        : null;
+                    if (refreshGroups || progressTotals is not null || publishPosition && revision > publishedRevision
                         || progressUpdates.Count > 0)
                     {
                         publishedRevision = Math.Max(publishedRevision, revision);
@@ -264,7 +282,8 @@ public sealed partial class TransferReadService
                             NextCursor: previousCursor, BoundaryTransferId: previousBoundary,
                             ReadPosition: new(initialPosition.Epoch, publishedRevision),
                             Changes: progressUpdates,
-                            GroupSummaries: summaries);
+                            GroupSummaries: summaries,
+                            ScopeTotals: progressTotals);
                     }
                     continue;
                 }
@@ -393,11 +412,14 @@ public sealed partial class TransferReadService
                     RememberFileCounts(groupSummaries);
                 }
                 refreshGroups = groupSummaries is not null;
-                if (membershipChanged || updates.Length > 0 || removed.Length > 0 || refreshGroups
+                var totals = scope.IncludeScopeTotals
+                    ? await UpdateScopeTotalsAsync(scopeTotals, recount, arrivals.Values, cancellationToken).ConfigureAwait(false)
+                    : null;
+                if (membershipChanged || updates.Length > 0 || removed.Length > 0 || refreshGroups || totals is not null
                     || previousCoverage != coverage || position.Sequence > publishedRevision)
                     yield return new(updates, removed, coverage,
                         first ? ids : null, window.NextCursor, window.Items.LastOrDefault()?.TransferId, position,
-                        GroupSummaries: groupSummaries);
+                        GroupSummaries: groupSummaries, ScopeTotals: totals);
                 publishedRevision = Math.Max(publishedRevision, position.Sequence);
                 revisions = windowRows.ToDictionary(row => row.TransferId, row => row.Revision);
                 previousIds = ids;

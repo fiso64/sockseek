@@ -29765,6 +29765,27 @@
           }
         }
       },
+      "TransferScopeTotalsDto": {
+        "required": [
+          "fileCount",
+          "userCount",
+          "retainedCoverage"
+        ],
+        "type": "object",
+        "properties": {
+          "fileCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "userCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "retainedCoverage": {
+            "$ref": "#/components/schemas/TransferRetainedCoverageDto"
+          }
+        }
+      },
       "TransferSettingsPatchDto": {
         "type": "object",
         "properties": {
@@ -30018,6 +30039,10 @@
             "items": {
               "$ref": "#/components/schemas/TransferGroupExtentDto"
             }
+          },
+          "includeScopeTotals": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -30094,6 +30119,16 @@
               },
               {
                 "$ref": "#/components/schemas/TransferGroupSummariesResponseDto"
+              }
+            ]
+          },
+          "scopeTotals": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TransferScopeTotalsDto"
               }
             ]
           }

@@ -882,6 +882,7 @@
   {:else if activePage === 'downloads'}
     <TransfersPage
       direction="download"
+      totals={transferTimeline.timeline.download.totals}
       deferred={deferredRender === 'transfers'}
       ondownloadsview={showDownloadsView}
       readTransfer={transferTimeline.rows.download.read}
@@ -904,6 +905,7 @@
   {:else if activePage === 'uploads'}
     <TransfersPage
       direction="upload"
+      totals={transferTimeline.timeline.upload.totals}
       deferred={deferredRender === 'transfers'}
       readTransfer={transferTimeline.rows.upload.read}
       items={transferTimeline.timeline.upload.items}
@@ -934,7 +936,7 @@
     {:else}
       <section class="page user-browser-page">
         <header class="page-heading user-browser-heading"><div><h1>Users</h1></div></header>
-        <EmptyState icon="user" title="No user to display" />
+        <EmptyState title="No user selected" detail="Search for a user by name." />
       </section>
     {/if}
   {:else if activePage === 'chat'}
