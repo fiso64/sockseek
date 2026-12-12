@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Sockets;
 using Microsoft.Extensions.DependencyInjection;
 using Sockseek.Api;
 using Sockseek.Core.Settings;
@@ -23,8 +22,7 @@ public sealed class UserBrowseApiTests
         await File.WriteAllTextAsync(Path.Combine(mockFiles, "Alpha", "Disc", "one.flac"), "1");
         await File.WriteAllTextAsync(Path.Combine(mockFiles, "Beta", "other.mp3"), "333");
 
-        int port = GetFreeTcpPort();
-        string url = $"http://127.0.0.1:{port}";
+        string url = "http://127.0.0.1:0";
         var serverOptions = new ServerOptions
         {
             Profiles = new ProfileCatalog { AutoProfiles = [new SettingsProfile
@@ -348,19 +346,5 @@ public sealed class UserBrowseApiTests
         while (!await condition() && DateTimeOffset.UtcNow < deadline)
             await Task.Delay(20);
         Assert.IsTrue(await condition(), "The expected persisted job state did not become available.");
-    }
-
-    private static int GetFreeTcpPort()
-    {
-        var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        try
-        {
-            return ((IPEndPoint)listener.LocalEndpoint).Port;
-        }
-        finally
-        {
-            listener.Stop();
-        }
     }
 }

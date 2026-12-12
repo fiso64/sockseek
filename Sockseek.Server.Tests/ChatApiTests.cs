@@ -1,6 +1,5 @@
 using System.Net;
 using System.Collections.Concurrent;
-using System.Net.Sockets;
 using Microsoft.Extensions.DependencyInjection;
 using Sockseek.Api;
 using Sockseek.Core.Settings;
@@ -24,8 +23,7 @@ public sealed class ChatApiTests
         fake.JoinedRoom = new RoomData(
             "indie",
             [new UserData("Alice", UserPresence.Online, 0, 0, 0, 0, "CH")]);
-        int port = GetFreeTcpPort();
-        string url = $"http://127.0.0.1:{port}";
+        string url = "http://127.0.0.1:0";
         await using var app = global::Tests.TestServerHost.Build([], new ServerOptions
         {
             Engine = new EngineSettings
@@ -201,13 +199,5 @@ public sealed class ChatApiTests
         while (!await condition() && DateTimeOffset.UtcNow < deadline)
             await Task.Delay(25);
         Assert.IsTrue(await condition(), "The daemon did not reach the expected chat state.");
-    }
-
-    private static int GetFreeTcpPort()
-    {
-        var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        try { return ((IPEndPoint)listener.LocalEndpoint).Port; }
-        finally { listener.Stop(); }
     }
 }

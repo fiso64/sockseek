@@ -1,5 +1,3 @@
-using System.Net;
-using System.Net.Sockets;
 using Microsoft.Extensions.DependencyInjection;
 using Sockseek.Api;
 using Sockseek.Core.Settings;
@@ -25,7 +23,7 @@ public sealed class UserProfileApiTests
             connecting.TrySetResult();
             return connected.Task;
         };
-        string url = $"http://127.0.0.1:{GetFreeTcpPort()}";
+        string url = "http://127.0.0.1:0";
         await using var app = global::Tests.TestServerHost.Build([], new ServerOptions
         {
             Engine = new EngineSettings
@@ -73,8 +71,7 @@ public sealed class UserProfileApiTests
         fake.ProfileInfo = new UserInfo("hello\r\npeer", 2, 3, true, png);
         fake.ProfileStatus = new UserStatus("Peer", UserPresence.Away, false);
         fake.ProfileStatistics = new UserStatistics("Peer", 400, 12, 30, 4);
-        int port = GetFreeTcpPort();
-        string url = $"http://127.0.0.1:{port}";
+        string url = "http://127.0.0.1:0";
         await using var app = global::Tests.TestServerHost.Build([], new ServerOptions
         {
             Engine = new EngineSettings
@@ -148,13 +145,5 @@ public sealed class UserProfileApiTests
             if (System.IO.Directory.Exists(dataDirectory))
                 System.IO.Directory.Delete(dataDirectory, recursive: true);
         }
-    }
-
-    private static int GetFreeTcpPort()
-    {
-        var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        try { return ((IPEndPoint)listener.LocalEndpoint).Port; }
-        finally { listener.Stop(); }
     }
 }
