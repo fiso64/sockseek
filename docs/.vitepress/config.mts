@@ -49,6 +49,7 @@ export default defineConfig({
       { text: 'Downloading', items: [
         { text: 'Download modes', link: '/downloading/download-modes' },
         { text: 'Automated downloads', link: '/downloading/auto-downloads' },
+        { text: 'Wishlists', link: '/downloading/wishlists' },
         { text: 'Ranking and filtering', link: '/downloading/ranking-and-filtering' },
         { text: 'Name format', link: '/downloading/name-format' },
         { text: 'On-complete actions', link: '/downloading/on-complete' },

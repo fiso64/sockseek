@@ -7342,7 +7342,7 @@
           "Job Submission"
         ],
         "summary": "Runs one accepted job again using its saved command and settings.",
-        "description": "A child runs independently of its siblings.",
+        "description": "A child runs independently of its siblings. The run a wishlist shows for a song or album is run again by the wishlist, which then shows the new one.",
         "parameters": [
           {
             "name": "jobId",
@@ -7384,6 +7384,94 @@
           },
           "404": {
             "description": "Not Found"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked."
+          },
+          "403": {
+            "description": "Access denied."
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ]
+      }
+    },
+    "/api/jobs/{jobId}/wrong-download": {
+      "post": {
+        "tags": [
+          "Job Submission"
+        ],
+        "summary": "Searches again for an automatic song or album download that fetched the wrong thing.",
+        "description": "The peer it came from is excluded for the new search, and for later checks when the job is a wishlist's song or album item. Downloaded files are deleted only on request. A download picked by hand has nothing to search again.",
+        "parameters": [
+          {
+            "name": "jobId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/WrongDownloadRequestDto"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WrongDownloadResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
           },
           "503": {
             "description": "Service Unavailable"
@@ -9673,6 +9761,677 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked."
+          },
+          "403": {
+            "description": "Access denied."
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ]
+      }
+    },
+    "/api/wishlists": {
+      "get": {
+        "tags": [
+          "Wishlists"
+        ],
+        "summary": "Lists wishlists with their item counts.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WishlistDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked."
+          },
+          "403": {
+            "description": "Access denied."
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Wishlists"
+        ],
+        "summary": "Creates a wishlist.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WishlistSettingsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WishlistDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked."
+          },
+          "403": {
+            "description": "Access denied."
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ]
+      }
+    },
+    "/api/wishlists/{wishlistId}": {
+      "put": {
+        "tags": [
+          "Wishlists"
+        ],
+        "summary": "Replaces a wishlist's settings.",
+        "description": "Items keep their own settings, which apply over the wishlist's.",
+        "parameters": [
+          {
+            "name": "wishlistId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WishlistSettingsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WishlistDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked."
+          },
+          "403": {
+            "description": "Access denied."
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Wishlists"
+        ],
+        "summary": "Deletes a wishlist and its items.",
+        "description": "Downloaded files and the jobs its items ran are kept.",
+        "parameters": [
+          {
+            "name": "wishlistId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked."
+          },
+          "403": {
+            "description": "Access denied."
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ]
+      }
+    },
+    "/api/wishlists/{wishlistId}/run": {
+      "post": {
+        "tags": [
+          "Wishlists"
+        ],
+        "summary": "Checks every item of a wishlist that is still wanted now, and reads its sources again.",
+        "parameters": [
+          {
+            "name": "wishlistId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunWishlistResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked."
+          },
+          "403": {
+            "description": "Access denied."
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ]
+      }
+    },
+    "/api/wishlists/{wishlistId}/seen": {
+      "post": {
+        "tags": [
+          "Wishlists"
+        ],
+        "summary": "Clears a wishlist's count of news. Its items stay marked until each is opened.",
+        "parameters": [
+          {
+            "name": "wishlistId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked."
+          },
+          "403": {
+            "description": "Access denied."
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ]
+      }
+    },
+    "/api/wishlists/{wishlistId}/items": {
+      "get": {
+        "tags": [
+          "Wishlists"
+        ],
+        "summary": "Lists a wishlist's items, newest first, each with the run it shows.",
+        "parameters": [
+          {
+            "name": "wishlistId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WishlistItemDto"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked."
+          },
+          "403": {
+            "description": "Access denied."
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Wishlists"
+        ],
+        "summary": "Adds an item to a wishlist and searches for it at once, unless the wishlist leaves that for later.",
+        "description": "A client may choose the item's ID with itemId, to show the item before this answers. The item is a song, an album, or a source: a playlist link, or a list or CSV file. A search-only wishlist takes songs and albums only.",
+        "parameters": [
+          {
+            "name": "wishlistId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WishlistItemRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WishlistItemDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked."
+          },
+          "403": {
+            "description": "Access denied."
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ]
+      }
+    },
+    "/api/wishlists/items/{itemId}": {
+      "put": {
+        "tags": [
+          "Wishlists"
+        ],
+        "summary": "Replaces an item's query and settings.",
+        "description": "An item not yet fulfilled is checked again at once.",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WishlistItemRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WishlistItemDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked."
+          },
+          "403": {
+            "description": "Access denied."
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Wishlists"
+        ],
+        "summary": "Removes an item from its wishlist.",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked."
+          },
+          "403": {
+            "description": "Access denied."
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ]
+      }
+    },
+    "/api/wishlists/items/{itemId}/move": {
+      "post": {
+        "tags": [
+          "Wishlists"
+        ],
+        "summary": "Moves an item to another wishlist.",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveWishlistItemRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WishlistItemDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked."
+          },
+          "403": {
+            "description": "Access denied."
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ]
+      }
+    },
+    "/api/wishlists/items/{itemId}/seen": {
+      "post": {
+        "tags": [
+          "Wishlists"
+        ],
+        "summary": "Marks an item's news as seen, as opening it does.",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked."
+          },
+          "403": {
+            "description": "Access denied."
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ]
+      }
+    },
+    "/api/wishlists/items/{itemId}/run": {
+      "post": {
+        "tags": [
+          "Wishlists"
+        ],
+        "summary": "Checks one item now, with an ordinary search.",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          },
+          "404": {
+            "description": "Not Found"
           },
           "401": {
             "description": "Authentication required or credential expired/revoked."
@@ -12957,6 +13716,16 @@
                 "$ref": "#/components/schemas/SearchCompletionsStateDto"
               }
             ]
+          },
+          "wishlists": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WishlistsStateDto"
+              }
+            ]
           }
         }
       },
@@ -16073,6 +16842,23 @@
                             "default": false
                           }
                         }
+                      }
+                    }
+                  },
+                  "wishlists": {
+                    "required": [
+                      "revision",
+                      "newCount"
+                    ],
+                    "type": "object",
+                    "properties": {
+                      "revision": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "newCount": {
+                        "type": "integer",
+                        "format": "int32"
                       }
                     }
                   }
@@ -19449,7 +20235,7 @@
       },
       "LiveProtocolContractVersion": {
         "enum": [
-          24
+          25
         ],
         "type": "integer"
       },
@@ -19521,6 +20307,18 @@
               "type": "string",
               "format": "uuid"
             }
+          }
+        }
+      },
+      "MoveWishlistItemRequestDto": {
+        "required": [
+          "wishlistId"
+        ],
+        "type": "object",
+        "properties": {
+          "wishlistId": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },
@@ -20861,6 +21659,18 @@
           },
           "complete": {
             "type": "boolean"
+          }
+        }
+      },
+      "RunWishlistResponseDto": {
+        "required": [
+          "started"
+        ],
+        "type": "object",
+        "properties": {
+          "started": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -23739,6 +24549,23 @@
                     }
                   }
                 }
+              },
+              "wishlists": {
+                "required": [
+                  "revision",
+                  "newCount"
+                ],
+                "type": "object",
+                "properties": {
+                  "revision": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "newCount": {
+                    "type": "integer",
+                    "format": "int32"
+                  }
+                }
               }
             }
           },
@@ -26445,6 +27272,23 @@
                             "default": false
                           }
                         }
+                      }
+                    }
+                  },
+                  "wishlists": {
+                    "required": [
+                      "revision",
+                      "newCount"
+                    ],
+                    "type": "object",
+                    "properties": {
+                      "revision": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "newCount": {
+                        "type": "integer",
+                        "format": "int32"
                       }
                     }
                   }
@@ -30647,6 +31491,206 @@
           }
         }
       },
+      "WishlistDto": {
+        "required": [
+          "wishlistId",
+          "settings",
+          "createdAtUtc",
+          "itemCount",
+          "waitingCount",
+          "newCount"
+        ],
+        "type": "object",
+        "properties": {
+          "wishlistId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/WishlistSettingsDto"
+          },
+          "createdAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "itemCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "waitingCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "newCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "WishlistFoundAction": {
+        "enum": [
+          "Download",
+          "SearchOnly"
+        ],
+        "default": "Download"
+      },
+      "WishlistItemDto": {
+        "required": [
+          "itemId",
+          "wishlistId",
+          "request",
+          "state",
+          "hasNews",
+          "checking",
+          "addedAtUtc"
+        ],
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "wishlistId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "request": {
+            "$ref": "#/components/schemas/WishlistItemRequestDto"
+          },
+          "state": {
+            "$ref": "#/components/schemas/WishlistItemState"
+          },
+          "hasNews": {
+            "type": "boolean"
+          },
+          "checking": {
+            "type": "boolean"
+          },
+          "addedAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastCheckedAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "foundAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "job": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JobSummaryDto"
+              }
+            ]
+          },
+          "result": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JobSummaryDto"
+              }
+            ]
+          }
+        }
+      },
+      "WishlistItemRequestDto": {
+        "required": [
+          "job"
+        ],
+        "type": "object",
+        "properties": {
+          "job": {
+            "$ref": "#/components/schemas/JobDraftDto"
+          },
+          "profileNames": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "WishlistItemState": {
+        "enum": [
+          "Waiting",
+          "Found",
+          "Fulfilled"
+        ]
+      },
+      "WishlistSettingsDto": {
+        "required": [
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "onFound": {
+            "$ref": "#/components/schemas/WishlistFoundAction"
+          },
+          "automatic": {
+            "type": "boolean",
+            "default": true
+          },
+          "searchOnAdd": {
+            "type": "boolean",
+            "default": true
+          },
+          "profileNames": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "downloadSettings": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DownloadSettingsPatchDto"
+              }
+            ]
+          }
+        }
+      },
+      "WishlistsStateDto": {
+        "required": [
+          "revision",
+          "newCount"
+        ],
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "newCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "WorkflowDetailDto": {
         "required": [
           "summary"
@@ -30732,6 +31776,51 @@
           "completedJobCount": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "WrongDownloadRequestDto": {
+        "type": "object",
+        "properties": {
+          "deleteFiles": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "WrongDownloadResponseDto": {
+        "required": [
+          "job",
+          "deletedFileCount"
+        ],
+        "type": "object",
+        "properties": {
+          "job": {
+            "$ref": "#/components/schemas/JobSummaryDto"
+          },
+          "bannedUsername": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "deletedFileCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "wishlistId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "wishlistItemId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -30845,6 +31934,9 @@
     },
     {
       "name": "User Browsing"
+    },
+    {
+      "name": "Wishlists"
     },
     {
       "name": "Workflows"

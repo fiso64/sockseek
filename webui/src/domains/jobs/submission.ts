@@ -27,6 +27,12 @@ export interface NewJobStart {
   settings?: Schema<'DownloadSettingsPatchDto'>;
 }
 
+/** Where the dialog saves instead of starting a job: a new item of a wishlist, or one of its items. */
+export interface WishlistTarget {
+  wishlist: Schema<'WishlistDto'>;
+  itemId?: string;
+}
+
 export function newJobStartFromSearch(search: SearchDraft): NewJobStart {
   const album = searchModeFamily(search.resultMode) === 'album';
   const subject = (search.mode === 'split' ? search.title : search.query).trim();

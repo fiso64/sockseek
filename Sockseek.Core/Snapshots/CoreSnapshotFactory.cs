@@ -273,7 +273,7 @@ public static class CoreSnapshotFactory
                 SnapshotCollections.Freeze(job.EffectiveProfiles),
                 job.EffectivePrintOption,
                 CanCancel(job, state),
-                SourceDetail(job), job.Retention);
+                SourceDetail(job), job.Retention, job.Unlisted);
     }
 
     public static string? JobTitle(Job job)

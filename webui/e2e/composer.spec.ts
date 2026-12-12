@@ -105,11 +105,14 @@ test('Ctrl+Enter opens an automatic download with the current query and edited s
     await input.press('Control+Enter');
     const dialog = page.getByRole('dialog', { name: 'Automatic download', exact: true });
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByPlaceholder('Artist…', { exact: true })).toBeFocused();
+    // The search carries over as it was typed: split for the album, one text for the song.
+    await expect(dialog.locator(mode === 'Album Search' ? '#new-job-search-artist' : '#new-job-search-simple')).toBeFocused();
     await expect(page).toHaveURL(new RegExp(`${origin}$`));
     await expect(page.locator(mode === 'Album Search' ? '.overview-page' : '.system-page')).toBeVisible();
-    await expect(dialog.getByPlaceholder(mode === 'Album Search' ? 'Album title…' : 'Song title…')).toHaveValue(mode === 'Album Search' ? 'Fixture album' : 'Fixture song');
-    await expect(dialog.getByPlaceholder('Artist…', { exact: true })).toHaveValue(mode === 'Album Search' ? 'Fixture artist' : '');
+    if (mode === 'Album Search') {
+      await expect(dialog.locator('#new-job-search-artist')).toHaveValue('Fixture artist');
+      await expect(dialog.locator('#new-job-search-title')).toHaveValue('Fixture album');
+    } else await expect(dialog.locator('#new-job-search-simple')).toHaveValue('Fixture song');
     await dialog.locator('#new-job-options-filtering').click();
     const filtering = dialog.locator('#new-job-options-panel');
     await expect(filtering.getByRole('button', { name: format, exact: true })).toHaveClass(/active/);
@@ -147,7 +150,9 @@ test('Ctrl+Enter opens an automatic download with the current query and edited s
   const pending = new Promise<void>(resolve => { requested = resolve; });
   const holdSettings = async (route: import('@playwright/test').Route) => { requested(); await held; await route.continue(); };
   await page.route('**/api/jobs/effective-settings', holdSettings);
-  await dialog.getByPlaceholder('Artist…', { exact: true }).fill('Latest artist');
+  // Typing the delimiter splits the field into artist and title.
+  await dialog.locator('#new-job-search-simple').fill('Latest artist - Fixture song');
+  await expect(dialog.locator('#new-job-search-artist')).toHaveValue('Latest artist');
   await pending;
   await expect(start).toBeEnabled();
   await expect(dialog.getByTestId('new-job-options-reset')).toBeEnabled();

@@ -2,14 +2,13 @@
   import JobRow from './JobRow.svelte';
   import PageTabs from '../../components/PageTabs.svelte';
   import { keyboardList } from '../../lib/keyboard';
-  import type { JobsTab } from './job-list.svelte';
-  import { downloadsViews, type DownloadsView } from '../../app/navigation';
+  import { RunningJobs, type JobsTab } from './job-list.svelte';
+  import { downloadsViews, searchesViews, type DownloadsView, type SearchesView } from '../../app/navigation';
   import EmptyState from '../../components/EmptyState.svelte';
   import LoadingIndicator from '../../components/LoadingIndicator.svelte';
   import { onMount, untrack, tick } from 'svelte';
-  import type { JobSummaryDto, Schema, TransferStateDto } from '../../api/types';
+  import type { JobSummaryDto, Schema } from '../../api/types';
   import type { DaemonLiveClient } from '../../api/live';
-  import { updatedJob } from '../../api/state.svelte';
     import LoadMoreButton from '../../components/LoadMoreButton.svelte';
   import { presentedJobs, sortPresentedJobsNewestFirst, type PresentedJob } from './presentation';
   import { formatCount } from '../../app/format';
@@ -20,10 +19,10 @@
     linkedResults: ReadonlyMap<string, JobSummaryDto>;
     tab: JobsTab;
     ondownloadsview: (view: DownloadsView) => void;
+    onsearchesview: (view: SearchesView) => void;
     position: { scrollTop: number };
     connected: boolean;
     observeJobs: DaemonLiveClient['observeJobs'];
-    readJobTransfer: (jobId: string) => TransferStateDto | undefined;
     loading?: boolean;
     daemonOffline?: boolean;
     hasMore?: boolean;
@@ -38,7 +37,7 @@
     onnew: () => void;
   }
 
-  let { jobs, linkedResults, tab, ondownloadsview, position, connected, observeJobs, readJobTransfer, loading = false, daemonOffline = false, hasMore = false, error = null, actionError = null, onretry, onopen, oncancel, ondelete, deletingSubmissions = new Set<string>(), onloadmore, onnew }: Props = $props();
+  let { jobs, linkedResults, tab, ondownloadsview, onsearchesview, position, connected, observeJobs, loading = false, daemonOffline = false, hasMore = false, error = null, actionError = null, onretry, onopen, oncancel, ondelete, deletingSubmissions = new Set<string>(), onloadmore, onnew }: Props = $props();
   let section: HTMLElement;
   onMount(() => {
     const scroller = section.closest('main')!;
@@ -48,10 +47,10 @@
     return () => scroller.removeEventListener('scroll', remember);
   });
   // Live updates for still-running results; the list provides their first value.
-  let liveResults = $state(new Map<string, JobSummaryDto>());
+  const running = new RunningJobs();
   let known = $derived.by(() => {
     const summaries = new Map<string, JobSummaryDto>(linkedResults);
-    for (const [id, summary] of liveResults) summaries.set(id, summary);
+    for (const [id, summary] of running.rows) summaries.set(id, summary);
     for (const job of jobs) if (job.jobId) summaries.set(job.jobId, job);
     return summaries;
   });
@@ -66,26 +65,15 @@
   // Extract roots and their executable results are distinct records. Observe
   // only the active linked summaries being displayed; the server handles their
   // live/history handoff just as it does for an open job detail.
-  const activeResultIds = $derived(ordered.filter(entry => !entry.missingResultId
-    && entry.job.jobId !== entry.root.jobId && entry.job.lifecycle.lifecycleState !== 'Terminal')
+  // A single file's progress is its transfer's, which only an observation carries.
+  const activeResultIds = $derived(ordered.filter(entry => !entry.missingResultId && (entry.job.jobId !== entry.root.jobId
+    ? entry.job.lifecycle.lifecycleState !== 'Terminal'
+    : entry.job.lifecycle.lifecycleState === 'Running' && ['Song', 'RemoteFile'].includes(entry.job.display.kind ?? '')))
     .map(entry => entry.job.jobId!).sort().join(','));
   $effect(() => {
     const ids = activeResultIds ? activeResultIds.split(',') : [];
     if (!connected || !ids.length) return;
-    return untrack(() => {
-      const rows = new Map<string, Schema<'JobSummaryDto'>>();
-      // A failed subscription only stops live progress; the listed values remain.
-      return observeJobs(ids[0]!, ids, update => {
-        const next = new Map(liveResults);
-        for (const delta of update.state.jobs) {
-          const row = updatedJob(rows.get(delta.jobId), delta);
-          if (!row) continue;
-          rows.set(row.jobId, row);
-          next.set(row.jobId, row);
-        }
-        liveResults = next;
-      }, () => {});
-    });
+    return untrack(() => running.observe(observeJobs, ids));
   });
   // The list links every existing result, so a missing one was removed from history.
   function presentationError(entry: PresentedJob): Error | null {
@@ -110,6 +98,11 @@
         <div class="page-heading-tabs">
           <PageTabs variant="segmented" id="downloads-view" label="Downloads" value="requests" onchange={ondownloadsview} items={downloadsViews} />
         </div>
+      {:else}
+        <!-- Phones have no Wishlists tab; this switch is how they get there. -->
+        <div class="page-heading-tabs searches-view-tabs">
+          <PageTabs variant="segmented" id="searches-view" label="Searches" value="history" onchange={onsearchesview} items={searchesViews} />
+        </div>
       {/if}
       {#if summary}<span class="page-summary" data-testid="page-summary">{summary}</span>{/if}
     </div>
@@ -132,7 +125,7 @@
       {#each ordered as entry (entry.root.jobId)}
         {@const job = entry.job}
         {@const entryError = presentationError(entry)}
-        <JobRow {job} root={entry.root} transfer={job.jobId ? readJobTransfer(job.jobId) : undefined}
+        <JobRow {job} root={entry.root} transfer={running.transfer(job.jobId)}
           resultState={entryError ? 'unavailable' : undefined}
           deleting={deletingSubmissions.has(job.display.submissionId!)}
           separate {onopen} {oncancel} {ondelete} />

@@ -44,6 +44,8 @@ internal static class ConfiguredCommandDispatcher
                 return await RunRemoteCommandAsync(args, ChatCommands.RunAsync, cancellationToken).ConfigureAwait(false);
             if (command is "share" or "transfers" or "transfer" or "job")
                 return await RunRemoteCommandAsync(args, SharingAndTransferCommands.RunAsync, cancellationToken).ConfigureAwait(false);
+            if (command == "wishlist")
+                return await RunRemoteCommandAsync(args, WishlistCommands.RunAsync, cancellationToken).ConfigureAwait(false);
             if (command == "user")
                 return await RunRemoteCommandAsync(args, UserCommands.RunAsync, cancellationToken).ConfigureAwait(false);
 

@@ -19,8 +19,20 @@ internal static class SharingAndTransferCommands
         if (Equals(args[0], "job"))
         {
             string? action = Positional(args, 1);
-            if (!Guid.TryParse(Positional(args, 2), out var id) || !Equals(action, "rerun") && !Equals(action, "retry-directory"))
-                return ConfiguredCommandDispatcher.Usage("Expected 'job rerun|retry-directory <id>'.");
+            if (!Guid.TryParse(Positional(args, 2), out var id)
+                || !Equals(action, "rerun") && !Equals(action, "retry-directory") && !Equals(action, "wrong"))
+                return ConfiguredCommandDispatcher.Usage("Expected 'job rerun|retry-directory|wrong <id>'.");
+            if (args.Contains("--delete-files", StringComparer.OrdinalIgnoreCase) && !Equals(action, "wrong"))
+                return ConfiguredCommandDispatcher.Usage("--delete-files applies to 'job wrong'.");
+            if (Equals(action, "wrong"))
+            {
+                var wrong = await api.MarkWrongDownloadAsync(id,
+                    new WrongDownloadRequestDto(args.Contains("--delete-files", StringComparer.OrdinalIgnoreCase)), cancellationToken);
+                if (Json(args)) Write(wrong, json: true);
+                else Console.WriteLine($"Searching again as job {wrong.Job.Display.DisplayId} ({wrong.Job.JobId})"
+                    + (wrong.BannedUsername is null ? "." : $", without {wrong.BannedUsername}."));
+                return Program.CliExitCode.Success;
+            }
             bool exact = args.Contains("--exact", StringComparer.OrdinalIgnoreCase);
             if (exact && !Equals(action, "rerun"))
                 return ConfiguredCommandDispatcher.Usage("--exact applies to 'job rerun'.");
@@ -328,7 +340,7 @@ internal static class SharingAndTransferCommands
                     ],
                     StringComparer.OrdinalIgnoreCase)
                 : new HashSet<string>(
-                    Equals(args[0], "job") ? ["--json", "--exact"] : ["--json"],
+                    Equals(args[0], "job") ? ["--json", "--exact", "--delete-files"] : ["--json"],
                     StringComparer.OrdinalIgnoreCase);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var positional = new List<string>();
@@ -363,7 +375,7 @@ internal static class SharingAndTransferCommands
                     ? "Input error: Expected 'share status' or 'share scan'."
                     : transfers
                         ? "Input error: Expected 'transfers', 'transfers cancel', or 'transfers remove'."
-                        : Equals(args[0], "job") ? "Expected 'job rerun|retry-directory <id>'."
+                        : Equals(args[0], "job") ? "Expected 'job rerun|retry-directory|wrong <id>'."
                         : "Input error: Expected 'transfer cancel|retry|remove <id>'.");
         }
         if (share

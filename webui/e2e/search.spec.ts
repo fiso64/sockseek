@@ -1320,8 +1320,8 @@ test('fills in a chosen album suggestion with its track counts', async ({ page, 
   await title.press('ArrowDown');
   await title.press('Control+Enter');
   const dialog = page.getByRole('dialog', { name: 'Automatic download', exact: true });
-  await expect(dialog.getByPlaceholder('Artist…', { exact: true })).toHaveValue('Radiohead');
-  await expect(dialog.getByPlaceholder('Album title…', { exact: true })).toHaveValue('OK Computer');
+  await expect(dialog.locator('#new-job-search-artist')).toHaveValue('Radiohead');
+  await expect(dialog.locator('#new-job-search-title')).toHaveValue('OK Computer');
 });
 
 test('cycles search modes from focused inputs', async ({ page }) => {

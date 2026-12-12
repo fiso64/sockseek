@@ -644,6 +644,9 @@ public sealed class EngineStateStore
     public void UpdateSearchCompletions(SearchCompletionsStateDto? searchCompletions)
         => UpdateDaemonState(state => state with { SearchCompletions = searchCompletions });
 
+    public void UpdateWishlists(WishlistsStateDto wishlists)
+        => UpdateDaemonState(state => state with { Wishlists = wishlists });
+
     public void UpdateSharingRuntime(SharingStateDto sharing, UploadRuntimeStateDto uploads)
         => UpdateDaemonState(state => state with { Sharing = sharing, Uploads = uploads });
 

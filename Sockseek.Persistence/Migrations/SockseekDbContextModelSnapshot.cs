@@ -501,6 +501,12 @@ partial class SockseekDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("TEXT")
                     .HasColumnName("terminal_outcome");
 
+                b.Property<bool>("Unlisted")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER")
+                    .HasDefaultValue(false)
+                    .HasColumnName("unlisted");
+
                 b.Property<long>("UpdatedAtUtc")
                     .HasColumnType("INTEGER")
                     .HasColumnName("updated_at_utc");

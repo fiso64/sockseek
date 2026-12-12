@@ -71,11 +71,11 @@ internal static class JobEndpoints
             Guid submissionId,
             bool? extractAgain,
             JobSubmissions submissions,
+            Sockseek.Server.Wishlists.WishlistService wishlists,
             CancellationToken cancellationToken) =>
         {
-            var submitted = await submissions.RerunSubmissionAsync(
-                submissionId,
-                cancellationToken, extractAgain == true);
+            var submitted = await wishlists.RunAgainAsync(null, submissionId, cancellationToken)
+                ?? await submissions.RerunSubmissionAsync(submissionId, cancellationToken, extractAgain == true);
             return submitted == null
                 ? Results.NotFound()
                 : Results.Accepted($"/api/submissions/{submitted.Display.SubmissionId}", submitted);
@@ -91,20 +91,43 @@ internal static class JobEndpoints
             Guid jobId,
             bool? extractAgain,
             JobSubmissions submissions,
+            Sockseek.Server.Wishlists.WishlistService wishlists,
             CancellationToken cancellationToken) =>
         {
-            JobSummaryDto? submitted = await submissions.RerunJobAsync(
-                jobId, cancellationToken, extractAgain == true);
+            JobSummaryDto? submitted = await wishlists.RunAgainAsync(jobId, null, cancellationToken)
+                ?? await submissions.RerunJobAsync(jobId, cancellationToken, extractAgain == true);
             return submitted == null
                 ? Results.NotFound()
                 : Results.Accepted($"/api/jobs/{submitted.JobId}", submitted);
         })
             .WithTags("Job Submission")
             .WithSummary("Runs one accepted job again using its saved command and settings.")
-            .WithDescription("A child runs independently of its siblings.")
+            .WithDescription("A child runs independently of its siblings. The run a wishlist shows for a song or album is run again by the wishlist, which then shows the new one.")
             .Produces<JobSummaryDto>(StatusCodes.Status202Accepted)
             .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest)
             .Produces(StatusCodes.Status404NotFound)
+            .Produces(StatusCodes.Status503ServiceUnavailable);
+
+        app.MapPost("/api/jobs/{jobId:guid}/wrong-download", async (
+            Guid jobId, WrongDownloadRequestDto? request, WrongDownloads wrongDownloads, CancellationToken cancellationToken) =>
+        {
+            try
+            {
+                return await wrongDownloads.MarkAsync(jobId, request ?? new(), cancellationToken) is { } response
+                    ? Results.Accepted($"/api/jobs/{response.Job.JobId}", response) : Results.NotFound();
+            }
+            catch (InvalidOperationException exception)
+            {
+                return Results.Conflict(new ApiErrorDto(exception.Message, "not-a-finished-download"));
+            }
+        })
+            .WithTags("Job Submission")
+            .WithSummary("Searches again for an automatic song or album download that fetched the wrong thing.")
+            .WithDescription("The peer it came from is excluded for the new search, and for later checks when the job is a wishlist's song or album item. Downloaded files are deleted only on request. A download picked by hand has nothing to search again.")
+            .Produces<WrongDownloadResponseDto>(StatusCodes.Status202Accepted)
+            .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status404NotFound)
+            .Produces<ApiErrorDto>(StatusCodes.Status409Conflict)
             .Produces(StatusCodes.Status503ServiceUnavailable);
 
         app.MapGet("/api/jobs/{jobId:guid}/search-draft", async (Guid jobId, JobReadService jobs, CancellationToken ct) =>

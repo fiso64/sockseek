@@ -1035,6 +1035,54 @@ public sealed class SockseekApiClient
     public async Task<bool> TryNextCandidateByDisplayIdAsync(int displayId, Guid? workflowId = null, CancellationToken ct = default)
         => await FindJobIdByDisplayIdAsync(displayId, workflowId, ct) is Guid jobId && await TryNextCandidateAsync(jobId, ct);
 
+    public Task<IReadOnlyList<WishlistDto>> GetWishlistsAsync(CancellationToken ct = default)
+        => GetRequiredAsync<IReadOnlyList<WishlistDto>>("api/wishlists", ct);
+
+    public Task<WishlistDto> CreateWishlistAsync(WishlistSettingsDto settings, CancellationToken ct = default)
+        => PostRequiredAsync<WishlistDto, WishlistSettingsDto>("api/wishlists", settings, ct);
+
+    public Task<WishlistDto> UpdateWishlistAsync(Guid wishlistId, WishlistSettingsDto settings, CancellationToken ct = default)
+        => PutRequiredAsync<WishlistDto, WishlistSettingsDto>($"api/wishlists/{wishlistId}", settings, ct);
+
+    public Task DeleteWishlistAsync(Guid wishlistId, CancellationToken ct = default)
+        => DeleteRequiredAsync($"api/wishlists/{wishlistId}", ct);
+
+    /// <summary>Checks every item of a wishlist that is still wanted now.</summary>
+    public Task<RunWishlistResponseDto> RunWishlistAsync(Guid wishlistId, CancellationToken ct = default)
+        => PostWithoutBodyAsync<RunWishlistResponseDto>($"api/wishlists/{wishlistId}/run", ct);
+
+    public Task<IReadOnlyList<WishlistItemDto>> GetWishlistItemsAsync(Guid wishlistId, CancellationToken ct = default)
+        => GetRequiredAsync<IReadOnlyList<WishlistItemDto>>($"api/wishlists/{wishlistId}/items", ct);
+
+    public Task<WishlistItemDto> AddWishlistItemAsync(Guid wishlistId, WishlistItemRequestDto request, CancellationToken ct = default)
+        => PostRequiredAsync<WishlistItemDto, WishlistItemRequestDto>($"api/wishlists/{wishlistId}/items", request, ct);
+
+    public Task<WishlistItemDto> UpdateWishlistItemAsync(Guid itemId, WishlistItemRequestDto request, CancellationToken ct = default)
+        => PutRequiredAsync<WishlistItemDto, WishlistItemRequestDto>($"api/wishlists/items/{itemId}", request, ct);
+
+    public Task<WishlistItemDto> MoveWishlistItemAsync(Guid itemId, Guid wishlistId, CancellationToken ct = default)
+        => PostRequiredAsync<WishlistItemDto, MoveWishlistItemRequestDto>($"api/wishlists/items/{itemId}/move", new(wishlistId), ct);
+
+    public Task DeleteWishlistItemAsync(Guid itemId, CancellationToken ct = default)
+        => DeleteRequiredAsync($"api/wishlists/items/{itemId}", ct);
+
+    public async Task RunWishlistItemAsync(Guid itemId, CancellationToken ct = default)
+    {
+        using var response = await http.PostAsync($"api/wishlists/items/{itemId}/run", content: null, ct);
+        await EnsureSuccessAsync(response, ct);
+    }
+
+    /// <summary>Searches again for an automatic download that fetched the wrong thing, without the peer it came from.</summary>
+    public Task<WrongDownloadResponseDto> MarkWrongDownloadAsync(Guid jobId, WrongDownloadRequestDto request, CancellationToken ct = default)
+        => PostRequiredAsync<WrongDownloadResponseDto, WrongDownloadRequestDto>($"api/jobs/{jobId}/wrong-download", request, ct);
+
+    private async Task<TResponse> PutRequiredAsync<TResponse, TRequest>(string url, TRequest request, CancellationToken ct)
+    {
+        using var response = await http.PutAsJsonAsync(url, request, jsonOptions, ct);
+        await EnsureSuccessAsync(response, ct);
+        return await ReadRequiredAsync<TResponse>(response, ct);
+    }
+
     private Task<JobSummaryDto> PostJobAsync<TRequest>(string url, TRequest request, CancellationToken ct)
         => PostRequiredAsync<JobSummaryDto, TRequest>(url, request, ct);
 

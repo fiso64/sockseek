@@ -2,8 +2,10 @@
   import { onMount, tick, type Snippet } from 'svelte';
   import Icon from './Icon.svelte';
 
-  let { title, label = title, closeLabel = 'Close dialog', wide = false, compact = false, locked = false, onclose, children }: {
+  let { title, heading: headingContent, label = title, closeLabel = 'Close dialog', wide = false, compact = false, locked = false, onclose, children }: {
     title: string;
+    /** Shown in place of the title, when the heading holds more than text. */
+    heading?: Snippet;
     label?: string;
     closeLabel?: string;
     wide?: boolean;
@@ -103,7 +105,7 @@
   onclick={(event) => { if (pressedOutside && event.target === layer) dismiss(); }}>
   <div role="dialog" aria-modal="true" tabindex="-1" class="popover-panel modal" bind:this={dialog} class:wide class:compact aria-label={label}>
     <header class="panel-header">
-      <h2 bind:this={heading} tabindex="-1">{title}</h2>
+      <h2 bind:this={heading} tabindex="-1">{#if headingContent}{@render headingContent()}{:else}{title}{/if}</h2>
       <button bind:this={closeButton} type="button" class="button quiet modal-close" aria-label={closeLabel} disabled={locked} onclick={dismiss}><Icon name="x" /></button>
     </header>
     <div class="modal-body">{@render children()}</div>
@@ -120,7 +122,7 @@
   .modal.wide { width: min(1000px, calc(100vw - 48px)); height: min(920px, calc(100dvh - 48px)); }
   .modal.compact { width: min(28rem, calc(100vw - 32px)); }
   header { display: flex; flex-shrink: 0; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 20px; }
-  h2 { margin: 0; font-size: var(--font-xl); font-weight: 600; }
+  h2 { min-width: 0; margin: 0; font-size: var(--font-xl); font-weight: 600; }
   h2:focus { outline: none; }
   .modal-close { width: 32px; height: 32px; display: grid; place-items: center; padding: 0; border-radius: var(--radius-md); }
   .modal-close :global(.app-icon) { --app-icon-size: 16px; }

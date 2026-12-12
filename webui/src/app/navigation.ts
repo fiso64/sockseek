@@ -3,6 +3,7 @@ import type { AppIconName } from './icons';
 export const navigationItems = [
   { id: 'overview', label: 'Overview', icon: 'overview', placement: 'primary' },
   { id: 'searches', label: 'Searches', icon: 'search', placement: 'primary' },
+  { id: 'wishlists', label: 'Wishlists', icon: 'bookmark', placement: 'primary' },
   { id: 'downloads', label: 'Downloads', icon: 'download', placement: 'primary' },
   { id: 'uploads', label: 'Uploads', icon: 'upload', placement: 'primary' },
   { id: 'users', label: 'Users', icon: 'user', placement: 'primary' },
@@ -27,6 +28,13 @@ export const downloadsViews = [
   { id: 'requests', label: 'Requests' },
   { id: 'files', label: 'Files' },
 ] as const satisfies readonly { id: DownloadsView; label: string }[];
+
+/** Phones have no Wishlists tab: there it is the second view of Searches. */
+export type SearchesView = 'history' | 'wishlists';
+export const searchesViews = [
+  { id: 'history', label: 'History' },
+  { id: 'wishlists', label: 'Wishlists' },
+] as const satisfies readonly { id: SearchesView; label: string }[];
 
 export interface UserLinkActions {
   profile: (username: string) => void;

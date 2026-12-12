@@ -3,6 +3,8 @@ export type AnchoredMenuAlign = 'start' | 'end';
 export interface AnchoredMenuOptions {
   anchor: HTMLElement | null | undefined;
   align?: AnchoredMenuAlign;
+  /** Below the anchor (or above, for room), or beside it as a submenu is. */
+  side?: 'below' | 'beside';
   gap?: number;
   viewportMargin?: number;
 }
@@ -15,6 +17,18 @@ function placeMenu(node: HTMLElement, options: AnchoredMenuOptions): void {
   const menuRect = node.getBoundingClientRect();
   const viewportWidth = document.documentElement.clientWidth;
   const viewportHeight = document.documentElement.clientHeight;
+
+  if (options.side === 'beside') {
+    // To the right, level with the anchor; to the left when the right has no room.
+    const right = anchorRect.right + gap;
+    const left = right + menuRect.width > viewportWidth - margin && anchorRect.left - menuRect.width - gap >= margin
+      ? anchorRect.left - menuRect.width - gap : Math.min(right, Math.max(margin, viewportWidth - menuRect.width - margin));
+    const padding = parseFloat(getComputedStyle(node).paddingTop) || 0;
+    const top = Math.min(Math.max(anchorRect.top - padding, margin), Math.max(margin, viewportHeight - menuRect.height - margin));
+    node.style.left = `${Math.round(left)}px`;
+    node.style.top = `${Math.round(top)}px`;
+    return;
+  }
 
   const preferredLeft = options.align === 'end'
     ? anchorRect.right - menuRect.width

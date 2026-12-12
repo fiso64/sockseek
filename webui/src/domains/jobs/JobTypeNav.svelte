@@ -28,11 +28,15 @@
 
 <script lang="ts">
   import Icon from '../../components/Icon.svelte';
-  let { value, onchange }: { value: NewJobChoice; onchange: (value: NewJobChoice) => void } = $props();
+  let { value, onchange, searchesOnly = false }: {
+    value: NewJobChoice; onchange: (value: NewJobChoice) => void;
+    /** Only a song or an album can be chosen, not a file or a source. */
+    searchesOnly?: boolean;
+  } = $props();
 </script>
 
 <aside class="new-job-type-nav" aria-label="Job type">
-  {#each groups as group (group.title)}
+  {#each searchesOnly ? groups.slice(0, 1) : groups as group (group.title)}
     {#if group.title === 'From source'}
       <details class="new-job-source-disclosure">
         <summary>From source</summary>

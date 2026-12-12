@@ -1,4 +1,5 @@
-import type { JobSummaryDto } from '../../api/types';
+import type { JobSummaryDto, TransferStateDto } from '../../api/types';
+import { liveTransferPresentation } from '../transfers/model';
 import { formatCount, formatCountWithNoun } from '../../app/format';
 import { formatBytes } from '../presentation/items';
 
@@ -85,6 +86,12 @@ export function jobRowFact(job: JobSummaryDto): string {
 }
 
 /** Compact child-row progress uses the same bounded summary as the root list. */
+/** A row's progress: a folder's or batch's own, or the file a single-file job is receiving. */
+export function jobRowProgressPercent(job: JobSummaryDto, transfer?: TransferStateDto): number | undefined {
+  return automaticJobProgressPercent(job)
+    ?? (transfer && !transfer.status.isTerminal ? liveTransferPresentation(transfer).progressPercent : undefined);
+}
+
 export function automaticJobProgressPercent(job: JobSummaryDto): number | undefined {
   if (job.lifecycle.lifecycleState === 'Terminal') return undefined;
   const stats = job.stats;

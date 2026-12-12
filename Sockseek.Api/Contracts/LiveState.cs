@@ -5,7 +5,7 @@ namespace Sockseek.Api;
 /// <summary>The live replication protocol implemented by this API.</summary>
 public static class LiveProtocol
 {
-    public const int Version = 24;
+    public const int Version = 25;
     public const string HubPath = "api/events";
     public const string StateUpdateBatchMethod = "stateUpdateBatch";
     public const string SubscribeAllMethod = nameof(LiveClientInvocation.SubscribeAll);
@@ -150,7 +150,9 @@ public sealed record DaemonStateDto(
     // Null when the daemon is current, has not checked yet or does not check.
     AvailableUpdateDto? Update = null,
     // Null while search suggestions are off.
-    SearchCompletionsStateDto? SearchCompletions = null);
+    SearchCompletionsStateDto? SearchCompletions = null,
+    // Null until wishlists are read, and without persistence.
+    WishlistsStateDto? Wishlists = null);
 
 /// <summary>Typed compact state changes carried by one stream batch.</summary>
 public sealed record StateDeltaDto(

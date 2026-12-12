@@ -1,0 +1,101 @@
+using Sockseek.Api;
+
+namespace Sockseek.Server.Wishlists;
+
+internal static class WishlistEndpoints
+{
+    public static void Map(WebApplication app)
+    {
+        var wishlists = app.MapGroup("/api/wishlists").WithTags("Wishlists");
+
+        wishlists.MapGet("", async (WishlistService service, CancellationToken ct) => Results.Ok(await service.ListAsync(ct)))
+            .WithSummary("Lists wishlists with their item counts.")
+            .Produces<IReadOnlyList<WishlistDto>>();
+
+        wishlists.MapPost("", async (WishlistSettingsDto settings, WishlistService service, CancellationToken ct) =>
+        {
+            var created = await service.CreateAsync(settings, ct);
+            return Results.Created($"/api/wishlists/{created.WishlistId}", created);
+        })
+            .WithSummary("Creates a wishlist.")
+            .Produces<WishlistDto>(StatusCodes.Status201Created)
+            .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest);
+
+        wishlists.MapPut("{wishlistId:guid}", async (Guid wishlistId, WishlistSettingsDto settings, WishlistService service,
+            CancellationToken ct) => OkOrNotFound(await service.UpdateAsync(wishlistId, settings, ct)))
+            .WithSummary("Replaces a wishlist's settings.")
+            .WithDescription("Items keep their own settings, which apply over the wishlist's.")
+            .Produces<WishlistDto>()
+            .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status404NotFound);
+
+        wishlists.MapDelete("{wishlistId:guid}", async (Guid wishlistId, WishlistService service, CancellationToken ct) =>
+            await service.DeleteAsync(wishlistId, ct) ? Results.NoContent() : Results.NotFound())
+            .WithSummary("Deletes a wishlist and its items.")
+            .WithDescription("Downloaded files and the jobs its items ran are kept.")
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces(StatusCodes.Status404NotFound);
+
+        wishlists.MapPost("{wishlistId:guid}/run", async (Guid wishlistId, WishlistService service, CancellationToken ct) =>
+            OkOrNotFound(await service.RunAsync(wishlistId, ct)))
+            .WithSummary("Checks every item of a wishlist that is still wanted now, and reads its sources again.")
+            .Produces<RunWishlistResponseDto>()
+            .Produces(StatusCodes.Status404NotFound);
+
+        wishlists.MapPost("{wishlistId:guid}/seen", async (Guid wishlistId, WishlistService service, CancellationToken ct) =>
+            await service.MarkSeenAsync(wishlistId, ct) ? Results.NoContent() : Results.NotFound())
+            .WithSummary("Clears a wishlist's count of news. Its items stay marked until each is opened.")
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces(StatusCodes.Status404NotFound);
+
+        wishlists.MapGet("{wishlistId:guid}/items", async (Guid wishlistId, WishlistService service, CancellationToken ct) =>
+            OkOrNotFound(await service.ListItemsAsync(wishlistId, ct)))
+            .WithSummary("Lists a wishlist's items, newest first, each with the run it shows.")
+            .Produces<IReadOnlyList<WishlistItemDto>>()
+            .Produces(StatusCodes.Status404NotFound);
+
+        wishlists.MapPost("{wishlistId:guid}/items", async (Guid wishlistId, WishlistItemRequestDto request, Guid? itemId,
+            WishlistService service, CancellationToken ct) => OkOrNotFound(await service.AddItemAsync(wishlistId, request, ct, itemId)))
+            .WithSummary("Adds an item to a wishlist and searches for it at once, unless the wishlist leaves that for later.")
+            .WithDescription("A client may choose the item's ID with itemId, to show the item before this answers. The item is a song, an album, or a source: a playlist link, or a list or CSV file. A search-only wishlist takes songs and albums only.")
+            .Produces<WishlistItemDto>()
+            .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status404NotFound);
+
+        wishlists.MapPut("items/{itemId:guid}", async (Guid itemId, WishlistItemRequestDto request,
+            WishlistService service, CancellationToken ct) => OkOrNotFound(await service.UpdateItemAsync(itemId, request, ct)))
+            .WithSummary("Replaces an item's query and settings.")
+            .WithDescription("An item not yet fulfilled is checked again at once.")
+            .Produces<WishlistItemDto>()
+            .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status404NotFound);
+
+        wishlists.MapDelete("items/{itemId:guid}", async (Guid itemId, WishlistService service, CancellationToken ct) =>
+            await service.DeleteItemAsync(itemId, ct) ? Results.NoContent() : Results.NotFound())
+            .WithSummary("Removes an item from its wishlist.")
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces(StatusCodes.Status404NotFound);
+
+        wishlists.MapPost("items/{itemId:guid}/move", async (Guid itemId, MoveWishlistItemRequestDto request,
+            WishlistService service, CancellationToken ct) => OkOrNotFound(await service.MoveItemAsync(itemId, request.WishlistId, ct)))
+            .WithSummary("Moves an item to another wishlist.")
+            .Produces<WishlistItemDto>()
+            .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status404NotFound);
+
+        wishlists.MapPost("items/{itemId:guid}/seen", async (Guid itemId, WishlistService service, CancellationToken ct) =>
+            await service.MarkItemSeenAsync(itemId, ct) ? Results.NoContent() : Results.NotFound())
+            .WithSummary("Marks an item's news as seen, as opening it does.")
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces(StatusCodes.Status404NotFound);
+
+        wishlists.MapPost("items/{itemId:guid}/run", async (Guid itemId, WishlistService service, CancellationToken ct) =>
+            await service.RunItemAsync(itemId, ct) ? Results.Accepted() : Results.NotFound())
+            .WithSummary("Checks one item now, with an ordinary search.")
+            .Produces(StatusCodes.Status202Accepted)
+            .Produces(StatusCodes.Status404NotFound);
+    }
+
+    private static IResult OkOrNotFound<T>(T? value) where T : class
+        => value is null ? Results.NotFound() : Results.Ok(value);
+}

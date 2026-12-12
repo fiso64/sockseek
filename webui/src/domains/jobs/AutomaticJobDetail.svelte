@@ -1,4 +1,5 @@
 <script lang="ts">
+  import WrongDownloadDialog from './WrongDownloadDialog.svelte';
   import JobRow from './JobRow.svelte';
   import LoadingIndicator from '../../components/LoadingIndicator.svelte';
   import EmptyState from '../../components/EmptyState.svelte';
@@ -233,6 +234,11 @@
   let retryId = $derived(repeatOptions?.retryTransferId);
   let missingFiles = $derived(repeatOptions?.canRunAgain ? 0 : Number(repeatOptions?.missingFiles ?? 0));
   let retryBusy = $state(false);
+  // A download this job searched for and chose itself can have fetched the wrong thing.
+  let canBeWrong = $derived(Boolean(repeatOptions?.canRunAgain) && (job?.display.kind === 'Song' || job?.display.kind === 'Album')
+    && (job.lifecycle.terminalOutcome === 'Succeeded' || job.lifecycle.terminalOutcome === 'PartialSuccess'
+      || job.lifecycle.terminalOutcome === 'Skipped' && job.lifecycle.skipReason === 'AlreadyExists'));
+  let wrongDownload = $state(false);
 
   async function editAgain() {
     const owner = jobId;
@@ -301,14 +307,6 @@
           : `${formatCount(successful)} of ${formatCount(total)} ${total === 1 ? 'file' : 'files'} complete`
         : undefined,
     };
-  });
-  let childFileProgress = $derived.by(() => {
-    const progress = new Map<string, number>();
-    for (const [id, transfer] of liveTransfersByJob) {
-      const percent = liveTransferPresentation(transfer).progressPercent;
-      if (percent !== undefined) progress.set(id, percent);
-    }
-    return progress;
   });
   let skippedOutput = $derived(job?.lifecycle.terminalOutcome !== 'Skipped' ? null
     : payload?.kind === 'Song' || payload?.kind === 'RemoteFile' ? payload.file : payload?.kind === 'Album' ? payload.directory : null);
@@ -528,6 +526,7 @@
               ...(repeatOptions.canExtractAgain
                 ? [{ id: 'exact', label: 'Run this exact list', onselect: () => void repeat(() => daemonApi.runAgain(jobId)) }] : []),
               ...(repeatOptions.canEditAgain ? [{ id: 'options', label: 'Run again with options…', onselect: () => void editAgain() }] : []),
+              ...(canBeWrong ? [{ id: 'wrong', label: 'Wrong download…', onselect: () => { wrongDownload = true; } }] : []),
             ]} />
         {/if}
         {#if job.lifecycle.canCancel}
@@ -643,7 +642,6 @@
           {@const child = entry.job}
           <JobRow job={child} root={entry.root} transfer={child.jobId ? liveTransfersByJob.get(child.jobId) : undefined}
             resultState={entry.error || entry.missingResultId ? 'unavailable' : undefined}
-            progressPercent={child.jobId ? childFileProgress.get(child.jobId) : undefined}
             onopen={onopenjob} oncancel={job => void cancel(job.jobId)} />
           {#if entry.error || entry.missingResultId}
             <div class="resource-state-notice unavailable" role="alert"><span>Extracted result unavailable: {entry.error?.message ?? 'The linked job was removed from history.'}</span></div>
@@ -661,3 +659,9 @@
     </section>
   {/if}
 </section>
+
+{#if wrongDownload && job}
+  <WrongDownloadDialog {jobId} title={jobName(job) ?? 'This download'} wishlistItem={false} onclose={() => (wrongDownload = false)}
+    ondone={(response) => { wrongDownload = false; onopenjob(response.job.jobId); }}
+    onedit={repeatOptions?.canEditAgain ? () => { wrongDownload = false; void editAgain(); } : undefined} />
+{/if}

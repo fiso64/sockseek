@@ -15,6 +15,8 @@
   import DownloadOptionsPanel from '../../components/DownloadOptionsPanel.svelte';
   import SearchConfigPanel from '../../components/SearchConfigPanel.svelte';
   import type { SearchConditions } from '../search/config-state';
+  import SearchField from '../../components/SearchField.svelte';
+  import { searchModeFamily, type SearchDraft } from '../search/model';
   import { readSearchConditions, rebaseSearchConditions, searchConditionsPatchForFamily, searchExpectedLength, mergeSearchSettings } from '../search/config-mapping';
   import { buildDownloadOptionsPatch, downloadOptionsFromResolved, mergeSettingsPatch, profileSettingsSections, rebaseOptions, changedOptions, type DownloadOptions } from './download-options';
   import JobTypeNav, { jobChoiceMetadata } from './JobTypeNav.svelte';
@@ -29,17 +31,51 @@
   import { daemonApi } from '../../api/client';
   import { PreviewController, previewNeedsReview, type PreviewState } from './preview-controller';
   import { projectPreviewSelection, toggleSubtree, type SubtreeRule } from './preview-selection';
-  import { applyProfileInput, profileInputDefaults, buildJobPreviewRequest, buildJobSettingsRequest, createNewJobDraft, type NewJobChoice, type NewJobDraft, type NewJobStart } from './submission';
+  import { applyProfileInput, profileInputDefaults, buildJobPreviewRequest, buildJobSettingsRequest, createNewJobDraft, type NewJobChoice, type NewJobDraft, type NewJobStart, type WishlistTarget } from './submission';
   import { jobKindIcon, jobKindLabel } from './kind';
   import { basename } from '../presentation/items';
 
-  let { connected, start = null, onclose, onstarted, oncommittingchange }: { connected: boolean; onclose: () => void; start?: NewJobStart | null; onstarted: (rootJobId: string) => void; oncommittingchange: (committing: boolean) => void } = $props();
+  let { connected, start = null, wishlist = null, searchCompletions = null, onclose, onstarted, onsaved, oncommittingchange }: {
+    connected: boolean; onclose: () => void; start?: NewJobStart | null;
+    /** The dialog adds an item to this wishlist, or edits one of its items, and starts nothing itself. */
+    wishlist?: WishlistTarget | null;
+    /** The daemon's search suggestions, for the song and album field. */
+    searchCompletions?: Schema<'SearchCompletionsStateDto'> | null;
+    onstarted: (rootJobId: string) => void; onsaved?: () => void; oncommittingchange: (committing: boolean) => void;
+  } = $props();
+  // An item starts from its wishlist's settings and stores only what it changes.
+  const target = untrack(() => wishlist);
+  const wishlistSettings = target?.wishlist.settings;
+  const searchOnly = wishlistSettings?.onFound === 'SearchOnly';
+  const heading = target ? target.itemId ? 'Edit wishlist item' : `Add to ${wishlistSettings!.name}` : 'Run an automatic download';
+  let saving = $state(false);
   const initial = untrack(() => start);
   let draft = $state(initial ? { ...initial.draft } : createNewJobDraft());
   const initialChoice = untrack(() => draft.choice);
   // Settings the dialog was opened with belong to that kind of job. They are
   // its starting point: the panels show them, and edits are made on top.
-  let carriedSettings = $derived(draft.choice === initialChoice ? initial?.settings : undefined);
+  // A chosen suggestion adds conditions of its own, such as an album's track counts.
+  let carriedSettings = $derived.by(() => {
+    const opened = draft.choice === initialChoice ? initial?.settings : undefined;
+    const suggested = draft.choice === 'song' || draft.choice === 'album' ? field.searchSettings : undefined;
+    return suggested ? mergeSettingsPatch(opened, { search: suggested }) : opened;
+  });
+  // The song or album as the search field holds it: one text, or artist and title apart.
+  function searchField(from: NewJobDraft): SearchDraft {
+    const subject = from.choice === 'album' ? from.album : from.title;
+    return { resultMode: from.choice === 'album' ? 'album' : 'track', expectedLength: from.expectedLength,
+      ...(from.artist ? { mode: 'split', query: '', artist: from.artist, title: subject } : { mode: 'simple', query: subject, artist: '', title: '' }) };
+  }
+  let field = $state(searchField(initial?.draft ?? createNewJobDraft()));
+  let searchEngaged = $state(false);
+  function changeField(next: SearchDraft): void {
+    if (preview.committing) return;
+    const album = searchModeFamily(next.resultMode) === 'album';
+    const subject = next.mode === 'split' ? next.title : next.query;
+    field = next;
+    change({ ...draft, choice: album ? 'album' : 'song', artist: next.mode === 'split' ? next.artist : '',
+      title: album ? '' : subject, album: album ? subject : draft.choice === 'song' ? draft.album : '', expectedLength: next.expectedLength });
+  }
   let choiceMetadata = $derived(jobChoiceMetadata(draft.choice));
   let profileNames = $state<string[]>([...(initial?.profileNames ?? [])]);
   let appliedProfiles = $state<Schema<'AppliedProfileDto'>[]>([]);
@@ -98,7 +134,7 @@
     : draft.choice === 'csv' || draft.choice === 'list' ? (draft.fileInput === 'path' ? Boolean(draft.source.trim()) : Boolean(draft.artifactId))
     : draft.choice === 'spotify' && draft.spotifyInput !== 'url' || Boolean(draft.source.trim()));
   let needsReview = $derived(previewNeedsReview(preview));
-  let busy = $derived(uploading || !downloadBaseline || preparing || Boolean(settingsError) || preview.loading || (preview.summary?.state === 'Planning' && !needsReview) || Boolean(preview.committing));
+  let busy = $derived(saving || uploading || !downloadBaseline || preparing || Boolean(settingsError) || preview.loading || (preview.summary?.state === 'Planning' && !needsReview) || Boolean(preview.committing));
   $effect(() => oncommittingchange(Boolean(preview.committing)));
   let subtreeCounts = $derived(new Map([...preview.branches.values()].flatMap((page) =>
     page.items.map((node) => [node.ref, Number(node.selectableSubtreeCount)] as const))));
@@ -157,7 +193,10 @@
       return setTimeout(async () => {
         try {
           const resolved = await daemonApi.resolveEffectiveSettings({ ...buildJobSettingsRequest(requestDraft),
-            options: { profileNames: requestedProfiles, ...(carried ? { downloadSettings: carried } : {}) } }, abort.signal);
+            options: wishlistSettings
+              ? { profileNames: [...(wishlistSettings.profileNames ?? []), ...requestedProfiles],
+                  downloadSettings: mergeSettingsPatch(wishlistSettings.downloadSettings ?? undefined, carried ?? {}) }
+              : { profileNames: requestedProfiles, ...(carried ? { downloadSettings: carried } : {}) } }, abort.signal);
           if (abort.signal.aborted) return;
           appliedProfiles = resolved.appliedProfiles;
           profileSections = profileSettingsSections(resolved.provenance);
@@ -270,6 +309,7 @@
       next.title = '';
       next.album = '';
       next.expectedLength = undefined;
+      field = searchField(next);
     } else {
       next.source = '';
       if (choice === 'spotify') next.spotifyInput = 'url';
@@ -328,6 +368,16 @@
       if (request.job.kind === 'Song' && conditionSession) {
         request.job.songQuery.length = searchExpectedLength(conditionSession.values.track.expectedLength) ?? null;
       }
+      if (target) {
+        if (downloadPatch.outputParentDir != null) settings.output = { ...settings.output, parentDir: downloadPatch.outputParentDir };
+        const item = { job: { ...request.job, downloadSettings: Object.keys(settings).length ? settings : null }, profileNames: [...profileNames] };
+        saving = true;
+        try {
+          await (target.itemId ? daemonApi.updateWishlistItem(target.itemId, item) : daemonApi.addWishlistItem(target.wishlist.wishlistId, item));
+          onsaved?.();
+        } finally { saving = false; }
+        return;
+      }
       // A rebuilt source can contain different songs at the same positions.
       // Keep a shortlist unchecked until the user chooses from the new rows.
       all = !needsReview || (all && selectionRules.length === 0);
@@ -356,10 +406,10 @@
 
 </script>
 
-<Modal title="Run an automatic download" label="Automatic download" closeLabel="Close automatic download" wide locked={Boolean(preview.committing)} {onclose}>
-<section class="new-job-composer" aria-label="Automatic download">
+<Modal title={heading} label={target ? heading : 'Automatic download'} closeLabel="Close automatic download" wide locked={Boolean(preview.committing) || saving} {onclose}>
+<section class="new-job-composer" aria-label={target ? heading : 'Automatic download'}>
   <div class="new-job-layout" inert={preparing || preview.committing ? true : undefined}>
-    <JobTypeNav value={draft.choice} onchange={choose} />
+    <JobTypeNav value={draft.choice} onchange={choose} searchesOnly={searchOnly} />
     <div class="new-job-workspace">
       <div class="new-job-scroll-area">
         <header class="new-job-current-choice"><div><strong>{choiceMetadata.label}</strong><small>{choiceMetadata.detail}</small>
@@ -376,8 +426,19 @@
           <ProfilePicker value={profileNames} applied={appliedProfiles} disabled={Boolean(preview.committing)} onchange={selectProfiles} quiet />
         </header>
         <div class="new-job-config">
-          <JobInputs {draft} {fileName} onchange={change} onfile={(file) => void chooseFile(file)} />
-          <section class="new-job-job-settings" aria-label="Job settings">
+          {#if draft.choice === 'song' || draft.choice === 'album'}
+            <!-- The search bar of the top of the page, without its mode picker: the type list beside it chooses. -->
+            <!-- Suggestions wait for typing: the dialog focuses the field as it opens, often with text already in it. -->
+            <div class="new-job-search" oninput={() => (searchEngaged = true)}
+              onfocusout={(event) => { if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) searchEngaged = false; }}>
+              <SearchField id="new-job-search" value={field} placeholder={draft.choice === 'album' ? 'Album title…' : 'Song title…'}
+                {searchCompletions} engaged={searchEngaged} compact onchange={changeField} ondownload={() => void plan(true)} />
+            </div>
+          {:else}
+            <JobInputs {draft} {fileName} onchange={change} onfile={(file) => void chooseFile(file)} />
+          {/if}
+          <section class="new-job-job-settings" aria-labelledby="new-job-settings-title">
+            <h3 id="new-job-settings-title" class="new-job-settings-title">Settings</h3>
             <div class="new-job-options-header">
               <PageTabs variant="segmented" id="new-job-options" label="Job options" items={optionTabs} value={optionsTab} onchange={(tab) => (optionsTab = tab)} />
               <div class="search-config-actions quiet-buttons">
@@ -427,7 +488,11 @@
         {#if uploading}<p role="status">Uploading source file…</p>{/if}
       </div>
       <footer class="new-job-footer">
-        {#if preview.summary}
+        {#if target}
+          <div class="new-job-footer-actions">
+            <button type="button" class="button primary new-job-start-button" data-testid="wishlist-item-save" aria-keyshortcuts="Control+Enter" disabled={!valid || busy} onclick={() => plan(true)}><span>{target.itemId ? 'Save' : 'Add to wishlist'}</span><kbd class="button-shortcut" aria-hidden="true">Ctrl+Enter</kbd></button>
+          </div>
+        {:else if preview.summary}
           <span class="new-job-footer-status">{selectedCount} selected</span>
           <div class="new-job-footer-actions">
             <button type="button" class="button new-job-review-button" disabled={!valid || busy} onclick={() => plan(false)}>Review again</button>

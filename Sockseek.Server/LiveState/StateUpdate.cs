@@ -84,6 +84,7 @@ public sealed class JobReadState
         Revision = revision;
     }
     internal JobRetention Retention { get; init; } = JobRetention.History;
+    internal bool Unlisted { get; init; }
     public Guid JobId => facts.JobId;
     public Guid Id => JobId;
     public Guid WorkflowId => facts.Display.WorkflowId;
@@ -120,10 +121,10 @@ public sealed class JobReadState
     // only for a reader or the final coalesced transport value. Neither revision
     // changes nor stats updates can retain a mutable directory or job graph.
     internal JobReadState WithStats(JobSummaryStatsDto next)
-        => stats == next ? this : new(facts, next, Revision, canCancel) { Retention = Retention };
+        => stats == next ? this : new(facts, next, Revision, canCancel) { Retention = Retention, Unlisted = Unlisted };
 
     internal JobReadState WithRevision(long nextRevision)
-        => nextRevision == Revision ? this : new(facts, stats, nextRevision, canCancel) { Retention = Retention };
+        => nextRevision == Revision ? this : new(facts, stats, nextRevision, canCancel) { Retention = Retention, Unlisted = Unlisted };
 
     internal JobFields Difference(JobReadState next)
     {

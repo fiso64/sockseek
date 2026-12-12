@@ -13,7 +13,7 @@
     spotify: 'Paste a Spotify URL…', youtube: 'Paste a YouTube URL…',
     soundcloud: 'Paste a SoundCloud URL…', bandcamp: 'Paste a Bandcamp URL…', musicbrainz: 'Paste a MusicBrainz URL…', 'soulseek-link': 'Paste a slsk:// link…',
   };
-  function setField(field: 'artist' | 'title' | 'album' | 'source', event: Event): void {
+  function setField(field: 'source', event: Event): void {
     onchange({ ...draft, [field]: (event.currentTarget as HTMLInputElement).value });
   }
   function chooseFile(event: Event): void {
@@ -30,13 +30,8 @@
   }
 </script>
 
-{#if draft.choice === 'song'}
-  <label><span>Artist <small>(optional)</small></span><input class="field" value={draft.artist} placeholder="Artist…" oninput={(event) => setField('artist', event)} /></label>
-  <label><span>Title</span><input class="field" value={draft.title} placeholder="Song title…" oninput={(event) => setField('title', event)} /></label>
-{:else if draft.choice === 'album'}
-  <label><span>Artist <small>(optional)</small></span><input class="field" value={draft.artist} placeholder="Artist…" oninput={(event) => setField('artist', event)} /></label>
-  <label><span>Album</span><input class="field" value={draft.album} placeholder="Album title…" oninput={(event) => setField('album', event)} /></label>
-{:else if draft.choice === 'csv' || draft.choice === 'list'}
+<!-- A song or an album is entered in the dialog's search field. -->
+{#if draft.choice === 'csv' || draft.choice === 'list'}
   <div class="new-job-source-mode">
     <div class="segmented-control new-job-segmented" role="group" aria-label="File source">
       <button type="button" data-testid="job-file-upload" aria-pressed={draft.fileInput === 'upload'} class:active={draft.fileInput === 'upload'} onclick={() => onchange({ ...draft, fileInput: 'upload' })}>Upload file</button>
@@ -69,6 +64,6 @@
     </div>
   {/if}
   {#if draft.choice !== 'spotify' || draft.spotifyInput === 'url'}
-    <label class="new-job-source-field"><span>URL</span><input class="field" value={draft.source} placeholder={placeholders[draft.choice]} oninput={(event) => setField('source', event)} /></label>
+    <label class="new-job-source-field"><span>URL</span><input class="field" value={draft.source} placeholder={placeholders[draft.choice as keyof typeof placeholders]} oninput={(event) => setField('source', event)} /></label>
   {/if}
 {/if}

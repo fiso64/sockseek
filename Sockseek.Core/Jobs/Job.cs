@@ -225,6 +225,17 @@ namespace Sockseek.Core.Jobs;
         // TODO [BEHAVIOUR]: Decide whether an --interactive pick is hand-picked. Today it is
         // not (see ManualMusicExecution_CancellationRetiresButFailedAlbumCanRetry).
         public bool IsHandPicked => SelectionSource is not null;
+        /// <summary>
+        /// Search with Soulseek's wishlist message, which the server paces by its own
+        /// interval. Set for one scheduled wishlist check; never retained, so a rerun
+        /// searches the ordinary way.
+        /// </summary>
+        public bool UseWishlistSearch { get; set; }
+        /// <summary>
+        /// Kept out of job lists: whoever started it shows it. It is still read by ID
+        /// and through its workflow, submission or parent.
+        /// </summary>
+        public bool Unlisted { get; set; }
         // Outermost List provenance for presentation. Keep this separate from
         // SourceInputType: that immediate extractor identity selects auto-profiles.
         public InputType?               SourceCollectionInputType { get; set; }

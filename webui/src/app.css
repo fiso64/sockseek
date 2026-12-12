@@ -155,6 +155,11 @@ input[type="number"]::-webkit-inner-spin-button { appearance: none; -webkit-appe
   background: transparent; color: var(--text); font-size: var(--font-base);
 }
 .search-bar input::placeholder { color: var(--faint); }
+/* Among ordinary fields the bar takes their scale: 36px tall with small text. */
+.search-bar.compact { height: 36px; }
+.search-bar.compact input { font-size: var(--font-sm); }
+.search-bar.compact .search-clear-button { width: 24px; height: 24px; margin-right: 4px; --app-icon-size: 14px; }
+.search-bar.compact .search-mode-button { padding: 0 10px; --app-icon-size: 16px; }
 .search-bar:focus-within .search-shortcut { display: none; }
 .search-shortcut {
   align-self: center; margin-right: 8px; padding: 2px 8px; border: 1px solid var(--border);
@@ -581,6 +586,93 @@ a.linkified { padding-block: 2px; }
 }
 
 
+/* Wishlists share the chat page's two columns: the lists, then the open one's items. */
+.wishlist-items { min-width: 0; min-height: 0; overflow-y: auto; padding-bottom: 24px; }
+.wishlist-heading { margin-bottom: 12px; flex-wrap: nowrap; gap: 8px; }
+.wishlist-heading-title { display: flex; flex: 1 1 auto; align-items: center; gap: 16px; min-width: 0; }
+.wishlist-heading h2 { flex: none; max-width: 60%; margin: 0; overflow: hidden; font-size: var(--font-xl); font-weight: 700; letter-spacing: -0.01em; text-overflow: ellipsis; white-space: nowrap; }
+.wishlist-heading-actions { display: flex; flex: none; align-items: center; gap: 4px; }
+.wishlist-invitation { display: grid; justify-items: center; gap: 16px; margin: clamp(34px, 12vh, 120px) auto; padding-inline: 20px; }
+/* A list page that borrows the chat layout: its heading starts where the other list pages' headings do. */
+.wishlists-layout { padding-top: 30px; }
+.wishlists-layout.empty { grid-template-columns: minmax(0, 1fr); }
+.wishlists-layout.empty .chat-sidebar { display: none; }
+.wishlist-new-button { display: flex; align-items: center; gap: 8px; width: 100%; font-size: var(--font-sm); font-weight: 500; text-align: left; }
+.wishlist-new-button { min-height: 36px; margin-top: 6px; padding: 0 10px; border-radius: var(--radius-md); }
+/* The bar opens where its button was, beside the actions; its suggestions open over the items, as wide as it is. */
+.wishlist-add-bar { position: relative; z-index: 22; flex: 0 1 500px; min-width: 0; }
+.wishlist-add-bar .search-controls-row { height: 32px; border-radius: var(--radius-md); }
+.wishlist-add-bar .search-bar { height: 30px; }
+.wishlist-add-bar .mode-icon-button { height: 30px; font-size: var(--font-sm); }
+.wishlist-add-button { flex: none; display: flex; }
+.wishlist-add-button .button { height: 32px; min-height: 32px; }
+.wishlist-new-button > span { font-size: var(--font-lg); line-height: 1; }
+.wishlist-settings-button { width: 36px; padding: 0; --app-icon-size: 18px; }
+.wishlist-back-button, .wishlists-phone-heading, .searches-view-tabs { display: none; }
+.wishlist-destination { grid-template-columns: auto minmax(0, 1fr) auto; }
+.wishlist-mode-mark { display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--radius-md); background: var(--surface-subtle); color: var(--muted); --app-icon-size: 15px; }
+.wishlist-mode-mark[data-mode="Download"] { color: var(--accent); }
+/* Two row actions where the searches list has one. */
+.wishlist-items .search-history-row { grid-template-columns: minmax(0, 1fr) auto; }
+/* Every labelled row keeps room for the dot that marks it as new. */
+.wishlist-items .job-row-status { padding-left: 14px; }
+.wishlist-item-menu { position: fixed; inset: auto; margin: 0; z-index: 60; min-width: 170px; max-width: min(320px, calc(100vw - 16px)); padding: 4px; border-radius: var(--radius-md); }
+.wishlist-item-menu .menu-item { display: block; width: 100%; padding: 8px; overflow: hidden; font-size: var(--font-sm); text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.search-history-open[aria-disabled="true"] { cursor: default; }
+/* One height for every tab; the open tab scrolls between the tabs and the footer. */
+/* Wide enough for the longest condition label to stay on one line in its half-width card. */
+.popover-panel.modal:has(> .modal-body > .wishlist-settings) { width: min(45rem, calc(100vw - 48px)); }
+.wishlist-settings { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 12px; height: min(560px, calc(100dvh - 150px)); }
+.wishlist-settings.new { grid-template-rows: auto auto minmax(0, 1fr) auto; }
+.wishlist-settings-name { display: grid; gap: 6px; color: var(--muted); font-size: var(--font-sm); }
+.wishlist-settings-name .field { width: 100%; min-height: 36px; padding: 6px 12px; font-size: var(--font-md); }
+.wishlist-settings-panel { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.wishlist-settings-fields { display: grid; gap: 16px; }
+/* The dialog's heading: the wishlist's name with its rename button, or the field that renames it. */
+.wishlist-settings-title { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.wishlist-settings-title > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wishlist-settings-title .button { flex: none; width: 30px; height: 30px; display: grid; place-items: center; padding: 0; --app-icon-size: 15px; }
+.wishlist-settings-title .field { width: min(320px, 60vw); min-height: 34px; margin: -3px 0; padding: 4px 10px; font: inherit; }
+.wishlist-setting-rows { margin: 0; padding: 0; list-style: none; }
+.wishlist-setting-rows > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 24px; padding: 12px 14px; }
+.wishlist-setting-rows > li + li { border-top: 1px solid var(--panel-border); }
+.wishlist-setting-rows > li.toggles { cursor: pointer; }
+.wishlist-setting-rows strong { font-weight: 600; }
+.wishlist-setting-rows p { margin: 2px 0 0; color: var(--muted); font-size: var(--font-sm); line-height: 1.5; }
+.wishlist-setting-switch { display: grid; place-items: center; min-height: 34px; padding: 0 4px; border-radius: var(--radius-md); cursor: pointer; }
+/* Outweighs the tabs' own bottom margin: the dialog's gap spaces them. */
+.wishlist-settings > .page-tabs.segmented-tabs { justify-self: start; margin-bottom: 0; }
+.wishlist-settings-footer { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding-top: 12px; border-top: 1px solid var(--panel-border); }
+.wishlist-settings-footer > .danger:first-child { margin-right: auto; }
+.wishlist-settings-confirm { margin-right: auto; color: var(--muted); font-size: var(--font-sm); }
+.wrong-download { display: grid; gap: 14px; padding: 0 4px 4px; }
+.wrong-download p { margin: 0; }
+.wrong-download-note { color: var(--muted); }
+.wrong-download-actions { display: flex; justify-content: flex-end; gap: 8px; }
+@media (max-width: 640px) {
+  .wishlists-layout:not(.thread-open, .empty) .wishlist-items, .wishlists-layout.thread-open .chat-sidebar { display: none; }
+  .wishlists-layout { padding-top: 0; }
+  .wishlists-layout.empty { grid-template-rows: auto minmax(0, 1fr); }
+  .wishlists-layout.empty .chat-sidebar { display: block; }
+  .wishlists-page .wishlist-items { padding: 12px 12px 24px; }
+  .wishlists-phone-heading { display: flex; margin: 4px 4px 12px; }
+  .searches-view-tabs { display: flex; }
+  .wishlist-back-button { display: grid; flex: none; place-items: center; width: 36px; height: 36px; margin-left: -8px; padding: 0; }
+  /* The Wishlists entry is a view of Searches here, not a tab of its own. */
+  .sidebar-nav [data-page="wishlists"] { display: none; }
+  .wishlist-heading { flex-wrap: wrap; gap: 4px; }
+  .wishlist-heading-title, .wishlist-heading-actions { display: contents; }
+  /* The name fills the first row beside its two icon buttons. */
+  .wishlist-heading h2 { flex: 1 1 calc(100% - 84px); max-width: none; }
+  .wishlist-heading .wishlist-settings-button { order: 1; }
+  .wishlist-heading .page-summary { display: block; order: 3; flex: 1 1 80px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* A row's wider control goes under its text. */
+  .wishlist-setting-rows > li:not(.toggles) { grid-template-columns: minmax(0, 1fr); justify-items: start; }
+  .wishlist-heading .wishlist-add-button { order: 4; }
+  .wishlist-heading .wishlist-run-button { order: 5; margin-left: auto; }
+  .wishlist-heading .wishlist-add-bar { order: 6; flex: 1 1 100%; margin-left: 0; }
+}
+
 /* Phones show the chat list or one conversation, with a way back to the list. */
 .chat-thread-heading .chat-back-button { display: none; }
 @media (max-width: 640px) {
@@ -637,7 +729,7 @@ a.linkified { padding-block: 2px; }
   box-shadow: var(--field-shadow);
 }
 .search-controls-row:focus-within { border-color: var(--accent); outline: 3px solid var(--accent-soft); }
-.search-entry { flex: 1; min-width: 0; position: relative; display: flex; }
+.search-entry { flex: 1; min-width: 0; display: flex; }
 .search-controls-row .search-bar { border: 0; background: transparent; box-shadow: none; }
 /* Only the field's last control has rounded corners; settings may follow the input. */
 .search-entry:not(:last-child) .search-bar { border-top-right-radius: 0; border-bottom-right-radius: 0; }
@@ -940,7 +1032,12 @@ a.linkified { padding-block: 2px; }
 .config-grid.track-count-grid.split { grid-template-columns: repeat(2, minmax(0, 1fr)) auto; }
 .track-count-mode { width: 34px; height: 34px; display: grid; place-items: center; padding: 0; --app-icon-size: 17px; }
 .config-grid.single-config-field { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-.config-subgroup-label { margin: 9px 0 4px; color: var(--muted); font-size: var(--font-sm); font-weight: 600; }
+/* Short number fields with the check that belongs to them on the same line. */
+.config-length-row { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 16px; }
+.config-length-row > .config-grid { display: flex; gap: 8px; }
+.config-length-row > .config-grid > label { flex: 0 0 124px; }
+.config-length-row > .config-check-with-help { margin: 0 0 7px; }
+.config-subgroup-label { margin: 14px 0 6px; color: var(--muted); font-size: var(--font-sm); font-weight: 600; }
 /* Format choices read as plain words; the chosen ones as raised neutral chips. */
 .search-config-flow .format-buttons { gap: 2px; }
 .search-config-flow :is(.format-buttons button, .format-view-button) {
@@ -3211,6 +3308,9 @@ body:has(.floating-selection-actions) .app-notifications { bottom: calc(clamp(20
 .new-job-current-choice .help-popover { align-self: center; }
 .new-job-current-choice small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--font-xs); }
 .new-job-config { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: 8px; }
+/* Room above for the labels the split fields carry on their border. */
+.new-job-search { position: relative; grid-column: 1 / -1; min-width: 0; margin-top: 4px; }
+.new-job-search .search-bar { border-radius: var(--radius-md); }
 .new-job-config > label:not(.new-job-drop-zone) { min-width: 0; display: grid; gap: 4px; color: var(--muted); font-size: var(--font-xs); }
 .new-job-config > label:not(.new-job-drop-zone) > input {
   width: 100%;
@@ -3224,6 +3324,8 @@ body:has(.floating-selection-actions) .app-notifications { bottom: calc(clamp(20
 .new-job-source-mode { min-width: 0; display: grid; gap: 4px; color: var(--muted); font-size: var(--font-xs); }
 .new-job-segmented { width: fit-content; max-width: 100%; }
 .settings-disclosure-customized { width: 7px; height: 7px; flex: 0 0 7px; border-radius: 50%; background: var(--accent); }
+/* Sets the options apart from what is being downloaded, at the weight of the pane's own title. */
+.new-job-settings-title { margin: 10px 0 8px; font-size: var(--font-base); font-weight: 600; }
 .new-job-options-header { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
 .new-job-job-settings .new-job-options-header .page-tabs { position: static; min-width: 0; margin-bottom: 0; }
 .new-job-options-header .search-config-actions { flex-shrink: 0; margin-inline-start: auto; }
@@ -3315,6 +3417,13 @@ body:has(.floating-selection-actions) .app-notifications { bottom: calc(clamp(20
 .automatic-history-open { width: 100%; }
 .automatic-history-action-space { width: 48px; }
 .job-row-status { display: grid; flex: none; justify-items: end; }
+/* Not opened yet. Beside a label it hangs to its left and moves nothing; before the counts it leads the first one. */
+.job-row-status > .search-status-badge { position: relative; }
+.job-row-new { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+.job-row-new.before-label { position: absolute; right: calc(100% + 7px); top: 50%; translate: 0 -50%; }
+.job-row-new.before-counts { display: inline-block; margin-right: 8px; vertical-align: middle; translate: 0 -1px; }
+/* Further buttons beside the cancel or remove button. */
+.job-row-actions { display: flex; align-items: center; gap: 2px; padding-right: 9px; }
 .job-row-status > .status-label { grid-area: 1 / 1; }
 .job-row-status-minimum { visibility: hidden; }
 @media (max-width: 640px) {

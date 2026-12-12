@@ -255,6 +255,9 @@ public static class ServerHost
         builder.Services.AddSingleton<ServerEventBroadcaster>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<ServerEventBroadcaster>());
         builder.Services.AddHostedService<EngineRuntimeHostedService>();
+        builder.Services.AddSingleton<Wishlists.WishlistService>();
+        builder.Services.AddHostedService(sp => sp.GetRequiredService<Wishlists.WishlistService>());
+        builder.Services.AddSingleton<WrongDownloads>();
         builder.Services.AddSingleton<UpdateCheck>();
         string searchCompletions = Path.Combine(SockseekDataPaths.ResolveDataDirectory(options.Persistence.DataDirectory), "search-completions");
         builder.Services.AddSingleton(sp => new SearchCompletions.SearchCompletionService(
@@ -381,6 +384,7 @@ public static class ServerHost
         ServerEndpoints.Map(app);
         ChatEndpoints.Map(app);
         JobEndpoints.Map(app);
+        Wishlists.WishlistEndpoints.Map(app);
         TransferEndpoints.Map(app);
         SharingEndpoints.Map(app);
     }

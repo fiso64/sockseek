@@ -66,7 +66,8 @@ public sealed record JobPersistenceMutation(
     DirectoryManifestSnapshot? DirectoryManifest = null,
     string? SourceDetail = null,
     int PrintOption = 0,
-    string AppliedProfilesJson = "[]")
+    string AppliedProfilesJson = "[]",
+    bool Unlisted = false)
     : PersistenceMutation(RuntimeId, Sequence, OccurredAtUtc, JobId, Revision, Priority);
 
 public sealed record TransferPersistenceMutation(

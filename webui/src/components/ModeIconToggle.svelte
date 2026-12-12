@@ -71,6 +71,7 @@
             role="menuitemradio"
             aria-checked={option.value === value}
             class:active={option.value === value}
+            data-action={`mode-${option.value}`}
             onpointerdown={(event) => event.preventDefault()}
             onclick={() => choose(option.value)}
           >

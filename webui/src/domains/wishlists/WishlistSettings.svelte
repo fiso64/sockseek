@@ -1,0 +1,187 @@
+<script lang="ts">
+  import Icon from '../../components/Icon.svelte';
+  import { onMount } from 'svelte';
+  import Modal from '../../components/Modal.svelte';
+  import PageTabs from '../../components/PageTabs.svelte';
+  import LoadingIndicator from '../../components/LoadingIndicator.svelte';
+  import SearchConfigPanel from '../../components/SearchConfigPanel.svelte';
+  import DownloadOptionsPanel from '../../components/DownloadOptionsPanel.svelte';
+  import { daemonApi } from '../../api/client';
+  import type { Schema } from '../../api/types';
+  import type { SearchConditions } from '../search/config-state';
+  import { mergeSearchSettings, readSearchConditions, searchConditionsPatchForFamily } from '../search/config-mapping';
+  import { buildDownloadOptionsPatch, downloadOptionsFromResolved, mergeSettingsPatch, type DownloadOptions } from '../jobs/download-options';
+
+  type Wishlist = Schema<'WishlistDto'>;
+  let { wishlist, onclose, onsaved, ondeleted }: {
+    /** The wishlist to change; none creates one. */
+    wishlist: Wishlist | null;
+    onclose: () => void;
+    onsaved: (wishlist: Wishlist) => void;
+    ondeleted: () => void;
+  } = $props();
+
+  // svelte-ignore state_referenced_locally
+  const saved = wishlist?.settings;
+  let name = $state(saved?.name ?? '');
+  let onFound = $state(saved?.onFound ?? 'Download');
+  let automatic = $state(saved?.automatic ?? true);
+  let searchOnAdd = $state(saved?.searchOnAdd ?? true);
+  type Tab = 'wishlist' | 'filtering' | 'ranking' | 'download';
+  let tab = $state<Tab>('wishlist');
+  // Download options mean nothing while a wishlist only searches.
+  let tabs = $derived([
+    { id: 'wishlist' as const, label: 'Wishlist' },
+    { id: 'filtering' as const, label: 'Filtering' },
+    { id: 'ranking' as const, label: 'Ranking' },
+    ...(onFound === 'Download' ? [{ id: 'download' as const, label: 'Download' }] : []),
+  ]);
+  // What every item starts from: the daemon's settings with this wishlist's own on top.
+  let conditions = $state<{ baseline: SearchConditions; values: SearchConditions } | null>(null);
+  let download = $state<{ baseline: DownloadOptions; values: DownloadOptions } | null>(null);
+  const capabilities = { albumFolderEnrichment: true, playlistOutput: true, nameFormat: true, libraryCheck: true };
+  let settingsError = $state<Error | null>(null);
+  let error = $state<Error | null>(null);
+  let busy = $state(false);
+  let confirmingDelete = $state(false);
+
+  onMount(() => {
+    const abort = new AbortController();
+    void (async () => {
+      try {
+        const resolved = await daemonApi.resolveEffectiveSettings({ job: { kind: 'Extract', input: '', inputType: 'string' },
+          options: { profileNames: [...(saved?.profileNames ?? [])], downloadSettings: saved?.downloadSettings ?? undefined } }, abort.signal);
+        if (!resolved.settings.values.search) throw new Error('The daemon did not return resolved search settings.');
+        const baseline = readSearchConditions(resolved.settings.values.search);
+        conditions = { baseline, values: structuredClone(baseline) };
+        const options = downloadOptionsFromResolved(resolved.settings);
+        download = { baseline: options, values: { ...options } };
+      } catch (cause) {
+        if (!abort.signal.aborted) settingsError = cause instanceof Error ? cause : new Error(String(cause));
+      }
+    })();
+    return () => abort.abort();
+  });
+
+  async function act(action: () => Promise<void>): Promise<void> {
+    busy = true;
+    error = null;
+    try { await action(); }
+    catch (cause) { error = cause instanceof Error ? cause : new Error(String(cause)); }
+    finally { busy = false; }
+  }
+
+  const save = () => act(async () => {
+    const edits: Schema<'DownloadSettingsPatchDto'> = {};
+    if (download) {
+      const patch = buildDownloadOptionsPatch(download.values, download.baseline, capabilities);
+      Object.assign(edits, patch.downloadSettings);
+      if (patch.outputParentDir != null) edits.output = { ...edits.output, parentDir: patch.outputParentDir };
+    }
+    if (conditions) {
+      const search = searchConditionsPatchForFamily('mixed', conditions.baseline, conditions.values);
+      if (Object.keys(search).length) edits.search = mergeSearchSettings(edits.search ?? undefined, search);
+    }
+    const downloadSettings = mergeSettingsPatch(saved?.downloadSettings ?? undefined, edits);
+    const settings: Schema<'WishlistSettingsDto'> = { name: name.trim(), onFound, automatic, searchOnAdd, profileNames: saved?.profileNames,
+      downloadSettings: Object.keys(downloadSettings).length ? downloadSettings : null };
+    onsaved(wishlist ? await daemonApi.updateWishlist(wishlist.wishlistId, settings) : await daemonApi.createWishlist(settings));
+  });
+
+  // The dialog is headed by the wishlist's name, which is renamed in place. A new wishlist has a name field instead.
+  let renaming = $state(false);
+  let nameBefore = '';
+  function rename(): void {
+    nameBefore = name;
+    renaming = true;
+  }
+  function nameKeydown(event: KeyboardEvent): void {
+    if (event.key === 'Enter' && !event.ctrlKey && !event.isComposing) { event.preventDefault(); if (name.trim()) renaming = false; }
+    else if (event.key === 'Escape') {
+      // Escape gives the name back, not the dialog up.
+      event.preventDefault();
+      event.stopPropagation();
+      name = nameBefore;
+      renaming = false;
+    }
+  }
+  const focusOnMount = (input: HTMLInputElement) => { input.focus(); input.select(); };
+
+  const remove = () => act(async () => {
+    await daemonApi.deleteWishlist(wishlist!.wishlistId);
+    ondeleted();
+  });
+</script>
+
+<Modal title={saved ? name.trim() || saved.name : 'New wishlist'} heading={saved ? title : undefined} locked={busy} {onclose}>
+  <div class="wishlist-settings" class:new={!saved} data-testid="wishlist-settings">
+    {#if !saved}
+      <label class="wishlist-settings-name"><span>Name</span><input class="field" type="text" data-testid="wishlist-name" bind:value={name} use:focusOnMount /></label>
+    {/if}
+    <PageTabs variant="segmented" id="wishlist-settings" label="Sections" items={tabs} value={tab} onchange={(next) => (tab = next)} />
+    <div id="wishlist-settings-panel" class="wishlist-settings-panel" role="tabpanel" aria-labelledby={`wishlist-settings-${tab}`}>
+      {#if tab === 'wishlist'}
+        <section class="wishlist-settings-fields">
+          <!-- One row per setting, as the System settings list them: what it does on the left, its control on the right. -->
+          <ul class="panel inset wishlist-setting-rows">
+            <li>
+              <div>
+                <strong>Mode</strong>
+                <p>{onFound === 'SearchOnly' ? 'Keeps the results on each item for you to choose from. Songs and albums only.' : 'Downloads the best match automatically.'}</p>
+              </div>
+              <div class="segmented-control" role="group" aria-label="Mode">
+                <button type="button" data-testid="wishlist-on-found-download" class:active={onFound === 'Download'} aria-pressed={onFound === 'Download'} onclick={() => (onFound = 'Download')}>Download</button>
+                <button type="button" data-testid="wishlist-on-found-search-only" class:active={onFound === 'SearchOnly'} aria-pressed={onFound === 'SearchOnly'} onclick={() => { onFound = 'SearchOnly'; if (tab === 'download') tab = 'wishlist'; }}>Search only</button>
+              </div>
+            </li>
+            {@render toggle('wishlist-automatic', 'Run automatically', 'Searches for one item each time the Soulseek server allows a wishlist search. When off, the wishlist runs only when you press Run now.',
+              automatic, () => (automatic = !automatic))}
+            {@render toggle('wishlist-search-on-add', 'Search on add', 'Runs a search as soon as an item is added. When off, a new item waits for the next run.',
+              searchOnAdd, () => (searchOnAdd = !searchOnAdd))}
+          </ul>
+        </section>
+      {:else if settingsError}<p role="alert">{settingsError.message}</p>
+      {:else if !conditions || !download}<LoadingIndicator label="Loading effective settings" />
+      {:else if tab === 'download'}
+        <DownloadOptionsPanel bind:value={download.values} {capabilities} />
+      {:else}
+        <SearchConfigPanel showActions={false} mode="track" configurationFamily="mixed" bind:conditions={conditions.values}
+          loadDefaults={() => conditions!.baseline} section={tab === 'filtering' ? 'conditions' : 'ranking'} embedded automatic singleItem={false} />
+      {/if}
+    </div>
+    {#if error}<p class="mutation-status rejected" role="alert">{error.message}</p>{/if}
+    <footer class="wishlist-settings-footer">
+      {#if wishlist && confirmingDelete}
+        <span class="wishlist-settings-confirm">Delete this wishlist and its items?</span>
+        <button type="button" class="button action-button" disabled={busy} onclick={() => (confirmingDelete = false)}>Cancel</button>
+        <button type="button" class="button primary danger action-button" data-testid="wishlist-delete-confirm" disabled={busy} onclick={() => void remove()}>Delete wishlist</button>
+      {:else}
+        {#if wishlist}<button type="button" class="button quiet danger action-button" data-testid="wishlist-delete" disabled={busy} onclick={() => (confirmingDelete = true)}>Delete wishlist</button>{/if}
+        <button type="button" class="button primary action-button" data-testid="wishlist-save" aria-keyshortcuts="Control+Enter" disabled={busy || !name.trim()} onclick={() => void save()}>{wishlist ? 'Save' : 'Create wishlist'}</button>
+      {/if}
+    </footer>
+  </div>
+</Modal>
+
+<!-- The switch is the keyboard control; the row is a larger target for the pointer. -->
+{#snippet toggle(testId: string, title: string, detail: string, on: boolean, flip: () => void)}
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+  <li class="toggles" onclick={(event) => { if (!(event.target as Element).closest('button')) flip(); }}>
+    <div><strong>{title}</strong><p>{detail}</p></div>
+    <button type="button" class="choice wishlist-setting-switch" role="switch" data-testid={testId} aria-label={title} aria-checked={on} onclick={flip}>
+      <span class="switch large" class:on aria-hidden="true"></span>
+    </button>
+  </li>
+{/snippet}
+
+{#snippet title()}
+  <span class="wishlist-settings-title">
+    {#if renaming}
+      <input class="field" type="text" data-testid="wishlist-name" aria-label="Wishlist name" bind:value={name}
+        use:focusOnMount onkeydown={nameKeydown} onblur={() => { if (name.trim()) renaming = false; }} />
+    {:else}
+      <span>{name}</span>
+      <button type="button" class="button quiet" data-testid="wishlist-rename" aria-label="Rename wishlist" title="Rename" disabled={busy} onclick={rename}><Icon name="pencil" /></button>
+    {/if}
+  </span>
+{/snippet}

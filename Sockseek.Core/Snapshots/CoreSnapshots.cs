@@ -405,7 +405,8 @@ public record JobSnapshotHeader(
     PrintOption PrintOption,
     bool CanCancel,
     string? SourceDetail = null,
-    JobRetention Retention = JobRetention.History);
+    JobRetention Retention = JobRetention.History,
+    bool Unlisted = false);
 
 public sealed record JobSnapshot : JobSnapshotHeader
 {

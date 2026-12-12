@@ -144,14 +144,15 @@ public sealed partial class JobSubmissions
     /// run it with. Previews and saved plans are accepted the same way later on.
     /// </summary>
     /// <param name="commit">A caller's idempotency key and request fingerprint; the key becomes the submission id.</param>
+    /// <param name="prepare">Adjusts the runtime job before it is accepted. Not applied to a source.</param>
     public async Task<JobSummaryDto> SubmitJobAsync(
         JobDraftDto job, SubmissionOptionsDto? options = null, CancellationToken ct = default,
-        (Guid Key, string? Fingerprint)? commit = null)
+        (Guid Key, string? Fingerprint)? commit = null, Action<Job>? prepare = null)
     {
         ArgumentNullException.ThrowIfNull(job);
         var resolver = SettingsResolver;
         if (job is not ExtractJobDraftDto extract)
-            return await SubmitDraftAsync(job, options, resolver, ct, commit: commit).ConfigureAwait(false);
+            return await SubmitDraftAsync(job, options, resolver, ct, prepare, commit: commit).ConfigureAwait(false);
         if (extract.InputText is not null)
             return await SubmitInputTextAsync(extract, options, resolver, ct, commit).ConfigureAwait(false);
         if (extract.ArtifactId is not null)
@@ -676,6 +677,49 @@ public sealed partial class JobSubmissions
             return null;
         return await ReplayAsync(persistence.Submissions, submissionId, sourceJobId, started, cancellationToken, extractAgain)
             .ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Searches again for an automatic song or album download whose result was
+    /// wrong: the same job, not skipped as already downloaded, and without the
+    /// peer it came from.
+    /// </summary>
+    public async Task<JobSummaryDto?> SearchAgainAsync(Guid sourceJobId, string? excludedUsername, CancellationToken cancellationToken)
+    {
+        if (await ReadSearchAgainAsync(sourceJobId, cancellationToken).ConfigureAwait(false) is not var (submissionId, specification))
+            return null;
+        if (specification == null)
+            throw new ArgumentException("Only a song or album that was searched for and chosen automatically can be searched again.");
+        var (job, settings) = specification.Materialize(defaultDownloadSettings);
+        if (settings.NeedLogin && !CanAcceptLoginRequiredJobs())
+            throw new ArgumentException("This job requires Soulseek login, but the server is not configured for it.");
+        settings.Skip.SkipExisting = false;
+        if (excludedUsername != null && !settings.Search.NecessaryCond.BannedUsers.Contains(excludedUsername))
+            settings.Search.NecessaryCond.BannedUsers = [.. settings.Search.NecessaryCond.BannedUsers, excludedUsername];
+        // The changed settings are planned anew; the saved plan held the old ones.
+        job.PlannedSettings = null;
+        await AcceptRootAsync(job, settings, SettingsResolver, planned: null, static (summary, _) => summary,
+            cancellationToken, rerunOfSubmissionId: submissionId).ConfigureAwait(false);
+        return StateStore.GetJobSummary(job.Id) ?? ServerSnapshotMapper.ToSubmittedJobSummary(job);
+    }
+
+    /// <summary>The job searched for and chose its own source, so it can do so again.</summary>
+    public async Task<bool> CanSearchAgainAsync(Guid sourceJobId, CancellationToken cancellationToken)
+        => await ReadSearchAgainAsync(sourceJobId, cancellationToken).ConfigureAwait(false) is { Specification: not null };
+
+    // Null when the job or its saved request is gone; a null specification when it is not such a job.
+    private async Task<(Guid SubmissionId, SubmissionSpecification? Specification)?> ReadSearchAgainAsync(
+        Guid sourceJobId, CancellationToken cancellationToken)
+    {
+        if (persistence?.Submissions == null || persistence.JobHistory == null)
+            throw new NotSupportedException("Searching again is unavailable because persistence is disabled or not started.");
+        if (await FindSubmissionAsync(sourceJobId, cancellationToken).ConfigureAwait(false) is not Guid submissionId
+            || await persistence.Submissions.GetSpecificationJsonAsync(submissionId, cancellationToken)
+                .ConfigureAwait(false) is not { } retained)
+            return null;
+        var specification = SubmissionSpecificationCodec.Deserialize(retained).ForJob(sourceJobId);
+        return (submissionId, specification is { Command: { Kind: JobSnapshotKind.Song or JobSnapshotKind.Album, CanRunAgain: true } }
+            ? specification : null);
     }
 
     /// <summary>
