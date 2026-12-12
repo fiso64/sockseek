@@ -17,10 +17,11 @@ Sockseek is a self-hosted Soulseek client. Run the daemon to search, download, s
 
 ## Why Sockseek
 
+- It's fast. 
 - Works like a classic Soulseek client when you want to browse and pick files yourself, and adds tools that make finding and downloading music easier.
-- It's fast. Sharing and answering searches costs little CPU even on large libraries, and pages with many rows load without stalling.
-- Search results can be ranked by relevance, so the album or song you searched for appears above results that only happen to contain the same words. You can tell it what you prefer, like FLAC over MP3.
-- Search has modes for songs, albums and plain files. The group search mode combines copies of the same album or song into one entry, so an artist search reads like a discography.
+  - For example, the search bar provides search result completions for songs, albums, and artists. Completions are fast and comprehensive, and completely private.
+- Search results can be ranked by relevance, so the album or song you searched for appears above results that only happen to contain the same words. You can also tell it what you prefer, like FLAC over MP3.
+- Search has modes for songs, albums and plain files. It can also group copies of the same album or song, so that an artist search reads like a discography.
 - Supports bulk downloads from a playlist (e.g., from Spotify or YouTube), or a CSV file.
 - Very configurable. For example, downloads can be organized into folders by a format you define.
 
@@ -32,7 +33,7 @@ Sockseek is a self-hosted Soulseek client. Run the daemon to search, download, s
 
 The [getting started guide](https://fiso64.github.io/sockseek/) covers both the daemon and the local CLI.
 
-## Desktop UI
+### Desktop UI
 
 Want a desktop client, or a graphical interface for the download tool? Run this in a terminal on your own computer and open the WebUI in your browser:
 
@@ -42,7 +43,7 @@ sockseek daemon --no-auth
 
 The [desktop UI section](https://fiso64.github.io/sockseek/#desktop-ui) has the steps. Sockseek will soon be packaged as a proper desktop app.
 
-## One-shot CLI downloads
+### One-shot CLI downloads
 
 You can run individual or bulk downloads without a running daemon. Configure your Soulseek credentials and run:
 

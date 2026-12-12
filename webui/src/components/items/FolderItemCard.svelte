@@ -106,6 +106,20 @@
     else toggle(!checked);
   }
 
+  // Transfer rows are separate grids; these counts give them the same columns (app.css).
+  let transferColumns = $derived.by(() => {
+    if (!transfer) return undefined;
+    let audio = 0, length = 0, size = 2, retry = false;
+    for (const file of files) {
+      if (file.audio) {
+        audio = Math.max(audio, audioSummary(file.audio).length);
+        length = Math.max(length, formatLength(file.audio.lengthSeconds).length);
+      }
+      if (!file.sizeUnknown) size = Math.max(size, formatBytes(file.sizeBytes).length);
+      retry ||= Boolean(onretryfile && file.transfer?.record?.status.canRetry);
+    }
+    return { audio, length, size, retry };
+  });
   let activeTransfer = $derived(transfer && !isTerminalTransfer(transfer) ? transfer : undefined);
   let transferDirectionClass = $derived(transfer?.direction ? `transfer-${transfer.direction}` : '');
 
@@ -263,7 +277,9 @@
     {/if}
   </div>
 
-  <div class="folder-files-table" class:transfer-files={Boolean(transfer)}>
+  <div class="folder-files-table" class:transfer-files={Boolean(transfer)}
+    class:has-audio={Boolean(transferColumns?.audio)} class:has-file-actions={Boolean(transfer && fileActions)} class:has-retry={transferColumns?.retry}
+    style:--transfer-audio-ch={transferColumns?.audio} style:--transfer-length-ch={transferColumns?.length} style:--transfer-size-ch={transferColumns?.size}>
     {#each buildFolderTreeRows(files, selectedFileIds, fileLayout) as row (row.key)}
       {#if row.kind === 'folder'}
         {@const rowSelected = isfolderselected

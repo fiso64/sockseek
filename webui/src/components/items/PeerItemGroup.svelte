@@ -12,7 +12,7 @@
     itemNounPlural?: string;
     userActions: UserLinkActions;
     children?: Snippet;
-    /** Only the header, invisible, so a peer not yet rendered already sizes the shared columns. */
+    /** Only the header's text, invisible, so a peer not yet rendered already sizes the shared columns. */
     sizer?: boolean;
   }
 
@@ -32,6 +32,12 @@
   );
 </script>
 
+{#if sizer}
+  <div class:compact={!hasPeerStats} class="result-peer-header">
+    <span class="peer-identity"><span class="username-link">{peer.username}</span></span>
+    {#if hasPeerStats}<PeerStats {peer} />{/if}
+  </div>
+{:else}
 <section class="result-peer-group peer-item-group">
   <div class:compact={!hasPeerStats} class="result-peer-header">
     <button
@@ -52,9 +58,10 @@
     {/if}
   </div>
 
-  {#if !collapsed && !sizer}
+  {#if !collapsed}
     <div class="result-peer-items">
       {@render children?.()}
     </div>
   {/if}
 </section>
+{/if}

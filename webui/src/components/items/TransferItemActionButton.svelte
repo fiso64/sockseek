@@ -19,8 +19,8 @@
 <button type="button" class:retry class:remove={props.kind === 'remove'} class:danger={!retry}
   class="button quiet transfer-item-action-button" aria-label={label} title={label}
   data-testid={props.kind === 'retry-folder' ? 'retry-directory' : undefined}
+  data-text={retry ? 'Retry' : props.kind === 'remove' ? 'Remove from history' : 'Cancel'}
   disabled={props.disabled} onclick={props.onclick}>
+  <!-- Rows show the icon alone; the transfer details dialog shows data-text beside it. -->
   <Icon name={retry ? 'refresh' : props.kind === 'remove' ? 'trash' : 'x'} />
-  <!-- Rows show the icon alone; the transfer details dialog shows this text too. -->
-  <span class="transfer-item-action-text">{retry ? 'Retry' : props.kind === 'remove' ? 'Remove from history' : 'Cancel'}</span>
 </button>

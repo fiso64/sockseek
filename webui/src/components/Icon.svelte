@@ -69,10 +69,7 @@
     <path d="M4 16h2M11 16h9" />
     <circle cx="8.5" cy="16" r="2.5" />
   {:else if name === 'trash'}
-    <path d="M5 7h14" />
-    <path d="M9 7V4.5h6V7" />
-    <path d="M7 7l.8 12h8.4L17 7" />
-    <path d="M10 10.5v5M14 10.5v5" />
+    <path d="M5 7h14M9 7V4.5h6V7M7 7l.8 12h8.4L17 7M10 10.5v5M14 10.5v5" />
   {:else if name === 'check'}
     <path d="m5.5 12.5 4 4 9-9" />
   {:else if name === 'clock'}
@@ -85,8 +82,7 @@
   {:else if name === 'arrow-left'}
     <path d="M20 12H4m6-6-6 6 6 6" />
   {:else if name === 'x'}
-    <path d="m7.5 7.5 9 9" />
-    <path d="m16.5 7.5-9 9" />
+    <path d="m7.5 7.5 9 9m0-9-9 9" />
   {:else if name === 'more'}
     <circle cx="5" cy="12" r="1.5" fill="currentColor" stroke="none" />
     <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" />

@@ -1571,9 +1571,11 @@ a.linkified { padding-block: 2px; }
 /* Peer groups share one column grid, sized by their content: names (capped)
    and each stat line up across peers, and every header spans the same width. */
 .peer-group-list { grid-template-columns: 18px fit-content(28ch) repeat(3, max-content) minmax(0, 1fr); column-gap: 16px; }
-.peer-group-list > .peer-item-group, .peer-sizers > .peer-item-group { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-content: start; }
+.peer-group-list > .peer-item-group { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-content: start; }
 /* Invisible headers of peers not rendered yet, so the shared columns are final from the start. */
 .peer-group-list > .peer-sizers { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; height: 0; overflow: hidden; visibility: hidden; }
+/* A sizer has no toggle or chevron before its name. */
+.peer-sizers .peer-identity { grid-column: 2; }
 .peer-group-list .result-peer-header { grid-column: 1 / 6; grid-template-columns: subgrid; width: auto; }
 .peer-group-list .result-peer-items { grid-column: 1 / -1; }
 .peer-group-list .peer-identity { min-width: 16ch; }
@@ -1761,9 +1763,6 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
 :root[data-file-type-labels="off"] .folder-files-table:not(:has(> * > :is(input, .locked-icon))) { --folder-lead-width: 0px; }
 :root[data-file-type-labels="off"] .folder-files-table:not(:has(> * > :is(input, .locked-icon))) > :is(.folder-file-row, .folder-subfolder-row) { padding-inline-start: 4px; }
 :root[data-file-type-labels="off"] .folder-files-table:not(:has(> * > :is(input, .locked-icon))) > .folder-subfolder-row > .folder-row-icon { display: none; }
-/* Transfer rows are subgrids: their padding only reaches the empty first column, and
-   their 8px gap, 4px under the table's, moves the name 2px back from the header's. */
-:root[data-file-type-labels="off"] .transfer-files:not(:has(> * > :is(input, .locked-icon))) > * > :is(.folder-file-path, .folder-subfolder-path) { margin-inline-start: 2px; }
 /* Beside checkboxes a row's 8px gap is 4px under the header's, which the inline label used to cover. */
 @media (min-width: 641px) {
   :root[data-file-type-labels="off"] .folder-files-table:has(> * > :is(input, .locked-icon)) > * > :is(.folder-file-path, .folder-subfolder-path) { margin-inline-start: 4px; }
@@ -1882,6 +1881,7 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
   .peer-metadata { display: block; }
   /* Narrow: stats wrap under the name instead of sharing columns. */
   .peer-group-list { grid-template-columns: 18px minmax(0, 1fr); column-gap: 8px; }
+  .peer-group-list > .peer-sizers { display: none; }
   .peer-group-list .result-peer-header { grid-column: 1 / -1; }
   .peer-group-list .peer-identity { min-width: 0; }
   .peer-group-list .peer-metadata { display: block; grid-column: 2; }
@@ -1936,21 +1936,36 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
 }
 :is(.folder-file-progress, .folder-heading-progress).failed > i { background-color: var(--danger); }
 :is(.folder-file-progress, .folder-heading-progress):is(.cancelled, .queued) > i { background-color: var(--muted); }
+/* Every transfer row is a grid of its own, so that rows off screen can be skipped.
+   The table gives its rows the same columns: FolderItemCard counts the longest
+   text of each, and a cell's inset is the wider column gap of a wide window. */
 .transfer-files {
-  display: grid;
-  column-gap: 12px;
   --transfer-column-gap: clamp(22px, 10px + 2vw, 38px);
-  --transfer-status-width: 11rem;
-  grid-template-columns: var(--folder-lead-width, 34px) minmax(0, 1fr) fit-content(160px) max-content max-content var(--transfer-status-width) max-content;
+  --transfer-cell-inset: 0px;
+  --transfer-audio-width: 0px;
+  --transfer-length-width: 0px;
+  --transfer-action-width: 0px;
+  /* A file's Retry widens the action column by one button; the status column,
+     whose words sit at its right edge, gives that width back so nothing moves. */
+  --transfer-retry-width: 0px;
 }
-/* A file's Retry widens the action column by one button; the status column,
-   whose words sit at its right edge, gives that width back so nothing moves. */
-.transfer-files:has(.folder-file-action > .retry) { --transfer-status-width: calc(11rem - 36px); }
+.transfer-files.has-audio {
+  --transfer-audio-width: min(164px, calc(var(--transfer-audio-ch) * 1ch));
+  --transfer-length-width: calc(var(--transfer-length-ch) * 1ch + var(--transfer-cell-inset));
+}
+.transfer-files.has-file-actions { --transfer-action-width: 28px; }
+.transfer-files.has-retry { --transfer-retry-width: 36px; }
 .transfer-files > :is(.folder-file-row, .folder-subfolder-row) {
-  grid-column: 1 / -1;
-  grid-template-columns: subgrid;
+  grid-template-columns:
+    var(--folder-lead-width, 24px) minmax(0, 1fr) var(--transfer-audio-width) var(--transfer-length-width)
+    calc(var(--transfer-size-ch) * 1ch + var(--transfer-cell-inset))
+    calc(11rem + 4px - var(--transfer-retry-width))
+    calc(var(--transfer-action-width) + var(--transfer-retry-width));
 }
+/* A subfolder's name runs through the audio column, and its file count sets its own width. */
+.transfer-files > .folder-subfolder-row { --transfer-audio-width: 0px; --transfer-length-width: max-content; }
 @media (min-width: 981px) {
+  .transfer-files { --transfer-cell-inset: calc(var(--transfer-column-gap) - 10px); }
   .folder-file-row.has-transfer :is(.folder-file-length, .folder-file-size, .folder-file-transfer-strip) {
     margin-inline-start: calc(var(--transfer-column-gap) - 10px);
   }
@@ -1994,13 +2009,12 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
   opacity: 0;
 }
 .transfer-item-action-button .app-icon { --app-icon-size: 14px; }
-.transfer-item-action-text { display: none; }
 /* In the transfer details dialog the row's action is a labelled button. */
 .transfer-details-actions .transfer-item-action-button {
   width: auto; height: 32px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px;
   border-color: var(--border); opacity: 1; pointer-events: auto;
 }
-.transfer-details-actions .transfer-item-action-text { display: inline; font-size: var(--font-md); }
+.transfer-details-actions .transfer-item-action-button::after { content: attr(data-text); font-size: var(--font-md); }
 .transfer-details-actions .transfer-item-action-button.danger { color: var(--danger); }
 .folder-file-row.has-transfer { cursor: pointer; }
 /* A click anywhere on the row opens the state's details, so the whole row underlines it;
@@ -2047,6 +2061,13 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
   contain-intrinsic-block-size: 0px;
 }
 .transfer-peer-list .folder-file-size { display: block; text-align: right; }
+/* Only the one-line desktop row has a height that does not depend on its text. */
+@container item-card (width > 820px) {
+  .transfer-peer-list .transfer-files > .folder-file-row {
+    content-visibility: auto;
+    contain-intrinsic-block-size: 0px;
+  }
+}
 
 @media (hover: none) {
   .transfer-item-action-button { opacity: 1; pointer-events: auto; }
@@ -2296,8 +2317,8 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
 /* The body covers its row's separator too, so a click there opens the folder
    instead of reaching the row, which would toggle its selection. */
 .share-tree-row.folder > .share-tree-folder-body { min-height: 41px; margin-bottom: -1px; }
-/* A bare button per row: the dots are a mask, not an icon component, so large
-   trees add one element per row. One shared menu serves them all. */
+/* A bare button per row, its dots one circle and two shadows of it: large
+   trees add one element per row and nothing to rasterise. One shared menu serves them all. */
 .share-row-more {
   grid-area: more;
   justify-self: start;
@@ -2313,11 +2334,12 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
 .share-row-more::before {
   content: '';
   display: block;
-  width: 16px;
-  height: 16px;
+  width: 2px;
+  height: 2px;
   margin: auto;
+  border-radius: 50%;
   background-color: currentColor;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='5' cy='12' r='1.6'/%3E%3Ccircle cx='12' cy='12' r='1.6'/%3E%3Ccircle cx='19' cy='12' r='1.6'/%3E%3C/svg%3E") center / contain no-repeat;
+  box-shadow: -5px 0, 5px 0;
 }
 .share-row-more:is(:hover, [aria-expanded="true"]) { color: var(--text); background-color: var(--surface-subtle); }
 .share-row-menu { position: fixed; inset: auto; margin: 0; z-index: 60; min-width: 150px; padding: 4px; border-radius: var(--radius-md); }
