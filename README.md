@@ -33,26 +33,6 @@ Sockseek is a self-hosted Soulseek client. Run the daemon to search, download, s
 
 The [getting started guide](https://fiso64.github.io/sockseek/) covers both the daemon and the local CLI.
 
-### Desktop UI
-
-Want a desktop client, or a graphical interface for the download tool? Run this in a terminal on your own computer and open the WebUI in your browser:
-
-```sh
-sockseek daemon --no-auth
-```
-
-The [desktop UI section](https://fiso64.github.io/sockseek/#desktop-ui) has the steps. Sockseek will soon be packaged as a proper desktop app.
-
-### One-shot CLI downloads
-
-You can run individual or bulk downloads without a running daemon. Configure your Soulseek credentials and run:
-
-```sh
-sockseek "Artist - Album Title" -t
-```
-
-See [one-shot downloads](https://fiso64.github.io/sockseek/using-sockseek/one-shot), [configuration](https://fiso64.github.io/sockseek/using-sockseek/configuration), or the [CLI options](https://fiso64.github.io/sockseek/reference/options). Run `sockseek --help` for terminal help.
-
 ## Soon
 
 Upcoming features:
