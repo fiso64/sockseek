@@ -661,7 +661,7 @@ static async Task RunScenarioAsync(string distribution, ScenarioOptions scenario
             ["--webroot", webRoot],
             new ServerOptions
             {
-                Authentication = new() { PasswordHash = "AQAAAAIAAYagAAAAEXNvY2tzZWVrLWZpeHR1cmUhLYKb2YbUDRN/4hvcRClorEeUEsqeimyd/peWr4DCr5Q=", AllowHttp = true },
+                Authentication = new() { PasswordHash = "AQAAAAIAAYagAAAAEXNvY2tzZWVrLWZpeHR1cmUhLYKb2YbUDRN/4hvcRClorEeUEsqeimyd/peWr4DCr5Q=" },
                 // Journeys that use suggestions turn them on; the others never see the index prompt.
                 WebUi = new() { SearchCompletions = false },
                 Engine = new EngineSettings

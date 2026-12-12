@@ -72,6 +72,7 @@
       </header>
       {#if browserSession.data}
         {#if browserSession.notice}<p class="login-notice" role="status">{browserSession.notice}</p>{/if}
+        {#if !window.isSecureContext}<p class="login-notice">This connection is not encrypted. Others on the network can read your password.</p>{/if}
         <form class="config-stack" onsubmit={login} aria-label="Log in to Sockseek" aria-busy={pending}>
           <label>Username<input class="field" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required readonly={pending} bind:value={username} /></label>
           <label>Password<input class="field" name="password" type="password" autocomplete="current-password" required readonly={pending} bind:value={password} /></label>

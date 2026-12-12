@@ -10,11 +10,21 @@ public sealed class PersistenceMaintenanceHostedService(
 {
     private static readonly TimeSpan MaximumContinuousRetentionWork = TimeSpan.FromSeconds(5);
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    // A day closes at midnight UTC, and a late change can reopen an older one.
+    private static readonly TimeSpan TransferSummaryInterval = TimeSpan.FromHours(1);
+
+    protected override Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var options = serverOptions.Value.Persistence;
-        if (!coordinator.IsEnabled || !options.RetentionEnabled)
-            return;
+        if (!coordinator.IsEnabled)
+            return Task.CompletedTask;
+        return Task.WhenAll(
+            SummarizeTransferDaysAsync(stoppingToken),
+            options.RetentionEnabled ? RunRetentionAsync(options, stoppingToken) : Task.CompletedTask);
+    }
+
+    private async Task RunRetentionAsync(ServerPersistenceOptions options, CancellationToken stoppingToken)
+    {
         if (options.RetentionInterval <= TimeSpan.Zero)
             throw new InvalidOperationException("Persistence retention interval must be positive.");
 
@@ -69,6 +79,33 @@ public sealed class PersistenceMaintenanceHostedService(
         {
             // PeriodicTimer cancellation is the expected hosted-service stop
             // path, not a background-service failure.
+        }
+    }
+
+    private async Task SummarizeTransferDaysAsync(CancellationToken stoppingToken)
+    {
+        using var timer = new PeriodicTimer(TransferSummaryInterval);
+        try
+        {
+            do
+            {
+                try
+                {
+                    var started = TimeProvider.System.GetTimestamp();
+                    int days = await coordinator.SummarizeTransferDaysAsync(stoppingToken).ConfigureAwait(false);
+                    if (days > 0)
+                        ServerLogMessages.TransferDaysSummarized(logger, days,
+                            (long)TimeProvider.System.GetElapsedTime(started).TotalMilliseconds);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
+                {
+                    ServerLogMessages.TransferDaySummaryFailed(logger, ex);
+                }
+            }
+            while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false));
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
         }
     }
 

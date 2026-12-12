@@ -34,7 +34,7 @@ For client development, start from mock files instead of a real Soulseek account
 ```bash
 python scripts/create_mock_music_library.py -o /tmp/sockseek-fixture
 
-sockseek daemon --web-password-file /path/to/test-password --allow-http-auth \
+sockseek daemon --web-password-file /path/to/test-password \
   --mock-files-dir /tmp/sockseek-fixture/mock-library \
   --no-mock-files-read-tags \
   --mock-files-slow \

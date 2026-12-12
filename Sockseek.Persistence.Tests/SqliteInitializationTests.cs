@@ -827,6 +827,8 @@ public sealed class SqliteInitializationTests
             Assert.AreEqual(2, await context.Transfers.CountAsync());
             Assert.AreEqual(1, await context.TransferAttempts.CountAsync());
             Assert.AreEqual(123L, await context.TransferByteBuckets.SumAsync(bucket => bucket.Bytes));
+            while (!(await TransferDailyRollups.AdvanceAsync(context, now, CancellationToken.None)).CaughtUp) { }
+            Assert.AreNotEqual(0, await SummarizedPeerDaysAsync(context));
         }
         var retention = new RetentionService(database.Writes, new PersistenceRetentionOptions
         {
@@ -851,11 +853,15 @@ public sealed class SqliteInitializationTests
             Assert.IsFalse(await context.Transfers.AnyAsync(transfer => transfer.Id == oldTransferId));
             Assert.IsTrue(await context.Transfers.AnyAsync(transfer => transfer.Id == activeTransferId));
             Assert.AreEqual(0, await context.TransferByteBuckets.CountAsync());
+            Assert.AreEqual(0, await SummarizedPeerDaysAsync(context));
             Assert.AreEqual(
                 now.AddDays(-90).ToUnixTimeMilliseconds(),
                 (await context.TransferAccountingStates.SingleAsync(state => state.Id == 1)).CompleteFromUtc);
         }
     }
+
+    private static Task<int> SummarizedPeerDaysAsync(SockseekDbContext context)
+        => context.Database.SqlQueryRaw<int>("SELECT count(*) AS Value FROM transfer_daily_peers").SingleAsync();
 
     [TestMethod]
     public async Task DeletingSearchParent_CascadesSearchMetadataAndRawResultsExplicitly()

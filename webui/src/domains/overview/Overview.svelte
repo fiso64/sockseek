@@ -21,7 +21,8 @@
 
   interface Props {
     liveStatus: LiveConnectionStatus;
-    terminalTransferCommitRevision: number;
+    /** Null until the daemon state has loaded. */
+    terminalTransferCommitRevision: number | null;
     activity: Readonly<LiveActivitySummary>;
     userActions: UserLinkActions;
   }
@@ -38,6 +39,7 @@
   let summary = $derived(availableOverviewSummary(data));
   let hadLiveConnection = false;
   let wasConnected = false;
+  let seenTransferCommitRevision: number | null = null;
 
   onMount(() => {
     const timer = setInterval(() => refreshRevision++, 60_000);
@@ -55,11 +57,19 @@
     wasConnected = connected;
   });
 
+  // A finished transfer changes the figures. Learning the revision for the
+  // first time does not: the request made on load already includes it.
+  $effect(() => {
+    const revision = terminalTransferCommitRevision;
+    if (revision === null) return;
+    if (seenTransferCommitRevision !== null && revision !== seenTransferCommitRevision) untrack(() => refreshRevision++);
+    seenTransferCommitRevision = revision;
+  });
+
   $effect(() => {
     const selected = range;
     void retryRevision;
     void refreshRevision;
-    void terminalTransferCommitRevision;
     const request = new AbortController();
     if (fetchedRange !== selected) data = null;
     loading = true;

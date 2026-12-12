@@ -878,7 +878,7 @@
     {/key}
     {/if}
   {:else if activePage === 'overview'}
-    <Overview liveStatus={liveStatus} terminalTransferCommitRevision={liveState.daemon?.terminalTransferCommitRevision ?? 0} activity={liveState.activitySummary} {userActions} />
+    <Overview liveStatus={liveStatus} terminalTransferCommitRevision={liveState.daemon?.terminalTransferCommitRevision ?? null} activity={liveState.activitySummary} {userActions} />
   {:else if activePage === 'downloads'}
     <TransfersPage
       direction="download"

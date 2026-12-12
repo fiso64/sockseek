@@ -1345,6 +1345,70 @@ public sealed class PersistenceWriterTests
     }
 
     [TestMethod]
+    public async Task Analytics_SummarizedDaysReadLikeTheTransfersAndFollowLateChanges()
+    {
+        await using var database = new WriterDatabase();
+        var runtimeSession = new PersistenceRuntimeSession(database.Factory);
+        var runtime = (await runtimeSession.StartAsync("transfer-rollup-test")).Runtime;
+        DateTimeOffset day = DateTimeOffset.Parse("2026-03-10T00:00:00Z");
+        PersistenceMutation Upload(string peer, DateTimeOffset at, string folder, long bytes)
+            => new TransferTerminalPersistenceMutation(Transfer(runtime.RuntimeId, Guid.NewGuid(), revision: 2) with
+            {
+                OccurredAtUtc = at, RequestedAtUtc = at, Priority = PersistenceMutationPriority.Terminal,
+                Direction = "Upload", State = "Completed", TerminalOutcome = "Succeeded", Username = peer,
+                GroupRef = folder, GroupDisplayPath = folder,
+                AccountingObservations = [new(Guid.NewGuid(), 1, at, bytes)],
+            }, null, null);
+        PersistenceMutation Failure(DateTimeOffset at)
+        {
+            Guid transferId = Guid.NewGuid();
+            return new TransferTerminalPersistenceMutation(Transfer(runtime.RuntimeId, transferId, revision: 2) with
+            {
+                OccurredAtUtc = at, RequestedAtUtc = at, Priority = PersistenceMutationPriority.Terminal,
+                State = "Failed", TerminalOutcome = "Failed",
+            }, new TransferAttemptPersistenceMutation(runtime.RuntimeId, 3, at, Guid.NewGuid(), 2,
+                PersistenceMutationPriority.Terminal, transferId, 1, "SoulseekPeer", "Failed", "user", "remote", null,
+                "NotShared", null, "Download"), null);
+        }
+        // One range starts inside a day; the other is charted in whole days.
+        async Task<string> ReadAsync()
+        {
+            var reader = new TransferAnalyticsReader(database.Factory);
+            return System.Text.Json.JsonSerializer.Serialize(new[]
+            {
+                await reader.GetAsync(new(day.AddHours(2), day.AddDays(4), TimeSpan.FromHours(1))),
+                await reader.GetAsync(new(day, day.AddDays(4), TimeSpan.FromDays(1))),
+            });
+        }
+        async Task<long> SummarizeAsync()
+        {
+            await using var context = await database.Factory.CreateDbContextAsync();
+            while (!(await TransferDailyRollups.AdvanceAsync(context, day.AddDays(30), CancellationToken.None)).CaughtUp) { }
+            return await TransferDailyRollups.RolledUpBeforeAsync(context, CancellationToken.None);
+        }
+
+        await RunCompletedWriterAsync(database,
+        [
+            Upload("first", day.AddHours(3), "Album", 10), Upload("second", day.AddHours(30), "Album", 20),
+            Upload("first", day.AddHours(50), "Other", 5), Failure(day.AddHours(4)), Failure(day.AddHours(60)),
+        ]);
+        string live = await ReadAsync();
+        Assert.AreEqual(day.AddDays(30).ToUnixTimeMilliseconds(), await SummarizeAsync());
+        Assert.AreEqual(live, await ReadAsync());
+
+        await RunCompletedWriterAsync(database, [Upload("third", day.AddHours(31), "Album", 7), Failure(day.AddHours(32))]);
+        await using (var context = await database.Factory.CreateDbContextAsync())
+            Assert.AreEqual(day.AddDays(1).ToUnixTimeMilliseconds(),
+                await TransferDailyRollups.RolledUpBeforeAsync(context, CancellationToken.None),
+                "A change inside a summarized day must reopen that day.");
+        string changed = await ReadAsync();
+        Assert.AreNotEqual(live, changed);
+        await SummarizeAsync();
+        Assert.AreEqual(changed, await ReadAsync());
+        await runtimeSession.StopAsync();
+    }
+
+    [TestMethod]
     public async Task TransferAccounting_ReplaysRetriesAndCounterResetsIdempotently_AndQueriesBoundedSemantics()
     {
         await using var database = new WriterDatabase();

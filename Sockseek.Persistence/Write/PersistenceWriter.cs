@@ -2,6 +2,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Sockseek.Persistence.Entities;
+using Sockseek.Persistence.Read;
 using Sockseek.Core.Models;
 using System.Diagnostics;
 using System.Text.Json;
@@ -529,6 +530,9 @@ public sealed class PersistenceWriter(
                 await prepared.Rows.Accounting.WriteAsync(cancellationToken).ConfigureAwait(false);
             }
             await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            long staleFrom = Math.Min(prepared.Rows.SummarizedChangeFrom, prepared.Rows.Accounting.EarliestChangedBucket);
+            if (staleFrom != long.MaxValue)
+                await TransferDailyRollups.InvalidateFromAsync(context, staleFrom, cancellationToken).ConfigureAwait(false);
             await SupersedeUploadsAsync(context, attempt, prepared.Rows.NewUploadIds, cancellationToken).ConfigureAwait(false);
         }
         operation?.SetTag("ready.background_commands", inbox.BackgroundCommandDepth);
@@ -699,6 +703,16 @@ public sealed class PersistenceWriter(
         IReadOnlySet<Guid> SourceJobIds)
     {
         public HashSet<Guid> NewUploadIds { get; } = [];
+
+        /// <summary>Earliest time at which this batch changed a row the daily rollups summarize.</summary>
+        public long SummarizedChangeFrom { get; private set; } = long.MaxValue;
+
+        public void NoteSummarizedChange<T>(T? before, T? after, Func<T, long> at) where T : struct
+        {
+            if (Nullable.Equals(before, after)) return;
+            if (before is { } old) SummarizedChangeFrom = Math.Min(SummarizedChangeFrom, at(old));
+            if (after is { } current) SummarizedChangeFrom = Math.Min(SummarizedChangeFrom, at(current));
+        }
     }
 
     private static async Task<BatchRows> LoadBatchRowsAsync(
@@ -831,6 +845,7 @@ public sealed class PersistenceWriter(
         batchRows.Transfers.TryGetValue(mutation.TransferId, out var entity);
         if (entity != null && (entity.Revision >= mutation.Revision || entity.TerminalOutcome != "None" && mutation.TerminalOutcome == "None"))
             return accountingRows;
+        var summarized = SummarizedSuccess(entity);
 
         long occurredAt = mutation.OccurredAtUnixMilliseconds;
         if (entity == null)
@@ -910,8 +925,18 @@ public sealed class PersistenceWriter(
         if (mutation.GroupRelativePath is not null)
             entity.GroupRelativePath = mutation.GroupRelativePath;
         entity.Revision = mutation.Revision;
+        batchRows.NoteSummarizedChange(summarized, SummarizedSuccess(entity), static row => row.At);
         return accountingRows + 1;
     }
+
+    // What the daily rollups hold of a transfer and of an attempt. A change to
+    // either inside a summarized day makes the rollups stale from that day.
+    private static (long At, string Direction, string? Username, string? Content)? SummarizedSuccess(TransferEntity? entity)
+        => entity is { TerminalOutcome: "Succeeded", CompletedAtUtc: { } at }
+            ? (at, entity.Direction, entity.Username, entity.GroupDisplayPath ?? entity.GroupRef) : null;
+
+    private static (long At, string Reason)? SummarizedFailure(TransferAttemptEntity? entity)
+        => entity is { State: "Failed", CompletedAtUtc: { } at } ? (at, entity.FailureReason) : null;
 
     private int ApplyAttempt(TransferAttemptPersistenceMutation mutation, BatchRows batchRows)
     {
@@ -920,6 +945,7 @@ public sealed class PersistenceWriter(
         batchRows.Attempts.TryGetValue(mutation.AttemptId, out var entity);
         if (entity != null && entity.Revision >= mutation.Revision)
             return accountingRows;
+        var summarized = SummarizedFailure(entity);
 
         long occurredAt = mutation.OccurredAtUnixMilliseconds;
         if (entity == null)
@@ -948,6 +974,7 @@ public sealed class PersistenceWriter(
         entity.FailureReason = mutation.FailureReason;
         entity.FailureMessage = Limit(mutation.FailureMessage);
         entity.Revision = mutation.Revision;
+        batchRows.NoteSummarizedChange(summarized, SummarizedFailure(entity), static row => row.At);
         return accountingRows + 1;
     }
 

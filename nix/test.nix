@@ -17,7 +17,6 @@ testers.runNixOSTest {
         '';
         password-file = "/run/sockseek-test/password";
         web-password-file = "/run/sockseek-test/web-password";
-        allow-http-auth = true;
         mock-files-dir = "/run/sockseek-test/files";
         mock-files-read-tags = false;
         allowed-users = [ "Alice,Bob" ];

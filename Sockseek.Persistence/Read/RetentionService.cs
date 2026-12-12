@@ -139,6 +139,7 @@ public sealed class RetentionService(
             await context.TransferByteBuckets
                 .Where(bucket => bucket.BucketStartUtc < accountingCutoff)
                 .ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+            await TransferDailyRollups.PruneAsync(context, accountingCutoff, cancellationToken).ConfigureAwait(false);
             await context.TransferAccountingStates
                 .Where(state => state.Id == 1 && state.CompleteFromUtc < accountingCutoff)
                 .ExecuteUpdateAsync(

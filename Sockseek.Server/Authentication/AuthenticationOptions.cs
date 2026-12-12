@@ -12,8 +12,6 @@ public sealed class AuthenticationOptions
     public string? PasswordHash { get; set; }
     public TimeSpan SessionLifetime { get; set; } = TimeSpan.FromDays(7);
     public string[] TrustedProxies { get; set; } = ["127.0.0.1", "::1"];
-    /// <summary>Explicitly permit unencrypted HTTP, including insecure cookies, for development/private networks.</summary>
-    public bool AllowHttp { get; set; }
 
     internal string? PreparePassword()
     {

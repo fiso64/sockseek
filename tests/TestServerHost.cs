@@ -18,7 +18,7 @@ internal static class TestServerHost
     {
         options ??= new();
         if (options.Authentication.Enabled && options.Authentication.PasswordFile is null && options.Authentication.PasswordHash is null)
-            options.Authentication = new() { PasswordHash = PasswordHash, AllowHttp = true };
+            options.Authentication = new() { PasswordHash = PasswordHash };
         // Ordinary host fixtures have already created their isolated data root.
         // Reuse schema construction only; startup still validates/opens the copy.
         // Missing roots and existing/corrupt databases retain real startup behavior.

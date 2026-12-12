@@ -76,8 +76,6 @@ public class DaemonSettings
     public string[] TrustedProxies { get; set; } = [.. Defaults.Authentication.TrustedProxies];
     [SettingOption("--auth", DefaultProfileOnly = true, OperatorOnly = true)]
     public bool AuthenticationEnabled { get; set; } = Defaults.Authentication.Enabled;
-    [SettingOption("--allow-http-auth", DefaultProfileOnly = true, OperatorOnly = true)]
-    public bool AllowHttpAuthentication { get; set; } = Defaults.Authentication.AllowHttp;
 
     // Checked when the configuration is read, before the daemon tries to listen.
     private static string ParseListenIp(string value, string flag)
@@ -179,6 +177,5 @@ public class DaemonSettings
         Enabled = AuthenticationEnabled, Username = WebUsername,
         PasswordFile = WebPasswordFile, PasswordHash = WebPasswordHash,
         SessionLifetime = WebSessionLifetime, TrustedProxies = [.. TrustedProxies],
-        AllowHttp = AllowHttpAuthentication,
     };
 }

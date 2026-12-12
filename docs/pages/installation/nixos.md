@@ -34,7 +34,6 @@ services.sockseek = {
     username = "your-soulseek-username";
     password-file = "/run/secrets/soulseek-password";
     web-password-file = "/run/secrets/sockseek-web-password";
-    allow-http-auth = true; # Allow web login over loopback HTTP.
   };
 };
 ```

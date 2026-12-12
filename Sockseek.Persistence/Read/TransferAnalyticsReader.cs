@@ -1,3 +1,4 @@
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Sockseek.Persistence.Sqlite;
 
@@ -120,6 +121,20 @@ public sealed class TransferAnalyticsReader(
         return range;
     }
 
+    // Whole days inside the range and before the marker come from the rollups;
+    // the partial day at each end, and the days not yet summarized, are read live.
+    private static readonly string LiveBytesAroundRollups =
+        $"{TransferDailyRollups.LiveBytes("$start", "$rolledFrom")} UNION ALL {TransferDailyRollups.LiveBytes("$rolledTo", "$end")}";
+    private static readonly string LiveFilesAroundRollups =
+        $"{TransferDailyRollups.LiveFiles("$start", "$rolledFrom")} UNION ALL {TransferDailyRollups.LiveFiles("$rolledTo", "$end")}";
+    private static readonly string Activity = $"""
+        activity(at, direction, username, bytes, files) AS (
+            SELECT day_utc, direction, username, bytes, successful_files FROM transfer_daily_peers
+            WHERE day_utc >= $rolledFrom AND day_utc < $rolledTo
+            UNION ALL {LiveBytesAroundRollups}
+            UNION ALL {LiveFilesAroundRollups})
+        """;
+
     private static async Task<PersistedTransferAnalytics> ReadRangeAsync(
         SockseekDbContext context, TransferAnalyticsQuery query, CancellationToken cancellationToken)
     {
@@ -127,26 +142,32 @@ public sealed class TransferAnalyticsReader(
         long end = query.EndUtc.ToUniversalTime().ToUnixTimeMilliseconds();
         long width = checked((long)query.BucketWidth.TotalMilliseconds);
         int bucketCount = checked((int)Math.Ceiling((double)(end - start) / width));
+        long marker = await TransferDailyRollups.RolledUpBeforeAsync(context, cancellationToken).ConfigureAwait(false);
+        long rolledFrom = start % TransferDailyRollups.Day == 0 ? start : TransferDailyRollups.DayOf(start) + TransferDailyRollups.Day;
+        long rolledTo = Math.Min(TransferDailyRollups.DayOf(end), marker);
+        if (rolledTo <= rolledFrom) rolledFrom = rolledTo = start;
+        // A summarized day belongs to one chart bucket only when buckets are whole days.
+        bool chartFromRollups = start % TransferDailyRollups.Day == 0 && width % TransferDailyRollups.Day == 0;
 
-        var byteRows = await context.TransferByteBuckets.AsNoTracking()
-            .Where(row => row.BucketStartUtc >= start && row.BucketStartUtc < end)
-            .GroupBy(row => new
-            {
-                Bucket = (row.BucketStartUtc - start) / width,
-                row.Direction,
-            })
-            .Select(group => new
-            {
-                group.Key.Bucket,
-                group.Key.Direction,
-                Bytes = group.Sum(row => row.Bytes),
-            })
-            .ToListAsync(cancellationToken)
-            .ConfigureAwait(false);
+        object[] Parameters(bool rollups = true) =>
+        [
+            new SqliteParameter("$start", start), new SqliteParameter("$end", end),
+            new SqliteParameter("$rolledFrom", rollups ? rolledFrom : start),
+            new SqliteParameter("$rolledTo", rollups ? rolledTo : start),
+            new SqliteParameter("$width", width), new SqliteParameter("$top", query.TopCount),
+        ];
+        Task<List<T>> ReadAsync<T>(string sql, Func<System.Data.Common.DbDataReader, T> read, bool rollups = true)
+            => SqliteReadQuery.ReadAsync(context, sql, Parameters(rollups), read, cancellationToken);
 
-        var bucketBytes = byteRows.ToDictionary(
-            row => (checked((int)row.Bucket), row.Direction),
-            row => row.Bytes);
+        var bucketBytes = (await ReadAsync($"""
+            WITH transferred(at, direction, bytes) AS (
+                SELECT day_utc, direction, bytes FROM transfer_daily_peers
+                WHERE day_utc >= $rolledFrom AND day_utc < $rolledTo AND bytes > 0
+                UNION ALL SELECT at, direction, bytes FROM ({LiveBytesAroundRollups}))
+            SELECT (at - $start) / $width, direction, sum(bytes) FROM transferred GROUP BY 1, 2
+            """, row => (Bucket: checked((int)row.GetInt64(0)), Direction: row.GetString(1), Bytes: row.GetInt64(2)),
+            chartFromRollups).ConfigureAwait(false))
+            .ToDictionary(row => (row.Bucket, row.Direction), row => row.Bytes);
         var buckets = Enumerable.Range(0, bucketCount)
             .Select(index =>
             {
@@ -160,123 +181,61 @@ public sealed class TransferAnalyticsReader(
             })
             .ToArray();
 
-        var successfulTransfers = context.Transfers.AsNoTracking()
-            .Where(row => row.TerminalOutcome == "Succeeded"
-                && row.CompletedAtUtc >= start
-                && row.CompletedAtUtc < end);
+        var totals = (await ReadAsync($"""
+            WITH {Activity}
+            SELECT coalesce(sum(CASE WHEN direction = 'Download' THEN files END), 0),
+                coalesce(sum(CASE WHEN direction = 'Upload' THEN files END), 0),
+                count(DISTINCT CASE WHEN username <> '' AND bytes > 0 THEN username END)
+            FROM activity
+            """, row => (Downloaded: row.GetInt32(0), Uploaded: row.GetInt32(1), Peers: row.GetInt32(2)))
+            .ConfigureAwait(false)).Single();
+
         IReadOnlyList<PersistedTransferPeerAggregate> peers = [];
         IReadOnlyList<PersistedTransferContentAggregate> content = [];
         IReadOnlyList<PersistedTransferErrorAggregate> errors = [];
         if (query.IncludeRankings)
         {
-            var peerBytes = await context.TransferByteBuckets.AsNoTracking()
-                .Where(row => row.BucketStartUtc >= start
-                    && row.BucketStartUtc < end
-                    && row.Username != "")
-                .GroupBy(row => new { row.Direction, row.Username })
-                .Select(group => new
-                {
-                    group.Key.Direction,
-                    group.Key.Username,
-                    Bytes = group.Sum(row => row.Bytes),
-                })
-                .ToListAsync(cancellationToken)
-                .ConfigureAwait(false);
+            peers = await ReadAsync($"""
+                WITH {Activity},
+                peers AS (
+                    SELECT direction, username, sum(bytes) AS bytes, sum(files) AS files FROM activity
+                    WHERE username <> '' GROUP BY direction, username HAVING sum(bytes) > 0)
+                SELECT * FROM (SELECT * FROM peers WHERE direction = 'Download' ORDER BY bytes DESC, username LIMIT $top)
+                UNION ALL
+                SELECT * FROM (SELECT * FROM peers WHERE direction = 'Upload' ORDER BY bytes DESC, username LIMIT $top)
+                """, row => new PersistedTransferPeerAggregate(
+                    row.GetString(0), row.GetString(1), row.GetInt64(2), row.GetInt32(3))).ConfigureAwait(false);
 
-            var successfulByPeer = await successfulTransfers
-                .Where(row => row.Username != null)
-                .GroupBy(row => new { row.Direction, row.Username })
-                .Select(group => new
-                {
-                    group.Key.Direction,
-                    Username = group.Key.Username!,
-                    Count = group.Count(),
-                })
-                .ToListAsync(cancellationToken)
-                .ConfigureAwait(false);
-            var successfulCounts = successfulByPeer.ToDictionary(
-                row => (row.Direction, row.Username),
-                row => row.Count);
-            peers = peerBytes
-                .GroupBy(row => row.Direction, StringComparer.Ordinal)
-                .SelectMany(group => group
-                    .OrderByDescending(row => row.Bytes)
-                    .ThenBy(row => row.Username, StringComparer.Ordinal)
-                    .Take(query.TopCount))
-                .Select(row => new PersistedTransferPeerAggregate(
-                    row.Direction,
-                    row.Username,
-                    row.Bytes,
-                    successfulCounts.GetValueOrDefault((row.Direction, row.Username))))
-                .ToArray();
+            content = await ReadAsync($"""
+                WITH uploads(content, username, downloads) AS (
+                    SELECT content, username, downloads FROM transfer_daily_content
+                    WHERE day_utc >= $rolledFrom AND day_utc < $rolledTo
+                    UNION ALL SELECT content, username, downloads FROM ({TransferDailyRollups.LiveUploads("$start", "$rolledFrom")})
+                    UNION ALL SELECT content, username, downloads FROM ({TransferDailyRollups.LiveUploads("$rolledTo", "$end")}))
+                SELECT content, sum(downloads) AS downloads, count(DISTINCT CASE WHEN username <> '' THEN username END) AS peers
+                FROM uploads GROUP BY content ORDER BY peers DESC, downloads DESC, content LIMIT $top
+                """, row => new PersistedTransferContentAggregate(
+                    row.GetString(0), row.GetString(0), row.GetInt32(1), row.GetInt32(2))).ConfigureAwait(false);
 
-            var contentRows = await successfulTransfers
-                .Where(row => row.Direction == "Upload" && (row.GroupDisplayPath != null || row.GroupRef != null))
-                .GroupBy(row => row.GroupDisplayPath ?? row.GroupRef!)
-                .Select(group => new
-                {
-                    Identity = group.Key,
-                    DisplayPath = group.Key,
-                    DownloadCount = group.Count(),
-                    DistinctPeerCount = group.Where(row => row.Username != null)
-                        .Select(row => row.Username)
-                        .Distinct()
-                        .Count(),
-                })
-                .OrderByDescending(row => row.DistinctPeerCount)
-                .ThenByDescending(row => row.DownloadCount)
-                .ThenBy(row => row.Identity)
-                .Take(query.TopCount)
-                .ToListAsync(cancellationToken)
-                .ConfigureAwait(false);
-
-            var errorRows = await context.TransferAttempts.AsNoTracking()
-                .Where(row => row.State == "Failed"
-                    && row.CompletedAtUtc >= start
-                    && row.CompletedAtUtc < end)
-                .GroupBy(row => row.FailureReason)
-                .Select(group => new
-                {
-                    Reason = group.Key,
-                    Count = group.Count(),
-                    LastSeen = group.Max(row => row.CompletedAtUtc)!.Value,
-                })
-                .OrderByDescending(row => row.Count)
-                .ThenBy(row => row.Reason)
-                .Take(query.TopCount)
-                .ToListAsync(cancellationToken)
-                .ConfigureAwait(false);
-
-            content = contentRows.Select(row => new PersistedTransferContentAggregate(
-                row.Identity, row.DisplayPath, row.DownloadCount, row.DistinctPeerCount)).ToArray();
-            errors = errorRows.Select(row => new PersistedTransferErrorAggregate(
-                row.Reason, row.Count, DateTimeOffset.FromUnixTimeMilliseconds(row.LastSeen))).ToArray();
+            errors = await ReadAsync($"""
+                WITH failed(reason, failures, last_seen) AS (
+                    SELECT reason, failures, last_seen_utc FROM transfer_daily_errors
+                    WHERE day_utc >= $rolledFrom AND day_utc < $rolledTo
+                    UNION ALL SELECT reason, failures, last_seen FROM ({TransferDailyRollups.LiveFailures("$start", "$rolledFrom")})
+                    UNION ALL SELECT reason, failures, last_seen FROM ({TransferDailyRollups.LiveFailures("$rolledTo", "$end")}))
+                SELECT reason, sum(failures) AS failures, max(last_seen) FROM failed
+                GROUP BY reason ORDER BY failures DESC, reason LIMIT $top
+                """, row => new PersistedTransferErrorAggregate(
+                    row.GetString(0), row.GetInt32(1), DateTimeOffset.FromUnixTimeMilliseconds(row.GetInt64(2)))).ConfigureAwait(false);
         }
-
-        long downloadBytes = buckets.Sum(row => row.DownloadBytes);
-        long uploadBytes = buckets.Sum(row => row.UploadBytes);
-        int downloadedFiles = await successfulTransfers.CountAsync(
-            row => row.Direction == "Download",
-            cancellationToken).ConfigureAwait(false);
-        int uploadedFiles = await successfulTransfers.CountAsync(
-            row => row.Direction == "Upload",
-            cancellationToken).ConfigureAwait(false);
-        int distinctPeers = await context.TransferByteBuckets.AsNoTracking()
-            .Where(row => row.BucketStartUtc >= start
-                && row.BucketStartUtc < end
-                && row.Username != "")
-            .Select(row => row.Username)
-            .Distinct()
-            .CountAsync(cancellationToken)
-            .ConfigureAwait(false);
 
         return new(
             buckets,
-            downloadBytes,
-            uploadBytes,
-            downloadedFiles,
-            uploadedFiles,
-            distinctPeers,
+            buckets.Sum(row => row.DownloadBytes),
+            buckets.Sum(row => row.UploadBytes),
+            totals.Downloaded,
+            totals.Uploaded,
+            totals.Peers,
             peers,
             content,
             errors);

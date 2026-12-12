@@ -49,8 +49,6 @@ public sealed class OperatorAuthentication(
             ServerLogMessages.AuthenticationDisabled(logger);
         else
             ServerLogMessages.AuthenticationEnabled(logger, options.Username);
-        if (options.AllowHttp)
-            ServerLogMessages.HttpAuthenticationAllowed(logger);
         await base.StartAsync(cancellationToken);
     }
 

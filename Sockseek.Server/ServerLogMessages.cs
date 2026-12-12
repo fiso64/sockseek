@@ -37,6 +37,12 @@ internal static partial class ServerLogMessages
     [LoggerMessage(4010, LogLevel.Error, "Scheduled persistence retention failed")]
     internal static partial void PersistenceRetentionFailed(ILogger logger, Exception exception);
 
+    [LoggerMessage(4024, LogLevel.Information, "Summarized {Days} days of transfer history for analytics in {DurationMilliseconds} ms")]
+    internal static partial void TransferDaysSummarized(ILogger logger, int days, long durationMilliseconds);
+
+    [LoggerMessage(4025, LogLevel.Error, "Summarizing transfer history for analytics failed; analytics read the unsummarized days directly")]
+    internal static partial void TransferDaySummaryFailed(ILogger logger, Exception exception);
+
     [LoggerMessage(4012, LogLevel.Warning, "Request for {Feature} could not start because the feature is unavailable")]
     internal static partial void FeatureRequestUnavailable(ILogger logger, string feature);
 
@@ -169,9 +175,6 @@ internal static partial class ServerLogMessages
 
     [LoggerMessage(4578, LogLevel.Information, "API/WebUI authentication enabled for operator {Username}")]
     internal static partial void AuthenticationEnabled(ILogger logger, string username);
-
-    [LoggerMessage(4579, LogLevel.Warning, "Unencrypted HTTP authentication is explicitly enabled")]
-    internal static partial void HttpAuthenticationAllowed(ILogger logger);
 
     [LoggerMessage(4580, LogLevel.Information, "API key {KeyId} created")]
     internal static partial void ApiKeyCreated(ILogger logger, Guid keyId);

@@ -72,13 +72,12 @@ internal static class AuthSetup
             .AddScheme<AuthenticationSchemeOptions, ApiKeyAuthenticationHandler>(ApiKeyScheme, _ => { })
             .AddCookie(CookieScheme);
         services.AddOptions<CookieAuthenticationOptions>(CookieScheme)
-            .Configure<OperatorAuthentication, IOptions<ServerOptions>, TimeProvider>((cookie, owner, server, clock) =>
+            .Configure<OperatorAuthentication, TimeProvider>((cookie, owner, clock) =>
             {
                 cookie.Cookie.Name = "sockseek-session";
                 cookie.Cookie.HttpOnly = true;
                 cookie.Cookie.SameSite = SameSiteMode.Strict;
-                cookie.Cookie.SecurePolicy = server.Value.Authentication.Enabled && !server.Value.Authentication.AllowHttp
-                    ? CookieSecurePolicy.Always : CookieSecurePolicy.SameAsRequest;
+                cookie.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
                 cookie.SlidingExpiration = false;
                 cookie.SessionStore = owner;
                 cookie.TimeProvider = clock;
@@ -88,12 +87,11 @@ internal static class AuthSetup
         services.AddAuthorizationBuilder().SetFallbackPolicy(
             new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
         services.AddAntiforgery(options => options.HeaderName = AntiforgeryHeader);
-        services.AddOptions<AntiforgeryOptions>().Configure<IOptions<ServerOptions>>((antiforgery, server) =>
+        services.Configure<AntiforgeryOptions>(antiforgery =>
         {
             antiforgery.Cookie.Name = "sockseek-csrf";
             antiforgery.Cookie.SameSite = SameSiteMode.Strict;
-            antiforgery.Cookie.SecurePolicy = server.Value.Authentication.Enabled && !server.Value.Authentication.AllowHttp
-                ? CookieSecurePolicy.Always : CookieSecurePolicy.SameAsRequest;
+            antiforgery.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
         });
         services.Configure<ForwardedHeadersOptions>(forwarded =>
         {
@@ -133,12 +131,6 @@ internal static class AuthSetup
         app.Use(async (context, next) =>
         {
             if (!context.Request.Path.StartsWithSegments("/api")) { await next(context); return; }
-            var options = context.RequestServices.GetRequiredService<IOptions<ServerOptions>>().Value.Authentication;
-            if (options.Enabled && !options.AllowHttp && !context.Request.IsHttps)
-            {
-                await Reject(context, 400, "https-required");
-                return;
-            }
             // This also protects WebSocket upgrades; CORS does not apply to WebSockets.
             var origin = context.Request.Headers.Origin;
             if (origin.Count > 0 && (origin.Count != 1 || !Uri.TryCreate(origin[0], UriKind.Absolute, out var uri)
@@ -181,7 +173,7 @@ internal static class AuthSetup
         context.Response.StatusCode = status;
         return context.Response.WriteAsJsonAsync(new ApiErrorDto(code switch
         {
-            "https-required" => "HTTPS is required. Configure a TLS endpoint or trusted reverse proxy.",
+            "origin-rejected" => "The request's origin does not match this server. Behind a reverse proxy, add its address to trusted-proxies.",
             "authentication-required" => "Authentication is required.",
             "antiforgery-rejected" => "The browser security token is missing or invalid. Refresh and retry.",
             "login-rate-limited" => "Too many login attempts. Try again shortly.",

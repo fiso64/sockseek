@@ -158,7 +158,43 @@
 
   function message(cause: unknown): string { return cause instanceof Error ? cause.message : 'Request failed.'; }
 
+  // Changes that delete what the old value kept. The row asks before storing one.
+  type Loss = { message: string; action: string };
+  const days = (value: string) => value.toLowerCase() === 'forever' ? Infinity : value.trim() === '' ? NaN : Number(value);
+  const current = (name: string) => settings?.settings.find(other => other.name === name)?.value?.text ?? '';
+  function loss(setting: Setting, next: string): Loss | null {
+    const old = text(setting);
+    if (setting.name === 'web-search-completions')
+      return old === 'true' && next !== 'true' && current('web-search-completion-index')
+        ? { message: 'This deletes the downloaded suggestion index.', action: 'Turn off and delete' } : null;
+    if (setting.name === 'web-search-completion-index') {
+      if (current('web-search-completions') !== 'true' || !old || next === old) return null;
+      if (!next) return { message: 'This deletes the downloaded suggestion index.', action: 'Reset and delete' };
+      return old === 'full' ? { message: 'This deletes the rarely played music from the downloaded suggestion index.', action: 'Change and delete' } : null;
+    }
+    if (setting.name === 'retention')
+      return old !== 'true' && next === 'true' && settings!.settings.some(other => other.name.endsWith('-retention-days') && days(text(other)) < Infinity)
+        ? { message: 'After the next restart, history older than the retention periods is deleted permanently.', action: 'Turn on' } : null;
+    if (setting.name.endsWith('-retention-days') && current('retention') === 'true' && days(next) < days(old)) {
+      const what = `${setting.name.slice(0, -'-retention-days'.length).replaceAll('-', ' ')}s`;
+      return { message: `After the next restart, ${what} older than ${days(next)} ${days(next) === 1 ? 'day' : 'days'} are deleted permanently.`, action: 'Shorten' };
+    }
+    return null;
+  }
+  let asking = $state<Loss & { name: string; answer: (confirmed: boolean) => void } | null>(null);
+  function answer(confirmed: boolean): void {
+    const question = asking;
+    asking = null;
+    question?.answer(confirmed);
+  }
+
   async function store(setting: Setting, change: Change): Promise<boolean> {
+    answer(false);
+    const lost = change.items ? null : loss(setting, change.unset ? underneath(setting)?.text ?? '' : change.text ?? '');
+    if (lost && !await new Promise<boolean>(resolve => { asking = { ...lost, name: setting.name, answer: resolve }; })) {
+      delete errors[setting.name];
+      return false;
+    }
     pending.add(setting.name);
     try {
       settings = await http.patch<Schema<'DaemonSettingsDto'>>('/settings', { changes: [{ name: setting.name, ...change }] });
@@ -193,8 +229,8 @@
     // Back to the value in effect: the error was about a value that is gone.
     else delete errors[setting.name];
     // Show the value in effect, as the daemon spells it ("2" for "02"; never a typed secret).
-    // A rejected value stays for correcting.
-    if (stored) field.value = setting.secret ? '' : text(settings?.settings.find(other => other.name === setting.name) ?? setting);
+    // A rejected value stays for correcting; a declined one does not.
+    if (stored || !errors[setting.name]) field.value = setting.secret ? '' : text(settings?.settings.find(other => other.name === setting.name) ?? setting);
   }
   function storeItems(setting: Setting, next: string[]): void {
     if (!next.length && !underneath(setting)?.items?.length) void store(setting, { unset: true });
@@ -338,6 +374,13 @@
                     value={text(setting)} onkeydown={commitOnEnter} onchange={event => void storeText(setting, event.currentTarget)} />
                 {/if}
               </div>
+              {#if asking?.name === setting.name}
+                <p class="setting-confirm" role="alert">
+                  <span>{asking.message}</span>
+                  <button class="text-link" type="button" data-action="confirm" onclick={() => answer(true)}>{asking.action}</button>
+                  <button class="text-link" type="button" data-action="cancel" onclick={() => answer(false)}>Cancel</button>
+                </p>
+              {/if}
             </li>
           {/each}
         </ul>
@@ -383,6 +426,8 @@
   p { margin: 2px 0 0; color: var(--muted); line-height: 1.5; overflow-wrap: anywhere; }
   .setting-note { color: var(--faint); font-size: var(--font-sm); }
   .setting-error { color: var(--danger); }
+  .setting-confirm { grid-column: 1 / -1; display: flex; align-items: baseline; justify-content: flex-end; flex-wrap: wrap; gap: 2px 14px; margin: 0; color: var(--text); cursor: default; }
+  .setting-confirm [data-action="confirm"] { color: var(--danger); }
 
   .setting-control { display: flex; justify-content: flex-end; min-width: 0; }
   li.long .setting-control { justify-content: stretch; }

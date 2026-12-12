@@ -213,6 +213,10 @@ public sealed class TransferAnalyticsFacade
             [],
             null);
 
+    private static readonly TimeSpan Day = TimeSpan.FromDays(1);
+
+    // Ranges charted in whole days begin and end on UTC days, so the chart and
+    // the totals can be read from the daily summaries of transfer history.
     private static RangeDefinition DefineRange(
         string range,
         DateTimeOffset end,
@@ -241,9 +245,16 @@ public sealed class TransferAnalyticsFacade
             long multiplier = Math.Max(1, (long)Math.Ceiling(
                 (double)baseBuckets / 60));
             width = TimeSpan.FromMinutes(checked(5 * multiplier));
+            if (width > Day)
+            {
+                width = Ceiling(width, Day);
+                start = Floor(start, Day);
+                end = Ceiling(end, Day);
+            }
         }
         else
         {
+            if (width >= Day) end = Ceiling(end, Day);
             start = end - duration.Value;
         }
         return new(
@@ -266,6 +277,9 @@ public sealed class TransferAnalyticsFacade
             "all" => "all",
             _ => throw new ArgumentException("Range must be one of 24h, 7d, 30d, 90d, 1y, or all.", nameof(value)),
         };
+
+    private static TimeSpan Ceiling(TimeSpan value, TimeSpan width)
+        => TimeSpan.FromTicks(checked((value.Ticks + width.Ticks - 1) / width.Ticks * width.Ticks));
 
     private static DateTimeOffset Floor(DateTimeOffset value, TimeSpan width)
         => new(value.UtcTicks - value.UtcTicks % width.Ticks, TimeSpan.Zero);

@@ -22,6 +22,8 @@ internal sealed class TransferAccounting(
     bool tracked)
 {
     private TransferAccountingStateEntity? state = state;
+    /// <summary>Start of the earliest bucket this batch changed, for the daily rollups.</summary>
+    public long EarliestChangedBucket { get; private set; } = long.MaxValue;
     private readonly Dictionary<BucketKey, long> originalBuckets = tracked ? []
         : buckets.ToDictionary(pair => pair.Key, pair => pair.Value.Bytes);
 
@@ -144,6 +146,7 @@ internal sealed class TransferAccounting(
         if (delta <= 0) return changed;
 
         var key = BucketKey.From(observation.OccurredAtUtc, direction, username);
+        EarliestChangedBucket = Math.Min(EarliestChangedBucket, key.Start);
         if (!buckets.TryGetValue(key, out var bucket))
         {
             bucket = new() { BucketStartUtc = key.Start, Direction = key.Direction, Username = key.Username, Bytes = delta };

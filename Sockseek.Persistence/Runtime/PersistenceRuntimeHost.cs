@@ -227,6 +227,13 @@ public sealed class PersistenceRuntimeHost
                 background: true, requiresTransaction: false),
             cancellationToken);
 
+    /// <summary>Summarizes closed days for transfer analytics; call again until caught up.</summary>
+    public Task<TransferRollupStep> AdvanceTransferRollupsAsync(CancellationToken cancellationToken = default)
+        => ExecuteMaintenanceAsync(
+            ct => inbox!.ExecuteAsync(
+                (context, token) => TransferDailyRollups.AdvanceAsync(context, DateTimeOffset.UtcNow, token), ct, background: true),
+            cancellationToken);
+
     public Task<RetentionResult> RunRetentionAsync(CancellationToken cancellationToken = default)
         => ExecuteMaintenanceAsync(RunRetentionBatchAsync, cancellationToken);
 

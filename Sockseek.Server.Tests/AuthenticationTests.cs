@@ -240,12 +240,17 @@ public sealed class AuthenticationTests
         try
         {
             using var http = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
-            Assert.AreEqual(HttpStatusCode.BadRequest, (await http.GetAsync("/api/auth/session")).StatusCode);
+            using (var direct = new HttpClient { BaseAddress = http.BaseAddress })
+            using (var plain = await direct.GetAsync("/api/auth/session"))
+            {
+                Assert.AreEqual(HttpStatusCode.OK, plain.StatusCode);
+                Assert.IsFalse(plain.Headers.GetValues("Set-Cookie").Any(value => value.Contains("secure", StringComparison.OrdinalIgnoreCase)));
+            }
             http.DefaultRequestHeaders.Add("X-Forwarded-Proto", "https");
             http.DefaultRequestHeaders.Host = "sockseek.example:443";
             http.DefaultRequestHeaders.Add("Origin", "https://sockseek.example");
             using var response = await http.GetAsync("/api/auth/session");
-            Assert.AreEqual(trusted ? HttpStatusCode.OK : HttpStatusCode.BadRequest, response.StatusCode);
+            Assert.AreEqual(trusted ? HttpStatusCode.OK : HttpStatusCode.Forbidden, response.StatusCode);
             if (trusted)
             {
                 Assert.IsTrue(response.Headers.GetValues("Set-Cookie").All(value => value.Contains("secure", StringComparison.OrdinalIgnoreCase)));
@@ -381,7 +386,7 @@ public sealed class AuthenticationTests
         var peer = SoulseekClientProxy.Create();
         return TestServerHost.Build([], new ServerOptions
         {
-            Authentication = authentication ?? new() { Enabled = enabled, PasswordHash = PasswordHash, AllowHttp = enabled },
+            Authentication = authentication ?? new() { Enabled = enabled, PasswordHash = PasswordHash },
             Engine = new EngineSettings { Username = "local", Password = "test", Listen = false, LogLevel = LogLevel.None },
             Persistence = new() { Enabled = directory is not null, DataDirectory = directory, RetentionEnabled = false },
             ClientFactory = _ => peer.Client,

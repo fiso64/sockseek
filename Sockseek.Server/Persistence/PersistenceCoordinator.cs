@@ -161,6 +161,20 @@ public sealed class PersistenceCoordinator(
         return new PersistenceCheckpointResultDto(result.Busy, result.LogFrames, result.CheckpointedFrames);
     }
 
+    /// <summary>Summarizes every closed day of transfer history for analytics; returns the days done.</summary>
+    public async Task<int> SummarizeTransferDaysAsync(CancellationToken cancellationToken)
+    {
+        EnsureHostAvailable();
+        int days = 0;
+        // Each step is its own writer turn, so a long backlog does not hold up other writes.
+        while (true)
+        {
+            var step = await host!.AdvanceTransferRollupsAsync(cancellationToken).ConfigureAwait(false);
+            days += step.Days;
+            if (step.CaughtUp) return days;
+        }
+    }
+
     public async Task<PersistenceRetentionResultDto> RunRetentionAsync(CancellationToken cancellationToken)
     {
         EnsureHostAvailable();
