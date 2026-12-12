@@ -2345,6 +2345,9 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
 .share-row-menu { position: fixed; inset: auto; margin: 0; z-index: 60; min-width: 150px; padding: 4px; border-radius: var(--radius-md); }
 .share-row-menu .menu-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px; font-size: var(--font-sm); --app-icon-size: 15px; }
 .share-tree-folder-body > .share-tree-toggle { grid-area: toggle; }
+/* A folder opening for the first time trades its chevron for the delayed spinner. */
+.share-tree-folder-body > .loading-indicator { grid-area: toggle; justify-self: center; pointer-events: none; }
+.share-tree-toggle.opening svg { animation: loading-indicator-appear 120ms ease-out 250ms reverse both; }
 .share-tree-folder-body > .share-tree-name { grid-area: name; }
 .share-tree-folder-body > .share-visibility { grid-area: visibility; }
 .share-tree-folder-body > .share-tree-folder-meta { grid-area: meta; }
@@ -3450,7 +3453,6 @@ body:has(.floating-selection-actions) .app-notifications { bottom: calc(clamp(20
 }
 
 .share-tree-page { padding-left: calc(8px + var(--share-depth) * 20px); }
-.share-tree-page .loading-indicator { justify-content: flex-start; padding: 6px 12px; }
 
 @media (max-width: 640px) {
   .overview-range-control { min-width: 0; }

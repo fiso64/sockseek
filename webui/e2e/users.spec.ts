@@ -299,8 +299,9 @@ test('filters shared files through the daemon and restores the tree when cleared
   const spinner = tree.getByRole('status', { name: 'Loading directory' });
   try {
     await page.getByRole('button', { name: 'Expand Nested', exact: true }).press('Enter');
-    await expect(tree.locator('[data-loading=true]')).toHaveCount(1);
+    // The opening folder's own row carries the spinner; no row is inserted below it.
     await expect(spinner).toBeVisible();
+    await expect(tree.locator('.share-tree-page')).toHaveCount(0);
   } finally {
     releaseFiles();
   }

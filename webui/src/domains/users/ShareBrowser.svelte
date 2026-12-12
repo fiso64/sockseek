@@ -467,8 +467,10 @@
         result.push({ kind: 'directory', entry, depth });
         if (expanded.has(id)) append(id, depth + 1);
       }
+      // A folder's first page loads behind its own row's spinner; only errors
+      // and further pages take a row, so loading folders do not shift the tree.
       const page = pageStates.get(parentKey);
-      if (page && (page.loading || page.error || page.directoryCursor || page.fileCursor)) {
+      if (page && (page.error || page.directoryCursor || page.fileCursor)) {
         result.push({ kind: 'page', parentKey, page, depth });
       }
     };
@@ -869,6 +871,7 @@
                 {@const id = String(row.entry.directoryId)}
                 {@const key = `d:${id}`}
                 {@const count = Number(row.entry.totalRecursiveFileCount ?? row.entry.recursiveFileCount)}
+                {@const opening = expanded.has(id) && pageStates.get(id)?.loading && !pageStates.get(id)?.loaded}
                 <div data-keyboard-item={key} data-range-disabled={selectionCount(key) === 0 || undefined} tabindex="-1" class="share-tree-row folder" style={`--share-depth:${row.depth}`}
                   title={isInheritedSelection(key) && isSelectionChecked(key) ? 'Included by a selected parent folder' : undefined}>
                   {#if row.entry.visibility === 'Locked'}<LockedIndicator />{:else if source.download}<input type="checkbox" indeterminate={isFolderPartial(key)}
@@ -876,7 +879,8 @@
                     onchange={(event) => setSelection([key], (event.currentTarget as HTMLInputElement).checked)}/>{/if}
                   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
                   <div class="share-tree-folder-body" data-keyboard-disclosure-area onclick={() => void toggleDirectory(row.entry)}>
-                    <button type="button" class:expanded={expanded.has(id)} class="share-tree-toggle" data-keyboard-disclosure
+                    {#if opening}<LoadingIndicator compact delayMs={250} label="Loading directory" />{/if}
+                    <button type="button" class:expanded={expanded.has(id)} class:opening class="share-tree-toggle" data-keyboard-disclosure
                       aria-label={`${expanded.has(id) ? 'Collapse' : 'Expand'} ${row.entry.name}`} aria-expanded={expanded.has(id)}>
                       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg>
                     </button>
@@ -896,10 +900,8 @@
                       <span class="resource-state-copy"><strong>Folder page unavailable</strong><small>{row.page.error.message}</small></span>
                       <button class="button" type="button" disabled={row.page.loading} onclick={() => void loadChildren(row.parentKey === 'root' ? null : row.parentKey)}>Retry</button>
                     </div>
-                  {:else if row.page.loading}
-                    <LoadingIndicator compact delayMs={250} label="Loading directory" />
                   {:else}
-                    <LoadMoreButton onclick={() => void loadChildren(row.parentKey === 'root' ? null : row.parentKey)}/>
+                    <LoadMoreButton loading={row.page.loading} onclick={() => void loadChildren(row.parentKey === 'root' ? null : row.parentKey)}/>
                   {/if}
                 </div>
               {:else}
@@ -919,6 +921,8 @@
               {/if}
             {/each}
           </div>
+        {:else if pageStates.get('root')?.loading}
+          <LoadingIndicator label="Loading shares" delayMs={250} />
         {:else if pageStates.get('root')?.loaded && !pageStates.get('root')?.error}
           <EmptyState class="search-results-empty" title="No shared files" />
         {/if}
