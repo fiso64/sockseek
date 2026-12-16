@@ -1,3 +1,4 @@
+import { SvelteMap } from 'svelte/reactivity';
 import { jobPageSize, type DaemonApiClient } from '../../api/client';
 import type { DaemonLiveClient, LiveConnectionStatus } from '../../api/live';
 import { TransferRows, updatedJob, updatedTransfer } from '../../api/state.svelte';
@@ -25,12 +26,15 @@ export function childJobsQuery(parentJobId: string, kind: JobSummaryDto['display
 export class RunningJobs {
   rows = $state.raw<ReadonlyMap<string, JobSummaryDto>>(new Map());
   private transfers = new TransferRows();
+  // Which transfer a job is running. It changes when a transfer starts, not as one progresses,
+  // so a row follows its own transfer only.
+  private transferOfJob = new SvelteMap<string, string>();
 
   /** The transfer a single-file job is running, for its row's status and progress. */
   readonly transfer = (jobId: string | null | undefined): TransferStateDto | undefined => {
-    if (!jobId) return undefined;
-    for (const row of this.transfers.values()) if (row.identity.jobId === jobId && !row.status.isTerminal) return row;
-    return undefined;
+    const id = jobId ? this.transferOfJob.get(jobId) : undefined;
+    const row = id ? this.transfers.read(id) : undefined;
+    return row && !row.status.isTerminal ? row : undefined;
   };
 
   /** Observes these jobs until the returned function is called. A failure only stops live progress. */
@@ -47,11 +51,15 @@ export class RunningJobs {
       this.rows = next;
       for (const delta of update.state.transfers) {
         const row = updatedTransfer(this.transfers.get(delta.transferId), delta);
-        if (row) this.transfers.set(delta.transferId, row);
+        if (!row) continue;
+        this.transfers.set(delta.transferId, row);
+        const jobId = row.identity.jobId;
+        if (jobId && !row.status.isTerminal && this.transferOfJob.get(jobId) !== delta.transferId)
+          this.transferOfJob.set(jobId, delta.transferId);
       }
       for (const id of update.state.removedTransferIds) this.transfers.delete(id);
     }, () => {});
-    return () => { stop(); this.transfers.clear(); };
+    return () => { stop(); this.transfers.clear(); this.transferOfJob.clear(); };
   }
 }
 

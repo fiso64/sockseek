@@ -47,7 +47,7 @@ export function automaticJobCountStats(job: JobSummaryDto): string[] {
       // The server's failure aggregate includes cancellations and partial outcomes.
       if (Number(stats.failedMemberCount) > 0) values.push(`${formatCount(stats.failedMemberCount)} unsuccessful`);
     }
-  } else if (job.display.kind === 'RemoteFile' && stats?.knownBytes != null) {
+  } else if ((job.display.kind === 'RemoteFile' || job.display.kind === 'Song') && stats?.knownBytes != null) {
     values.push(formatBytes(Number(stats.knownBytes)));
   } else if (job.display.kind === 'RetrieveFolder' && stats?.newFilesFoundCount != null
     && (terminal || Number(stats.newFilesFoundCount) > 0)) {
@@ -68,6 +68,9 @@ export function jobRowFact(job: JobSummaryDto): string {
   const { lifecycleState: state, terminalOutcome: outcome } = job.lifecycle;
   const kind = job.display.kind;
   if (kind === 'RemoteFile') return stats.knownBytes != null ? formatBytes(Number(stats.knownBytes)) : '';
+  // A song is its one file: its size while it downloads and once it has, as an album shows.
+  if (kind === 'Song') return stats.knownBytes != null && (state !== 'Terminal' || outcome === 'Succeeded')
+    ? formatBytes(Number(stats.knownBytes)) : '';
   if (kind === 'RetrieveFolder') return stats.newFilesFoundCount != null && (state === 'Terminal' || Number(stats.newFilesFoundCount) > 0)
     ? formatCountWithNoun(stats.newFilesFoundCount, 'new file') : '';
   const directory = kind === 'Album' || kind === 'RemoteDirectory';
@@ -85,7 +88,6 @@ export function jobRowFact(job: JobSummaryDto): string {
   return `${formatCount(succeeded)} / ${formatCount(total)}`;
 }
 
-/** Compact child-row progress uses the same bounded summary as the root list. */
 /** A row's progress: a folder's or batch's own, or the file a single-file job is receiving. */
 export function jobRowProgressPercent(job: JobSummaryDto, transfer?: TransferStateDto): number | undefined {
   return automaticJobProgressPercent(job)

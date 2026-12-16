@@ -17,25 +17,31 @@ public sealed class Wishlists : Migration
                 name TEXT NOT NULL,
                 on_found TEXT NOT NULL,
                 automatic INTEGER NOT NULL,
+                search_on_add INTEGER NOT NULL DEFAULT 1,
                 options_json TEXT NOT NULL,
                 created_at_utc INTEGER NOT NULL
             ) WITHOUT ROWID;
+            -- request_json can hold a whole uploaded file: it is last, so reading the other columns skips it.
             CREATE TABLE wishlist_items (
                 id TEXT NOT NULL PRIMARY KEY,
                 wishlist_id TEXT NOT NULL REFERENCES wishlists(id) ON DELETE CASCADE,
-                request_json TEXT NOT NULL,
                 is_source INTEGER NOT NULL,
                 state TEXT NOT NULL,
                 has_news INTEGER NOT NULL DEFAULT 0,
+                news_seen INTEGER NOT NULL DEFAULT 0,
                 added_at_utc INTEGER NOT NULL,
                 last_checked_at_utc INTEGER NULL,
                 found_at_utc INTEGER NULL,
                 job_id TEXT NULL,
                 submission_id TEXT NULL,
                 result_job_id TEXT NULL,
-                result_count INTEGER NOT NULL DEFAULT 0
+                result_count INTEGER NOT NULL DEFAULT 0,
+                request_json TEXT NOT NULL
             ) WITHOUT ROWID;
             CREATE INDEX ix_wishlist_items_wishlist ON wishlist_items(wishlist_id, added_at_utc);
+            CREATE INDEX ix_wishlist_items_counts ON wishlist_items(wishlist_id, state, has_news, news_seen);
+            CREATE INDEX ix_wishlist_items_job ON wishlist_items(job_id) WHERE job_id IS NOT NULL;
+            CREATE INDEX ix_wishlist_items_submission ON wishlist_items(submission_id) WHERE submission_id IS NOT NULL;
             """);
 
     protected override void Down(MigrationBuilder migration)

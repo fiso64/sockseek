@@ -28,14 +28,16 @@ public sealed class WrongDownloads(JobSubmissions submissions, JobReadService jo
         var files = await ReadDownloadedFilesAsync(job, ct);
         // One peer serves a song or an album folder; a fallback download has none to exclude.
         string? peer = files.Select(file => file.Username).FirstOrDefault(username => username != null);
-        int deleted = request.DeleteFiles ? Delete(files) : 0;
-
-        var item = await wishlists.RetryWrongDownloadAsync(job, peer, ct);
-        var rerun = item?.Job ?? await submissions.SearchAgainAsync(jobId, peer, ct)
+        // Without a new search the job and its wishlist item stay as they are: the caller runs it again itself.
+        var item = request.SearchAgain ? await wishlists.RetryWrongDownloadAsync(job, peer, ct) : null;
+        var rerun = !request.SearchAgain ? null
+            : item?.Job ?? await submissions.SearchAgainAsync(jobId, peer, ct)
             ?? throw new InvalidOperationException("The job's saved request is no longer available.");
+        // Only once the new search is accepted: a refused request leaves the files alone.
+        int deleted = request.DeleteFiles ? Delete(files, album: job.Display.Kind == ServerJobKind.Album) : 0;
         logger.LogInformation(
             "Job {JobId} marked as a wrong download: searching again as job {RerunJobId}, peer excluded: {PeerExcluded}, {DeletedFiles} files deleted",
-            jobId, rerun.JobId, peer != null, deleted);
+            jobId, rerun?.JobId, rerun != null && peer != null, deleted);
         return new(rerun, peer, deleted, item?.WishlistId, item?.ItemId);
     }
 
@@ -62,7 +64,7 @@ public sealed class WrongDownloads(JobSubmissions submissions, JobReadService jo
         return files;
     }
 
-    private int Delete(List<PersistedTransfer> files)
+    private int Delete(List<PersistedTransfer> files, bool album)
     {
         int deleted = 0;
         var folders = new HashSet<string>(StringComparer.Ordinal);
@@ -73,7 +75,7 @@ public sealed class WrongDownloads(JobSubmissions submissions, JobReadService jo
                 if (!File.Exists(path)) continue;
                 File.Delete(path);
                 deleted++;
-                if (Path.GetDirectoryName(path) is { Length: > 0 } folder) folders.Add(folder);
+                if (album && Path.GetDirectoryName(path) is { Length: > 0 } folder) folders.Add(folder);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
@@ -81,13 +83,17 @@ public sealed class WrongDownloads(JobSubmissions submissions, JobReadService jo
             }
         }
         // An album leaves its folder behind; remove it only when nothing else is in it.
+        // A song sits in a folder it shares, which stays.
         foreach (string folder in folders)
         {
             try
             {
                 if (Directory.Exists(folder) && !Directory.EnumerateFileSystemEntries(folder).Any()) Directory.Delete(folder);
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                logger.LogDebug(exception, "The emptied folder of a wrong download was left in place");
+            }
         }
         return deleted;
     }

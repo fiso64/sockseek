@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { phoneLayout } from '../app/phone.svelte';
   import { flushSync, type Snippet } from 'svelte';
   import { navigationItems, type PageId } from '../app/navigation';
   import Notifications from './Notifications.svelte';
@@ -14,6 +15,8 @@
 
   interface Props {
     activePage: PageId;
+    /** The sidebar entry to mark, when the page shown belongs under another one. */
+    markedPage?: PageId;
     liveStatus: LiveConnectionStatus;
     liveState: ReplicatedDaemonState;
     search: SearchDraft;
@@ -32,6 +35,7 @@
 
   let {
     activePage,
+    markedPage = activePage,
     liveStatus,
     liveState,
     search,
@@ -53,14 +57,7 @@
   let unreadChats = $derived(Number(liveState.daemon?.chat.unreadPrivateMessageCount ?? 0) + Number(liveState.daemon?.chat.unreadRoomMessageCount ?? 0));
   let newWishlistItems = $derived(Number(liveState.daemon?.wishlists?.newCount ?? 0));
   // Phones have no Wishlists tab; it is a view of Searches there, shown with the search bar.
-  const phoneLayout = matchMedia('(max-width: 640px)');
-  let phone = $state(phoneLayout.matches);
-  $effect(() => {
-    const changed = () => { phone = phoneLayout.matches; };
-    phoneLayout.addEventListener('change', changed);
-    return () => phoneLayout.removeEventListener('change', changed);
-  });
-  let shownPage = $derived<PageId>(phone && activePage === 'wishlists' ? 'searches' : activePage);
+  let shownPage = $derived<PageId>(phoneLayout.current && markedPage === 'wishlists' ? 'searches' : markedPage);
   let updateAvailable = $derived(Boolean(liveState.daemon?.update) && liveState.daemon?.update?.version !== dismissedUpdate.version);
   let soulseek = $derived(soulseekStatusLabel(liveState.daemon?.soulseekClient, liveStatus));
   let connectionLabel = $derived(daemonReachable ? soulseek : `Daemon ${liveStatus === 'offline' ? 'disconnected' : humanizeStateValue(liveStatus).toLowerCase()}`);
@@ -68,7 +65,7 @@
   // keyboard for focus inside the tap, so the bar is rendered synchronously first.
   function navigateFromTab(page: PageId): void {
     onnavigate(page);
-    if (page !== 'searches' || !matchMedia('(max-width: 640px)').matches) return;
+    if (page !== 'searches' || !phoneLayout.current) return;
     flushSync();
     document.querySelector<HTMLInputElement>('.global-search input:not(:disabled)')?.focus();
   }

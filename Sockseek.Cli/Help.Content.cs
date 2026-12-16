@@ -1404,6 +1404,35 @@ Settings
                                       Cancel one transfer or remove it from history
   sockseek job rerun <id>             Run a job again, reading its source (link, file path) as it is now
     --exact                           Run the items saved with the job instead of reading the source
-  sockseek job retry-directory <id>   Download the files a folder job is still missing",
+  sockseek job retry-directory <id>   Download the files a folder job is still missing
+  sockseek job wrong <id>             Search again for a wrong download, without the peer it came from
+    --delete-files                    Delete the downloaded files",
+        ["wishlist"] = @"
+  sockseek wishlist list              List wishlists
+  sockseek wishlist create <name>     Create a wishlist that downloads what it finds and runs automatically
+    --search-only                     Keep the results for you to choose from
+    --manual                          Run only on request
+    --no-search-on-add                Leave a new item for the next run
+  sockseek wishlist set <wishlist>    Change a wishlist
+    --name <name>                     Rename it
+    --download | --search-only        Download what is found, or keep the results
+    --automatic | --manual            Run by itself, or only on request
+    --search-on-add | --no-search-on-add
+                                      Search for a new item at once, or leave it for the next run
+  sockseek wishlist show <wishlist>   List a wishlist's items with their IDs
+  sockseek wishlist add <wishlist> <input>
+                                      Add a playlist link or a list file
+    --title <title> [--artist <name>] [--album <name>]
+                                      Add a song
+    --album <album> [--artist <name>] Add an album
+  sockseek wishlist move <wishlist> <item-id> <wishlist>
+                                      Move an item to another wishlist
+  sockseek wishlist remove <wishlist> <item-id>
+                                      Remove an item
+  sockseek wishlist run <wishlist> [<item-id>]
+                                      Search now for every item still wanted, or for one
+  sockseek wishlist delete <wishlist> Delete a wishlist and its items
+
+  A wishlist is named by its name or ID.",
     };
 }

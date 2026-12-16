@@ -25,6 +25,8 @@ export interface NewJobStart {
   draft: NewJobDraft;
   profileNames: string[];
   settings?: Schema<'DownloadSettingsPatchDto'>;
+  /** The wrong download this replaces, dealt with once the dialog starts or saves. */
+  wrong?: { jobId: string; deleteFiles: boolean };
 }
 
 /** Where the dialog saves instead of starting a job: a new item of a wishlist, or one of its items. */
@@ -44,6 +46,12 @@ export function newJobStartFromSearch(search: SearchDraft): NewJobStart {
     profileNames: [...(search.profileNames ?? [])],
     settings: search.searchSettings ? { search: search.searchSettings } : undefined,
   };
+}
+
+/** A searched-for song or album as a wishlist item, with the conditions and profiles of the search. */
+export function wishlistItemFromSearch(search: SearchDraft): Schema<'WishlistItemRequestDto'> {
+  const start = newJobStartFromSearch(search);
+  return { job: { ...buildJobPreviewRequest(start.draft).job, downloadSettings: start.settings ?? null }, profileNames: start.profileNames };
 }
 
 const sourceChoices: readonly NewJobChoice[] = ['spotify', 'youtube', 'bandcamp', 'soundcloud', 'musicbrainz', 'soulseek-link', 'csv', 'list', 'string'];

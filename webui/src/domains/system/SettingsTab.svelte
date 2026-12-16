@@ -303,7 +303,7 @@
     {#each showingShortcuts ? [] : shown as [section, entries] (`${entries[0]?.group}/${section}`)}
       <section class="panel dim" aria-label={section}>
         <h2>{section}{#if sectionManual[section]}<ManualLink topic={sectionManual[section]} class="help-button" label={`${section} in the manual`}><Icon name="help" /></ManualLink>{/if}</h2>
-        <ul>
+        <ul class="setting-rows">
           {#each entries as setting (setting.name)}
             {@const id = `setting-${setting.name}`}
             {@const busy = pending.has(setting.name)}
@@ -408,22 +408,17 @@
   .settings-list { display: grid; gap: 12px; min-width: 0; max-width: 860px; }
   section { border-radius: var(--radius-lg); padding: 4px 16px; scroll-margin-top: 12px; }
   h2 { display: flex; align-items: center; gap: 6px; margin: 12px 0 8px; font-size: var(--font-base); font-weight: 600; }
-  ul { list-style: none; padding: 0; margin: 0; }
   /* Short controls sit beside the text; text and list editors get the full width below it. */
-  li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 24px; align-items: center;
-    padding: 12px 0 12px 12px; margin-left: -12px; border-top: 1px solid var(--border); border-left: 2px solid transparent; font-size: var(--font-md); }
+  /* The gutter marks a changed setting. */
+  .setting-rows > li { padding-left: 12px; margin-left: -12px; border-top: 1px solid var(--border); border-left: 2px solid transparent; }
   li.long { grid-template-columns: minmax(0, 1fr); }
   li.modified { border-left-color: var(--accent); }
-  li.toggles { cursor: pointer; }
-  li.toggles :is(p, label) { cursor: pointer; }
   .setting-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
-  .setting-title label { font-weight: 600; color: var(--text); }
   .setting-title :global(.help-button) { align-self: center; margin-left: -4px; }
   code { color: var(--faint); font-size: var(--font-sm); }
   p :global(.text-link code) { color: inherit; white-space: nowrap; }
   .setting-title .text-link { font-size: var(--font-sm); }
   .setting-configured { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  p { margin: 2px 0 0; color: var(--muted); line-height: 1.5; overflow-wrap: anywhere; }
   .setting-note { color: var(--faint); font-size: var(--font-sm); }
   .setting-error { color: var(--danger); }
   .setting-confirm { grid-column: 1 / -1; display: flex; align-items: baseline; justify-content: flex-end; flex-wrap: wrap; gap: 2px 14px; margin: 0; color: var(--text); cursor: default; }
@@ -436,8 +431,6 @@
   .setting-control select.field { min-width: 160px; }
   li.long .setting-control :is(input.field, textarea.field, .setting-items) { width: 100%; max-width: 560px; }
   .setting-control textarea { resize: vertical; }
-  .setting-switch { display: grid; place-items: center; min-height: 34px; padding: 0 4px; border-radius: var(--radius-md); cursor: pointer; }
-  .setting-switch:disabled { cursor: default; opacity: 0.5; }
   .setting-lock { display: grid; flex: none; color: var(--faint); --app-icon-size: 13px; }
   .setting-readonly { display: flex; align-items: center; gap: 6px; max-width: 320px; min-width: 0; color: var(--muted); }
   /* Long paths lose their ancestors first. */

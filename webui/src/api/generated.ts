@@ -7084,7 +7084,7 @@ export interface paths {
         put?: never;
         /**
          * Searches again for an automatic song or album download that fetched the wrong thing.
-         * @description The peer it came from is excluded for the new search, and for later checks when the job is a wishlist's song or album item. Downloaded files are deleted only on request. A download picked by hand has nothing to search again.
+         * @description The peer it came from is excluded for the new search, and for later checks when the job is a wishlist's song or album item. Downloaded files are deleted only on request. With searchAgain off nothing is searched and only the files are deleted, for a download the caller runs again with other options. A download picked by hand has nothing to search again.
          */
         post: {
             parameters: {
@@ -10048,12 +10048,13 @@ export interface paths {
         put?: never;
         /**
          * Adds an item to a wishlist and searches for it at once, unless the wishlist leaves that for later.
-         * @description A client may choose the item's ID with itemId, to show the item before this answers. The item is a song, an album, or a source: a playlist link, or a list or CSV file. A search-only wishlist takes songs and albums only.
+         * @description A client may choose the item's ID with itemId, to show the item before this answers. search=false leaves the item for the next check even when the wishlist searches on add, for an item that was just searched for. The item is a song, an album, or a source: a playlist link, or a list or CSV file. A search-only wishlist takes songs and albums only.
          */
         post: {
             parameters: {
                 query?: {
                     itemId?: string;
+                    search?: boolean;
                 };
                 header?: never;
                 path: {
@@ -16321,9 +16322,11 @@ export interface components {
         WrongDownloadRequestDto: {
             /** @default false */
             deleteFiles: boolean;
+            /** @default true */
+            searchAgain: boolean;
         };
         WrongDownloadResponseDto: {
-            job: components["schemas"]["JobSummaryDto"];
+            job?: null | components["schemas"]["JobSummaryDto"];
             bannedUsername?: null | string;
             /** Format: int32 */
             deletedFileCount: number;

@@ -114,7 +114,7 @@ internal static class JobEndpoints
             try
             {
                 return await wrongDownloads.MarkAsync(jobId, request ?? new(), cancellationToken) is { } response
-                    ? Results.Accepted($"/api/jobs/{response.Job.JobId}", response) : Results.NotFound();
+                    ? Results.Accepted(response.Job is { } rerun ? $"/api/jobs/{rerun.JobId}" : null, response) : Results.NotFound();
             }
             catch (InvalidOperationException exception)
             {
@@ -123,7 +123,7 @@ internal static class JobEndpoints
         })
             .WithTags("Job Submission")
             .WithSummary("Searches again for an automatic song or album download that fetched the wrong thing.")
-            .WithDescription("The peer it came from is excluded for the new search, and for later checks when the job is a wishlist's song or album item. Downloaded files are deleted only on request. A download picked by hand has nothing to search again.")
+            .WithDescription("The peer it came from is excluded for the new search, and for later checks when the job is a wishlist's song or album item. Downloaded files are deleted only on request. With searchAgain off nothing is searched and only the files are deleted, for a download the caller runs again with other options. A download picked by hand has nothing to search again.")
             .Produces<WrongDownloadResponseDto>(StatusCodes.Status202Accepted)
             .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest)
             .Produces(StatusCodes.Status404NotFound)

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { phoneLayout } from '../../app/phone.svelte';
   import { userPresence } from '../users/presence.svelte';
   import EmptyState from '../../components/EmptyState.svelte';
   import LoadingIndicator from '../../components/LoadingIndicator.svelte';
@@ -47,7 +48,6 @@
   let target = $state<Target | null>(null);
   // Phones show the list or the open conversation, not both; wider layouts ignore it.
   // Opening one there adds a history entry, so the system Back returns to the list.
-  const phoneLayout = () => matchMedia('(max-width: 640px)').matches;
   let threadOpen = $state(history.state?.chatThread === true);
   let targetSnapshot = $state<ChatTargetSnapshotDto | null>(null);
   let historicalMessages = $state<ChatMessageDto[]>([]);
@@ -551,7 +551,7 @@
   }
 
   function showThread(open = true): void {
-    if (open && !threadOpen && phoneLayout()) history.pushState({ chatThread: true }, '', location.href);
+    if (open && !threadOpen && phoneLayout.current) history.pushState({ chatThread: true }, '', location.href);
     if (!open && history.state?.chatThread) { history.back(); return; }
     threadOpen = open;
     if (open) void tick().then(markVisibleMessagesRead);

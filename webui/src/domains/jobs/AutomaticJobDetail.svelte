@@ -240,12 +240,12 @@
       || job.lifecycle.terminalOutcome === 'Skipped' && job.lifecycle.skipReason === 'AlreadyExists'));
   let wrongDownload = $state(false);
 
-  async function editAgain() {
+  async function editAgain(wrong?: NewJobStart['wrong']) {
     const owner = jobId;
     retryBusy = true;
     try {
       const start = newJobStartFromRerun(await daemonApi.getRerunDraft(owner));
-      if (jobId === owner) oneditagain(start);
+      if (jobId === owner) oneditagain({ ...start, wrong });
     } catch (cause) {
       if (jobId === owner) actionError = new Error(String(cause));
     } finally { retryBusy = false; }
@@ -662,6 +662,6 @@
 
 {#if wrongDownload && job}
   <WrongDownloadDialog {jobId} title={jobName(job) ?? 'This download'} wishlistItem={false} onclose={() => (wrongDownload = false)}
-    ondone={(response) => { wrongDownload = false; onopenjob(response.job.jobId); }}
-    onedit={repeatOptions?.canEditAgain ? () => { wrongDownload = false; void editAgain(); } : undefined} />
+    ondone={(response) => { wrongDownload = false; onopenjob(response.job!.jobId); }}
+    onedit={repeatOptions?.canEditAgain ? (deleteFiles) => { wrongDownload = false; void editAgain({ jobId, deleteFiles }); } : undefined} />
 {/if}

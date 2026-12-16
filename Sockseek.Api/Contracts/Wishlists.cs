@@ -37,6 +37,8 @@ public sealed record WishlistSettingsDto(
     IReadOnlyList<string>? ProfileNames = null,
     DownloadSettingsPatchDto? DownloadSettings = null);
 
+/// <param name="ItemCount">Songs and albums wanted. A source counts as those its last read listed, and as one until then.</param>
+/// <param name="WaitingCount">How many of them are not found or downloaded yet.</param>
 public sealed record WishlistDto(
     Guid WishlistId,
     WishlistSettingsDto Settings,
@@ -82,13 +84,14 @@ public sealed record RunWishlistResponseDto(int Started);
 public sealed record WishlistsStateDto(long Revision, int NewCount);
 
 /// <param name="DeleteFiles">Also delete the files the job downloaded.</param>
-public sealed record WrongDownloadRequestDto(bool DeleteFiles = false);
+/// <param name="SearchAgain">Off only deletes the files, for a download that is then run again with other options.</param>
+public sealed record WrongDownloadRequestDto(bool DeleteFiles = false, bool SearchAgain = true);
 
-/// <param name="Job">The job now searching again.</param>
+/// <param name="Job">The job now searching again. Null when no new search was asked for.</param>
 /// <param name="BannedUsername">The peer the download came from, now excluded for this job.</param>
 /// <param name="WishlistItemId">The wishlist item this job belongs to, which keeps the exclusion.</param>
 public sealed record WrongDownloadResponseDto(
-    JobSummaryDto Job,
+    JobSummaryDto? Job,
     string? BannedUsername,
     int DeletedFileCount,
     Guid? WishlistId = null,

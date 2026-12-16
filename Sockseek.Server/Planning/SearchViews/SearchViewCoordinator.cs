@@ -726,6 +726,13 @@ public sealed class SearchViewCoordinator : IHostedService, IAsyncDisposable
         }
     }
 
+    /// <summary>Drops a view that was built to be read once, without waiting for it to expire.</summary>
+    public void Release(Guid viewId)
+    {
+        Cache.Remove(viewId);
+        if (runtimes.TryRemove(viewId, out RuntimeView? runtime)) runtime.PublicationTimer?.Dispose();
+    }
+
     private void ReleaseIdleKernels()
     {
         Cache.PruneExpired();

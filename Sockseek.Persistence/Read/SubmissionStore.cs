@@ -310,10 +310,10 @@ public sealed class SubmissionStore(
     {
         await inbox.FlushMutationsAsync(cancellationToken).ConfigureAwait(false);
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
-        // Match the two Jobs tabs and include every terminal outcome. Preserve
-        // submissions with active children and empty ones awaiting admission.
+        // Match the two Jobs tabs, which leave out unlisted jobs, and include every terminal outcome.
+        // Preserve submissions with active children and empty ones awaiting admission.
         return await context.Submissions.Where(submission =>
-            context.Jobs.Any(job => job.SubmissionId == submission.Id && job.SemanticRole == "UserRoot"
+            context.Jobs.Any(job => job.SubmissionId == submission.Id && job.SemanticRole == "UserRoot" && !job.Unlisted
                 && (searches ? job.Kind == "Search" : job.Kind != "Search" && job.Kind != "RetrieveFolder"))
             && !context.Jobs.Any(job => job.SubmissionId == submission.Id
                 && job.LifecycleState != "Terminal"))

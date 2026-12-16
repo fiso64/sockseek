@@ -10,15 +10,17 @@ Wishlists need a running [daemon](../using-sockseek/daemon.md). In the WebUI the
 
 ## What a wishlist takes
 
-Songs and albums. A wishlist in **Download** mode also takes playlist links, CSV files and list files; a file is read on the daemon's machine.
+Songs and albums. A wishlist in **Download** mode also takes playlist links, CSV files and list files. A file given by its path is read on the daemon's machine; a file uploaded in the WebUI is kept as it was uploaded and does not change.
 
 Conditions set on one item apply on top of the wishlist's settings, to that item only.
 
+A song or album search can be put on a wishlist from its results, with **Wishlist**. It keeps the conditions of the search.
+
 ## When items are searched for
 
-A new item is searched for at once. After that, Sockseek searches for one item per interval, taking the items of all automatic wishlists in turn. The Soulseek server sets the interval, usually around 12 minutes, so 100 waiting items take about 20 hours per pass.
+A new item is searched for at once, unless **Search on add** is off. After that, Sockseek searches for one item per interval, taking the items of all wishlists with **Run automatically** on in turn. The Soulseek server sets the interval, usually around 12 minutes, so 100 waiting items take about 20 hours per pass.
 
-**Run now** runs every item still wanted and reads playlists and files again.
+**Run now** runs every item still wanted and reads playlists and files again. A wishlist with **Run automatically** off is searched only this way.
 
 Music a wishlist has downloaded is not downloaded again. When a playlist is read again, only its new songs are downloaded.
 
@@ -30,15 +32,4 @@ For a song of a playlist, it is under **Run again** on the song's page. The peer
 
 ## From the command line
 
-```bash
-sockseek wishlist create "Rare albums"
-sockseek wishlist create "Later" --no-search-on-add
-sockseek wishlist add "Rare albums" --artist "Artist" --album "Album"
-sockseek wishlist add "Rare albums" --title "Song title"
-sockseek wishlist add "Rare albums" https://www.youtube.com/playlist?list=...
-sockseek wishlist show "Rare albums"
-sockseek wishlist run "Rare albums"
-sockseek job wrong <job-id> --delete-files
-```
-
-See `sockseek wishlist --help` for all commands.
+`sockseek wishlist` manages wishlists on a running daemon; see `sockseek --help wishlist`.

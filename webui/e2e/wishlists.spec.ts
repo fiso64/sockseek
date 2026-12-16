@@ -57,6 +57,15 @@ test('adds an item to a wishlist, downloads it and searches again after a wrong 
   await page.reload();
   await expect(page.getByTestId('wishlist-add')).toHaveAccessibleName(/track/);
 
+  // A search is put on a wishlist from its results.
+  await page.locator('#global-search-simple').fill('Fixture');
+  await page.locator('#global-search-simple').press('Enter');
+  await page.getByTestId('add-to-wishlist').click();
+  const fromSearch = page.waitForResponse(response => response.request().method() === 'POST'
+    && /\/api\/wishlists\/[^/]+\/items$/.test(new URL(response.url()).pathname));
+  await page.getByTestId('add-to-wishlist-choice').last().click();
+  expect((await fromSearch).ok()).toBe(true);
+
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/jobs');
   await page.locator('#searches-view-wishlists').click();

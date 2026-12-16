@@ -55,7 +55,10 @@
   let jobsTab = $state<JobsTab>('searches');
   let jobList = $derived(jobLists[jobsTab]);
   const jobsListPath = () => jobsTab === 'downloads' ? '/jobs?tab=downloads' : '/jobs';
-  const jobsListLabel = () => jobsTab === 'downloads' ? 'All requests' : 'All searches';
+  // A job opened from a wishlist item belongs to that wishlist: its page stays under
+  // Wishlists and leads back there.
+  let jobWishlist = $state<{ id: string; name: string } | null>(null);
+  const jobsListLabel = () => jobWishlist?.name ?? (jobsTab === 'downloads' ? 'All requests' : 'All searches');
 
   const jobRoutes = new JobRouteReader(daemonApi, liveClient);
   const transferTimeline = new TransferTimelineController(daemonApi,
@@ -254,6 +257,7 @@
   // and Downloads "jobs". Derive the view from one parsed route value.
   function applyPath(pathname: string): void {
     composer = null;
+    jobWishlist = null;
     cancelDeferredRender();
     routeRequest?.abort();
     // A pasted link after the app's address, or after /shares/ or /users/
@@ -397,6 +401,7 @@
   function navigate(page: PageId): void {
     if (page === 'system') systemTab = 'status';
     if (composer && composingJobCommitPending) return;
+    jobWishlist = null;
     cancelDeferredRender();
     routeRequest?.abort();
     jobRouteError = null;
@@ -758,6 +763,13 @@
     showingSearch = false;
     pendingJobId = null;
     jobRouteError = null;
+    if (jobWishlist) {
+      const { id } = jobWishlist;
+      jobWishlist = null;
+      activePage = 'wishlists';
+      showWishlist(id);
+      return;
+    }
     setPath(jobsListPath());
   }
 
@@ -772,7 +784,7 @@
 
 <svelte:document onclick={openSoulseekLink} />
 
-<AppShell activePage={navigationPage} wishlistOpen={Boolean(wishlistId)} {liveStatus} {liveState} {search} {userBrowse} {searchBusy} onnavigate={navigate} onsearchchange={(value) => (search = value)} onsearchsubmit={(value) => { if (!searchBusy) search = { ...value }; void submit(value); }} ondownloadrequest={composeSearchDownload} onuserbrowsechange={changeUserBrowse} onuserbrowsesubmit={submitUserBrowse}>
+<AppShell activePage={navigationPage} markedPage={activePage === 'jobs' && jobWishlist ? 'wishlists' : navigationPage} wishlistOpen={Boolean(wishlistId)} {liveStatus} {liveState} {search} {userBrowse} {searchBusy} onnavigate={navigate} onsearchchange={(value) => (search = value)} onsearchsubmit={(value) => { if (!searchBusy) search = { ...value }; void submit(value); }} ondownloadrequest={composeSearchDownload} onuserbrowsechange={changeUserBrowse} onuserbrowsesubmit={submitUserBrowse}>
   {#if showSetup}
     <div class="page setup-notice" id="setup-notice">
       <Notice variant="degraded">
@@ -958,7 +970,7 @@
           connected={liveStatus === 'connected' && documentVisible} {observeJobs}
           searchCompletions={liveState.daemon?.searchCompletions ?? null}
           onselect={showWishlist} onsearchesview={(view) => { if (view === 'history') navigate('searches'); }}
-          onopenjob={(job) => void openJob(job)}
+          onopenjob={(job, wishlist) => { jobWishlist = { id: wishlist.wishlistId, name: wishlist.settings.name }; void openJob(job); }}
           oncompose={(wishlist, start) => { if (!composingJobCommitPending) composer = { start, wishlist }; }} />
       {/snippet}
     </LazyView>

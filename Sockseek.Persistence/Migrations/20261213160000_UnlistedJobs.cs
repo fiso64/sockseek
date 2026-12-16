@@ -7,16 +7,9 @@ namespace Sockseek.Persistence.Migrations;
 [Migration("20261213160000_UnlistedJobs")]
 public sealed class UnlistedJobs : Migration
 {
-    // The results a search-only wishlist already holds leave the search history with the new runs.
-    // Jobs store their IDs in upper case, wishlist items in lower case.
+    // A job its owner shows itself, such as the results a search-only wishlist keeps, stays out of the job lists.
     protected override void Up(MigrationBuilder migration)
-        => migration.Sql("""
-            ALTER TABLE jobs ADD COLUMN unlisted INTEGER NOT NULL DEFAULT 0;
-            UPDATE jobs SET unlisted = 1 WHERE kind = 'Search' AND submission_id IN (
-                SELECT upper(item.submission_id) FROM wishlist_items item
-                JOIN wishlists wishlist ON wishlist.id = item.wishlist_id
-                WHERE wishlist.on_found = 'SearchOnly' AND item.submission_id IS NOT NULL);
-            """);
+        => migration.Sql("ALTER TABLE jobs ADD COLUMN unlisted INTEGER NOT NULL DEFAULT 0;");
 
     protected override void Down(MigrationBuilder migration)
         => migration.Sql("ALTER TABLE jobs DROP COLUMN unlisted;");

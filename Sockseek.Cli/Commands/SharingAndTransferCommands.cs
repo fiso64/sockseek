@@ -29,7 +29,7 @@ internal static class SharingAndTransferCommands
                 var wrong = await api.MarkWrongDownloadAsync(id,
                     new WrongDownloadRequestDto(args.Contains("--delete-files", StringComparer.OrdinalIgnoreCase)), cancellationToken);
                 if (Json(args)) Write(wrong, json: true);
-                else Console.WriteLine($"Searching again as job {wrong.Job.Display.DisplayId} ({wrong.Job.JobId})"
+                else Console.WriteLine($"Searching again as job {wrong.Job!.Display.DisplayId} ({wrong.Job.JobId})"
                     + (wrong.BannedUsername is null ? "." : $", without {wrong.BannedUsername}."));
                 return Program.CliExitCode.Success;
             }

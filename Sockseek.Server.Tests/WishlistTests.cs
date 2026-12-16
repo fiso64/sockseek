@@ -96,6 +96,15 @@ public sealed class WishlistTests
             await Assert.ThrowsExactlyAsync<SockseekApiRequestException>(() => client.AddWishlistItemAsync(searched.WishlistId,
                 new WishlistItemRequestDto(new ExtractJobDraftDto("https://example.invalid/playlist", "youtube"))));
 
+            // Found means results that pass the item's conditions, not any answer at all.
+            var filtered = await client.AddWishlistItemAsync(searched.WishlistId,
+                new WishlistItemRequestDto(new SongJobDraftDto(new SongQueryDto("Artist", "Wanted Track"),
+                    DownloadSettings: new DownloadSettingsPatchDto(Search: new SearchSettingsPatchDto(NecessaryCond:
+                        new FileConditionsPatchDto(BannedUsers: new CollectionPatchDto<string>(Replace: ["local"])))))));
+            filtered = await ItemAsync(searched.WishlistId, filtered.ItemId, item => item.LastCheckedAtUtc != null && !item.Checking);
+            Assert.IsTrue(filtered is { State: WishlistItemState.Waiting, HasNews: false, Job: null });
+            await client.DeleteWishlistItemAsync(filtered.ItemId);
+
             // A wishlist can leave new items for the next check.
             await client.UpdateWishlistAsync(searched.WishlistId, searched.Settings with { SearchOnAdd = false });
             var later = await client.AddWishlistItemAsync(searched.WishlistId,
@@ -107,6 +116,11 @@ public sealed class WishlistTests
             Assert.AreEqual(ServerJobKind.Search, later.Job!.Display.Kind);
             Assert.IsFalse((await client.GetJobsAsync(new JobQuery(null, null, ServerJobKind.Search, null, IncludeAll: false)))
                 .Any(job => job.JobId == later.Job.JobId));
+            // Clearing the search history leaves the wishlist's results; removing the item takes them along.
+            await client.DeleteCompletedJobsAsync(CompletedJobCategory.Searches);
+            Assert.AreEqual(1, (await client.LookupJobsAsync(new JobLookupRequestDto([later.Job.JobId]))).Count);
+            await client.DeleteWishlistItemAsync(later.ItemId);
+            Assert.AreEqual(0, (await client.LookupJobsAsync(new JobLookupRequestDto([later.Job.JobId]))).Count);
 
             await client.DeleteWishlistAsync(downloads.WishlistId);
             Assert.AreEqual(searched.WishlistId, (await client.GetWishlistsAsync()).Single().WishlistId);

@@ -18,7 +18,7 @@
     wishlist: Wishlist | null;
     onclose: () => void;
     onsaved: (wishlist: Wishlist) => void;
-    ondeleted: () => void;
+    ondeleted: (wishlistId: string) => void;
   } = $props();
 
   // svelte-ignore state_referenced_locally
@@ -96,20 +96,27 @@
     renaming = true;
   }
   function nameKeydown(event: KeyboardEvent): void {
-    if (event.key === 'Enter' && !event.ctrlKey && !event.isComposing) { event.preventDefault(); if (name.trim()) renaming = false; }
+    if (event.key === 'Enter' && !event.ctrlKey && !event.isComposing) { event.preventDefault(); if (name.trim()) finishRename(); }
     else if (event.key === 'Escape') {
       // Escape gives the name back, not the dialog up.
       event.preventDefault();
       event.stopPropagation();
       name = nameBefore;
-      renaming = false;
+      finishRename();
     }
   }
+  // The keyboard returns to the pencil it renamed from.
+  let renamedByKey = false;
+  function finishRename(): void {
+    renamedByKey = true;
+    renaming = false;
+  }
   const focusOnMount = (input: HTMLInputElement) => { input.focus(); input.select(); };
+  const focusAfterRename = (button: HTMLButtonElement) => { if (renamedByKey) button.focus(); renamedByKey = false; };
 
   const remove = () => act(async () => {
     await daemonApi.deleteWishlist(wishlist!.wishlistId);
-    ondeleted();
+    ondeleted(wishlist!.wishlistId);
   });
 </script>
 
@@ -123,10 +130,10 @@
       {#if tab === 'wishlist'}
         <section class="wishlist-settings-fields">
           <!-- One row per setting, as the System settings list them: what it does on the left, its control on the right. -->
-          <ul class="panel inset wishlist-setting-rows">
+          <ul class="panel inset setting-rows">
             <li>
               <div>
-                <strong>Mode</strong>
+                <div class="setting-title"><strong>Mode</strong></div>
                 <p>{onFound === 'SearchOnly' ? 'Keeps the results on each item for you to choose from. Songs and albums only.' : 'Downloads the best match automatically.'}</p>
               </div>
               <div class="segmented-control" role="group" aria-label="Mode">
@@ -167,8 +174,8 @@
 {#snippet toggle(testId: string, title: string, detail: string, on: boolean, flip: () => void)}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
   <li class="toggles" onclick={(event) => { if (!(event.target as Element).closest('button')) flip(); }}>
-    <div><strong>{title}</strong><p>{detail}</p></div>
-    <button type="button" class="choice wishlist-setting-switch" role="switch" data-testid={testId} aria-label={title} aria-checked={on} onclick={flip}>
+    <div><div class="setting-title"><strong>{title}</strong></div><p>{detail}</p></div>
+    <button type="button" class="choice setting-switch" role="switch" data-testid={testId} aria-label={title} aria-checked={on} onclick={flip}>
       <span class="switch large" class:on aria-hidden="true"></span>
     </button>
   </li>
@@ -181,7 +188,7 @@
         use:focusOnMount onkeydown={nameKeydown} onblur={() => { if (name.trim()) renaming = false; }} />
     {:else}
       <span>{name}</span>
-      <button type="button" class="button quiet" data-testid="wishlist-rename" aria-label="Rename wishlist" title="Rename" disabled={busy} onclick={rename}><Icon name="pencil" /></button>
+      <button type="button" class="button quiet" data-testid="wishlist-rename" aria-label="Rename wishlist" title="Rename" disabled={busy} onclick={rename} use:focusAfterRename><Icon name="pencil" /></button>
     {/if}
   </span>
 {/snippet}

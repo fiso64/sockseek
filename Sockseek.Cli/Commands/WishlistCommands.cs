@@ -7,13 +7,33 @@ namespace Sockseek.Cli;
 /// <summary>Scriptable remote wishlist commands. A wishlist is named by its name or ID.</summary>
 internal static class WishlistCommands
 {
-    private static readonly string[] ValueOptions = ["--artist", "--title", "--album"];
+    private static readonly string[] ValueOptions = ["--artist", "--title", "--album", "--name"];
+    private static readonly string[] SettingOptions =
+        ["--search-only", "--download", "--manual", "--automatic", "--no-search-on-add", "--search-on-add"];
+    private static readonly Dictionary<string, string[]> Options = new(StringComparer.Ordinal)
+    {
+        ["list"] = [],
+        ["create"] = SettingOptions,
+        ["set"] = [.. SettingOptions, "--name"],
+        ["show"] = [],
+        ["add"] = ["--artist", "--title", "--album"],
+        ["move"] = [],
+        ["remove"] = [],
+        ["run"] = [],
+        ["delete"] = [],
+    };
 
     public static async Task<Program.CliExitCode> RunAsync(
         SockseekApiClient api, ConfiguredCommandInvocation invocation, CancellationToken ct)
     {
         var args = invocation.CommandArguments;
         string action = Positional(args, 1)?.ToLowerInvariant() ?? "list";
+        if (!Options.TryGetValue(action, out var allowed))
+            return ConfiguredCommandDispatcher.Usage($"Expected 'wishlist {string.Join('|', Options.Keys)}'.");
+        if (args.FirstOrDefault(arg => arg.StartsWith('-') && arg != "--json"
+                && !allowed.Contains(OptionName(arg), StringComparer.OrdinalIgnoreCase)) is { } unknown)
+            throw new ArgumentException($"Unknown option '{unknown}' for 'wishlist {action}'.");
+
         if (action == "list")
         {
             var wishlists = await api.GetWishlistsAsync(ct);
@@ -24,20 +44,24 @@ internal static class WishlistCommands
         }
         if (action == "create")
         {
-            var created = await api.CreateWishlistAsync(new WishlistSettingsDto(Required(args, 2, "name"),
-                Flag(args, "--search-only") ? WishlistFoundAction.SearchOnly : WishlistFoundAction.Download, !Flag(args, "--manual"), !Flag(args, "--no-search-on-add")), ct);
+            var created = await api.CreateWishlistAsync(
+                Apply(new WishlistSettingsDto(Required(args, 2, "name"), WishlistFoundAction.Download, true), args), ct);
             if (Json(args)) WriteJson(created);
             else Console.WriteLine($"Created wishlist {created.Settings.Name} ({created.WishlistId}).");
             return Program.CliExitCode.Success;
         }
 
-        string name = Required(args, 2, "wishlist");
         var all = await api.GetWishlistsAsync(ct);
-        WishlistDto target = all.FirstOrDefault(wishlist => Guid.TryParse(name, out Guid id) && wishlist.WishlistId == id)
-            ?? all.FirstOrDefault(wishlist => string.Equals(wishlist.Settings.Name, name, StringComparison.OrdinalIgnoreCase))
-            ?? throw new ArgumentException($"No wishlist is named '{name}'.");
+        WishlistDto target = Find(all, Required(args, 2, "wishlist"));
         switch (action)
         {
+            case "set":
+            {
+                var saved = await api.UpdateWishlistAsync(target.WishlistId, Apply(target.Settings, args), ct);
+                if (Json(args)) WriteJson(saved);
+                else Console.WriteLine($"{saved.Settings.Name}: {Mode(saved.Settings)}.");
+                return Program.CliExitCode.Success;
+            }
             case "show":
             {
                 var items = await api.GetWishlistItemsAsync(target.WishlistId, ct);
@@ -60,25 +84,60 @@ internal static class WishlistCommands
                 else Console.WriteLine($"Added {Describe(added)} to {target.Settings.Name} ({added.ItemId}).");
                 return Program.CliExitCode.Success;
             }
+            case "move":
+            {
+                Guid itemId = await ItemAsync(api, target, args, ct);
+                var destination = Find(all, Required(args, 4, "destination wishlist"));
+                var moved = await api.MoveWishlistItemAsync(itemId, destination.WishlistId, ct);
+                if (Json(args)) WriteJson(moved);
+                else Console.WriteLine($"Moved {Describe(moved)} to {destination.Settings.Name}.");
+                return Program.CliExitCode.Success;
+            }
             case "remove":
-                if (!Guid.TryParse(Required(args, 3, "item ID"), out Guid itemId))
-                    throw new ArgumentException("The item ID is not a UUID; 'wishlist show' lists them.");
-                await api.DeleteWishlistItemAsync(itemId, ct);
+                await api.DeleteWishlistItemAsync(await ItemAsync(api, target, args, ct), ct);
                 return Program.CliExitCode.Success;
             case "run":
             {
+                if (Positional(args, 3) != null)
+                {
+                    await api.RunWishlistItemAsync(await ItemAsync(api, target, args, ct), ct);
+                    if (!Json(args)) Console.WriteLine($"Searching for 1 item of {target.Settings.Name}.");
+                    return Program.CliExitCode.Success;
+                }
                 var run = await api.RunWishlistAsync(target.WishlistId, ct);
                 if (Json(args)) WriteJson(run);
                 else Console.WriteLine($"Searching for {run.Started} {(run.Started == 1 ? "item" : "items")} of {target.Settings.Name}.");
                 return Program.CliExitCode.Success;
             }
-            case "delete":
+            default:
                 await api.DeleteWishlistAsync(target.WishlistId, ct);
                 return Program.CliExitCode.Success;
-            default:
-                return ConfiguredCommandDispatcher.Usage("Expected 'wishlist list|create|show|add|remove|run|delete'.");
         }
     }
+
+    private static WishlistDto Find(IReadOnlyList<WishlistDto> all, string name)
+        => all.FirstOrDefault(wishlist => Guid.TryParse(name, out Guid id) && wishlist.WishlistId == id)
+            ?? all.FirstOrDefault(wishlist => string.Equals(wishlist.Settings.Name, name, StringComparison.OrdinalIgnoreCase))
+            ?? throw new ArgumentException($"No wishlist is named '{name}'.");
+
+    /// <summary>The item ID given after the wishlist, which must hold it.</summary>
+    private static async Task<Guid> ItemAsync(SockseekApiClient api, WishlistDto wishlist, IReadOnlyList<string> args, CancellationToken ct)
+    {
+        if (!Guid.TryParse(Required(args, 3, "item ID"), out Guid itemId))
+            throw new ArgumentException("The item ID is not a UUID; 'wishlist show' lists them.");
+        if ((await api.GetWishlistItemsAsync(wishlist.WishlistId, ct)).All(item => item.ItemId != itemId))
+            throw new ArgumentException($"{wishlist.Settings.Name} has no item {itemId}.");
+        return itemId;
+    }
+
+    private static WishlistSettingsDto Apply(WishlistSettingsDto settings, IReadOnlyList<string> args) => settings with
+    {
+        Name = Option(args, "--name") ?? settings.Name,
+        OnFound = Flag(args, "--search-only") ? WishlistFoundAction.SearchOnly
+            : Flag(args, "--download") ? WishlistFoundAction.Download : settings.OnFound,
+        Automatic = Flag(args, "--manual") ? false : Flag(args, "--automatic") ? true : settings.Automatic,
+        SearchOnAdd = Flag(args, "--no-search-on-add") ? false : Flag(args, "--search-on-add") ? true : settings.SearchOnAdd,
+    };
 
     private static string Mode(WishlistSettingsDto settings)
         => $"{(settings.OnFound == WishlistFoundAction.SearchOnly ? "search only" : "downloads")}, {(settings.Automatic ? "automatic" : "manual")}";

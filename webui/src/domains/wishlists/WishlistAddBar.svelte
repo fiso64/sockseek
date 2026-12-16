@@ -4,7 +4,7 @@
   import SearchField from '../../components/SearchField.svelte';
   import type { Schema } from '../../api/types';
   import { draftInMode, emptySearchDraft, type SearchDraft } from '../search/model';
-  import { buildJobPreviewRequest, newJobStartFromSearch, type NewJobStart } from '../jobs/submission';
+  import { newJobStartFromSearch, wishlistItemFromSearch, type NewJobStart } from '../jobs/submission';
 
   /** Adds tracks and albums to a wishlist one line at a time; anything else goes through the dialog.
    *  Opened by the add button, it stays open for the next item until it is left empty. */
@@ -43,8 +43,7 @@
 
   function add(): void {
     if (disabled || !text(value)) return;
-    const start = newJobStartFromSearch(value);
-    onadd({ job: { ...buildJobPreviewRequest(start.draft).job, downloadSettings: start.settings ?? null }, profileNames: [] });
+    onadd(wishlistItemFromSearch(value));
     typed = { ...emptySearchDraft, resultMode: mode };
     // The split fields give way to the single one, which takes the next item.
     void tick().then(focus);

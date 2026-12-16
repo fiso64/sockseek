@@ -264,10 +264,11 @@ internal static class CommandArguments
         else Console.WriteLine(value);
     }
 
-    public static void WriteJson(object value)
+    /// <summary>Writes a value as its declared type: the API's lists are known to the serializer by their interface.</summary>
+    public static void WriteJson<T>(T value) where T : notnull
     {
         System.Text.Json.JsonSerializerOptions options = SockseekApiJson.CreateSerializerOptions();
         options.WriteIndented = true;
-        Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(value, value.GetType(), options));
+        Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(value, typeof(T) == typeof(object) ? value.GetType() : typeof(T), options));
     }
 }

@@ -225,9 +225,12 @@ export class DaemonApiClient {
     return this.http.delete(`/submissions/${encodeURIComponent(submissionId)}`, signal);
   }
 
-  /** Search again for an automatic download that fetched the wrong thing, without the peer it came from. */
-  markWrongDownload(jobId: string, deleteFiles: boolean): Promise<Schema<'WrongDownloadResponseDto'>> {
-    return this.http.post(`/jobs/${encodeURIComponent(jobId)}/wrong-download`, { deleteFiles });
+  /**
+   * Search again for an automatic download that fetched the wrong thing, without the peer it came from.
+   * `searchAgain: false` only deletes the files, for a download that is then run again with other options.
+   */
+  markWrongDownload(jobId: string, deleteFiles: boolean, searchAgain = true): Promise<Schema<'WrongDownloadResponseDto'>> {
+    return this.http.post(`/jobs/${encodeURIComponent(jobId)}/wrong-download`, { deleteFiles, searchAgain });
   }
 
   getWishlists(signal?: AbortSignal): Promise<Schema<'WishlistDto'>[]> {
@@ -262,9 +265,13 @@ export class DaemonApiClient {
     return this.http.get(`/wishlists/${encodeURIComponent(wishlistId)}/items`, signal);
   }
 
-  /** With an ID of the caller's choosing, the item can be shown before the daemon answers. */
-  addWishlistItem(wishlistId: string, request: Schema<'WishlistItemRequestDto'>, itemId?: string): Promise<Schema<'WishlistItemDto'>> {
-    return this.http.post(`/wishlists/${encodeURIComponent(wishlistId)}/items${itemId ? `?itemId=${encodeURIComponent(itemId)}` : ''}`, request);
+  /**
+   * With an ID of the caller's choosing, the item can be shown before the daemon answers.
+   * `search: false` leaves it for the next check even when the wishlist searches on add.
+   */
+  addWishlistItem(wishlistId: string, request: Schema<'WishlistItemRequestDto'>, { itemId, search = true }: { itemId?: string; search?: boolean } = {}): Promise<Schema<'WishlistItemDto'>> {
+    const query = new URLSearchParams({ ...(itemId ? { itemId } : {}), ...(search ? {} : { search: 'false' }) }).toString();
+    return this.http.post(`/wishlists/${encodeURIComponent(wishlistId)}/items${query ? `?${query}` : ''}`, request);
   }
 
   updateWishlistItem(itemId: string, request: Schema<'WishlistItemRequestDto'>): Promise<Schema<'WishlistItemDto'>> {

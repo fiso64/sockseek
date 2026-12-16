@@ -202,7 +202,6 @@
   {/each}
 {/snippet}
 
-<!-- Keep placement stable while editing: only album-group filtering puts Grouping below Peers. -->
 <!-- What a result's names and length must match, or are preferred to: the two tabs hold the same card. -->
 {#snippet matching(tab: 'conditions' | 'ranking')}
   {@const set = tab === 'conditions' ? conditions : conditions.ranking}
@@ -261,6 +260,7 @@
   {/if}
 {/snippet}
 
+<!-- Keep placement stable while editing: only album-group filtering puts Grouping below Peers. -->
 {#snippet grouping()}
   <section class="panel subtle config-section">
     <h3>Grouping</h3>

@@ -184,3 +184,26 @@ export function anchoredPopover(node: HTMLElement, initial: AnchoredPopoverOptio
     },
   };
 }
+
+/**
+ * Keyboard use of a menu: the first item takes the focus when the menu opens,
+ * and the arrow keys, Home and End move between its items. Items of a submenu
+ * belong to that menu.
+ */
+export function menuKeys(node: HTMLElement, options: { focus?: boolean } = {}): { destroy: () => void } {
+  const items = () => [...node.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)')]
+    .filter(item => item.closest('[role="menu"]') === node);
+  const keydown = (event: KeyboardEvent) => {
+    const all = items();
+    const at = all.indexOf(document.activeElement as HTMLElement);
+    const next = event.key === 'ArrowDown' ? all[(at + 1) % all.length]
+      : event.key === 'ArrowUp' ? all[(at - 1 + all.length) % all.length]
+      : event.key === 'Home' ? all[0] : event.key === 'End' ? all.at(-1) : undefined;
+    if (!next || (event.target as Element).closest('[role="menu"]') !== node) return;
+    event.preventDefault();
+    next.focus();
+  };
+  node.addEventListener('keydown', keydown);
+  if (options.focus !== false) queueMicrotask(() => items()[0]?.focus());
+  return { destroy: () => node.removeEventListener('keydown', keydown) };
+}

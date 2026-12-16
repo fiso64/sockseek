@@ -50,6 +50,19 @@
   const heading = target ? target.itemId ? 'Edit wishlist item' : `Add to ${wishlistSettings!.name}` : 'Run an automatic download';
   let saving = $state(false);
   const initial = untrack(() => start);
+  // A wrong download this run or item replaces. A job only has its files to delete, before the
+  // new one starts; a wishlist item is marked once saved, and searches again as changed.
+  const wrong = initial?.wrong;
+  let wrongFilesDeleted = false;
+  async function commit(...request: Parameters<typeof controller.commit>): Promise<void> {
+    try {
+      if (wrong?.deleteFiles && !wrongFilesDeleted) {
+        await daemonApi.markWrongDownload(wrong.jobId, true, false);
+        wrongFilesDeleted = true;
+      }
+    } catch (cause) { error = cause instanceof Error ? cause : new Error(String(cause)); return; }
+    void controller.commit(...request);
+  }
   let draft = $state(initial ? { ...initial.draft } : createNewJobDraft());
   const initialChoice = untrack(() => draft.choice);
   // Settings the dialog was opened with belong to that kind of job. They are
@@ -67,6 +80,14 @@
       ...(from.artist ? { mode: 'split', query: '', artist: from.artist, title: subject } : { mode: 'simple', query: subject, artist: '', title: '' }) };
   }
   let field = $state(searchField(initial?.draft ?? createNewJobDraft()));
+  // The draft was replaced from elsewhere: the field shows it, keeping what it holds when that is the same text.
+  function showDraftInField(): void {
+    const next = searchField(draft);
+    const same = (one: SearchDraft, other: SearchDraft) => one.resultMode === other.resultMode
+      && (one.mode === 'split' ? one.artist : '') === (other.mode === 'split' ? other.artist : '')
+      && (one.mode === 'split' ? one.title : one.query) === (other.mode === 'split' ? other.title : other.query);
+    if (!same(field, next)) field = next;
+  }
   let searchEngaged = $state(false);
   function changeField(next: SearchDraft): void {
     if (preview.committing) return;
@@ -246,7 +267,7 @@
       preview = state;
       if (automaticStart && (state.summary?.state === 'Ready' || state.summary?.state === 'PartiallyReady')) {
         automaticStart = false;
-        void controller.commit({ mode: 'AllExcept', refs: [] });
+        void commit({ mode: 'AllExcept', refs: [] });
       }
       if (state.receipt?.rootJobId) onstarted(state.receipt.rootJobId);
     });
@@ -280,6 +301,7 @@
         upload = null;
         uploading = false;
         draft = beforeProfile.draft;
+        showDraftInField();
         fileName = beforeProfile.fileName;
         beforeProfile = null;
       }
@@ -294,6 +316,8 @@
       change(createNewJobDraft());
       error = new Error('Unrecognized profile input. Select a job type and enter its source.');
     }
+    // A profile replaced the draft: the search field shows what the draft now holds.
+    showDraftInField();
   }
 
   function choose(choice: NewJobChoice): void {
@@ -374,6 +398,7 @@
         saving = true;
         try {
           await (target.itemId ? daemonApi.updateWishlistItem(target.itemId, item) : daemonApi.addWishlistItem(target.wishlist.wishlistId, item));
+          if (wrong) await daemonApi.markWrongDownload(wrong.jobId, wrong.deleteFiles);
           onsaved?.();
         } finally { saving = false; }
         return;
@@ -395,7 +420,7 @@
     const settings = changes.downloadSettings ?? {};
     if ('outputParentDir' in changes)
       settings.output = { ...settings.output, parentDir: changes.outputParentDir || downloadBaseline?.outputParentDir };
-    void controller.commit({ mode: all ? 'AllExcept' : 'Only', refs: [] }, selectionRules,
+    void commit({ mode: all ? 'AllExcept' : 'Only', refs: [] }, selectionRules,
       Object.keys(settings).length ? settings : undefined);
   }
 
@@ -486,6 +511,7 @@
         </div>
         {#if error || preview.error || preview.summary?.state === 'Expired'}<p class="mutation-status rejected" role="alert">{(error ?? preview.error)?.message ?? 'This preview has expired. Review it again before starting.'}</p>{/if}
         {#if uploading}<p role="status">Uploading source file…</p>{/if}
+        {#if wrong}<p class="new-job-wrong-note" data-testid="new-job-wrong-note">{target ? 'Saving searches for this item again' : 'This replaces the wrong download'}{wrong.deleteFiles ? ', and deletes the files of the wrong download.' : '. Its files are kept.'}</p>{/if}
       </div>
       <footer class="new-job-footer">
         {#if target}

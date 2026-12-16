@@ -27,7 +27,9 @@ public sealed class WishlistService : BackgroundService
     private readonly PersistenceCoordinator persistence;
     private readonly JobSubmissions submissions;
     private readonly JobReadService jobs;
+    private readonly EngineSupervisor supervisor;
     private readonly EngineStateStore state;
+    private readonly SearchViewCoordinator searchViews;
     private readonly DaemonRuntime runtime;
     private readonly InputArtifactCoordinator inputArtifacts;
     private readonly ILogger<WishlistService> logger;
@@ -37,7 +39,8 @@ public sealed class WishlistService : BackgroundService
     // Running checks by the job that ends them, and the items they belong to.
     private readonly ConcurrentDictionary<Guid, Run> runs = [];
     private readonly ConcurrentDictionary<Guid, Guid> checking = [];
-    // The run each query item shows. A download started from it fulfils the item.
+    // The runs whose results a query item shows or showed. A download started from one fulfils the
+    // item, even after newer results replaced them while the download waited in a queue.
     private readonly ConcurrentDictionary<Guid, Guid> shownRuns = [];
     private long revision;
 
@@ -47,13 +50,15 @@ public sealed class WishlistService : BackgroundService
     internal TimeSpan? CheckInterval { get; set; }
 
     public WishlistService(PersistenceCoordinator persistence, JobSubmissions submissions, JobReadService jobs,
-        EngineStateStore state, DaemonRuntime runtime, InputArtifactCoordinator inputArtifacts,
-        IOptions<ServerOptions> options, ILogger<WishlistService> logger)
+        EngineSupervisor supervisor, EngineStateStore state, SearchViewCoordinator searchViews, DaemonRuntime runtime,
+        InputArtifactCoordinator inputArtifacts, IOptions<ServerOptions> options, ILogger<WishlistService> logger)
     {
         this.persistence = persistence;
         this.submissions = submissions;
         this.jobs = jobs;
+        this.supervisor = supervisor;
         this.state = state;
+        this.searchViews = searchViews;
         this.runtime = runtime;
         this.inputArtifacts = inputArtifacts;
         this.logger = logger;
@@ -72,7 +77,7 @@ public sealed class WishlistService : BackgroundService
     public async Task<WishlistDto> CreateAsync(WishlistSettingsDto settings, CancellationToken ct)
     {
         var wishlist = ToStored(Guid.NewGuid(), DateTimeOffset.UtcNow, Validate(settings));
-        await Store.SaveWishlistAsync(wishlist, ct);
+        await Store.AddWishlistAsync(wishlist, ct);
         await ChangedAsync();
         return ToDto(wishlist);
     }
@@ -81,21 +86,21 @@ public sealed class WishlistService : BackgroundService
     {
         if (await Store.ReadWishlistAsync(wishlistId, ct) is not { } current) return null;
         settings = Validate(settings);
-        var items = await Store.ReadItemsAsync(wishlistId, ct);
-        if (settings.OnFound == WishlistFoundAction.SearchOnly && items.Any(item => item.IsSource))
+        if (settings.OnFound == WishlistFoundAction.SearchOnly
+            && (await Store.ReadItemsAsync(wishlistId, ct)).Any(item => item.IsSource))
             throw new ArgumentException("This wishlist holds playlists or files, which can only be downloaded.");
-        await Store.SaveWishlistAsync(ToStored(wishlistId, current.CreatedAt, settings), ct);
-        if (settings.OnFound == WishlistFoundAction.Download)
-            foreach (var item in items.Where(item => item.State == nameof(WishlistItemState.Found)))
-                await Store.UpdateItemAsync(item.Id, row => row with { State = nameof(WishlistItemState.Waiting) }, ct);
+        // Deleted meanwhile: it is not brought back.
+        if (!await Store.UpdateWishlistAsync(ToStored(wishlistId, current.CreatedAt, settings), ct)) return null;
         await ChangedAsync();
         return ToDto((await Store.ReadWishlistAsync(wishlistId, ct))!);
     }
 
     public async Task<bool> DeleteAsync(Guid wishlistId, CancellationToken ct)
     {
-        foreach (var item in await Store.ReadItemsAsync(wishlistId, ct)) Forget(item);
+        if (await Store.ReadWishlistAsync(wishlistId, ct) is not { } wishlist) return false;
+        var items = await Store.ReadItemsAsync(wishlistId, ct);
         if (!await Store.DeleteWishlistAsync(wishlistId, ct)) return false;
+        foreach (var item in items) await ReleaseAsync(wishlist, item);
         if (File.Exists(IndexPath(wishlistId))) File.Delete(IndexPath(wishlistId));
         await ChangedAsync();
         return true;
@@ -127,8 +132,9 @@ public sealed class WishlistService : BackgroundService
     }
 
     /// <param name="itemId">Chosen by a client that shows the item before the daemon answers; adding it twice adds it once.</param>
+    /// <param name="search">False leaves the item for the next check whatever the wishlist says: it was just searched for.</param>
     public async Task<WishlistItemDto?> AddItemAsync(Guid wishlistId, WishlistItemRequestDto request, CancellationToken ct,
-        Guid? itemId = null)
+        Guid? itemId = null, bool search = true)
     {
         if (await Store.ReadWishlistAsync(wishlistId, ct) is not { } wishlist) return null;
         if (itemId is Guid known && await ReadDtoAsync(known, ct) is { } existing) return existing;
@@ -136,7 +142,7 @@ public sealed class WishlistService : BackgroundService
         var item = new StoredWishlistItem(itemId ?? Guid.NewGuid(), wishlistId, JsonSerializer.Serialize(request, Json),
             request.Job is ExtractJobDraftDto, nameof(WishlistItemState.Waiting), false, DateTimeOffset.UtcNow);
         await Store.AddItemAsync(item, ct);
-        if (wishlist.SearchOnAdd) await StartOrLeaveWaitingAsync(wishlist, item, ct);
+        if (search && wishlist.SearchOnAdd) await StartOrLeaveWaitingAsync(wishlist, item, ct);
         else await ChangedAsync();
         return await ReadDtoAsync(item.Id, ct);
     }
@@ -163,6 +169,8 @@ public sealed class WishlistService : BackgroundService
             || await Store.ReadWishlistAsync(wishlistId, ct) is not { } target) return null;
         await ValidateAsync(target, ReadRequest(current), ct);
         await Store.UpdateItemAsync(itemId, row => row with { WishlistId = wishlistId }, ct);
+        // Results kept for choosing mean nothing to a wishlist that downloads.
+        await Store.SettleItemStatesAsync(wishlistId, ct);
         await ChangedAsync();
         return await ReadDtoAsync(itemId, ct);
     }
@@ -170,8 +178,9 @@ public sealed class WishlistService : BackgroundService
     public async Task<bool> DeleteItemAsync(Guid itemId, CancellationToken ct)
     {
         if (await Store.ReadItemAsync(itemId, ct) is not { } item) return false;
-        Forget(item);
+        var wishlist = await Store.ReadWishlistAsync(item.WishlistId, ct);
         await Store.DeleteItemAsync(itemId, ct);
+        if (wishlist != null) await ReleaseAsync(wishlist, item);
         await ChangedAsync();
         return true;
     }
@@ -201,10 +210,13 @@ public sealed class WishlistService : BackgroundService
         if (shown is not { IsSource: false } item) return null;
         await RunItemAsync(item.Id, ct);
         // Either the run just started, or the one that was already in progress.
-        return checking.TryGetValue(item.Id, out Guid run) && run != Guid.Empty
-            ? state.GetJobSummary(run) ?? (await jobs.LookupJobsAsync(new JobLookupRequestDto([run]), ct)).FirstOrDefault()
-            : (await ReadDtoAsync(item.Id, ct))?.Job;
+        return await RunningJobAsync(item.Id, ct) ?? (await ReadDtoAsync(item.Id, ct))?.Job;
     }
+
+    private async Task<JobSummaryDto?> RunningJobAsync(Guid itemId, CancellationToken ct)
+        => checking.TryGetValue(itemId, out Guid run) && run != Guid.Empty
+            ? state.GetJobSummary(run) ?? (await jobs.LookupJobsAsync(new JobLookupRequestDto([run]), ct)).FirstOrDefault()
+            : null;
 
     /// <summary>Checks every item of a wishlist that is still wanted, and reads its sources again.</summary>
     public async Task<RunWishlistResponseDto?> RunAsync(Guid wishlistId, CancellationToken ct)
@@ -212,8 +224,19 @@ public sealed class WishlistService : BackgroundService
         if (await Store.ReadWishlistAsync(wishlistId, ct) is not { } wishlist) return null;
         int started = 0;
         foreach (var item in await Store.ReadItemsAsync(wishlistId, ct))
-            if ((item.IsSource || item.State != WishlistStore.Fulfilled)
-                && await StartAsync(wishlist, item, scheduled: false, ct) != null) started++;
+        {
+            if (!item.IsSource && item.State == WishlistStore.Fulfilled) continue;
+            try
+            {
+                if (await StartAsync(wishlist, item, scheduled: false, ct) != null) started++;
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                // An item that cannot run must not hold up the others.
+                logger.LogWarning(exception, "Wishlist item {ItemId} could not be checked", item.Id);
+            }
+        }
+        logger.LogInformation("Wishlist {WishlistId} run on request: {Started} items started", wishlistId, started);
         return new(started);
     }
 
@@ -247,7 +270,9 @@ public sealed class WishlistService : BackgroundService
             };
         }, ct);
         if (item == null) return null;
-        var rerun = ownRun ? await StartAsync(wishlist, item, scheduled: false, ct, skipExisting: false) : null;
+        // A check already in progress is the item's new run.
+        var rerun = !ownRun ? null
+            : await StartAsync(wishlist, item, scheduled: false, ct, skipExisting: false) ?? await RunningJobAsync(item.Id, ct);
         await ChangedAsync();
         return (wishlist.Id, item.Id, rerun);
     }
@@ -295,22 +320,30 @@ public sealed class WishlistService : BackgroundService
         }
         var started = Stopwatch.GetTimestamp();
         checking[item.Id] = job.JobId;
-        if (!searchOnly)
+        try
         {
-            // A download shows its latest run. A search's results stay until newer ones replace them.
-            Guid? replaced = null;
-            await Store.UpdateItemAsync(item.Id, row =>
+            if (!searchOnly)
             {
-                replaced = row.SubmissionId;
-                return row with { JobId = job.JobId, SubmissionId = job.Display.SubmissionId, ResultJobId = null };
-            }, CancellationToken.None);
-            if (item.JobId is Guid shown) shownRuns.TryRemove(shown, out _);
-            if (!item.IsSource) shownRuns[job.JobId] = item.Id;
-            await DeleteRunAsync(replaced);
+                // A download shows its latest run. A search's results stay until newer ones replace them.
+                Guid? replaced = null;
+                await Store.UpdateItemAsync(item.Id, row =>
+                {
+                    replaced = row.SubmissionId;
+                    // Its run is a download now, not results to choose from.
+                    return row with { JobId = job.JobId, SubmissionId = job.Display.SubmissionId, ResultJobId = null, ResultCount = 0 };
+                }, CancellationToken.None);
+                if (item.JobId is Guid shown) shownRuns.TryRemove(shown, out _);
+                if (!item.IsSource) shownRuns[job.JobId] = item.Id;
+                await DeleteRunAsync(replaced);
+            }
         }
-        // Known as a run only once the item names it, so its end is recorded against that row.
+        finally
+        {
+            // Known as a run only once the item names it, so its end is recorded against that row.
+            // Whatever happened to the row, the job runs, and its end must release the item.
+            runs[job.JobId] = new(item.Id, searchOnly, scheduled, started);
+        }
         // The job may already have ended by now.
-        runs[job.JobId] = new(item.Id, searchOnly, scheduled, started);
         var current = state.GetJobSummary(job.JobId)
             ?? (await jobs.LookupJobsAsync(new JobLookupRequestDto([job.JobId]), CancellationToken.None)).FirstOrDefault();
         if (current is { Lifecycle.LifecycleState: JobLifecycleState.Terminal })
@@ -383,20 +416,27 @@ public sealed class WishlistService : BackgroundService
             job = result ?? job;
         }
         if (!runs.TryRemove(key, out _)) return;
+        try { await RecordAsync(store, run, job, now, ct); }
+        // The check is over, whether or not its outcome could be recorded.
+        finally { checking.TryRemove(run.ItemId, out _); }
+        await ChangedAsync();
+    }
 
+    private async Task RecordAsync(WishlistStore store, Run run, JobSummaryDto job, DateTimeOffset now, CancellationToken ct)
+    {
         Guid? obsolete = null;
         string outcome;
         if (run.SearchOnly)
         {
-            int count = job.Discovery.PublicFileCount ?? job.Discovery.RawResultCount ?? 0;
-            bool found = Succeeded(job) && count > 0;
+            int count = Succeeded(job) ? await CountMatchesAsync(job.JobId, ct) : 0;
+            // The item may have gone to a wishlist that downloads since the search began.
+            bool found = Succeeded(job) && count > 0 && await store.ReadItemAsync(run.ItemId, ct) is { } current
+                && await store.ReadWishlistAsync(current.WishlistId, ct) is { } wishlist && SearchesOnly(wishlist);
             outcome = found ? "found" : "nothing found";
-            Guid? replacedJob = null;
-            await store.UpdateItemAsync(run.ItemId, row =>
+            var item = await store.UpdateItemAsync(run.ItemId, row =>
             {
                 if (!found) return row with { LastCheckedAt = now };
                 obsolete = row.SubmissionId;
-                replacedJob = row.JobId;
                 bool fulfilled = row.State == WishlistStore.Fulfilled;
                 return row with
                 {
@@ -408,11 +448,8 @@ public sealed class WishlistService : BackgroundService
                     JobId = job.JobId, SubmissionId = job.Display.SubmissionId,
                 };
             }, ct);
-            if (found)
-            {
-                if (replacedJob is Guid old) shownRuns.TryRemove(old, out _);
-                shownRuns[job.JobId] = run.ItemId;
-            }
+            // Results nobody will open go: nothing found, or the item was removed meanwhile.
+            if (found && item != null) shownRuns[job.JobId] = run.ItemId;
             else obsolete = job.Display.SubmissionId;
         }
         else
@@ -431,8 +468,12 @@ public sealed class WishlistService : BackgroundService
                     ? (job.Stats?.CompletedMemberCount ?? 0) > (job.Stats?.SkippedMemberCount ?? 0) : Succeeded(job);
                 bool drop = nothing && !row.IsSource && row.SubmissionId == job.Display.SubmissionId;
                 if (drop) obsolete = row.SubmissionId;
+                // A source counts as its songs and albums once a read has listed them.
+                int members = row.IsSource ? job.Stats?.MemberCount ?? 0 : 0;
                 return row with
                 {
+                    MemberCount = members > 0 ? members : row.MemberCount,
+                    MissingCount = members > 0 ? job.Stats!.FailedMemberCount ?? 0 : row.MissingCount,
                     State = fulfilled ? WishlistStore.Fulfilled : nameof(WishlistItemState.Waiting),
                     HasNews = row.HasNews || news, NewsSeen = row.NewsSeen && !news, LastCheckedAt = now,
                     FoundAt = fulfilled ? row.FoundAt ?? now : null,
@@ -443,29 +484,64 @@ public sealed class WishlistService : BackgroundService
             outcome = item?.State == WishlistStore.Fulfilled ? "downloaded" : nothing ? "nothing found" : "not downloaded";
         }
         await DeleteRunAsync(obsolete);
-        // The check is over once the item shows its outcome and the run it replaced is gone.
-        checking.TryRemove(run.ItemId, out _);
-        logger.LogInformation("Wishlist item {ItemId} checked by job {JobId} ({Check}): {Outcome} in {DurationMs} ms",
+        // A scheduled check is one per interval; a requested run of a whole wishlist is many at once.
+        logger.Log(run.Scheduled ? LogLevel.Information : LogLevel.Debug,
+            "Wishlist item {ItemId} checked by job {JobId} ({Check}): {Outcome} in {DurationMs} ms",
             run.ItemId, job.JobId, run.Scheduled ? "scheduled" : "requested", outcome,
             (long)Stopwatch.GetElapsedTime(run.Started).TotalMilliseconds);
-        await ChangedAsync();
+    }
+
+    // What a search found is what its results show: the songs or albums that pass the item's
+    // conditions, not every file peers answered with. A search only collects answers, so the
+    // wishlist asks for the result view as a client opening the item would, reads its count and
+    // lets it go.
+    private async Task<int> CountMatchesAsync(Guid jobId, CancellationToken ct)
+    {
+        Guid? viewId = null;
+        try
+        {
+            var view = await searchViews.CreateAsync(jobId, new CreateSearchViewRequestDto(), ct);
+            viewId = view?.ViewId;
+            while (view is { IsComplete: false })
+                view = (await searchViews.GetUpdatesAsync(view.ViewId, view.Revision, waitForChange: true, ct))?.Summary;
+            return (int)Math.Min(view?.Counters.TopLevelItemCount ?? 0, int.MaxValue);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // The next check counts again.
+            logger.LogWarning(exception, "The results of wishlist search {JobId} could not be counted", jobId);
+            return 0;
+        }
+        finally
+        {
+            if (viewId is Guid id) searchViews.Release(id);
+        }
     }
 
     // Each item keeps one run in the job lists; the one it replaces goes.
     private async Task DeleteRunAsync(Guid? submissionId)
     {
         if (submissionId is not Guid id) return;
-        try { await jobs.DeleteSubmissionAsync(id, CancellationToken.None); }
+        try
+        {
+            if ((await jobs.DeleteSubmissionAsync(id, CancellationToken.None)).RejectedSubmissionCount > 0)
+                logger.LogDebug("A replaced wishlist run {SubmissionId} is still active and was left in history", id);
+        }
         catch (Exception exception)
         {
             logger.LogDebug(exception, "A replaced wishlist run {SubmissionId} was left in history", id);
         }
     }
 
-    private void Forget(StoredWishlistItem item)
+    /// <summary>
+    /// A removed item stops what it was doing. Its check is cancelled and ends as any other, finding
+    /// the item gone; results kept only for it go with it, while a download stays in the job lists.
+    /// </summary>
+    private async Task ReleaseAsync(StoredWishlist wishlist, StoredWishlistItem item)
     {
-        if (item.JobId is Guid shown) shownRuns.TryRemove(shown, out _);
-        if (checking.TryRemove(item.Id, out Guid job)) runs.TryRemove(job, out _);
+        foreach (var (run, _) in shownRuns.Where(shown => shown.Value == item.Id)) shownRuns.TryRemove(run, out _);
+        if (checking.TryGetValue(item.Id, out Guid job) && job != Guid.Empty) supervisor.CancelJob(job);
+        if (SearchesOnly(wishlist)) await DeleteRunAsync(item.SubmissionId);
     }
 
     // ── Background ────────────────────────────────────────────────────────────
@@ -533,7 +609,7 @@ public sealed class WishlistService : BackgroundService
             return;
         }
         try { await StartAsync(wishlist, next, scheduled: true, ct); }
-        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
+        catch (Exception exception) when (exception is not OperationCanceledException)
         {
             // An item that cannot run must not hold up the others.
             await Store.UpdateItemAsync(next.Id, row => row with { LastCheckedAt = DateTimeOffset.UtcNow }, ct);
@@ -544,8 +620,7 @@ public sealed class WishlistService : BackgroundService
     private async Task ChangedAsync()
     {
         if (persistence.Wishlists is not { } store) return;
-        int news = (await store.ReadWishlistsAsync(CancellationToken.None)).Sum(wishlist => wishlist.NewCount);
-        state.UpdateWishlists(new(Interlocked.Increment(ref revision), news));
+        state.UpdateWishlists(new(Interlocked.Increment(ref revision), await store.CountNewsAsync(CancellationToken.None)));
     }
 
     // ── Mapping ───────────────────────────────────────────────────────────────

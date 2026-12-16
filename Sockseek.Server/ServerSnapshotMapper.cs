@@ -142,7 +142,8 @@ public static class ServerSnapshotMapper
         JobOutcomeSummary? liveAlbumGroupsOutcomes = null)
         => job.Payload switch
         {
-            SongJobSnapshotPayload song => new(CandidateCount: song.CandidateCount),
+            SongJobSnapshotPayload song => new(CandidateCount: song.CandidateCount,
+                KnownBytes: song.File.FileSize ?? song.ResolvedTarget?.Size),
             AlbumJobSnapshotPayload album => ToDirectorySummaryStats(album.Directory, album.ResultCount),
             AlbumExecutionPayload album => ToDirectorySummaryStats(album.Directory, album.ResultCount),
             RemoteFileJobSnapshotPayload file => new(KnownBytes: file.File.FileSize ?? file.Target.Size),

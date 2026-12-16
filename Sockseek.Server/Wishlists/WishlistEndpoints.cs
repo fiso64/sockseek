@@ -55,9 +55,10 @@ internal static class WishlistEndpoints
             .Produces(StatusCodes.Status404NotFound);
 
         wishlists.MapPost("{wishlistId:guid}/items", async (Guid wishlistId, WishlistItemRequestDto request, Guid? itemId,
-            WishlistService service, CancellationToken ct) => OkOrNotFound(await service.AddItemAsync(wishlistId, request, ct, itemId)))
+            bool? search, WishlistService service, CancellationToken ct)
+            => OkOrNotFound(await service.AddItemAsync(wishlistId, request, ct, itemId, search ?? true)))
             .WithSummary("Adds an item to a wishlist and searches for it at once, unless the wishlist leaves that for later.")
-            .WithDescription("A client may choose the item's ID with itemId, to show the item before this answers. The item is a song, an album, or a source: a playlist link, or a list or CSV file. A search-only wishlist takes songs and albums only.")
+            .WithDescription("A client may choose the item's ID with itemId, to show the item before this answers. search=false leaves the item for the next check even when the wishlist searches on add, for an item that was just searched for. The item is a song, an album, or a source: a playlist link, or a list or CSV file. A search-only wishlist takes songs and albums only.")
             .Produces<WishlistItemDto>()
             .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest)
             .Produces(StatusCodes.Status404NotFound);

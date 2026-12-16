@@ -13,17 +13,19 @@ public sealed record StoredWishlist(
 
 /// <param name="RequestJson">The item's job draft and its own profiles.</param>
 /// <param name="HasNews">Found or downloaded since the item was last opened.</param>
+/// <param name="MemberCount">For a source, the songs and albums its last read listed. Zero until one has finished.</param>
+/// <param name="MissingCount">How many of those were not downloaded.</param>
 /// <param name="NewsSeen">The wishlist was opened since: the news no longer counts towards its badge.</param>
 /// <param name="JobId">The root job of the run the item shows: its download, or the search entry holding its results.</param>
 /// <param name="ResultJobId">For a source, the job list its last read produced.</param>
 public sealed record StoredWishlistItem(
     Guid Id, Guid WishlistId, string RequestJson, bool IsSource, string State, bool HasNews,
     DateTimeOffset AddedAt, DateTimeOffset? LastCheckedAt = null, DateTimeOffset? FoundAt = null,
-    Guid? JobId = null, Guid? SubmissionId = null, Guid? ResultJobId = null, int ResultCount = 0, bool NewsSeen = false);
+    Guid? JobId = null, Guid? SubmissionId = null, Guid? ResultJobId = null, int ResultCount = 0, bool NewsSeen = false, int MemberCount = 0, int MissingCount = 0);
 
 /// <summary>
-/// Wishlists and their items. Rows are small and few; every item change is one
-/// read-modify-write on the single writer, so concurrent changes never interleave.
+/// Wishlists and their items. Every item change is one read-modify-write on the
+/// single writer, so concurrent changes never interleave.
 /// </summary>
 public sealed class WishlistStore(IDbContextFactory<SockseekDbContext> readers, PersistenceInbox writes)
 {
@@ -31,14 +33,15 @@ public sealed class WishlistStore(IDbContextFactory<SockseekDbContext> readers, 
 
     private const string WishlistColumns = """
         w.id, w.name, w.on_found, w.automatic, w.options_json, w.created_at_utc,
-        (SELECT count(*) FROM wishlist_items i WHERE i.wishlist_id = w.id),
-        (SELECT count(*) FROM wishlist_items i WHERE i.wishlist_id = w.id AND i.state = 'Waiting'),
+        (SELECT coalesce(sum(max(i.member_count, 1)), 0) FROM wishlist_items i WHERE i.wishlist_id = w.id),
+        (SELECT coalesce(sum(CASE WHEN i.member_count > 0 THEN i.missing_count ELSE i.state = 'Waiting' END), 0)
+            FROM wishlist_items i WHERE i.wishlist_id = w.id),
         (SELECT count(*) FROM wishlist_items i WHERE i.wishlist_id = w.id AND i.has_news <> 0 AND i.news_seen = 0),
         w.search_on_add
         """;
     private const string ItemColumns = """
         id, wishlist_id, request_json, is_source, state, has_news, added_at_utc, last_checked_at_utc,
-        found_at_utc, job_id, submission_id, result_job_id, result_count, news_seen
+        found_at_utc, job_id, submission_id, result_job_id, result_count, news_seen, member_count, missing_count
         """;
 
     public Task<List<StoredWishlist>> ReadWishlistsAsync(CancellationToken ct = default)
@@ -47,6 +50,11 @@ public sealed class WishlistStore(IDbContextFactory<SockseekDbContext> readers, 
     public async Task<StoredWishlist?> ReadWishlistAsync(Guid id, CancellationToken ct = default)
         => (await ReadAsync($"SELECT {WishlistColumns} FROM wishlists w WHERE w.id = $id",
             [P("$id", id)], ReadWishlist, ct).ConfigureAwait(false)).SingleOrDefault();
+
+    /// <summary>Items found or downloaded that no opened wishlist has shown yet.</summary>
+    public async Task<int> CountNewsAsync(CancellationToken ct = default)
+        => (await ReadAsync("SELECT count(*) FROM wishlist_items WHERE has_news <> 0 AND news_seen = 0", [],
+            row => row.GetInt32(0), ct).ConfigureAwait(false)).Single();
 
     public Task<List<StoredWishlistItem>> ReadItemsAsync(Guid wishlistId, CancellationToken ct = default)
         => ReadAsync($"SELECT {ItemColumns} FROM wishlist_items WHERE wishlist_id = $id ORDER BY added_at_utc DESC, id",
@@ -85,15 +93,41 @@ public sealed class WishlistStore(IDbContextFactory<SockseekDbContext> readers, 
             LIMIT $limit
             """, [P("$before", sourcesReadBefore.ToUnixTimeMilliseconds()), P("$limit", limit)], ReadItem, ct);
 
-    public Task SaveWishlistAsync(StoredWishlist wishlist, CancellationToken ct = default)
+    public Task AddWishlistAsync(StoredWishlist wishlist, CancellationToken ct = default)
         => WriteAsync("""
             INSERT INTO wishlists(id, name, on_found, automatic, search_on_add, options_json, created_at_utc)
             VALUES ($id, $name, $found, $automatic, $searchOnAdd, $options, $created)
-            ON CONFLICT(id) DO UPDATE SET name = excluded.name, on_found = excluded.on_found,
-                automatic = excluded.automatic, search_on_add = excluded.search_on_add, options_json = excluded.options_json
-            """, [P("$id", wishlist.Id), P("$name", wishlist.Name), P("$found", wishlist.OnFound),
-                P("$automatic", wishlist.Automatic), P("$searchOnAdd", wishlist.SearchOnAdd), P("$options", wishlist.OptionsJson),
-                P("$created", wishlist.CreatedAt.ToUnixTimeMilliseconds())], ct);
+            """, [.. Settings(wishlist), P("$created", wishlist.CreatedAt.ToUnixTimeMilliseconds())], ct);
+
+    // A wishlist that downloads holds no results to choose from: its found items wait again.
+    // One that only searches has found every item still holding results.
+    private const string SettleItemStates = """
+        UPDATE wishlist_items SET state = 'Waiting'
+        WHERE wishlist_id = $id AND state = 'Found'
+            AND (SELECT on_found FROM wishlists WHERE id = $id) <> 'SearchOnly';
+        UPDATE wishlist_items SET state = 'Found'
+        WHERE wishlist_id = $id AND state = 'Waiting' AND result_count > 0 AND job_id IS NOT NULL
+            AND (SELECT on_found FROM wishlists WHERE id = $id) = 'SearchOnly';
+        """;
+
+    /// <summary>Saves a wishlist's settings and settles its items' states for them; false when it is gone.</summary>
+    public async Task<bool> UpdateWishlistAsync(StoredWishlist wishlist, CancellationToken ct = default)
+    {
+        bool saved = await WriteAsync("""
+            UPDATE wishlists SET name = $name, on_found = $found, automatic = $automatic,
+                search_on_add = $searchOnAdd, options_json = $options WHERE id = $id
+            """, Settings(wishlist), ct).ConfigureAwait(false);
+        if (saved) await SettleItemStatesAsync(wishlist.Id, ct).ConfigureAwait(false);
+        return saved;
+    }
+
+    /// <summary>Settles item states for what the wishlist does with a find, after items or its settings changed.</summary>
+    public Task SettleItemStatesAsync(Guid wishlistId, CancellationToken ct = default)
+        => WriteAsync(SettleItemStates, [P("$id", wishlistId)], ct);
+
+    private static object[] Settings(StoredWishlist wishlist)
+        => [P("$id", wishlist.Id), P("$name", wishlist.Name), P("$found", wishlist.OnFound), P("$automatic", wishlist.Automatic),
+            P("$searchOnAdd", wishlist.SearchOnAdd), P("$options", wishlist.OptionsJson)];
 
     public Task<bool> DeleteWishlistAsync(Guid id, CancellationToken ct = default)
         => WriteAsync("DELETE FROM wishlists WHERE id = $id", [P("$id", id)], ct);
@@ -128,18 +162,22 @@ public sealed class WishlistStore(IDbContextFactory<SockseekDbContext> readers, 
     private static Task SaveItemAsync(SockseekDbContext db, StoredWishlistItem item, CancellationToken ct)
         => db.Database.ExecuteSqlRawAsync("""
             INSERT INTO wishlist_items(id, wishlist_id, request_json, is_source, state, has_news, added_at_utc,
-                last_checked_at_utc, found_at_utc, job_id, submission_id, result_job_id, result_count, news_seen)
-            VALUES ($id, $wishlist, $request, $source, $state, $news, $added, $checked, $found, $job, $submission, $result, $count, $seen)
+                last_checked_at_utc, found_at_utc, job_id, submission_id, result_job_id, result_count, news_seen,
+                member_count, missing_count)
+            VALUES ($id, $wishlist, $request, $source, $state, $news, $added, $checked, $found, $job, $submission, $result, $count, $seen,
+                $members, $missing)
             ON CONFLICT(id) DO UPDATE SET wishlist_id = excluded.wishlist_id, request_json = excluded.request_json,
                 is_source = excluded.is_source, state = excluded.state, has_news = excluded.has_news,
                 last_checked_at_utc = excluded.last_checked_at_utc, found_at_utc = excluded.found_at_utc,
                 job_id = excluded.job_id, submission_id = excluded.submission_id,
-                result_job_id = excluded.result_job_id, result_count = excluded.result_count, news_seen = excluded.news_seen
+                result_job_id = excluded.result_job_id, result_count = excluded.result_count, news_seen = excluded.news_seen,
+                member_count = excluded.member_count, missing_count = excluded.missing_count
             """, [P("$id", item.Id), P("$wishlist", item.WishlistId), P("$request", item.RequestJson),
                 P("$source", item.IsSource), P("$state", item.State), P("$news", item.HasNews),
                 P("$added", item.AddedAt.ToUnixTimeMilliseconds()), P("$checked", item.LastCheckedAt?.ToUnixTimeMilliseconds()),
                 P("$found", item.FoundAt?.ToUnixTimeMilliseconds()), P("$job", item.JobId), P("$submission", item.SubmissionId),
-                P("$result", item.ResultJobId), P("$count", item.ResultCount), P("$seen", item.NewsSeen)], ct);
+                P("$result", item.ResultJobId), P("$count", item.ResultCount), P("$seen", item.NewsSeen),
+                P("$members", item.MemberCount), P("$missing", item.MissingCount)], ct);
 
     private async Task<List<T>> ReadAsync<T>(string sql, object[] parameters, Func<DbDataReader, T> read, CancellationToken ct)
     {
@@ -167,7 +205,8 @@ public sealed class WishlistStore(IDbContextFactory<SockseekDbContext> readers, 
     private static StoredWishlistItem ReadItem(DbDataReader row)
         => new(Guid.Parse(row.GetString(0)), Guid.Parse(row.GetString(1)), row.GetString(2), row.GetInt64(3) != 0,
             row.GetString(4), row.GetInt64(5) != 0, DateTimeOffset.FromUnixTimeMilliseconds(row.GetInt64(6)),
-            Time(row, 7), Time(row, 8), Id(row, 9), Id(row, 10), Id(row, 11), row.GetInt32(12), row.GetInt64(13) != 0);
+            Time(row, 7), Time(row, 8), Id(row, 9), Id(row, 10), Id(row, 11), row.GetInt32(12), row.GetInt64(13) != 0,
+            row.GetInt32(14), row.GetInt32(15));
 
     private static DateTimeOffset? Time(DbDataReader row, int ordinal)
         => row.IsDBNull(ordinal) ? null : DateTimeOffset.FromUnixTimeMilliseconds(row.GetInt64(ordinal));
