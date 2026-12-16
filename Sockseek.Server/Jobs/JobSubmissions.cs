@@ -150,17 +150,31 @@ public sealed partial class JobSubmissions
     public async Task<JobSummaryDto> SubmitJobAsync(
         JobDraftDto job, SubmissionOptionsDto? options = null, CancellationToken ct = default,
         (Guid Key, string? Fingerprint)? commit = null, Action<Job>? prepare = null)
+        => (await SubmitAsync(job, options, ct, commit, prepare, review: null).ConfigureAwait(false))!;
+
+    /// <summary>
+    /// Submits a source whose read is looked at before it runs: <paramref name="review"/> gets the job
+    /// with what its source listed and may take jobs out of that. False withdraws the submission, and
+    /// nothing is accepted; the result is then null.
+    /// </summary>
+    public Task<JobSummaryDto?> SubmitSourceAsync(ExtractJobDraftDto source, SubmissionOptionsDto? options, Guid submissionId,
+        Func<ExtractJob, CancellationToken, Task<bool>> review, CancellationToken ct)
+        => SubmitAsync(source, options, ct, (submissionId, null), prepare: null, (job, token) => review((ExtractJob)job, token));
+
+    private async Task<JobSummaryDto?> SubmitAsync(
+        JobDraftDto job, SubmissionOptionsDto? options, CancellationToken ct,
+        (Guid Key, string? Fingerprint)? commit, Action<Job>? prepare, Func<Job, CancellationToken, Task<bool>>? review)
     {
         ArgumentNullException.ThrowIfNull(job);
         var resolver = SettingsResolver;
         if (job is not ExtractJobDraftDto extract)
             return await SubmitDraftAsync(job, options, resolver, ct, prepare, commit: commit).ConfigureAwait(false);
         if (extract.InputText is not null)
-            return await SubmitInputTextAsync(extract, options, resolver, ct, commit).ConfigureAwait(false);
+            return await SubmitInputTextAsync(extract, options, resolver, ct, commit, review).ConfigureAwait(false);
         if (extract.ArtifactId is not null)
-            return await SubmitArtifactAsync(extract, extract.ArtifactId, options, resolver, ct, commit).ConfigureAwait(false);
+            return await SubmitArtifactAsync(extract, extract.ArtifactId, options, resolver, ct, commit, review).ConfigureAwait(false);
         return await SubmitDraftAsync(ResolveExtractInput(extract, options, resolver),
-            options, resolver, ct, commit: commit).ConfigureAwait(false);
+            options, resolver, ct, commit: commit, review: review).ConfigureAwait(false);
     }
 
     private Task<JobSummaryDto> SubmitDraftAsync(
@@ -170,7 +184,8 @@ public sealed partial class JobSubmissions
         CancellationToken ct,
         Action<Job>? prepare = null,
         string? artifactId = null,
-        (Guid Key, string? Fingerprint)? commit = null)
+        (Guid Key, string? Fingerprint)? commit = null,
+        Func<Job, CancellationToken, Task<bool>>? review = null)
     {
         if (draft is JobListJobDraftDto { Jobs.Count: 0 })
             throw new ArgumentException("job-list must contain at least one child job");
@@ -180,7 +195,7 @@ public sealed partial class JobSubmissions
             (item, patch) => resolver.SetJobOptions(item.Id, new SubmissionOptionsDto(DownloadSettings: patch)));
         return SubmitJobAsync(job, options, ct, static (summary, _) => summary,
             (draft as JobListJobDraftDto)?.Jobs, commit?.Key, (job as ExtractJob)?.PlannedSourceRevision, artifactId,
-            commit?.Fingerprint, resolver, draft.DownloadSettings);
+            commit?.Fingerprint, resolver, draft.DownloadSettings, review);
     }
 
     // An uploaded or inline source is read once at acceptance and never written back.
@@ -196,7 +211,8 @@ public sealed partial class JobSubmissions
         SubmissionOptionsDto? options,
         SubmissionOptionsJobSettingsResolver resolver,
         CancellationToken ct,
-        (Guid Key, string? Fingerprint)? commit)
+        (Guid Key, string? Fingerprint)? commit,
+        Func<Job, CancellationToken, Task<bool>>? review = null)
     {
         if (draft.ArtifactId is not null)
             throw new ArgumentException("Supply either input text or an artifact, not both.");
@@ -213,7 +229,7 @@ public sealed partial class JobSubmissions
             return await SubmitDraftAsync(
                 draft with { Input = string.IsNullOrWhiteSpace(name) ? Path.GetFileName(path) : name, InputText = null },
                 WithoutSourceMutation(options), resolver, ct,
-                job => ((ExtractJob)job).ReadFromUpload(path), commit: commit).ConfigureAwait(false);
+                job => ((ExtractJob)job).ReadFromUpload(path), commit: commit, review: review).ConfigureAwait(false);
         }
         finally { File.Delete(path); }
     }
@@ -224,7 +240,8 @@ public sealed partial class JobSubmissions
         SubmissionOptionsDto? options,
         SubmissionOptionsJobSettingsResolver resolver,
         CancellationToken ct,
-        (Guid Key, string? Fingerprint)? commit)
+        (Guid Key, string? Fingerprint)? commit,
+        Func<Job, CancellationToken, Task<bool>>? review = null)
     {
         if (inputArtifacts == null)
             throw new InputArtifactUnavailableException(
@@ -249,7 +266,7 @@ public sealed partial class JobSubmissions
                     extract.ReadFromUpload(lease.Path);
                     extract.PlannedSourceRevision = InputArtifactCoordinator.Revision(lease);
                 },
-                artifactId, (submissionId, commit?.Fingerprint)).ConfigureAwait(false);
+                artifactId, (submissionId, commit?.Fingerprint), review).ConfigureAwait(false);
         }
         finally
         {
@@ -419,7 +436,8 @@ public sealed partial class JobSubmissions
         string? artifactId = null,
         string? commitFingerprint = null,
         SubmissionOptionsJobSettingsResolver? resolver = null,
-        DownloadSettingsPatchDto? draftSettings = null)
+        DownloadSettingsPatchDto? draftSettings = null,
+        Func<Job, CancellationToken, Task<bool>>? review = null)
     {
         resolver ??= SettingsResolver;
         using var activity = SubmissionActivities.StartActivity("submission.accept");
@@ -433,7 +451,7 @@ public sealed partial class JobSubmissions
             DownloadSettingsPatchDtoMapper.Combine(options?.DownloadSettings, draftSettings), childDrafts);
         activity?.AddEvent(new("prepared"));
         return await AcceptRootAsync(job, settings, resolver, planned: null, createReceipt, ct, activity,
-            submissionId, sourceRevision, artifactId, commitFingerprint: commitFingerprint).ConfigureAwait(false);
+            submissionId, sourceRevision, artifactId, commitFingerprint: commitFingerprint, review: review).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -457,13 +475,16 @@ public sealed partial class JobSubmissions
         string? artifactId = null,
         Guid? rerunOfSubmissionId = null,
         Guid? previewId = null,
-        string? commitFingerprint = null)
+        string? commitFingerprint = null,
+        Func<Job, CancellationToken, Task<bool>>? review = null)
     {
         SubmissionSpecification? specification = planned;
         if (specification is null)
         {
             await new JobPlanner(resolver, artists: artists).PrepareResolvedAsync(job, settings, ct).ConfigureAwait(false);
             activity?.AddEvent(new("planned"));
+            // What is taken out here is neither retained nor run.
+            if (review != null && !await review(job, ct).ConfigureAwait(false)) return default!;
             if (job.Retention != JobRetention.Memory) specification = SubmissionSpecification.Create(job);
         }
         SubmissionIdentity.AssignAccepted(

@@ -92,7 +92,8 @@
       && (one.mode === 'split' ? one.title : one.query) === (other.mode === 'split' ? other.title : other.query);
     if (!same(field, next)) field = next;
   }
-  let searchEngaged = $state(false);
+  // An artist carried over from a search still has to be chosen: its suggestions show at once.
+  let searchEngaged = $state(initial?.draft.choice === 'artist' && !initial.draft.artistId);
   function changeField(next: SearchDraft): void {
     if (preview.committing) return;
     const album = searchModeFamily(next.resultMode) === 'album';
@@ -165,8 +166,14 @@
   let needsReview = $derived(previewNeedsReview(preview));
   let busy = $derived(saving || uploading || !downloadBaseline || preparing || Boolean(settingsError) || preview.loading || (preview.summary?.state === 'Planning' && !needsReview) || Boolean(preview.committing));
   $effect(() => oncommittingchange(Boolean(preview.committing)));
-  let subtreeCounts = $derived(new Map([...preview.branches.values()].flatMap((page) =>
-    page.items.map((node) => [node.ref, Number(node.selectableSubtreeCount)] as const))));
+  let excludedFor: string | null = null;
+  // Adding an artist to a wishlist for later releases: what is listed now starts out excluded.
+  let newOnly = $state(false);
+  let asksNewOnly = $derived(Boolean(target && !target.itemId && artistSource));
+  let excludedRefs = $state<string[]>([]);
+  // Rows a wishlist item excludes count as one each, loaded or not.
+  let subtreeCounts = $derived(new Map([...excludedRefs.map((ref) => [ref, 1] as const), ...[...preview.branches.values()].flatMap((page) =>
+    page.items.map((node) => [node.ref, Number(node.selectableSubtreeCount)] as const))]));
   let selection = $derived(projectPreviewSelection(Number(preview.summary?.selectableNodeCount ?? 0), subtreeCounts, all, selectionRules));
   let selectedCount = $derived(selection.total);
   let committable = $derived(connected && !needsReview && (preview.summary?.state === 'Ready' || preview.summary?.state === 'PartiallyReady'));
@@ -273,6 +280,16 @@
       if (state.summary && state.summary.previewId !== preview.summary?.previewId) optionsTab = 'review';
       else if (!state.summary && optionsTab === 'review') optionsTab = 'download';
       preview = state;
+      // A review of a wishlist item starts from what the item excludes now.
+      if (target?.itemId && state.summary && state.summary.previewId !== excludedFor
+        && (state.summary.state === 'Ready' || state.summary.state === 'PartiallyReady')) {
+        const reviewed = excludedFor = state.summary.previewId;
+        daemonApi.getWishlistItemExcludedRefs(target.itemId, reviewed, state.summary.revision).then(refs => {
+          if (preview.summary?.previewId !== reviewed || !all || selectionRules.length) return;
+          excludedRefs = refs;
+          selectionRules = refs.map(ref => ({ ref, selected: false }));
+        }, cause => { error = cause instanceof Error ? cause : new Error(String(cause)); });
+      }
       if (automaticStart && (state.summary?.state === 'Ready' || state.summary?.state === 'PartiallyReady')) {
         automaticStart = false;
         void commit({ mode: 'AllExcept', refs: [] });
@@ -403,24 +420,42 @@
       }
       if (target) {
         if (downloadPatch.outputParentDir != null) settings.output = { ...settings.output, parentDir: downloadPatch.outputParentDir };
-        const item = { job: { ...request.job, downloadSettings: Object.keys(settings).length ? settings : null }, profileNames: [...profileNames] };
-        saving = true;
-        try {
-          await (target.itemId ? daemonApi.updateWishlistItem(target.itemId, item) : daemonApi.addWishlistItem(target.wishlist.wishlistId, item));
-          if (wrong) await daemonApi.markWrongDownload(wrong.jobId, wrong.deleteFiles);
-          onsaved?.();
-        } finally { saving = false; }
-        return;
+        reviewedItem = { job: { ...request.job, downloadSettings: Object.keys(settings).length ? settings : null }, profileNames: [...profileNames] };
+        // Only a source has anything to review: what it lists, as the wishlist would read it.
+        if (start || request.job.kind !== 'Extract') { await saveItem({ ...reviewedItem, newOnly: asksNewOnly && newOnly ? true : null }); return; }
+        request.options = { profileNames: [...(wishlistSettings!.profileNames ?? []), ...profileNames],
+          downloadSettings: mergeSettingsPatch(wishlistSettings!.downloadSettings ?? undefined, settings) };
       }
       // A rebuilt source can contain different songs at the same positions.
       // Keep a shortlist unchecked until the user chooses from the new rows.
       all = !needsReview || (all && selectionRules.length === 0);
+      if (asksNewOnly && newOnly) all = false;
       selectionRules = [];
       reviewedDownloadOptions = downloadValues && { ...downloadValues };
-      automaticStart = start;
+      automaticStart = start && !target;
       void controller.create(request);
     } catch (cause) { error = cause instanceof Error ? cause : new Error(String(cause)); }
     finally { preparing = false; }
+  }
+
+  // The item a review was made of. It excludes exactly what the review leaves unchosen.
+  let reviewedItem: Schema<'WishlistItemRequestDto'> | null = null;
+  async function saveItem(item: Schema<'WishlistItemRequestDto'>): Promise<void> {
+    saving = true;
+    try {
+      await (target!.itemId ? daemonApi.updateWishlistItem(target!.itemId, item) : daemonApi.addWishlistItem(target!.wishlist.wishlistId, item));
+      if (wrong) await daemonApi.markWrongDownload(wrong.jobId, wrong.deleteFiles);
+      onsaved?.();
+    } finally { saving = false; }
+  }
+
+  async function saveReviewed(): Promise<void> {
+    if (!reviewedItem || !preview.summary) return;
+    error = null;
+    try {
+      await saveItem({ ...reviewedItem, review: { previewId: preview.summary.previewId, revision: preview.summary.revision,
+        selection: { mode: all ? 'AllExcept' : 'Only', refs: [] }, subtreeOverrides: selectionRules } });
+    } catch (cause) { error = cause instanceof Error ? cause : new Error(String(cause)); }
   }
 
   function startReviewed(): void {
@@ -473,18 +508,14 @@
             <!-- The same field, naming an artist only. One is chosen from the suggestions: a name alone could be several artists. -->
             <div class="new-job-search" oninput={() => (searchEngaged = true)}
               onfocusout={(event) => { if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) searchEngaged = false; }}>
-              <SearchField id="new-job-search" artistOnly placeholder="Artist…" engaged={searchEngaged} compact
+              <SearchField id="new-job-search" artistOnly highlightFirst placeholder="Artist…" engaged={searchEngaged} compact
                 value={{ resultMode: 'album', mode: 'simple', query: draft.artist, artist: '', title: '' }}
                 searchCompletions={searchCompletions ?? { covers: false, index: 'full', ready: true }}
                 onchange={(next) => change({ ...draft, artist: next.query, artistId: next.query === draft.artist ? draft.artistId : null })}
                 onartist={(artist) => change({ ...draft, artist: artist.artist, artistId: artist.id ?? null })} ondownload={() => void plan(true)} />
-              {@render artistReleasesChoice()}
-              {#if draft.artistId}
-                <p class="new-job-artist-note"><a class="text-link" href={`https://musicbrainz.org/artist/${draft.artistId}`} target="_blank" rel="noreferrer">View this artist on MusicBrainz</a></p>
-              {:else if draft.artist.trim()}
-                <p class="new-job-artist-note">Choose an artist from the suggestions.</p>
-              {/if}
             </div>
+            <!-- Beside the field, not in it: the suggestions open right under the field. -->
+            {@render artistReleasesChoice()}
           {:else if draft.choice === 'song' || draft.choice === 'album'}
             <!-- The search bar of the top of the page, without its mode picker: the type list beside it chooses. -->
             <!-- Suggestions wait for typing: the dialog focuses the field as it opens, often with text already in it. -->
@@ -549,8 +580,20 @@
         {#if wrong}<p class="new-job-wrong-note" data-testid="new-job-wrong-note">{target ? 'Saving searches for this item again' : 'This replaces the wrong download'}{wrong.deleteFiles ? ', and deletes the files of the wrong download.' : '. Its files are kept.'}</p>{/if}
       </div>
       <footer class="new-job-footer">
-        {#if target}
+        {#if target && preview.summary}
+          {@const left = Number(preview.summary.selectableNodeCount) - selectedCount}
+          {@const later = artistSource ? 'new releases' : 'new additions'}
+          <span class="new-job-footer-status" data-testid="wishlist-review-status">{selectedCount
+            ? `${selectedCount} wanted${left > 0 ? ` · ${left} excluded` : ''} · ${later} are added`
+            : artistSource ? 'New releases only' : 'New additions only'}</span>
           <div class="new-job-footer-actions">
+            <button type="button" class="button new-job-review-button" disabled={!valid || busy} onclick={() => plan(false)}>Review again</button>
+            <button type="button" class="button primary new-job-start-button" data-testid="wishlist-item-save" aria-keyshortcuts="Control+Enter" disabled={!committable || busy} onclick={() => void saveReviewed()}><span>{target.itemId ? 'Save' : 'Add to wishlist'}</span><kbd class="button-shortcut" aria-hidden="true">Ctrl+Enter</kbd></button>
+          </div>
+        {:else if target}
+          <span class="new-job-footer-status" role="status">{preview.loading ? 'Planning…' : ''}</span>
+          <div class="new-job-footer-actions">
+            {#if draft.choice !== 'song' && draft.choice !== 'album'}<button type="button" class="button new-job-review-button" data-testid="wishlist-item-review" disabled={!valid || busy} onclick={() => plan(false)}>Review</button>{/if}
             <button type="button" class="button primary new-job-start-button" data-testid="wishlist-item-save" aria-keyshortcuts="Control+Enter" disabled={!valid || busy} onclick={() => plan(true)}><span>{target.itemId ? 'Save' : 'Add to wishlist'}</span><kbd class="button-shortcut" aria-hidden="true">Ctrl+Enter</kbd></button>
           </div>
         {:else if preview.summary}
@@ -580,6 +623,8 @@
           onclick={() => { invalidatePreview(); importOptions = { ...importOptions, artist: value }; }}>{label}</button>
       {/each}
     </div>
+    {#if asksNewOnly}<label class="config-check"><input type="checkbox" data-testid="artist-new-only" checked={newOnly}
+      onchange={(event) => { invalidatePreview(); newOnly = event.currentTarget.checked; }} /> New releases only</label>{/if}
   </div>
 {/snippet}
 

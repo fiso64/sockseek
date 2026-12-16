@@ -274,6 +274,21 @@ export class DaemonApiClient {
     return this.http.post(`/wishlists/${encodeURIComponent(wishlistId)}/items${query ? `?${query}` : ''}`, request);
   }
 
+  /** The songs and albums of a source item, in its order. */
+  getWishlistItemMembers(itemId: string, signal?: AbortSignal): Promise<Schema<'WishlistItemDto'>[]> {
+    return this.http.get(`/wishlists/items/${encodeURIComponent(itemId)}/members`, signal);
+  }
+
+  /** The rows of a preview of a source item that it excludes now. */
+  getWishlistItemExcludedRefs(itemId: string, previewId: string, revision: number | string): Promise<string[]> {
+    return this.http.get(`/wishlists/items/${encodeURIComponent(itemId)}/excluded${queryString({ previewId, revision: String(revision) })}`);
+  }
+
+  /** Leaves one of a source's songs or albums out, or wants it again. */
+  setWishlistItemExcluded(itemId: string, excluded: boolean): Promise<Schema<'WishlistItemDto'>> {
+    return this.http.post(`/wishlists/items/${encodeURIComponent(itemId)}/excluded?value=${excluded}`);
+  }
+
   updateWishlistItem(itemId: string, request: Schema<'WishlistItemRequestDto'>): Promise<Schema<'WishlistItemDto'>> {
     return this.http.put(`/wishlists/items/${encodeURIComponent(itemId)}`, request);
   }

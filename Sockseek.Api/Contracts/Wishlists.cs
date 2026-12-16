@@ -19,7 +19,7 @@ public enum WishlistItemState
     Waiting,
     /// <summary>Results were found and wait to be chosen from.</summary>
     Found,
-    /// <summary>Downloaded. A source is read again all the same, since it can gain items.</summary>
+    /// <summary>Downloaded. A source is so while everything it lists is, and is read again all the same.</summary>
     Fulfilled,
 }
 
@@ -37,7 +37,7 @@ public sealed record WishlistSettingsDto(
     IReadOnlyList<string>? ProfileNames = null,
     DownloadSettingsPatchDto? DownloadSettings = null);
 
-/// <param name="ItemCount">Songs and albums wanted. A source counts as those its last read listed, and as one until then.</param>
+/// <param name="ItemCount">Songs and albums wanted. A source counts as those it lists that are not excluded, and as one until it is read.</param>
 /// <param name="WaitingCount">How many of them are not found or downloaded yet.</param>
 public sealed record WishlistDto(
     Guid WishlistId,
@@ -49,17 +49,40 @@ public sealed record WishlistDto(
 
 /// <summary>
 /// An item is a job draft: a song, an album, or a source such as a playlist
-/// link or a list file. Sources are read again once a day.
+/// link, a list file or an artist. A source is read for its songs and albums, which
+/// are items of their own under it, and read again once a day.
 /// </summary>
+/// <param name="Review">
+/// For a source: a preview of it and what was chosen there. The item excludes exactly what the
+/// choice leaves out, and that stays so when the source is read again. Never stored.
+/// </param>
+/// <param name="NewOnly">
+/// For a source being added: what it lists when first read is excluded, so only what later reads
+/// find new is wanted. Cleared by that first read.
+/// </param>
 public sealed record WishlistItemRequestDto(
     JobDraftDto Job,
-    IReadOnlyList<string>? ProfileNames = null);
+    IReadOnlyList<string>? ProfileNames = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WishlistReviewDto? Review = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? NewOnly = null);
+
+/// <summary>A job preview and the selection made in it, as a preview is committed with.</summary>
+public sealed record WishlistReviewDto(
+    [property: JsonRequired] Guid PreviewId,
+    [property: JsonRequired] long Revision,
+    RefSelectionExpressionDto Selection,
+    IReadOnlyList<JobPreviewSelectionOverrideDto>? SubtreeOverrides = null);
 
 /// <param name="Job">
 /// The run the item shows: its latest download, or the search entry holding its
-/// results. Null when nothing was found and there is nothing to open.
+/// results; for a source, a read that failed. Null when nothing was found and there is nothing to open.
 /// </param>
-/// <param name="Result">For a source, the job list its latest read produced.</param>
+/// <param name="Title">For a source, the name its last read gave it: a playlist's or an artist's.</param>
+/// <param name="ParentItemId">The source this song or album belongs to, when it is one a source lists.</param>
+/// <param name="Excluded">Listed by its source but not wanted: it is neither searched for nor counted.</param>
+/// <param name="MemberCount">For a source, the songs and albums it lists that are wanted. Zero until it is read.</param>
+/// <param name="WaitingMemberCount">How many of those are not downloaded yet.</param>
+/// <param name="ExcludedMemberCount">How many it lists that are excluded.</param>
 /// <param name="Checking">A check is running now.</param>
 /// <param name="HasNews">Something was found or downloaded since the wishlist was last looked at.</param>
 public sealed record WishlistItemDto(
@@ -73,7 +96,12 @@ public sealed record WishlistItemDto(
     DateTimeOffset? LastCheckedAtUtc,
     DateTimeOffset? FoundAtUtc,
     JobSummaryDto? Job = null,
-    JobSummaryDto? Result = null);
+    Guid? ParentItemId = null,
+    bool Excluded = false,
+    int MemberCount = 0,
+    int WaitingMemberCount = 0,
+    int ExcludedMemberCount = 0,
+    string? Title = null);
 
 public sealed record MoveWishlistItemRequestDto([property: JsonRequired] Guid WishlistId);
 

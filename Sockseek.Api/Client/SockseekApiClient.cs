@@ -1054,6 +1054,18 @@ public sealed class SockseekApiClient
     public Task<IReadOnlyList<WishlistItemDto>> GetWishlistItemsAsync(Guid wishlistId, CancellationToken ct = default)
         => GetRequiredAsync<IReadOnlyList<WishlistItemDto>>($"api/wishlists/{wishlistId}/items", ct);
 
+    /// <summary>The songs and albums of a source item.</summary>
+    public Task<IReadOnlyList<WishlistItemDto>> GetWishlistItemMembersAsync(Guid itemId, CancellationToken ct = default)
+        => GetRequiredAsync<IReadOnlyList<WishlistItemDto>>($"api/wishlists/items/{itemId}/members", ct);
+
+    /// <summary>The rows of a preview of a source item that it excludes now.</summary>
+    public Task<IReadOnlyList<string>> GetWishlistItemExcludedRefsAsync(Guid itemId, Guid previewId, long revision, CancellationToken ct = default)
+        => GetRequiredAsync<IReadOnlyList<string>>($"api/wishlists/items/{itemId}/excluded?previewId={previewId}&revision={revision}", ct);
+
+    /// <summary>Excludes one of a source's songs or albums, or wants it again.</summary>
+    public Task<WishlistItemDto> SetWishlistItemExcludedAsync(Guid itemId, bool excluded, CancellationToken ct = default)
+        => PostWithoutBodyAsync<WishlistItemDto>($"api/wishlists/items/{itemId}/excluded?value={(excluded ? "true" : "false")}", ct);
+
     public Task<WishlistItemDto> AddWishlistItemAsync(Guid wishlistId, WishlistItemRequestDto request, CancellationToken ct = default)
         => PostRequiredAsync<WishlistItemDto, WishlistItemRequestDto>($"api/wishlists/{wishlistId}/items", request, ct);
 

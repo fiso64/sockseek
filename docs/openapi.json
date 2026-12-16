@@ -10071,7 +10071,7 @@
         "tags": [
           "Wishlists"
         ],
-        "summary": "Lists a wishlist's items, newest first, each with the run it shows.",
+        "summary": "Lists a wishlist's items, newest first, each with the run it shows. A source's songs and albums are listed through it.",
         "parameters": [
           {
             "name": "wishlistId",
@@ -10121,7 +10121,7 @@
           "Wishlists"
         ],
         "summary": "Adds an item to a wishlist and searches for it at once, unless the wishlist leaves that for later.",
-        "description": "A client may choose the item's ID with itemId, to show the item before this answers. search=false leaves the item for the next check even when the wishlist searches on add, for an item that was just searched for. The item is a song, an album, or a source: a playlist link, or a list or CSV file. A search-only wishlist takes songs and albums only.",
+        "description": "A client may choose the item's ID with itemId, to show the item before this answers. search=false leaves the item for the next check even when the wishlist searches on add, for an item that was just searched for. The item is a song, an album, or a source: a playlist or artist link, or a list or CSV file. A source is read at once for its songs and albums; with a review, what was not chosen there is excluded. A search-only wishlist takes songs and albums only.",
         "parameters": [
           {
             "name": "wishlistId",
@@ -10205,7 +10205,7 @@
           "Wishlists"
         ],
         "summary": "Replaces an item's query and settings.",
-        "description": "An item not yet fulfilled is checked again at once.",
+        "description": "An item not yet fulfilled is checked again at once. With a review of a source, the item excludes exactly what was not chosen there.",
         "parameters": [
           {
             "name": "itemId",
@@ -10334,6 +10334,193 @@
           },
           "required": true
         },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WishlistItemDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked."
+          },
+          "403": {
+            "description": "Access denied."
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ]
+      }
+    },
+    "/api/wishlists/items/{itemId}/members": {
+      "get": {
+        "tags": [
+          "Wishlists"
+        ],
+        "summary": "Lists the songs and albums of a source, in its order, each with the run it shows.",
+        "description": "They are items like any other: each is checked on the schedule, can be checked now, and opened. They cannot be changed, moved or removed, only excluded.",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WishlistItemDto"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked."
+          },
+          "403": {
+            "description": "Access denied."
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ]
+      }
+    },
+    "/api/wishlists/items/{itemId}/excluded": {
+      "get": {
+        "tags": [
+          "Wishlists"
+        ],
+        "summary": "Lists the rows of a job preview that a source item excludes.",
+        "description": "A review of an item starts from these: its preview's rows for songs and albums the item excludes now.",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "previewId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked."
+          },
+          "403": {
+            "description": "Access denied."
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Wishlists"
+        ],
+        "summary": "Excludes one of a source's songs or albums, or wants it again.",
+        "description": "An excluded one is not searched for and stays excluded when the source is read again.",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "value",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -31759,14 +31946,36 @@
               }
             ]
           },
-          "result": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/JobSummaryDto"
-              }
+          "parentItemId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "excluded": {
+            "type": "boolean",
+            "default": false
+          },
+          "memberCount": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "waitingMemberCount": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "excludedMemberCount": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
             ]
           }
         }
@@ -31788,6 +31997,22 @@
             "items": {
               "type": "string"
             }
+          },
+          "review": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WishlistReviewDto"
+              }
+            ]
+          },
+          "newOnly": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         }
       },
@@ -31797,6 +32022,36 @@
           "Found",
           "Fulfilled"
         ]
+      },
+      "WishlistReviewDto": {
+        "required": [
+          "previewId",
+          "revision",
+          "selection"
+        ],
+        "type": "object",
+        "properties": {
+          "previewId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "selection": {
+            "$ref": "#/components/schemas/RefSelectionExpressionDto"
+          },
+          "subtreeOverrides": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/JobPreviewSelectionOverrideDto"
+            }
+          }
+        }
       },
       "WishlistSettingsDto": {
         "required": [

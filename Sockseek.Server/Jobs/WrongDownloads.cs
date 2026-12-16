@@ -33,6 +33,7 @@ public sealed class WrongDownloads(JobSubmissions submissions, JobReadService jo
         var rerun = !request.SearchAgain ? null
             : item?.Job ?? await submissions.SearchAgainAsync(jobId, peer, ct)
             ?? throw new InvalidOperationException("The job's saved request is no longer available.");
+        if (item is { Job: null } && rerun != null) await wishlists.FollowAsync(item.Value.ItemId, rerun, ct);
         // Only once the new search is accepted: a refused request leaves the files alone.
         int deleted = request.DeleteFiles ? Delete(files, album: job.Display.Kind == ServerJobKind.Album) : 0;
         logger.LogInformation(

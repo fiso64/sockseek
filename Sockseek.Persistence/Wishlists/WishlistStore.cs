@@ -13,15 +13,21 @@ public sealed record StoredWishlist(
 
 /// <param name="RequestJson">The item's job draft and its own profiles.</param>
 /// <param name="HasNews">Found or downloaded since the item was last opened.</param>
-/// <param name="MemberCount">For a source, the songs and albums its last read listed. Zero until one has finished.</param>
-/// <param name="MissingCount">How many of those were not downloaded.</param>
+/// <param name="ParentId">The source this item is a member of: one of the songs or albums its reads list.</param>
+/// <param name="MemberKey">What tells a source's members apart, so a later read finds each again.</param>
+/// <param name="Excluded">A member the source lists but that is not wanted.</param>
+/// <param name="Position">A member's place in its source's last read.</param>
+/// <param name="Title">What a source's last read named it: the playlist's or artist's name.</param>
 /// <param name="NewsSeen">The wishlist was opened since: the news no longer counts towards its badge.</param>
 /// <param name="JobId">The root job of the run the item shows: its download, or the search entry holding its results.</param>
-/// <param name="ResultJobId">For a source, the job list its last read produced.</param>
 public sealed record StoredWishlistItem(
     Guid Id, Guid WishlistId, string RequestJson, bool IsSource, string State, bool HasNews,
     DateTimeOffset AddedAt, DateTimeOffset? LastCheckedAt = null, DateTimeOffset? FoundAt = null,
-    Guid? JobId = null, Guid? SubmissionId = null, Guid? ResultJobId = null, int ResultCount = 0, bool NewsSeen = false, int MemberCount = 0, int MissingCount = 0);
+    Guid? JobId = null, Guid? SubmissionId = null, int ResultCount = 0, bool NewsSeen = false,
+    Guid? ParentId = null, string? MemberKey = null, bool Excluded = false, int Position = 0, string? Title = null);
+
+/// <summary>A source's members that are wanted, and how many of them wait, are excluded, or have news.</summary>
+public sealed record WishlistMemberCounts(int Wanted, int Waiting, int Excluded, int News);
 
 /// <summary>
 /// Wishlists and their items. Every item change is one read-modify-write on the
@@ -31,17 +37,20 @@ public sealed class WishlistStore(IDbContextFactory<SockseekDbContext> readers, 
 {
     public const string Fulfilled = "Fulfilled";
 
-    private const string WishlistColumns = """
+    // The songs and albums wanted: a source counts as its members, and as one until a read has listed them.
+    private const string Wanted = """
+        i.excluded = 0 AND (i.is_source = 0 OR NOT EXISTS (SELECT 1 FROM wishlist_items m WHERE m.parent_id = i.id))
+        """;
+    private const string WishlistColumns = $"""
         w.id, w.name, w.on_found, w.automatic, w.options_json, w.created_at_utc,
-        (SELECT coalesce(sum(max(i.member_count, 1)), 0) FROM wishlist_items i WHERE i.wishlist_id = w.id),
-        (SELECT coalesce(sum(CASE WHEN i.member_count > 0 THEN i.missing_count ELSE i.state = 'Waiting' END), 0)
-            FROM wishlist_items i WHERE i.wishlist_id = w.id),
+        (SELECT count(*) FROM wishlist_items i WHERE i.wishlist_id = w.id AND {Wanted}),
+        (SELECT count(*) FROM wishlist_items i WHERE i.wishlist_id = w.id AND {Wanted} AND i.state = 'Waiting'),
         (SELECT count(*) FROM wishlist_items i WHERE i.wishlist_id = w.id AND i.has_news <> 0 AND i.news_seen = 0),
         w.search_on_add
         """;
     private const string ItemColumns = """
         id, wishlist_id, request_json, is_source, state, has_news, added_at_utc, last_checked_at_utc,
-        found_at_utc, job_id, submission_id, result_job_id, result_count, news_seen, member_count, missing_count
+        found_at_utc, job_id, submission_id, result_count, news_seen, parent_id, member_key, excluded, position, title
         """;
 
     public Task<List<StoredWishlist>> ReadWishlistsAsync(CancellationToken ct = default)
@@ -56,17 +65,37 @@ public sealed class WishlistStore(IDbContextFactory<SockseekDbContext> readers, 
         => (await ReadAsync("SELECT count(*) FROM wishlist_items WHERE has_news <> 0 AND news_seen = 0", [],
             row => row.GetInt32(0), ct).ConfigureAwait(false)).Single();
 
+    /// <summary>A wishlist's own items, newest first; a source's members are read through it.</summary>
     public Task<List<StoredWishlistItem>> ReadItemsAsync(Guid wishlistId, CancellationToken ct = default)
-        => ReadAsync($"SELECT {ItemColumns} FROM wishlist_items WHERE wishlist_id = $id ORDER BY added_at_utc DESC, id",
+        => ReadAsync($"SELECT {ItemColumns} FROM wishlist_items WHERE wishlist_id = $id AND parent_id IS NULL ORDER BY added_at_utc DESC, id",
             [P("$id", wishlistId)], ReadItem, ct);
+
+    /// <summary>A source's members in the order its reads listed them.</summary>
+    public Task<List<StoredWishlistItem>> ReadMembersAsync(Guid sourceId, CancellationToken ct = default)
+        => ReadAsync($"SELECT {ItemColumns} FROM wishlist_items WHERE parent_id = $id ORDER BY position, id",
+            [P("$id", sourceId)], ReadItem, ct);
+
+    /// <summary>Member counts of every source of a wishlist that has members.</summary>
+    public async Task<Dictionary<Guid, WishlistMemberCounts>> CountMembersAsync(Guid wishlistId, CancellationToken ct = default)
+        => (await ReadAsync("""
+            SELECT parent_id, sum(excluded = 0), sum(excluded = 0 AND state = 'Waiting'), sum(excluded <> 0), sum(has_news <> 0)
+            FROM wishlist_items WHERE wishlist_id = $id AND parent_id IS NOT NULL GROUP BY parent_id
+            """, [P("$id", wishlistId)],
+            row => (Id: Guid.Parse(row.GetString(0)), Counts: new WishlistMemberCounts(row.GetInt32(1), row.GetInt32(2), row.GetInt32(3), row.GetInt32(4))),
+            ct).ConfigureAwait(false)).ToDictionary(row => row.Id, row => row.Counts);
+
+    /// <summary>Whether any item still shows a run of this submission.</summary>
+    public async Task<bool> ShowsSubmissionAsync(Guid submissionId, CancellationToken ct = default)
+        => (await ReadAsync("SELECT 1 FROM wishlist_items WHERE submission_id = $id LIMIT 1", [P("$id", submissionId)],
+            row => row.GetInt32(0), ct).ConfigureAwait(false)).Count > 0;
 
     public async Task<StoredWishlistItem?> ReadItemAsync(Guid id, CancellationToken ct = default)
         => (await ReadAsync($"SELECT {ItemColumns} FROM wishlist_items WHERE id = $id", [P("$id", id)], ReadItem, ct)
             .ConfigureAwait(false)).SingleOrDefault();
 
-    /// <summary>The item whose shown run belongs to a submission.</summary>
+    /// <summary>The item whose shown run is a submission. A source's members share theirs, and are found by job.</summary>
     public async Task<StoredWishlistItem?> FindItemBySubmissionAsync(Guid submissionId, CancellationToken ct = default)
-        => (await ReadAsync($"SELECT {ItemColumns} FROM wishlist_items WHERE submission_id = $id LIMIT 1",
+        => (await ReadAsync($"SELECT {ItemColumns} FROM wishlist_items WHERE submission_id = $id AND parent_id IS NULL LIMIT 1",
             [P("$id", submissionId)], ReadItem, ct).ConfigureAwait(false)).SingleOrDefault();
 
     /// <summary>The item that shows this job as its run.</summary>
@@ -80,14 +109,15 @@ public sealed class WishlistStore(IDbContextFactory<SockseekDbContext> readers, 
 
     /// <summary>
     /// Items of automatic wishlists that are due a check, longest unchecked first:
-    /// queries not yet fulfilled, and sources last read before <paramref name="sourcesReadBefore"/>.
+    /// songs and albums not yet fulfilled, a source's among them, and sources last read before
+    /// <paramref name="sourcesReadBefore"/>.
     /// </summary>
     public Task<List<StoredWishlistItem>> ReadDueItemsAsync(DateTimeOffset sourcesReadBefore, int limit, CancellationToken ct = default)
         => ReadAsync($"""
             SELECT {string.Join(", ", ItemColumns.Split(',').Select(column => "i." + column.Trim()))}
             FROM wishlist_items i JOIN wishlists w ON w.id = i.wishlist_id
             WHERE w.automatic <> 0 AND (
-                (i.is_source = 0 AND i.state <> 'Fulfilled')
+                (i.is_source = 0 AND i.state <> 'Fulfilled' AND i.excluded = 0)
                 OR (i.is_source <> 0 AND coalesce(i.last_checked_at_utc, 0) < $before))
             ORDER BY coalesce(i.last_checked_at_utc, 0), i.added_at_utc
             LIMIT $limit
@@ -139,8 +169,35 @@ public sealed class WishlistStore(IDbContextFactory<SockseekDbContext> readers, 
             return true;
         }, ct);
 
+    /// <summary>
+    /// Changes a source's members as one change on what they are now: <paramref name="change"/> gets the
+    /// members and names those to save and to delete.
+    /// </summary>
+    public Task ChangeMembersAsync(Guid sourceId,
+        Func<List<StoredWishlistItem>, (IReadOnlyList<StoredWishlistItem> Save, IReadOnlyList<Guid> Delete)> change,
+        CancellationToken ct = default)
+        => writes.ExecuteAsync(async (db, token) =>
+        {
+            var (save, delete) = change(await SqliteReadQuery.ReadAsync(db,
+                $"SELECT {ItemColumns} FROM wishlist_items WHERE parent_id = $id", [P("$id", sourceId)], ReadItem, token).ConfigureAwait(false));
+            foreach (var item in save) await SaveItemAsync(db, item, token).ConfigureAwait(false);
+            foreach (Guid id in delete)
+                await db.Database.ExecuteSqlRawAsync("DELETE FROM wishlist_items WHERE id = $id", [P("$id", id)], token).ConfigureAwait(false);
+            return true;
+        }, ct);
+
+    /// <summary>Deletes an item, and with a source its members.</summary>
     public Task<bool> DeleteItemAsync(Guid id, CancellationToken ct = default)
-        => WriteAsync("DELETE FROM wishlist_items WHERE id = $id", [P("$id", id)], ct);
+        => WriteAsync("DELETE FROM wishlist_items WHERE parent_id = $id; DELETE FROM wishlist_items WHERE id = $id", [P("$id", id)], ct);
+
+    /// <summary>Moves an item, and with a source its members.</summary>
+    public Task<bool> MoveItemAsync(Guid id, Guid wishlistId, CancellationToken ct = default)
+        => WriteAsync("UPDATE wishlist_items SET wishlist_id = $wishlist WHERE id = $id OR parent_id = $id",
+            [P("$id", id), P("$wishlist", wishlistId)], ct);
+
+    /// <summary>The item was opened: neither it nor its members are news.</summary>
+    public Task<bool> MarkItemSeenAsync(Guid id, CancellationToken ct = default)
+        => WriteAsync("UPDATE wishlist_items SET has_news = 0 WHERE (id = $id OR parent_id = $id) AND has_news <> 0", [P("$id", id)], ct);
 
     public Task<bool> MarkSeenAsync(Guid wishlistId, CancellationToken ct = default)
         => WriteAsync("UPDATE wishlist_items SET news_seen = 1 WHERE wishlist_id = $id AND has_news <> 0 AND news_seen = 0",
@@ -162,22 +219,23 @@ public sealed class WishlistStore(IDbContextFactory<SockseekDbContext> readers, 
     private static Task SaveItemAsync(SockseekDbContext db, StoredWishlistItem item, CancellationToken ct)
         => db.Database.ExecuteSqlRawAsync("""
             INSERT INTO wishlist_items(id, wishlist_id, request_json, is_source, state, has_news, added_at_utc,
-                last_checked_at_utc, found_at_utc, job_id, submission_id, result_job_id, result_count, news_seen,
-                member_count, missing_count)
-            VALUES ($id, $wishlist, $request, $source, $state, $news, $added, $checked, $found, $job, $submission, $result, $count, $seen,
-                $members, $missing)
+                last_checked_at_utc, found_at_utc, job_id, submission_id, result_count, news_seen,
+                parent_id, member_key, excluded, position, title)
+            VALUES ($id, $wishlist, $request, $source, $state, $news, $added, $checked, $found, $job, $submission, $count, $seen,
+                $parent, $key, $excluded, $position, $title)
             ON CONFLICT(id) DO UPDATE SET wishlist_id = excluded.wishlist_id, request_json = excluded.request_json,
                 is_source = excluded.is_source, state = excluded.state, has_news = excluded.has_news,
                 last_checked_at_utc = excluded.last_checked_at_utc, found_at_utc = excluded.found_at_utc,
                 job_id = excluded.job_id, submission_id = excluded.submission_id,
-                result_job_id = excluded.result_job_id, result_count = excluded.result_count, news_seen = excluded.news_seen,
-                member_count = excluded.member_count, missing_count = excluded.missing_count
+                result_count = excluded.result_count, news_seen = excluded.news_seen,
+                parent_id = excluded.parent_id, member_key = excluded.member_key, excluded = excluded.excluded,
+                position = excluded.position, title = excluded.title
             """, [P("$id", item.Id), P("$wishlist", item.WishlistId), P("$request", item.RequestJson),
                 P("$source", item.IsSource), P("$state", item.State), P("$news", item.HasNews),
                 P("$added", item.AddedAt.ToUnixTimeMilliseconds()), P("$checked", item.LastCheckedAt?.ToUnixTimeMilliseconds()),
                 P("$found", item.FoundAt?.ToUnixTimeMilliseconds()), P("$job", item.JobId), P("$submission", item.SubmissionId),
-                P("$result", item.ResultJobId), P("$count", item.ResultCount), P("$seen", item.NewsSeen),
-                P("$members", item.MemberCount), P("$missing", item.MissingCount)], ct);
+                P("$count", item.ResultCount), P("$seen", item.NewsSeen),
+                P("$parent", item.ParentId), P("$key", item.MemberKey), P("$excluded", item.Excluded), P("$position", item.Position), P("$title", item.Title)], ct);
 
     private async Task<List<T>> ReadAsync<T>(string sql, object[] parameters, Func<DbDataReader, T> read, CancellationToken ct)
     {
@@ -205,8 +263,8 @@ public sealed class WishlistStore(IDbContextFactory<SockseekDbContext> readers, 
     private static StoredWishlistItem ReadItem(DbDataReader row)
         => new(Guid.Parse(row.GetString(0)), Guid.Parse(row.GetString(1)), row.GetString(2), row.GetInt64(3) != 0,
             row.GetString(4), row.GetInt64(5) != 0, DateTimeOffset.FromUnixTimeMilliseconds(row.GetInt64(6)),
-            Time(row, 7), Time(row, 8), Id(row, 9), Id(row, 10), Id(row, 11), row.GetInt32(12), row.GetInt64(13) != 0,
-            row.GetInt32(14), row.GetInt32(15));
+            Time(row, 7), Time(row, 8), Id(row, 9), Id(row, 10), row.GetInt32(11), row.GetInt64(12) != 0,
+            Id(row, 13), row.IsDBNull(14) ? null : row.GetString(14), row.GetInt64(15) != 0, row.GetInt32(16), row.IsDBNull(17) ? null : row.GetString(17));
 
     private static DateTimeOffset? Time(DbDataReader row, int ordinal)
         => row.IsDBNull(ordinal) ? null : DateTimeOffset.FromUnixTimeMilliseconds(row.GetInt64(ordinal));

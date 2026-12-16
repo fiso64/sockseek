@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { DaemonApiError } from '../../api/http';
   import { untrack } from 'svelte';
   import Icon from '../../components/Icon.svelte';
   import EmptyState from '../../components/EmptyState.svelte';
@@ -16,6 +17,7 @@
   import { RunningJobs } from '../jobs/job-list.svelte';
   import Submenu from '../../components/Submenu.svelte';
   import type { JobSummaryDto, Schema } from '../../api/types';
+  import LoadMoreButton from '../../components/LoadMoreButton.svelte';
   import { formatCount } from '../../app/format';
   import { phoneLayout } from '../../app/phone.svelte';
   import { randomUUID } from '../../app/uuid';
@@ -62,14 +64,62 @@
   let searchOnly = $derived(selected?.settings.onFound === 'SearchOnly');
   // What is new comes first, then what is still looked for, then what is done; each keeps
   // its newest-first order. Headed only when there is more than one kind to tell apart.
+  // What was new when the wishlist was opened stays under that heading while it is looked at:
+  // opening an item marks it seen, and the row should not jump away under the pointer.
+  let keptNew = $state.raw<{ wishlistId: string; ids: ReadonlySet<string> }>({ wishlistId: '', ids: new Set() });
+  const isNew = (item: Item) => Boolean(item.hasNews) || keptNew.ids.has(item.itemId);
   let itemSections = $derived.by(() => {
     const groups = [
-      { id: 'new', title: searchOnly ? 'New results' : 'Newly downloaded', rows: (rows ?? []).filter(item => item.hasNews) },
-      { id: 'remaining', title: 'Remaining', rows: (rows ?? []).filter(item => !item.hasNews && item.state === 'Waiting') },
-      { id: 'done', title: searchOnly ? 'Found' : 'Downloaded', rows: (rows ?? []).filter(item => !item.hasNews && item.state !== 'Waiting') },
+      { id: 'new', title: searchOnly ? 'New results' : 'Newly downloaded', rows: (rows ?? []).filter(isNew) },
+      { id: 'remaining', title: 'Remaining', rows: (rows ?? []).filter(item => !isNew(item) && item.state === 'Waiting') },
+      { id: 'done', title: searchOnly ? 'Found' : 'Downloaded', rows: (rows ?? []).filter(item => !isNew(item) && item.state !== 'Waiting') },
     ].filter(group => group.rows.length);
-    return groups.map(group => ({ ...group, headed: groups.length > 1 }));
+    // Counted as the wishlist counts: songs and albums, those a playlist, file or artist lists among them.
+    const wanted = (item: Item) => (item.memberCount ?? 0) + (item.excludedMemberCount ?? 0) > 0 ? item.memberCount ?? 0 : 1;
+    return groups.map(group => ({ ...group, headed: groups.length > 1, count: group.rows.reduce((sum, item) => sum + wanted(item), 0) }));
   });
+  // A source opens into the songs and albums it lists, read while it is open.
+  const memberPage = 200;
+  let opened = $state.raw<ReadonlyMap<string, number>>(new Map());
+  let members = $state.raw<ReadonlyMap<string, Item[]>>(new Map());
+  const isSource = (item: Item) => item.request.job.kind === 'Extract' && !item.parentItemId;
+  // Only of sources still on the list: one that was removed while open has nothing to read.
+  const openedIds = $derived((items?.rows ?? []).filter(item => opened.has(item.itemId)).map(item => item.itemId).sort().join(','));
+  $effect(() => {
+    revision;
+    const ids = openedIds ? openedIds.split(',') : [];
+    if (!connected || !ids.length) return;
+    const abort = new AbortController();
+    for (const id of ids) {
+      daemonApi.getWishlistItemMembers(id, abort.signal).then(next => {
+        if (!abort.signal.aborted) members = new Map(untrack(() => members)).set(id, next);
+      }, cause => {
+        if (abort.signal.aborted) return;
+        // Removed while it was open: there is nothing to show, and nothing went wrong.
+        if (cause instanceof DaemonApiError && cause.status === 404) { const next = new Map(untrack(() => opened)); next.delete(id); opened = next; }
+        else actionError = failed(cause);
+      });
+    }
+    return () => abort.abort();
+  });
+
+  function toggleSource(item: Item): void {
+    const next = new Map(opened);
+    if (!next.delete(item.itemId)) next.set(item.itemId, memberPage);
+    opened = next;
+    if (item.hasNews) void daemonApi.markWishlistItemSeen(item.itemId).catch(() => {});
+  }
+
+  /** How much of what a source lists is still looked for. */
+  // A source that was not read yet, or lists nothing, has nothing to open into.
+  const hasMembers = (item: Item) => (item.memberCount ?? 0) + (item.excludedMemberCount ?? 0) > 0;
+  function sourceNote(item: Item): string | undefined {
+    const count = item.memberCount ?? 0, waiting = item.waitingMemberCount ?? 0, excluded = item.excludedMemberCount ?? 0;
+    if (!count && !excluded) return item.lastCheckedAtUtc ? 'no items' : 'not read yet';
+    return [...(!count ? [] : [waiting && waiting !== count ? `${formatCount(waiting)} of ${formatCount(count)} remaining` : `${formatCount(count)} ${count === 1 ? 'item' : 'items'}`]),
+      ...(excluded ? [`${formatCount(excluded)} excluded`] : [])].join(' · ');
+  }
+
   let settings = $state<{ wishlist: Wishlist | null } | null>(null);
   let wrong = $state<Item | null>(null);
   let running = $state<string | null>(null);
@@ -88,7 +138,8 @@
   function addItem(request: Schema<'WishlistItemRequestDto'>): void {
     const wishlist = selected!;
     const item: Item = { itemId: randomUUID(), wishlistId: wishlist.wishlistId, request, state: 'Waiting', hasNews: false,
-      checking: wishlist.settings.searchOnAdd ?? true, addedAtUtc: new Date().toISOString() };
+      checking: wishlist.settings.searchOnAdd ?? true, addedAtUtc: new Date().toISOString(),
+      excluded: false, memberCount: 0, waitingMemberCount: 0, excludedMemberCount: 0 };
     const settle = () => { added = added.filter(other => other.itemId !== item.itemId); };
     actionError = null;
     added = [item, ...added];
@@ -137,6 +188,9 @@
     daemonApi.getWishlistItems(id, abort.signal).then(next => {
       if (abort.signal.aborted) return;
       items = { wishlistId: id, rows: next };
+      const kept = untrack(() => keptNew);
+      const fresh = next.filter(item => item.hasNews && !(kept.wishlistId === id && kept.ids.has(item.itemId))).map(item => item.itemId);
+      if (kept.wishlistId !== id || fresh.length) keptNew = { wishlistId: id, ids: new Set([...(kept.wishlistId === id ? kept.ids : []), ...fresh]) };
       itemsError = null;
       // Opening a wishlist clears its count; each item stays marked until it is opened itself.
       if (untrack(() => selected?.newCount)) void daemonApi.markWishlistSeen(id).catch(() => {});
@@ -147,11 +201,11 @@
   // Runs still in progress report their own progress; the list provides their first value.
   const runningJobs = new RunningJobs();
   const shown = (item: Item): JobSummaryDto | null => {
-    const job = item.result ?? item.job ?? null;
+    const job = item.job ?? null;
     // Once the list says a run has ended, its last live report is out of date.
     return job && (job.lifecycle.lifecycleState === 'Terminal' ? job : runningJobs.rows.get(job.jobId) ?? job);
   };
-  const activeJobIds = $derived((rows ?? []).map(item => item.result ?? item.job)
+  const activeJobIds = $derived([...(rows ?? []), ...[...opened.keys()].flatMap(id => members.get(id) ?? [])].map(item => item.job)
     .filter(job => job && job.lifecycle.lifecycleState !== 'Terminal').map(job => job!.jobId).sort().join(','));
   $effect(() => {
     const ids = activeJobIds ? activeJobIds.split(',') : [];
@@ -190,7 +244,7 @@
     const job = item.request.job;
     const named = job.kind === 'Song' ? [job.songQuery.artist, job.songQuery.title]
       : job.kind === 'Album' ? [job.albumQuery.artist, job.albumQuery.album] : [];
-    return named.filter(Boolean).join(' — ') || jobName(item.job) || (job.kind === 'Extract' && job.input) || 'Uploaded file';
+    return named.filter(Boolean).join(' — ') || item.title || jobName(item.job) || (job.kind === 'Extract' && job.input) || 'Uploaded file';
   }
 
   function itemMark(item: Item): { word: string; tone: string } {
@@ -204,12 +258,14 @@
    */
   function itemStatus(item: Item, job: JobSummaryDto | null): { label: string; tone: string } | null | undefined {
     if (job && job.lifecycle.lifecycleState !== 'Terminal') return undefined;
-    if (item.checking) return { label: 'Searching', tone: 'searching' };
+    if (item.excluded) return { label: 'Excluded', tone: 'pending' };
+    if (item.checking) return { label: isSource(item) ? 'Reading' : 'Searching', tone: 'searching' };
     return !searchOnly && (item.state === 'Fulfilled' || item.hasNews) ? { label: 'Downloaded', tone: 'complete' } : null;
   }
 
   // An uploaded file is kept as its text, which the dialog cannot show.
-  const editable = (item: Item) => !(item.request.job.kind === 'Extract' && item.request.job.inputText);
+  // One of a source's is changed through the source.
+  const editable = (item: Item) => !item.parentItemId && !(item.request.job.kind === 'Extract' && item.request.job.inputText);
   // A wrong download is one this wishlist chose and fetched itself.
   const canBeWrong = (item: Item) => !searchOnly && item.state === 'Fulfilled' && item.request.job.kind !== 'Extract'
     && item.job?.lifecycle.lifecycleState === 'Terminal';
@@ -223,6 +279,22 @@
     actionError = null;
     try { await action(); }
     catch (cause) { actionError = failed(cause); }
+  }
+
+  // Shown at once; the daemon's answer, or the next read, puts right whatever it did not accept.
+  async function setExcluded(member: Item, excluded: boolean): Promise<void> {
+    const sourceId = member.parentItemId!;
+    const show = (change: (item: Item) => Item) => {
+      const listed = members.get(sourceId);
+      if (listed) members = new Map(members).set(sourceId, listed.map(item => item.itemId === member.itemId ? change(item) : item));
+    };
+    show(item => ({ ...item, excluded }));
+    actionError = null;
+    try { await daemonApi.setWishlistItemExcluded(member.itemId, excluded); }
+    catch (cause) {
+      show(item => ({ ...item, excluded: member.excluded }));
+      actionError = failed(cause);
+    }
   }
 
   async function runNow(): Promise<void> {
@@ -314,53 +386,23 @@
           {/if}
           {#each itemSections as section (section.id)}
           <section class="wishlist-item-section" data-testid={`wishlist-section-${section.id}`}>
-          {#if section.headed}<header class="job-section-heading"><h3>{section.title}</h3><span>{formatCount(section.rows.length)}</span></header>{/if}
+          {#if section.headed}<header class="job-section-heading"><h3>{section.title}</h3><span>{formatCount(section.count)}</span></header>{/if}
           <div class="search-history-list separate">
             {#each section.rows as item (item.itemId)}
-              {@const job = shown(item)}
-              {@const title = itemTitle(item)}
-              <!-- With nothing found there is nothing to open: the row opens the item itself. -->
-              <JobRow {job} transfer={runningJobs.transfer(job?.jobId)} separate
-                entry={{ title, mark: itemMark(item), testId: 'wishlist-item', state: item.state, status: itemStatus(item, job),
-                  unseen: item.hasNews, hideOutcome: searchOnly || item.state === 'Fulfilled', openable: editable(item),
-                  note: item.state === 'Waiting' && item.lastCheckedAtUtc && !item.checking && item.request.job.kind === 'Extract' ? 'items still missing' : undefined,
-                  open: () => {
-                    if (!job) { if (editable(item)) edit(item); return; }
-                    if (item.hasNews) void daemonApi.markWishlistItemSeen(item.itemId).catch(() => {});
-                    onopenjob(job, selected!);
-                  } }}
-                oncancel={(running) => void act(() => daemonApi.cancelJob(running.jobId))}>
-                {#snippet lead()}
-                  {#if item.state === 'Fulfilled' && item.foundAtUtc}<span>downloaded <RelativeTime timestamp={item.foundAtUtc} lowercase /></span>{:else if item.lastCheckedAtUtc}<span>searched <RelativeTime timestamp={item.lastCheckedAtUtc} lowercase /></span>{:else}<span>added <RelativeTime timestamp={item.addedAtUtc} lowercase /></span>{/if}
-                {/snippet}
-                {#snippet actions()}
-                  {@const others = (wishlists ?? []).filter(wishlist => wishlist.wishlistId !== item.wishlistId)}
-                  <MenuButton label={`More for ${title}`} icon="more" class="button quiet search-history-remove" menuClass="wishlist-item-menu" testId="wishlist-item-menu">
-                    {#snippet children(close)}
-                      <button type="button" role="menuitem" class="menu-item" data-testid="wishlist-item-run" disabled={item.checking || !connected}
-                        onclick={() => { close(); void act(() => daemonApi.runWishlistItem(item.itemId)); }}>Run now</button>
-                      {#if editable(item)}
-                        <button type="button" role="menuitem" class="menu-item" data-testid="wishlist-item-edit" onclick={() => { close(); edit(item); }}>Edit…</button>
-                      {/if}
-                      {#if canBeWrong(item)}
-                        <button type="button" role="menuitem" class="menu-item" data-testid="wishlist-item-wrong" disabled={!connected} onclick={() => { close(); wrong = item; }}>Wrong download…</button>
-                      {/if}
-                      {#if others.length}
-                        <Submenu label="Move to" testId="wishlist-item-move">
-                          {#each others as wishlist (wishlist.wishlistId)}
-                            <button type="button" role="menuitem" class="menu-item" disabled={!connected}
-                              onclick={() => { close(); void act(() => daemonApi.moveWishlistItem(item.itemId, wishlist.wishlistId)); }}>{wishlist.settings.name}</button>
-                          {/each}
-                        </Submenu>
-                      {/if}
-                    {/snippet}
-                  </MenuButton>
-                {/snippet}
-                {#snippet remove()}
-                  <button type="button" data-testid="wishlist-item-remove" class="button quiet danger search-history-remove" aria-label={`Remove ${title}`} title="Remove from wishlist"
-                    disabled={!connected} onclick={() => removeItem(item)}><Icon name="trash" /></button>
-                {/snippet}
-              </JobRow>
+              {@render row(item)}
+              {#if opened.has(item.itemId)}
+                {@const listed = members.get(item.itemId)}
+                {@const limit = opened.get(item.itemId) ?? memberPage}
+                <div class="wishlist-members" data-testid="wishlist-members">
+                  {#if !listed}<LoadingIndicator label="Loading items" />{/if}
+                  {#each (listed ?? []).slice(0, limit) as member (member.itemId)}
+                    <div class="wishlist-member" class:excluded={member.excluded}>{@render row(member)}</div>
+                  {/each}
+                  {#if listed && listed.length > limit}
+                    <LoadMoreButton onclick={() => (opened = new Map(opened).set(item.itemId, limit + memberPage))} />
+                  {/if}
+                </div>
+              {/if}
             {/each}
           </div>
           </section>
@@ -395,6 +437,69 @@
   <WrongDownloadDialog jobId={item.job!.jobId} title={itemTitle(item)} wishlistItem onclose={() => (wrong = null)}
     ondone={() => (wrong = null)} onedit={editable(item) ? (deleteFiles) => { edit(item, { jobId: item.job!.jobId, deleteFiles }); wrong = null; } : undefined} />
 {/if}
+
+<!-- One row for an item and for a song or album of a source: a source opens into those, which are excluded in place of removed. -->
+{#snippet row(item: Item)}
+  {@const job = shown(item)}
+  {@const title = itemTitle(item)}
+  {@const source = isSource(item)}
+  {@const member = Boolean(item.parentItemId)}
+  <!-- With nothing found there is nothing to open: the row opens the item itself. -->
+  <JobRow {job} transfer={runningJobs.transfer(job?.jobId)} separate
+    entry={{ title, mark: itemMark(item), testId: member ? 'wishlist-member' : 'wishlist-item', state: item.excluded ? 'Excluded' : item.state, status: itemStatus(item, job),
+      unseen: item.hasNews, hideOutcome: searchOnly || item.state === 'Fulfilled' || Boolean(item.excluded), openable: source || editable(item),
+      note: source ? sourceNote(item) : undefined,
+      open: () => {
+        // A source shows a job only when it could not be read.
+        if (source && !job && hasMembers(item)) { toggleSource(item); return; }
+        if (!job) { if (editable(item)) edit(item); return; }
+        if (item.hasNews) void daemonApi.markWishlistItemSeen(item.itemId).catch(() => {});
+        onopenjob(job, selected!);
+      } }}
+    oncancel={(running) => void act(() => daemonApi.cancelJob(running.jobId))}>
+    {#snippet lead()}
+      {#if item.state === 'Fulfilled' && item.foundAtUtc}<span>downloaded <RelativeTime timestamp={item.foundAtUtc} lowercase /></span>{:else if item.lastCheckedAtUtc}<span>{source ? 'read' : 'searched'} <RelativeTime timestamp={item.lastCheckedAtUtc} lowercase /></span>{:else}<span>added <RelativeTime timestamp={item.addedAtUtc} lowercase /></span>{/if}
+    {/snippet}
+    {#snippet actions()}
+      {@const others = member ? [] : (wishlists ?? []).filter(wishlist => wishlist.wishlistId !== item.wishlistId)}
+      {#if source && hasMembers(item)}
+        <button type="button" class="button quiet search-history-remove" data-testid="wishlist-source-toggle" aria-expanded={opened.has(item.itemId)}
+          aria-label={`${opened.has(item.itemId) ? 'Hide' : 'Show'} the items of ${title}`} title={opened.has(item.itemId) ? 'Hide items' : 'Show items'}
+          onclick={() => toggleSource(item)}><Icon name={opened.has(item.itemId) ? 'chevron-down' : 'chevron-right'} /></button>
+      {/if}
+      <MenuButton label={`More for ${title}`} icon="more" class="button quiet search-history-remove" menuClass="wishlist-item-menu" testId="wishlist-item-menu">
+        {#snippet children(close)}
+          <button type="button" role="menuitem" class="menu-item" data-testid="wishlist-item-run" disabled={item.checking || item.excluded || !connected}
+            onclick={() => { close(); void act(() => daemonApi.runWishlistItem(item.itemId)); }}>Run now</button>
+          {#if editable(item)}
+            <button type="button" role="menuitem" class="menu-item" data-testid="wishlist-item-edit" onclick={() => { close(); edit(item); }}>Edit…</button>
+          {/if}
+          {#if canBeWrong(item)}
+            <button type="button" role="menuitem" class="menu-item" data-testid="wishlist-item-wrong" disabled={!connected} onclick={() => { close(); wrong = item; }}>Wrong download…</button>
+          {/if}
+          {#if others.length}
+            <Submenu label="Move to" testId="wishlist-item-move">
+              {#each others as wishlist (wishlist.wishlistId)}
+                <button type="button" role="menuitem" class="menu-item" disabled={!connected}
+                  onclick={() => { close(); void act(() => daemonApi.moveWishlistItem(item.itemId, wishlist.wishlistId)); }}>{wishlist.settings.name}</button>
+              {/each}
+            </Submenu>
+          {/if}
+        {/snippet}
+      </MenuButton>
+    {/snippet}
+    {#snippet remove()}
+      {#if member}
+        <button type="button" data-testid="wishlist-member-exclude" class="button quiet search-history-remove" aria-pressed={Boolean(item.excluded)}
+          aria-label={`${item.excluded ? 'Include' : 'Exclude'} ${title}`} title={item.excluded ? 'Include again' : 'Exclude: never download this'}
+          disabled={!connected} onclick={() => void setExcluded(item, !item.excluded)}><Icon name={item.excluded ? 'plus' : 'ban'} /></button>
+      {:else}
+        <button type="button" data-testid="wishlist-item-remove" class="button quiet danger search-history-remove" aria-label={`Remove ${title}`} title="Remove from wishlist"
+          disabled={!connected} onclick={() => removeItem(item)}><Icon name="trash" /></button>
+      {/if}
+    {/snippet}
+  </JobRow>
+{/snippet}
 
 {#snippet add()}
   <!-- The button adds what was added last; its arrow offers the other kind and the full dialog. -->

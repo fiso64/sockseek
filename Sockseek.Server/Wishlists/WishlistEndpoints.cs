@@ -50,7 +50,7 @@ internal static class WishlistEndpoints
 
         wishlists.MapGet("{wishlistId:guid}/items", async (Guid wishlistId, WishlistService service, CancellationToken ct) =>
             OkOrNotFound(await service.ListItemsAsync(wishlistId, ct)))
-            .WithSummary("Lists a wishlist's items, newest first, each with the run it shows.")
+            .WithSummary("Lists a wishlist's items, newest first, each with the run it shows. A source's songs and albums are listed through it.")
             .Produces<IReadOnlyList<WishlistItemDto>>()
             .Produces(StatusCodes.Status404NotFound);
 
@@ -58,7 +58,7 @@ internal static class WishlistEndpoints
             bool? search, WishlistService service, CancellationToken ct)
             => OkOrNotFound(await service.AddItemAsync(wishlistId, request, ct, itemId, search ?? true)))
             .WithSummary("Adds an item to a wishlist and searches for it at once, unless the wishlist leaves that for later.")
-            .WithDescription("A client may choose the item's ID with itemId, to show the item before this answers. search=false leaves the item for the next check even when the wishlist searches on add, for an item that was just searched for. The item is a song, an album, or a source: a playlist link, or a list or CSV file. A search-only wishlist takes songs and albums only.")
+            .WithDescription("A client may choose the item's ID with itemId, to show the item before this answers. search=false leaves the item for the next check even when the wishlist searches on add, for an item that was just searched for. The item is a song, an album, or a source: a playlist or artist link, or a list or CSV file. A source is read at once for its songs and albums; with a review, what was not chosen there is excluded. A search-only wishlist takes songs and albums only.")
             .Produces<WishlistItemDto>()
             .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest)
             .Produces(StatusCodes.Status404NotFound);
@@ -66,7 +66,7 @@ internal static class WishlistEndpoints
         wishlists.MapPut("items/{itemId:guid}", async (Guid itemId, WishlistItemRequestDto request,
             WishlistService service, CancellationToken ct) => OkOrNotFound(await service.UpdateItemAsync(itemId, request, ct)))
             .WithSummary("Replaces an item's query and settings.")
-            .WithDescription("An item not yet fulfilled is checked again at once.")
+            .WithDescription("An item not yet fulfilled is checked again at once. With a review of a source, the item excludes exactly what was not chosen there.")
             .Produces<WishlistItemDto>()
             .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest)
             .Produces(StatusCodes.Status404NotFound);
@@ -80,6 +80,28 @@ internal static class WishlistEndpoints
         wishlists.MapPost("items/{itemId:guid}/move", async (Guid itemId, MoveWishlistItemRequestDto request,
             WishlistService service, CancellationToken ct) => OkOrNotFound(await service.MoveItemAsync(itemId, request.WishlistId, ct)))
             .WithSummary("Moves an item to another wishlist.")
+            .Produces<WishlistItemDto>()
+            .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status404NotFound);
+
+        wishlists.MapGet("items/{itemId:guid}/members", async (Guid itemId, WishlistService service, CancellationToken ct) =>
+            OkOrNotFound(await service.ListMembersAsync(itemId, ct)))
+            .WithSummary("Lists the songs and albums of a source, in its order, each with the run it shows.")
+            .WithDescription("They are items like any other: each is checked on the schedule, can be checked now, and opened. They cannot be changed, moved or removed, only excluded.")
+            .Produces<IReadOnlyList<WishlistItemDto>>()
+            .Produces(StatusCodes.Status404NotFound);
+
+        wishlists.MapGet("items/{itemId:guid}/excluded", async (Guid itemId, Guid previewId, long revision, WishlistService service, CancellationToken ct) =>
+            OkOrNotFound(await service.ListExcludedRefsAsync(itemId, previewId, revision, ct)))
+            .WithSummary("Lists the rows of a job preview that a source item excludes.")
+            .WithDescription("A review of an item starts from these: its preview's rows for songs and albums the item excludes now.")
+            .Produces<IReadOnlyList<string>>()
+            .Produces(StatusCodes.Status404NotFound);
+
+        wishlists.MapPost("items/{itemId:guid}/excluded", async (Guid itemId, bool value, WishlistService service, CancellationToken ct) =>
+            OkOrNotFound(await service.SetExcludedAsync(itemId, value, ct)))
+            .WithSummary("Excludes one of a source's songs or albums, or wants it again.")
+            .WithDescription("An excluded one is not searched for and stays excluded when the source is read again.")
             .Produces<WishlistItemDto>()
             .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest)
             .Produces(StatusCodes.Status404NotFound);

@@ -46,6 +46,8 @@
     oncancel?: () => void;
     /** The field names an artist and nothing else: it suggests artists and does not split. */
     artistOnly?: boolean;
+    /** The first suggestion is highlighted as soon as the list shows, so Enter takes it. */
+    highlightFirst?: boolean;
     /** An artist was chosen from the suggestions. */
     onartist?: (artist: Schema<'SearchCompletionDto'>) => void;
     /** Typed text the owner takes over, such as a link; true when it did. */
@@ -53,7 +55,7 @@
   }
 
   let { value, id, placeholder, searchCompletions = null, engaged, suppressed = false, busy = false, picker = false, compact = false, shortcut = false,
-    showing = $bindable(false), onchange, ondownload, onkeydown, onintercept, commitOnChoose = false, oncancel, artistOnly = false, onartist }: Props = $props();
+    showing = $bindable(false), onchange, ondownload, onkeydown, onintercept, commitOnChoose = false, oncancel, artistOnly = false, highlightFirst = false, onartist }: Props = $props();
   let bar = $state<HTMLDivElement>();
   const inputOf = (field: 'simple' | 'artist' | 'title') => bar?.querySelector<HTMLInputElement>(`#${id}-${field}`);
   let suppressAutoSplit = $state(false);
@@ -67,6 +69,8 @@
   // A cover seen once shows at once afterwards; a new one fades in over its icon.
   let loadedCovers = $state(new Set<string>());
   let completions = $state<Schema<'SearchCompletionDto'>[]>([]);
+  // Where the highlight rests when the keyboard has not moved it: on no row, or on the first.
+  let restIndex = $derived(highlightFirst ? 0 : -1);
   let completionIndex = $state(-1);
   let completionsClosed = $state(false);
   let completionsLoading = $state(false);
@@ -100,7 +104,7 @@
     : value.mode === 'split' ? { q: value.title.trim(), artist: value.artist.trim() } : { q: value.query.trim(), artist: null });
   $effect(() => {
     const kind = completionKind, text = completionText, query = completionQuery, active = engaged;
-    completionIndex = -1;
+    completionIndex = restIndex;
     insertOptionsFor = null;
     completionsClosed = false;
     moreRequest?.abort();
@@ -204,13 +208,14 @@
 
   // The ways a title suggestion can be inserted besides the usual one. They replace the list
   // until one is chosen or Left goes back.
-  type InsertOption = 'artist' | 'title' | 'unbounded' | 'album' | 'download';
+  type InsertOption = 'artist' | 'title' | 'unbounded' | 'album' | 'download' | 'musicbrainz';
   // The shortcut does the same on the suggestion itself, without opening these.
   type InsertChoice = { option: InsertOption; text: string; detail: string; icon: AppIconName; shortcut?: string };
   let insertOptionsFor = $state<number | null>(null);
   let insertOptionIndex = $state(0);
   function insertOptions(item: Schema<'SearchCompletionDto'>): InsertChoice[] {
-    if (!item.title) return [];
+    // An artist has nothing else to insert, only its page to look at.
+    if (!item.title) return item.id ? [{ option: 'musicbrainz', text: item.artist, detail: 'View this artist on MusicBrainz', icon: 'link' }] : [];
     const album = completionKind === 'album';
     const various = isVariousArtists(item.artist);
     const both = (title: string) => various ? title : `${item.artist} – ${title}`;
@@ -241,7 +246,7 @@
   function chooseCompletionArtist(item: Schema<'SearchCompletionDto'>): void {
     const artist = item.artist;
     const title = value.mode === 'split' ? value.title : '';
-    completionIndex = -1;
+    completionIndex = restIndex;
     onchange({ ...value, mode: 'split', query: '', artist, title });
     void tick().then(() => {
       const input = inputOf('title');
@@ -255,6 +260,10 @@
   function chooseCompletion(item: Schema<'SearchCompletionDto'>, option?: InsertOption, download = false): void {
     if (option === 'download') {
       chooseCompletion(item, undefined, true);
+      return;
+    }
+    if (option === 'musicbrainz') {
+      window.open(`https://musicbrainz.org/artist/${item.id}`, '_blank', 'noopener,noreferrer');
       return;
     }
     const inserting = insertCompletion(item, option);
@@ -485,7 +494,7 @@
         event.preventDefault();
         const next = completionIndex + (event.key === 'ArrowDown' ? 1 : -1);
         // Down stops at the last row; up past the first returns to the field.
-        completionIndex = Math.max(-1, Math.min(completionRows - 1, next));
+        completionIndex = Math.max(restIndex, Math.min(completionRows - 1, next));
         return;
       }
       if (event.key === 'Enter' && completionIndex >= 0) {
@@ -586,7 +595,7 @@
         {@const item = completions[insertOptionsFor]!}
         <li class="search-completion-back">
           <button type="button" tabindex="-1" class="menu-item" data-action="search-completion-options-back" title="Back (←)"
-            onpointerdown={(event) => event.preventDefault()} onclick={closeInsertOptions}><Icon name="arrow-left" /><span>{item.title}</span></button>
+            onpointerdown={(event) => event.preventDefault()} onclick={closeInsertOptions}><Icon name="arrow-left" /><span>{item.title || item.artist}</span></button>
         </li>
         {#each insertOptions(item) as choice, optionIndex (choice.option)}
           <li role="option" aria-selected={optionIndex === insertOptionIndex}>
@@ -620,8 +629,8 @@
             {#if item.title}<span><strong>{item.title}</strong><small><span>{item.artist}</span>{#if completionDetails(item)}<span>{completionDetails(item)}</span>{/if}</small></span>
             {:else}<span><strong>{item.artist}</strong>{#if item.disambiguation}<small>{item.disambiguation}</small>{/if}</span>{/if}
           </button>
-          {#if item.title}
-            <button type="button" tabindex="-1" class="search-completion-options-button" aria-label="Insert options" title="Insert options (→)"
+          {#if insertOptions(item).length}
+            <button type="button" tabindex="-1" class="search-completion-options-button" aria-label="Options" title="Options (→)"
               data-action="search-completion-options" onpointerdown={(event) => event.preventDefault()}
               onclick={() => openInsertOptions(index)}><Icon name="chevron-right" /></button>
           {/if}

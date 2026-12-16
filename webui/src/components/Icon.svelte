@@ -87,6 +87,8 @@
     <path d="M12 5v14M5 12h14" />
   {:else if name === 'x'}
     <path d="m7.5 7.5 9 9m0-9-9 9" />
+  {:else if name === 'ban'}
+    <circle cx="12" cy="12" r="8" /><path d="m6.35 6.35 11.3 11.3" />
   {:else if name === 'more'}
     <circle cx="5" cy="12" r="1.5" fill="currentColor" stroke="none" />
     <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" />

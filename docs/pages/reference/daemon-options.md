@@ -331,9 +331,13 @@ sockseek wishlist set <wishlist>    Change a wishlist
   --automatic | --manual            Run by itself, or only on request
   --search-on-add | --no-search-on-add
                                     Search for a new item at once, or leave it for the next run
-sockseek wishlist show <wishlist>   List a wishlist's items with their IDs
+sockseek wishlist show <wishlist> [<item-id>]
+                                    List a wishlist's items with their IDs, or the songs and
+                                    albums of a playlist, file or artist in it
 sockseek wishlist add <wishlist> <input>
-                                    Add a playlist link or a list file
+                                    Add a playlist or artist link, or a list file
+  --new-only                        Leave out what it lists now and get only
+                                    what it lists later
   --title <title> [--artist <name>] [--album <name>]
                                     Add a song
   --album <album> [--artist <name>] Add an album
@@ -341,6 +345,10 @@ sockseek wishlist move <wishlist> <item-id> <wishlist>
                                     Move an item to another wishlist
 sockseek wishlist remove <wishlist> <item-id>
                                     Remove an item
+sockseek wishlist exclude <wishlist> <item-id>
+                                    Leave out a song or album of a playlist, file or artist
+sockseek wishlist include <wishlist> <item-id>
+                                    Want it again
 sockseek wishlist run <wishlist> [<item-id>]
                                     Search now for every item still wanted, or for one
 sockseek wishlist delete <wishlist> Delete a wishlist and its items

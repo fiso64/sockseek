@@ -16,9 +16,11 @@ internal static class WishlistCommands
         ["create"] = SettingOptions,
         ["set"] = [.. SettingOptions, "--name"],
         ["show"] = [],
-        ["add"] = ["--artist", "--title", "--album"],
+        ["add"] = ["--artist", "--title", "--album", "--new-only"],
         ["move"] = [],
         ["remove"] = [],
+        ["exclude"] = [],
+        ["include"] = [],
         ["run"] = [],
         ["delete"] = [],
     };
@@ -64,10 +66,12 @@ internal static class WishlistCommands
             }
             case "show":
             {
-                var items = await api.GetWishlistItemsAsync(target.WishlistId, ct);
+                var items = Positional(args, 3) == null ? await api.GetWishlistItemsAsync(target.WishlistId, ct)
+                    : await api.GetWishlistItemMembersAsync(await ItemAsync(api, target, args, ct), ct);
                 if (Json(args)) WriteJson(items);
                 else foreach (var item in items)
-                    Console.WriteLine($"{item.ItemId}\t{(item.Checking ? "Searching" : item.State.ToString())}\t{Describe(item)}");
+                    Console.WriteLine($"{item.ItemId}\t{(item.Excluded ? "Excluded" : item.Checking ? "Searching" : item.State.ToString())}\t{Describe(item)}"
+                        + (item.MemberCount > 0 ? $"\t{item.MemberCount} items\t{item.WaitingMemberCount} remaining" : ""));
                 return Program.CliExitCode.Success;
             }
             case "add":
@@ -79,7 +83,7 @@ internal static class WishlistCommands
                     : title != null ? new SongJobDraftDto(new SongQueryDto(artist, title, album))
                     : album != null ? new AlbumJobDraftDto(new AlbumQueryDto(artist, album))
                     : throw new ArgumentException("Expected an input, --title <title> or --album <album>.");
-                var added = await api.AddWishlistItemAsync(target.WishlistId, new WishlistItemRequestDto(job), ct);
+                var added = await api.AddWishlistItemAsync(target.WishlistId, new WishlistItemRequestDto(job, NewOnly: Flag(args, "--new-only") ? true : null), ct);
                 if (Json(args)) WriteJson(added);
                 else Console.WriteLine($"Added {Describe(added)} to {target.Settings.Name} ({added.ItemId}).");
                 return Program.CliExitCode.Success;
@@ -96,6 +100,13 @@ internal static class WishlistCommands
             case "remove":
                 await api.DeleteWishlistItemAsync(await ItemAsync(api, target, args, ct), ct);
                 return Program.CliExitCode.Success;
+            case "exclude" or "include":
+            {
+                var changed = await api.SetWishlistItemExcludedAsync(await ItemAsync(api, target, args, ct), action == "exclude", ct);
+                if (Json(args)) WriteJson(changed);
+                else Console.WriteLine($"{(changed.Excluded ? "Excluded" : "Included")} {Describe(changed)}.");
+                return Program.CliExitCode.Success;
+            }
             case "run":
             {
                 if (Positional(args, 3) != null)
@@ -120,14 +131,16 @@ internal static class WishlistCommands
             ?? all.FirstOrDefault(wishlist => string.Equals(wishlist.Settings.Name, name, StringComparison.OrdinalIgnoreCase))
             ?? throw new ArgumentException($"No wishlist is named '{name}'.");
 
-    /// <summary>The item ID given after the wishlist, which must hold it.</summary>
+    /// <summary>The item ID given after the wishlist, which must hold it, itself or as one of a source's.</summary>
     private static async Task<Guid> ItemAsync(SockseekApiClient api, WishlistDto wishlist, IReadOnlyList<string> args, CancellationToken ct)
     {
         if (!Guid.TryParse(Required(args, 3, "item ID"), out Guid itemId))
             throw new ArgumentException("The item ID is not a UUID; 'wishlist show' lists them.");
-        if ((await api.GetWishlistItemsAsync(wishlist.WishlistId, ct)).All(item => item.ItemId != itemId))
-            throw new ArgumentException($"{wishlist.Settings.Name} has no item {itemId}.");
-        return itemId;
+        var items = await api.GetWishlistItemsAsync(wishlist.WishlistId, ct);
+        if (items.Any(item => item.ItemId == itemId)) return itemId;
+        foreach (var source in items.Where(item => item.MemberCount + item.ExcludedMemberCount > 0))
+            if ((await api.GetWishlistItemMembersAsync(source.ItemId, ct)).Any(item => item.ItemId == itemId)) return itemId;
+        throw new ArgumentException($"{wishlist.Settings.Name} has no item {itemId}.");
     }
 
     private static WishlistSettingsDto Apply(WishlistSettingsDto settings, IReadOnlyList<string> args) => settings with
@@ -146,6 +159,7 @@ internal static class WishlistCommands
     {
         SongJobDraftDto song => string.Join(" - ", new[] { song.SongQuery.Artist, song.SongQuery.Title }.Where(part => !string.IsNullOrEmpty(part))),
         AlbumJobDraftDto album => string.Join(" - ", new[] { album.AlbumQuery.Artist, album.AlbumQuery.Album }.Where(part => !string.IsNullOrEmpty(part))),
+        ExtractJobDraftDto when item.Title is { Length: > 0 } title => title,
         ExtractJobDraftDto { Input.Length: > 0 } source => source.Input,
         _ => item.Job?.Display.ItemName ?? "uploaded file",
     };

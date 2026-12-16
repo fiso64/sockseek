@@ -9,33 +9,10 @@ namespace Sockseek.Server.Tests;
 public sealed class WishlistTests
 {
     [TestMethod]
-    public async Task ItemsAreCheckedUntilFound_AndAWrongDownloadIsSearchedForAgainWithoutItsPeer()
-    {
-        string directory = Path.Combine(Path.GetTempPath(), "sockseek-wishlists", Guid.NewGuid().ToString("N"));
-        string mockFiles = Path.Combine(directory, "mock-files", "Artist");
-        string output = Path.Combine(directory, "output");
-        Directory.CreateDirectory(mockFiles);
-        await File.WriteAllTextAsync(Path.Combine(mockFiles, "Artist - Wanted Track.mp3"), "audio");
-        await File.WriteAllTextAsync(Path.Combine(mockFiles, "Artist - Later Track.mp3"), "audio");
-        var options = new ServerOptions
+    public Task ItemsAreCheckedUntilFound_AndAWrongDownloadIsSearchedForAgainWithoutItsPeer()
+        // Scheduled checks are due at once, so the test sees one without waiting an interval.
+        => RunAsync(TimeSpan.FromMilliseconds(200), async (client, changed, output) =>
         {
-            ConfigDir = directory,
-            Engine = new EngineSettings { MockFilesDir = Path.GetDirectoryName(mockFiles), MockFilesReadTags = false,
-                LogLevel = Microsoft.Extensions.Logging.LogLevel.None },
-            DefaultDownload = new DownloadSettings { Output = { ParentDir = output } },
-            Persistence = new ServerPersistenceOptions { Enabled = true, DataDirectory = Path.Combine(directory, "data") },
-        };
-        try
-        {
-            await using var app = global::Tests.TestServerHost.Build([], options, "http://127.0.0.1:0");
-            var changed = new SemaphoreSlim(0);
-            app.Services.GetRequiredService<EngineStateStore>().StateBatchPublished += _ => changed.Release();
-            // Scheduled checks are due at once, so the test sees one without waiting an interval.
-            app.Services.GetRequiredService<WishlistService>().CheckInterval = TimeSpan.FromMilliseconds(200);
-            await app.StartAsync();
-            using var http = await global::Tests.TestServerHost.CreateHttpClientAsync(app);
-            var client = new SockseekApiClient(http);
-
             async Task<WishlistItemDto> ItemAsync(Guid wishlistId, Guid itemId, Func<WishlistItemDto, bool> reached)
             {
                 using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
@@ -124,6 +101,116 @@ public sealed class WishlistTests
 
             await client.DeleteWishlistAsync(downloads.WishlistId);
             Assert.AreEqual(searched.WishlistId, (await client.GetWishlistsAsync()).Single().WishlistId);
+        });
+
+    [TestMethod]
+    public Task ASourceIsReadForItsSongs_WhichAreCheckedAndExcludedOneByOne()
+        => RunAsync(null, async (client, changed, _) =>
+        {
+            // A source is read for its songs, which are items of their own under it.
+            var sourced = await client.CreateWishlistAsync(new WishlistSettingsDto("Sourced", Automatic: false));
+            var source = await client.AddWishlistItemAsync(sourced.WishlistId, new WishlistItemRequestDto(
+                new ExtractJobDraftDto("songs.txt", "List", InputText: "s:\"Artist - Wanted Track\"\ns:\"Nobody - Absent Track\"\ns:\"Artist - Later Track\"\n")));
+            async Task<IReadOnlyList<WishlistItemDto>> MembersAsync(Func<IReadOnlyList<WishlistItemDto>, bool> reached)
+            {
+                using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+                while (true)
+                {
+                    var members = await client.GetWishlistItemMembersAsync(source.ItemId);
+                    if (reached(members)) return members;
+                    await changed.WaitAsync(deadline.Token);
+                }
+            }
+            var songs = await MembersAsync(members => members.Count == 3 && members.All(member => member.LastCheckedAtUtc != null && !member.Checking));
+            CollectionAssert.AreEqual(new[] { "Wanted Track", "Absent Track", "Later Track" },
+                songs.Select(member => ((SongJobDraftDto)member.Request.Job).SongQuery.Title).ToArray());
+            CollectionAssert.AreEqual(new[] { WishlistItemState.Fulfilled, WishlistItemState.Waiting, WishlistItemState.Fulfilled },
+                songs.Select(member => member.State).ToArray());
+            Assert.IsTrue(songs.All(member => member.ParentItemId == source.ItemId));
+            // The three ran as one job of the source's list.
+            Assert.AreEqual(1, songs.Select(member => member.Job!.Display.SubmissionId).Distinct().Count());
+            source = (await client.GetWishlistItemsAsync(sourced.WishlistId)).Single();
+            Assert.AreEqual((3, 1, 0, WishlistItemState.Waiting),
+                (source.MemberCount, source.WaitingMemberCount, source.ExcludedMemberCount, source.State));
+            Assert.AreEqual((3, 1), ((await client.GetWishlistsAsync()).Single(row => row.WishlistId == sourced.WishlistId) is var counted
+                ? (counted.ItemCount, counted.WaitingCount) : default));
+
+            // Checking the missing one alone reads the source again and searches for nothing else.
+            var unshared = songs[1];
+            await client.RunWishlistItemAsync(unshared.ItemId);
+            songs = await MembersAsync(members => members[1].LastCheckedAtUtc > unshared.LastCheckedAtUtc && !members[1].Checking);
+            Assert.AreEqual(songs[0].Job!.JobId, (await client.GetWishlistItemMembersAsync(source.ItemId))[0].Job!.JobId);
+            Assert.AreNotEqual(songs[0].Job!.Display.SubmissionId, songs[1].Job!.Display.SubmissionId);
+
+            // An excluded song is neither wanted nor counted, and stays out when the source is read again.
+            await client.SetWishlistItemExcludedAsync(unshared.ItemId, true);
+            await client.RunWishlistAsync(sourced.WishlistId);
+            source = (await client.GetWishlistItemsAsync(sourced.WishlistId)).Single();
+            Assert.AreEqual((2, 0, 1, WishlistItemState.Fulfilled),
+                (source.MemberCount, source.WaitingMemberCount, source.ExcludedMemberCount, source.State));
+            Assert.IsTrue((await client.GetWishlistItemMembersAsync(source.ItemId))[1].Excluded);
+            await Assert.ThrowsExactlyAsync<SockseekApiRequestException>(() => client.DeleteWishlistItemAsync(unshared.ItemId));
+            await client.DeleteWishlistItemAsync(source.ItemId);
+            Assert.AreEqual(0, (await client.GetWishlistsAsync()).Single(row => row.WishlistId == sourced.WishlistId).ItemCount);
+
+            // What a review of a source leaves unchosen is excluded from the start.
+            var upload = await client.UploadInputArtifactAsync(new MemoryStream(
+                "s:\"Artist - Wanted Track\"\ns:\"Nobody - Absent Track\"\ns:\"Artist - Later Track\"\n"u8.ToArray()), "songs.txt");
+            var draft = new ExtractJobDraftDto(ArtifactId: upload.ArtifactId);
+            var preview = (await client.CreateJobPreviewAsync(new JobRequestDto(draft))).Preview;
+            preview = (await client.GetJobPreviewAsync(preview.PreviewId, waitForCompletion: true))!;
+            source = await client.AddWishlistItemAsync(sourced.WishlistId, new WishlistItemRequestDto(draft, Review: new WishlistReviewDto(
+                preview.PreviewId, preview.Revision, new RefSelectionExpressionDto(RefSelectionMode.AllExcept, []),
+                [new JobPreviewSelectionOverrideDto("0/result/1", false)])));
+            songs = await MembersAsync(members => members.Count == 3 && members.All(member => member.Excluded || member.State == WishlistItemState.Fulfilled));
+            CollectionAssert.AreEqual(new[] { false, true, false }, songs.Select(member => member.Excluded).ToArray());
+            Assert.IsNull(songs[1].Job);
+            // A review of the item starts from that, and saving it excludes exactly what it leaves unchosen.
+            upload = await client.UploadInputArtifactAsync(new MemoryStream(
+                "s:\"Artist - Wanted Track\"\ns:\"Nobody - Absent Track\"\ns:\"Artist - Later Track\"\n"u8.ToArray()), "songs.txt");
+            draft = new ExtractJobDraftDto(ArtifactId: upload.ArtifactId);
+            preview = (await client.CreateJobPreviewAsync(new JobRequestDto(draft))).Preview;
+            preview = (await client.GetJobPreviewAsync(preview.PreviewId, waitForCompletion: true))!;
+            CollectionAssert.AreEqual(new[] { "0/result/1/result" },
+                (await client.GetWishlistItemExcludedRefsAsync(source.ItemId, preview.PreviewId, preview.Revision)).ToArray());
+            await client.UpdateWishlistItemAsync(source.ItemId, new WishlistItemRequestDto(draft, Review: new WishlistReviewDto(
+                preview.PreviewId, preview.Revision, new RefSelectionExpressionDto(RefSelectionMode.AllExcept, []),
+                [new JobPreviewSelectionOverrideDto("0/result/2", false)])));
+            CollectionAssert.AreEqual(new[] { false, false, true },
+                (await client.GetWishlistItemMembersAsync(source.ItemId)).Select(member => member.Excluded).ToArray());
+
+            // Added for what is new, a source leaves out all it lists at first.
+            await client.DeleteWishlistItemAsync(source.ItemId);
+            source = await client.AddWishlistItemAsync(sourced.WishlistId, new WishlistItemRequestDto(draft, NewOnly: true));
+            Assert.IsTrue((await client.GetWishlistItemMembersAsync(source.ItemId)) is { Count: 3 } left && left.All(member => member.Excluded && member.Job == null));
+            Assert.IsNull((await client.GetWishlistItemsAsync(sourced.WishlistId)).Single().Request.NewOnly);
+        });
+
+    private static async Task RunAsync(TimeSpan? checkInterval, Func<SockseekApiClient, SemaphoreSlim, string, Task> test)
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "sockseek-wishlists", Guid.NewGuid().ToString("N"));
+        string mockFiles = Path.Combine(directory, "mock-files", "Artist");
+        string output = Path.Combine(directory, "output");
+        Directory.CreateDirectory(mockFiles);
+        await File.WriteAllTextAsync(Path.Combine(mockFiles, "Artist - Wanted Track.mp3"), "audio");
+        await File.WriteAllTextAsync(Path.Combine(mockFiles, "Artist - Later Track.mp3"), "audio");
+        var options = new ServerOptions
+        {
+            ConfigDir = directory,
+            Engine = new EngineSettings { MockFilesDir = Path.GetDirectoryName(mockFiles), MockFilesReadTags = false,
+                LogLevel = Microsoft.Extensions.Logging.LogLevel.None },
+            DefaultDownload = new DownloadSettings { Output = { ParentDir = output } },
+            Persistence = new ServerPersistenceOptions { Enabled = true, DataDirectory = Path.Combine(directory, "data") },
+        };
+        try
+        {
+            await using var app = global::Tests.TestServerHost.Build([], options, "http://127.0.0.1:0");
+            var changed = new SemaphoreSlim(0);
+            app.Services.GetRequiredService<EngineStateStore>().StateBatchPublished += _ => changed.Release();
+            app.Services.GetRequiredService<WishlistService>().CheckInterval = checkInterval;
+            await app.StartAsync();
+            using var http = await global::Tests.TestServerHost.CreateHttpClientAsync(app);
+            await test(new SockseekApiClient(http), changed, output);
             await app.StopAsync();
         }
         finally

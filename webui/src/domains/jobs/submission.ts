@@ -1,4 +1,4 @@
-import { searchModeFamily, type SearchDraft } from '../search/model';
+import { albumQuery, isGroupSearchMode, searchModeFamily, songQuery, type SearchDraft } from '../search/model';
 import type { Schema } from '../../api/types';
 
 export type NewJobChoice = 'song' | 'album' | 'artist' | 'spotify' | 'youtube' | 'bandcamp' | 'soundcloud' | 'musicbrainz' | 'soulseek-link' | 'csv' | 'list' | 'string';
@@ -38,6 +38,22 @@ export interface WishlistTarget {
 }
 
 export function newJobStartFromSearch(search: SearchDraft): NewJobStart {
+  // A grouped search names an artist. With no song or album beside it, it is the artist that is downloaded:
+  // their songs from a search for songs, their albums from one for albums.
+  if (isGroupSearchMode(search.resultMode)) {
+    const album = searchModeFamily(search.resultMode) === 'album';
+    const { artist, subject } = album ? (({ artist, album }) => ({ artist, subject: album }))(albumQuery(search))
+      : (({ artist, title }) => ({ artist, subject: title }))(songQuery(search));
+    if (artist && !subject) {
+      const start = songOrAlbumStart(search);
+      return { ...start, draft: { ...createNewJobDraft(), choice: 'artist', artist },
+        settings: album ? start.settings : { ...start.settings, extraction: { requestedMode: 'Song' } } };
+    }
+  }
+  return songOrAlbumStart(search);
+}
+
+function songOrAlbumStart(search: SearchDraft): NewJobStart {
   const album = searchModeFamily(search.resultMode) === 'album';
   const subject = (search.mode === 'split' ? search.title : search.query).trim();
   return {
@@ -52,7 +68,7 @@ export function newJobStartFromSearch(search: SearchDraft): NewJobStart {
 
 /** A searched-for song or album as a wishlist item, with the conditions and profiles of the search. */
 export function wishlistItemFromSearch(search: SearchDraft): Schema<'WishlistItemRequestDto'> {
-  const start = newJobStartFromSearch(search);
+  const start = songOrAlbumStart(search);
   return { job: { ...buildJobPreviewRequest(start.draft).job, downloadSettings: start.settings ?? null }, profileNames: start.profileNames };
 }
 

@@ -429,6 +429,26 @@ public sealed class JobPreviewCoordinator(
             cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// All that can be chosen in a preview, each with whether a selection chooses it; without a selection,
+    /// all of it is chosen. Null when the preview is gone or has changed since.
+    /// </summary>
+    internal async Task<IReadOnlyList<(string Ref, NormalizedJobCommand Command, bool Chosen)>?> ReadChoiceAsync(Guid previewId, long revision,
+        RefSelectionExpressionDto? selection, IReadOnlyList<JobPreviewSelectionOverrideDto>? overrides, CancellationToken cancellationToken)
+    {
+        JobPreviewStore repository = RequiredStore();
+        var all = await repository.ResolveCommitAsync(previewId, revision,
+            RefSelectionMode.AllExcept.ToString(), new HashSet<string>(), null, cancellationToken).ConfigureAwait(false);
+        var chosen = all == null || selection == null ? all : await repository.ResolveCommitAsync(previewId, revision, selection.Mode.ToString(),
+            new HashSet<string>(selection.Refs, StringComparer.Ordinal),
+            overrides?.Select(rule => new StoredPreviewSelectionOverride(rule.Ref, rule.Selected)).ToArray(),
+            cancellationToken).ConfigureAwait(false);
+        if (chosen == null || all == null) return null;
+        var kept = chosen.SelectedNodes.Select(node => node.Ref).ToHashSet(StringComparer.Ordinal);
+        return all.SelectedNodes.Where(node => node.SpecificationJson != null)
+            .Select(node => (node.Ref, SubmissionSpecificationCodec.Deserialize(node.SpecificationJson!).Command, kept.Contains(node.Ref))).ToArray();
+    }
+
     private async Task<CommitJobPreviewResponseDto?> CommitCoreAsync(
         Guid previewId,
         CommitJobPreviewRequestDto request,

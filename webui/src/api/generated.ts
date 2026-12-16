@@ -10001,7 +10001,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Lists a wishlist's items, newest first, each with the run it shows. */
+        /** Lists a wishlist's items, newest first, each with the run it shows. A source's songs and albums are listed through it. */
         get: {
             parameters: {
                 query?: never;
@@ -10048,7 +10048,7 @@ export interface paths {
         put?: never;
         /**
          * Adds an item to a wishlist and searches for it at once, unless the wishlist leaves that for later.
-         * @description A client may choose the item's ID with itemId, to show the item before this answers. search=false leaves the item for the next check even when the wishlist searches on add, for an item that was just searched for. The item is a song, an album, or a source: a playlist link, or a list or CSV file. A search-only wishlist takes songs and albums only.
+         * @description A client may choose the item's ID with itemId, to show the item before this answers. search=false leaves the item for the next check even when the wishlist searches on add, for an item that was just searched for. The item is a song, an album, or a source: a playlist or artist link, or a list or CSV file. A source is read at once for its songs and albums; with a review, what was not chosen there is excluded. A search-only wishlist takes songs and albums only.
          */
         post: {
             parameters: {
@@ -10125,7 +10125,7 @@ export interface paths {
         get?: never;
         /**
          * Replaces an item's query and settings.
-         * @description An item not yet fulfilled is checked again at once.
+         * @description An item not yet fulfilled is checked again at once. With a review of a source, the item excludes exactly what was not chosen there.
          */
         put: {
             parameters: {
@@ -10255,6 +10255,190 @@ export interface paths {
                     "application/json": components["schemas"]["MoveWishlistItemRequestDto"];
                 };
             };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WishlistItemDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorDto"];
+                    };
+                };
+                /** @description Authentication required or credential expired/revoked. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Access denied. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/wishlists/items/{itemId}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lists the songs and albums of a source, in its order, each with the run it shows.
+         * @description They are items like any other: each is checked on the schedule, can be checked now, and opened. They cannot be changed, moved or removed, only excluded.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    itemId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WishlistItemDto"][];
+                    };
+                };
+                /** @description Authentication required or credential expired/revoked. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Access denied. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/wishlists/items/{itemId}/excluded": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lists the rows of a job preview that a source item excludes.
+         * @description A review of an item starts from these: its preview's rows for songs and albums the item excludes now.
+         */
+        get: {
+            parameters: {
+                query: {
+                    previewId: string;
+                    revision: number;
+                };
+                header?: never;
+                path: {
+                    itemId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": string[];
+                    };
+                };
+                /** @description Authentication required or credential expired/revoked. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Access denied. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Excludes one of a source's songs or albums, or wants it again.
+         * @description An excluded one is not searched for and stays excluded when the source is read again.
+         */
+        post: {
+            parameters: {
+                query: {
+                    value: boolean;
+                };
+                header?: never;
+                path: {
+                    itemId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
             responses: {
                 /** @description OK */
                 200: {
@@ -16312,14 +16496,43 @@ export interface components {
             /** Format: date-time */
             foundAtUtc?: null | string;
             job?: null | components["schemas"]["JobSummaryDto"];
-            result?: null | components["schemas"]["JobSummaryDto"];
+            /** Format: uuid */
+            parentItemId?: null | string;
+            /** @default false */
+            excluded: boolean;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            memberCount: number;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            waitingMemberCount: number;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            excludedMemberCount: number;
+            title?: null | string;
         };
         WishlistItemRequestDto: {
             job: components["schemas"]["JobDraftDto"];
             profileNames?: null | string[];
+            review?: null | components["schemas"]["WishlistReviewDto"];
+            newOnly?: null | boolean;
         };
         /** @enum {unknown} */
         WishlistItemState: "Waiting" | "Found" | "Fulfilled";
+        WishlistReviewDto: {
+            /** Format: uuid */
+            previewId: string;
+            /** Format: int64 */
+            revision: number;
+            selection: components["schemas"]["RefSelectionExpressionDto"];
+            subtreeOverrides?: null | components["schemas"]["JobPreviewSelectionOverrideDto"][];
+        };
         WishlistSettingsDto: {
             name: string;
             onFound?: components["schemas"]["WishlistFoundAction"];
