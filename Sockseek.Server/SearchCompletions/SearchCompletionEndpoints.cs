@@ -59,7 +59,7 @@ internal static class SearchCompletionEndpoints
 
     private static IResult RetryIndex(IOptions<ServerOptions> options, SearchCompletionIndex index)
     {
-        if (!options.Value.WebUi.SearchCompletions)
+        if (!options.Value.WebUi.SearchCompletions && !options.Value.IndexRelations)
             return Disabled();
         index.Wake();
         return Results.Accepted();
@@ -74,7 +74,8 @@ internal static class SearchCompletionEndpoints
         string? artist = null,
         int offset = 0)
     {
-        if (!options.Value.WebUi.SearchCompletions)
+        // Artists are also what a download of an artist is chosen from, with suggestions off.
+        if (!options.Value.WebUi.SearchCompletions && !(options.Value.IndexRelations && kind == "artist"))
             return Disabled();
         SearchCompletionKind? parsed = kind switch
         {

@@ -1,3 +1,4 @@
+using Sockseek.Core.Extractors;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Threading.Channels;
@@ -38,6 +39,7 @@ public sealed class EngineSupervisor : IDisposable
     private readonly ILogger<EngineSupervisor> logger;
     private readonly bool retireTerminalWorkflows;
 
+    private readonly IArtistCatalogue? artists;
     private DownloadEngine? currentEngine;
     private int restartCount;
 
@@ -60,8 +62,9 @@ public sealed class EngineSupervisor : IDisposable
         IOptions<ServerOptions> options,
         PersistenceCoordinator? persistence,
         ILoggerFactory? loggerFactory,
-        InputArtifactCoordinator inputArtifacts)
-        : this(options, persistence, loggerFactory, retireTerminalWorkflows: true, inputArtifacts)
+        InputArtifactCoordinator inputArtifacts,
+        IArtistCatalogue? artists = null)
+        : this(options, persistence, loggerFactory, retireTerminalWorkflows: true, inputArtifacts, artists)
     {
     }
 
@@ -70,8 +73,10 @@ public sealed class EngineSupervisor : IDisposable
         PersistenceCoordinator? persistence,
         ILoggerFactory? loggerFactory,
         bool retireTerminalWorkflows,
-        InputArtifactCoordinator? inputArtifacts = null)
+        InputArtifactCoordinator? inputArtifacts = null,
+        IArtistCatalogue? artists = null)
     {
+        this.artists = artists;
         this.options = options.Value;
         this.persistence = persistence;
         searchResults = new(persistence, GetRuntimeJob<Job>, GetCurrentEnginePeerFailureCounts);
@@ -90,7 +95,7 @@ public sealed class EngineSupervisor : IDisposable
         transientResults = new(StateStore.RetireJobProjections);
         Runtime = new(this.options, engineSettings, StateStore, persistence, this.loggerFactory, () => restartCount);
         Submissions = new(this.options, engineSettings, persistence, StateStore, Runtime,
-            EnqueueAccepted, inputArtifacts, this.loggerFactory);
+            EnqueueAccepted, inputArtifacts, this.loggerFactory, artists);
         if (persistence != null)
             persistence.JobProjectionHandoffCompleted += StateStore.RetireJobProjections;
     }
@@ -645,7 +650,8 @@ public sealed class EngineSupervisor : IDisposable
             Submissions.SettingsResolver,
             directorySource: Runtime.PeerBrowses,
             loggerFactory: loggerFactory,
-            retireTerminalWorkflows: retireTerminalWorkflows);
+            retireTerminalWorkflows: retireTerminalWorkflows,
+            artists: artists);
         StateStore.SetJobPersistence(persistence?.CreateJobPersistence(engine));
         engine.Events.WorkflowRetired += change => transientResults.Capture(engine.GetJobsByWorkflow(change.WorkflowId));
         StateStore.AttachEngine(engine);

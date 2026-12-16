@@ -44,7 +44,8 @@ public static class RemoteTransferSettingsValidator
                 || extraction.RequestedMode is ExtractionMode.Song or ExtractionMode.Album
                 || extraction.UpgradeToAlbum != null
                 || extraction.SetAlbumMinTrackCount != null
-                || extraction.SetAlbumMaxTrackCount != null))
+                || extraction.SetAlbumMaxTrackCount != null
+                || extraction.Appearances != null))
         {
             invalid.Add("Extraction");
         }

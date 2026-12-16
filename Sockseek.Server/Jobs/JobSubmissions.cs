@@ -39,6 +39,7 @@ public sealed partial class JobSubmissions
     private readonly bool requiresLoginConfiguration = true;
     private readonly Action<Job, JobSnapshot, DownloadSettings, Guid?, bool> enqueue;
     private readonly InputArtifactCoordinator? inputArtifacts;
+    private readonly IArtistCatalogue? artists;
     private readonly ILogger<JobSubmissions> logger;
 
     internal DownloadSettings DefaultDownloadSettings => defaultDownloadSettings;
@@ -47,8 +48,9 @@ public sealed partial class JobSubmissions
     internal JobSubmissions(ServerOptions options, EngineSettings engineSettings,
         PersistenceCoordinator? persistence, EngineStateStore stateStore, DaemonRuntime runtime,
         Action<Job, JobSnapshot, DownloadSettings, Guid?, bool> enqueue, InputArtifactCoordinator? inputArtifacts,
-        ILoggerFactory loggerFactory)
+        ILoggerFactory loggerFactory, IArtistCatalogue? artists = null)
     {
+        this.artists = artists;
         this.options = options;
         this.engineSettings = engineSettings;
         this.persistence = persistence;
@@ -460,7 +462,7 @@ public sealed partial class JobSubmissions
         SubmissionSpecification? specification = planned;
         if (specification is null)
         {
-            await new JobPlanner(resolver).PrepareResolvedAsync(job, settings, ct).ConfigureAwait(false);
+            await new JobPlanner(resolver, artists: artists).PrepareResolvedAsync(job, settings, ct).ConfigureAwait(false);
             activity?.AddEvent(new("planned"));
             if (job.Retention != JobRetention.Memory) specification = SubmissionSpecification.Create(job);
         }
@@ -526,7 +528,7 @@ public sealed partial class JobSubmissions
             draft.DownloadSettings);
         var rootSettings = ResolveRootSettings(root, settingsResolver, rootPatch, (draft as JobListJobDraftDto)?.Jobs);
 
-        var planner = new JobPlanner(settingsResolver);
+        var planner = new JobPlanner(settingsResolver, artists: artists);
         await foreach (PlannedJobNode node in planner.PlanResolvedAsync(
             root, rootSettings, cancellationToken).ConfigureAwait(false))
         {

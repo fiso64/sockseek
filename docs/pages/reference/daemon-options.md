@@ -43,6 +43,10 @@ sockseek daemon                 Start the HTTP/SignalR daemon
 --server-port <port>            Port for the daemon HTTP API (default: 5030)
 --data-dir <path>               Directory for daemon data, including sockseek.db
 --[no-]config-watch             Reload the daemon config file when it changes (default: on)
+--index-relations               Also download which albums and tracks belong to which artist and
+                                album. Needed for MusicBrainz artist links. Downloads the full
+                                suggestion index, also while suggestions are off. The relations
+                                add about 0.5 GB to download and 1.4 GB on disk.
 --[no-]docs                     Serve the bundled manual at /docs/ (default: on)
 --[no-]update-check             Ask GitHub daily whether a newer release exists (default: on)
 ```

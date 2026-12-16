@@ -307,6 +307,12 @@ Extractors
 
     --from-html <path>              Read Bandcamp page HTML from a local file
 
+  MusicBrainz
+
+    --appearances                   For an artist, also download the releases of others that have
+                                    a song of the artist's found on none of their own. Use
+                                    -s/--song to download the artist's songs.
+
   SoundCloud
 
     --soundcloud-token <token>      SoundCloud OAuth token
@@ -473,6 +479,21 @@ Automatic downloads and inputs
     - /release/... URLs
     - /release-group/... URLs, where it picks the most common version of the album.
     - /collection/... URLs, to download a list of albums.
+    - /artist/... URLs, to download an artist's releases.
+
+    Artists
+      Artist links need a Sockseek server with --index-relations on. The server reads the artist's
+      releases from its index.
+      - By default, Sockseek downloads the artist's official studio albums and EPs, best known
+        first.
+      - With --appearances, it also downloads the releases of other artists, such as compilations,
+        that have a song of the artist's found on none of the artist's own releases.
+      - With -s, it downloads the artist's songs, each once, wherever they were released. Remixes by
+        others are left out.
+
+      sockseek ""https://musicbrainz.org/artist/a74b1b7f-71a5-4011-9441-d0b5e4122711"" --appearances
+
+      Use -n to download only the best known releases.
 
   SoundCloud
     SoundCloud inputs support:
@@ -1219,6 +1240,10 @@ Daemon Options
   --server-port <port>            Port for the daemon HTTP API (default: 5030)
   --data-dir <path>               Directory for daemon data, including sockseek.db
   --[no-]config-watch             Reload the daemon config file when it changes (default: on)
+  --index-relations               Also download which albums and tracks belong to which artist and
+                                  album. Needed for MusicBrainz artist links. Downloads the full
+                                  suggestion index, also while suggestions are off. The relations
+                                  add about 0.5 GB to download and 1.4 GB on disk.
   --[no-]docs                     Serve the bundled manual at /docs/ (default: on)
   --[no-]update-check             Ask GitHub daily whether a newer release exists (default: on)
 

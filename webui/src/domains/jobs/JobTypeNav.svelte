@@ -6,6 +6,7 @@
     { title: 'Search', choices: [
       { value: 'song', label: 'Song', detail: 'Find and download one song', icon: 'track' },
       { value: 'album', label: 'Album', detail: 'Find and download one album', icon: 'album' },
+      { value: 'artist', label: 'Artist', detail: 'Download an artist\'s albums or songs', icon: 'user' },
     ] },
     { title: 'From file', choices: [
       { value: 'csv', label: 'CSV file', detail: 'CSV of songs and albums', icon: 'upload-file' },
@@ -16,7 +17,7 @@
       { value: 'youtube', label: 'YouTube', detail: 'Playlist URL', icon: 'youtube' },
       { value: 'soundcloud', label: 'SoundCloud', detail: 'Track or playlist URL', icon: 'soundcloud' },
       { value: 'bandcamp', label: 'Bandcamp', detail: 'Track, album, wishlist, or artist URL', icon: 'bandcamp' },
-      { value: 'musicbrainz', label: 'MusicBrainz', detail: 'Release, release group, or collection URL', icon: 'musicbrainz' },
+      { value: 'musicbrainz', label: 'MusicBrainz', detail: 'Release, release group, collection or artist URL', icon: 'musicbrainz' },
       { value: 'soulseek-link', label: 'Soulseek link', detail: 'File or directory slsk:// link', icon: 'soulseek' },
     ] },
   ];
@@ -36,7 +37,7 @@
 </script>
 
 <aside class="new-job-type-nav" aria-label="Job type">
-  {#each searchesOnly ? groups.slice(0, 1) : groups as group (group.title)}
+  {#each searchesOnly ? [{ ...groups[0]!, choices: groups[0]!.choices.filter(choice => choice.value !== 'artist') }] : groups as group (group.title)}
     {#if group.title === 'From source'}
       <details class="new-job-source-disclosure">
         <summary>From source</summary>

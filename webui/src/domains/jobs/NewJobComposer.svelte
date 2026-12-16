@@ -24,6 +24,8 @@
   import HelpPopover from '../../components/HelpPopover.svelte';
   import ManualLink from '../../components/ManualLink.svelte';
   import SettingLink from '../../components/SettingLink.svelte';
+  import LoadMoreButton from '../../components/LoadMoreButton.svelte';
+  import IndexDownload from '../../components/IndexDownload.svelte';
   import CsvMapping from './CsvMapping.svelte';
   import ImportOptionsPanel from './ImportOptions.svelte';
   import { buildImportPatch, createImportOptions, importOptionsCustomized, importOptionsFromResolved, type ImportOptions } from './import-options';
@@ -35,12 +37,14 @@
   import { jobKindIcon, jobKindLabel } from './kind';
   import { basename } from '../presentation/items';
 
-  let { connected, start = null, wishlist = null, searchCompletions = null, onclose, onstarted, onsaved, oncommittingchange }: {
+  let { connected, start = null, wishlist = null, searchCompletions = null, indexRelations = null, onclose, onstarted, onsaved, oncommittingchange }: {
     connected: boolean; onclose: () => void; start?: NewJobStart | null;
     /** The dialog adds an item to this wishlist, or edits one of its items, and starts nothing itself. */
     wishlist?: WishlistTarget | null;
     /** The daemon's search suggestions, for the song and album field. */
     searchCompletions?: Schema<'SearchCompletionsStateDto'> | null;
+    /** What the daemon knows of every artist's releases, which the artist choice needs: null while that is off. */
+    indexRelations?: Schema<'IndexRelationsStateDto'> | null;
     onstarted: (rootJobId: string) => void; onsaved?: () => void; oncommittingchange: (committing: boolean) => void;
   } = $props();
   // An item starts from its wishlist's settings and stores only what it changes.
@@ -125,12 +129,15 @@
   let stopped = false;
   let settingsError = $state<Error | null>(null);
   let settingsRetry = $state(0);
-  let downloadCapabilities = $derived({ albumFolderEnrichment: draft.choice !== 'song' && draft.choice !== 'soulseek-link', playlistOutput: ['spotify', 'youtube', 'soundcloud', 'bandcamp', 'musicbrainz', 'csv', 'list'].includes(draft.choice), nameFormat: true, libraryCheck: draft.choice !== 'soulseek-link' });
+  let downloadCapabilities = $derived({ albumFolderEnrichment: draft.choice !== 'song' && draft.choice !== 'soulseek-link', playlistOutput: ['artist', 'spotify', 'youtube', 'soundcloud', 'bandcamp', 'musicbrainz', 'csv', 'list'].includes(draft.choice), nameFormat: true, libraryCheck: draft.choice !== 'soulseek-link' });
   let downloadPatch = $derived(downloadValues && downloadBaseline ? buildDownloadOptionsPatch(downloadValues, downloadBaseline, downloadCapabilities) : {});
   let downloadCustomized = $derived(profileSections.download || Object.keys(downloadPatch).length > 0);
   let csvMapping = $state<Schema<'CsvSettingsPatchDto'>>({});
   let importOptions = $state<ImportOptions>(createImportOptions());
-  let hasImportOptions = $derived(['spotify', 'youtube', 'soundcloud', 'bandcamp', 'musicbrainz', 'csv', 'list'].includes(draft.choice));
+  // The source is an artist, of whom there is a choice of what to get.
+  let artistSource = $derived(draft.choice === 'artist' || draft.choice === 'musicbrainz' && /musicbrainz\.org\/artist\//i.test(draft.source));
+  const artistReleases = [['albums', 'Albums'], ['appearances', 'Albums and appearances'], ['songs', 'Songs']] as const;
+  let hasImportOptions = $derived(['artist', 'spotify', 'youtube', 'soundcloud', 'bandcamp', 'musicbrainz', 'csv', 'list'].includes(draft.choice));
   let optionTabs = $derived([
     ...(hasImportOptions ? [{ id: 'import' as const, label: 'Import options',
       customized: profileSections.import || importOptionsCustomized(importOptions, importBaseline ?? createImportOptions())
@@ -150,7 +157,8 @@
   let selectionRules = $state<SubtreeRule[]>([]);
   let upload: AbortController | null = null;
   const controller = new PreviewController();
-  let valid = $derived(draft.choice === 'song' ? Boolean(draft.title.trim())
+  let valid = $derived(draft.choice === 'artist' ? Boolean(draft.artistId) && Boolean(indexRelations?.ready)
+    : draft.choice === 'song' ? Boolean(draft.title.trim())
     : draft.choice === 'album' ? Boolean(draft.album.trim())
     : draft.choice === 'csv' || draft.choice === 'list' ? (draft.fileInput === 'path' ? Boolean(draft.source.trim()) : Boolean(draft.artifactId))
     : draft.choice === 'spotify' && draft.spotifyInput !== 'url' || Boolean(draft.source.trim()));
@@ -328,7 +336,8 @@
     fileName = '';
     optionsTab = 'download';
     const next = { ...draft, choice, artifactId: null, fileInput: 'upload' as const };
-    if (choice === 'song' || choice === 'album') {
+    next.artistId = null;
+    if (choice === 'song' || choice === 'album' || choice === 'artist') {
       next.artist = '';
       next.title = '';
       next.album = '';
@@ -450,8 +459,33 @@
           {/if}</div>
           <ProfilePicker value={profileNames} applied={appliedProfiles} disabled={Boolean(preview.committing)} onchange={selectProfiles} quiet />
         </header>
-        <div class="new-job-config">
-          {#if draft.choice === 'song' || draft.choice === 'album'}
+        {#if draft.choice === 'artist' && !indexRelations}
+          <p class="new-job-artist-note" data-testid="new-job-artist-off">Artists need the server to know every artist's releases. <SettingLink setting="index-relations">Turn on index-relations in Settings</SettingLink>.</p>
+        {:else if draft.choice === 'artist' && !indexRelations?.ready}
+          <!-- Turned on, and not here yet: the download shows, as the search bar shows that of its suggestions. -->
+          <div class="new-job-artist-note" data-testid="new-job-artist-download">
+            {#if indexRelations?.download}<IndexDownload download={indexRelations.download} subject="artists' releases" />
+            {:else}<p>The artists' releases are not downloaded yet.</p>{/if}
+          </div>
+        {/if}
+        <div class="new-job-config" class:unavailable={draft.choice === 'artist' && !indexRelations?.ready} inert={draft.choice === 'artist' && !indexRelations?.ready}>
+          {#if draft.choice === 'artist'}
+            <!-- The same field, naming an artist only. One is chosen from the suggestions: a name alone could be several artists. -->
+            <div class="new-job-search" oninput={() => (searchEngaged = true)}
+              onfocusout={(event) => { if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) searchEngaged = false; }}>
+              <SearchField id="new-job-search" artistOnly placeholder="Artist…" engaged={searchEngaged} compact
+                value={{ resultMode: 'album', mode: 'simple', query: draft.artist, artist: '', title: '' }}
+                searchCompletions={searchCompletions ?? { covers: false, index: 'full', ready: true }}
+                onchange={(next) => change({ ...draft, artist: next.query, artistId: next.query === draft.artist ? draft.artistId : null })}
+                onartist={(artist) => change({ ...draft, artist: artist.artist, artistId: artist.id ?? null })} ondownload={() => void plan(true)} />
+              {@render artistReleasesChoice()}
+              {#if draft.artistId}
+                <p class="new-job-artist-note"><a class="text-link" href={`https://musicbrainz.org/artist/${draft.artistId}`} target="_blank" rel="noreferrer">View this artist on MusicBrainz</a></p>
+              {:else if draft.artist.trim()}
+                <p class="new-job-artist-note">Choose an artist from the suggestions.</p>
+              {/if}
+            </div>
+          {:else if draft.choice === 'song' || draft.choice === 'album'}
             <!-- The search bar of the top of the page, without its mode picker: the type list beside it chooses. -->
             <!-- Suggestions wait for typing: the dialog focuses the field as it opens, often with text already in it. -->
             <div class="new-job-search" oninput={() => (searchEngaged = true)}
@@ -461,6 +495,7 @@
             </div>
           {:else}
             <JobInputs {draft} {fileName} onchange={change} onfile={(file) => void chooseFile(file)} />
+            {#if artistSource}{@render artistReleasesChoice()}{/if}
           {/if}
           <section class="new-job-job-settings" aria-labelledby="new-job-settings-title">
             <h3 id="new-job-settings-title" class="new-job-settings-title">Settings</h3>
@@ -475,7 +510,7 @@
                 {:else}
                   <button class="button" type="button" data-testid="new-job-options-reset" disabled={!downloadBaseline || Boolean(settingsError)} onclick={() => {
                     if (optionsTab === 'import') {
-                      importOptions = { ...(importBaseline ?? createImportOptions()) };
+                      importOptions = { ...(importBaseline ?? createImportOptions()), artist: importOptions.artist };
                       if (draft.choice === 'csv') csvMapping = { ...(csvBaseline ?? {}) };
                       invalidatePreview();
                     } else if (downloadBaseline) {
@@ -494,7 +529,7 @@
               {:else if settingsError}<p role="alert">{settingsError.message}</p><button type="button" data-testid="new-job-settings-retry" onclick={() => settingsRetry++}>Retry settings</button>
               {:else if optionsTab === 'import'}
                 <div class="config-sections">
-                  <ImportOptionsPanel value={importOptions} onchange={(value) => { invalidatePreview(); importOptions = value; }} />
+                  <ImportOptionsPanel value={importOptions} upgrade={!artistSource} onchange={(value) => { invalidatePreview(); importOptions = value; }} />
                   {#if draft.choice === 'csv'}
                     <CsvMapping value={csvMapping} onchange={(value) => { invalidatePreview(); csvMapping = value; }} />
                   {/if}
@@ -537,6 +572,17 @@
 </section>
 </Modal>
 
+{#snippet artistReleasesChoice()}
+  <div class="new-job-source-mode new-job-artist-releases">
+    <div class="segmented-control new-job-segmented" role="group" aria-label="What to download of the artist">
+      {#each artistReleases as [value, label] (value)}
+        <button type="button" data-testid={`artist-releases-${value}`} aria-pressed={importOptions.artist === value} class:active={importOptions.artist === value}
+          onclick={() => { invalidatePreview(); importOptions = { ...importOptions, artist: value }; }}>{label}</button>
+      {/each}
+    </div>
+  </div>
+{/snippet}
+
 {#snippet branch(parent: string | null, depth: number)}
   {@const page = preview.branches.get(parent)}
   <div class:job-preview-tree={depth === 0}>
@@ -567,7 +613,7 @@
     {#if !needsReview}
       {#if page?.error}<p role="alert">{page.error.message}</p>{/if}
       {#if !page || page.nextCursor || page.error || page.loading}
-        <button type="button" disabled={page?.loading || preview.summary?.state === 'Planning'} onclick={() => void controller.loadBranch(parent)}>{page?.loading ? 'Loading…' : page?.error ? 'Retry' : 'Load jobs'}</button>
+        <LoadMoreButton label={page?.error ? 'Retry' : 'Load more'} loading={page?.loading} disabled={preview.summary?.state === 'Planning'} onclick={() => void controller.loadBranch(parent)} />
       {/if}
     {/if}
   </div>

@@ -996,7 +996,7 @@
 
 {#if composer}
   {#key composer}
-    <NewJobComposer connected={liveStatus === 'connected' && documentVisible} start={composer.start} wishlist={composer.wishlist} searchCompletions={liveState.daemon?.searchCompletions ?? null}
+    <NewJobComposer connected={liveStatus === 'connected' && documentVisible} start={composer.start} wishlist={composer.wishlist} indexRelations={liveState.daemon?.indexRelations ?? null} searchCompletions={liveState.daemon?.searchCompletions ?? null}
       onclose={() => composer = null} onsaved={() => composer = null}
       oncommittingchange={(pending) => (composingJobCommitPending = pending)}
       onstarted={(rootJobId) => { composingJobCommitPending = false; composer = null; openAutomaticJob(rootJobId); }} />

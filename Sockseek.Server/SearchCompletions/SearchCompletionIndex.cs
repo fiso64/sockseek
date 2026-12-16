@@ -9,7 +9,8 @@ namespace Sockseek.Server.SearchCompletions;
 
 /// <summary>
 /// Keeps the suggestion index in the data directory matching the latest release of
-/// sockseek-search-index: the standard files, plus the long tail for the full index.
+/// sockseek-search-index: the standard files, plus the long tail for the full index,
+/// plus the relations between its artists, albums and tracks when those are wanted, which need the full index.
 /// Nothing is downloaded until an index is chosen, in the web UI or the settings.
 /// </summary>
 /// <remarks>
@@ -25,7 +26,9 @@ public sealed class SearchCompletionIndex(
     string directory,
     HttpMessageHandler? handler = null) : BackgroundService
 {
-    internal const int Format = 3;
+    internal const int Format = 4;
+    // Each index holds the ones before it; the last is the full index with its relations.
+    private static readonly string[] Indexes = ["standard", "full", "relations"];
     private const string Releases = "https://github.com/fiso64/sockseek-search-index/releases/";
     private const string InstalledFile = "installed.json";
     private static readonly TimeSpan Interval = TimeSpan.FromHours(24);
@@ -54,12 +57,12 @@ public sealed class SearchCompletionIndex(
     }
 
     /// <summary>
-    /// Follows a settings change: one that chooses another index, or turns suggestions on or off, stops the
+    /// Follows a settings change: one that chooses another index, or turns suggestions or relations on or off, stops the
     /// running check and starts over; one of covers only updates the published state.
     /// </summary>
     public void OptionsChanged(ServerOptions previous, ServerOptions current)
     {
-        if (Choice(previous.WebUi) == Choice(current.WebUi))
+        if (Choice(previous) == Choice(current))
         {
             if (previous.WebUi.SearchCompletionCovers != current.WebUi.SearchCompletionCovers)
                 Publish();
@@ -76,7 +79,7 @@ public sealed class SearchCompletionIndex(
         Manifest manifest = await FetchManifestAsync(cancellationToken).ConfigureAwait(false);
         SearchIndexSizeDto Size(IEnumerable<ManifestFile> files)
             => new(files.Sum(file => file.DownloadBytes), files.Sum(file => file.DiskBytes));
-        return new(Size(manifest.Files.Where(file => file.Index == "standard")), Size(manifest.Files));
+        return new(Size(Included(manifest, "standard")), Size(Included(manifest, "full")));
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -113,14 +116,16 @@ public sealed class SearchCompletionIndex(
     }
 
     // The index suggestions use, or null while they are off.
-    private static string? Choice(WebUiOptions web) => web.SearchCompletions ? web.SearchCompletionIndex : null;
+    private static string? Choice(ServerOptions options)
+        => options.IndexRelations ? "relations" : options.WebUi.SearchCompletions ? options.WebUi.SearchCompletionIndex : null;
 
-    /// <summary>Downloads what the chosen index lacks and removes what it no longer needs: everything while suggestions are off.</summary>
+    /// <summary>Downloads what the chosen index lacks and removes what it no longer needs: everything while suggestions and relations are off.</summary>
     internal async Task SyncAsync(CancellationToken cancellationToken)
     {
-        string? index = Choice(options.Value.WebUi);
+        string? index = Choice(options.Value);
         // Without an index on disk, a chosen one shows as starting at once, not after the manifest arrives.
-        if (index is not null && (download is null || download.Error is not null) && !File.Exists(Path.Combine(directory, "index.db")))
+        bool complete = OnDisk(index == "relations" ? RelationsFiles : ["index.db"]);
+        if (index is not null && (download is null || download.Error is not null) && !complete)
             download = new(0, 0);
         Publish();
         Installed installed = ReadInstalled();
@@ -137,8 +142,10 @@ public sealed class SearchCompletionIndex(
         catch (Exception exception) when (SearchCompletionWarning.IsUnreachable(exception, cancellationToken))
         {
             // An installed index keeps working offline; only a missing one makes this a failure.
-            if (File.Exists(Path.Combine(directory, "index.db")))
+            if (complete)
             {
+                download = null;
+                Publish();
                 logger.LogDebug(exception, "Could not check for a newer search index");
                 return;
             }
@@ -146,7 +153,7 @@ public sealed class SearchCompletionIndex(
             return;
         }
 
-        List<ManifestFile> wanted = manifest.Files.Where(file => index == "full" || file.Index == "standard").ToList();
+        List<ManifestFile> wanted = Included(manifest, index).ToList();
         RemoveExcept(installed, wanted.Select(file => file.Name));
         List<ManifestFile> missing = wanted
             .Where(file => installed.Files.GetValueOrDefault(file.Name) != file.Sha256 || !File.Exists(Path.Combine(directory, file.Name)))
@@ -290,6 +297,9 @@ public sealed class SearchCompletionIndex(
             throw new InvalidDataException($"{file.Name} does not match its checksum.");
     }
 
+    private static IEnumerable<ManifestFile> Included(Manifest manifest, string index)
+        => manifest.Files.Where(file => Array.IndexOf(Indexes, file.Index) <= Math.Max(0, Array.IndexOf(Indexes, index)));
+
     private void RemoveExcept(Installed installed, IEnumerable<string> wanted)
     {
         foreach (string name in installed.Files.Keys.Except(wanted).ToList())
@@ -314,11 +324,17 @@ public sealed class SearchCompletionIndex(
     private void Publish()
     {
         WebUiOptions web = options.Value.WebUi;
+        // Relations bring the full index, so there is nothing left to ask.
+        string? index = options.Value.IndexRelations ? "full" : web.SearchCompletionIndex;
+        // Once suggestions have their files, what is still coming is the relations' and shows with them.
+        bool relationsOnly = options.Value.IndexRelations && OnDisk("index.db", "long-tail.db");
         state.UpdateSearchCompletions(web.SearchCompletions
-            ? new(web.SearchCompletionCovers, web.SearchCompletionIndex, File.Exists(Path.Combine(directory, "index.db")),
-                web.SearchCompletionIndex is null ? null : download)
-            : null);
+            ? new(web.SearchCompletionCovers, index, File.Exists(Path.Combine(directory, "index.db")), index is null || relationsOnly ? null : download)
+            : null, options.Value.IndexRelations ? new(OnDisk(RelationsFiles), download) : null);
     }
+
+    private static readonly string[] RelationsFiles = ["index.db", "long-tail.db", "relations.db"];
+    private bool OnDisk(params string[] files) => files.All(file => File.Exists(Path.Combine(directory, file)));
 
     private async Task<Manifest> FetchManifestAsync(CancellationToken cancellationToken)
     {
@@ -357,7 +373,7 @@ public sealed class SearchCompletionIndex(
         return client;
     }
 
-    /// <param name="Index">The smallest index that includes the file: standard, or full for the long tail.</param>
+    /// <param name="Index">The smallest index that includes the file: standard, full for the long tail, or relations.</param>
     /// <param name="Release">The release whose assets hold the file: an unchanged file stays in the release that added it.</param>
     /// <param name="Asset">The compressed file's name among the release's assets.</param>
     private sealed record ManifestFile(string Name, string Index, string Release, string Asset, long DownloadBytes, long DiskBytes, string Sha256);

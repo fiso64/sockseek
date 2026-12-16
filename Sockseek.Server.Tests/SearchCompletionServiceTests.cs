@@ -113,13 +113,109 @@ public sealed class SearchCompletionServiceTests
     }
 
     [TestMethod]
+    public async Task ReadsAnArtistsAlbumsAppearancesAndSongs()
+    {
+        string directory = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            var artists = new ArtistIndex(directory);
+            var mira = Guid.Parse("0a000000-0000-0000-0000-000000000000");
+            await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => artists.ReadAsync(mira, new()));
+
+            const string schema = """
+                CREATE TABLE credit (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
+                CREATE TABLE album_type (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
+                CREATE TABLE album (rank INTEGER PRIMARY KEY, title TEXT NOT NULL, credit INT NOT NULL, year INT, type INT, secondary TEXT,
+                    bootleg INT NOT NULL, min_tracks INT, max_tracks INT, listeners INT NOT NULL, mbid BLOB NOT NULL, cover_release BLOB, cover_image INT, deezer INT);
+                CREATE TABLE artist (rank INTEGER PRIMARY KEY, name TEXT NOT NULL, comment TEXT, listeners INT NOT NULL, mbid BLOB, deezer INT);
+                CREATE TABLE track (rank INTEGER PRIMARY KEY, title TEXT NOT NULL, credit INT NOT NULL, year INT, album INT, length INT, shorter INT, longer INT, listeners INT NOT NULL);
+                INSERT INTO credit VALUES (1, 'Mira'), (2, 'Various Artists'), (3, 'Someone Else');
+                INSERT INTO album_type VALUES (1, 'Album'), (2, 'EP');
+                """;
+            Execute(Path.Combine(directory, "index.db"), schema + """
+                INSERT INTO artist VALUES (1, 'Mira', NULL, 900, NULL, NULL);
+                INSERT INTO album (rank, title, credit, type, secondary, bootleg, min_tracks, max_tracks, listeners, mbid) VALUES
+                    (1, 'Own Album', 1, 1, NULL, 0, 10, 12, 500, x'01000000000000000000000000000000'), (2, 'Own Live', 1, 1, 'Live', 0, 9, 9, 400, x'02000000000000000000000000000000'),
+                    (3, 'Sampler', 2, 1, 'Compilation', 0, 20, 20, 50, x'03000000000000000000000000000000'), (4, 'Reworks', 3, 1, NULL, 0, 8, 8, 40, x'04000000000000000000000000000000');
+                INSERT INTO track (rank, title, credit, album, length, listeners) VALUES
+                    (1, 'Song', 1, 1, 200, 100), (2, 'Rare', 1, 3, NULL, 10), (3, 'Song (Someone Else remix)', 1, 4, 300, 5);
+                """);
+            Execute(Path.Combine(directory, "long-tail.db"), schema + """
+                INSERT INTO album (rank, title, credit, type, secondary, bootleg, listeners, mbid) VALUES (1, 'Obscure EP', 1, 2, NULL, 0, 0, x'05000000000000000000000000000000');
+                INSERT INTO track (rank, title, credit, album, listeners) VALUES (1, 'Deep Cut', 1, 1, 0);
+                """);
+            // A reference is twice the rank in index.db, or twice the rank in long-tail.db plus one.
+            Execute(Path.Combine(directory, "relations.db"), """
+                CREATE TABLE base (file INTEGER PRIMARY KEY, artists INT NOT NULL, albums INT NOT NULL, tracks INT NOT NULL);
+                CREATE TABLE artist (mbid BLOB PRIMARY KEY, ref INT NOT NULL) WITHOUT ROWID;
+                CREATE TABLE artist_album (artist INT NOT NULL, album INT NOT NULL, PRIMARY KEY (artist, album)) WITHOUT ROWID;
+                CREATE TABLE artist_track (artist INT NOT NULL, track INT NOT NULL, PRIMARY KEY (artist, track)) WITHOUT ROWID;
+                INSERT INTO base VALUES (0, 1, 4, 3), (1, 0, 1, 1);
+                INSERT INTO artist VALUES (x'0a000000000000000000000000000000', 2);
+                INSERT INTO artist_album VALUES (2, 2), (2, 4), (2, 3);
+                INSERT INTO artist_track VALUES (2, 2), (2, 4), (2, 6), (2, 3);
+                """);
+
+            Assert.IsNull(await artists.ReadAsync(Guid.NewGuid(), new()));
+            var albums = await artists.ReadAsync(mira, new());
+            Assert.AreEqual("Mira", albums!.Name);
+            CollectionAssert.AreEqual(new[] { new Core.Extractors.CatalogueAlbum("Mira", "Own Album", 10, 12), new Core.Extractors.CatalogueAlbum("Mira", "Obscure EP", null, null) },
+                albums.Albums.ToArray(), "The artist's studio albums and EPs from both files, best known first.");
+            CollectionAssert.AreEqual(new[] { "Own Album", "Sampler", "Obscure EP" },
+                (await artists.ReadAsync(mira, new(Appearances: true)))!.Albums.Select(album => album.Title).ToArray(),
+                "An appearance is the release of a song found on none of the artist's own, but not of someone else's remix.");
+            Assert.IsNull((await artists.ReadAsync(mira, new(Appearances: true)))!.Albums[1].Artist, "A various artists release is searched by its title.");
+            CollectionAssert.AreEqual(new[] { "Song", "Rare", "Deep Cut" },
+                (await artists.ReadAsync(mira, new(Tracks: true)))!.Tracks.Select(track => track.Title).ToArray());
+
+            // What came out since the base was built names its artists itself, also one the base has never heard of.
+            var nova = Guid.Parse("0b000000-0000-0000-0000-000000000000");
+            Execute(Path.Combine(directory, "recent.db"), schema + """
+                INSERT INTO credit VALUES (4, 'Nova');
+                INSERT INTO artist VALUES (1, 'Nova', NULL, 0, x'0b000000000000000000000000000000', NULL);
+                INSERT INTO album (rank, title, credit, type, secondary, bootleg, listeners, mbid) VALUES
+                    (1, 'New Album', 1, 1, NULL, 0, 200, x'06000000000000000000000000000000'), (2, 'Debut', 4, 1, NULL, 0, 0, x'07000000000000000000000000000000');
+                INSERT INTO track (rank, title, credit, album, listeners) VALUES (1, 'New Song', 1, 1, 50);
+                CREATE TABLE artist_album (artist BLOB NOT NULL, album INT NOT NULL, PRIMARY KEY (artist, album)) WITHOUT ROWID;
+                CREATE TABLE artist_track (artist BLOB NOT NULL, track INT NOT NULL, PRIMARY KEY (artist, track)) WITHOUT ROWID;
+                INSERT INTO artist_album VALUES (x'0a000000000000000000000000000000', 1), (x'0b000000000000000000000000000000', 2);
+                INSERT INTO artist_track VALUES (x'0a000000000000000000000000000000', 1);
+                """);
+            CollectionAssert.AreEqual(new[] { "Own Album", "New Album", "Obscure EP" },
+                (await artists.ReadAsync(mira, new()))!.Albums.Select(album => album.Title).ToArray());
+            CollectionAssert.AreEqual(new[] { "Song", "New Song", "Rare", "Deep Cut" },
+                (await artists.ReadAsync(mira, new(Tracks: true)))!.Tracks.Select(track => track.Title).ToArray());
+            Assert.AreEqual("Debut", (await artists.ReadAsync(nova, new()))!.Albums.Single().Title);
+
+            Execute(Path.Combine(directory, "relations.db"), "UPDATE base SET tracks = 9 WHERE file = 0");
+            await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => artists.ReadAsync(mira, new()),
+                "Relations built for other index files are not followed.");
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    private static void Execute(string path, string sql)
+    {
+        using var connection = new SqliteConnection($"Data Source={path}");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.ExecuteNonQuery();
+    }
+
+    [TestMethod]
     public async Task InstallsTheChosenIndexKeepsItWhenADownloadFailsAndRemovesItWhenOff()
     {
         string directory = Directory.CreateTempSubdirectory().FullName;
         try
         {
             var github = new FakeReleases();
-            github.Publish("2026-12", ("index.db", "standard", "standard v1"u8.ToArray()), ("long-tail.db", "full", "tail v1"u8.ToArray()));
+            github.Publish("2026-12", ("index.db", "standard", "standard v1"u8.ToArray()), ("long-tail.db", "full", "tail v1"u8.ToArray()),
+                ("relations.db", "relations", "relations v1"u8.ToArray()));
             var options = Options.Create(new ServerOptions());
             var state = new EngineStateStore();
             var index = new SearchCompletionIndex(options, state, NullLogger<SearchCompletionIndex>.Instance, directory, github);
@@ -133,6 +229,7 @@ public sealed class SearchCompletionServiceTests
             await index.SyncAsync(CancellationToken.None);
             Assert.AreEqual("standard v1", File.ReadAllText(Path.Combine(directory, "index.db")));
             Assert.AreEqual("tail v1", File.ReadAllText(Path.Combine(directory, "long-tail.db")));
+            Assert.IsFalse(File.Exists(Path.Combine(directory, "relations.db")), "Relations are downloaded only when asked for.");
             Assert.AreEqual(new SearchCompletionsStateDto(false, "full", true), Current());
 
             // A newer release whose file arrives damaged: the installed index stays, and the failure shows.
@@ -157,7 +254,16 @@ public sealed class SearchCompletionServiceTests
             Assert.AreEqual("recent v1", File.ReadAllText(Path.Combine(directory, "recent.db")));
             Assert.AreEqual(2, github.Requests - requests, "Only the manifest and the new file are downloaded.");
 
+            // Relations bring the full index with them, also while suggestions are off.
+            github.Publish("2027-02", ("index.db", "standard", "standard v2"u8.ToArray()), ("long-tail.db", "full", "tail v1"u8.ToArray()),
+                ("relations.db", "relations", "relations v1"u8.ToArray()));
             options.Value.WebUi = options.Value.WebUi with { SearchCompletions = false };
+            options.Value.IndexRelations = true;
+            await index.SyncAsync(CancellationToken.None);
+            Assert.IsTrue(File.Exists(Path.Combine(directory, "long-tail.db")) && File.Exists(Path.Combine(directory, "relations.db")));
+            Assert.IsFalse(File.Exists(Path.Combine(directory, "recent.db")), "A file the release no longer has is removed.");
+
+            options.Value.IndexRelations = false;
             await index.SyncAsync(CancellationToken.None);
             Assert.IsFalse(File.Exists(Path.Combine(directory, "index.db")) || File.Exists(Path.Combine(directory, "recent.db")),
                 "Turning suggestions off frees the disk.");

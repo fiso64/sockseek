@@ -1,9 +1,12 @@
 import type { Schema } from '../../api/types';
 
-export interface ImportOptions { maxTracks: string; offset: string; upgradeToAlbum: boolean }
+/** What to get of an artist: their albums, those and others' releases they appear on, or their songs.
+ * Chosen beside the artist, not among the import options, though it travels with them. */
+export type ArtistReleases = 'albums' | 'appearances' | 'songs';
+export interface ImportOptions { maxTracks: string; offset: string; upgradeToAlbum: boolean; artist: ArtistReleases }
 
 export function createImportOptions(): ImportOptions {
-  return { maxTracks: '', offset: '0', upgradeToAlbum: false };
+  return { maxTracks: '', offset: '0', upgradeToAlbum: false, artist: 'albums' };
 }
 
 export function importOptionsCustomized(value: ImportOptions, baseline: ImportOptions = createImportOptions()): boolean {
@@ -24,7 +27,8 @@ function integer(value: string, name: string, minimum: number): number | undefin
 export function importOptionsFromResolved(settings: Schema<'EffectiveDownloadSettingsDto'>): ImportOptions {
   const extraction = settings.values.extraction;
   return { maxTracks: extraction?.maxTracks == null || extraction.maxTracks === 2147483647 ? '' : String(extraction.maxTracks),
-    offset: String(extraction?.offset ?? 0), upgradeToAlbum: extraction?.upgradeToAlbum ?? false };
+    offset: String(extraction?.offset ?? 0), upgradeToAlbum: extraction?.upgradeToAlbum ?? false,
+    artist: extraction?.requestedMode === 'Song' ? 'songs' : extraction?.appearances ? 'appearances' : 'albums' };
 }
 
 export function buildImportPatch(value: ImportOptions, baseline: ImportOptions = createImportOptions()): Schema<'ExtractionSettingsPatchDto'> {
@@ -32,5 +36,7 @@ export function buildImportPatch(value: ImportOptions, baseline: ImportOptions =
     ...(value.maxTracks !== baseline.maxTracks ? { maxTracks: integer(value.maxTracks, 'Item limit', 1) ?? 2147483647 } : {}),
     ...((value.offset || '0') !== (baseline.offset || '0') ? { offset: integer(value.offset, 'Offset', 0) ?? 0 } : {}),
     ...(value.upgradeToAlbum !== baseline.upgradeToAlbum ? { upgradeToAlbum: value.upgradeToAlbum } : {}),
+    ...(value.artist !== baseline.artist ? { appearances: value.artist === 'appearances',
+      ...(value.artist === 'songs' ? { requestedMode: 'Song' as const } : baseline.artist === 'songs' ? { clearRequestedMode: true } : {}) } : {}),
   };
 }

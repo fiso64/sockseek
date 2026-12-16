@@ -11476,6 +11476,7 @@ export interface components {
             update?: null | components["schemas"]["AvailableUpdateDto"];
             searchCompletions?: null | components["schemas"]["SearchCompletionsStateDto"];
             wishlists?: null | components["schemas"]["WishlistsStateDto"];
+            indexRelations?: null | components["schemas"]["IndexRelationsStateDto"];
         };
         DeleteCompletedJobsRequestDto: {
             category: components["schemas"]["CompletedJobCategory"];
@@ -11704,6 +11705,7 @@ export interface components {
             setAlbumMinTrackCount?: null | boolean;
             setAlbumMaxTrackCount?: null | boolean;
             clearRequestedMode?: null | boolean;
+            appearances?: null | boolean;
         };
         ExtractionStartedActivityDto: {
             /** Format: int32 */
@@ -11806,6 +11808,10 @@ export interface components {
             path?: null | string;
             clearPath?: null | boolean;
             clearKind?: null | boolean;
+        };
+        IndexRelationsStateDto: {
+            ready: boolean;
+            download?: null | components["schemas"]["SearchIndexDownloadDto"];
         };
         InputArtifactDto: {
             artifactId: string;
@@ -12207,6 +12213,18 @@ export interface components {
                         revision: number;
                         /** Format: int32 */
                         newCount: number;
+                    };
+                    indexRelations?: {
+                        ready: boolean;
+                        download?: {
+                            /** Format: int64 */
+                            receivedBytes: number;
+                            /** Format: int64 */
+                            totalBytes: number;
+                            error?: null | string;
+                            /** @default false */
+                            unpacking: boolean;
+                        };
                     };
                 };
                 workflows: {
@@ -13560,6 +13578,8 @@ export interface components {
             /** Format: int32 */
             maxLengthSeconds?: null | number;
             disambiguation?: null | string;
+            /** Format: uuid */
+            id?: null | string;
         };
         SearchCompletionPageDto: {
             items: components["schemas"]["SearchCompletionDto"][];
@@ -14298,6 +14318,18 @@ export interface components {
                     revision: number;
                     /** Format: int32 */
                     newCount: number;
+                };
+                indexRelations?: {
+                    ready: boolean;
+                    download?: {
+                        /** Format: int64 */
+                        receivedBytes: number;
+                        /** Format: int64 */
+                        totalBytes: number;
+                        error?: null | string;
+                        /** @default false */
+                        unpacking: boolean;
+                    };
                 };
             };
             workflows: {
@@ -15062,6 +15094,18 @@ export interface components {
                         revision: number;
                         /** Format: int32 */
                         newCount: number;
+                    };
+                    indexRelations?: {
+                        ready: boolean;
+                        download?: {
+                            /** Format: int64 */
+                            receivedBytes: number;
+                            /** Format: int64 */
+                            totalBytes: number;
+                            error?: null | string;
+                            /** @default false */
+                            unpacking: boolean;
+                        };
                     };
                 };
                 workflows: {

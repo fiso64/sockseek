@@ -152,7 +152,9 @@ public sealed record DaemonStateDto(
     // Null while search suggestions are off.
     SearchCompletionsStateDto? SearchCompletions = null,
     // Null until wishlists are read, and without persistence.
-    WishlistsStateDto? Wishlists = null);
+    WishlistsStateDto? Wishlists = null,
+    // Null while index-relations is off.
+    IndexRelationsStateDto? IndexRelations = null);
 
 /// <summary>Typed compact state changes carried by one stream batch.</summary>
 public sealed record StateDeltaDto(

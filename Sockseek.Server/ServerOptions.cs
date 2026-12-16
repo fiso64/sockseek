@@ -13,6 +13,8 @@ public sealed class ServerOptions
     public bool ServeDocumentation { get; set; } = true;
     /// <summary>Ask GitHub daily for a newer release. Off unless the host asks: the `sockseek daemon` launcher does.</summary>
     public bool CheckForUpdates { get; set; }
+    /// <summary>Also download which albums and tracks belong to which artist and album, with the full suggestion index they refer to.</summary>
+    public bool IndexRelations { get; set; }
     public string Name { get; set; } = "Sockseek";
     public Authentication.AuthenticationOptions Authentication { get; set; } = new();
     /// <summary>Maximum time allowed for graceful connection and service shutdown.</summary>

@@ -319,7 +319,8 @@ public class DownloadEngine : IDisposable, IAsyncDisposable
         TimeProvider? timeProvider = null,
         IPeerDirectorySource? directorySource = null,
         ILoggerFactory? loggerFactory = null,
-        bool retireTerminalWorkflows = false)
+        bool retireTerminalWorkflows = false,
+        IArtistCatalogue? artists = null)
     {
         engineSettings = settings;
         this.retireTerminalWorkflows = retireTerminalWorkflows;
@@ -391,7 +392,8 @@ public class DownloadEngine : IDisposable, IAsyncDisposable
             _autoProfiles,
             _skipEvaluation,
             _runtime,
-            this.loggerFactory);
+            this.loggerFactory,
+            artists);
         _orchestrator = new JobOrchestrator(
             _executionContext,
             child => _manualSelections!.TryFinalizeClosedGroupSelectionForChildAsync(child));

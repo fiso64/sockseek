@@ -434,7 +434,7 @@ test('uploads and reviews a CSV with custom column mapping', async ({ page, daem
   expect(rowLayout.titleRight).toBeLessThan(rowLayout.detailsLeft);
   expect(rowLayout.height).toBeLessThan(40);
 
-  await expect(page.locator('.job-preview-children').getByRole('button', { name: 'Load jobs', exact: true })).toHaveCount(0);
+  await expect(page.locator('.job-preview-children').getByRole('button', { name: 'Load more', exact: true })).toHaveCount(0);
 
   // Keep the uploaded artifact and non-default mapping, but make the reviewed
   // plan genuinely expired before commit. A stale plan must never be accepted.
@@ -531,7 +531,7 @@ test('pages a CSV Review and commits an item beyond the first preview page', asy
   await page.getByRole('button', { name: 'Review', exact: true }).click();
   await expect(page.getByRole('button', { name: `Start ${total} jobs` })).toBeEnabled();
   await expect(page.locator('.job-preview-row').filter({ hasText: lastTitle })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Load jobs' }).click();
+  await page.getByRole('button', { name: 'Load more', exact: true }).click();
   const tail = page.locator('.job-preview-row').filter({ hasText: lastTitle });
   await expect(tail).toHaveCount(1);
   await page.getByRole('button', { name: 'Deselect all' }).click();

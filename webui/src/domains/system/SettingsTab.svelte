@@ -165,12 +165,21 @@
   function loss(setting: Setting, next: string): Loss | null {
     const old = text(setting);
     if (setting.name === 'web-search-completions')
-      return old === 'true' && next !== 'true' && current('web-search-completion-index')
+      return old === 'true' && next !== 'true' && current('web-search-completion-index') && current('index-relations') !== 'true'
         ? { message: 'This deletes the downloaded suggestion index.', action: 'Turn off and delete' } : null;
     if (setting.name === 'web-search-completion-index') {
       if (current('web-search-completions') !== 'true' || !old || next === old) return null;
       if (!next) return { message: 'This deletes the downloaded suggestion index.', action: 'Reset and delete' };
-      return old === 'full' ? { message: 'This deletes the rarely played music from the downloaded suggestion index.', action: 'Change and delete' } : null;
+      // The relations keep the full index whatever is chosen here.
+      return old === 'full' && current('index-relations') !== 'true'
+        ? { message: 'This deletes the rarely played music from the downloaded suggestion index.', action: 'Change and delete' } : null;
+    }
+    if (setting.name === 'index-relations') {
+      if (old !== 'true' || next === 'true') return null;
+      const suggesting = current('web-search-completions') === 'true';
+      return { message: suggesting && current('web-search-completion-index') === 'full' ? 'This deletes the downloaded relations.'
+        : suggesting && current('web-search-completion-index') ? 'This deletes the downloaded relations and the rarely played music from the suggestion index.'
+        : 'This deletes the downloaded relations and index.', action: 'Turn off and delete' };
     }
     if (setting.name === 'retention')
       return old !== 'true' && next === 'true' && settings!.settings.some(other => other.name.endsWith('-retention-days') && days(text(other)) < Infinity)

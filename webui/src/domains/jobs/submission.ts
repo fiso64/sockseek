@@ -1,11 +1,13 @@
 import { searchModeFamily, type SearchDraft } from '../search/model';
 import type { Schema } from '../../api/types';
 
-export type NewJobChoice = 'song' | 'album' | 'spotify' | 'youtube' | 'bandcamp' | 'soundcloud' | 'musicbrainz' | 'soulseek-link' | 'csv' | 'list' | 'string';
+export type NewJobChoice = 'song' | 'album' | 'artist' | 'spotify' | 'youtube' | 'bandcamp' | 'soundcloud' | 'musicbrainz' | 'soulseek-link' | 'csv' | 'list' | 'string';
 
 export interface NewJobDraft {
   choice: NewJobChoice;
   artist: string;
+  /** The MusicBrainz ID of the artist chosen from the suggestions, for the artist choice. */
+  artistId?: string | null;
   title: string;
   album: string;
   source: string;
@@ -121,6 +123,9 @@ function buildJobDraft(draft: NewJobDraft, requireInput: boolean): Schema<'JobDr
     job = { kind: 'Song', songQuery: { artist: draft.artist || null, title: draft.title || null, album: draft.album || null, uri: null, length: draft.expectedLength ?? null, artistMaybeWrong: false } };
   } else if (draft.choice === 'album') {
     job = { kind: 'Album', albumQuery: { artist: draft.artist || null, album: draft.album || null, searchHint: null, uri: null, artistMaybeWrong: false } };
+  } else if (draft.choice === 'artist') {
+    if (requireInput && !draft.artistId) throw new Error('Choose an artist from the suggestions before starting or reviewing this job.');
+    job = { kind: 'Extract', input: draft.artistId ? `https://musicbrainz.org/artist/${draft.artistId}` : '', inputType: 'musicbrainz' };
   } else if (draft.choice === 'csv' || draft.choice === 'list') {
     if (draft.fileInput === 'path') {
       if (requireInput && !draft.source.trim()) throw new Error('Enter a file path on the daemon’s machine before starting or reviewing this job.');

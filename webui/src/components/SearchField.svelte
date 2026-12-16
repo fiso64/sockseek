@@ -44,12 +44,16 @@
     commitOnChoose?: boolean;
     /** The x is always there and puts the field away, instead of clearing it. */
     oncancel?: () => void;
+    /** The field names an artist and nothing else: it suggests artists and does not split. */
+    artistOnly?: boolean;
+    /** An artist was chosen from the suggestions. */
+    onartist?: (artist: Schema<'SearchCompletionDto'>) => void;
     /** Typed text the owner takes over, such as a link; true when it did. */
     onintercept?: (text: string, previous: string, setField: (text: string) => void) => boolean;
   }
 
   let { value, id, placeholder, searchCompletions = null, engaged, suppressed = false, busy = false, picker = false, compact = false, shortcut = false,
-    showing = $bindable(false), onchange, ondownload, onkeydown, onintercept, commitOnChoose = false, oncancel }: Props = $props();
+    showing = $bindable(false), onchange, ondownload, onkeydown, onintercept, commitOnChoose = false, oncancel, artistOnly = false, onartist }: Props = $props();
   let bar = $state<HTMLDivElement>();
   const inputOf = (field: 'simple' | 'artist' | 'title') => bar?.querySelector<HTMLInputElement>(`#${id}-${field}`);
   let suppressAutoSplit = $state(false);
@@ -87,7 +91,7 @@
   let artistField = $derived(value.mode === 'split' && splitField === 'artist');
   // Grouped searches start from an artist; split fields name the album or track again.
   let completionKind = $derived<'album' | 'track' | 'artist' | null>(value.resultMode === 'generic' ? null
-    : artistField || isGroupSearchMode(value.resultMode) && value.mode !== 'split' ? 'artist'
+    : artistOnly || artistField || isGroupSearchMode(value.resultMode) && value.mode !== 'split' ? 'artist'
     : family(value.resultMode) === 'album' ? 'album' : 'track');
   let completionText = $derived(artistField ? value.artist.trim() : value.mode === 'split'
     ? [value.artist.trim(), value.title.trim()].filter(Boolean).join(' ') : value.query.trim());
@@ -269,6 +273,7 @@
       if (value.mode !== 'split') {
         // An artist for a grouped search: the lone query names the artist.
         onchange({ ...value, query: item.artist });
+        onartist?.(item);
         return Promise.resolve();
       }
       // The artist field is filled in; the title is next.
@@ -341,7 +346,7 @@
   function handleInput(event: Event): void {
     const query = (event.currentTarget as HTMLInputElement).value;
     if (onintercept?.(query, value.query, setSimple)) return;
-    if (value.resultMode === 'generic' || (event instanceof InputEvent && event.isComposing)) return setSimple(query);
+    if (artistOnly || value.resultMode === 'generic' || (event instanceof InputEvent && event.isComposing)) return setSimple(query);
     const delimiter = searchDelimiter(query);
     if (!delimiter || suppressAutoSplit) {
       if (!delimiter) suppressAutoSplit = false;
@@ -425,7 +430,7 @@
   function keydown(event: KeyboardEvent): void {
     if (event.isComposing) return;
     // Alt+S splits or merges the fields. The key, not the character: Alt+S types ß on a Mac.
-    if (pressed(event, 'splitFields') && value.resultMode !== 'generic') {
+    if (pressed(event, 'splitFields') && value.resultMode !== 'generic' && !artistOnly) {
       event.preventDefault();
       if (value.mode === 'split') merge();
       else splitQuery(value.query, undefined, true);
@@ -561,7 +566,7 @@
           {:else if shortcut}
             <span class="search-shortcut" aria-hidden="true">/</span>
           {/if}
-          {#if value.resultMode !== 'generic'}<button type="button" class="search-mode-button" aria-label="split" title="Split search fields (Alt+S)" onclick={() => splitQuery(value.query, undefined, true)}><Icon name="search-split" /></button>{/if}
+          {#if value.resultMode !== 'generic' && !artistOnly}<button type="button" class="search-mode-button" aria-label="split" title="Split search fields (Alt+S)" onclick={() => splitQuery(value.query, undefined, true)}><Icon name="search-split" /></button>{/if}
         {:else}
           <label class="search-field"><span>artist</span><input id={`${id}-artist`} value={value.artist} placeholder="artist…" autocomplete="off" spellcheck="false" oninput={(event) => { const text = (event.currentTarget as HTMLInputElement).value; if (!onintercept?.(text, value.artist, artist => setSplit(artist, value.title))) setSplit(text, value.title); }} onkeydown={(event) => splitKeydown(event, 'artist')} onpointerdown={() => bothFieldsSelected = false} /></label>
           <span class="search-divider" aria-hidden="true"></span>

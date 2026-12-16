@@ -65,7 +65,8 @@ internal sealed class DiscoveryCoordinator
                     ExtractorContext.ForJob(
                         job,
                         context.Events,
-                        (job.InputType ?? InputType.None).ToInputName()),
+                        (job.InputType ?? InputType.None).ToInputName(),
+                        context.Artists),
                     job.Cts.Token).ConfigureAwait(false);
             });
         }

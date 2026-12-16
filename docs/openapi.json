@@ -13733,6 +13733,16 @@
                 "$ref": "#/components/schemas/WishlistsStateDto"
               }
             ]
+          },
+          "indexRelations": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/IndexRelationsStateDto"
+              }
+            ]
           }
         }
       },
@@ -14667,6 +14677,12 @@
               "null",
               "boolean"
             ]
+          },
+          "appearances": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         }
       },
@@ -15113,6 +15129,27 @@
             "type": [
               "null",
               "boolean"
+            ]
+          }
+        }
+      },
+      "IndexRelationsStateDto": {
+        "required": [
+          "ready"
+        ],
+        "type": "object",
+        "properties": {
+          "ready": {
+            "type": "boolean"
+          },
+          "download": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SearchIndexDownloadDto"
+              }
             ]
           }
         }
@@ -16866,6 +16903,44 @@
                       "newCount": {
                         "type": "integer",
                         "format": "int32"
+                      }
+                    }
+                  },
+                  "indexRelations": {
+                    "required": [
+                      "ready"
+                    ],
+                    "type": "object",
+                    "properties": {
+                      "ready": {
+                        "type": "boolean"
+                      },
+                      "download": {
+                        "required": [
+                          "receivedBytes",
+                          "totalBytes"
+                        ],
+                        "type": "object",
+                        "properties": {
+                          "receivedBytes": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "totalBytes": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "error": {
+                            "type": [
+                              "null",
+                              "string"
+                            ]
+                          },
+                          "unpacking": {
+                            "type": "boolean",
+                            "default": false
+                          }
+                        }
                       }
                     }
                   }
@@ -21772,6 +21847,13 @@
               "null",
               "string"
             ]
+          },
+          "id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -24573,6 +24655,44 @@
                     "format": "int32"
                   }
                 }
+              },
+              "indexRelations": {
+                "required": [
+                  "ready"
+                ],
+                "type": "object",
+                "properties": {
+                  "ready": {
+                    "type": "boolean"
+                  },
+                  "download": {
+                    "required": [
+                      "receivedBytes",
+                      "totalBytes"
+                    ],
+                    "type": "object",
+                    "properties": {
+                      "receivedBytes": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "totalBytes": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "error": {
+                        "type": [
+                          "null",
+                          "string"
+                        ]
+                      },
+                      "unpacking": {
+                        "type": "boolean",
+                        "default": false
+                      }
+                    }
+                  }
+                }
               }
             }
           },
@@ -27296,6 +27416,44 @@
                       "newCount": {
                         "type": "integer",
                         "format": "int32"
+                      }
+                    }
+                  },
+                  "indexRelations": {
+                    "required": [
+                      "ready"
+                    ],
+                    "type": "object",
+                    "properties": {
+                      "ready": {
+                        "type": "boolean"
+                      },
+                      "download": {
+                        "required": [
+                          "receivedBytes",
+                          "totalBytes"
+                        ],
+                        "type": "object",
+                        "properties": {
+                          "receivedBytes": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "totalBytes": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "error": {
+                            "type": [
+                              "null",
+                              "string"
+                            ]
+                          },
+                          "unpacking": {
+                            "type": "boolean",
+                            "default": false
+                          }
+                        }
                       }
                     }
                   }

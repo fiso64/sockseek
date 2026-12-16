@@ -85,6 +85,21 @@ MusicBrainz inputs support:
 - `/release/...` URLs
 - `/release-group/...` URLs, where it picks the most common version of the album.
 - `/collection/...` URLs, to download a list of albums.
+- `/artist/...` URLs, to download an artist's releases.
+
+### Artists
+
+Artist links need a Sockseek server with `--index-relations` on. The server reads the artist's releases from its index.
+
+- By default, Sockseek downloads the artist's official studio albums and EPs, best known first.
+- With `--appearances`, it also downloads the releases of other artists, such as compilations, that have a song of the artist's found on none of the artist's own releases.
+- With `-s`, it downloads the artist's songs, each once, wherever they were released. Remixes by others are left out.
+
+```bash
+sockseek "https://musicbrainz.org/artist/a74b1b7f-71a5-4011-9441-d0b5e4122711" --appearances
+```
+
+Use `-n` to download only the best known releases.
 
 ## SoundCloud
 

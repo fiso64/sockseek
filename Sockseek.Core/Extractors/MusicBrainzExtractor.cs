@@ -1,3 +1,4 @@
+using Sockseek.Api;
 using Sockseek.Core.Jobs;
 using Sockseek.Core.Models;
 using System.Net.Http.Headers;
@@ -61,10 +62,48 @@ namespace Sockseek.Core.Extractors;
                         return queue;
                     }
                 case "artist":
-                    throw new Exception("MusicBrainz artist download currently not supported.");
+                    {
+                        var queue = await GetArtistReleases(Guid.Parse(mbid), extraction, context);
+                        if (reverse) queue.ReverseMembers();
+                        queue.RemoveRange(0, Math.Min(offset, queue.Jobs.Count));
+                        if (queue.Jobs.Count > maxTracks)
+                            queue.RemoveRange(maxTracks, queue.Jobs.Count - maxTracks);
+                        return queue;
+                    }
                 default:
                     throw new ArgumentException($"Unsupported MusicBrainz entity type: {entityType}");
             }
+        }
+    }
+
+    public partial class MusicBrainzExtractor
+    {
+        // An artist's releases come from the host's artist index: MusicBrainz's own service
+        // answers one page a second, and an artist is many pages.
+        private static async Task<JobList> GetArtistReleases(Guid artistId, ExtractionSettings extraction, ExtractorContext context)
+        {
+            if (context.Artists is not { } catalogue)
+                throw new InvalidOperationException("A MusicBrainz artist is read from the index relations, which only a Sockseek server has.");
+            bool tracks = extraction.RequestedMode == ExtractionMode.Song;
+            var artist = await catalogue.ReadAsync(artistId, new ArtistReleasesRequest(tracks, extraction.Appearances))
+                ?? throw new ArgumentException($"The index relations do not know the MusicBrainz artist {artistId}.");
+            var queue = new JobList(artist.Name) { EnablesIndexByDefault = true };
+            foreach (var album in artist.Albums)
+                queue.Add(new AlbumJob(new AlbumQuery { Artist = album.Artist ?? "", Album = album.Title })
+                {
+                    ExtractorFolderCond = new FolderConditionPatch
+                    {
+                        MinTrackCount = extraction.SetAlbumMinTrackCount ? album.MinTracks : null,
+                        MaxTrackCount = extraction.SetAlbumMaxTrackCount ? album.MaxTracks : null,
+                    },
+                });
+            foreach (var track in artist.Tracks)
+                queue.Add(new SongJob(new SongQuery
+                {
+                    Artist = track.Artist, Title = track.Title, Album = track.Album ?? "", Length = track.LengthSeconds ?? -1,
+                }));
+            context.Log.Info($"{artist.Name}: {queue.Jobs.Count} {(tracks ? "songs" : "albums")}");
+            return queue;
         }
     }
 

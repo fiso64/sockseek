@@ -11,6 +11,7 @@
   import { draftInMode, groupCopiesLabel, isGroupSearchMode, searchFamilyOptions as modes, searchModeFor, searchModeOptions, parseSearchResultMode, searchModeFamily as family } from '../domains/search/model';
   import ModeIconToggle from './ModeIconToggle.svelte';
   import Icon from './Icon.svelte';
+  import IndexDownload from './IndexDownload.svelte';
   import { pressed } from '../lib/shortcuts';
   import { isSoulseekLink } from '../domains/users/soulseek-link';
   import { keyboardShortcutsBlocked } from '../lib/keyboard';
@@ -55,7 +56,7 @@
   let chosenIndex = $state<'standard' | 'full' | 'off' | null>(null);
   let choiceApplied = $derived(chosenIndex === 'off' ? !searchCompletions : searchCompletions?.index === chosenIndex);
   $effect(() => { if (chosenIndex && choiceApplied) chosenIndex = null; });
-  let indexDownload = $derived(chosenIndex === 'standard' || chosenIndex === 'full' ? { receivedBytes: 0, totalBytes: 0, unpacking: false }
+  let indexDownload = $derived(chosenIndex && chosenIndex !== 'off' ? { receivedBytes: 0, totalBytes: 0, unpacking: false }
     : searchCompletions?.index ? searchCompletions.download ?? null : null);
   let indexChoice = $derived(!chosenIndex && Boolean(searchCompletions && !searchCompletions.index && !searchCompletions.ready));
   let indexSizes = $state<Schema<'SearchIndexSizesDto'> | null>(null);
@@ -323,16 +324,8 @@
           onpointerdown={(event) => event.preventDefault()} onclick={() => changeIndexSetting('web-search-completions', 'false', 'off')}>
           Turn off suggestions
         </button>
-      {:else if indexDownload?.error}
-        <p>Downloading search suggestions failed: {indexDownload.error}</p>
-        <button type="button" class="button" data-action="search-index-retry"
-          onpointerdown={(event) => event.preventDefault()} onclick={() => { void daemonApi.retrySearchIndex().catch(() => {}); }}>Retry</button>
       {:else if indexDownload}
-        <p>{indexDownload.unpacking ? 'Unpacking search suggestions…' : !indexDownload.totalBytes ? 'Starting the download of search suggestions…' : `Downloading search suggestions: ${formatBytes(indexDownload.receivedBytes)} of ${formatBytes(indexDownload.totalBytes)}`}</p>
-        <span class="progress-track search-index-progress" role="progressbar" aria-label="Search suggestions downloaded"
-          aria-valuemin={0} aria-valuemax={indexDownload.totalBytes} aria-valuenow={indexDownload.receivedBytes}>
-          <span style:width={`${indexDownload.totalBytes ? 100 * indexDownload.receivedBytes / indexDownload.totalBytes : 0}%`}></span>
-        </span>
+        <IndexDownload download={indexDownload} subject="search suggestions" />
       {/if}
       {#if indexError}<p role="alert">{indexError}</p>{/if}
     </section>

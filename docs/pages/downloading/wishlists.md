@@ -5,6 +5,7 @@ A wishlist is a list of music Sockseek keeps working on in the background. It do
 - **Finds what nobody shares yet.** An item is searched for again and again until someone has it, like a wishlist in other Soulseek clients.
 - **Downloads it for you.** In **Download** mode the best match is downloaded as soon as it turns up, with the same [ranking and filtering](./ranking-and-filtering.md) as an [automatic download](./auto-downloads.md). In **Search only** mode the results are kept for you to choose from.
 - **Keeps a playlist in sync.** Add a playlist link or a CSV file and every song in it is downloaded. The source is read again once a day, so songs added to the playlist later are downloaded too.
+- **Follows an artist.** Add a [MusicBrainz artist link](auto-downloads.md#artists) and the artist's albums are downloaded, including those released later, once the server's index knows them.
 
 Wishlists need a running [daemon](../using-sockseek/daemon.md). In the WebUI they are under **Wishlists**; on a phone, under **Searches**.
 
