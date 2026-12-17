@@ -18,7 +18,7 @@ test('adds an item to a wishlist, downloads it and searches again after a wrong 
   await page.getByLabel('Output directory', { exact: true }).fill(testInfo.outputPath('wanted'));
   const added = page.waitForRequest(request => request.method() === 'POST' && /\/api\/wishlists\/[^/]+\/items$/.test(new URL(request.url()).pathname));
   await page.getByTestId('wishlist-item-save').click();
-  const item = (await added).postDataJSON() as Schema<'WishlistItemRequestDto'>;
+  const { item } = (await added).postDataJSON() as Schema<'SaveWishlistItemRequestDto'>;
   expect(item.job.kind).toBe('Song');
   expect(item.job.downloadSettings?.output?.parentDir).toBe(testInfo.outputPath('wanted'));
 

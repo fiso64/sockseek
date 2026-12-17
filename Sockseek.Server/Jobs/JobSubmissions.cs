@@ -157,9 +157,27 @@ public sealed partial class JobSubmissions
     /// with what its source listed and may take jobs out of that. False withdraws the submission, and
     /// nothing is accepted; the result is then null.
     /// </summary>
-    public Task<JobSummaryDto?> SubmitSourceAsync(ExtractJobDraftDto source, SubmissionOptionsDto? options, Guid submissionId,
+    public async Task<JobSummaryDto?> SubmitSourceAsync(ExtractJobDraftDto source, SubmissionOptionsDto? options, Guid submissionId,
         Func<ExtractJob, CancellationToken, Task<bool>> review, CancellationToken ct)
-        => SubmitAsync(source, options, ct, (submissionId, null), prepare: null, (job, token) => review((ExtractJob)job, token));
+    {
+        try
+        {
+            return await SubmitAsync(source, options, ct, (submissionId, null), prepare: null,
+                (job, token) => review((ExtractJob)job, token)).ConfigureAwait(false);
+        }
+        catch (Withdrawn) { return null; }
+    }
+
+    /// <summary>A review took everything out of a submission: nothing was accepted.</summary>
+    private sealed class Withdrawn : Exception;
+
+    private static IEnumerable<Job> Tree(Job? job) => job switch
+    {
+        null => [],
+        ExtractJob extract => Tree(extract.Result).Prepend(job),
+        JobList list => list.Jobs.SelectMany(Tree).Prepend(job),
+        _ => [job],
+    };
 
     private async Task<JobSummaryDto?> SubmitAsync(
         JobDraftDto job, SubmissionOptionsDto? options, CancellationToken ct,
@@ -484,7 +502,17 @@ public sealed partial class JobSubmissions
             await new JobPlanner(resolver, artists: artists).PrepareResolvedAsync(job, settings, ct).ConfigureAwait(false);
             activity?.AddEvent(new("planned"));
             // What is taken out here is neither retained nor run.
-            if (review != null && !await review(job, ct).ConfigureAwait(false)) return default!;
+            if (review != null)
+            {
+                // The settings of jobs taken out go with them; those of a withdrawn submission all go.
+                Guid[] before = [.. Tree(job).Select(planned => planned.Id)];
+                long version = resolver.CaptureWorkflowVersion(job.WorkflowId);
+                bool kept = await review(job, ct).ConfigureAwait(false);
+                var left = kept ? Tree(job).Select(planned => planned.Id).ToHashSet() : [];
+                // A version no workflow has keeps the options of the jobs that stay.
+                resolver.RetireWorkflow(job.WorkflowId, [.. before.Where(id => !left.Contains(id))], kept ? -1 : version);
+                if (!kept) throw new Withdrawn();
+            }
             if (job.Retention != JobRetention.Memory) specification = SubmissionSpecification.Create(job);
         }
         SubmissionIdentity.AssignAccepted(

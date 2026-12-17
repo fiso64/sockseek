@@ -94,7 +94,7 @@ internal static class WishlistCommands
                     : album != null ? new AlbumJobDraftDto(new AlbumQueryDto(artist, album))
                     : throw new ArgumentException("Expected an input, --title <title> or --album <album>.");
                 var added = await api.AddWishlistItemAsync(target.WishlistId, new WishlistItemRequestDto(
-                    job with { DownloadSettings = downloadSettings }, profiles, NewOnly: Flag(args, "--new-only") ? true : null), ct);
+                    job with { DownloadSettings = downloadSettings }, profiles), ct, newOnly: Flag(args, "--new-only"));
                 if (Json(args)) WriteJson(added);
                 else Console.WriteLine($"Added {Describe(added)} to {target.Settings.Name} ({added.ItemId}).");
                 return Program.CliExitCode.Success;
@@ -206,10 +206,11 @@ internal static class WishlistCommands
     {
         if (!Guid.TryParse(Required(words, 3, "item ID"), out Guid itemId))
             throw new ArgumentException("The item ID is not a UUID; 'wishlist show' lists them.");
-        var items = await api.GetWishlistItemsAsync(wishlist.WishlistId, ct);
-        if (items.Any(item => item.ItemId == itemId)) return itemId;
-        foreach (var source in items.Where(item => item.MemberCount + item.ExcludedMemberCount > 0))
-            if ((await api.GetWishlistItemMembersAsync(source.ItemId, ct)).Any(item => item.ItemId == itemId)) return itemId;
+        try
+        {
+            if ((await api.GetWishlistItemAsync(itemId, ct)).WishlistId == wishlist.WishlistId) return itemId;
+        }
+        catch (SockseekApiRequestException exception) when (exception.StatusCode == System.Net.HttpStatusCode.NotFound) { }
         throw NotFound($"{wishlist.Settings.Name} has no item {itemId}.");
     }
 

@@ -702,11 +702,11 @@
   }}
 />
 
-<section class="page chat-page">
-  <div class="chat-layout" class:thread-open={threadOpen}>
-    <aside class="chat-sidebar" aria-label="Chat destinations">
-      <section class="chat-sidebar-section">
-        <header class="chat-section-heading">
+<section class="page list-detail-page">
+  <div class="list-detail" class:detail-open={threadOpen}>
+    <aside class="list-detail-sidebar" aria-label="Chat destinations">
+      <section class="list-detail-section">
+        <header class="list-detail-heading">
           <span>Rooms</span>
           <button type="button" class="button quiet chat-add-button" aria-label="Join room" title="Join room"
             onclick={() => { adding = adding === 'room' ? null : 'room'; addDraft = ''; }}>+</button>
@@ -723,23 +723,23 @@
           </div>
         {/if}
         {#if !rooms.length && adding !== 'room'}<p class="chat-sidebar-empty">No rooms joined</p>{/if}
-        <div class="chat-destination-list">
+        <div class="list-detail-rows">
           {#each rooms as room (room.roomId)}
             <button type="button" class:active={target?.kind === 'room' && target.id === room.roomId}
-              class="choice chat-destination room"
+              class="choice list-detail-row chat-destination room"
               aria-current={target?.kind === 'room' && target.id === room.roomId ? 'page' : undefined}
               onclick={() => { selectTarget({ kind: 'room', id: room.roomId }); showThread(); }}>
-              <span class="chat-destination-copy">
+              <span class="list-detail-row-copy">
                 <strong><span class="room-mark" aria-hidden="true">#</span>{room.name}</strong>
                 <small>{room.phase !== 'Joined' ? room.phase : preview(room.lastMessage)}</small>
               </span>
-              {#if Number(room.unreadCount) > 0}<span class="unread-count">{room.unreadCount}</span>{/if}
+              {#if Number(room.unreadCount) > 0}<span class="count-badge">{room.unreadCount}</span>{/if}
             </button>
           {/each}
         </div>
       </section>
-      <section class="chat-sidebar-section users-section">
-        <header class="chat-section-heading">
+      <section class="list-detail-section users-section">
+        <header class="list-detail-heading">
           <span>Users</span>
           <button type="button" class="button quiet chat-add-button" aria-label="Message user" title="Message user"
             onclick={() => { adding = adding === 'user' ? null : 'user'; addDraft = ''; }}>+</button>
@@ -756,14 +756,14 @@
           </div>
         {/if}
         {#if !conversations.length && !newChats.length && adding !== 'user'}<p class="chat-sidebar-empty">No conversations yet</p>{/if}
-        <div class="chat-destination-list">
+        <div class="list-detail-rows">
           {#each newChats as username (username)}
             {@const active = target?.kind === 'draft' && target.username === username}
-            <div class:active class="choice chat-destination user draft-target">
+            <div class:active class="choice list-detail-row chat-destination user draft-target">
               <button type="button" class="chat-destination-open"
                 aria-label={`Open new chat with ${username}`} aria-current={active ? 'page' : undefined}
                 onclick={() => { if (!active) openOrCreateConversation(username); showThread(); }}></button>
-              <span class="chat-destination-copy">
+              <span class="list-detail-row-copy">
                 <strong>{username}</strong>
                 <small>{active && targetError ? 'History unavailable' : 'New chat'}</small>
               </span>
@@ -774,17 +774,17 @@
           {/each}
           {#each conversations as conversation (conversation.conversationId)}
             <div class:active={target?.kind === 'conversation' && target.id === conversation.conversationId}
-              class="choice chat-destination user">
+              class="choice list-detail-row chat-destination user">
               <button type="button" class="chat-destination-open"
                 aria-label={`Open conversation with ${conversation.username}`}
                 aria-current={target?.kind === 'conversation' && target.id === conversation.conversationId ? 'page' : undefined}
                 onclick={() => { selectTarget(conversationTarget(conversation)); showThread(); }}></button>
-              <span class="chat-destination-copy">
+              <span class="list-detail-row-copy">
                 <strong>{conversation.username}</strong>
                 <small>{preview(conversation.lastMessage)}</small>
               </span>
               {#if Number(conversation.unreadCount) > 0}
-                <span class="unread-count">{conversation.unreadCount}</span>
+                <span class="count-badge">{conversation.unreadCount}</span>
               {/if}
             </div>
           {/each}

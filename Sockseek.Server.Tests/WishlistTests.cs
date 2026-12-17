@@ -161,9 +161,9 @@ public sealed class WishlistTests
             var draft = new ExtractJobDraftDto(ArtifactId: upload.ArtifactId);
             var preview = (await client.CreateJobPreviewAsync(new JobRequestDto(draft))).Preview;
             preview = (await client.GetJobPreviewAsync(preview.PreviewId, waitForCompletion: true))!;
-            source = await client.AddWishlistItemAsync(sourced.WishlistId, new WishlistItemRequestDto(draft, Review: new WishlistReviewDto(
+            source = await client.AddWishlistItemAsync(sourced.WishlistId, new WishlistItemRequestDto(draft), review: new WishlistReviewDto(
                 preview.PreviewId, preview.Revision, new RefSelectionExpressionDto(RefSelectionMode.AllExcept, []),
-                [new JobPreviewSelectionOverrideDto("0/result/1", false)])));
+                [new JobPreviewSelectionOverrideDto("0/result/1", false)]));
             songs = await MembersAsync(members => members.Count == 3 && members.All(member => member.Excluded || member.State == WishlistItemState.Fulfilled));
             CollectionAssert.AreEqual(new[] { false, true, false }, songs.Select(member => member.Excluded).ToArray());
             Assert.IsNull(songs[1].Job);
@@ -174,18 +174,20 @@ public sealed class WishlistTests
             preview = (await client.CreateJobPreviewAsync(new JobRequestDto(draft))).Preview;
             preview = (await client.GetJobPreviewAsync(preview.PreviewId, waitForCompletion: true))!;
             CollectionAssert.AreEqual(new[] { "0/result/1/result" },
-                (await client.GetWishlistItemExcludedRefsAsync(source.ItemId, preview.PreviewId, preview.Revision)).ToArray());
-            await client.UpdateWishlistItemAsync(source.ItemId, new WishlistItemRequestDto(draft, Review: new WishlistReviewDto(
+                (await client.GetWishlistItemExcludedPreviewRowsAsync(source.ItemId, preview.PreviewId, preview.Revision)).ToArray());
+            await client.UpdateWishlistItemAsync(source.ItemId, new WishlistItemRequestDto(draft), review: new WishlistReviewDto(
                 preview.PreviewId, preview.Revision, new RefSelectionExpressionDto(RefSelectionMode.AllExcept, []),
-                [new JobPreviewSelectionOverrideDto("0/result/2", false)])));
+                [new JobPreviewSelectionOverrideDto("0/result/2", false)]));
             CollectionAssert.AreEqual(new[] { false, false, true },
                 (await client.GetWishlistItemMembersAsync(source.ItemId)).Select(member => member.Excluded).ToArray());
 
             // Added for what is new, a source leaves out all it lists at first.
             await client.DeleteWishlistItemAsync(source.ItemId);
-            source = await client.AddWishlistItemAsync(sourced.WishlistId, new WishlistItemRequestDto(draft, NewOnly: true));
+            source = await client.AddWishlistItemAsync(sourced.WishlistId, new WishlistItemRequestDto(draft), newOnly: true);
             Assert.IsTrue((await client.GetWishlistItemMembersAsync(source.ItemId)) is { Count: 3 } left && left.All(member => member.Excluded && member.Job == null));
-            Assert.IsNull((await client.GetWishlistItemsAsync(sourced.WishlistId)).Single().Request.NewOnly);
+            // An item is read by itself as it is listed.
+            Assert.AreEqual(source.ItemId, (await client.GetWishlistItemAsync(source.ItemId)).ItemId);
+            Assert.AreEqual(sourced.WishlistId, (await client.GetWishlistAsync(sourced.WishlistId)).WishlistId);
         });
 
     private static async Task RunAsync(TimeSpan? checkInterval, Func<SockseekApiClient, SemaphoreSlim, string, Task> test)

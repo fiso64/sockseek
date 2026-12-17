@@ -1,9 +1,10 @@
 <script lang="ts">
   import JobRow from './JobRow.svelte';
   import PageTabs from '../../components/PageTabs.svelte';
+  import SearchesHeading from './SearchesHeading.svelte';
   import { keyboardList } from '../../lib/keyboard';
   import { RunningJobs, type JobsTab } from './job-list.svelte';
-  import { downloadsViews, searchesViews, type DownloadsView, type SearchesView } from '../../app/navigation';
+  import { downloadsViews, type DownloadsView, type SearchesView } from '../../app/navigation';
   import EmptyState from '../../components/EmptyState.svelte';
   import LoadingIndicator from '../../components/LoadingIndicator.svelte';
   import { onMount, untrack, tick } from 'svelte';
@@ -91,23 +92,22 @@
   },
   loadPage: onloadmore,
 }}>
-  <header class="page-heading jobs-list-heading">
-    <div class="page-heading-title">
-      <h1>{tab === 'downloads' ? 'Downloads' : 'Searches'}</h1>
-      {#if tab === 'downloads'}
+  {#snippet summaryLine()}{#if summary}<span class="page-summary" data-testid="page-summary">{summary}</span>{/if}{/snippet}
+  {#snippet newJob()}<button type="button" data-testid="new-job" class="button tinted action-button new-job-button" onclick={onnew}><span>+</span> Automatic download</button>{/snippet}
+  {#if tab === 'downloads'}
+    <header class="page-heading jobs-list-heading">
+      <div class="page-heading-title">
+        <h1>Downloads</h1>
         <div class="page-heading-tabs">
           <PageTabs variant="segmented" id="downloads-view" label="Downloads" value="requests" onchange={ondownloadsview} items={downloadsViews} />
         </div>
-      {:else}
-        <!-- Phones have no Wishlists tab; this switch is how they get there. -->
-        <div class="page-heading-tabs searches-view-tabs">
-          <PageTabs variant="segmented" id="searches-view" label="Searches" value="history" onchange={onsearchesview} items={searchesViews} />
-        </div>
-      {/if}
-      {#if summary}<span class="page-summary" data-testid="page-summary">{summary}</span>{/if}
-    </div>
-    <button type="button" data-testid="new-job" class="button tinted action-button new-job-button" onclick={onnew}><span>+</span> Automatic download</button>
-  </header>
+        {@render summaryLine()}
+      </div>
+      {@render newJob()}
+    </header>
+  {:else}
+    <SearchesHeading id="searches-view" view="history" {onsearchesview} summary={summaryLine}>{@render newJob()}</SearchesHeading>
+  {/if}
 
   <div role={tab === 'downloads' ? 'tabpanel' : undefined} id="jobs-tab-panel" aria-labelledby={tab === 'downloads' ? 'downloads-view-requests' : undefined}>
   {#if error && ordered.length}

@@ -9,11 +9,11 @@
   import Icon from '../../components/Icon.svelte';
   import EmptyState from '../../components/EmptyState.svelte';
   import LoadingIndicator from '../../components/LoadingIndicator.svelte';
-  import PageTabs from '../../components/PageTabs.svelte';
   import RelativeTime from '../../components/RelativeTime.svelte';
   import SplitButton from '../../components/SplitButton.svelte';
   import WishlistAddBar from './WishlistAddBar.svelte';
   import WishlistSettings from './WishlistSettings.svelte';
+  import SearchesHeading from '../jobs/SearchesHeading.svelte';
   import WrongDownloadDialog from '../jobs/WrongDownloadDialog.svelte';
   import JobRow from '../jobs/JobRow.svelte';
   import MenuButton from '../../components/MenuButton.svelte';
@@ -26,7 +26,7 @@
   import { formatCount } from '../../app/format';
   import { phoneLayout } from '../../app/phone.svelte';
   import { randomUUID } from '../../app/uuid';
-  import { searchesViews, type SearchesView } from '../../app/navigation';
+  import type { SearchesView } from '../../app/navigation';
   import { jobName } from '../jobs/kind';
   import { newJobStartFromRerun, type NewJobStart, type WishlistTarget } from '../jobs/submission';
 
@@ -334,29 +334,22 @@
   }
 </script>
 
-<section class="page chat-page wishlists-page">
+<section class="page list-detail-page wishlists-page">
   <!-- Without wishlists there is no list to show: the page is one invitation to create the first. -->
-  <div class="chat-layout wishlists-layout" class:thread-open={Boolean(wishlistId)} class:empty={!wishlists?.length}>
-    <aside class="chat-sidebar" aria-label="Wishlists">
+  <div class="list-detail wishlists-layout" class:detail-open={Boolean(wishlistId)} class:empty={!wishlists?.length}>
+    <aside class="list-detail-sidebar" aria-label="Wishlists">
       <!-- Phones reach wishlists from Searches, as its second view. -->
-      <header class="page-heading jobs-list-heading wishlists-phone-heading">
-        <div class="page-heading-title">
-          <h1>Searches</h1>
-          <div class="page-heading-tabs">
-            <PageTabs variant="segmented" id="wishlists-searches-view" label="Searches" value="wishlists" onchange={onsearchesview} items={searchesViews} />
-          </div>
-        </div>
-      </header>
+      <SearchesHeading class="wishlists-phone-heading" id="wishlists-searches-view" view="wishlists" {onsearchesview} />
       <!-- Grouped by what they do with their items, when there is more than one kind to tell apart. -->
       {#each sections as section, index (section.title)}
-      <section class="chat-sidebar-section">
-        <header class="chat-section-heading"><span>{section.title}</span></header>
-        <div class="chat-destination-list">
+      <section class="list-detail-section">
+        <header class="list-detail-heading"><span>{section.title}</span></header>
+        <div class="list-detail-rows">
           {#each section.wishlists as wishlist (wishlist.wishlistId)}
-            <button type="button" class="choice chat-destination room" data-testid="wishlist-open" class:active={wishlist.wishlistId === selectedId}
+            <button type="button" class="choice list-detail-row" data-testid="wishlist-open" class:active={wishlist.wishlistId === selectedId}
               aria-current={wishlist.wishlistId === selectedId ? 'page' : undefined} onclick={() => onselect(wishlist.wishlistId)}>
-              <span class="chat-destination-copy"><strong>{wishlist.settings.name}</strong><small>{listLine(wishlist)}</small></span>
-              {#if wishlist.newCount > 0}<span class="unread-count">{wishlist.newCount}</span>{/if}
+              <span class="list-detail-row-copy"><strong>{wishlist.settings.name}</strong><small>{listLine(wishlist)}</small></span>
+              {#if wishlist.newCount > 0}<span class="count-badge">{wishlist.newCount}</span>{/if}
             </button>
           {/each}
           {#if index === sections.length - 1}

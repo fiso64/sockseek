@@ -9766,7 +9766,50 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Reads one wishlist with its item counts. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    wishlistId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WishlistDto"];
+                    };
+                };
+                /** @description Authentication required or credential expired/revoked. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Access denied. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         /**
          * Replaces a wishlist's settings.
          * @description Items keep their own settings, which apply over the wishlist's.
@@ -10064,7 +10107,7 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": components["schemas"]["WishlistItemRequestDto"];
+                    "application/json": components["schemas"]["SaveWishlistItemRequestDto"];
                 };
             };
             responses: {
@@ -10122,7 +10165,50 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Reads one item, or one of a source's songs or albums, with the run it shows. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    itemId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WishlistItemDto"];
+                    };
+                };
+                /** @description Authentication required or credential expired/revoked. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Access denied. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         /**
          * Replaces an item's query and settings.
          * @description An item not yet fulfilled is checked again at once. With a review of a source, the item excludes exactly what was not chosen there.
@@ -10138,7 +10224,7 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": components["schemas"]["WishlistItemRequestDto"];
+                    "application/json": components["schemas"]["SaveWishlistItemRequestDto"];
                 };
             };
             responses: {
@@ -10365,7 +10451,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/wishlists/items/{itemId}/excluded": {
+    "/api/wishlists/items/{itemId}/previews/{previewId}/excluded": {
         parameters: {
             query?: never;
             header?: never;
@@ -10379,12 +10465,12 @@ export interface paths {
         get: {
             parameters: {
                 query: {
-                    previewId: string;
                     revision: number;
                 };
                 header?: never;
                 path: {
                     itemId: string;
+                    previewId: string;
                 };
                 cookie?: never;
             };
@@ -10423,15 +10509,97 @@ export interface paths {
             };
         };
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/wishlists/items/{itemId}/exclude": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
         /**
-         * Excludes one of a source's songs or albums, or wants it again.
-         * @description An excluded one is not searched for and stays excluded when the source is read again.
+         * Excludes one of a source's songs or albums.
+         * @description It is not searched for and stays excluded when the source is read again.
          */
         post: {
             parameters: {
-                query: {
-                    value: boolean;
+                query?: never;
+                header?: never;
+                path: {
+                    itemId: string;
                 };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WishlistItemDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorDto"];
+                    };
+                };
+                /** @description Authentication required or credential expired/revoked. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Access denied. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/wishlists/items/{itemId}/include": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Wants an excluded song or album of a source again. */
+        post: {
+            parameters: {
+                query?: never;
                 header?: never;
                 path: {
                     itemId: string;
@@ -13745,6 +13913,12 @@ export interface components {
             /** Format: int32 */
             started: number;
         };
+        SaveWishlistItemRequestDto: {
+            item: components["schemas"]["WishlistItemRequestDto"];
+            review?: null | components["schemas"]["WishlistReviewDto"];
+            /** @default false */
+            newOnly: boolean;
+        };
         SearchCompletionDto: {
             title: string;
             artist: string;
@@ -16525,8 +16699,6 @@ export interface components {
         WishlistItemRequestDto: {
             job: components["schemas"]["JobDraftDto"];
             profileNames?: null | string[];
-            review?: null | components["schemas"]["WishlistReviewDto"];
-            newOnly?: null | boolean;
         };
         /** @enum {unknown} */
         WishlistItemState: "Waiting" | "Found" | "Fulfilled";

@@ -1041,6 +1041,13 @@ public sealed class SockseekApiClient
     public Task<WishlistDto> CreateWishlistAsync(WishlistSettingsDto settings, CancellationToken ct = default)
         => PostRequiredAsync<WishlistDto, WishlistSettingsDto>("api/wishlists", settings, ct);
 
+    public Task<WishlistDto> GetWishlistAsync(Guid wishlistId, CancellationToken ct = default)
+        => GetRequiredAsync<WishlistDto>($"api/wishlists/{wishlistId}", ct);
+
+    /// <summary>One item, or one of a source's songs or albums.</summary>
+    public Task<WishlistItemDto> GetWishlistItemAsync(Guid itemId, CancellationToken ct = default)
+        => GetRequiredAsync<WishlistItemDto>($"api/wishlists/items/{itemId}", ct);
+
     public Task<WishlistDto> UpdateWishlistAsync(Guid wishlistId, WishlistSettingsDto settings, CancellationToken ct = default)
         => PutRequiredAsync<WishlistDto, WishlistSettingsDto>($"api/wishlists/{wishlistId}", settings, ct);
 
@@ -1066,18 +1073,23 @@ public sealed class SockseekApiClient
         => GetRequiredAsync<IReadOnlyList<WishlistItemDto>>($"api/wishlists/items/{itemId}/members", ct);
 
     /// <summary>The rows of a preview of a source item that it excludes now.</summary>
-    public Task<IReadOnlyList<string>> GetWishlistItemExcludedRefsAsync(Guid itemId, Guid previewId, long revision, CancellationToken ct = default)
-        => GetRequiredAsync<IReadOnlyList<string>>($"api/wishlists/items/{itemId}/excluded?previewId={previewId}&revision={revision}", ct);
+    public Task<IReadOnlyList<string>> GetWishlistItemExcludedPreviewRowsAsync(Guid itemId, Guid previewId, long revision, CancellationToken ct = default)
+        => GetRequiredAsync<IReadOnlyList<string>>($"api/wishlists/items/{itemId}/previews/{previewId}/excluded?revision={revision}", ct);
 
     /// <summary>Excludes one of a source's songs or albums, or wants it again.</summary>
     public Task<WishlistItemDto> SetWishlistItemExcludedAsync(Guid itemId, bool excluded, CancellationToken ct = default)
-        => PostWithoutBodyAsync<WishlistItemDto>($"api/wishlists/items/{itemId}/excluded?value={(excluded ? "true" : "false")}", ct);
+        => PostWithoutBodyAsync<WishlistItemDto>($"api/wishlists/items/{itemId}/{(excluded ? "exclude" : "include")}", ct);
 
-    public Task<WishlistItemDto> AddWishlistItemAsync(Guid wishlistId, WishlistItemRequestDto request, CancellationToken ct = default)
-        => PostRequiredAsync<WishlistItemDto, WishlistItemRequestDto>($"api/wishlists/{wishlistId}/items", request, ct);
+    /// <param name="review">For a source: the item excludes what this choice in a preview of it leaves out.</param>
+    /// <param name="newOnly">For a source: only what later reads find new is wanted.</param>
+    public Task<WishlistItemDto> AddWishlistItemAsync(Guid wishlistId, WishlistItemRequestDto item, CancellationToken ct = default,
+        WishlistReviewDto? review = null, bool newOnly = false)
+        => PostRequiredAsync<WishlistItemDto, SaveWishlistItemRequestDto>($"api/wishlists/{wishlistId}/items", new(item, review, newOnly), ct);
 
-    public Task<WishlistItemDto> UpdateWishlistItemAsync(Guid itemId, WishlistItemRequestDto request, CancellationToken ct = default)
-        => PutRequiredAsync<WishlistItemDto, WishlistItemRequestDto>($"api/wishlists/items/{itemId}", request, ct);
+    /// <param name="review">For a source: the item excludes exactly what this choice in a preview of it leaves out.</param>
+    public Task<WishlistItemDto> UpdateWishlistItemAsync(Guid itemId, WishlistItemRequestDto item, CancellationToken ct = default,
+        WishlistReviewDto? review = null)
+        => PutRequiredAsync<WishlistItemDto, SaveWishlistItemRequestDto>($"api/wishlists/items/{itemId}", new(item, review), ct);
 
     public Task<WishlistItemDto> MoveWishlistItemAsync(Guid itemId, Guid wishlistId, CancellationToken ct = default)
         => PostRequiredAsync<WishlistItemDto, MoveWishlistItemRequestDto>($"api/wishlists/items/{itemId}/move", new(wishlistId), ct);

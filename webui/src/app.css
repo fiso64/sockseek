@@ -212,7 +212,7 @@ input[type="number"]::-webkit-inner-spin-button { appearance: none; -webkit-appe
   margin-inline: auto;
   padding: 30px var(--content-gutter) 48px;
 }
-.page-content.chat-content .page { padding-bottom: 30px; }
+.page-content.list-detail-content .page { padding-bottom: 30px; }
 /* A notice above every page, aligned with its content. */
 .page.setup-notice { padding-top: 16px; padding-bottom: 0; }
 /* A notice's text with the button that acts on it. */
@@ -243,30 +243,31 @@ input[type="number"]::-webkit-inner-spin-button { appearance: none; -webkit-appe
 .progress { width: min(100%, 580px); height: 7px; margin-top: 8px; overflow: hidden; border-radius: 999px; background: var(--surface-subtle); }
 .progress span { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
 
-/* Chat fills the content area through grid stretching, not percentage heights,
+/* A list beside the detail of its open entry (chat, wishlists). The page fills the
+   content area through grid stretching, not percentage heights,
    which some browsers (Firefox for Android) leave unresolved. */
-.page-content.chat-content { display: grid; grid-template-rows: minmax(0, 1fr); }
-.chat-page {
+.page-content.list-detail-content { display: grid; grid-template-rows: minmax(0, 1fr); }
+.list-detail-page {
   min-height: 0;
   display: grid;
   grid-template-rows: minmax(0, 1fr);
   padding-top: 0;
   padding-bottom: 0;
 }
-.chat-layout {
+.list-detail {
   min-height: 520px;
   display: grid;
   grid-template-columns: 230px minmax(0, 1fr);
   gap: 24px;
   padding-top: 12px;
 }
-.chat-sidebar {
+.list-detail-sidebar {
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
 }
-.chat-sidebar-section + .chat-sidebar-section { margin-top: 20px; }
-.chat-section-heading {
+.list-detail-section + .list-detail-section { margin-top: 20px; }
+.list-detail-heading {
   min-height: 28px;
   display: flex;
   align-items: center;
@@ -307,9 +308,9 @@ input[type="number"]::-webkit-inner-spin-button { appearance: none; -webkit-appe
   border-radius: var(--radius-md);
   font-size: var(--font-xs);
 }
-.chat-destination-list { display: grid; gap: 2px; }
+.list-detail-rows { display: grid; gap: 2px; }
 .chat-sidebar-empty { margin: 2px 8px 0; color: var(--faint); font-size: var(--font-sm); }
-.chat-destination {
+.list-detail-row {
   width: 100%;
   min-width: 0;
   min-height: 52px;
@@ -338,22 +339,22 @@ input[type="number"]::-webkit-inner-spin-button { appearance: none; -webkit-appe
 .chat-destination.user > .chat-destination-remove { pointer-events: auto; width: 24px; height: 24px; padding: 0; display: grid; place-items: center; }
 .chat-destination-remove svg { width: 15px; height: 15px; }
 /* The open conversation is marked like the current page in the main nav. */
-.chat-destination.active { background-color: color-mix(in srgb, var(--surface-subtle) 50%, transparent); }
-.chat-destination.active:hover { background-color: var(--surface-subtle); }
-.chat-destination.active .chat-destination-copy strong { font-weight: 600; }
+.list-detail-row.active { background-color: color-mix(in srgb, var(--surface-subtle) 50%, transparent); }
+.list-detail-row.active:hover { background-color: var(--surface-subtle); }
+.list-detail-row.active .list-detail-row-copy strong { font-weight: 600; }
 .room-mark { margin-right: 6px; color: var(--faint); font-weight: 500; }
-.chat-destination-copy { min-width: 0; display: block; }
-.chat-destination-copy strong,
-.chat-destination-copy small {
+.list-detail-row-copy { min-width: 0; display: block; }
+.list-detail-row-copy strong,
+.list-detail-row-copy small {
   display: block;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.chat-destination-copy strong,
-.chat-destination-copy .username-link { font-size: var(--font-base); font-weight: 500; }
-.chat-destination-copy .username-link {
+.list-detail-row-copy strong,
+.list-detail-row-copy .username-link { font-size: var(--font-base); font-weight: 500; }
+.list-detail-row-copy .username-link {
   display: block;
   width: fit-content;
   max-width: 100%;
@@ -361,8 +362,8 @@ input[type="number"]::-webkit-inner-spin-button { appearance: none; -webkit-appe
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.chat-destination-copy small { margin-top: 2px; color: var(--muted); font-size: var(--font-xs); }
-.chat-destination .unread-count {
+.list-detail-row-copy small { margin-top: 2px; color: var(--muted); font-size: var(--font-xs); }
+.list-detail-row .count-badge {
   position: static;
   margin: 0;
   min-width: 18px;
@@ -601,10 +602,10 @@ a.linkified { padding-block: 2px; }
 .wishlist-heading h2 { flex: none; max-width: 60%; margin: 0; overflow: hidden; font-size: var(--font-xl); font-weight: 700; letter-spacing: -0.01em; text-overflow: ellipsis; white-space: nowrap; }
 .wishlist-heading-actions { display: flex; flex: none; align-items: center; gap: 4px; }
 .wishlist-invitation { display: grid; justify-items: center; gap: 16px; margin: clamp(34px, 12vh, 120px) auto; padding-inline: 20px; }
-/* A list page that borrows the chat layout: its heading starts where the other list pages' headings do. */
+/* Its heading starts where the other list pages' headings do. */
 .wishlists-layout { padding-top: 30px; }
 .wishlists-layout.empty { grid-template-columns: minmax(0, 1fr); }
-.wishlists-layout.empty .chat-sidebar { display: none; }
+.wishlists-layout.empty .list-detail-sidebar { display: none; }
 .wishlist-new-button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; margin-top: 6px; padding: 0 10px; border-radius: var(--radius-md); font-size: var(--font-sm); font-weight: 500; text-align: left; }
 /* The bar opens where its button was, beside the actions; its suggestions open over the items, as wide as it is. */
 .wishlist-add-bar { position: relative; z-index: 22; flex: 0 1 500px; min-width: 0; }
@@ -649,10 +650,10 @@ a.linkified { padding-block: 2px; }
 .new-job-wrong-note { margin: 0; font-size: var(--font-sm); }
 .wrong-download-actions { display: flex; justify-content: flex-end; gap: 8px; }
 @media (max-width: 640px) {
-  .wishlists-layout:not(.thread-open, .empty) .wishlist-items, .wishlists-layout.thread-open .chat-sidebar { display: none; }
+  .wishlists-layout:not(.detail-open, .empty) .wishlist-items { display: none; }
   .wishlists-layout { padding-top: 0; }
   .wishlists-layout.empty { grid-template-rows: auto minmax(0, 1fr); }
-  .wishlists-layout.empty .chat-sidebar { display: block; }
+  .wishlists-layout.empty .list-detail-sidebar { display: block; }
   .wishlists-page .wishlist-items { padding: 12px 12px 24px; }
   .wishlists-phone-heading { display: flex; margin: 4px 4px 12px; }
   .searches-view-tabs { display: flex; }
@@ -672,14 +673,14 @@ a.linkified { padding-block: 2px; }
   .wishlist-heading .wishlist-add-bar { order: 6; flex: 1 1 100%; }
 }
 
-/* Phones show the chat list or one conversation, with a way back to the list. */
+/* Phones show the list or its open entry, with a way back to the list. */
 .chat-thread-heading .chat-back-button { display: none; }
 @media (max-width: 640px) {
-  .page-content.chat-content .page { padding: 0; }
-  .chat-layout { grid-template-columns: minmax(0, 1fr); min-height: 0; }
-  .chat-layout:not(.thread-open) .chat-thread, .chat-layout.thread-open .chat-sidebar { display: none; }
-  .chat-layout { padding: 0; }
-  .chat-sidebar { padding: 8px 8px 12px; }
+  .page-content.list-detail-content .page { padding: 0; }
+  .list-detail { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+  .list-detail:not(.detail-open) .chat-thread, .list-detail.detail-open .list-detail-sidebar { display: none; }
+  .list-detail { padding: 0; }
+  .list-detail-sidebar { padding: 8px 8px 12px; }
   .chat-thread { border: 0; border-radius: 0; box-shadow: none; }
   .chat-thread-heading .chat-back-button { display: grid; flex: none; place-items: center; }
   .chat-thread-heading { gap: 6px; padding-inline: 4px; }
@@ -2946,7 +2947,7 @@ body:has(.floating-selection-actions) .app-notifications { bottom: calc(clamp(20
 .message-send-state.failed { color: var(--danger); }
 .message-send-state.unknown { color: var(--warning); }
 .send-failed .direct-message-bubble { border: 1px solid color-mix(in srgb, var(--danger) 32%, var(--border)); }
-.draft-target .chat-destination-copy small { color: var(--accent); }
+.draft-target .list-detail-row-copy small { color: var(--accent); }
 .profile-section-states { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 24px 12px; color: var(--warning); font-size: var(--font-xs); }
 .profile-section-states span { padding: 4px 8px; border-radius: var(--radius-md); background: color-mix(in srgb, var(--warning) 9%, var(--surface)); }
 

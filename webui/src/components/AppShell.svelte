@@ -107,7 +107,7 @@
         <GlobalSearch variant={activePage === 'users' || userBrowse.mode === 'link' ? 'user' : 'content'} searchCompletions={liveState.daemon?.searchCompletions ?? null} value={search} userValue={userBrowse} busy={searchBusy} onchange={onsearchchange} onsubmit={onsearchsubmit} {ondownloadrequest} onuserchange={onuserbrowsechange} onusersubmit={onuserbrowsesubmit} />
       </div>
     </header>
-    <main class:chat-content={activePage === 'chat' || activePage === 'wishlists'} class="page-content">
+    <main class:list-detail-content={activePage === 'chat' || activePage === 'wishlists'} class="page-content">
       {@render children()}
     </main>
   </div>

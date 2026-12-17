@@ -48,23 +48,27 @@ public sealed record WishlistDto(
     int NewCount);
 
 /// <summary>
-/// An item is a job draft: a song, an album, or a source such as a playlist
-/// link, a list file or an artist. A source is read for its songs and albums, which
-/// are items of their own under it, and read again once a day.
+/// What an item asks for: a job draft and its own profiles. The draft is a song, an album, or a
+/// source such as a playlist link, a list file or an artist. A source is read for its songs and
+/// albums, which are items of their own under it, and read again once a day.
 /// </summary>
+public sealed record WishlistItemRequestDto(
+    JobDraftDto Job,
+    IReadOnlyList<string>? ProfileNames = null);
+
+/// <summary>An item to add, or what an item is changed to.</summary>
 /// <param name="Review">
 /// For a source: a preview of it and what was chosen there. The item excludes exactly what the
-/// choice leaves out, and that stays so when the source is read again. Never stored.
+/// choice leaves out, and that stays so when the source is read again.
 /// </param>
 /// <param name="NewOnly">
 /// For a source being added: what it lists when first read is excluded, so only what later reads
-/// find new is wanted. Cleared by that first read.
+/// find new is wanted.
 /// </param>
-public sealed record WishlistItemRequestDto(
-    JobDraftDto Job,
-    IReadOnlyList<string>? ProfileNames = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WishlistReviewDto? Review = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? NewOnly = null);
+public sealed record SaveWishlistItemRequestDto(
+    WishlistItemRequestDto Item,
+    WishlistReviewDto? Review = null,
+    bool NewOnly = false);
 
 /// <summary>A job preview and the selection made in it, as a preview is committed with.</summary>
 public sealed record WishlistReviewDto(

@@ -269,9 +269,10 @@ export class DaemonApiClient {
    * With an ID of the caller's choosing, the item can be shown before the daemon answers.
    * `search: false` leaves it for the next check even when the wishlist searches on add.
    */
-  addWishlistItem(wishlistId: string, request: Schema<'WishlistItemRequestDto'>, { itemId, search = true }: { itemId?: string; search?: boolean } = {}): Promise<Schema<'WishlistItemDto'>> {
+  addWishlistItem(wishlistId: string, item: Schema<'WishlistItemRequestDto'>, { itemId, search = true, ...save }: {
+    itemId?: string; search?: boolean; review?: Schema<'WishlistReviewDto'> | null; newOnly?: boolean } = {}): Promise<Schema<'WishlistItemDto'>> {
     const query = new URLSearchParams({ ...(itemId ? { itemId } : {}), ...(search ? {} : { search: 'false' }) }).toString();
-    return this.http.post(`/wishlists/${encodeURIComponent(wishlistId)}/items${query ? `?${query}` : ''}`, request);
+    return this.http.post(`/wishlists/${encodeURIComponent(wishlistId)}/items${query ? `?${query}` : ''}`, { item, ...save });
   }
 
   /** The songs and albums of a source item, in its order. */
@@ -280,17 +281,18 @@ export class DaemonApiClient {
   }
 
   /** The rows of a preview of a source item that it excludes now. */
-  getWishlistItemExcludedRefs(itemId: string, previewId: string, revision: number | string): Promise<string[]> {
-    return this.http.get(`/wishlists/items/${encodeURIComponent(itemId)}/excluded${queryString({ previewId, revision: String(revision) })}`);
+  getWishlistItemExcludedPreviewRows(itemId: string, previewId: string, revision: number | string): Promise<string[]> {
+    return this.http.get(`/wishlists/items/${encodeURIComponent(itemId)}/previews/${encodeURIComponent(previewId)}/excluded${queryString({ revision: String(revision) })}`);
   }
 
   /** Leaves one of a source's songs or albums out, or wants it again. */
   setWishlistItemExcluded(itemId: string, excluded: boolean): Promise<Schema<'WishlistItemDto'>> {
-    return this.http.post(`/wishlists/items/${encodeURIComponent(itemId)}/excluded?value=${excluded}`);
+    return this.http.post(`/wishlists/items/${encodeURIComponent(itemId)}/${excluded ? 'exclude' : 'include'}`);
   }
 
-  updateWishlistItem(itemId: string, request: Schema<'WishlistItemRequestDto'>): Promise<Schema<'WishlistItemDto'>> {
-    return this.http.put(`/wishlists/items/${encodeURIComponent(itemId)}`, request);
+  /** With a review of a source, the item excludes exactly what the review left unchosen. */
+  updateWishlistItem(itemId: string, item: Schema<'WishlistItemRequestDto'>, review?: Schema<'WishlistReviewDto'> | null): Promise<Schema<'WishlistItemDto'>> {
+    return this.http.put(`/wishlists/items/${encodeURIComponent(itemId)}`, { item, review });
   }
 
   moveWishlistItem(itemId: string, wishlistId: string): Promise<Schema<'WishlistItemDto'>> {

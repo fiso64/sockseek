@@ -32,7 +32,7 @@
   import type { Schema } from '../../api/types';
   import { daemonApi } from '../../api/client';
   import { PreviewController, previewNeedsReview, type PreviewState } from './preview-controller';
-  import { projectPreviewSelection, toggleSubtree, type SubtreeRule } from './preview-selection';
+  import { ReviewSelection } from './review-selection.svelte';
   import { applyProfileInput, profileInputDefaults, buildJobPreviewRequest, buildJobSettingsRequest, createNewJobDraft, type NewJobChoice, type NewJobDraft, type NewJobStart, type WishlistTarget } from './submission';
   import { jobKindIcon, jobKindLabel } from './kind';
   import { basename } from '../presentation/items';
@@ -158,8 +158,7 @@
   let uploading = $state(false);
   let error = $state<Error | null>(null);
   let automaticStart = false;
-  let all = $state(true);
-  let selectionRules = $state<SubtreeRule[]>([]);
+  const review = new ReviewSelection(() => preview, () => target?.itemId);
   let upload: AbortController | null = null;
   const controller = new PreviewController();
   let valid = $derived(draft.choice === 'artist' ? Boolean(draft.artistId) && Boolean(indexRelations?.ready)
@@ -170,20 +169,9 @@
   let needsReview = $derived(previewNeedsReview(preview));
   let busy = $derived(saving || uploading || !downloadBaseline || preparing || Boolean(settingsError) || preview.loading || (preview.summary?.state === 'Planning' && !needsReview) || Boolean(preview.committing));
   $effect(() => oncommittingchange(Boolean(preview.committing)));
-  let excludedFor: string | null = null;
-  // The review whose rows show what the item excludes now. Saving a review stores exactly what
-  // it leaves unchosen, so one saved or changed before then would drop every exclusion.
-  let excludedLoaded = $state<string | null>(null);
-  let awaitingExcluded = $derived(Boolean(target?.itemId && preview.summary && excludedLoaded !== preview.summary.previewId));
   // Adding an artist to a wishlist for later releases: what is listed now starts out excluded.
   let newOnly = $state(false);
   let asksNewOnly = $derived(Boolean(target && !target.itemId && artistSource));
-  let excludedRefs = $state<string[]>([]);
-  // Rows a wishlist item excludes count as one each, loaded or not.
-  let subtreeCounts = $derived(new Map([...excludedRefs.map((ref) => [ref, 1] as const), ...[...preview.branches.values()].flatMap((page) =>
-    page.items.map((node) => [node.ref, Number(node.selectableSubtreeCount)] as const))]));
-  let selection = $derived(projectPreviewSelection(Number(preview.summary?.selectableNodeCount ?? 0), subtreeCounts, all, selectionRules));
-  let selectedCount = $derived(selection.total);
   let previewReady = $derived(preview.summary?.state === 'Ready' || preview.summary?.state === 'PartiallyReady');
   let committable = $derived(connected && !needsReview && previewReady);
   $effect(() => {
@@ -293,20 +281,9 @@
       else if (!state.summary && optionsTab === 'review') optionsTab = 'download';
       preview = state;
       // A review of a wishlist item starts from what the item excludes now.
-      if (target?.itemId && state.summary && state.summary.previewId !== excludedFor
-        && (state.summary.state === 'Ready' || state.summary.state === 'PartiallyReady')) {
-        const reviewed = excludedFor = state.summary.previewId;
-        daemonApi.getWishlistItemExcludedRefs(target.itemId, reviewed, state.summary.revision).then(refs => {
-          if (preview.summary?.previewId !== reviewed) return;
-          excludedRefs = refs;
-          // A rebuilt review that starts with nothing chosen has no exclusions to show.
-          if (all) selectionRules = refs.map(ref => ({ ref, selected: false }));
-          excludedLoaded = reviewed;
-        }, cause => {
-          if (preview.summary?.previewId !== reviewed) return;
-          error = new Error(`What this item excludes could not be loaded. Review it again. ${cause instanceof Error ? cause.message : String(cause)}`);
-        });
-      }
+      review.showExcluded().catch(cause => {
+        error = new Error(`What this item excludes could not be loaded. Review it again. ${cause instanceof Error ? cause.message : String(cause)}`);
+      });
       if (automaticStart && (state.summary?.state === 'Ready' || state.summary?.state === 'PartiallyReady')) {
         automaticStart = false;
         void commit({ mode: 'AllExcept', refs: [] });
@@ -390,9 +367,7 @@
     controller.stop();
     automaticStart = false;
     preview = { summary: null, loading: false, branches: new Map(), error: null };
-    all = true;
-    selectionRules = [];
-    excludedRefs = [];
+    review.begin();
     error = null;
   }
 
@@ -453,17 +428,14 @@
       if (target) {
         const item = wishlistItem(request.job);
         // Only a source has anything to review: what it lists, as the wishlist would read it.
-        if (start || request.job.kind !== 'Extract') { await saveItem({ ...item, newOnly: asksNewOnly && newOnly ? true : null }); return; }
+        if (start || request.job.kind !== 'Extract') { await saveItem(item, { newOnly: asksNewOnly && newOnly }); return; }
         reviewedJob = request.job;
         request.options = { profileNames: [...(wishlistSettings!.profileNames ?? []), ...profileNames],
           downloadSettings: mergeSettingsPatch(wishlistSettings!.downloadSettings ?? undefined, item.job.downloadSettings ?? {}) };
       }
       // A rebuilt source can contain different songs at the same positions.
       // Keep a shortlist unchecked until the user chooses from the new rows.
-      all = !needsReview || (all && selectionRules.length === 0);
-      if (asksNewOnly && newOnly) all = false;
-      selectionRules = [];
-      excludedRefs = [];
+      review.begin((!needsReview || review.untouched) && !(asksNewOnly && newOnly));
       reviewedDownloadOptions = downloadValues && { ...downloadValues };
       automaticStart = start && !target;
       void controller.create(request);
@@ -475,11 +447,13 @@
   let reviewedJob: Schema<'JobDraftDto'> | null = null;
   // The item is saved and only marking the wrong download failed: saving again would add it twice.
   let itemSaved = false;
-  async function saveItem(item: Schema<'WishlistItemRequestDto'>): Promise<void> {
+  async function saveItem(item: Schema<'WishlistItemRequestDto'>,
+    save: { review?: Schema<'WishlistReviewDto'>; newOnly?: boolean } = {}): Promise<void> {
     saving = true;
     try {
       if (!itemSaved) {
-        await (target!.itemId ? daemonApi.updateWishlistItem(target!.itemId, item) : daemonApi.addWishlistItem(target!.wishlist.wishlistId, item));
+        await (target!.itemId ? daemonApi.updateWishlistItem(target!.itemId, item, save.review)
+          : daemonApi.addWishlistItem(target!.wishlist.wishlistId, item, save));
         itemSaved = true;
       }
       if (wrong) await daemonApi.markWrongDownload(wrong.jobId, wrong.deleteFiles);
@@ -488,11 +462,11 @@
   }
 
   async function saveReviewed(): Promise<void> {
-    if (!reviewedJob || !preview.summary || awaitingExcluded) return;
+    if (!reviewedJob || !preview.summary || review.awaitingExcluded) return;
     error = null;
     try {
-      await saveItem({ ...wishlistItem(reviewedJob), review: { previewId: preview.summary.previewId, revision: preview.summary.revision,
-        selection: { mode: all ? 'AllExcept' : 'Only', refs: [] }, subtreeOverrides: selectionRules } });
+      await saveItem(wishlistItem(reviewedJob),
+        { review: { previewId: preview.summary.previewId, revision: preview.summary.revision, ...review.choice } });
     } catch (cause) { error = cause instanceof Error ? cause : new Error(String(cause)); }
   }
 
@@ -502,13 +476,8 @@
     const settings = changes.downloadSettings ?? {};
     if ('outputParentDir' in changes)
       settings.output = { ...settings.output, parentDir: changes.outputParentDir || downloadBaseline?.outputParentDir };
-    void commit({ mode: all ? 'AllExcept' : 'Only', refs: [] }, selectionRules,
+    void commit(review.choice.selection, review.choice.subtreeOverrides,
       Object.keys(settings).length ? settings : undefined);
-  }
-
-  function toggle(ref: string, selected: boolean): void {
-    if (preview.committing || awaitingExcluded) return;
-    selectionRules = toggleSubtree(ref, selected, all, selectionRules);
   }
 
 </script>
@@ -576,7 +545,7 @@
                   <button class="button" type="button" data-testid="search-config-clear" disabled={Boolean(settingsError) || !conditionPanel} onclick={() => conditionPanel?.clearActiveTab()}>Clear</button>
                   <button class="button" type="button" data-testid="search-config-reset" disabled={Boolean(settingsError) || !conditionPanel} onclick={() => conditionPanel?.resetActiveTab()}>Reset</button>
                 {:else if optionsTab === 'review'}
-                  <button class="button" type="button" data-testid="new-job-selection-toggle" disabled={awaitingExcluded} onclick={() => { all = !all; selectionRules = []; }}>{all ? 'Deselect all' : 'Select all'}</button>
+                  <button class="button" type="button" data-testid="new-job-selection-toggle" disabled={review.awaitingExcluded} onclick={() => review.toggleAll()}>{review.all ? 'Deselect all' : 'Select all'}</button>
                 {:else}
                   <button class="button" type="button" data-testid="new-job-options-reset" disabled={!downloadBaseline || Boolean(settingsError)} onclick={() => {
                     if (optionsTab === 'import') {
@@ -620,15 +589,15 @@
       </div>
       <footer class="new-job-footer">
         {#if target && preview.summary}
-          {@const left = Number(preview.summary.selectableNodeCount) - selectedCount}
+          {@const left = Number(preview.summary.selectableNodeCount) - review.selectedCount}
           {@const later = artistSource ? 'new releases' : 'new additions'}
           <!-- Counts of a review still planning, failed or without the item's exclusions say nothing yet. -->
-          <span class="new-job-footer-status" data-testid="wishlist-review-status">{!previewReady || awaitingExcluded ? ''
-            : selectedCount ? `${selectedCount} wanted${left > 0 ? ` · ${left} excluded` : ''} · ${later} are added`
+          <span class="new-job-footer-status" data-testid="wishlist-review-status">{!previewReady || review.awaitingExcluded ? ''
+            : review.selectedCount ? `${review.selectedCount} wanted${left > 0 ? ` · ${left} excluded` : ''} · ${later} are added`
             : artistSource ? 'New releases only' : 'New additions only'}</span>
           <div class="new-job-footer-actions">
             <button type="button" class="button new-job-review-button" disabled={!valid || busy} onclick={() => plan(false)}>Review again</button>
-            <button type="button" class="button primary new-job-start-button" data-testid="wishlist-item-save" aria-keyshortcuts="Control+Enter" disabled={!committable || busy || awaitingExcluded} onclick={() => void saveReviewed()}><span>{target.itemId ? 'Save' : 'Add to wishlist'}</span><kbd class="button-shortcut" aria-hidden="true">Ctrl+Enter</kbd></button>
+            <button type="button" class="button primary new-job-start-button" data-testid="wishlist-item-save" aria-keyshortcuts="Control+Enter" disabled={!committable || busy || review.awaitingExcluded} onclick={() => void saveReviewed()}><span>{target.itemId ? 'Save' : 'Add to wishlist'}</span><kbd class="button-shortcut" aria-hidden="true">Ctrl+Enter</kbd></button>
           </div>
         {:else if target}
           <span class="new-job-footer-status" role="status">{preview.loading ? 'Planning…' : ''}</span>
@@ -637,10 +606,10 @@
             <button type="button" class="button primary new-job-start-button" data-testid="wishlist-item-save" aria-keyshortcuts="Control+Enter" disabled={!valid || busy} onclick={() => plan(true)}><span>{target.itemId ? 'Save' : 'Add to wishlist'}</span><kbd class="button-shortcut" aria-hidden="true">Ctrl+Enter</kbd></button>
           </div>
         {:else if preview.summary}
-          <span class="new-job-footer-status">{selectedCount} selected</span>
+          <span class="new-job-footer-status">{review.selectedCount} selected</span>
           <div class="new-job-footer-actions">
             <button type="button" class="button new-job-review-button" disabled={!valid || busy} onclick={() => plan(false)}>Review again</button>
-            <button type="button" class="button primary new-job-start-button" aria-keyshortcuts="Control+Enter" disabled={!committable || !selectedCount || busy} onclick={startReviewed}><span>{preview.committing ? 'Starting…' : `Start ${selectedCount} ${selectedCount === 1 ? 'job' : 'jobs'}`}</span><kbd class="button-shortcut" aria-hidden="true">Ctrl+Enter</kbd></button>
+            <button type="button" class="button primary new-job-start-button" aria-keyshortcuts="Control+Enter" disabled={!committable || !review.selectedCount || busy} onclick={startReviewed}><span>{preview.committing ? 'Starting…' : `Start ${review.selectedCount} ${review.selectedCount === 1 ? 'job' : 'jobs'}`}</span><kbd class="button-shortcut" aria-hidden="true">Ctrl+Enter</kbd></button>
           </div>
         {:else}
           <span class="new-job-footer-status" role="status">{preview.loading ? 'Planning…' : ''}</span>
@@ -672,11 +641,11 @@
   {@const page = preview.branches.get(parent)}
   <div class:job-preview-tree={depth === 0}>
     {#each page?.items ?? [] as node (node.ref)}
-      {@const count = subtreeCounts.get(node.ref) ?? 0}
-      {@const selected = selection.subtreeCount(node.ref)}
+      {@const count = review.counts.get(node.ref) ?? 0}
+      {@const selected = review.selectedUnder(node.ref)}
       <div class="job-preview-node" style={`--job-preview-depth:${depth}`}>
         <label class="job-preview-row">
-          <input type="checkbox" disabled={!count || awaitingExcluded} checked={selected === count && count > 0} indeterminate={selected > 0 && selected < count} onchange={(event) => toggle(node.ref, event.currentTarget.checked)} />
+          <input type="checkbox" disabled={!count || review.awaitingExcluded} checked={selected === count && count > 0} indeterminate={selected > 0 && selected < count} onchange={(event) => { if (!preview.committing) review.toggle(node.ref, event.currentTarget.checked); }} />
           <span class="job-preview-icon"><Icon name={jobKindIcon(node.kind)} /></span>
           <span class="job-preview-name">
             <strong class="job-preview-title" title={previewNodeTitle(node)}>{previewNodeTitle(node)}</strong>

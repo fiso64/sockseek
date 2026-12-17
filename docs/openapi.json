@@ -9869,6 +9869,52 @@
       }
     },
     "/api/wishlists/{wishlistId}": {
+      "get": {
+        "tags": [
+          "Wishlists"
+        ],
+        "summary": "Reads one wishlist with its item counts.",
+        "parameters": [
+          {
+            "name": "wishlistId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WishlistDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked."
+          },
+          "403": {
+            "description": "Access denied."
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ]
+      },
       "put": {
         "tags": [
           "Wishlists"
@@ -10152,7 +10198,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/WishlistItemRequestDto"
+                "$ref": "#/components/schemas/SaveWishlistItemRequestDto"
               }
             }
           },
@@ -10200,6 +10246,52 @@
       }
     },
     "/api/wishlists/items/{itemId}": {
+      "get": {
+        "tags": [
+          "Wishlists"
+        ],
+        "summary": "Reads one item, or one of a source's songs or albums, with the run it shows.",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WishlistItemDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked."
+          },
+          "403": {
+            "description": "Access denied."
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ]
+      },
       "put": {
         "tags": [
           "Wishlists"
@@ -10221,7 +10313,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/WishlistItemRequestDto"
+                "$ref": "#/components/schemas/SaveWishlistItemRequestDto"
               }
             }
           },
@@ -10427,7 +10519,7 @@
         ]
       }
     },
-    "/api/wishlists/items/{itemId}/excluded": {
+    "/api/wishlists/items/{itemId}/previews/{previewId}/excluded": {
       "get": {
         "tags": [
           "Wishlists"
@@ -10446,7 +10538,7 @@
           },
           {
             "name": "previewId",
-            "in": "query",
+            "in": "path",
             "required": true,
             "schema": {
               "type": "string",
@@ -10495,13 +10587,15 @@
             "Browser": [ ]
           }
         ]
-      },
+      }
+    },
+    "/api/wishlists/items/{itemId}/exclude": {
       "post": {
         "tags": [
           "Wishlists"
         ],
-        "summary": "Excludes one of a source's songs or albums, or wants it again.",
-        "description": "An excluded one is not searched for and stays excluded when the source is read again.",
+        "summary": "Excludes one of a source's songs or albums.",
+        "description": "It is not searched for and stays excluded when the source is read again.",
         "parameters": [
           {
             "name": "itemId",
@@ -10511,13 +10605,63 @@
               "type": "string",
               "format": "uuid"
             }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WishlistItemDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked."
+          },
+          "403": {
+            "description": "Access denied."
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
           },
           {
-            "name": "value",
-            "in": "query",
+            "Browser": [ ]
+          }
+        ]
+      }
+    },
+    "/api/wishlists/items/{itemId}/include": {
+      "post": {
+        "tags": [
+          "Wishlists"
+        ],
+        "summary": "Wants an excluded song or album of a source again.",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
             "required": true,
             "schema": {
-              "type": "boolean"
+              "type": "string",
+              "format": "uuid"
             }
           }
         ],
@@ -21951,6 +22095,31 @@
           }
         }
       },
+      "SaveWishlistItemRequestDto": {
+        "required": [
+          "item"
+        ],
+        "type": "object",
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/WishlistItemRequestDto"
+          },
+          "review": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WishlistReviewDto"
+              }
+            ]
+          },
+          "newOnly": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
       "SearchCompletionDto": {
         "required": [
           "title",
@@ -32005,22 +32174,6 @@
             "items": {
               "type": "string"
             }
-          },
-          "review": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/WishlistReviewDto"
-              }
-            ]
-          },
-          "newOnly": {
-            "type": [
-              "null",
-              "boolean"
-            ]
           }
         }
       },

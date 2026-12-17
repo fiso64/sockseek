@@ -42,20 +42,62 @@ public sealed class WishlistService : BackgroundService
     private readonly string indexDirectory;
     private readonly Channel<JobSummaryDto> finished = Channel.CreateUnbounded<JobSummaryDto>(
         new UnboundedChannelOptions { SingleReader = true });
-    // Running checks by the job that ends them, and the items they belong to.
-    private readonly ConcurrentDictionary<Guid, Run> runs = [];
-    private readonly ConcurrentDictionary<Guid, Guid> checking = [];
+    private readonly Checks checks = new();
     // The runs whose results a query item shows or showed. A download started from one fulfils the
     // item, even after newer results replaced them while the download waited in a queue.
     private readonly ConcurrentDictionary<Guid, Guid> shownRuns = [];
-    // A source's read by the list it gave, with the member checks it started: those its end finds unfinished are over.
-    private readonly ConcurrentDictionary<Guid, (Guid Member, Guid Job)[]> reads = [];
     private long revision;
 
-    /// <summary>Which of a source's members a read of it searches for.</summary>
-    private enum Members { New, Waiting }
+    /// <summary>Which of a source's members a read of it searches for: none unless said.</summary>
+    /// <param name="New">Those the read finds new.</param>
+    /// <param name="Waiting">Those not downloaded yet.</param>
+    /// <param name="Member">This one, whose check is over even when the read could not start it.</param>
+    private readonly record struct Wanted(bool New = false, bool Waiting = false, Guid? Member = null);
 
     private sealed record Run(Guid ItemId, bool SearchOnly, bool Scheduled, long Started);
+
+    /// <summary>
+    /// What is being checked now. An item has one check at a time: reserved while its job is
+    /// submitted, then known by that job, whose end releases it. The checks a source's read started
+    /// run under the list it gave, and end with that list at the latest.
+    /// </summary>
+    private sealed class Checks
+    {
+        // Guid.Empty while the item is reserved and its job not yet known.
+        private readonly ConcurrentDictionary<Guid, Guid> jobs = [];
+        private readonly ConcurrentDictionary<Guid, Run> runs = [];
+        private readonly ConcurrentDictionary<Guid, Guid[]> lists = [];
+
+        public int Count => jobs.Count;
+        public bool Has(Guid itemId) => jobs.ContainsKey(itemId);
+        public Guid? JobOf(Guid itemId) => jobs.TryGetValue(itemId, out Guid job) && job != Guid.Empty ? job : null;
+        /// <summary>Whether the end of this job ends a check, or the checks of a list.</summary>
+        public bool EndsWith(Guid jobId) => runs.ContainsKey(jobId) || lists.ContainsKey(jobId);
+
+        /// <summary>False when the item is being checked already.</summary>
+        public bool Reserve(Guid itemId, Guid jobId = default) => jobs.TryAdd(itemId, jobId);
+        /// <summary>The item is no longer checked: its check is recorded, or its reservation started nothing.</summary>
+        public void Release(Guid itemId) => jobs.TryRemove(itemId, out _);
+        /// <summary>The reserved item's job is known; its end counts once it has <see cref="Begin"/>.</summary>
+        public void Name(Guid itemId, Guid jobId) => jobs[itemId] = jobId;
+        public void Begin(Guid jobId, Run run) => runs[jobId] = run;
+        public void BeginList(Guid listId, IEnumerable<Guid> jobIds) => lists[listId] = [.. jobIds];
+
+        /// <summary>
+        /// The check this job was, taken once: null when it was none, or was taken already. Its item stays
+        /// checked until it is <see cref="Release">released</see>, once the outcome is recorded.
+        /// </summary>
+        public Run? End(Guid jobId) => runs.TryRemove(jobId, out var run) ? run : null;
+
+        /// <summary>The checks of a list that it never got to, now over. Null when the job is no such list.</summary>
+        public IReadOnlyList<Run>? EndList(Guid listId)
+        {
+            if (!lists.TryRemove(listId, out var started)) return null;
+            Run[] unfinished = [.. started.Select(End).OfType<Run>()];
+            foreach (var run in unfinished) Release(run.ItemId);
+            return unfinished;
+        }
+    }
 
     /// <summary>Overrides the server's wishlist interval.</summary>
     internal TimeSpan? CheckInterval { get; set; }
@@ -86,6 +128,11 @@ public sealed class WishlistService : BackgroundService
 
     public async Task<IReadOnlyList<WishlistDto>> ListAsync(CancellationToken ct)
         => (await Store.ReadWishlistsAsync(ct)).Select(ToDto).ToArray();
+
+    public async Task<WishlistDto?> GetAsync(Guid wishlistId, CancellationToken ct)
+        => await Store.ReadWishlistAsync(wishlistId, ct) is { } wishlist ? ToDto(wishlist) : null;
+
+    public Task<WishlistItemDto?> GetItemAsync(Guid itemId, CancellationToken ct) => ReadDtoAsync(itemId, ct);
 
     public async Task<WishlistDto> CreateAsync(WishlistSettingsDto settings, CancellationToken ct)
     {
@@ -157,44 +204,44 @@ public sealed class WishlistService : BackgroundService
         if (await Store.ReadItemAsync(itemId, ct) is not { } current) return null;
         if (current.ParentId == null) throw new ArgumentException("Only a song or album of a playlist, file or artist can be excluded.");
         await Store.UpdateItemAsync(itemId, row => row with { Excluded = excluded }, ct);
-        if (excluded && checking.TryGetValue(itemId, out Guid job) && job != Guid.Empty) supervisor.CancelJob(job);
+        if (excluded && checks.JobOf(itemId) is Guid job) supervisor.CancelJob(job);
         await ChangedAsync();
         return await ReadDtoAsync(itemId, ct);
     }
 
     /// <param name="itemId">Chosen by a client that shows the item before the daemon answers; adding it twice adds it once.</param>
     /// <param name="search">False leaves the item for the next check whatever the wishlist says: it was just searched for.</param>
-    public async Task<WishlistItemDto?> AddItemAsync(Guid wishlistId, WishlistItemRequestDto request, CancellationToken ct,
+    public async Task<WishlistItemDto?> AddItemAsync(Guid wishlistId, SaveWishlistItemRequestDto save, CancellationToken ct,
         Guid? itemId = null, bool search = true)
     {
         if (await Store.ReadWishlistAsync(wishlistId, ct) is not { } wishlist) return null;
         if (itemId is Guid known && await ReadDtoAsync(known, ct) is { } existing)
             return existing.WishlistId == wishlistId && existing.ParentItemId == null ? existing
                 : throw new ArgumentException("This item ID is already in use.");
-        var reviewed = await ReadReviewAsync(request, ct);
-        if (request.NewOnly == true && request.Job is not ExtractJobDraftDto) throw new ArgumentException("Only a playlist, file or artist is added for what is new.");
-        request = await ValidateAsync(wishlist, request with { Review = null }, ct);
+        var reviewed = await ReadReviewAsync(save, ct);
+        if (save.NewOnly && save.Item.Job is not ExtractJobDraftDto) throw new ArgumentException("Only a playlist, file or artist is added for what is new.");
+        var request = await ValidateAsync(wishlist, save.Item, ct);
         var item = new StoredWishlistItem(itemId ?? Guid.NewGuid(), wishlistId, JsonSerializer.Serialize(request, Json),
-            request.Job is ExtractJobDraftDto, nameof(WishlistItemState.Waiting), false, DateTimeOffset.UtcNow);
+            request.Job is ExtractJobDraftDto, nameof(WishlistItemState.Waiting), false, DateTimeOffset.UtcNow, NewOnly: save.NewOnly);
         await Store.AddItemAsync(item, ct);
         await ExcludeAsync(item, reviewed, ct);
         // A source is read at once whatever the wishlist says, to list what it holds.
-        if (item.IsSource) await StartOrLeaveWaitingAsync(wishlist, item, search && wishlist.SearchOnAdd ? Members.New : null, ct);
-        else if (search && wishlist.SearchOnAdd) await StartOrLeaveWaitingAsync(wishlist, item, null, ct);
+        if (item.IsSource) await StartOrLeaveWaitingAsync(wishlist, item, new(New: search && wishlist.SearchOnAdd), ct);
+        else if (search && wishlist.SearchOnAdd) await StartOrLeaveWaitingAsync(wishlist, item, default, ct);
         else await ChangedAsync();
         return await ReadDtoAsync(item.Id, ct);
     }
 
-    public async Task<WishlistItemDto?> UpdateItemAsync(Guid itemId, WishlistItemRequestDto request, CancellationToken ct)
+    public async Task<WishlistItemDto?> UpdateItemAsync(Guid itemId, SaveWishlistItemRequestDto save, CancellationToken ct)
     {
         if (await Store.ReadItemAsync(itemId, ct) is not { } current
             || await Store.ReadWishlistAsync(current.WishlistId, ct) is not { } wishlist) return null;
         if (current.ParentId != null) throw new ArgumentException("A song or album of a playlist, file or artist is changed by changing that.");
-        if (request.Job is { } changed && current.IsSource != changed is ExtractJobDraftDto)
+        if (save.Item?.Job is { } changed && current.IsSource != changed is ExtractJobDraftDto)
             throw new ArgumentException("An item stays what it is: a song or album, or a playlist, file or artist. Remove it and add the other.");
-        var reviewed = await ReadReviewAsync(request, ct);
-        // Still to be read for the first time: what it was added for holds.
-        request = await ValidateAsync(wishlist, request with { Review = null, NewOnly = ReadRequest(current).NewOnly }, ct);
+        if (save.NewOnly) throw new ArgumentException("A playlist, file or artist is taken for what is new only when it is added.");
+        var reviewed = await ReadReviewAsync(save, ct);
+        var request = await ValidateAsync(wishlist, save.Item!, ct);
         var item = await Store.UpdateItemAsync(itemId, row => row with
         {
             RequestJson = JsonSerializer.Serialize(request, Json), IsSource = request.Job is ExtractJobDraftDto,
@@ -202,7 +249,7 @@ public sealed class WishlistService : BackgroundService
         if (item == null) return null;
         await ExcludeAsync(item, reviewed, ct);
         // Changed conditions are for the next search, which may as well be now.
-        if (item.IsSource || item.State != WishlistStore.Fulfilled) await StartOrLeaveWaitingAsync(wishlist, item, Members.Waiting, ct);
+        if (item.IsSource || item.State != WishlistStore.Fulfilled) await StartOrLeaveWaitingAsync(wishlist, item, new(Waiting: true), ct);
         else await ChangedAsync();
         return await ReadDtoAsync(itemId, ct);
     }
@@ -243,7 +290,7 @@ public sealed class WishlistService : BackgroundService
         // Asking again for something already taken from its results reopens it.
         if (SearchesOnly(wishlist) && item.State == WishlistStore.Fulfilled)
             item = await Store.UpdateItemAsync(itemId, row => row with { State = nameof(WishlistItemState.Found) }, ct) ?? item;
-        return new(await StartAsync(wishlist, item, scheduled: false, ct, members: Members.Waiting) != null ? 1 : 0);
+        return new(await StartAsync(wishlist, item, scheduled: false, ct, members: new(Waiting: true)) != null ? 1 : 0);
     }
 
     /// <summary>
@@ -263,7 +310,7 @@ public sealed class WishlistService : BackgroundService
     }
 
     private async Task<JobSummaryDto?> RunningJobAsync(Guid itemId, CancellationToken ct)
-        => checking.TryGetValue(itemId, out Guid run) && run != Guid.Empty
+        => checks.JobOf(itemId) is Guid run
             ? state.GetJobSummary(run) ?? (await jobs.LookupJobsAsync(new JobLookupRequestDto([run]), ct)).FirstOrDefault()
             : null;
 
@@ -277,7 +324,7 @@ public sealed class WishlistService : BackgroundService
             if (!item.IsSource && item.State == WishlistStore.Fulfilled) continue;
             try
             {
-                if (await StartAsync(wishlist, item, scheduled: false, ct, members: Members.Waiting) != null) started++;
+                if (await StartAsync(wishlist, item, scheduled: false, ct, members: new(Waiting: true)) != null) started++;
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
@@ -331,8 +378,8 @@ public sealed class WishlistService : BackgroundService
     /// <summary>A source's song or album follows the search that replaces its wrong download.</summary>
     internal async Task FollowAsync(Guid itemId, JobSummaryDto job, CancellationToken ct)
     {
-        if (await Store.ReadItemAsync(itemId, ct) is not { ParentId: not null } || !checking.TryAdd(itemId, job.JobId)) return;
-        runs[job.JobId] = new(itemId, false, false, Stopwatch.GetTimestamp());
+        if (await Store.ReadItemAsync(itemId, ct) is not { ParentId: not null } || !checks.Reserve(itemId, job.JobId)) return;
+        checks.Begin(job.JobId, new(itemId, false, false, Stopwatch.GetTimestamp()));
         await Store.UpdateItemAsync(itemId, row => row with { JobId = job.JobId, SubmissionId = job.Display.SubmissionId }, ct);
         shownRuns[job.JobId] = itemId;
         // It may have ended before it was known as this item's run.
@@ -350,8 +397,8 @@ public sealed class WishlistService : BackgroundService
 
     // ── Running ───────────────────────────────────────────────────────────────
 
-    /// <param name="members">For a source, which members to search for once it is read; null only reads it.</param>
-    private async Task StartOrLeaveWaitingAsync(StoredWishlist wishlist, StoredWishlistItem item, Members? members, CancellationToken ct)
+    /// <param name="members">For a source, which members to search for once it is read.</param>
+    private async Task StartOrLeaveWaitingAsync(StoredWishlist wishlist, StoredWishlistItem item, Wanted members, CancellationToken ct)
     {
         try { await StartAsync(wishlist, item, scheduled: false, ct, members: members); }
         catch (Exception exception) when (exception is not OperationCanceledException)
@@ -362,25 +409,19 @@ public sealed class WishlistService : BackgroundService
         }
     }
 
-    /// <param name="members">For a source, which members to search for once it is read; null only reads it.</param>
+    /// <param name="members">For a source, which members to search for once it is read.</param>
     private async Task<JobSummaryDto?> StartAsync(StoredWishlist wishlist, StoredWishlistItem item, bool scheduled,
-        CancellationToken ct, bool skipExisting = true, Members? members = null)
+        CancellationToken ct, bool skipExisting = true, Wanted members = default)
     {
-        if (item.IsSource)
-            return await ReadSourceAsync(wishlist, item, scheduled, (member, isNew) => members switch
-            {
-                Members.Waiting => member.State != WishlistStore.Fulfilled,
-                Members.New => isNew,
-                _ => false,
-            }, [], ct);
-        // One of a source's: the source is read, and the job is its list with this member alone. What the
-        // read finds new is searched for as an added item is.
+        if (item.IsSource) return await ReadSourceAsync(wishlist, item, scheduled, members, ct);
+        // One of a source's runs as its source's job: the source is read, and the job is its list with
+        // this member alone. So it is searched for and saved as the source's settings and what the source
+        // says of it have it. What the read finds new is searched for as an added item is.
         if (item.ParentId is Guid sourceId)
             return await Store.ReadItemAsync(sourceId, ct) is not { } source ? null
-                : await ReadSourceAsync(wishlist, source, scheduled,
-                    (member, isNew) => member.Id == item.Id || isNew && wishlist.SearchOnAdd, [item.Id], ct);
+                : await ReadSourceAsync(wishlist, source, scheduled, new(New: wishlist.SearchOnAdd, Member: item.Id), ct);
         // One check per item at a time; reserving the item also orders concurrent requests.
-        if (!checking.TryAdd(item.Id, Guid.Empty)) return null;
+        if (!checks.Reserve(item.Id)) return null;
         JobSummaryDto job;
         bool searchOnly = SearchesOnly(wishlist);
         try
@@ -401,11 +442,11 @@ public sealed class WishlistService : BackgroundService
         }
         catch
         {
-            checking.TryRemove(item.Id, out _);
+            checks.Release(item.Id);
             throw;
         }
         var started = Stopwatch.GetTimestamp();
-        checking[item.Id] = job.JobId;
+        checks.Name(item.Id, job.JobId);
         try
         {
             if (!searchOnly)
@@ -427,7 +468,7 @@ public sealed class WishlistService : BackgroundService
         {
             // Known as a run only once the item names it, so its end is recorded against that row.
             // Whatever happened to the row, the job runs, and its end must release the item.
-            runs[job.JobId] = new(item.Id, searchOnly, scheduled, started);
+            checks.Begin(job.JobId, new(item.Id, searchOnly, scheduled, started));
         }
         await FinishIfEndedAsync(job.JobId);
         await ChangedAsync();
@@ -439,15 +480,14 @@ public sealed class WishlistService : BackgroundService
     /// <summary>
     /// Reads a source and brings its members up to what it lists now: new ones are added, and ones it no
     /// longer lists go unless they were downloaded or excluded. The members <paramref name="wanted"/>
-    /// picks (it is told which are new) are then searched for, as one job of the source's list.
+    /// names are then searched for, as one job of the source's list.
     /// </summary>
-    /// <param name="asked">Members this read is for, whose check is over even when it could not start.</param>
     /// <returns>The job that searches, or shows why the source could not be read. Null when there is nothing to search for.</returns>
     private async Task<JobSummaryDto?> ReadSourceAsync(StoredWishlist wishlist, StoredWishlistItem source, bool scheduled,
-        Func<StoredWishlistItem, bool, bool> wanted, IReadOnlyList<Guid> asked, CancellationToken ct)
+        Wanted wanted, CancellationToken ct)
     {
         // One read per source at a time.
-        if (!checking.TryAdd(source.Id, Guid.Empty)) return null;
+        if (!checks.Reserve(source.Id)) return null;
         var started = new List<(Guid Member, Guid Job)>();
         var replaced = new HashSet<Guid>();
         Guid submissionId = Guid.NewGuid();
@@ -459,7 +499,7 @@ public sealed class WishlistService : BackgroundService
         try
         {
             var request = ReadRequest(source);
-            newOnly = request.NewOnly == true;
+            newOnly = source.NewOnly;
             var options = ReadOptions(wishlist);
             long began = Stopwatch.GetTimestamp();
             job = await submissions.SubmitSourceAsync((ExtractJobDraftDto)request.Job, new SubmissionOptionsDto(
@@ -489,13 +529,15 @@ public sealed class WishlistService : BackgroundService
                                 ParentId: source.Id, MemberKey: key, Excluded: newOnly);
                             var next = member with { Position = ++listed };
                             if (isNew) added++;
-                            if (!member.Excluded && wanted(member, isNew) && checking.TryAdd(member.Id, leaf.Id))
+                            bool search = member.Id == wanted.Member || wanted.New && isNew
+                                || wanted.Waiting && member.State != WishlistStore.Fulfilled;
+                            if (!member.Excluded && search && checks.Reserve(member.Id, leaf.Id))
                             {
                                 keep.Add(leaf.Id);
                                 started.Add((member.Id, leaf.Id));
                                 // What a read finds new is searched for as an added item is, not as a scheduled check.
                                 leaf.UseWishlistSearch = scheduled && !isNew;
-                                runs[leaf.Id] = new(member.Id, false, scheduled, began);
+                                checks.Begin(leaf.Id, new(member.Id, false, scheduled, began));
                                 if (member.SubmissionId is Guid old) replaced.Add(old);
                                 if (member.JobId is Guid shown) shownRuns.TryRemove(shown, out _);
                                 shownRuns[leaf.Id] = member.Id;
@@ -505,7 +547,7 @@ public sealed class WishlistService : BackgroundService
                         }
                         // What the source no longer lists goes, unless it was downloaded or left out by hand.
                         Guid[] gone = known.Values.Where(member => member.State == nameof(WishlistItemState.Waiting) && !member.Excluded
-                            && !checking.ContainsKey(member.Id)).Select(member => member.Id).ToArray();
+                            && !checks.Has(member.Id)).Select(member => member.Id).ToArray();
                         removed = gone.Length;
                         return (save, gone);
                     }, token);
@@ -521,14 +563,14 @@ public sealed class WishlistService : BackgroundService
         {
             foreach (var (member, memberJob) in started)
             {
-                runs.TryRemove(memberJob, out _);
-                checking.TryRemove(member, out _);
+                checks.End(memberJob);
+                checks.Release(member);
             }
             throw;
         }
-        finally { checking.TryRemove(source.Id, out _); }
+        finally { checks.Release(source.Id); }
 
-        if (job != null && list is Guid searching) reads[searching] = [.. started];
+        if (job != null && list is Guid searching) checks.BeginList(searching, started.Select(run => run.Job));
         Guid? shownBefore = null;
         var read = DateTimeOffset.UtcNow;
         await Store.UpdateItemAsync(source.Id, row =>
@@ -537,11 +579,11 @@ public sealed class WishlistService : BackgroundService
             return row with { LastCheckedAt = read, JobId = failed ? job!.JobId : null, SubmissionId = failed ? submissionId : null,
                 Title = title ?? row.Title,
                 // Added for what is new: now that what it listed is left out, it is read like any other.
-                RequestJson = newOnly && listedAll ? JsonSerializer.Serialize(ReadRequest(row) with { NewOnly = null }, Json) : row.RequestJson };
+                NewOnly = row.NewOnly && !listedAll };
         }, CancellationToken.None);
         // A member asked for that the read did not start is checked all the same: the schedule moves on.
-        foreach (Guid member in asked.Where(id => started.All(run => run.Member != id)))
-            await Store.UpdateItemAsync(member, row => row with { LastCheckedAt = read }, CancellationToken.None);
+        if (wanted.Member is Guid asked && started.All(run => run.Member != asked))
+            await Store.UpdateItemAsync(asked, row => row with { LastCheckedAt = read }, CancellationToken.None);
         foreach (Guid old in replaced.Append(shownBefore ?? Guid.Empty).Where(id => id != Guid.Empty && id != submissionId))
             await DeleteRunAsync(old);
         // The list may have ended before its read was known.
@@ -598,11 +640,11 @@ public sealed class WishlistService : BackgroundService
 
     // What a review of the source chose, by member: wanted when any listing of it was chosen.
     private async Task<IReadOnlyDictionary<string, (NormalizedJobCommand Command, bool Wanted)>> ReadReviewAsync(
-        WishlistItemRequestDto request, CancellationToken ct)
+        SaveWishlistItemRequestDto save, CancellationToken ct)
     {
         var reviewed = new Dictionary<string, (NormalizedJobCommand, bool)>(StringComparer.Ordinal);
-        if (request?.Review is not { } review) return reviewed;
-        if (request.Job is not ExtractJobDraftDto) throw new ArgumentException("Only a playlist, file or artist is reviewed.");
+        if (save?.Review is not { } review) return reviewed;
+        if (save.Item?.Job is not ExtractJobDraftDto) throw new ArgumentException("Only a playlist, file or artist is reviewed.");
         var choice = await previews.ReadChoiceAsync(review.PreviewId, review.Revision, review.Selection, review.SubtreeOverrides, ct)
             ?? throw new ArgumentException("The review is no longer available. Review the item again.");
         foreach (var (_, command, chosen) in choice)
@@ -617,7 +659,7 @@ public sealed class WishlistService : BackgroundService
     /// The rows of a preview of a source item that stand for members it excludes, so a review of the item
     /// starts from what is excluded now. Null when the item or the preview is gone.
     /// </summary>
-    public async Task<IReadOnlyList<string>?> ListExcludedRefsAsync(Guid itemId, Guid previewId, long revision, CancellationToken ct)
+    public async Task<IReadOnlyList<string>?> ListExcludedPreviewRowsAsync(Guid itemId, Guid previewId, long revision, CancellationToken ct)
     {
         if (await Store.ReadItemAsync(itemId, ct) is null
             || await previews.ReadChoiceAsync(previewId, revision, null, null, ct) is not { } choice) return null;
@@ -642,7 +684,7 @@ public sealed class WishlistService : BackgroundService
                 if (known.TryGetValue(key, out var member))
                 {
                     if (member.Excluded == !wanted) continue;
-                    if (!wanted && checking.TryGetValue(member.Id, out Guid job)) cancel.Add(job);
+                    if (!wanted && checks.JobOf(member.Id) is Guid job) cancel.Add(job);
                     save.Add(member with { Excluded = !wanted });
                 }
                 // One not read yet is listed by the source's read, unless it is to stay out.
@@ -677,7 +719,7 @@ public sealed class WishlistService : BackgroundService
     private void OnJobUpserted(JobSummaryDto job)
     {
         if (job.Lifecycle.LifecycleState != JobLifecycleState.Terminal) return;
-        if (runs.ContainsKey(job.JobId) || reads.ContainsKey(job.JobId)
+        if (checks.EndsWith(job.JobId)
             || job.Relationships.SourceJobId is Guid source && shownRuns.ContainsKey(source) && Succeeded(job))
             finished.Writer.TryWrite(job);
     }
@@ -689,19 +731,15 @@ public sealed class WishlistService : BackgroundService
     {
         var store = Store;
         var now = DateTimeOffset.UtcNow;
-        if (reads.TryRemove(job.JobId, out var started))
+        if (checks.EndList(job.JobId) is { } unfinished)
         {
             // The read's job is over, so are the checks it never got to: cancelled, or failed as a whole.
-            foreach (var (member, memberJob) in started)
-                if (runs.TryRemove(memberJob, out _))
-                {
-                    checking.TryRemove(member, out _);
-                    await store.UpdateItemAsync(member, row => row with { LastCheckedAt = now }, ct);
-                }
+            foreach (var left in unfinished)
+                await store.UpdateItemAsync(left.ItemId, row => row with { LastCheckedAt = now }, ct);
             await ChangedAsync();
             return;
         }
-        if (!runs.TryGetValue(job.JobId, out var run))
+        if (checks.End(job.JobId) is not { } run)
         {
             // A download taken from an item's results, or a retried file of its download.
             if (job.Relationships.SourceJobId is Guid source && shownRuns.TryGetValue(source, out Guid itemId))
@@ -713,10 +751,9 @@ public sealed class WishlistService : BackgroundService
             return;
         }
 
-        if (!runs.TryRemove(job.JobId, out _)) return;
         try { await RecordAsync(store, run, job, now, ct); }
         // The check is over, whether or not its outcome could be recorded.
-        finally { checking.TryRemove(run.ItemId, out _); }
+        finally { checks.Release(run.ItemId); }
         await ChangedAsync();
     }
 
@@ -842,7 +879,7 @@ public sealed class WishlistService : BackgroundService
     private async Task ReleaseAsync(StoredWishlist wishlist, StoredWishlistItem item)
     {
         foreach (var (run, _) in shownRuns.Where(shown => shown.Value == item.Id)) shownRuns.TryRemove(run, out _);
-        if (checking.TryGetValue(item.Id, out Guid job) && job != Guid.Empty) supervisor.CancelJob(job);
+        if (checks.JobOf(item.Id) is Guid job) supervisor.CancelJob(job);
         if (SearchesOnly(wishlist) && item.JobId is Guid shown
             && (await jobs.LookupJobsAsync(new JobLookupRequestDto([shown]), CancellationToken.None)).FirstOrDefault()
                 is { Display.Kind: ServerJobKind.Search })
@@ -906,14 +943,14 @@ public sealed class WishlistService : BackgroundService
     private async Task CheckNextAsync(CancellationToken ct)
     {
         if (runtime.SoulseekSession?.IsConnectedAndLoggedIn != true) return;
-        var due = await Store.ReadDueItemsAsync(DateTimeOffset.UtcNow - SourceInterval, checking.Count + 1, ct);
-        if (due.FirstOrDefault(item => !checking.ContainsKey(item.Id)) is not { } next
+        var due = await Store.ReadDueItemsAsync(DateTimeOffset.UtcNow - SourceInterval, checks.Count + 1, ct);
+        if (due.FirstOrDefault(item => !checks.Has(item.Id)) is not { } next
             || await Store.ReadWishlistAsync(next.WishlistId, ct) is not { } wishlist)
         {
             logger.LogDebug("No wishlist item is due a check");
             return;
         }
-        try { await StartAsync(wishlist, next, scheduled: true, ct, members: wishlist.SearchOnAdd ? Members.New : null); }
+        try { await StartAsync(wishlist, next, scheduled: true, ct, members: new(New: wishlist.SearchOnAdd)); }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             // An item that cannot run must not hold up the others.
@@ -1009,7 +1046,7 @@ public sealed class WishlistService : BackgroundService
             // A source is fulfilled while everything it lists is. It is read again all the same.
             if (members is { Wanted: > 0, Waiting: 0 }) itemState = WishlistItemState.Fulfilled;
             return new WishlistItemDto(item.Id, item.WishlistId, ReadRequest(item), itemState, item.HasNews || members is { News: > 0 },
-                checking.ContainsKey(item.Id), item.AddedAt, item.LastCheckedAt, item.FoundAt, job,
+                checks.Has(item.Id), item.AddedAt, item.LastCheckedAt, item.FoundAt, job,
                 item.ParentId, item.Excluded, members?.Wanted ?? 0, members?.Waiting ?? 0, members?.Excluded ?? 0, item.Title);
         }).ToArray();
     }

@@ -56,12 +56,12 @@ test('keeps private-chat presence live without loading the full profile', async 
   await expect(page.locator('.chat-thread')).toBeHidden();
   await page.getByRole('button', { name: 'Open conversation with Presence Peer', exact: true }).click();
   await expect(page.locator('.chat-messages')).toContainText('Hello');
-  await expect(page.locator('.chat-sidebar')).toBeHidden();
+  await expect(page.locator('.list-detail-sidebar')).toBeHidden();
   // The conversation fills the screen: its input sits just above the tab bar.
   const composerBox = await page.locator('.chat-composer').boundingBox();
   expect(composerBox!.y + composerBox!.height).toBeGreaterThan(844 - 100);
   await page.goBack();
-  await expect(page.locator('.chat-sidebar')).toBeVisible();
+  await expect(page.locator('.list-detail-sidebar')).toBeVisible();
   await expect(page.locator('.chat-thread')).toBeHidden();
   await expect(page).toHaveURL(/\/chat/);
   // The Search tab opens straight into typing.
@@ -88,14 +88,14 @@ test('shows an unread room message while another chat is open and clears it on s
   await expect(page.locator('.chat-thread-identity')).toContainText('Other Peer');
   await daemon.command('incoming-room-chat');
   const roomRow = page.locator('.chat-destination.room');
-  await expect(roomRow.locator('.unread-count')).toHaveText('1');
+  await expect(roomRow.locator('.count-badge')).toHaveText('1');
   await expect(page.getByRole('navigation', { name: 'Primary navigation' })
     .getByRole('button', { name: /Chat/ }).locator('.nav-count')).toHaveText('1');
   await expect(page.locator('.chat-thread-identity')).toContainText('Other Peer');
   expect(roomListReads).toBeLessThanOrEqual(2); // Initial page plus one coalesced unread refresh.
   await roomRow.click();
   await expect(page.locator('.chat-messages')).toContainText('anyone heard the new Broadcast archival release?');
-  await expect(roomRow.locator('.unread-count')).toHaveCount(0);
+  await expect(roomRow.locator('.count-badge')).toHaveCount(0);
   const message = page.locator('.room-message').filter({ hasText: 'anyone heard the new Broadcast archival release?' });
   await expect(message).toBeVisible();
   await expect(message.locator('.room-message-meta')).toContainText('neonrain');
