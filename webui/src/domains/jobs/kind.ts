@@ -66,9 +66,14 @@ export type JobKindTone = 'song' | 'album' | 'song-groups' | 'album-groups' | 'f
  * A folder retrieval only appears under its album, where every row is one, so it has none. */
 export const ARTIST_MARK = { word: 'ARTIST', tone: 'album-groups' } as const satisfies { word: string; tone: JobKindTone };
 export function jobKindMark(job: JobSummaryDto): { word: string; tone: JobKindTone } | null {
+  return kindMark(searchJobMode(job) ?? job.display.kind, job.display.sourceArtist);
+}
+
+/** The mark of a kind of job, or of the results a search shows. `artist`: the job is an artist's releases. */
+export function kindMark(kind: Schema<'ServerJobKind'> | SearchResultMode | undefined, artist = false): { word: string; tone: JobKindTone } | null {
   // An artist's releases, as an import or as the list it read: the colour is the album groups'.
-  if (job.display.sourceArtist && (job.display.kind === 'Extract' || job.display.kind === 'JobList')) return ARTIST_MARK;
-  switch (searchJobMode(job) ?? job.display.kind) {
+  if (artist && (kind === 'Extract' || kind === 'JobList')) return ARTIST_MARK;
+  switch (kind) {
     case 'track': case 'Song': return { word: 'TRACK', tone: 'song' };
     case 'album': case 'Album': return { word: 'ALBUM', tone: 'album' };
     case 'song-groups': case 'SongGroups': return { word: 'SONGS', tone: 'song-groups' };

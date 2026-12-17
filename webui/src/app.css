@@ -1952,7 +1952,7 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
   .search-history-open {
     display: grid; grid-template-columns: 45px minmax(0, 1fr) auto; gap: 2px 12px; padding-left: 12px;
   }
-  .job-kind-mark { grid-row: 1 / span 2; }
+  .search-history-open > .job-kind-mark { grid-row: 1 / span 2; }
   .search-history-copy { grid-row: 1 / span 2; }
   .search-history-stats { grid-area: 1 / 3; width: auto; }
   /* A search's counts take the line under its title. */
@@ -3254,7 +3254,6 @@ body:has(.floating-selection-actions) .app-notifications { bottom: calc(clamp(20
 .new-job-layout { min-width: 0; min-height: 0; flex: 1 1 auto; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 .new-job-layout.reviewing { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .new-job-review { min-width: 0; min-height: 0; overflow-y: auto; display: grid; align-content: start; gap: 8px; padding: 12px 16px 16px; border-left: 1px solid var(--border); background: var(--surface-dim); }
-.new-job-review > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; }
 .new-job-heading { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .new-job-back { width: 32px; height: 32px; display: grid; place-items: center; margin-left: -8px; padding: 0; border-radius: var(--radius-md); }
 .new-job-back .app-icon { --app-icon-size: 16px; }
@@ -3370,25 +3369,24 @@ body:has(.floating-selection-actions) .app-notifications { bottom: calc(clamp(20
 .new-job-drop-zone small { color: var(--muted); font-size: var(--font-xs); }
 
 .new-job-preview { display: grid; gap: 8px; }
-.job-preview-tree { overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg); }
+/* The same card as the settings beside it: rows lead with the mark job rows use. */
+.job-preview-tree { overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--panel-subtle-background); }
 .job-preview-node + .job-preview-node { border-top: 1px solid var(--border); }
 .job-preview-children { border-top: 1px solid var(--border); }
 .job-preview-row {
   min-height: 32px;
   display: grid;
-  grid-template-columns: 20px 22px minmax(0, 1fr) auto;
+  grid-template-columns: 20px 36px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 8px;
-  padding: 5px 9px 5px calc(9px + var(--job-preview-depth) * 20px);
-  background: var(--surface);
+  gap: 10px;
+  padding: 6px 12px 6px calc(12px + var(--job-preview-depth) * 22px);
   cursor: pointer;
 }
 .job-preview-row:hover { background: var(--surface-subtle); }
-.job-preview-icon { display: grid; place-items: center; color: var(--muted); }
-.job-preview-icon .app-icon { --app-icon-size: 16px; }
+.job-preview-row > .job-kind-mark { width: 36px; height: 14px; margin: 0; font-size: 11px; letter-spacing: .04em; }
 .job-preview-name { display: grid; min-width: 0; }
 .job-preview-name small { color: var(--muted); overflow-wrap: anywhere; }
-.job-preview-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-sm); font-weight: 600; }
+.job-preview-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-sm); font-weight: 500; }
 .job-preview-details { display: flex; align-items: center; gap: 4px; min-width: 0; max-width: min(45vw, 360px); color: var(--muted); font-size: var(--font-xs); white-space: nowrap; }
 .job-preview-error { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--danger); }
 .new-job-start-button {

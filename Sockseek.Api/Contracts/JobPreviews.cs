@@ -34,6 +34,7 @@ public sealed record JobPreviewSummaryDto(
     int SelectableNodeCount,
     Guid? CommittedSubmissionId = null);
 
+/// <param name="SourceArtist">The node is an artist's releases: the import of an artist, or the list it read.</param>
 public sealed record JobPreviewNodeDto(
     string Ref,
     string? ParentRef,
@@ -53,7 +54,8 @@ public sealed record JobPreviewNodeDto(
     string? SourceDetail = null,
     string? SourceLabel = null,
     string? ExtractorInfo = null,
-    string? InputType = null);
+    string? InputType = null,
+    bool SourceArtist = false);
 
 public sealed record CreateJobPreviewResponseDto(JobPreviewSummaryDto Preview);
 

@@ -18,7 +18,7 @@ it('shows partial readiness as soon as the planning request completes and retain
   const failed: Schema<'JobPreviewNodeDto'> = {
     ref: 'failed', parentRef: null, role: 'UserRoot', isReady: false, isSelectable: false,
     kind: 'Extract', itemName: 'Source', queryText: null, directChildCount: 0,
-    selectableSubtreeCount: 0, appliedProfiles: [], failureCode: 'extraction-failed', failureMessage: 'Source unavailable',
+    selectableSubtreeCount: 0, appliedProfiles: [], sourceArtist: false, failureCode: 'extraction-failed', failureMessage: 'Source unavailable',
   };
   class Api extends DaemonApiClient {
     override async createJobPreview() { return { preview: { ...summary('preview'), state: 'Planning' as const } }; }
@@ -166,7 +166,7 @@ it('opens a small review and only the first structural page of a large review', 
   const reads: Array<string | null | undefined> = [];
   const node = (ref: string, parentRef: string | null, directChildCount: number): Schema<'JobPreviewNodeDto'> => ({
     ref, parentRef, directChildCount, role: 'UserRoot', isReady: true, isSelectable: true,
-    kind: 'Song', itemName: ref, queryText: null, selectableSubtreeCount: 1, appliedProfiles: [],
+    kind: 'Song', itemName: ref, queryText: null, selectableSubtreeCount: 1, appliedProfiles: [], sourceArtist: false,
   });
   class Api extends DaemonApiClient {
     override async createJobPreview(body: Schema<'JobRequestDto'>) {

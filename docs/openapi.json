@@ -20008,6 +20008,10 @@
               "null",
               "string"
             ]
+          },
+          "sourceArtist": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

@@ -34,7 +34,7 @@
   import { PreviewController, previewNeedsReview, type PreviewState } from './preview-controller';
   import { ReviewSelection } from './review-selection.svelte';
   import { applyProfileInput, profileInputDefaults, buildJobPreviewRequest, buildJobSettingsRequest, createNewJobDraft, type NewJobChoice, type NewJobDraft, type NewJobStart, type WishlistTarget } from './submission';
-  import { jobKindIcon, jobKindLabel } from './kind';
+  import { jobKindLabel, kindMark } from './kind';
   import { basename } from '../presentation/items';
 
   let { connected, start = null, wishlist = null, searchCompletions = null, indexRelations = null, onclose, onstarted, onsaved, oncommittingchange }: {
@@ -205,6 +205,13 @@
     const title = node.queryText ?? node.itemName;
     if (node.kind === 'Extract' && title && (node.inputType === 'CSV' || node.inputType === 'List')) return basename(title);
     return title ?? previewNodeType(node);
+  }
+
+  /** The one list an import read, once its branch is loaded. */
+  function soleList(node: Schema<'JobPreviewNodeDto'>): Schema<'JobPreviewNodeDto'> | null {
+    if (node.kind !== 'Extract' || Number(node.directChildCount) !== 1) return null;
+    const only = preview.branches.get(node.ref)?.items;
+    return only?.length === 1 && only[0]!.kind === 'JobList' && !only[0]!.failureMessage ? only[0]! : null;
   }
 
   function previewNodeType(node: Schema<'JobPreviewNodeDto'>): string {
@@ -591,9 +598,11 @@
       {#if preview.summary}
         <!-- What the job would start, beside what it was made from. -->
         <aside class="new-job-review" aria-label="Review">
-          <header>
-            <strong>Review</strong>
-            <button class="button quiet" type="button" data-testid="new-job-selection-toggle" disabled={review.awaitingExcluded} onclick={() => review.toggleAll()}>{review.all ? 'Deselect all' : 'Select all'}</button>
+          <header class="new-job-settings-heading">
+            <h3 class="new-job-settings-title">Review</h3>
+            <div class="new-job-settings-actions quiet-buttons">
+              <button class="button" type="button" data-testid="new-job-selection-toggle" disabled={review.awaitingExcluded} onclick={() => review.toggleAll()}>{review.all ? 'Deselect all' : 'Select all'}</button>
+            </div>
           </header>
           <section class="new-job-preview">
             {@render branch(null, 0)}
@@ -676,24 +685,30 @@
     {#each page?.items ?? [] as node (node.ref)}
       {@const count = review.counts.get(node.ref) ?? 0}
       {@const selected = review.selectedUnder(node.ref)}
+      <!-- An import that read one list is that list: one row, named by what it read, holds the list's jobs. -->
+      {@const read = soleList(node)}
+      {@const shown = read ?? node}
+      {@const mark = kindMark(node.kind, node.sourceArtist || Boolean(read?.sourceArtist))}
       <div class="job-preview-node" style={`--job-preview-depth:${depth}`}>
         <label class="job-preview-row">
           <input type="checkbox" disabled={!count || review.awaitingExcluded} checked={selected === count && count > 0} indeterminate={selected > 0 && selected < count} onchange={(event) => { if (!preview.committing) review.toggle(node.ref, event.currentTarget.checked); }} />
-          <span class="job-preview-icon"><Icon name={jobKindIcon(node.kind)} /></span>
+          <span class="file-type-mark job-kind-mark" data-kind={mark?.tone} role="img" aria-label={previewNodeType(node)} title={previewNodeType(node)}>{mark?.word}</span>
           <span class="job-preview-name">
-            <strong class="job-preview-title" title={previewNodeTitle(node)}>{previewNodeTitle(node)}</strong>
+            <strong class="job-preview-title" title={previewNodeTitle(shown)}>{previewNodeTitle(shown)}</strong>
             {#if (node.kind === 'Song' || node.kind === 'Album') && node.queryText != null}
               <small>{node.queryText ? `Searches for ${node.queryText}` : 'Search text is empty after cleanup'}</small>
             {/if}
           </span>
           <span class="job-preview-details" title={node.failureMessage ?? undefined}>
             {#if node.failureMessage}<span class="job-preview-error">{node.failureMessage}</span><span>·</span>{/if}
-            {#if Number(node.directChildCount) > 0}<span>{count} {count === 1 ? 'job' : 'jobs'}</span><span>·</span>{/if}
-            <span>{previewNodeType(node)}</span>
+            <!-- The mark says what a job is; an import also says what it reads. -->
+            {#if node.kind === 'Extract'}<span>{previewNodeType(node)}</span>{/if}
+            {#if node.kind === 'Extract' && Number(shown.directChildCount) > 0}<span>·</span>{/if}
+            {#if Number(shown.directChildCount) > 0}<span>{count} {count === 1 ? 'job' : 'jobs'}</span>{/if}
           </span>
         </label>
-        {#if Number(node.directChildCount) > 0}
-          <div class="job-preview-children">{@render branch(node.ref, depth + 1)}</div>
+        {#if Number(shown.directChildCount) > 0}
+          <div class="job-preview-children">{@render branch(shown.ref, depth + 1)}</div>
         {/if}
       </div>
     {/each}

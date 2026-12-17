@@ -428,12 +428,14 @@ test('uploads and reviews a CSV with custom column mapping', async ({ page, daem
   expect(originalRequest.options?.profileNames).toEqual(['download-options']);
   expect(originalRequest.options?.downloadSettings?.extraction).toEqual({ offset: 0 });
   await expect(page.locator('.new-job-start-button')).toBeEnabled();
-  await expect(page.locator('.job-preview-row').first()).toContainText('browser-input.csv');
-  await expect(page.locator('.job-preview-details').first().locator(':scope > span')).toHaveText(['2 jobs', '·', 'CSV']);
+  await expect(page.locator('.job-preview-row').first()).toContainText('browser-input');
+  await expect(page.locator('.job-preview-details').first().locator(':scope > span')).toHaveText(['CSV', '·', '2 jobs']);
   // The real paged hierarchy expands automatically when the complete plan is small.
-  await expect(page.locator('.job-preview-row').filter({ hasText: 'browser-input' })).toHaveCount(2);
-  await expect(page.locator('.job-preview-row').filter({ hasText: 'browser-input' }).last().locator('.job-preview-details > span')).toHaveText(['2 jobs', '·', 'Job List']);
-  await expect(page.locator('.job-preview-row').filter({ hasText: 'Fixture CSV Song' }).locator('.job-preview-details')).toHaveText('Song');
+  // The import read one list: it shows as that list, one row named by it that holds the list's jobs.
+  await expect(page.locator('.job-preview-row').filter({ hasText: 'browser-input' })).toHaveCount(1);
+  await expect(page.locator('.job-preview-row').first()).not.toContainText('browser-input.csv');
+  await expect(page.locator('.job-preview-row').first().getByRole('img', { name: 'CSV' })).toBeVisible();
+  await expect(page.locator('.job-preview-row').filter({ hasText: 'Fixture CSV Song' }).getByRole('img', { name: 'Song' })).toBeVisible();
   await expect(page.locator('.new-job-preview .job-preview-tree')).toHaveCount(1);
   const rowLayout = await page.locator('.job-preview-row').first().evaluate(row => {
     const title = row.querySelector('.job-preview-title')!.getBoundingClientRect();
@@ -591,7 +593,7 @@ test('reviews and starts daemon CSV and list paths without uploading', async ({ 
       // The nested CSV stays a collection even though it contains only one song.
       expect(nodes[4]!.isSelectable).toBe(false);
       expect(nodes[4]!.inputType).toBe('CSV');
-      await expect(page.locator('.job-preview-row').filter({ hasText: 'songs.csv' }).locator('.job-preview-details')).toContainText('CSV');
+      await expect(page.locator('.job-preview-row').filter({ has: page.getByRole('img', { name: 'CSV' }) }).locator('.job-preview-details')).toContainText('CSV');
       expect(Number(nodes[4]!.selectableSubtreeCount)).toBe(1);
       await expect(page.locator('.job-preview-row').filter({ hasText: 'Fixture Album' })).toHaveCount(1);
       await page.getByTestId('new-job-selection-toggle').click();

@@ -13462,6 +13462,8 @@ export interface components {
             sourceLabel?: null | string;
             extractorInfo?: null | string;
             inputType?: null | string;
+            /** @default false */
+            sourceArtist: boolean;
         };
         JobPreviewSelectionOverrideDto: {
             ref: string;

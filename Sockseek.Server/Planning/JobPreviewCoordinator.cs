@@ -806,7 +806,8 @@ public sealed class JobPreviewCoordinator(
             command?.SourceInfo?.PreviewDetail,
             command?.SourceInfo?.CollectionDescription(node.SelectableSubtreeCount),
             command?.ExtractorInfo,
-            command?.InputType is { } inputType && inputType != InputType.None ? inputType.ToInputName() : null);
+            command?.InputType is { } inputType && inputType != InputType.None ? inputType.ToInputName() : null,
+            command?.SourceInfo?.Artist ?? false);
     }
 
     private static JobRequestDto WithoutCredentials(
