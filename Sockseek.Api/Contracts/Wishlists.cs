@@ -1,0 +1,130 @@
+using System.Text.Json.Serialization;
+
+namespace Sockseek.Api;
+
+/// <summary>What a wishlist does with an item once peers share it.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<WishlistFoundAction>))]
+public enum WishlistFoundAction
+{
+    /// <summary>Download it, as an automatic download does.</summary>
+    Download,
+    /// <summary>Only search: keep the results as one search entry per item, to choose from.</summary>
+    SearchOnly,
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<WishlistItemState>))]
+public enum WishlistItemState
+{
+    /// <summary>Nothing found yet, or a source with items still missing.</summary>
+    Waiting,
+    /// <summary>Results were found and wait to be chosen from.</summary>
+    Found,
+    /// <summary>Downloaded. A source is so while everything it lists is, and is read again all the same.</summary>
+    Fulfilled,
+}
+
+/// <summary>
+/// A wishlist's own settings. Options are what each item starts from; an item's
+/// own settings apply over them.
+/// </summary>
+/// <param name="Automatic">Check items on the Soulseek server's wishlist interval. Off checks only on request.</param>
+/// <param name="SearchOnAdd">Search for an item as soon as it is added. Off leaves it for the next check.</param>
+public sealed record WishlistSettingsDto(
+    string Name,
+    WishlistFoundAction OnFound = WishlistFoundAction.Download,
+    bool Automatic = true,
+    bool SearchOnAdd = true,
+    IReadOnlyList<string>? ProfileNames = null,
+    DownloadSettingsPatchDto? DownloadSettings = null);
+
+/// <param name="ItemCount">Songs and albums wanted. A source counts as those it lists that are not excluded, and as one until it is read.</param>
+/// <param name="WaitingCount">How many of them are not found or downloaded yet.</param>
+public sealed record WishlistDto(
+    Guid WishlistId,
+    WishlistSettingsDto Settings,
+    DateTimeOffset CreatedAtUtc,
+    int ItemCount,
+    int WaitingCount,
+    int NewCount);
+
+/// <summary>
+/// What an item asks for: a job draft and its own profiles. The draft is a song, an album, or a
+/// source such as a playlist link, a list file or an artist. A source is read for its songs and
+/// albums, which are items of their own under it, and read again once a day.
+/// </summary>
+public sealed record WishlistItemRequestDto(
+    JobDraftDto Job,
+    IReadOnlyList<string>? ProfileNames = null);
+
+/// <summary>An item to add, or what an item is changed to.</summary>
+/// <param name="Review">
+/// For a source: a preview of it and what was chosen there. The item excludes exactly what the
+/// choice leaves out, and that stays so when the source is read again.
+/// </param>
+/// <param name="NewOnly">
+/// For a source being added: what it lists when first read is excluded, so only what later reads
+/// find new is wanted.
+/// </param>
+public sealed record SaveWishlistItemRequestDto(
+    WishlistItemRequestDto Item,
+    WishlistReviewDto? Review = null,
+    bool NewOnly = false);
+
+/// <summary>A job preview and the selection made in it, as a preview is committed with.</summary>
+public sealed record WishlistReviewDto(
+    [property: JsonRequired] Guid PreviewId,
+    [property: JsonRequired] long Revision,
+    RefSelectionExpressionDto Selection,
+    IReadOnlyList<JobPreviewSelectionOverrideDto>? SubtreeOverrides = null);
+
+/// <param name="Job">
+/// The run the item shows: its latest download, or the search entry holding its
+/// results; for a source, a read that failed. Null when nothing was found and there is nothing to open.
+/// </param>
+/// <param name="Title">For a source, the name its last read gave it: a playlist's or an artist's.</param>
+/// <param name="ParentItemId">The source this song or album belongs to, when it is one a source lists.</param>
+/// <param name="Excluded">Listed by its source but not wanted: it is neither searched for nor counted.</param>
+/// <param name="MemberCount">For a source, the songs and albums it lists that are wanted. Zero until it is read.</param>
+/// <param name="WaitingMemberCount">How many of those are not downloaded yet.</param>
+/// <param name="ExcludedMemberCount">How many it lists that are excluded.</param>
+/// <param name="Checking">A check is running now.</param>
+/// <param name="HasNews">Something was found or downloaded since the wishlist was last looked at.</param>
+public sealed record WishlistItemDto(
+    Guid ItemId,
+    Guid WishlistId,
+    WishlistItemRequestDto Request,
+    WishlistItemState State,
+    bool HasNews,
+    bool Checking,
+    DateTimeOffset AddedAtUtc,
+    DateTimeOffset? LastCheckedAtUtc,
+    DateTimeOffset? FoundAtUtc,
+    JobSummaryDto? Job = null,
+    Guid? ParentItemId = null,
+    bool Excluded = false,
+    int MemberCount = 0,
+    int WaitingMemberCount = 0,
+    int ExcludedMemberCount = 0,
+    string? Title = null);
+
+public sealed record MoveWishlistItemRequestDto([property: JsonRequired] Guid WishlistId);
+
+/// <summary>How many checks a run request started.</summary>
+public sealed record RunWishlistResponseDto(int Started);
+
+/// <summary>Replicated with daemon state; a changed revision means wishlists or their items changed.</summary>
+public sealed record WishlistsStateDto(long Revision, int NewCount);
+
+/// <param name="DeleteFiles">Also delete the files the job downloaded.</param>
+/// <param name="SearchAgain">Off only deletes the files, for a download that is then run again with other options.</param>
+public sealed record WrongDownloadRequestDto(bool DeleteFiles = false, bool SearchAgain = true);
+
+/// <param name="Job">The job now searching again. Null when no new search was asked for.</param>
+/// <param name="BannedUsername">The peer the download came from, now excluded for this job.</param>
+/// <param name="WishlistItemId">The wishlist item this job belongs to, which keeps the exclusion.</param>
+public sealed record WrongDownloadResponseDto(
+    JobSummaryDto? Job,
+    string? BannedUsername,
+    int DeletedFileCount,
+    Guid? WishlistId = null,
+    Guid? WishlistItemId = null);

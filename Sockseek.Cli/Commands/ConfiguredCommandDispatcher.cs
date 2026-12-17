@@ -44,6 +44,8 @@ internal static class ConfiguredCommandDispatcher
                 return await RunRemoteCommandAsync(args, ChatCommands.RunAsync, cancellationToken).ConfigureAwait(false);
             if (command is "share" or "transfers" or "transfer" or "job")
                 return await RunRemoteCommandAsync(args, SharingAndTransferCommands.RunAsync, cancellationToken).ConfigureAwait(false);
+            if (command == "wishlist")
+                return await RunRemoteCommandAsync(args, WishlistCommands.RunAsync, cancellationToken).ConfigureAwait(false);
             if (command == "user")
                 return await RunRemoteCommandAsync(args, UserCommands.RunAsync, cancellationToken).ConfigureAwait(false);
 
@@ -114,7 +116,8 @@ internal static class ConfiguredCommandDispatcher
             Console.Error.WriteLine(ex.Message);
             return Program.CliExitCode.WorkFailed;
         }
-        catch (ArgumentException ex)
+        catch (Exception ex) when (ex is ArgumentException
+                                   || ex.Message.StartsWith("Input error:", StringComparison.Ordinal))
         {
             return Usage(ex.Message);
         }
@@ -262,10 +265,11 @@ internal static class CommandArguments
         else Console.WriteLine(value);
     }
 
-    public static void WriteJson(object value)
+    /// <summary>Writes a value as its declared type: the API's lists are known to the serializer by their interface.</summary>
+    public static void WriteJson<T>(T value) where T : notnull
     {
         System.Text.Json.JsonSerializerOptions options = SockseekApiJson.CreateSerializerOptions();
         options.WriteIndented = true;
-        Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(value, value.GetType(), options));
+        Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(value, typeof(T) == typeof(object) ? value.GetType() : typeof(T), options));
     }
 }

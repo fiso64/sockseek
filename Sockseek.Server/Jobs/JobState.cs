@@ -534,7 +534,7 @@ internal sealed class JobState
     // HTTP pages and observed membership use the same owner/index semantics.
     internal bool MatchesQuery(JobReadState record, JobQuery query)
         => (query.WorkflowId != null || query.SubmissionId != null || query.ParentJobId != null
-            || record.Retention != Sockseek.Core.Planning.JobRetention.Memory)
+            || record.Retention != Sockseek.Core.Planning.JobRetention.Memory && !record.Unlisted)
         && (!query.ExcludeExtractResults
             || !(record.SourceJobId is Guid sourceId && IsCurrentExtract(sourceId, record.WorkflowId))
                 && !(extractJobIdsByResult.TryGetValue(record.Id, out Guid extractId)
@@ -1099,7 +1099,7 @@ internal sealed class JobState
         return new JobReadState(ServerSnapshotMapper.ToJobSummary(
             job, parentJobId, resultJobId, sourceJobId, EffectiveLifecycleState(job),
             EffectiveActivityPhase(job), EffectiveActivityUntilUtc(job), EffectiveTerminalOutcome(job),
-            stats, includeActions: false), job.Revision, job.CanCancel) { Retention = job.Retention };
+            stats, includeActions: false), job.Revision, job.CanCancel) { Retention = job.Retention, Unlisted = job.Unlisted };
     }
 
     private JobLifecycleState EffectiveLifecycleState(JobSnapshot job)

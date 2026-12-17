@@ -316,7 +316,10 @@ internal static partial class Program
             engineSettings,
             clientManager,
             localSubmissionOptionsResolver,
-            loggerFactory: loggerFactory);
+            loggerFactory: loggerFactory,
+            // The index a daemon on this machine keeps in the same data directory.
+            artists: new Sockseek.Server.SearchCompletions.ArtistIndex(
+                Path.Combine(SockseekDataPaths.ResolveDataDirectory(daemonSettings.DataDirectory), "search-completions")));
         await using var backend = new LocalCliBackend(
             engine,
             rootSettings,

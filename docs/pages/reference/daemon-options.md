@@ -43,6 +43,10 @@ sockseek daemon                 Start the HTTP/SignalR daemon
 --server-port <port>            Port for the daemon HTTP API (default: 5030)
 --data-dir <path>               Directory for daemon data, including sockseek.db
 --[no-]config-watch             Reload the daemon config file when it changes (default: on)
+--index-relations               Also download which albums and tracks belong to which artist and
+                                album. Needed to download artists. Downloads the full suggestion
+                                index, also while suggestions are off. The relations add about
+                                0.5 GB to download and 1.4 GB on disk.
 --[no-]docs                     Serve the bundled manual at /docs/ (default: on)
 --[no-]update-check             Ask GitHub daily whether a newer release exists (default: on)
 ```
@@ -309,5 +313,54 @@ sockseek transfer cancel|retry|remove <id>
 sockseek job rerun <id>             Run a job again, reading its source (link, file path) as it is now
   --exact                           Run the items saved with the job instead of reading the source
 sockseek job retry-directory <id>   Download the files a folder job is still missing
+sockseek job wrong <id>             Search again for a wrong download, without the peer it came from
+  --delete-files                    Delete the downloaded files
 ```
+<!-- sockseek-help-topic:end -->
+
+<!-- sockseek-help-topic:start(wishlist) -->
+```text
+sockseek wishlist list              List wishlists
+sockseek wishlist create <name>     Create a wishlist that downloads what it finds and runs automatically
+  --search-only                     Keep the results for you to choose from
+  --manual                          Run only on request
+  --no-search-on-add                Leave a new item for the next run
+  --profile <names>                 Use these profiles for its items
+  <download options>                Use these download options for its items
+sockseek wishlist set <wishlist>    Change a wishlist
+  --name <name>                     Rename it
+  --download | --search-only        Download what is found, or keep the results
+  --automatic | --manual            Run by itself, or only on request
+  --search-on-add | --no-search-on-add
+                                    Search for a new item at once, or leave it for the next run
+  --profile <names>                 Replace the profiles used for its items
+  <download options>                Add to the download options used for its items
+sockseek wishlist show <wishlist> [<item-id>]
+                                    List a wishlist's items with their IDs and jobs, or the
+                                    songs and albums of a playlist, file or artist in it
+sockseek wishlist add <wishlist> <input>
+                                    Add a playlist or artist link, or a list file. Any other
+                                    text is searched for as typed and kept as a source
+  --new-only                        Leave out what it lists now and get only
+                                    what it lists later
+  --title <title> [--artist <name>] [--album <name>]
+                                    Add a song
+  --album <album> [--artist <name>] Add an album
+  --profile <names>                 Use these profiles for the item
+  <download options>                Use these download options for the item, such as
+                                    --appearances, -s or -n for an artist
+sockseek wishlist move <wishlist> <item-id> <wishlist>
+                                    Move an item to another wishlist
+sockseek wishlist remove <wishlist> <item-id>
+                                    Remove an item
+sockseek wishlist exclude <wishlist> <item-id>
+                                    Leave out a song or album of a playlist, file or artist
+sockseek wishlist include <wishlist> <item-id>
+                                    Want it again
+sockseek wishlist run <wishlist> [<item-id>]
+                                    Search now for every item still wanted, or for one
+sockseek wishlist delete <wishlist> Delete a wishlist and its items
+```
+
+A wishlist is named by its name or ID.
 <!-- sockseek-help-topic:end -->

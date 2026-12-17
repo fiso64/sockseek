@@ -57,6 +57,31 @@ public sealed class UserCommandsTests
     }
 
     [TestMethod]
+    public void WishlistArgumentsKeepOptionValuesApartFromOptionsAndWords()
+    {
+        var add = WishlistCommands.Parse(["wishlist", "add", "W", "--title", "X", "--artist", "-M-", "-n", "5"]);
+
+        Assert.AreEqual("add", add.Action);
+        CollectionAssert.AreEqual(new[] { "wishlist", "add", "W" }, add.Words.ToArray());
+        CollectionAssert.AreEqual(new[] { "--title", "X", "--artist", "-M-" }, add.Options.ToArray());
+        Assert.IsNotNull(add.DownloadSettings);
+        Assert.ThrowsExactly<ArgumentException>(() => WishlistCommands.Parse(["wishlist", "show", "W", "-n", "5"]));
+        Assert.ThrowsExactly<ArgumentException>(() => WishlistCommands.Parse(["wishlist", "add", "W", "x", "--listen-port", "1"]));
+    }
+
+    [TestMethod]
+    public void WishlistNameMustBeUniqueAndAMissingOneIsNotAUsageError()
+    {
+        WishlistDto Wishlist(string name) => new(Guid.NewGuid(), new WishlistSettingsDto(name), DateTimeOffset.UtcNow, 0, 0, 0);
+        WishlistDto[] all = [Wishlist("Rock"), Wishlist("rock"), Wishlist("Jazz")];
+
+        Assert.AreSame(all[2], WishlistCommands.Find(all, "jazz"));
+        Assert.AreSame(all[1], WishlistCommands.Find(all, all[1].WishlistId.ToString()));
+        Assert.ThrowsExactly<ArgumentException>(() => WishlistCommands.Find(all, "Rock"));
+        Assert.ThrowsExactly<SockseekApiRequestException>(() => WishlistCommands.Find(all, "Pop"));
+    }
+
+    [TestMethod]
     public async Task JsonProfileDoesNotFetchPictureBody()
     {
         using var listener = new TcpListener(IPAddress.Loopback, 0);

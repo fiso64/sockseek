@@ -15,10 +15,11 @@ public sealed record SearchCompletionPageDto(IReadOnlyList<SearchCompletionDto> 
 /// <param name="MinLengthSeconds">A track's shortest length among its common recordings, when known.</param>
 /// <param name="MaxLengthSeconds">A track's longest length among its common recordings, when known.</param>
 /// <param name="Disambiguation">What tells an artist apart from others of the same name, when known.</param>
+/// <param name="Id">An artist's MusicBrainz ID, when known: always with the index relations.</param>
 public sealed record SearchCompletionDto(string Title, string Artist, string? CoverUrl, int? Year = null, string? Album = null,
     string? Type = null, IReadOnlyList<string>? SecondaryTypes = null, bool Bootleg = false,
     int? MinTrackCount = null, int? MaxTrackCount = null, int? LengthSeconds = null, int? MinLengthSeconds = null, int? MaxLengthSeconds = null,
-    string? Disambiguation = null);
+    string? Disambiguation = null, Guid? Id = null);
 
 /// <summary>Search suggestions while they are on: the index they read and its download.</summary>
 /// <param name="Covers">Whether album suggestions show covers.</param>
@@ -32,6 +33,11 @@ public sealed record SearchCompletionsStateDto(bool Covers, string? Index, bool 
 /// <param name="Error">Why the download failed; null while it runs.</param>
 /// <param name="Unpacking">Whether a downloaded file is being unpacked and checked.</param>
 public sealed record SearchIndexDownloadDto(long ReceivedBytes, long TotalBytes, string? Error = null, bool Unpacking = false);
+
+/// <summary>Which albums and tracks belong to which artist, while the daemon keeps that: MusicBrainz artists need it.</summary>
+/// <param name="Ready">Whether the relations and the index they refer to are on disk.</param>
+/// <param name="Download">The download under way, or the one that failed last.</param>
+public sealed record IndexRelationsStateDto(bool Ready, SearchIndexDownloadDto? Download = null);
 
 /// <summary>What each index costs, from the latest published index.</summary>
 public sealed record SearchIndexSizesDto(SearchIndexSizeDto Standard, SearchIndexSizeDto Full);

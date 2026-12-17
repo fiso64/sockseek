@@ -255,11 +255,16 @@ public static class ServerHost
         builder.Services.AddSingleton<ServerEventBroadcaster>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<ServerEventBroadcaster>());
         builder.Services.AddHostedService<EngineRuntimeHostedService>();
+        builder.Services.AddSingleton<Wishlists.WishlistService>();
+        builder.Services.AddHostedService(sp => sp.GetRequiredService<Wishlists.WishlistService>());
+        builder.Services.AddSingleton<WrongDownloads>();
         builder.Services.AddSingleton<UpdateCheck>();
         string searchCompletions = Path.Combine(SockseekDataPaths.ResolveDataDirectory(options.Persistence.DataDirectory), "search-completions");
+        var artistIndex = new SearchCompletions.ArtistIndex(searchCompletions);
+        builder.Services.AddSingleton<Sockseek.Core.Extractors.IArtistCatalogue>(artistIndex);
         builder.Services.AddSingleton(sp => new SearchCompletions.SearchCompletionService(
             sp.GetRequiredService<ILogger<SearchCompletions.SearchCompletionService>>(), searchCompletions,
-            () => sp.GetRequiredService<SearchCompletions.SearchCompletionIndex>().Wake()));
+            () => sp.GetRequiredService<SearchCompletions.SearchCompletionIndex>().Wake(), artistIndex));
         builder.Services.AddSingleton(sp =>
         {
             var index = new SearchCompletions.SearchCompletionIndex(sp.GetRequiredService<IOptions<ServerOptions>>(),
@@ -381,6 +386,7 @@ public static class ServerHost
         ServerEndpoints.Map(app);
         ChatEndpoints.Map(app);
         JobEndpoints.Map(app);
+        Wishlists.WishlistEndpoints.Map(app);
         TransferEndpoints.Map(app);
         SharingEndpoints.Map(app);
     }

@@ -28,7 +28,8 @@ public enum PlannedJobState
 /// </summary>
 public sealed class JobPlanner(
     IJobSettingsResolver settingsResolver,
-    ExtractorContext? extractorContext = null)
+    ExtractorContext? extractorContext = null,
+    IArtistCatalogue? artists = null)
 {
     public IAsyncEnumerable<PlannedJobNode> PlanAsync(
         Job root,
@@ -113,7 +114,7 @@ public sealed class JobPlanner(
             {
                 extraction = await JobExtraction.ExtractAsync(
                     extract,
-                    extractorContext ?? ExtractorContext.Recording(notes),
+                    extractorContext ?? ExtractorContext.Recording(notes, artists),
                     cancellationToken).ConfigureAwait(false);
                 // Source retention is part of this entry's preparation. A
                 // failed revision read must not discard later healthy siblings.

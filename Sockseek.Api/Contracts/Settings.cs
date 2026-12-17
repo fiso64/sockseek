@@ -145,7 +145,9 @@ public sealed record ExtractionSettingsPatchDto(
     bool? UpgradeToAlbum = null,
     bool? SetAlbumMinTrackCount = null,
     bool? SetAlbumMaxTrackCount = null,
-    bool? ClearRequestedMode = null);
+    bool? ClearRequestedMode = null,
+    // For an artist: also others' releases with a song of theirs found on none of their own.
+    bool? Appearances = null);
 
 public sealed record TransferSettingsPatchDto(
     int? MaxDownloadRetries = null,

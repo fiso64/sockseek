@@ -39,6 +39,7 @@ public sealed partial class JobSubmissions
     private readonly bool requiresLoginConfiguration = true;
     private readonly Action<Job, JobSnapshot, DownloadSettings, Guid?, bool> enqueue;
     private readonly InputArtifactCoordinator? inputArtifacts;
+    private readonly IArtistCatalogue? artists;
     private readonly ILogger<JobSubmissions> logger;
 
     internal DownloadSettings DefaultDownloadSettings => defaultDownloadSettings;
@@ -47,8 +48,9 @@ public sealed partial class JobSubmissions
     internal JobSubmissions(ServerOptions options, EngineSettings engineSettings,
         PersistenceCoordinator? persistence, EngineStateStore stateStore, DaemonRuntime runtime,
         Action<Job, JobSnapshot, DownloadSettings, Guid?, bool> enqueue, InputArtifactCoordinator? inputArtifacts,
-        ILoggerFactory loggerFactory)
+        ILoggerFactory loggerFactory, IArtistCatalogue? artists = null)
     {
+        this.artists = artists;
         this.options = options;
         this.engineSettings = engineSettings;
         this.persistence = persistence;
@@ -144,20 +146,53 @@ public sealed partial class JobSubmissions
     /// run it with. Previews and saved plans are accepted the same way later on.
     /// </summary>
     /// <param name="commit">A caller's idempotency key and request fingerprint; the key becomes the submission id.</param>
+    /// <param name="prepare">Adjusts the runtime job before it is accepted. Not applied to a source.</param>
     public async Task<JobSummaryDto> SubmitJobAsync(
         JobDraftDto job, SubmissionOptionsDto? options = null, CancellationToken ct = default,
-        (Guid Key, string? Fingerprint)? commit = null)
+        (Guid Key, string? Fingerprint)? commit = null, Action<Job>? prepare = null)
+        => (await SubmitAsync(job, options, ct, commit, prepare, review: null).ConfigureAwait(false))!;
+
+    /// <summary>
+    /// Submits a source whose read is looked at before it runs: <paramref name="review"/> gets the job
+    /// with what its source listed and may take jobs out of that. False withdraws the submission, and
+    /// nothing is accepted; the result is then null.
+    /// </summary>
+    public async Task<JobSummaryDto?> SubmitSourceAsync(ExtractJobDraftDto source, SubmissionOptionsDto? options, Guid submissionId,
+        Func<ExtractJob, CancellationToken, Task<bool>> review, CancellationToken ct)
+    {
+        try
+        {
+            return await SubmitAsync(source, options, ct, (submissionId, null), prepare: null,
+                (job, token) => review((ExtractJob)job, token)).ConfigureAwait(false);
+        }
+        catch (Withdrawn) { return null; }
+    }
+
+    /// <summary>A review took everything out of a submission: nothing was accepted.</summary>
+    private sealed class Withdrawn : Exception;
+
+    private static IEnumerable<Job> Tree(Job? job) => job switch
+    {
+        null => [],
+        ExtractJob extract => Tree(extract.Result).Prepend(job),
+        JobList list => list.Jobs.SelectMany(Tree).Prepend(job),
+        _ => [job],
+    };
+
+    private async Task<JobSummaryDto?> SubmitAsync(
+        JobDraftDto job, SubmissionOptionsDto? options, CancellationToken ct,
+        (Guid Key, string? Fingerprint)? commit, Action<Job>? prepare, Func<Job, CancellationToken, Task<bool>>? review)
     {
         ArgumentNullException.ThrowIfNull(job);
         var resolver = SettingsResolver;
         if (job is not ExtractJobDraftDto extract)
-            return await SubmitDraftAsync(job, options, resolver, ct, commit: commit).ConfigureAwait(false);
+            return await SubmitDraftAsync(job, options, resolver, ct, prepare, commit: commit).ConfigureAwait(false);
         if (extract.InputText is not null)
-            return await SubmitInputTextAsync(extract, options, resolver, ct, commit).ConfigureAwait(false);
+            return await SubmitInputTextAsync(extract, options, resolver, ct, commit, review).ConfigureAwait(false);
         if (extract.ArtifactId is not null)
-            return await SubmitArtifactAsync(extract, extract.ArtifactId, options, resolver, ct, commit).ConfigureAwait(false);
+            return await SubmitArtifactAsync(extract, extract.ArtifactId, options, resolver, ct, commit, review).ConfigureAwait(false);
         return await SubmitDraftAsync(ResolveExtractInput(extract, options, resolver),
-            options, resolver, ct, commit: commit).ConfigureAwait(false);
+            options, resolver, ct, commit: commit, review: review).ConfigureAwait(false);
     }
 
     private Task<JobSummaryDto> SubmitDraftAsync(
@@ -167,7 +202,8 @@ public sealed partial class JobSubmissions
         CancellationToken ct,
         Action<Job>? prepare = null,
         string? artifactId = null,
-        (Guid Key, string? Fingerprint)? commit = null)
+        (Guid Key, string? Fingerprint)? commit = null,
+        Func<Job, CancellationToken, Task<bool>>? review = null)
     {
         if (draft is JobListJobDraftDto { Jobs.Count: 0 })
             throw new ArgumentException("job-list must contain at least one child job");
@@ -177,7 +213,7 @@ public sealed partial class JobSubmissions
             (item, patch) => resolver.SetJobOptions(item.Id, new SubmissionOptionsDto(DownloadSettings: patch)));
         return SubmitJobAsync(job, options, ct, static (summary, _) => summary,
             (draft as JobListJobDraftDto)?.Jobs, commit?.Key, (job as ExtractJob)?.PlannedSourceRevision, artifactId,
-            commit?.Fingerprint, resolver, draft.DownloadSettings);
+            commit?.Fingerprint, resolver, draft.DownloadSettings, review);
     }
 
     // An uploaded or inline source is read once at acceptance and never written back.
@@ -193,7 +229,8 @@ public sealed partial class JobSubmissions
         SubmissionOptionsDto? options,
         SubmissionOptionsJobSettingsResolver resolver,
         CancellationToken ct,
-        (Guid Key, string? Fingerprint)? commit)
+        (Guid Key, string? Fingerprint)? commit,
+        Func<Job, CancellationToken, Task<bool>>? review = null)
     {
         if (draft.ArtifactId is not null)
             throw new ArgumentException("Supply either input text or an artifact, not both.");
@@ -210,7 +247,7 @@ public sealed partial class JobSubmissions
             return await SubmitDraftAsync(
                 draft with { Input = string.IsNullOrWhiteSpace(name) ? Path.GetFileName(path) : name, InputText = null },
                 WithoutSourceMutation(options), resolver, ct,
-                job => ((ExtractJob)job).ReadFromUpload(path), commit: commit).ConfigureAwait(false);
+                job => ((ExtractJob)job).ReadFromUpload(path), commit: commit, review: review).ConfigureAwait(false);
         }
         finally { File.Delete(path); }
     }
@@ -221,7 +258,8 @@ public sealed partial class JobSubmissions
         SubmissionOptionsDto? options,
         SubmissionOptionsJobSettingsResolver resolver,
         CancellationToken ct,
-        (Guid Key, string? Fingerprint)? commit)
+        (Guid Key, string? Fingerprint)? commit,
+        Func<Job, CancellationToken, Task<bool>>? review = null)
     {
         if (inputArtifacts == null)
             throw new InputArtifactUnavailableException(
@@ -246,7 +284,7 @@ public sealed partial class JobSubmissions
                     extract.ReadFromUpload(lease.Path);
                     extract.PlannedSourceRevision = InputArtifactCoordinator.Revision(lease);
                 },
-                artifactId, (submissionId, commit?.Fingerprint)).ConfigureAwait(false);
+                artifactId, (submissionId, commit?.Fingerprint), review).ConfigureAwait(false);
         }
         finally
         {
@@ -416,7 +454,8 @@ public sealed partial class JobSubmissions
         string? artifactId = null,
         string? commitFingerprint = null,
         SubmissionOptionsJobSettingsResolver? resolver = null,
-        DownloadSettingsPatchDto? draftSettings = null)
+        DownloadSettingsPatchDto? draftSettings = null,
+        Func<Job, CancellationToken, Task<bool>>? review = null)
     {
         resolver ??= SettingsResolver;
         using var activity = SubmissionActivities.StartActivity("submission.accept");
@@ -430,7 +469,7 @@ public sealed partial class JobSubmissions
             DownloadSettingsPatchDtoMapper.Combine(options?.DownloadSettings, draftSettings), childDrafts);
         activity?.AddEvent(new("prepared"));
         return await AcceptRootAsync(job, settings, resolver, planned: null, createReceipt, ct, activity,
-            submissionId, sourceRevision, artifactId, commitFingerprint: commitFingerprint).ConfigureAwait(false);
+            submissionId, sourceRevision, artifactId, commitFingerprint: commitFingerprint, review: review).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -454,13 +493,26 @@ public sealed partial class JobSubmissions
         string? artifactId = null,
         Guid? rerunOfSubmissionId = null,
         Guid? previewId = null,
-        string? commitFingerprint = null)
+        string? commitFingerprint = null,
+        Func<Job, CancellationToken, Task<bool>>? review = null)
     {
         SubmissionSpecification? specification = planned;
         if (specification is null)
         {
-            await new JobPlanner(resolver).PrepareResolvedAsync(job, settings, ct).ConfigureAwait(false);
+            await new JobPlanner(resolver, artists: artists).PrepareResolvedAsync(job, settings, ct).ConfigureAwait(false);
             activity?.AddEvent(new("planned"));
+            // What is taken out here is neither retained nor run.
+            if (review != null)
+            {
+                // The settings of jobs taken out go with them; those of a withdrawn submission all go.
+                Guid[] before = [.. Tree(job).Select(planned => planned.Id)];
+                long version = resolver.CaptureWorkflowVersion(job.WorkflowId);
+                bool kept = await review(job, ct).ConfigureAwait(false);
+                var left = kept ? Tree(job).Select(planned => planned.Id).ToHashSet() : [];
+                // A version no workflow has keeps the options of the jobs that stay.
+                resolver.RetireWorkflow(job.WorkflowId, [.. before.Where(id => !left.Contains(id))], kept ? -1 : version);
+                if (!kept) throw new Withdrawn();
+            }
             if (job.Retention != JobRetention.Memory) specification = SubmissionSpecification.Create(job);
         }
         SubmissionIdentity.AssignAccepted(
@@ -525,7 +577,7 @@ public sealed partial class JobSubmissions
             draft.DownloadSettings);
         var rootSettings = ResolveRootSettings(root, settingsResolver, rootPatch, (draft as JobListJobDraftDto)?.Jobs);
 
-        var planner = new JobPlanner(settingsResolver);
+        var planner = new JobPlanner(settingsResolver, artists: artists);
         await foreach (PlannedJobNode node in planner.PlanResolvedAsync(
             root, rootSettings, cancellationToken).ConfigureAwait(false))
         {
@@ -676,6 +728,49 @@ public sealed partial class JobSubmissions
             return null;
         return await ReplayAsync(persistence.Submissions, submissionId, sourceJobId, started, cancellationToken, extractAgain)
             .ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Searches again for an automatic song or album download whose result was
+    /// wrong: the same job, not skipped as already downloaded, and without the
+    /// peer it came from.
+    /// </summary>
+    public async Task<JobSummaryDto?> SearchAgainAsync(Guid sourceJobId, string? excludedUsername, CancellationToken cancellationToken)
+    {
+        if (await ReadSearchAgainAsync(sourceJobId, cancellationToken).ConfigureAwait(false) is not var (submissionId, specification))
+            return null;
+        if (specification == null)
+            throw new ArgumentException("Only a song or album that was searched for and chosen automatically can be searched again.");
+        var (job, settings) = specification.Materialize(defaultDownloadSettings);
+        if (settings.NeedLogin && !CanAcceptLoginRequiredJobs())
+            throw new ArgumentException("This job requires Soulseek login, but the server is not configured for it.");
+        settings.Skip.SkipExisting = false;
+        if (excludedUsername != null && !settings.Search.NecessaryCond.BannedUsers.Contains(excludedUsername))
+            settings.Search.NecessaryCond.BannedUsers = [.. settings.Search.NecessaryCond.BannedUsers, excludedUsername];
+        // The changed settings are planned anew; the saved plan held the old ones.
+        job.PlannedSettings = null;
+        await AcceptRootAsync(job, settings, SettingsResolver, planned: null, static (summary, _) => summary,
+            cancellationToken, rerunOfSubmissionId: submissionId).ConfigureAwait(false);
+        return StateStore.GetJobSummary(job.Id) ?? ServerSnapshotMapper.ToSubmittedJobSummary(job);
+    }
+
+    /// <summary>The job searched for and chose its own source, so it can do so again.</summary>
+    public async Task<bool> CanSearchAgainAsync(Guid sourceJobId, CancellationToken cancellationToken)
+        => await ReadSearchAgainAsync(sourceJobId, cancellationToken).ConfigureAwait(false) is { Specification: not null };
+
+    // Null when the job or its saved request is gone; a null specification when it is not such a job.
+    private async Task<(Guid SubmissionId, SubmissionSpecification? Specification)?> ReadSearchAgainAsync(
+        Guid sourceJobId, CancellationToken cancellationToken)
+    {
+        if (persistence?.Submissions == null || persistence.JobHistory == null)
+            throw new NotSupportedException("Searching again is unavailable because persistence is disabled or not started.");
+        if (await FindSubmissionAsync(sourceJobId, cancellationToken).ConfigureAwait(false) is not Guid submissionId
+            || await persistence.Submissions.GetSpecificationJsonAsync(submissionId, cancellationToken)
+                .ConfigureAwait(false) is not { } retained)
+            return null;
+        var specification = SubmissionSpecificationCodec.Deserialize(retained).ForJob(sourceJobId);
+        return (submissionId, specification is { Command: { Kind: JobSnapshotKind.Song or JobSnapshotKind.Album, CanRunAgain: true } }
+            ? specification : null);
     }
 
     /// <summary>

@@ -331,6 +331,14 @@ Extractors read inputs such as playlists and CSV files.
 --from-html <path>              Read Bandcamp page HTML from a local file
 ```
 
+### MusicBrainz
+
+```
+--appearances                   For an artist, also download the releases of others that have
+                                a song of the artist's found on none of their own. Use
+                                -s/--song to download the artist's songs.
+```
+
 ### SoundCloud
 
 ```

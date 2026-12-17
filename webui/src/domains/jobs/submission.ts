@@ -1,11 +1,13 @@
-import { searchModeFamily, type SearchDraft } from '../search/model';
+import { albumQuery, isGroupSearchMode, searchModeFamily, songQuery, type SearchDraft } from '../search/model';
 import type { Schema } from '../../api/types';
 
-export type NewJobChoice = 'song' | 'album' | 'spotify' | 'youtube' | 'bandcamp' | 'soundcloud' | 'musicbrainz' | 'soulseek-link' | 'csv' | 'list' | 'string';
+export type NewJobChoice = 'song' | 'album' | 'artist' | 'spotify' | 'youtube' | 'bandcamp' | 'soundcloud' | 'musicbrainz' | 'soulseek-link' | 'csv' | 'list' | 'string';
 
 export interface NewJobDraft {
   choice: NewJobChoice;
   artist: string;
+  /** The MusicBrainz ID of the artist chosen from the suggestions, for the artist choice. */
+  artistId?: string | null;
   title: string;
   album: string;
   source: string;
@@ -25,9 +27,34 @@ export interface NewJobStart {
   draft: NewJobDraft;
   profileNames: string[];
   settings?: Schema<'DownloadSettingsPatchDto'>;
+  /** The wrong download this replaces, dealt with once the dialog starts or saves. */
+  wrong?: { jobId: string; deleteFiles: boolean };
 }
 
-export function newJobStartFromSearch(search: SearchDraft): NewJobStart {
+/** Where the dialog saves instead of starting a job: a new item of a wishlist, or one of its items. */
+export interface WishlistTarget {
+  wishlist: Schema<'WishlistDto'>;
+  itemId?: string;
+}
+
+/** `artistsReady`: the daemon knows every artist's releases (index relations are ready), which the artist choice needs. */
+export function newJobStartFromSearch(search: SearchDraft, artistsReady = false): NewJobStart {
+  // A grouped search names an artist. With no song or album beside it, it is the artist that is downloaded:
+  // their songs from a search for songs, their albums from one for albums.
+  if (artistsReady && isGroupSearchMode(search.resultMode)) {
+    const album = searchModeFamily(search.resultMode) === 'album';
+    const { artist, subject } = album ? (({ artist, album }) => ({ artist, subject: album }))(albumQuery(search))
+      : (({ artist, title }) => ({ artist, subject: title }))(songQuery(search));
+    if (artist && !subject) {
+      const start = songOrAlbumStart(search);
+      return { ...start, draft: { ...createNewJobDraft(), choice: 'artist', artist },
+        settings: album ? start.settings : { ...start.settings, extraction: { requestedMode: 'Song' } } };
+    }
+  }
+  return songOrAlbumStart(search);
+}
+
+function songOrAlbumStart(search: SearchDraft): NewJobStart {
   const album = searchModeFamily(search.resultMode) === 'album';
   const subject = (search.mode === 'split' ? search.title : search.query).trim();
   return {
@@ -38,6 +65,12 @@ export function newJobStartFromSearch(search: SearchDraft): NewJobStart {
     profileNames: [...(search.profileNames ?? [])],
     settings: search.searchSettings ? { search: search.searchSettings } : undefined,
   };
+}
+
+/** A searched-for song or album as a wishlist item, with the conditions and profiles of the search. */
+export function wishlistItemFromSearch(search: SearchDraft): Schema<'WishlistItemRequestDto'> {
+  const start = songOrAlbumStart(search);
+  return { job: { ...buildJobPreviewRequest(start.draft).job, downloadSettings: start.settings ?? null }, profileNames: start.profileNames };
 }
 
 const sourceChoices: readonly NewJobChoice[] = ['spotify', 'youtube', 'bandcamp', 'soundcloud', 'musicbrainz', 'soulseek-link', 'csv', 'list', 'string'];
@@ -107,6 +140,9 @@ function buildJobDraft(draft: NewJobDraft, requireInput: boolean): Schema<'JobDr
     job = { kind: 'Song', songQuery: { artist: draft.artist || null, title: draft.title || null, album: draft.album || null, uri: null, length: draft.expectedLength ?? null, artistMaybeWrong: false } };
   } else if (draft.choice === 'album') {
     job = { kind: 'Album', albumQuery: { artist: draft.artist || null, album: draft.album || null, searchHint: null, uri: null, artistMaybeWrong: false } };
+  } else if (draft.choice === 'artist') {
+    if (requireInput && !draft.artistId) throw new Error('Choose an artist from the suggestions before starting or reviewing this job.');
+    job = { kind: 'Extract', input: draft.artistId ? `https://musicbrainz.org/artist/${draft.artistId}` : '', inputType: 'musicbrainz' };
   } else if (draft.choice === 'csv' || draft.choice === 'list') {
     if (draft.fileInput === 'path') {
       if (requireInput && !draft.source.trim()) throw new Error('Enter a file path on the daemon’s machine before starting or reviewing this job.');

@@ -12,7 +12,7 @@
   import { JobListController, jobsTabQuery, type JobsTab } from './domains/jobs/job-list.svelte';
   import { JobRouteReader } from './domains/jobs/route-reader';
   import { createChatDrafts } from './domains/chat/messages';
-  import { newJobStartFromSearch, type NewJobStart } from './domains/jobs/submission';
+  import { newJobStartFromSearch, type NewJobStart, type WishlistTarget } from './domains/jobs/submission';
   import NewJobComposer from './domains/jobs/NewJobComposer.svelte';
   import TransfersPage from './domains/transfers/TransfersPage.svelte';
   import { TransferTimelineController } from './domains/transfers/controller.svelte';
@@ -43,6 +43,7 @@
   const usersPage = new ViewLoader(() => import('./domains/users/UsersPage.svelte'));
   const chatDrafts = createChatDrafts();
   const chatPage = new ViewLoader(() => import('./domains/chat/ChatPage.svelte'));
+  const wishlistsPage = new ViewLoader(() => import('./domains/wishlists/WishlistsPage.svelte'));
   const systemPage = new ViewLoader(() => import('./domains/system/SystemPage.svelte'));
 
   const liveClient = new DaemonLiveClient();
@@ -54,7 +55,10 @@
   let jobsTab = $state<JobsTab>('searches');
   let jobList = $derived(jobLists[jobsTab]);
   const jobsListPath = () => jobsTab === 'downloads' ? '/jobs?tab=downloads' : '/jobs';
-  const jobsListLabel = () => jobsTab === 'downloads' ? 'All requests' : 'All searches';
+  // A job opened from a wishlist item belongs to that wishlist: its page stays under
+  // Wishlists and leads back there.
+  let jobWishlist = $state<{ id: string; name: string } | null>(null);
+  const jobsListLabel = () => jobWishlist?.name ?? (jobsTab === 'downloads' ? 'All requests' : 'All searches');
 
   const jobRoutes = new JobRouteReader(daemonApi, liveClient);
   const transferTimeline = new TransferTimelineController(daemonApi,
@@ -89,7 +93,13 @@
   }
   // The Jobs subview survives a visit to another top-level page.
   let showingSearch = $state(false);
-  let composer = $state<{ start: NewJobStart | null } | null>(null);
+  let composer = $state<{ start: NewJobStart | null; wishlist?: WishlistTarget } | null>(null);
+  let wishlistId = $state<string | null>(null);
+
+  function showWishlist(id: string | null, replace = false): void {
+    wishlistId = id;
+    setPath(id ? `/wishlists/${encodeURIComponent(id)}` : '/wishlists', replace);
+  }
   let composingJobCommitPending = $state(false);
   let automaticJobId = $state<string | null>(null);
   let automaticInitialDetail = $state<Schema<'JobDetailDto'> | null>(null);
@@ -247,6 +257,7 @@
   // and Downloads "jobs". Derive the view from one parsed route value.
   function applyPath(pathname: string): void {
     composer = null;
+    jobWishlist = null;
     cancelDeferredRender();
     routeRequest?.abort();
     // A pasted link after the app's address, or after /shares/ or /users/
@@ -287,6 +298,11 @@
       // /shares/user/folder/file shows that folder or file, as its link does.
       if (userView === 'shares' && parts.length > 2)
         userBrowser.shares.focus = { path: parts.slice(2).map(decodeSegment).join('\\') };
+      return;
+    }
+    if (root === 'wishlists') {
+      activePage = 'wishlists';
+      wishlistId = parts[1] ? decodeSegment(parts[1]) : null;
       return;
     }
     if (root === 'chat') {
@@ -385,6 +401,7 @@
   function navigate(page: PageId): void {
     if (page === 'system') systemTab = 'status';
     if (composer && composingJobCommitPending) return;
+    jobWishlist = null;
     cancelDeferredRender();
     routeRequest?.abort();
     jobRouteError = null;
@@ -421,7 +438,7 @@
     }
     activePage = page;
     if (page === 'chat') initialChatUsername = null;
-    setPath(page === 'users' ? userViewPath() : `/${page}`);
+    setPath(page === 'users' ? userViewPath() : page === 'wishlists' && wishlistId ? `/wishlists/${encodeURIComponent(wishlistId)}` : `/${page}`);
     if (page === 'downloads' || page === 'uploads') {
       deferCachedPage();
       void transferTimeline.load(page === 'downloads' ? 'download' : 'upload', true);
@@ -434,7 +451,7 @@
 
   function composeSearchDownload(draft: SearchDraft): void {
     if (composingJobCommitPending) return;
-    composer = { start: newJobStartFromSearch($state.snapshot(draft)) };
+    composer = { start: newJobStartFromSearch($state.snapshot(draft), liveState.daemon?.indexRelations?.ready ?? false) };
   }
 
   // The results page reads the view's definition (its filters and condition pills).
@@ -746,6 +763,13 @@
     showingSearch = false;
     pendingJobId = null;
     jobRouteError = null;
+    if (jobWishlist) {
+      const { id } = jobWishlist;
+      jobWishlist = null;
+      activePage = 'wishlists';
+      showWishlist(id);
+      return;
+    }
     setPath(jobsListPath());
   }
 
@@ -760,7 +784,7 @@
 
 <svelte:document onclick={openSoulseekLink} />
 
-<AppShell activePage={navigationPage} {liveStatus} {liveState} {search} {userBrowse} {searchBusy} onnavigate={navigate} onsearchchange={(value) => (search = value)} onsearchsubmit={(value) => { if (!searchBusy) search = { ...value }; void submit(value); }} ondownloadrequest={composeSearchDownload} onuserbrowsechange={changeUserBrowse} onuserbrowsesubmit={submitUserBrowse}>
+<AppShell activePage={navigationPage} markedPage={activePage === 'jobs' && jobWishlist ? 'wishlists' : navigationPage} wishlistOpen={Boolean(wishlistId)} {liveStatus} {liveState} {search} {userBrowse} {searchBusy} onnavigate={navigate} onsearchchange={(value) => (search = value)} onsearchsubmit={(value) => { if (!searchBusy) search = { ...value }; void submit(value); }} ondownloadrequest={composeSearchDownload} onuserbrowsechange={changeUserBrowse} onuserbrowsesubmit={submitUserBrowse}>
   {#if showSetup}
     <div class="page setup-notice" id="setup-notice">
       <Notice variant="degraded">
@@ -857,9 +881,9 @@
     {:else}
     {#key jobsTab}
     <JobsList
-      tab={jobsTab} ondownloadsview={showDownloadsView} position={jobList}
+      tab={jobsTab} ondownloadsview={showDownloadsView} onsearchesview={(view) => { if (view === 'wishlists') navigate('wishlists'); }} position={jobList}
       connected={liveStatus === 'connected' && documentVisible}
-      {observeJobs} readJobTransfer={liveState.readJobTransfer}
+      {observeJobs}
       onnew={openJobDraft}
       jobs={jobList.items}
       linkedResults={jobList.linkedResults}
@@ -939,6 +963,17 @@
         <EmptyState title="No user selected" detail="Search for a user by name." />
       </section>
     {/if}
+  {:else if activePage === 'wishlists'}
+    <LazyView view={wishlistsPage}>
+      {#snippet children(WishlistsPage)}
+        <WishlistsPage {wishlistId} revision={Number(liveState.daemon?.wishlists?.revision ?? 0)}
+          connected={liveStatus === 'connected' && documentVisible} {observeJobs}
+          searchCompletions={liveState.daemon?.searchCompletions ?? null}
+          onselect={showWishlist} onsearchesview={(view) => { if (view === 'history') navigate('searches'); }}
+          onopenjob={(job, wishlist) => { jobWishlist = { id: wishlist.wishlistId, name: wishlist.settings.name }; void openJob(job); }}
+          oncompose={(wishlist, start) => { if (!composingJobCommitPending) composer = { start, wishlist }; }} />
+      {/snippet}
+    </LazyView>
   {:else if activePage === 'chat'}
     <LazyView view={chatPage}>
       {#snippet children(ChatPage)}
@@ -961,8 +996,8 @@
 
 {#if composer}
   {#key composer}
-    <NewJobComposer connected={liveStatus === 'connected' && documentVisible} start={composer.start}
-      onclose={() => composer = null}
+    <NewJobComposer connected={liveStatus === 'connected' && documentVisible} start={composer.start} wishlist={composer.wishlist} indexRelations={liveState.daemon?.indexRelations ?? null} searchCompletions={liveState.daemon?.searchCompletions ?? null}
+      onclose={() => composer = null} onsaved={() => composer = null}
       oncommittingchange={(pending) => (composingJobCommitPending = pending)}
       onstarted={(rootJobId) => { composingJobCommitPending = false; composer = null; openAutomaticJob(rootJobId); }} />
   {/key}

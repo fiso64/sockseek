@@ -1,7 +1,8 @@
+import { SvelteMap } from 'svelte/reactivity';
 import { jobPageSize, type DaemonApiClient } from '../../api/client';
 import type { DaemonLiveClient, LiveConnectionStatus } from '../../api/live';
-import { updatedJob } from '../../api/state.svelte';
-import type { JobSummaryDto, Schema } from '../../api/types';
+import { TransferRows, updatedJob, updatedTransfer } from '../../api/state.svelte';
+import type { JobSummaryDto, Schema, TransferStateDto } from '../../api/types';
 
 export type JobsTab = 'searches' | 'downloads';
 type JobQuery = Schema<'JobQuery'>;
@@ -15,6 +16,51 @@ export function jobsTabQuery(tab: JobsTab): JobQuery {
 /** Direct children of one job in execution order, optionally of one kind. */
 export function childJobsQuery(parentJobId: string, kind: JobSummaryDto['display']['kind'] | null = null): JobQuery {
   return { parentJobId, kind, includeAll: false, newestFirst: false, excludeExtractResults: true };
+}
+
+/**
+ * Listed jobs that are still running, observed as an open job is: their current
+ * rows, and the file each single-file job is receiving. The list provides the
+ * first value of a row.
+ */
+export class RunningJobs {
+  rows = $state.raw<ReadonlyMap<string, JobSummaryDto>>(new Map());
+  private transfers = new TransferRows();
+  // Which transfer a job is running. It changes when a transfer starts, not as one progresses,
+  // so a row follows its own transfer only.
+  private transferOfJob = new SvelteMap<string, string>();
+
+  /** The transfer a single-file job is running, for its row's status and progress. */
+  readonly transfer = (jobId: string | null | undefined): TransferStateDto | undefined => {
+    const id = jobId ? this.transferOfJob.get(jobId) : undefined;
+    const row = id ? this.transfers.read(id) : undefined;
+    return row && !row.status.isTerminal ? row : undefined;
+  };
+
+  /** Observes these jobs until the returned function is called. A failure only stops live progress. */
+  observe(observeJobs: DaemonLiveClient['observeJobs'], ids: string[]): () => void {
+    const known = new Map<string, JobSummaryDto>();
+    const stop = observeJobs(ids[0]!, ids, update => {
+      const next = new Map(this.rows);
+      for (const delta of update.state.jobs) {
+        const row = updatedJob(known.get(delta.jobId), delta);
+        if (!row) continue;
+        known.set(row.jobId, row);
+        next.set(row.jobId, row);
+      }
+      this.rows = next;
+      for (const delta of update.state.transfers) {
+        const row = updatedTransfer(this.transfers.get(delta.transferId), delta);
+        if (!row) continue;
+        this.transfers.set(delta.transferId, row);
+        const jobId = row.identity.jobId;
+        if (jobId && !row.status.isTerminal && this.transferOfJob.get(jobId) !== delta.transferId)
+          this.transferOfJob.set(jobId, delta.transferId);
+      }
+      for (const id of update.state.removedTransferIds) this.transfers.delete(id);
+    }, () => {});
+    return () => { stop(); this.transfers.clear(); this.transferOfJob.clear(); };
+  }
 }
 
 /** One displayed server scope; it never interprets live/history retirement. */

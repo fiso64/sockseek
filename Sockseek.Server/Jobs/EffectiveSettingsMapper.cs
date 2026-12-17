@@ -84,7 +84,8 @@ internal static class EffectiveSettingsMapper
                 settings.Extraction.RequestedMode,
                 settings.Extraction.UpgradeToAlbum,
                 settings.Extraction.SetAlbumMinTrackCount,
-                settings.Extraction.SetAlbumMaxTrackCount),
+                settings.Extraction.SetAlbumMaxTrackCount,
+                Appearances: settings.Extraction.Appearances),
             Transfer: new TransferSettingsPatchDto(
                 settings.Transfer.MaxDownloadRetries,
                 settings.Transfer.UnknownErrorRetries,

@@ -20,7 +20,9 @@ public sealed record JobSourceInfo(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CollectionItemName = null,
     // What a job without a name of its own is shown as. Unlike an item name,
     // it never becomes part of an output path.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Title = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Title = null,
+    // The source is an artist: the job and the list it reads are labelled as one.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Artist = false)
 {
     public string? CollectionDescription(int count) => CollectionLabel is null ? null
         : CollectionItemName is null ? CollectionLabel

@@ -64,7 +64,10 @@ export type JobKindTone = 'song' | 'album' | 'song-groups' | 'album-groups' | 'f
 
 /** The short coloured word a job row leads with; one colour per kind of thing, shared by searches and downloads.
  * A folder retrieval only appears under its album, where every row is one, so it has none. */
+export const ARTIST_MARK = { word: 'ARTIST', tone: 'album-groups' } as const satisfies { word: string; tone: JobKindTone };
 export function jobKindMark(job: JobSummaryDto): { word: string; tone: JobKindTone } | null {
+  // An artist's releases, as an import or as the list it read: the colour is the album groups'.
+  if (job.display.sourceArtist && (job.display.kind === 'Extract' || job.display.kind === 'JobList')) return ARTIST_MARK;
   switch (searchJobMode(job) ?? job.display.kind) {
     case 'track': case 'Song': return { word: 'TRACK', tone: 'song' };
     case 'album': case 'Album': return { word: 'ALBUM', tone: 'album' };

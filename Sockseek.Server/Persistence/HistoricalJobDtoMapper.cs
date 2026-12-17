@@ -94,7 +94,7 @@ internal static class HistoricalJobDtoMapper
             Parse(job.SkipReason, JobSkipReason.None), Parse(job.CancellationSource, JobCancellationSource.None),
             Parse(job.FailureReason, JobFailureReason.Other), job.FailureMessage, null,
             job.ItemName, job.QueryText, null,
-            JsonSerializer.Deserialize<Sockseek.Core.Settings.AppliedProfile[]>(job.AppliedProfilesJson)!, (PrintOption)job.PrintOption, false, job.SourceDetail),
+            JsonSerializer.Deserialize<Sockseek.Core.Settings.AppliedProfile[]>(job.AppliedProfilesJson)!, (PrintOption)job.PrintOption, false, job.SourceDetail, SourceArtist: job.SourceArtist),
             payload ?? new GenericJobSnapshotPayload(job.Kind));
     }
 

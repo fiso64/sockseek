@@ -56,7 +56,8 @@ public sealed record PersistedJob(
     string? SourceDetail = null,
     int PrintOption = 0,
     string AppliedProfilesJson = "[]",
-    bool SearchResultsRemoved = false);
+    bool SearchResultsRemoved = false,
+    bool SourceArtist = false);
 
 public sealed record PersistedJobPage(IReadOnlyList<PersistedJob> Items, string? NextCursor);
 public sealed record PersistedDirectoryManifestEntry(
@@ -296,6 +297,9 @@ public sealed class JobHistoryReader(IDbContextFactory<SockseekDbContext> contex
             Filter("job.parent_job_id=$parent", "$parent", parent);
         else if (!query.IncludeAll)
             conditions.Add("job.parent_job_id IS NULL");
+        // A list of everything leaves out what its starter shows, as the live list does.
+        if (query.ParentJobId is null && query.WorkflowId is null && query.SubmissionId is null)
+            conditions.Add("job.unlisted = 0");
         if (query.ExcludeExtractResults)
         {
             // Keep workflow comparison outside each identity lookup. Including
@@ -471,7 +475,7 @@ public sealed class JobHistoryReader(IDbContextFactory<SockseekDbContext> contex
             DateTimeOffset.FromUnixTimeMilliseconds(job.CreatedAtUtc),
             DateTimeOffset.FromUnixTimeMilliseconds(job.UpdatedAtUtc), FromUnixMilliseconds(job.CompletedAtUtc),
             job.Revision, job.PayloadSchemaVersion, job.PayloadJson, job.SubmissionId, job.SemanticRole,
-            publicCount, lockedCount, peerCount, job.SourceDetail, job.PrintOption, job.AppliedProfilesJson, resultsRemoved);
+            publicCount, lockedCount, peerCount, job.SourceDetail, job.PrintOption, job.AppliedProfilesJson, resultsRemoved, job.SourceArtist);
 
     private static DateTimeOffset? FromUnixMilliseconds(long? value)
         => value.HasValue ? DateTimeOffset.FromUnixTimeMilliseconds(value.Value) : null;

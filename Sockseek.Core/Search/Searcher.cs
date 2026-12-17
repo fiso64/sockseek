@@ -755,7 +755,8 @@ public partial class Searcher : IDisposable
             onSearch?.Invoke();
             try
             {
-                await SoulseekSearchRunner.RunAsync(client, query, options, responseHandler, ct, logger);
+                await SoulseekSearchRunner.RunAsync(client, query, options, responseHandler, ct, logger,
+                    ownerJob.UseWishlistSearch ? SearchScope.Wishlist : null);
             }
             catch (Exception) when (!ct.IsCancellationRequested && ConnectionWasLost(lossesBefore))
             {
@@ -872,5 +873,6 @@ public partial class Searcher : IDisposable
         ["herald", "hark", "angels", "sing"],
         ["little", "boy"],
         ["bethlehem", "little", "town"],
+        ["madeon"],
     ];
 }

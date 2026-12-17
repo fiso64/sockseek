@@ -51,6 +51,10 @@ public class ExtractionSettings
     [SettingOption("--uta", "--upgrade-to-album")]
     public bool UpgradeToAlbum { get; set; }
 
+    /// For an artist: also the releases of others that hold a song of theirs found on none of their own.
+    [SettingOption("--appearances", PerInvocation = true)]
+    public bool Appearances { get; set; }
+
     [SettingOption("--extract-min-tracks")]
     public bool SetAlbumMinTrackCount { get; set; } = true;
 

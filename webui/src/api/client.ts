@@ -225,6 +225,88 @@ export class DaemonApiClient {
     return this.http.delete(`/submissions/${encodeURIComponent(submissionId)}`, signal);
   }
 
+  /**
+   * Search again for an automatic download that fetched the wrong thing, without the peer it came from.
+   * `searchAgain: false` only deletes the files, for a download that is then run again with other options.
+   */
+  markWrongDownload(jobId: string, deleteFiles: boolean, searchAgain = true): Promise<Schema<'WrongDownloadResponseDto'>> {
+    return this.http.post(`/jobs/${encodeURIComponent(jobId)}/wrong-download`, { deleteFiles, searchAgain });
+  }
+
+  getWishlists(signal?: AbortSignal): Promise<Schema<'WishlistDto'>[]> {
+    return this.http.get('/wishlists', signal);
+  }
+
+  createWishlist(settings: Schema<'WishlistSettingsDto'>): Promise<Schema<'WishlistDto'>> {
+    return this.http.post('/wishlists', settings);
+  }
+
+  updateWishlist(wishlistId: string, settings: Schema<'WishlistSettingsDto'>): Promise<Schema<'WishlistDto'>> {
+    return this.http.put(`/wishlists/${encodeURIComponent(wishlistId)}`, settings);
+  }
+
+  deleteWishlist(wishlistId: string): Promise<void> {
+    return this.http.delete(`/wishlists/${encodeURIComponent(wishlistId)}`);
+  }
+
+  runWishlist(wishlistId: string): Promise<Schema<'RunWishlistResponseDto'>> {
+    return this.http.post(`/wishlists/${encodeURIComponent(wishlistId)}/run`);
+  }
+
+  markWishlistSeen(wishlistId: string): Promise<void> {
+    return this.http.post(`/wishlists/${encodeURIComponent(wishlistId)}/seen`);
+  }
+
+  markWishlistItemSeen(itemId: string): Promise<void> {
+    return this.http.post(`/wishlists/items/${encodeURIComponent(itemId)}/seen`);
+  }
+
+  getWishlistItems(wishlistId: string, signal?: AbortSignal): Promise<Schema<'WishlistItemDto'>[]> {
+    return this.http.get(`/wishlists/${encodeURIComponent(wishlistId)}/items`, signal);
+  }
+
+  /**
+   * With an ID of the caller's choosing, the item can be shown before the daemon answers.
+   * `search: false` leaves it for the next check even when the wishlist searches on add.
+   */
+  addWishlistItem(wishlistId: string, item: Schema<'WishlistItemRequestDto'>, { itemId, search = true, ...save }: {
+    itemId?: string; search?: boolean; review?: Schema<'WishlistReviewDto'> | null; newOnly?: boolean } = {}): Promise<Schema<'WishlistItemDto'>> {
+    const query = new URLSearchParams({ ...(itemId ? { itemId } : {}), ...(search ? {} : { search: 'false' }) }).toString();
+    return this.http.post(`/wishlists/${encodeURIComponent(wishlistId)}/items${query ? `?${query}` : ''}`, { item, ...save });
+  }
+
+  /** The songs and albums of a source item, in its order. */
+  getWishlistItemMembers(itemId: string, signal?: AbortSignal): Promise<Schema<'WishlistItemDto'>[]> {
+    return this.http.get(`/wishlists/items/${encodeURIComponent(itemId)}/members`, signal);
+  }
+
+  /** The rows of a preview of a source item that it excludes now. */
+  getWishlistItemExcludedPreviewRows(itemId: string, previewId: string, revision: number | string): Promise<string[]> {
+    return this.http.get(`/wishlists/items/${encodeURIComponent(itemId)}/previews/${encodeURIComponent(previewId)}/excluded${queryString({ revision: String(revision) })}`);
+  }
+
+  /** Leaves one of a source's songs or albums out, or wants it again. */
+  setWishlistItemExcluded(itemId: string, excluded: boolean): Promise<Schema<'WishlistItemDto'>> {
+    return this.http.post(`/wishlists/items/${encodeURIComponent(itemId)}/${excluded ? 'exclude' : 'include'}`);
+  }
+
+  /** With a review of a source, the item excludes exactly what the review left unchosen. */
+  updateWishlistItem(itemId: string, item: Schema<'WishlistItemRequestDto'>, review?: Schema<'WishlistReviewDto'> | null): Promise<Schema<'WishlistItemDto'>> {
+    return this.http.put(`/wishlists/items/${encodeURIComponent(itemId)}`, { item, review });
+  }
+
+  moveWishlistItem(itemId: string, wishlistId: string): Promise<Schema<'WishlistItemDto'>> {
+    return this.http.post(`/wishlists/items/${encodeURIComponent(itemId)}/move`, { wishlistId });
+  }
+
+  deleteWishlistItem(itemId: string): Promise<void> {
+    return this.http.delete(`/wishlists/items/${encodeURIComponent(itemId)}`);
+  }
+
+  runWishlistItem(itemId: string): Promise<void> {
+    return this.http.post(`/wishlists/items/${encodeURIComponent(itemId)}/run`);
+  }
+
   /** Run a job again; extractAgain reads its source afresh instead of replaying its saved items. */
   runAgain(jobId: string, extractAgain = false): Promise<JobSummaryDto> {
     return this.http.post(`/jobs/${encodeURIComponent(jobId)}/rerun${queryString({ extractAgain: extractAgain || undefined })}`);

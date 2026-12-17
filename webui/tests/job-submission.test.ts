@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { applyProfileInput, profileInputDefaults, buildJobPreviewRequest, buildJobSettingsRequest, createNewJobDraft } from '../src/domains/jobs/submission';
+import { applyProfileInput, profileInputDefaults, buildJobPreviewRequest, buildJobSettingsRequest, createNewJobDraft, newJobStartFromSearch } from '../src/domains/jobs/submission';
+import type { SearchDraft } from '../src/domains/search/model';
 
 describe('New Job submission', () => {
   it('applies the latest selected input and type independently to the submitted job', () => {
@@ -45,6 +46,21 @@ describe('New Job submission', () => {
     expect(buildJobPreviewRequest(draft).job).toEqual(job);
     expect(buildJobSettingsRequest(draft).job).toEqual(job);
     expect(() => buildJobPreviewRequest({ ...draft, source: '  ' })).toThrow();
+  });
+
+  it('opens a grouped search for an artist alone as the artist only when artists can be chosen', () => {
+    const search = (resultMode: SearchDraft['resultMode'], query: string): SearchDraft => ({ mode: 'simple', resultMode, query, artist: '', title: '' });
+    const albums = newJobStartFromSearch(search('album-groups', 'Nirvana'), true);
+    expect(albums.draft).toMatchObject({ choice: 'artist', artist: 'Nirvana' });
+    expect(albums.settings?.extraction).toBeUndefined();
+    const songs = newJobStartFromSearch(search('song-groups', 'Nirvana'), true);
+    expect(songs.draft).toMatchObject({ choice: 'artist', artist: 'Nirvana' });
+    expect(songs.settings?.extraction).toEqual({ requestedMode: 'Song' });
+
+    expect(newJobStartFromSearch(search('album-groups', 'Nirvana')).draft).toMatchObject({ choice: 'album', album: 'Nirvana' });
+    expect(newJobStartFromSearch(search('song-groups', 'Nirvana'), false).draft).toMatchObject({ choice: 'song', title: 'Nirvana' });
+    expect(newJobStartFromSearch(search('song-groups', 'Nirvana - Lithium'), true).draft.choice).toBe('song');
+    expect(newJobStartFromSearch(search('album-groups', 'Nirvana - Nevermind'), true).draft.choice).toBe('album');
   });
 
 });

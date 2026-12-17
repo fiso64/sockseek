@@ -21,6 +21,7 @@ function job(revision: number, phase: JobSummaryDto['lifecycle']['activityPhase'
       submissionId: null,
       role: 'UserRoot',
       createdAtUtc: null,
+      sourceArtist: false,
     },
     lifecycle: {
       lifecycleState: 'Running',

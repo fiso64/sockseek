@@ -17,7 +17,9 @@ namespace Sockseek.Server.SearchCompletions;
 /// is reordered together by how well the text names the release, then by listeners.
 /// </remarks>
 /// <param name="indexMissing">Called when the index is gone, so it can be downloaded again.</param>
-public sealed class SearchCompletionService(ILogger<SearchCompletionService> logger, string directory, Action? indexMissing = null)
+/// <param name="artists">Names the artists the index files leave without an ID, where the relations are installed.</param>
+public sealed class SearchCompletionService(ILogger<SearchCompletionService> logger, string directory, Action? indexMissing = null,
+    ArtistIndex? artists = null)
 {
     internal const int Limit = 8;
     private const int Window = 100;
@@ -35,7 +37,7 @@ public sealed class SearchCompletionService(ILogger<SearchCompletionService> log
             // Every page comes from one window per file.
             || offset < 0 || offset >= 2 * Window)
             return new([], null);
-        var candidates = new List<(double Score, SearchCompletionDto Item)>(2 * Window);
+        var candidates = new List<(double Score, SearchCompletionDto Item, long? Reference)>(2 * Window);
         string main = Path.Combine(directory, "index.db");
         if (!File.Exists(main))
         {
@@ -58,13 +60,20 @@ public sealed class SearchCompletionService(ILogger<SearchCompletionService> log
 
         // Editions of one release often share their artist and title; show it once.
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        List<SearchCompletionDto> ranked = candidates
+        var ranked = candidates
             .Where(candidate => text.Admits(candidate.Item))
             .OrderByDescending(candidate => candidate.Score)
-            .Select(candidate => candidate.Item)
-            .Where(item => seen.Add($"{item.Artist}\n{item.Title}\n{item.Disambiguation}"))
+            .Where(candidate => seen.Add($"{candidate.Item.Artist}\n{candidate.Item.Title}\n{candidate.Item.Disambiguation}"))
             .ToList();
-        return new(ranked.Skip(offset).Take(Limit).ToList(), offset + Limit < ranked.Count ? offset + Limit : null);
+        var page = ranked.Skip(offset).Take(Limit).ToList();
+        // The standard index keeps few artists' IDs; the relations know them all.
+        List<long> unnamed = page.Where(candidate => candidate.Item.Id is null && candidate.Reference is not null)
+            .Select(candidate => candidate.Reference!.Value).ToList();
+        Dictionary<long, Guid> ids = unnamed.Count > 0 && artists is not null
+            ? await artists.IdentifyAsync(unnamed, cancellationToken).ConfigureAwait(false) : [];
+        return new(page.Select(candidate => candidate.Reference is { } reference && ids.TryGetValue(reference, out Guid id)
+                ? candidate.Item with { Id = id } : candidate.Item).ToList(),
+            offset + Limit < ranked.Count ? offset + Limit : null);
     }
 
     /// <summary>
@@ -102,14 +111,14 @@ public sealed class SearchCompletionService(ILogger<SearchCompletionService> log
     }
 
     private static async Task ReadCandidatesAsync(string path, SearchCompletionKind kind, SearchText text, bool covers,
-        List<(double Score, SearchCompletionDto Item)> candidates, CancellationToken cancellationToken)
+        List<(double Score, SearchCompletionDto Item, long? Reference)> candidates, CancellationToken cancellationToken)
     {
         (string table, string details, string joins) = kind switch
         {
             // A track's picture is its album's cover.
             SearchCompletionKind.Track => ("track", "t.title, c.name, t.year, t.length, t.shorter, t.longer, al.title, al.mbid, al.deezer, al.cover_release, al.cover_image, ac.name",
                 "JOIN credit c ON c.id = t.credit LEFT JOIN album al ON al.rank = t.album LEFT JOIN credit ac ON ac.id = al.credit"),
-            SearchCompletionKind.Artist => ("artist", "'', t.name, t.comment, t.mbid, t.deezer", ""),
+            SearchCompletionKind.Artist => ("artist", "'', t.name, t.comment, t.mbid, t.deezer, t.rank", ""),
             _ => ("album", "t.title, c.name, t.year, t.min_tracks, t.max_tracks, y.name, t.secondary, t.bootleg, t.mbid, t.deezer, t.cover_release, t.cover_image",
                 "JOIN credit c ON c.id = t.credit LEFT JOIN album_type y ON y.id = t.type"),
         };
@@ -140,7 +149,8 @@ public sealed class SearchCompletionService(ILogger<SearchCompletionService> log
                     Number(3), reader.IsDBNull(7) ? null : reader.GetString(7),
                     LengthSeconds: Number(4), MinLengthSeconds: Number(4) - Number(5), MaxLengthSeconds: Number(4) + Number(6)),
                 SearchCompletionKind.Artist => new SearchCompletionDto(title, artist, covers ? PictureUrl(reader, 4) : null,
-                    Disambiguation: reader.IsDBNull(3) ? null : reader.GetString(3)),
+                    Disambiguation: reader.IsDBNull(3) ? null : reader.GetString(3),
+                    Id: reader.IsDBNull(4) ? null : new Guid(Convert.ToHexString((byte[])reader.GetValue(4)))),
                 _ => new SearchCompletionDto(title, artist, covers ? CoverUrl(reader, 9, title, artist) : null, Number(3),
                     Type: reader.IsDBNull(6) ? null : reader.GetString(6),
                     SecondaryTypes: reader.IsDBNull(7) ? null : reader.GetString(7).Split('+'),
@@ -157,7 +167,7 @@ public sealed class SearchCompletionService(ILogger<SearchCompletionService> log
                 "Single" => score - 1,
                 "Album" when item.SecondaryTypes is null => score + 0.3,
                 _ => score,
-            }, item));
+            }, item, kind == SearchCompletionKind.Artist ? ArtistIndex.Reference(path, reader.GetInt64(6)) : null));
         }
     }
 

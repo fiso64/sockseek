@@ -1,3 +1,4 @@
+using Sockseek.Api;
 using Sockseek.Core.Jobs;
 using Sockseek.Core.Models;
 using System.Net.Http.Headers;
@@ -10,6 +11,14 @@ namespace Sockseek.Core.Extractors;
     {
         [GeneratedRegex(@"musicbrainz\.org/([a-z\-]+)/([0-9a-f\-]{36})")]
         private static partial Regex MusicBrainzUrlRegex();
+
+        // A link says nothing to read: the job shows as what it listed, an artist by name.
+        public JobSourceInfo? DescribeSource(ExtractJob source, Job item)
+        {
+            bool artist = source.Input.Contains("musicbrainz.org/artist/", StringComparison.OrdinalIgnoreCase);
+            if (ReferenceEquals(source, item)) return new(Detail: "MusicBrainz import", UseResultName: true, Artist: artist);
+            return artist && item is JobList ? new(Artist: true) : null;
+        }
 
         public static bool InputMatches(string input)
         {
@@ -30,7 +39,7 @@ namespace Sockseek.Core.Extractors;
             int off = reverse ? 0 : offset;
 
             var match = MusicBrainzUrlRegex().Match(input);
-            if (!match.Success)
+            if (!match.Success || !Guid.TryParseExact(match.Groups[2].Value, "D", out Guid id))
                 throw new ArgumentException($"Could not parse MusicBrainz URL: {input}");
 
             var entityType = match.Groups[1].Value;
@@ -61,10 +70,48 @@ namespace Sockseek.Core.Extractors;
                         return queue;
                     }
                 case "artist":
-                    throw new Exception("MusicBrainz artist download currently not supported.");
+                    {
+                        var queue = await GetArtistReleases(id, extraction, context);
+                        if (reverse) queue.ReverseMembers();
+                        queue.RemoveRange(0, Math.Min(offset, queue.Jobs.Count));
+                        if (queue.Jobs.Count > maxTracks)
+                            queue.RemoveRange(maxTracks, queue.Jobs.Count - maxTracks);
+                        return queue;
+                    }
                 default:
                     throw new ArgumentException($"Unsupported MusicBrainz entity type: {entityType}");
             }
+        }
+    }
+
+    public partial class MusicBrainzExtractor
+    {
+        // An artist's releases come from the host's artist index: MusicBrainz's own service
+        // answers one page a second, and an artist is many pages.
+        private static async Task<JobList> GetArtistReleases(Guid artistId, ExtractionSettings extraction, ExtractorContext context)
+        {
+            if (context.Artists is not { } catalogue)
+                throw new InvalidOperationException("A MusicBrainz artist is read from the index relations, which only a Sockseek server has.");
+            bool tracks = extraction.RequestedMode == ExtractionMode.Song;
+            var artist = await catalogue.ReadAsync(artistId, new ArtistReleasesRequest(tracks, extraction.Appearances))
+                ?? throw new ArgumentException($"The index relations do not know the MusicBrainz artist {artistId}.");
+            var queue = new JobList(artist.Name) { EnablesIndexByDefault = true };
+            foreach (var album in artist.Albums)
+                queue.Add(new AlbumJob(new AlbumQuery { Artist = album.Artist ?? "", Album = album.Title })
+                {
+                    ExtractorFolderCond = new FolderConditionPatch
+                    {
+                        MinTrackCount = extraction.SetAlbumMinTrackCount ? album.MinTracks : null,
+                        MaxTrackCount = extraction.SetAlbumMaxTrackCount ? album.MaxTracks : null,
+                    },
+                });
+            foreach (var track in artist.Tracks)
+                queue.Add(new SongJob(new SongQuery
+                {
+                    Artist = track.Artist, Title = track.Title, Album = track.Album ?? "", Length = track.LengthSeconds ?? -1,
+                }));
+            context.Log.Info($"{artist.Name}: {queue.Jobs.Count} {(tracks ? "songs" : "albums")}");
+            return queue;
         }
     }
 

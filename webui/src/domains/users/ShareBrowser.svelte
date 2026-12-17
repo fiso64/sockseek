@@ -933,7 +933,7 @@
     optionsOpen={optionsOpen} optionsCustomized={Object.keys(downloadOptions).length > 0} onoptions={toggleOptions}
     onclear={clearSelection} onaction={() => void downloadSelection()}/>{/if}
   {#if rowMenu}
-    <div class="popover-panel share-row-menu" role="menu" aria-label="Share item actions" use:anchoredMenu={{ anchor: rowMenu.anchor, align: 'end' }}>
+    <div class="popover-panel row-menu share-row-menu" role="menu" aria-label="Share item actions" use:anchoredMenu={{ anchor: rowMenu.anchor, align: 'end' }}>
       <!-- Without a filter the folder is already in place in the tree. -->
       {#if rowMenu.folder && filterText.trim()}
         {#if source.download && selectionCount(rowMenu.key) > 0 && !isSelectionChecked(rowMenu.key)}

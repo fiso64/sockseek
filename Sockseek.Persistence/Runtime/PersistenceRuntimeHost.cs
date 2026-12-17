@@ -82,6 +82,7 @@ public sealed class PersistenceRuntimeHost
     public ChatPersistenceStore? Chat { get; private set; }
     public InputArtifactStore? InputArtifacts { get; private set; }
     public Authentication.ApiKeyStore? ApiKeys { get; private set; }
+    public Wishlists.WishlistStore? Wishlists { get; private set; }
     public long? DatabaseSizeBytes => FileSize(sqliteOptions.DatabasePath);
     public long? WalSizeBytes => FileSize(sqliteOptions.DatabasePath + "-wal");
     public async Task<StartupReconciliationResult> StartAsync(CancellationToken cancellationToken = default)
@@ -129,6 +130,7 @@ public sealed class PersistenceRuntimeHost
             Chat = new ChatPersistenceStore(readers, inbox);
             await Chat.ReconcilePendingMessagesAsync(cancellationToken).ConfigureAwait(false);
             ApiKeys = new Authentication.ApiKeyStore(readers, inbox);
+            Wishlists = new Wishlists.WishlistStore(readers, inbox);
             InputArtifacts = new InputArtifactStore(
                 Path.Combine(
                     Path.GetDirectoryName(sqliteOptions.GetFullDatabasePath())!,

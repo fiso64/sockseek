@@ -8,17 +8,21 @@ public sealed class ExtractorContext
 
     public IJobLog Log { get; }
 
-    private ExtractorContext(IJobLog log) => Log = log;
+    /// <summary>The host's artist index, where it has one.</summary>
+    public IArtistCatalogue? Artists { get; }
+
+    private ExtractorContext(IJobLog log, IArtistCatalogue? artists = null) => (Log, Artists) = (log, artists);
 
     /// <summary>Collects what the extractor reports, for a job that has no activity stream yet.</summary>
-    public static ExtractorContext Recording(ICollection<ExtractionNote> notes)
-        => new(new RecordingJobLog(notes));
+    public static ExtractorContext Recording(ICollection<ExtractionNote> notes, IArtistCatalogue? artists = null)
+        => new(new RecordingJobLog(notes), artists);
 
     public static ExtractorContext ForJob(
         Job job,
         DownloadEvents events,
-        string? source = null)
-        => new(new EventExtractorJobLog(job, events, source));
+        string? source = null,
+        IArtistCatalogue? artists = null)
+        => new(new EventExtractorJobLog(job, events, source), artists);
 }
 
 public interface IJobLog

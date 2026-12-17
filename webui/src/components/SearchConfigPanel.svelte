@@ -202,6 +202,64 @@
   {/each}
 {/snippet}
 
+<!-- What a result's names and length must match, or are preferred to: the two tabs hold the same card. -->
+{#snippet matching(tab: 'conditions' | 'ranking')}
+  {@const set = tab === 'conditions' ? conditions : conditions.ranking}
+  <section class="panel subtle config-section">
+    <h3>Matching</h3>
+    <div class="config-check-with-help">
+      <label class="config-check" data-config-field="strictArtist"><input type="checkbox" bind:checked={set.common.strictArtist} /> {fields.strictArtist[tab].label}</label>
+      {@render fieldHelp(fields.strictArtist[tab], `strict-artist-${tab}-help`)}
+    </div>
+    {#if family === 'track' || family === 'mixed'}
+      <div class="config-check-with-help">
+        <label class="config-check" data-config-field="strictTitle"><input type="checkbox" data-testid={`strict-title-${tab}`} bind:checked={set.track.strictTitle} /> {fields.strictTitle[tab].label}</label>
+        {@render fieldHelp(fields.strictTitle[tab], `strict-title-${tab}-help`)}
+      </div>
+    {/if}
+    {#if family === 'album' || family === 'mixed'}
+      <div class="config-check-with-help">
+        <label class="config-check" data-config-field="strictAlbum"><input type="checkbox" bind:checked={set.album.strictAlbum} /> {fields.strictAlbum[tab].label}</label>
+        {@render fieldHelp(fields.strictAlbum[tab], `strict-album-${tab}-help`)}
+      </div>
+      {#if tab === 'ranking'}
+        <label class="config-check"><input type="checkbox" data-testid="prefer-common-track-count" bind:checked={conditions.ranking.preferCommonTrackCount} /> {fields.preferCommonTrackCount.ranking.label}</label>
+      {/if}
+    {/if}
+  </section>
+{/snippet}
+
+<!-- A song's counterpart to the album structure card. -->
+{#snippet songLength(tab: 'conditions' | 'ranking')}
+  {@const set = tab === 'conditions' ? conditions : conditions.ranking}
+  {#if family === 'track' || family === 'mixed'}
+    <section class="panel subtle config-section">
+      <h3>Song length</h3>
+      <div class="config-length-row">
+        <div class="config-grid">
+          {#if tab === 'conditions' && singleItem}
+            <label data-config-field="expectedLength">
+              <span>{fields.expectedLength.conditions.label} <small>sec</small></span>
+              <IntegerInput bind:value={conditions.track.expectedLength} placeholder="Any" />
+            </label>
+          {/if}
+          <label data-config-field="lengthTolerance">
+            <!-- In the card named for it, the short label says enough on both tabs. -->
+            <span>{fields.lengthTolerance.conditions.label} <small>sec</small></span>
+            <IntegerInput bind:value={set.track.lengthTolerance} placeholder="Off" />
+          </label>
+        </div>
+        {#if tab === 'conditions'}
+          <div class="config-check-with-help">
+            <label class="config-check" data-config-field="acceptNoLength"><input type="checkbox" bind:checked={conditions.track.acceptNoLength} /> {fields.acceptNoLength.conditions.label}</label>
+            {@render fieldHelp(fields.acceptNoLength.conditions, 'unknown-length-help')}
+          </div>
+        {/if}
+      </div>
+    </section>
+  {/if}
+{/snippet}
+
 <!-- Keep placement stable while editing: only album-group filtering puts Grouping below Peers. -->
 {#snippet grouping()}
   <section class="panel subtle config-section">
@@ -284,44 +342,10 @@
     <div class="search-config-columns">
       <div class="search-config-column search-config-column-primary">
         {#if !genericMode}
-          <section class="panel subtle config-section">
-            <h3>Matching</h3>
-            <div class="config-check-with-help">
-              <label class="config-check" data-config-field="strictArtist"><input type="checkbox" bind:checked={conditions.common.strictArtist} /> {fields.strictArtist.conditions.label}</label>
-              {@render fieldHelp(fields.strictArtist.conditions, 'strict-artist-conditions-help')}
-            </div>
-            {#if family === 'track' || family === 'mixed'}
-              {#if family === 'mixed'}<div class="config-subgroup-label">Songs</div>{/if}
-              <div class="config-check-with-help">
-                <label class="config-check" data-config-field="strictTitle"><input type="checkbox" data-testid="strict-title-conditions" bind:checked={conditions.track.strictTitle} /> {fields.strictTitle.conditions.label}</label>
-                {@render fieldHelp(fields.strictTitle.conditions, 'strict-title-conditions-help')}
-              </div>
-              <div class:single-config-field={!singleItem} class="config-grid config-grid-spaced">
-                {#if singleItem}
-                  <label data-config-field="expectedLength">
-                    <span>{fields.expectedLength.conditions.label} <small>sec</small></span>
-                    <IntegerInput bind:value={conditions.track.expectedLength} placeholder="Any" />
-                  </label>
-                {/if}
-                <label data-config-field="lengthTolerance">
-                  <span>{fields.lengthTolerance.conditions.label} <small>sec</small></span>
-                  <IntegerInput bind:value={conditions.track.lengthTolerance} />
-                </label>
-              </div>
-              <div class="config-check-with-help">
-                <label class="config-check" data-config-field="acceptNoLength"><input type="checkbox" bind:checked={conditions.track.acceptNoLength} /> {fields.acceptNoLength.conditions.label}</label>
-                {@render fieldHelp(fields.acceptNoLength.conditions, 'unknown-length-help')}
-              </div>
-            {/if}
-            {#if family === 'album' || family === 'mixed'}
-              {#if family === 'mixed'}<div class="config-subgroup-label">Albums</div>{/if}
-              <div class="config-check-with-help">
-                <label class="config-check" data-config-field="strictAlbum"><input type="checkbox" bind:checked={conditions.album.strictAlbum} /> {fields.strictAlbum.conditions.label}</label>
-                {@render fieldHelp(fields.strictAlbum.conditions, 'strict-album-conditions-help')}
-              </div>
-            {/if}
-          </section>
+          {@render matching('conditions')}
         {/if}
+        <!-- Beside the album card's place: a search for one kind shows one of the two there. -->
+        {@render songLength('conditions')}
 
         {#if family === 'album' || family === 'mixed'}
           <section class="panel subtle config-section">
@@ -410,32 +434,10 @@
     <div class="search-config-columns">
       <div class="search-config-column search-config-column-primary">
         {#if !genericMode}
-          <section class="panel subtle config-section">
-            <h3>Matching</h3>
-            <div class="config-check-with-help">
-              <label class="config-check" data-config-field="strictArtist"><input type="checkbox" bind:checked={conditions.ranking.common.strictArtist} /> {fields.strictArtist.ranking.label}</label>
-              {@render fieldHelp(fields.strictArtist.ranking, 'strict-artist-ranking-help')}
-            </div>
-            {#if family === 'track' || family === 'mixed'}
-              {#if family === 'mixed'}<div class="config-subgroup-label">Songs</div>{/if}
-              <div class="config-check-with-help">
-                <label class="config-check" data-config-field="strictTitle"><input type="checkbox" bind:checked={conditions.ranking.track.strictTitle} /> {fields.strictTitle.ranking.label}</label>
-                {@render fieldHelp(fields.strictTitle.ranking, 'strict-title-ranking-help')}
-              </div>
-              <div class="config-grid config-grid-spaced single-config-field">
-                <label data-config-field="lengthTolerance"><span>{fields.lengthTolerance.ranking.label} <small>sec</small></span><IntegerInput bind:value={conditions.ranking.track.lengthTolerance} placeholder="Disabled" /></label>
-              </div>
-            {/if}
-            {#if family === 'album' || family === 'mixed'}
-              {#if family === 'mixed'}<div class="config-subgroup-label">Albums</div>{/if}
-              <div class="config-check-with-help">
-                <label class="config-check" data-config-field="strictAlbum"><input type="checkbox" bind:checked={conditions.ranking.album.strictAlbum} /> {fields.strictAlbum.ranking.label}</label>
-                {@render fieldHelp(fields.strictAlbum.ranking, 'strict-album-ranking-help')}
-              </div>
-              <label class="config-check"><input type="checkbox" data-testid="prefer-common-track-count" bind:checked={conditions.ranking.preferCommonTrackCount} /> {fields.preferCommonTrackCount.ranking.label}</label>
-            {/if}
-          </section>
+          {@render matching('ranking')}
         {/if}
+        <!-- Beside the album card's place: a search for one kind shows one of the two there. -->
+        {@render songLength('ranking')}
       </div>
 
       <div class="search-config-column search-config-column-secondary">

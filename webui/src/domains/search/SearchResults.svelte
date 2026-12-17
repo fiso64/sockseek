@@ -1,4 +1,6 @@
 <script lang="ts">
+  import AddToWishlist from '../wishlists/AddToWishlist.svelte';
+  import { wishlistItemFromSearch } from '../jobs/submission';
   import ManualLink from '../../components/ManualLink.svelte';
   import SettingLink from '../../components/SettingLink.svelte';
   import HelpPopover from '../../components/HelpPopover.svelte';
@@ -205,6 +207,7 @@
   let appliedProjectionFingerprint = '';
   let filterEdited = false;
   let sortEdited = false;
+  let wishlistError = $state<Error | null>(null);
   let genericMode = $derived(viewState.draft?.resultMode === 'generic');
   const retainedResultNotices: Partial<Record<Schema<'SearchViewRetentionState'>, { title: string; detail: string }>> = {
     Pruned: { title: 'Search results removed',
@@ -1008,6 +1011,10 @@
     </div>
     </div>
     <div class="detail-heading-actions search-results-actions quiet-buttons">
+      <!-- A wishlist takes songs and albums: it keeps looking for what this search did not turn up. -->
+      {#if viewState.draft && !genericMode}
+        <AddToWishlist item={() => wishlistItemFromSearch($state.snapshot(viewState.draft!))} disabled={!connected} onerror={(error) => (wishlistError = error)} />
+      {/if}
       <button
         type="button"
         class="button action-button collapse-narrow"
@@ -1024,10 +1031,10 @@
     </div>
   </header>
 
-  {#if actionError}
+  {#if actionError ?? wishlistError}
     <div class="resource-state-notice unavailable" role="alert">
       <span class="resource-state-dot"></span>
-      <span class="resource-state-copy"><strong>Search action failed</strong><small>{actionError.message}</small></span>
+      <span class="resource-state-copy"><strong>Search action failed</strong><small>{(actionError ?? wishlistError)!.message}</small></span>
     </div>
   {/if}
 

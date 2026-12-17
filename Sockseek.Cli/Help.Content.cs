@@ -307,6 +307,12 @@ Extractors
 
     --from-html <path>              Read Bandcamp page HTML from a local file
 
+  MusicBrainz
+
+    --appearances                   For an artist, also download the releases of others that have
+                                    a song of the artist's found on none of their own. Use
+                                    -s/--song to download the artist's songs.
+
   SoundCloud
 
     --soundcloud-token <token>      SoundCloud OAuth token
@@ -473,6 +479,22 @@ Automatic downloads and inputs
     - /release/... URLs
     - /release-group/... URLs, where it picks the most common version of the album.
     - /collection/... URLs, to download a list of albums.
+    - /artist/... URLs, to download an artist's releases.
+
+    Artists
+      Downloading an artist needs a Sockseek server with --index-relations on. The server reads the
+      artist's releases from its index.
+      In the WebUI, use Artist. On the command line, give the artist's MusicBrainz link.
+      - By default, Sockseek downloads the artist's official studio albums and EPs, best known
+        first.
+      - With --appearances, it also downloads the releases of other artists, such as compilations,
+        that have a song of the artist's found on none of the artist's own releases.
+      - With -s, it downloads the artist's songs, each once, wherever they were released. Remixes by
+        others are left out.
+
+      sockseek ""https://musicbrainz.org/artist/a74b1b7f-71a5-4011-9441-d0b5e4122711"" --appearances
+
+      Use -n to download only the best known releases.
 
   SoundCloud
     SoundCloud inputs support:
@@ -1219,6 +1241,10 @@ Daemon Options
   --server-port <port>            Port for the daemon HTTP API (default: 5030)
   --data-dir <path>               Directory for daemon data, including sockseek.db
   --[no-]config-watch             Reload the daemon config file when it changes (default: on)
+  --index-relations               Also download which albums and tracks belong to which artist and
+                                  album. Needed to download artists. Downloads the full suggestion
+                                  index, also while suggestions are off. The relations add about
+                                  0.5 GB to download and 1.4 GB on disk.
   --[no-]docs                     Serve the bundled manual at /docs/ (default: on)
   --[no-]update-check             Ask GitHub daily whether a newer release exists (default: on)
 
@@ -1404,6 +1430,51 @@ Settings
                                       Cancel one transfer or remove it from history
   sockseek job rerun <id>             Run a job again, reading its source (link, file path) as it is now
     --exact                           Run the items saved with the job instead of reading the source
-  sockseek job retry-directory <id>   Download the files a folder job is still missing",
+  sockseek job retry-directory <id>   Download the files a folder job is still missing
+  sockseek job wrong <id>             Search again for a wrong download, without the peer it came from
+    --delete-files                    Delete the downloaded files",
+        ["wishlist"] = @"
+  sockseek wishlist list              List wishlists
+  sockseek wishlist create <name>     Create a wishlist that downloads what it finds and runs automatically
+    --search-only                     Keep the results for you to choose from
+    --manual                          Run only on request
+    --no-search-on-add                Leave a new item for the next run
+    --profile <names>                 Use these profiles for its items
+    <download options>                Use these download options for its items
+  sockseek wishlist set <wishlist>    Change a wishlist
+    --name <name>                     Rename it
+    --download | --search-only        Download what is found, or keep the results
+    --automatic | --manual            Run by itself, or only on request
+    --search-on-add | --no-search-on-add
+                                      Search for a new item at once, or leave it for the next run
+    --profile <names>                 Replace the profiles used for its items
+    <download options>                Add to the download options used for its items
+  sockseek wishlist show <wishlist> [<item-id>]
+                                      List a wishlist's items with their IDs and jobs, or the
+                                      songs and albums of a playlist, file or artist in it
+  sockseek wishlist add <wishlist> <input>
+                                      Add a playlist or artist link, or a list file. Any other
+                                      text is searched for as typed and kept as a source
+    --new-only                        Leave out what it lists now and get only
+                                      what it lists later
+    --title <title> [--artist <name>] [--album <name>]
+                                      Add a song
+    --album <album> [--artist <name>] Add an album
+    --profile <names>                 Use these profiles for the item
+    <download options>                Use these download options for the item, such as
+                                      --appearances, -s or -n for an artist
+  sockseek wishlist move <wishlist> <item-id> <wishlist>
+                                      Move an item to another wishlist
+  sockseek wishlist remove <wishlist> <item-id>
+                                      Remove an item
+  sockseek wishlist exclude <wishlist> <item-id>
+                                      Leave out a song or album of a playlist, file or artist
+  sockseek wishlist include <wishlist> <item-id>
+                                      Want it again
+  sockseek wishlist run <wishlist> [<item-id>]
+                                      Search now for every item still wanted, or for one
+  sockseek wishlist delete <wishlist> Delete a wishlist and its items
+
+  A wishlist is named by its name or ID.",
     };
 }

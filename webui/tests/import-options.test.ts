@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { buildImportPatch, createImportOptions, importOptionsCustomized } from '../src/domains/jobs/import-options';
+import { buildArtistReleasesPatch, buildImportPatch, createImportOptions, importOptionsCustomized } from '../src/domains/jobs/import-options';
 
 it('preserves integer overrides and leaves blank fields inherited', () => {
   expect(buildImportPatch({ maxTracks: '', offset: '', upgradeToAlbum: false })).toEqual({});
@@ -25,4 +25,11 @@ it('inherits profile import settings and lets the user clear or override them', 
   expect(buildImportPatch(baseline, baseline)).toEqual({});
   expect(buildImportPatch(createImportOptions(), baseline)).toEqual({ maxTracks: 2147483647, offset: 0, upgradeToAlbum: false });
   expect(buildImportPatch({ ...baseline, offset: '10' }, baseline)).toEqual({ offset: 10 });
+});
+
+it('changes what to get of an artist only when it differs from what the settings hold', () => {
+  expect(buildArtistReleasesPatch('songs', 'songs')).toEqual({});
+  expect(buildArtistReleasesPatch('songs', 'albums')).toEqual({ appearances: false, requestedMode: 'Song' });
+  expect(buildArtistReleasesPatch('albums', 'songs')).toEqual({ appearances: false, clearRequestedMode: true });
+  expect(buildArtistReleasesPatch('appearances', 'albums')).toEqual({ appearances: true });
 });

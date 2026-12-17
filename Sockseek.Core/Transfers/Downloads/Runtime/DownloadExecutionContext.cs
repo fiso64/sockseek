@@ -42,8 +42,10 @@ internal sealed class DownloadExecutionContext
         AutoProfileWorkflowReporter autoProfiles,
         SkipEvaluationCoordinator skipEvaluation,
         DownloadRunScope runtime,
-        ILoggerFactory loggerFactory)
+        ILoggerFactory loggerFactory,
+        IArtistCatalogue? artists = null)
     {
+        Artists = artists;
         EngineSettings = engineSettings;
         ClientManager = clientManager;
         JobSettingsResolver = jobSettingsResolver;
@@ -66,6 +68,7 @@ internal sealed class DownloadExecutionContext
     public SoulseekClientManager ClientManager { get; }
     public IJobSettingsResolver JobSettingsResolver { get; }
     public ISongDownloadFallback SongDownloadFallback { get; }
+    public IArtistCatalogue? Artists { get; }
     public PeerTransferMonitor PeerTransferMonitor { get; }
     public DownloadEvents Events { get; }
     public JobList Queue { get; }

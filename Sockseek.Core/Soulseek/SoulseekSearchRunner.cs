@@ -7,7 +7,7 @@ namespace Sockseek.Core.Services;
 internal static class SoulseekSearchRunner
 {
     public static async Task RunAsync(ISoulseekClient client, SearchQuery query, SearchOptions options,
-        Action<SearchResponse> responseHandler, CancellationToken ct, ILogger? logger = null)
+        Action<SearchResponse> responseHandler, CancellationToken ct, ILogger? logger = null, SearchScope? scope = null)
     {
         // Soulseek invokes callbacks while holding its search read lock. Keep that
         // callback cheap and drain accepted responses before exposing completion.
@@ -65,7 +65,7 @@ internal static class SoulseekSearchRunner
         {
             try
             {
-                await client.SearchAsync(query, response => responses.Writer.TryWrite(response),
+                await client.SearchAsync(query, response => responses.Writer.TryWrite(response), scope,
                     options: observedOptions, cancellationToken: searchCancellation.Token).ConfigureAwait(false);
             }
             catch (SynchronizationLockException error) when (IsSearchDisposalFailure(error))

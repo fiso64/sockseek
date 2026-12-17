@@ -88,7 +88,9 @@ internal sealed class JobPersistence(
             manifest,
             job.SourceDetail,
             (int)job.PrintOption,
-            job.AppliedProfiles.Count == 0 ? "[]" : JsonSerializer.Serialize(job.AppliedProfiles));
+            job.AppliedProfiles.Count == 0 ? "[]" : JsonSerializer.Serialize(job.AppliedProfiles),
+            job.Unlisted,
+            job.SourceArtist);
     }
 
     private bool RetainsResults(Guid jobId)

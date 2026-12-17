@@ -49,6 +49,9 @@ internal sealed class JobEntity : IRevisionedHistoryRow
     public string? ItemName { get; set; }
     public string? QueryText { get; set; }
     public string? SourceDetail { get; set; }
+    /// <summary>Left out of job lists; shown by whoever started it.</summary>
+    public bool Unlisted { get; set; }
+    public bool SourceArtist { get; set; }
     public int PrintOption { get; set; }
     public string AppliedProfilesJson { get; set; } = "[]";
     public long CreatedAtUtc { get; set; }

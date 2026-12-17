@@ -39,6 +39,8 @@
   {:else if name === 'search'}
     <circle cx="10.5" cy="10.5" r="5.5" />
     <path d="m15 15 4.5 4.5" />
+  {:else if name === 'bookmark'}
+    <path d="M7 4h10v16l-5-3.5L7 20z" />
   {:else if name === 'user'}
     <circle cx="12" cy="8.5" r="3.2" />
     <path d="M5.8 20a6.2 6.2 0 0 1 12.4 0" />
@@ -81,8 +83,12 @@
     <path d="m9.5 6 6 6-6 6" />
   {:else if name === 'arrow-left'}
     <path d="M20 12H4m6-6-6 6 6 6" />
+  {:else if name === 'plus'}
+    <path d="M12 5v14M5 12h14" />
   {:else if name === 'x'}
     <path d="m7.5 7.5 9 9m0-9-9 9" />
+  {:else if name === 'ban'}
+    <circle cx="12" cy="12" r="8" /><path d="m6.35 6.35 11.3 11.3" />
   {:else if name === 'more'}
     <circle cx="5" cy="12" r="1.5" fill="currentColor" stroke="none" />
     <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" />

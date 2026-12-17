@@ -400,6 +400,9 @@ public sealed partial class SearchViewCache(TimeProvider? timeProvider = null)
         => views.TryGetValue(id, out var view)
             ? view : throw new KeyNotFoundException("The Search View expired or was not found; refresh it before selecting results.");
 
+    /// <summary>Drops a view its owner is done with, ahead of its expiry.</summary>
+    public void Remove(Guid viewId) => views.TryRemove(viewId, out _);
+
     public int PruneExpired(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();

@@ -495,11 +495,23 @@ partial class SockseekDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("TEXT")
                     .HasColumnName("submission_id");
 
+                b.Property<bool>("SourceArtist")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER")
+                    .HasDefaultValue(false)
+                    .HasColumnName("source_artist");
+
                 b.Property<string>("TerminalOutcome")
                     .IsRequired()
                     .HasMaxLength(32)
                     .HasColumnType("TEXT")
                     .HasColumnName("terminal_outcome");
+
+                b.Property<bool>("Unlisted")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER")
+                    .HasDefaultValue(false)
+                    .HasColumnName("unlisted");
 
                 b.Property<long>("UpdatedAtUtc")
                     .HasColumnType("INTEGER")

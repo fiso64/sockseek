@@ -38,9 +38,9 @@ namespace Sockseek.Core.Extractors;
                 }
                 return new(Detail: label, UseResultName: true,
                     PreviewTitle: label, PreviewDetail: source.Input,
-                    CollectionLabel: label, CollectionItemName: unit);
+                    CollectionLabel: label, CollectionItemName: unit, Artist: kind == SourceKind.Artist);
             }
-            if (item is JobList list) return new(Detail: label, PreviewDetail: $"{list.Count} jobs");
+            if (item is JobList list) return new(Detail: label, PreviewDetail: $"{list.Count} jobs", Artist: kind == SourceKind.Artist);
             if (item.ItemNumber <= 0) return null;
             if (item is SongJob) return new(Detail: $"Spotify · track {item.ItemNumber}",
                 PreviewDetail: kind == SourceKind.LikedSongs ? $"Liked song {item.ItemNumber}"

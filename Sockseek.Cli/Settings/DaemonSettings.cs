@@ -51,6 +51,9 @@ public class DaemonSettings
     [SettingOption("--web-search-completion-covers", DefaultProfileOnly = true), SettingReloadable]
     public bool WebSearchCompletionCovers { get; set; } = Defaults.WebUi.SearchCompletionCovers;
 
+    [SettingOption("--index-relations", DefaultProfileOnly = true), SettingReloadable]
+    public bool IndexRelations { get; set; }
+
     [SettingOption("--docs", DefaultProfileOnly = true), SettingReloadable]
     public bool ServeDocumentation { get; set; } = Defaults.ServeDocumentation;
 
@@ -169,6 +172,7 @@ public class DaemonSettings
             WebSearchCompletionCovers, WebSearchCompletionIndex);
         options.ServeDocumentation = ServeDocumentation;
         options.CheckForUpdates = CheckForUpdates;
+        options.IndexRelations = IndexRelations;
         options.Authentication.SessionLifetime = WebSessionLifetime;
     }
 

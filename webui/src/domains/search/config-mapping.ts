@@ -196,3 +196,27 @@ export function editedSearchSettings(mode: SearchResultMode, saved: Settings | n
   }
   return merged;
 }
+
+/** The two sections conditions are edited in: what a result must be, and how results are ordered. */
+export type ConditionsSection = 'filtering' | 'ranking';
+const sectionOf = (conditions: SearchConditions, section: ConditionsSection) => section === 'ranking' ? conditions.ranking
+  : { common: conditions.common, track: conditions.track, album: conditions.album };
+export const conditionsSectionDiffers = (one: SearchConditions, other: SearchConditions, section: ConditionsSection): boolean =>
+  JSON.stringify(sectionOf(one, section)) !== JSON.stringify(sectionOf(other, section));
+/** The section holds any condition at all. */
+export const conditionsSectionSet = (conditions: SearchConditions, section: ConditionsSection): boolean =>
+  conditionsSectionDiffers(conditions, createEmptySearchConditions(), section);
+/**
+ * `values` with one section taken from `from`. `mixed`: the conditions are a list's, whose songs'
+ * expected titles and lengths name what to find and are not conditions of the section.
+ */
+export function replaceConditionsSection(values: SearchConditions, section: ConditionsSection, from: SearchConditions, mixed: boolean): SearchConditions {
+  const next = JSON.parse(JSON.stringify(from)) as SearchConditions;
+  if (section === 'ranking') return { ...values, ranking: next.ranking };
+  next.ranking = values.ranking;
+  if (mixed) {
+    next.album.requiredTrackTitles = values.album.requiredTrackTitles;
+    next.track.expectedLength = values.track.expectedLength;
+  }
+  return next;
+}

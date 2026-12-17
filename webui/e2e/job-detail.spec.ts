@@ -1,5 +1,5 @@
 import { jobSummary } from '../tests/job-fixture';
-import { test, expect, jobRequest } from './fixtures';
+import { test, expect, jobRequest, openJobSetting } from './fixtures';
 import type { Schema } from '../src/api/types';
 import type { Page, WebSocketRoute } from '@playwright/test';
 import { stat } from 'node:fs/promises';
@@ -93,6 +93,7 @@ for (const mode of ['song', 'album'] as const) {
       await page.getByTestId('run-again-options').click();
       const composer = page.getByRole('dialog', { name: 'Automatic download' });
       if (mode === 'song') await expect(composer.getByPlaceholder('Song title…')).toHaveValue('Fixture song');
+      await openJobSetting(composer, 'download');
       await expect(composer.getByLabel('Output directory', { exact: true })).toHaveValue(testInfo.outputPath(mode));
       await page.keyboard.press('Escape');
       await expect(composer).toHaveCount(0);
