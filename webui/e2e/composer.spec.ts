@@ -289,14 +289,16 @@ test('blocks stale settings after a failed refresh and retries the shared resolv
   const held = new Promise<void>(resolve => { release = resolve; });
   let requested!: () => void;
   const pending = new Promise<void>(resolve => { requested = resolve; });
+  // Every refresh fails until Retry: a draft change may restart the held one.
+  let failing = true;
   let attempts = 0;
   await page.route('**/api/jobs/effective-settings', async route => {
-    attempts++;
-    if (attempts === 1) {
+    if (++attempts === 1) {
       requested();
       await held;
-      await route.abort();
-    } else await route.continue();
+    }
+    if (failing) await route.abort();
+    else await route.continue();
   });
   await page.getByPlaceholder('Song title…').fill('Retry settings fixture');
   await pending;
@@ -313,11 +315,11 @@ test('blocks stale settings after a failed refresh and retries the shared resolv
   await expect(filtering.getByRole('alert')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Review', exact: true })).toBeDisabled();
   const retried = page.waitForResponse(response => new URL(response.url()).pathname === '/api/jobs/effective-settings' && response.ok());
+  failing = false;
   await filtering.getByTestId('new-job-settings-retry').click();
   await retried;
   await expect(filtering.getByRole('button', { name: 'FLAC', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Review', exact: true })).toBeEnabled();
-  expect(attempts).toBe(2);
   await openJobSetting(page, 'download');
   await expect(output).toHaveValue('/tmp/edited-during-settings-refresh');
 });
