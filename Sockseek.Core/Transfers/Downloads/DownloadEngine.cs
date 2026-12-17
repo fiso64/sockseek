@@ -320,7 +320,8 @@ public class DownloadEngine : IDisposable, IAsyncDisposable
         IPeerDirectorySource? directorySource = null,
         ILoggerFactory? loggerFactory = null,
         bool retireTerminalWorkflows = false,
-        IArtistCatalogue? artists = null)
+        IArtistCatalogue? artists = null,
+        IDownloadRecord? record = null)
     {
         engineSettings = settings;
         this.retireTerminalWorkflows = retireTerminalWorkflows;
@@ -358,7 +359,8 @@ public class DownloadEngine : IDisposable, IAsyncDisposable
         _skipEvaluation = new SkipEvaluationCoordinator(
             job => _executionContext!.Ctx(job),
             job => _executionContext!.RaiseBuildingMusicDirectoryIndex(job),
-            this.loggerFactory.CreateLogger<SkipEvaluationCoordinator>());
+            this.loggerFactory.CreateLogger<SkipEvaluationCoordinator>(),
+            record);
         if (settings.ConcurrentJobs <= 0)
             throw new ArgumentOutOfRangeException(nameof(settings.ConcurrentJobs), "ConcurrentJobs must be greater than zero.");
         _runtime = new DownloadRunScope(
@@ -393,7 +395,8 @@ public class DownloadEngine : IDisposable, IAsyncDisposable
             _skipEvaluation,
             _runtime,
             this.loggerFactory,
-            artists);
+            artists,
+            record);
         _orchestrator = new JobOrchestrator(
             _executionContext,
             child => _manualSelections!.TryFinalizeClosedGroupSelectionForChildAsync(child));

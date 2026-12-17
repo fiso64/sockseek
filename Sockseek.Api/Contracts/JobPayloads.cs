@@ -57,15 +57,18 @@ public sealed record DirectoryManifestPageDto(
     int? NextOrdinal);
 
 [JsonConverter(typeof(JsonStringEnumConverter<ServerExistingFileSource>))]
-public enum ServerExistingFileSource { CompletionHistory, Library, Destination }
+public enum ServerExistingFileSource { CompletionHistory, Library, Destination, DownloadRecord }
 
+/// <param name="ExistingFileSource">What said a skipped file exists: a list's index, a music folder, the destination, or the server's record of its downloads.</param>
+/// <param name="RecordedAt">When the server's record says a skipped file was downloaded.</param>
 public sealed record FileDownloadStateDto(
     string? DownloadPath,
     long BytesTransferred,
     long? FileSize,
     double? ProgressPercent,
     ServerExistingFileSource? ExistingFileSource = null,
-    bool Reused = false);
+    bool Reused = false,
+    DateTimeOffset? RecordedAt = null);
 
 public sealed record DirectoryDownloadStateDto(
     string Phase,
@@ -82,7 +85,8 @@ public sealed record DirectoryDownloadStateDto(
     ServerExistingFileSource? ExistingFileSource = null,
     int SkippedFileCount = 0,
     int DownloadedFileCount = 0,
-    int ReusedFileCount = 0);
+    int ReusedFileCount = 0,
+    DateTimeOffset? RecordedAt = null);
 
 /// <summary>
 /// Payload for extract jobs.

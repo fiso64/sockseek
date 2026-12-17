@@ -38,6 +38,16 @@ public sealed class WishlistTests
             Assert.AreEqual(JobTerminalOutcome.Succeeded, wanted.Job!.Lifecycle.TerminalOutcome);
             string downloaded = Directory.EnumerateFiles(output, "*.mp3", SearchOption.AllDirectories).Single();
 
+            // Another wishlist wanting the same song is told by the server's record, without a search.
+            var second = await client.CreateWishlistAsync(new WishlistSettingsDto("Second"));
+            var same = await client.AddWishlistItemAsync(second.WishlistId,
+                new WishlistItemRequestDto(new SongJobDraftDto(new SongQueryDto("ARTIST", "wanted track"))));
+            same = await ItemAsync(second.WishlistId, same.ItemId, item => item.State == WishlistItemState.Fulfilled);
+            var skipped = ((SongJobPayloadDto)(await client.GetJobDetailAsync(same.Job!.JobId))!.Payload!).File;
+            Assert.AreEqual((ServerExistingFileSource.DownloadRecord, downloaded), (skipped.ExistingFileSource, skipped.DownloadPath));
+            Assert.IsNotNull(skipped.RecordedAt);
+            await client.DeleteWishlistAsync(second.WishlistId);
+
             // Nothing shares it: the item waits, keeps no run, and is checked again on the interval.
             var missing = await client.AddWishlistItemAsync(downloads.WishlistId,
                 new WishlistItemRequestDto(new SongJobDraftDto(new SongQueryDto("Nobody", "Unshared Track"))));

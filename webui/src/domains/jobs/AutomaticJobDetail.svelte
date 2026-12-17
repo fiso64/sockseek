@@ -239,6 +239,8 @@
     && (job.lifecycle.terminalOutcome === 'Succeeded' || job.lifecycle.terminalOutcome === 'PartialSuccess'
       || job.lifecycle.terminalOutcome === 'Skipped' && job.lifecycle.skipReason === 'AlreadyExists'));
   let wrongDownload = $state(false);
+  // Skipped because it is already there, or was downloaded before: the same search with skipping off gets it regardless.
+  let skippedExisting = $derived(canBeWrong && job?.lifecycle.terminalOutcome === 'Skipped');
 
   async function editAgain(wrong?: NewJobStart['wrong']) {
     const owner = jobId;
@@ -526,8 +528,13 @@
               ...(repeatOptions.canExtractAgain
                 ? [{ id: 'exact', label: 'Run this exact list', onselect: () => void repeat(() => daemonApi.runAgain(jobId)) }] : []),
               ...(repeatOptions.canEditAgain ? [{ id: 'options', label: 'Run again with options…', onselect: () => void editAgain() }] : []),
-              ...(canBeWrong ? [{ id: 'wrong', label: 'Wrong download…', onselect: () => { wrongDownload = true; } }] : []),
+              ...(canBeWrong && !skippedExisting ? [{ id: 'wrong', label: 'Wrong download…', onselect: () => { wrongDownload = true; } }] : []),
             ]} />
+        {/if}
+        {#if skippedExisting}
+          <button type="button" class="button quiet action-button collapse-narrow" data-testid="download-anyway" aria-label="Download anyway"
+            title="Search for it and download it although it was skipped" disabled={retryBusy}
+            onclick={() => repeat(async () => (await daemonApi.markWrongDownload(jobId, false)).job!)}><Icon name="download" /><span>Download anyway</span></button>
         {/if}
         {#if job.lifecycle.canCancel}
           <button type="button" class="button quiet danger action-button collapse-narrow" aria-label="Cancel" title="Cancel job" onclick={() => void cancel()}><Icon name="x" /><span>Cancel</span></button>

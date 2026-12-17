@@ -86,6 +86,11 @@
   });
 
   const modified = (setting: Setting) => !!setting.stored || (setting.secret && setting.source === 'stored');
+  // The server skips by its own record of downloads, so the settings of a list's index file are left out.
+  // Lists still write and read that file; the configuration file sets these, and one shows here only while
+  // a value is stored.
+  const indexFileSettings = new Set(['write-index', 'index-path', 'skip-not-found']);
+  const listed = (setting: Setting) => !indexFileSettings.has(setting.name) || modified(setting);
   const modifiedCount = $derived(settings?.settings.filter(modified).length ?? 0);
   // Resetting the last changed setting leaves nothing to filter to: show everything again.
   const onlyModified = $derived(modifiedOnly && modifiedCount > 0);
@@ -105,7 +110,7 @@
   const matches = $derived.by(() => {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
     const result = new Map<string, Setting[]>();
-    for (const setting of settings?.settings ?? []) {
+    for (const setting of settings?.settings.filter(listed) ?? []) {
       if (!result.has(setting.group)) result.set(setting.group, []);
       if (onlyModified && !modified(setting)) continue;
       const text = `${setting.name} ${title(setting)} ${setting.group} ${setting.section} ${setting.description}`.toLowerCase();

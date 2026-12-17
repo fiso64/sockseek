@@ -476,7 +476,7 @@ public class DownloadEvents
     }
 
 
-    private DateTimeOffset UtcNow() => timeProvider.GetUtcNow();
+    internal DateTimeOffset UtcNow() => timeProvider.GetUtcNow();
 
     private static long NextAttemptRevision(TransferFacts facts, Guid attemptId)
     {

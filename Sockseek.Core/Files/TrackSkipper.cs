@@ -48,7 +48,14 @@ namespace Sockseek.Core.Services;
         public DownloadOutputFile?      indexEditor;
         public bool            checkFileExists;
         public SearchSettings? searchSettings;
+        /// What the server's record holds for the jobs being checked, by identity; null where there is no record.
+        public IReadOnlyDictionary<string, RecordedDownload>? recorded;
+        /// The path the record gives the job being checked: it stands in for the index's.
+        internal string? recordedPath;
         internal CancellationToken CancellationToken;
+
+        public readonly RecordedDownload? Recorded(Job job)
+            => recorded != null && DownloadIdentity.Of(job) is { } key ? recorded.GetValueOrDefault(key) : null;
 
         public static TrackSkipperContext From(JobContext ctx, SkipSettings skip, SearchSettings search)
         {
@@ -393,6 +400,7 @@ namespace Sockseek.Core.Services;
 
         internal static string? CompletedPath(Job job, TrackSkipperContext context)
         {
+            if (context.recordedPath != null) return context.recordedPath;
             var entry = job switch
             {
                 SongJob song => context.indexEditor?.PreviousRunResult(song, context.searchSettings),

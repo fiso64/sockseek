@@ -3,6 +3,7 @@ import { transferPhaseLabel, type TransferPresentation } from '../presentation/i
 import { formatCountWithNoun } from '../../app/format';
 
 const resumeTimeFormat = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const recordedDateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
 
 /** File/folder cards use the same activity and outcome colours as transfer history. */
 export function jobTransferTone(job: JobSummaryDto | null | undefined): TransferPresentation['tone'] {
@@ -155,10 +156,13 @@ export function jobStatusClass(job: JobSummaryDto, transfer?: TransferStateDto):
 
 /** Describe the execution decision, without claiming an occupied path has equivalent content. */
 export function jobSkipExplanation(job: JobSummaryDto | null | undefined,
-  source?: Schema<'ServerExistingFileSource'> | null): string {
+  output?: { existingFileSource?: Schema<'ServerExistingFileSource'> | null; recordedAt?: string | null } | null): string {
   if (job?.lifecycle.terminalOutcome !== 'Skipped') return '';
-  switch (source) {
-    case 'CompletionHistory': return 'Recorded as completed in the download index';
+  switch (output?.existingFileSource) {
+    // The record says it was downloaded, not that the files are still where they were.
+    case 'DownloadRecord': return output.recordedAt
+      ? `Downloaded before, on ${recordedDateFormat.format(new Date(output.recordedAt))}` : 'Downloaded before';
+    case 'CompletionHistory': return 'Recorded as downloaded by an earlier run of this list';
     case 'Library': return 'Matching music found in a local directory';
     case 'Destination': return 'Destination already exists';
   }

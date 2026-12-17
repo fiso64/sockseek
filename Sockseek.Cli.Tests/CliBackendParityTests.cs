@@ -246,8 +246,9 @@ public class CliBackendParityTests
             foreach (string mode in modes)
             {
                 var output = Path.Combine(ctx.OutputDir, "auto-" + mode);
+                // Each mode downloads the same music again: a server's record would skip the repeats.
                 var download = await Submit(mode, new SubmissionOptionsDto(DownloadSettings: new DownloadSettingsPatchDto(
-                    Output: new OutputSettingsPatchDto(ParentDir: output))));
+                    Output: new OutputSettingsPatchDto(ParentDir: output), Skip: new SkipSettingsPatchDto(SkipExisting: false))));
                 await WaitForJobStateAsync(ctx.Backend, download.JobId, ExpectedJobStatus.Succeeded);
                 await WaitForWorkflowStateAsync(ctx.Backend, download.Display.WorkflowId, ServerWorkflowState.Completed);
             }
@@ -1382,9 +1383,12 @@ public class CliBackendParityTests
         IReadOnlyDictionary<string, string> expectedFiles)
     {
         string[] before = ctx.DownloadedRelativePaths();
+        // The album was already picked by hand in these scenarios. A server remembers that and would skip
+        // it here, where a local run has no record: skipping is off so both download it.
         var options = new SubmissionOptionsDto(ProfileNames: ["album-layout"],
             DownloadSettings: new DownloadSettingsPatchDto(Output: new OutputSettingsPatchDto(
-                ParentDir: Path.Combine(ctx.OutputDir, "automatic-output"))));
+                ParentDir: Path.Combine(ctx.OutputDir, "automatic-output")),
+                Skip: new SkipSettingsPatchDto(SkipExisting: false)));
         var query = new AlbumQueryDto("Artist", group ? "" : "Album", "", "", false);
         long started = System.Diagnostics.Stopwatch.GetTimestamp();
         JobSummaryDto submitted = group

@@ -6,6 +6,7 @@ using Sockseek.Core.Extractors;
 using Sockseek.Core.Jobs;
 using Sockseek.Core.Models;
 using Sockseek.Core.Planning;
+using Sockseek.Core.Services;
 using Sockseek.Core.Settings;
 using Sockseek.Core.Sharing;
 using Sockseek.Core.Snapshots;
@@ -752,6 +753,17 @@ public sealed partial class JobSubmissions
         await AcceptRootAsync(job, settings, SettingsResolver, planned: null, static (summary, _) => summary,
             cancellationToken, rerunOfSubmissionId: submissionId).ConfigureAwait(false);
         return StateStore.GetJobSummary(job.Id) ?? ServerSnapshotMapper.ToSubmittedJobSummary(job);
+    }
+
+    /// <summary>What the server's download record knows the job's song or album by; null when it can have no entry.</summary>
+    public async Task<string?> DownloadIdentityAsync(Guid sourceJobId, CancellationToken cancellationToken)
+    {
+        if (await ReadSearchAgainAsync(sourceJobId, cancellationToken).ConfigureAwait(false) is not { Specification: { } specification })
+            return null;
+        // The engine names the download after preprocessing, as it does before it looks one up.
+        var (job, settings) = specification.Materialize(defaultDownloadSettings);
+        Preprocessor.PreprocessJob(job, settings.Preprocess);
+        return DownloadIdentity.Of(job);
     }
 
     /// <summary>The job searched for and chose its own source, so it can do so again.</summary>

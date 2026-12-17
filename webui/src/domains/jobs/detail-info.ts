@@ -67,8 +67,8 @@ export function jobDetailInfo(job: JobSummaryDto, payload: Schema<'JobPayloadDto
 
   if (job.lifecycle.terminalOutcome === 'Skipped' && terminal) {
     const output = payload?.kind === 'Song' || payload?.kind === 'RemoteFile' ? payload.file : payload?.kind === 'Album' ? payload.directory : null;
-    info.message = jobSkipExplanation(job, output?.existingFileSource);
-    if (output?.downloadPath) info.facts.push({ label: 'Existing path', value: output.downloadPath });
+    info.message = jobSkipExplanation(job, output);
+    if (output?.downloadPath) info.facts.push({ label: output.existingFileSource === 'DownloadRecord' ? 'Downloaded to' : 'Existing path', value: output.downloadPath });
   }
   if (payload?.kind === 'Extract') {
     info.facts.push({ label: 'Input', value: payload.input });

@@ -187,6 +187,9 @@ namespace Sockseek.Core.Jobs;
         public JobTerminalOutcome TerminalOutcome => StateSnapshot.TerminalOutcome;
         public JobSkipReason SkipReason => StateSnapshot.SkipReason;
         public ExistingFileSource? ExistingFileSource { get; internal set; }
+        public DateTimeOffset? RecordedAt { get; internal set; }
+        /// The server's record has taken this job's download: its outputs are announced more than once.
+        internal bool DownloadRecorded { get; set; }
 
         public bool IsPending => LifecycleState == JobLifecycleState.Pending;
         public bool IsRunning => LifecycleState == JobLifecycleState.Running;
@@ -409,6 +412,8 @@ namespace Sockseek.Core.Jobs;
         public void ResetToPending()
         {
             ExistingFileSource = null;
+            RecordedAt = null;
+            DownloadRecorded = false;
             if (this is FileDownloadJob file) file.Reused = false;
             ApplyStateTransition(current => default(JobStateSnapshot) with { Revision = current.Revision });
         }

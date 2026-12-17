@@ -35,7 +35,7 @@ A new item is searched for at once, unless **Search on add** is off. The same go
 
 In **Search only** mode an item is searched for again until you download from its results.
 
-Music a wishlist has downloaded is not downloaded again.
+Music the server has downloaded is not downloaded again, whichever wishlist or download asked for it.
 
 ## Wrong downloads
 

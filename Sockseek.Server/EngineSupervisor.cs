@@ -651,7 +651,8 @@ public sealed class EngineSupervisor : IDisposable
             directorySource: Runtime.PeerBrowses,
             loggerFactory: loggerFactory,
             retireTerminalWorkflows: retireTerminalWorkflows,
-            artists: artists);
+            artists: artists,
+            record: persistence == null ? null : new DatabaseDownloadRecord(persistence, loggerFactory.CreateLogger<DatabaseDownloadRecord>()));
         StateStore.SetJobPersistence(persistence?.CreateJobPersistence(engine));
         engine.Events.WorkflowRetired += change => transientResults.Capture(engine.GetJobsByWorkflow(change.WorkflowId));
         StateStore.AttachEngine(engine);

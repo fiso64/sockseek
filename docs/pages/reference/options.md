@@ -67,6 +67,8 @@ These are general options and options for one-shot downloads. Daemon, WebUI and 
 
 Before downloading a song or album, Sockseek checks whether you already have it: in the index of inputs that keep one, and in the folders listed with `--skip-music-dir`.
 
+A server also keeps a record of every song and album it has downloaded, and checks it first. A song is recognized by its artist and title, an album by its artist and name. Downloading with `--no-skip-existing` replaces what the record holds.
+
 ```
 --[no-]skip-existing            Skip items that are already downloaded (default: on)
 --skip-music-dir <path>         Also skip items found in this folder. Prefix with '+ ' to
@@ -74,8 +76,9 @@ Before downloading a song or album, Sockseek checks whether you already have it:
 --skip-match <mode>             How files in --skip-music-dir are matched: name|tag
                                 (default: name)
 --skip-check <check>            Conditions an existing file must meet to be skipped:
-                                off|required|preferred (default: off). With off, an index
-                                record is enough, even if the file was moved or deleted.
+                                off|required|preferred (default: off). With off, a record
+                                of the download is enough, even if the file was moved or
+                                deleted.
                                 Otherwise the file must still exist and meet the required
                                 or the required and preferred conditions.
 

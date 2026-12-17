@@ -81,7 +81,7 @@ for (const mode of ['song', 'album'] as const) {
         continue;
       }
       expect(detail.summary.lifecycle.terminalOutcome).toBe('Skipped');
-      expect(output!.existingFileSource).toBe('CompletionHistory');
+      expect(output!.existingFileSource).toBe('DownloadRecord');
       expect(output!.downloadPath).toBe(firstPath);
       await page.goto(`/jobs/${job.jobId}`);
       const existingPath = page.getByTestId('job-info-card').locator('dd');
@@ -99,6 +99,15 @@ for (const mode of ['song', 'album'] as const) {
       await expect(composer).toHaveCount(0);
       await page.getByTestId('job-info-card').getByRole('button').click();
       await expect(page.getByRole('dialog').locator('dd').filter({ hasText: firstPath! })).toHaveCount(1);
+      await page.keyboard.press('Escape');
+      // What was skipped can be downloaded regardless.
+      const [anyway] = await Promise.all([
+        page.waitForResponse(response => response.url().endsWith('/wrong-download') && response.request().method() === 'POST'),
+        page.getByTestId('download-anyway').click(),
+      ]);
+      const again = (await anyway.json() as Schema<'WrongDownloadResponseDto'>).job!;
+      await daemon.command(`wait-job-complete:${again.jobId}`);
+      expect((await (await page.request.get(`/api/jobs/${again.jobId}`)).json() as Schema<'JobDetailDto'>).summary.lifecycle.terminalOutcome).toBe('Succeeded');
     }
   });
 }

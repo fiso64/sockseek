@@ -14,6 +14,7 @@ internal static class JobOutcomeCommitter
         if (outcome.IsTerminal)
         {
             job.ExistingFileSource = outcome.ExistingFileSource;
+            job.RecordedAt = outcome.RecordedAt;
             if (job is FileDownloadJob completedFile) completedFile.Reused = outcome.Reused;
         }
 

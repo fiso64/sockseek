@@ -12058,6 +12058,8 @@ export interface components {
              * @default 0
              */
             reusedFileCount: number;
+            /** Format: date-time */
+            recordedAt?: null | string;
         };
         DirectoryManifestEntryDto: {
             /** Format: int32 */
@@ -12271,6 +12273,8 @@ export interface components {
             existingFileSource?: null | components["schemas"]["ServerExistingFileSource"];
             /** @default false */
             reused: boolean;
+            /** Format: date-time */
+            recordedAt?: null | string;
         };
         FileMetadataDto: {
             name: string;
@@ -14412,7 +14416,7 @@ export interface components {
             text: string;
         };
         /** @enum {unknown} */
-        ServerExistingFileSource: "CompletionHistory" | "Library" | "Destination" | null;
+        ServerExistingFileSource: "CompletionHistory" | "Library" | "Destination" | "DownloadRecord" | null;
         /** @enum {unknown} */
         ServerFolderRetrievalOutcome: "None" | "Completed" | "Cancelled" | "Failed";
         ServerInfoDto: {

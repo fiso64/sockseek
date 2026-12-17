@@ -1994,6 +1994,67 @@ namespace Tests.EndToEnd
             }
         }
 
+        private sealed class MemoryDownloadRecord : IDownloadRecord
+        {
+            public readonly System.Collections.Concurrent.ConcurrentDictionary<string, RecordedDownload> Rows = new();
+            public ValueTask<IReadOnlyDictionary<string, RecordedDownload>> FindAsync(IReadOnlyCollection<string> keys, CancellationToken cancellationToken)
+                => new(keys.Where(Rows.ContainsKey).ToDictionary(key => key, key => Rows[key]));
+            public void Add(RecordedDownload download) => Rows[download.Key] = download;
+        }
+
+        [TestMethod]
+        public async Task ServerRecord_SkipsWhatWasDownloadedBefore_WhereverItIsAskedForAgain()
+        {
+            var sourceRoot = Path.Combine(Path.GetTempPath(), "slsk-record-source-" + Guid.NewGuid());
+            var firstOutput = Path.Combine(Path.GetTempPath(), "slsk-record-out1-" + Guid.NewGuid());
+            var secondOutput = Path.Combine(Path.GetTempPath(), "slsk-record-out2-" + Guid.NewGuid());
+            Directory.CreateDirectory(sourceRoot);
+            File.WriteAllBytes(Path.Combine(sourceRoot, "Some Artist - Some Song.mp3"), TestHelpers.EmptyMp3Bytes);
+
+            try
+            {
+                var engineSettings = new EngineSettings { Username = "test_user", Password = "test_pass" };
+                var record = new MemoryDownloadRecord();
+                async Task<SongJob> Run(string outputDir, bool skipExisting, string artist = "Some Artist")
+                {
+                    var settings = new DownloadSettings();
+                    settings.Output.ParentDir = outputDir;
+                    settings.Skip.SkipExisting = skipExisting;
+                    var song = new SongJob(new SongQuery { Artist = artist, Title = "Some Song" });
+                    var client = LocalFilesSoulseekClient.FromLocalPaths(useTags: false, slowMode: false, failDownloads: 0, sourceRoot);
+                    await using var app = new DownloadEngine(engineSettings, TestHelpers.CreateMockClientManager(client, engineSettings), record: record);
+                    app.Enqueue(song, settings);
+                    app.CompleteEnqueue();
+                    await app.RunAsync(CancellationToken.None);
+                    return song;
+                }
+
+                var first = await Run(firstOutput, skipExisting: true);
+                Assert.IsTrue(first.IsSuccessfulTerminal);
+                var row = record.Rows.Values.Single();
+                Assert.AreEqual(first.DownloadPath, row.Path);
+
+                // Asked for again with another spelling and into another folder: the record is enough,
+                // and stays enough once the file has been moved away.
+                File.Delete(first.DownloadPath!);
+                var again = await Run(secondOutput, skipExisting: true, artist: "SOME ARTIST ");
+                Assert.IsTrue(again.IsSkippedAlreadyExists);
+                Assert.AreEqual(ExistingFileSource.DownloadRecord, again.ExistingFileSource);
+                Assert.AreEqual(row.DownloadedAt, again.RecordedAt);
+                Assert.IsFalse(Directory.Exists(secondOutput) && Directory.GetFiles(secondOutput, "*.mp3", SearchOption.AllDirectories).Length > 0);
+
+                // Skipping off downloads it, and the record then points at the new copy.
+                var forced = await Run(secondOutput, skipExisting: false);
+                Assert.IsTrue(forced.IsSuccessfulTerminal);
+                Assert.AreEqual(forced.DownloadPath, record.Rows.Values.Single().Path);
+            }
+            finally
+            {
+                foreach (var dir in new[] { sourceRoot, firstOutput, secondOutput })
+                    if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            }
+        }
+
         [TestMethod]
         public async Task JobListInput_SkipMusicDir_SkipsMatchingLibraryTracks()
         {

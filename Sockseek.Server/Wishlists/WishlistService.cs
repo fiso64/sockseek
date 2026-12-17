@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using Sockseek.Api;
 using Sockseek.Core.Jobs;
 using Sockseek.Core.Planning;
+using Sockseek.Core.Services;
 using Sockseek.Persistence.Wishlists;
 using Sockseek.Server.Persistence;
 using Sockseek.Server.Planning;
@@ -441,7 +442,7 @@ public sealed class WishlistService : BackgroundService
                 new SubmissionOptionsDto(
                     ProfileNames: [.. (options.ProfileNames ?? []).Concat(request.ProfileNames ?? []).Distinct(StringComparer.Ordinal)],
                     DownloadSettings: searchOnly ? options.DownloadSettings
-                        : DownloadSettingsPatchDtoMapper.Combine(options.DownloadSettings, DownloadRecord(wishlist.Id, skipExisting))),
+                        : DownloadSettingsPatchDtoMapper.Combine(options.DownloadSettings, IndexSettings(wishlist.Id, skipExisting))),
                 ct, prepare: run =>
                 {
                     run.UseWishlistSearch = scheduled;
@@ -513,7 +514,7 @@ public sealed class WishlistService : BackgroundService
             long began = Stopwatch.GetTimestamp();
             job = await submissions.SubmitSourceAsync((ExtractJobDraftDto)request.Job, new SubmissionOptionsDto(
                 ProfileNames: [.. (options.ProfileNames ?? []).Concat(request.ProfileNames ?? []).Distinct(StringComparer.Ordinal)],
-                DownloadSettings: DownloadSettingsPatchDtoMapper.Combine(options.DownloadSettings, DownloadRecord(wishlist.Id, skipExisting: true))),
+                DownloadSettings: DownloadSettingsPatchDtoMapper.Combine(options.DownloadSettings, IndexSettings(wishlist.Id, skipExisting: true))),
                 submissionId, async (extract, token) =>
                 {
                     // The job that could not read its source is kept, to show why.
@@ -620,20 +621,21 @@ public sealed class WishlistService : BackgroundService
     }
 
     /// <summary>
-    /// What tells a source's members apart from one read to the next: a song is its artist and title, an
-    /// album its artist and name. Which album a song is listed under may change between reads without
-    /// making it another song.
+    /// What tells a source's members apart from one read to the next: the identity the server's download
+    /// record knows a song or album by. Which album a song is listed under may change between reads
+    /// without making it another song.
     /// </summary>
     internal static string MemberKey(NormalizedJobCommand command)
     {
-        static string Part(string? text) => (text ?? "").Trim().ToLowerInvariant();
-        // One without a name is told apart by what else says which it is.
-        static string Unnamed(string? name, params string?[] others)
-            => Part(name).Length > 0 ? "" : string.Concat(others.Select(other => "\n" + Part(other)));
+        static string Part(string? text) => DownloadIdentity.Part(text);
+        // One without a name has no identity: it is told apart by what else says which it is.
+        static string Unnamed(string kind, string? artist, params string?[] others)
+            => $"{kind}\n{Part(artist)}\n" + string.Concat(others.Select(other => "\n" + Part(other)));
         return command switch
         {
-            { SongQuery: { } song } => $"song\n{Part(song.Artist)}\n{Part(song.Title)}{Unnamed(song.Title, song.Uri)}",
-            { AlbumQuery: { } album } => $"album\n{Part(album.Artist)}\n{Part(album.Album)}{Unnamed(album.Album, album.SearchHint, album.Uri)}",
+            { SongQuery: { } song } => DownloadIdentity.Song(song.Artist, song.Title) ?? Unnamed("song", song.Artist, song.Uri),
+            { AlbumQuery: { } album } => DownloadIdentity.Album(album.Artist, album.Album)
+                ?? Unnamed("album", album.Artist, album.SearchHint, album.Uri),
             _ => $"{command.Kind}\n{Part(command.QueryText ?? command.Input ?? command.ItemName)}",
         };
     }
@@ -707,12 +709,10 @@ public sealed class WishlistService : BackgroundService
         foreach (Guid job in cancel) supervisor.CancelJob(job);
     }
 
-    // TODO [IMPORTANT]: Redo how a wishlist remembers what it has downloaded. It reuses the
-    // index file of list inputs, one per wishlist under the data directory, because that is
-    // what the engine's skip checks read. The record belongs in the database beside the items:
-    // an index is keyed by query text, is rewritten whole, and cannot be queried or corrected
-    // per item (a wrong download is only replaced by searching again with skipping off).
-    private DownloadSettingsPatchDto DownloadRecord(Guid wishlistId, bool skipExisting)
+    // TODO: Retire the per-wishlist index file. The server's download record now tells any request
+    // what was downloaded; the index, one per wishlist under the data directory, is still written
+    // and read because it alone knows what wishlists downloaded before the record existed.
+    private DownloadSettingsPatchDto IndexSettings(Guid wishlistId, bool skipExisting)
         => new(Output: new OutputSettingsPatchDto(IndexFilePath: IndexPath(wishlistId), WriteIndex: true),
             Skip: new SkipSettingsPatchDto(SkipExisting: skipExisting));
 

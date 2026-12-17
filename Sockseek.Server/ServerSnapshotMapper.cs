@@ -367,7 +367,7 @@ public static class ServerSnapshotMapper
     private static FileDownloadStateDto ToFileDownloadStateDto(FileDownloadStateSnapshot file, long? size)
         => new(file.DownloadPath, file.BytesTransferred, size,
             size > 0 ? Math.Round((double)file.BytesTransferred / size.Value * 100, 2) : null,
-            ToExistingFileSource(file.ExistingFileSource), file.Reused);
+            ToExistingFileSource(file.ExistingFileSource), file.Reused, file.RecordedAt);
 
     private static ServerExistingFileSource? ToExistingFileSource(ExistingFileSource? source)
         => source switch
@@ -375,6 +375,7 @@ public static class ServerSnapshotMapper
             ExistingFileSource.CompletionHistory => ServerExistingFileSource.CompletionHistory,
             ExistingFileSource.Library => ServerExistingFileSource.Library,
             ExistingFileSource.Destination => ServerExistingFileSource.Destination,
+            ExistingFileSource.DownloadRecord => ServerExistingFileSource.DownloadRecord,
             _ => null,
         };
 
@@ -392,7 +393,7 @@ public static class ServerSnapshotMapper
             DirectoryProgressPercent(directory.FileCount, directory.SuccessfulFileCount,
                 directory.BytesTransferred, directory.TotalKnownBytes, directory.Progress),
             directory.UnknownFileSizeCount, ToExistingFileSource(directory.ExistingFileSource),
-            directory.SkippedFileCount, directory.DownloadedFileCount, directory.ReusedFileCount);
+            directory.SkippedFileCount, directory.DownloadedFileCount, directory.ReusedFileCount, directory.RecordedAt);
 
     internal static double? DirectoryProgressPercent(
         int fileCount, int successfulFileCount, long bytesTransferred, long totalKnownBytes,

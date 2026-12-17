@@ -351,6 +351,13 @@ internal sealed class JobOrchestrator
             using var passSlot = context.Runtime.Slots.NewDiskPassSlot();
             try { await passSlot.AcquireAsync(jl.Cts!.Token); }
             catch (OperationCanceledException) { }
+            IReadOnlyDictionary<string, RecordedDownload>? recorded = null;
+            try
+            {
+                recorded = await context.SkipEvaluation.RecordedAsync(
+                    skipEligibleDirectSongs.Where(song => song.Config.Skip.SkipExisting && song.CanBeSkipped), jl.Cts!.Token);
+            }
+            catch (OperationCanceledException) { }
             foreach (var song in skipEligibleDirectSongs)
             {
                 // Leave unvisited children for the normal cancellation drain below.
@@ -367,7 +374,8 @@ internal sealed class JobOrchestrator
 
                 if (songConfig.Skip.SkipExisting
                     && song.LifecycleState == JobLifecycleState.Pending
-                    && await context.SkipEvaluation.TrySetAlreadyExistsAsync(batchOwner, song, TrackSkipperContext.From(songCtx, songConfig.Skip, songConfig.ResolveSearchSettings())))
+                    && await context.SkipEvaluation.TrySetAlreadyExistsAsync(batchOwner, song,
+                        TrackSkipperContext.From(songCtx, songConfig.Skip, songConfig.ResolveSearchSettings()) with { recorded = recorded }))
                 {
                     existing.Add(song);
                 }

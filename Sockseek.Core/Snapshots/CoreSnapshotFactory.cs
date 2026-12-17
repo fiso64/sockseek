@@ -437,7 +437,7 @@ public static class CoreSnapshotFactory
     }
 
     internal static FileDownloadStateSnapshot CreateFileDownloadState(FileDownloadJob job)
-        => new(job.DownloadPath, job.BytesTransferred, job.FileSize, job.ExistingFileSource, job.Reused, job.PathBeforeIncompleteMove);
+        => new(job.DownloadPath, job.BytesTransferred, job.FileSize, job.ExistingFileSource, job.Reused, job.PathBeforeIncompleteMove, job.RecordedAt);
 
     private static DirectoryDownloadStateSnapshot CreateDirectoryDownloadState(DirectoryDownloadJob job)
     {
@@ -453,7 +453,7 @@ public static class CoreSnapshotFactory
             job.ActiveAttempt?.AttemptNumber,
             job.DownloadPath,
             0, 0, 0, 0, 0, 0, 0,
-            ExistingFileSource: job.ExistingFileSource),
+            ExistingFileSource: job.ExistingFileSource, RecordedAt: job.RecordedAt),
             job.ActiveAttempt?.Plan.TotalKnownBytes ?? 0,
             job.ActiveAttempt?.Plan.UnknownFileSizeCount ?? 0);
     }

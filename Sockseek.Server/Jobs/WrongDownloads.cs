@@ -25,6 +25,11 @@ public sealed class WrongDownloads(JobSubmissions submissions, JobReadService jo
         if (!await submissions.CanSearchAgainAsync(jobId, ct))
             throw new ArgumentException("Only a song or album that was searched for and chosen automatically can be searched again.");
 
+        // The record forgets it before anything searches again: otherwise the next request for it,
+        // a wishlist's later check included, would be skipped as already downloaded.
+        if (persistence.DownloadRecord is { } record && await submissions.DownloadIdentityAsync(jobId, ct) is { } identity)
+            await record.RemoveAsync(identity, ct);
+
         var files = await ReadDownloadedFilesAsync(job, ct);
         // One peer serves a song or an album folder; a fallback download has none to exclude.
         string? peer = files.Select(file => file.Username).FirstOrDefault(username => username != null);

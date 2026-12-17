@@ -43,9 +43,12 @@ internal sealed class DownloadExecutionContext
         SkipEvaluationCoordinator skipEvaluation,
         DownloadRunScope runtime,
         ILoggerFactory loggerFactory,
-        IArtistCatalogue? artists = null)
+        IArtistCatalogue? artists = null,
+        IDownloadRecord? record = null)
     {
         Artists = artists;
+        this.record = record;
+        logger = loggerFactory.CreateLogger<DownloadExecutionContext>();
         EngineSettings = engineSettings;
         ClientManager = clientManager;
         JobSettingsResolver = jobSettingsResolver;
@@ -85,8 +88,12 @@ internal sealed class DownloadExecutionContext
 
     public JobContext Ctx(Job job) => Contexts.Get(job);
 
+    private readonly IDownloadRecord? record;
+    private readonly ILogger logger;
+
     public void UpdateOutputs(Job job, JobContext? prepared, bool indexOnly = false)
     {
+        Record(job);
         if (prepared?.IndexEditor is { IsWritable: true } index)
         {
             index.Observe(job);
@@ -97,6 +104,29 @@ internal sealed class DownloadExecutionContext
             playlist.Observe(job);
             Runtime.Files.RequestOutputUpdate(playlist);
         }
+    }
+
+    // The server's record takes a song downloaded for itself, or an album, however its folder was read:
+    // what was downloaded once is not downloaded again. An album's own files are not announced here,
+    // so they are not recorded as songs.
+    private void Record(Job job)
+    {
+        if (record == null || job.DownloadRecorded || job.TerminalOutcome != JobTerminalOutcome.Succeeded
+            || DownloadIdentity.Of(job) is not { } key) return;
+        RecordedDownload? download = job switch
+        {
+            SongJob { DownloadPath: { Length: > 0 } path } song => new(key, song.Query.Artist, song.Query.Title,
+                Uri(song.Query.URI), path, song.ResolvedPeerTarget?.Username, song.Id, Events.UtcNow()),
+            AlbumJob { DownloadPath: { Length: > 0 } path } album => new(key, album.Query.Artist, album.Query.Album,
+                Uri(album.Query.URI), path, album.ResolvedTarget?.Username, album.Id, Events.UtcNow()),
+            _ => null,
+        };
+        if (download == null) return;
+        job.DownloadRecorded = true;
+        record.Add(download);
+        DownloadLogMessages.JobDecision(logger, job.Id, "recorded as downloaded");
+
+        static string? Uri(string uri) => uri.Length == 0 ? null : uri;
     }
 
     public async Task FlushOutputsAsync(Job root)

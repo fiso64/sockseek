@@ -431,7 +431,8 @@ public sealed class DownloadOutputFile
             if (node.Parent is { } parent) parent.SuccessfulChildren += successful ? 1 : -1;
             node.Successful = successful;
         }
-        if (Kind == OutputFileKind.Index && job is AlbumJob album && ShouldIndexAlbum(album))
+        if (Kind == OutputFileKind.Index && job is AlbumJob album && ShouldIndexAlbum(album)
+            && !(album.ExistingFileSource == ExistingFileSource.DownloadRecord && IsCompleted(PreviousRunResult(album))))
         {
             jobDownloadPaths.TryGetValue(album.Id, out string? pathOverride);
             var (state, reason) = JobToIndexState(album);
@@ -464,6 +465,9 @@ public sealed class DownloadOutputFile
         if (song.ExistingFileSource == ExistingFileSource.Destination) return;
         if (song.ExistingFileSource == ExistingFileSource.CompletionHistory
             && PreviousRunResult(song, song.Config?.Search)?.DownloadPath != song.DownloadPath) return;
+        // The server's record answered before this index was asked: what the index already holds stays.
+        if (song.ExistingFileSource == ExistingFileSource.DownloadRecord
+            && IsCompleted(PreviousRunResult(song, song.Config?.Search))) return;
         var candidate = new IndexEntry { Artist = song.Query.Artist, Album = song.Query.Album,
             Title = song.Query.Title, Length = song.Query.Length, DownloadPath = song.DownloadPath ?? "",
             State = JobToIndexState(song).state, FailureReason = song.FailureReason };
@@ -826,6 +830,8 @@ public sealed class DownloadOutputFile
             Length = song.Query.Length,
         }.ToKey();
     }
+
+    private static bool IsCompleted(IndexEntry? entry) => entry?.State is JobStateOld.Done or JobStateOld.AlreadyExists;
 
     private static bool ShouldIndexAlbum(AlbumJob album)
     {

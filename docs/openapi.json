@@ -14406,6 +14406,13 @@
             "type": "integer",
             "format": "int32",
             "default": 0
+          },
+          "recordedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -15374,6 +15381,13 @@
           "reused": {
             "type": "boolean",
             "default": false
+          },
+          "recordedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -23457,6 +23471,7 @@
           "CompletionHistory",
           "Library",
           "Destination",
+          "DownloadRecord",
           null
         ]
       },

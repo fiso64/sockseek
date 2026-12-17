@@ -3,7 +3,8 @@ using Sockseek.Core.Models;
 
 namespace Sockseek.Core.Jobs;
 
-public enum ExistingFileSource { CompletionHistory, Library, Destination }
+/// <summary>What says a skipped item exists: a list's index, the server's record of its downloads, a music folder, or the destination.</summary>
+public enum ExistingFileSource { CompletionHistory, Library, Destination, DownloadRecord }
 
 // JobOutcome describes the job state transition produced by execution.
 // It should not carry post-commit side effects such as index updates,
@@ -25,6 +26,8 @@ public sealed record JobOutcome
     public FileCandidate? ChosenCandidate { get; private init; }
     public SongDownloadSource DownloadSource { get; private init; }
     public ExistingFileSource? ExistingFileSource { get; private init; }
+    /// <summary>When the server's record says the existing item was downloaded.</summary>
+    public DateTimeOffset? RecordedAt { get; private init; }
     public bool Reused { get; private init; }
 
     internal JobOutcome WithDownloadMetadata(string? path, FileCandidate? candidate = null,
@@ -122,8 +125,8 @@ public sealed record JobOutcome
     }
 
     public static JobOutcome AlreadyExists(string? downloadPath = null,
-        ExistingFileSource source = global::Sockseek.Core.Jobs.ExistingFileSource.Destination)
-        => Skipped(JobSkipReason.AlreadyExists, JobFailureReason.None, downloadPath) with { ExistingFileSource = source };
+        ExistingFileSource source = global::Sockseek.Core.Jobs.ExistingFileSource.Destination, DateTimeOffset? recordedAt = null)
+        => Skipped(JobSkipReason.AlreadyExists, JobFailureReason.None, downloadPath) with { ExistingFileSource = source, RecordedAt = recordedAt };
 
     public static JobOutcome PartialSuccess(
         string? message = null,

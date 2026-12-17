@@ -206,7 +206,7 @@ public sealed record FileDownloadStateSnapshot(
     long BytesTransferred,
     long? FileSize,
     ExistingFileSource? ExistingFileSource = null,
-    bool Reused = false, string? PathBeforeIncompleteMove = null);
+    bool Reused = false, string? PathBeforeIncompleteMove = null, DateTimeOffset? RecordedAt = null);
 
 public sealed record DirectoryDownloadStateSnapshot(
     string Phase,
@@ -223,7 +223,8 @@ public sealed record DirectoryDownloadStateSnapshot(
     ExistingFileSource? ExistingFileSource = null,
     int SkippedFileCount = 0,
     int DownloadedFileCount = 0,
-    int ReusedFileCount = 0);
+    int ReusedFileCount = 0,
+    DateTimeOffset? RecordedAt = null);
 
 public sealed record ExtractJobSnapshotPayload(
     string Input,
