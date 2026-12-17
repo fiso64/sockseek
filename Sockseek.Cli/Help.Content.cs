@@ -482,8 +482,9 @@ Automatic downloads and inputs
     - /artist/... URLs, to download an artist's releases.
 
     Artists
-      Artist links need a Sockseek server with --index-relations on. The server reads the artist's
-      releases from its index.
+      Downloading an artist needs a Sockseek server with --index-relations on. The server reads the
+      artist's releases from its index.
+      In the WebUI, use Artist. On the command line, give the artist's MusicBrainz link.
       - By default, Sockseek downloads the artist's official studio albums and EPs, best known
         first.
       - With --appearances, it also downloads the releases of other artists, such as compilations,
@@ -1241,9 +1242,9 @@ Daemon Options
   --data-dir <path>               Directory for daemon data, including sockseek.db
   --[no-]config-watch             Reload the daemon config file when it changes (default: on)
   --index-relations               Also download which albums and tracks belong to which artist and
-                                  album. Needed for MusicBrainz artist links. Downloads the full
-                                  suggestion index, also while suggestions are off. The relations
-                                  add about 0.5 GB to download and 1.4 GB on disk.
+                                  album. Needed to download artists. Downloads the full suggestion
+                                  index, also while suggestions are off. The relations add about
+                                  0.5 GB to download and 1.4 GB on disk.
   --[no-]docs                     Serve the bundled manual at /docs/ (default: on)
   --[no-]update-check             Ask GitHub daily whether a newer release exists (default: on)
 
@@ -1438,22 +1439,30 @@ Settings
     --search-only                     Keep the results for you to choose from
     --manual                          Run only on request
     --no-search-on-add                Leave a new item for the next run
+    --profile <names>                 Use these profiles for its items
+    <download options>                Use these download options for its items
   sockseek wishlist set <wishlist>    Change a wishlist
     --name <name>                     Rename it
     --download | --search-only        Download what is found, or keep the results
     --automatic | --manual            Run by itself, or only on request
     --search-on-add | --no-search-on-add
                                       Search for a new item at once, or leave it for the next run
+    --profile <names>                 Replace the profiles used for its items
+    <download options>                Add to the download options used for its items
   sockseek wishlist show <wishlist> [<item-id>]
-                                      List a wishlist's items with their IDs, or the songs and
-                                      albums of a playlist, file or artist in it
+                                      List a wishlist's items with their IDs and jobs, or the
+                                      songs and albums of a playlist, file or artist in it
   sockseek wishlist add <wishlist> <input>
-                                      Add a playlist or artist link, or a list file
+                                      Add a playlist or artist link, or a list file. Any other
+                                      text is searched for as typed and kept as a source
     --new-only                        Leave out what it lists now and get only
                                       what it lists later
     --title <title> [--artist <name>] [--album <name>]
                                       Add a song
     --album <album> [--artist <name>] Add an album
+    --profile <names>                 Use these profiles for the item
+    <download options>                Use these download options for the item, such as
+                                      --appearances, -s or -n for an artist
   sockseek wishlist move <wishlist> <item-id> <wishlist>
                                       Move an item to another wishlist
   sockseek wishlist remove <wishlist> <item-id>

@@ -89,7 +89,9 @@ MusicBrainz inputs support:
 
 ### Artists
 
-Artist links need a Sockseek server with `--index-relations` on. The server reads the artist's releases from its index.
+Downloading an artist needs a Sockseek server with `--index-relations` on. The server reads the artist's releases from its index.
+
+In the WebUI, use **Artist**. On the command line, give the artist's MusicBrainz link.
 
 - By default, Sockseek downloads the artist's official studio albums and EPs, best known first.
 - With `--appearances`, it also downloads the releases of other artists, such as compilations, that have a song of the artist's found on none of the artist's own releases.

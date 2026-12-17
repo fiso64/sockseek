@@ -113,9 +113,10 @@ internal static class WishlistEndpoints
             .Produces(StatusCodes.Status404NotFound);
 
         wishlists.MapPost("items/{itemId:guid}/run", async (Guid itemId, WishlistService service, CancellationToken ct) =>
-            await service.RunItemAsync(itemId, ct) ? Results.Accepted() : Results.NotFound())
+            OkOrNotFound(await service.RunItemAsync(itemId, ct)))
             .WithSummary("Checks one item now, with an ordinary search.")
-            .Produces(StatusCodes.Status202Accepted)
+            .WithDescription("Nothing starts for an item that is excluded or already being checked.")
+            .Produces<RunWishlistResponseDto>()
             .Produces(StatusCodes.Status404NotFound);
     }
 

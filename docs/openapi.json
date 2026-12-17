@@ -10609,6 +10609,7 @@
           "Wishlists"
         ],
         "summary": "Checks one item now, with an ordinary search.",
+        "description": "Nothing starts for an item that is excluded or already being checked.",
         "parameters": [
           {
             "name": "itemId",
@@ -10621,8 +10622,15 @@
           }
         ],
         "responses": {
-          "202": {
-            "description": "Accepted"
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunWishlistResponseDto"
+                }
+              }
+            }
           },
           "404": {
             "description": "Not Found"

@@ -108,7 +108,7 @@
   class="search-history-row" class:panel={separate} class:inset={separate} class:automatic-history-row={!search}>
   <button type="button" data-testid={`${testId}-open`} data-keyboard-focus class="search-history-open"
     class:automatic-history-open={!search} class:unmarked={!mark} aria-disabled={!job && entry?.openable === false} onclick={() => { if (entry) entry.open(); else if (job) onopen?.(job); }}>
-    {#if mark}<span class="file-type-mark job-kind-mark" data-kind={mark.tone} role="img" aria-label={typeLabel} title={typeLabel}>{mark.word}</span>{/if}
+    {#if mark}<span class="file-type-mark job-kind-mark" data-kind={mark.tone} role="img" aria-label={typeLabel ?? mark.word} title={typeLabel}>{mark.word}</span>{/if}
     <span class="search-history-copy">
       <span class="search-history-query">{title}</span>
       <!-- No whitespace between parts: the separators supply the spacing. -->

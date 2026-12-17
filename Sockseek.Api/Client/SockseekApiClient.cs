@@ -1051,6 +1051,13 @@ public sealed class SockseekApiClient
     public Task<RunWishlistResponseDto> RunWishlistAsync(Guid wishlistId, CancellationToken ct = default)
         => PostWithoutBodyAsync<RunWishlistResponseDto>($"api/wishlists/{wishlistId}/run", ct);
 
+    /// <summary>The wishlist was looked at: what it found is no longer counted as new.</summary>
+    public async Task MarkWishlistSeenAsync(Guid wishlistId, CancellationToken ct = default)
+    {
+        using var response = await http.PostAsync($"api/wishlists/{wishlistId}/seen", content: null, ct);
+        await EnsureSuccessAsync(response, ct);
+    }
+
     public Task<IReadOnlyList<WishlistItemDto>> GetWishlistItemsAsync(Guid wishlistId, CancellationToken ct = default)
         => GetRequiredAsync<IReadOnlyList<WishlistItemDto>>($"api/wishlists/{wishlistId}/items", ct);
 
@@ -1078,11 +1085,8 @@ public sealed class SockseekApiClient
     public Task DeleteWishlistItemAsync(Guid itemId, CancellationToken ct = default)
         => DeleteRequiredAsync($"api/wishlists/items/{itemId}", ct);
 
-    public async Task RunWishlistItemAsync(Guid itemId, CancellationToken ct = default)
-    {
-        using var response = await http.PostAsync($"api/wishlists/items/{itemId}/run", content: null, ct);
-        await EnsureSuccessAsync(response, ct);
-    }
+    public Task<RunWishlistResponseDto> RunWishlistItemAsync(Guid itemId, CancellationToken ct = default)
+        => PostWithoutBodyAsync<RunWishlistResponseDto>($"api/wishlists/items/{itemId}/run", ct);
 
     /// <summary>Searches again for an automatic download that fetched the wrong thing, without the peer it came from.</summary>
     public Task<WrongDownloadResponseDto> MarkWrongDownloadAsync(Guid jobId, WrongDownloadRequestDto request, CancellationToken ct = default)

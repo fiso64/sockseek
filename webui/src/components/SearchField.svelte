@@ -79,9 +79,15 @@
   let completionsLoadingMore = $state(false);
   let moreRequest: AbortController | null = null;
   let completionList = $state<HTMLUListElement>();
+  // The pointer moved the highlight: its row is in view already, and scrolling to it makes the list creep.
+  let pointed = false;
   // The highlighted row stays in view as the keyboard moves past the list's edge.
   $effect(() => {
     const index = completionIndex;
+    if (pointed) {
+      pointed = false;
+      return;
+    }
     if (index >= 0) completionList?.querySelectorAll('[role="option"]')[index]?.scrollIntoView({ block: 'nearest' });
   });
   // The "Show more" row follows the suggestions in keyboard order.
@@ -89,6 +95,7 @@
   // The text a chosen suggestion inserted: suggesting it again would only repeat it.
   // Kept with the kind of suggestion: an artist chosen in the artist field still leads to
   // album or track suggestions for it in the empty title field.
+  // Typing forgets it: text edited back to what was chosen is typed text, and is suggested for.
   let chosenText = '';
   // The split field last focused: the artist field suggests artists.
   let splitField = $state<'artist' | 'title'>('title');
@@ -475,6 +482,12 @@
       if (insertOptions(item).some(choice => choice.option === option)) chooseCompletion(item, option);
       return;
     }
+    // The rows still showing answer the previous text, and the resting highlight is on the first
+    // of them: Enter waits for the rows of what was typed.
+    if (showCompletions && highlightFirst && completionsLoading && event.key === 'Enter' && !event.altKey && !event.metaKey && !event.shiftKey) {
+      event.preventDefault();
+      return;
+    }
     // Ctrl+Enter on a suggestion inserts it and downloads, as it does for typed text.
     if (showCompletions && event.key === 'Enter' && event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey
       && completionIndex >= 0 && completionIndex < completions.length) {
@@ -483,7 +496,10 @@
       return;
     }
     if (showCompletions && completions.length > 0 && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+      // Right opens a row's options only where it has nothing left to do in the text.
+      const input = event.currentTarget as HTMLInputElement;
       if (event.key === 'ArrowRight' && completionIndex >= 0 && completionIndex < completions.length
+        && input.selectionStart === input.value.length && input.selectionEnd === input.value.length
         && insertOptions(completions[completionIndex]!).length) {
         event.preventDefault();
         openInsertOptions(completionIndex);
@@ -567,6 +583,7 @@
 
       <div bind:this={bar} class="field-group search-bar" class:has-mode-picker={picker} class:compact class:simple={value.mode === 'simple'} class:split={value.mode === 'split'}
         class:both-fields-selected={bothFieldsSelected && value.mode === 'split'} onfocusout={() => bothFieldsSelected = false}
+        oninput={() => (chosenText = '')}
         onfocusin={(event) => { const focused = (event.target as HTMLElement).id; if (focused === `${id}-artist` || focused === `${id}-title`) splitField = focused === `${id}-artist` ? 'artist' : 'title'; }}>
         {#if value.mode === 'simple'}
           <input id={`${id}-simple`} value={value.query} disabled={busy} {placeholder} autocomplete="off" spellcheck="false" aria-label={placeholder.replace('…', '')} oninput={handleInput} onkeydown={keydown} />
@@ -610,8 +627,10 @@
         {/each}
       {:else}
       {#each completions as item, index (index)}
-        <!-- Pointing at a row selects it, so Enter takes the row the pointer is on. -->
-        <li role="option" aria-selected={index === completionIndex} onpointermove={() => (completionIndex = index)}>
+        <!-- Where Enter always takes a row, it takes the one the pointer is on. Elsewhere Enter
+             without the arrows searches the typed text, wherever the pointer rests. -->
+        <li role="option" aria-selected={index === completionIndex}
+          onpointermove={() => { if (highlightFirst && completionIndex !== index) { pointed = true; completionIndex = index; } }}>
           <button type="button" tabindex="-1" class="menu-item search-completion" class:active={index === completionIndex}
             onpointerdown={(event) => event.preventDefault()} onclick={() => chooseCompletion(item)}>
             {#if completionCovers}

@@ -1,3 +1,8 @@
+<script lang="ts" module>
+  // Which sources are open outlives the page: opening a job and coming back shows them as they were.
+  let opened = $state.raw<ReadonlyMap<string, number>>(new Map());
+</script>
+
 <script lang="ts">
   import { DaemonApiError } from '../../api/http';
   import { untrack } from 'svelte';
@@ -43,6 +48,15 @@
     oncompose: (target: WishlistTarget, start: NewJobStart | null) => void;
   } = $props();
 
+  // A run of a whole wishlist changes many items in a moment: they are read together, not once per change.
+  let changes = $state(untrack(() => revision));
+  let pending: ReturnType<typeof setTimeout> | undefined;
+  $effect(() => {
+    if (revision === changes || pending) return;
+    pending = setTimeout(() => { pending = undefined; changes = revision; }, 300);
+  });
+  $effect(() => () => clearTimeout(pending));
+
   // Phones show the list or one wishlist, never both.
   let wishlists = $state.raw<Wishlist[] | null>(null);
   let items = $state.raw<{ wishlistId: string; rows: Item[] } | null>(null);
@@ -67,7 +81,8 @@
   // What was new when the wishlist was opened stays under that heading while it is looked at:
   // opening an item marks it seen, and the row should not jump away under the pointer.
   let keptNew = $state.raw<{ wishlistId: string; ids: ReadonlySet<string> }>({ wishlistId: '', ids: new Set() });
-  const isNew = (item: Item) => Boolean(item.hasNews) || keptNew.ids.has(item.itemId);
+  // One whose download turned out wrong is looked for again, and is not new any more.
+  const isNew = (item: Item) => Boolean(item.hasNews) || (keptNew.ids.has(item.itemId) && item.state !== 'Waiting');
   let itemSections = $derived.by(() => {
     const groups = [
       { id: 'new', title: searchOnly ? 'New results' : 'Newly downloaded', rows: (rows ?? []).filter(isNew) },
@@ -75,24 +90,30 @@
       { id: 'done', title: searchOnly ? 'Found' : 'Downloaded', rows: (rows ?? []).filter(item => !isNew(item) && item.state !== 'Waiting') },
     ].filter(group => group.rows.length);
     // Counted as the wishlist counts: songs and albums, those a playlist, file or artist lists among them.
-    const wanted = (item: Item) => (item.memberCount ?? 0) + (item.excludedMemberCount ?? 0) > 0 ? item.memberCount ?? 0 : 1;
-    return groups.map(group => ({ ...group, headed: groups.length > 1, count: group.rows.reduce((sum, item) => sum + wanted(item), 0) }));
+    // Under "Remaining" a source counts for what it still waits for.
+    const wanted = (item: Item, remaining: boolean) => (item.memberCount ?? 0) + (item.excludedMemberCount ?? 0) > 0
+      ? (remaining ? item.waitingMemberCount : item.memberCount) ?? 0 : 1;
+    return groups.map(group => ({ ...group, headed: groups.length > 1,
+      count: group.rows.reduce((sum, item) => sum + wanted(item, group.id === 'remaining'), 0) }));
   });
   // A source opens into the songs and albums it lists, read while it is open.
   const memberPage = 200;
-  let opened = $state.raw<ReadonlyMap<string, number>>(new Map());
   let members = $state.raw<ReadonlyMap<string, Item[]>>(new Map());
   const isSource = (item: Item) => item.request.job.kind === 'Extract' && !item.parentItemId;
   // Only of sources still on the list: one that was removed while open has nothing to read.
   const openedIds = $derived((items?.rows ?? []).filter(item => opened.has(item.itemId)).map(item => item.itemId).sort().join(','));
   $effect(() => {
-    revision;
+    changes;
     const ids = openedIds ? openedIds.split(',') : [];
     if (!connected || !ids.length) return;
     const abort = new AbortController();
     for (const id of ids) {
       daemonApi.getWishlistItemMembers(id, abort.signal).then(next => {
-        if (!abort.signal.aborted) members = new Map(untrack(() => members)).set(id, next);
+        if (abort.signal.aborted) return;
+        // What is being excluded or included right now shows as asked, whatever this read saw.
+        const asked = untrack(() => excluding);
+        members = new Map(untrack(() => members)).set(id, asked.size
+          ? next.map(item => asked.has(item.itemId) ? { ...item, excluded: asked.get(item.itemId)! } : item) : next);
       }, cause => {
         if (abort.signal.aborted) return;
         // Removed while it was open: there is nothing to show, and nothing went wrong.
@@ -162,12 +183,14 @@
     });
   }
 
+  $effect(() => { selectedId; actionError = null; });
+
   function failed(cause: unknown): Error {
     return cause instanceof Error ? cause : new Error(String(cause));
   }
 
   $effect(() => {
-    revision;
+    changes;
     if (!connected) return;
     const abort = new AbortController();
     daemonApi.getWishlists(abort.signal).then(next => {
@@ -181,7 +204,7 @@
   });
 
   $effect(() => {
-    revision;
+    changes;
     const id = selectedId;
     if (!connected || !id) return;
     const abort = new AbortController();
@@ -281,6 +304,7 @@
     catch (cause) { actionError = failed(cause); }
   }
 
+  let excluding = $state.raw<ReadonlyMap<string, boolean>>(new Map());
   // Shown at once; the daemon's answer, or the next read, puts right whatever it did not accept.
   async function setExcluded(member: Item, excluded: boolean): Promise<void> {
     const sourceId = member.parentItemId!;
@@ -289,11 +313,16 @@
       if (listed) members = new Map(members).set(sourceId, listed.map(item => item.itemId === member.itemId ? change(item) : item));
     };
     show(item => ({ ...item, excluded }));
+    excluding = new Map(excluding).set(member.itemId, excluded);
     actionError = null;
     try { await daemonApi.setWishlistItemExcluded(member.itemId, excluded); }
     catch (cause) {
       show(item => ({ ...item, excluded: member.excluded }));
       actionError = failed(cause);
+    }
+    finally {
+      // A later request for the same row is the one that counts.
+      if (excluding.get(member.itemId) === excluded) { const next = new Map(excluding); next.delete(member.itemId); excluding = next; }
     }
   }
 

@@ -10553,7 +10553,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Checks one item now, with an ordinary search. */
+        /**
+         * Checks one item now, with an ordinary search.
+         * @description Nothing starts for an item that is excluded or already being checked.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -10565,12 +10568,14 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Accepted */
-                202: {
+                /** @description OK */
+                200: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["RunWishlistResponseDto"];
+                    };
                 };
                 /** @description Authentication required or credential expired/revoked. */
                 401: {

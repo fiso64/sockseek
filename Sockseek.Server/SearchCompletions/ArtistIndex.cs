@@ -105,18 +105,16 @@ public sealed partial class ArtistIndex(string directory) : IArtistCatalogue
             command.CommandText = "ATTACH $path AS recent";
             command.Parameters.AddWithValue("$path", recent);
             await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            command.CommandText = "SELECT count(*) FROM recent.sqlite_schema WHERE name = 'artist_album'";
-            if (Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false)) > 0)
-                sources.Add(("recent", "recent.artist_{0}", "r.{0}", "r.artist = $mbid"));
+            sources.Add(("recent", "recent.artist_{0}", "r.{0}", "r.artist = $mbid"));
         }
         command.CommandText = artist is null ? "SELECT name FROM recent.artist WHERE mbid = $mbid"
             : $"SELECT name FROM {Files[artist.Value & 1].Name}.artist WHERE rank = $artist >> 1";
         if (sources.Count == 0 || await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is not string artistName)
             return null;
 
-        const string album = "al.mbid, al.title, ac.name, y.name, al.secondary, al.bootleg, al.min_tracks, al.max_tracks, al.listeners";
+        const string album = "al.mbid, al.title, ac.name, y.name, al.secondary, al.bootleg, al.min_tracks, al.max_tracks, al.listeners, al.year";
         command.CommandText = string.Join(" UNION ALL ", sources.Select(source => $"""
-            SELECT {album} FROM {string.Format(source.Relation, "album")} r JOIN {source.File}.album al ON al.rank = {string.Format(source.Rank, "album")}
+            SELECT {album}, {Recent(source.File)} FROM {string.Format(source.Relation, "album")} r JOIN {source.File}.album al ON al.rank = {string.Format(source.Rank, "album")}
             JOIN {source.File}.credit ac ON ac.id = al.credit LEFT JOIN {source.File}.album_type y ON y.id = al.type
             WHERE {string.Format(source.Where, "album")}
             """));
@@ -130,35 +128,36 @@ public sealed partial class ArtistIndex(string directory) : IArtistCatalogue
             return new(artistName, Catalogue(albums), []);
 
         command.CommandText = string.Join(" UNION ALL ", sources.Select(source => $"""
-            SELECT t.title, c.name, t.length, t.listeners, {album}
+            SELECT t.title, c.name, t.length, t.listeners, t.year, {album}, {Recent(source.File)}
             FROM {string.Format(source.Relation, "track")} r JOIN {source.File}.track t ON t.rank = {string.Format(source.Rank, "track")}
             JOIN {source.File}.credit c ON c.id = t.credit LEFT JOIN {source.File}.album al ON al.rank = t.album
             LEFT JOIN {source.File}.credit ac ON ac.id = al.credit LEFT JOIN {source.File}.album_type y ON y.id = al.type
             WHERE {string.Format(source.Where, "track")}
             """));
-        var tracks = new List<(CatalogueTrack Track, long Listeners)>();
+        var tracks = new List<(CatalogueTrack Track, Standing Standing)>();
         var appearances = new Dictionary<Guid, Album>();
         await using (SqliteDataReader reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
             {
                 string title = reader.GetString(0);
-                Album? home = ReadAlbum(reader, 4);
+                Album? home = ReadAlbum(reader, 5);
                 bool theirs = home is null || own.ContainsKey(home.Id);
                 if (home?.Bootleg == true || !theirs && RemixNote().Match(title) is { Success: true } note
                     && !note.Value.Contains(artistName, StringComparison.OrdinalIgnoreCase))
                     continue;
                 if (request.Tracks)
-                    tracks.Add((new(reader.GetString(1), title, home?.Title, reader.IsDBNull(2) ? null : reader.GetInt32(2)), reader.GetInt64(3)));
+                    tracks.Add((new(reader.GetString(1), title, home?.Title, reader.IsDBNull(2) ? null : reader.GetInt32(2)),
+                        new(reader.GetBoolean(15), reader.GetInt64(3), reader.IsDBNull(4) ? null : reader.GetInt32(4))));
                 else if (!theirs && home!.Wanted(appearance: true))
                     appearances[home.Id] = home;
             }
         return request.Tracks
-            ? new(artistName, [], tracks.OrderByDescending(track => track.Listeners).Select(track => track.Track).ToList())
+            ? new(artistName, [], tracks.OrderBy(track => track.Standing.Recent).ThenByDescending(track => track.Standing.Order).Select(track => track.Track).ToList())
             : new(artistName, Catalogue(albums.Concat(appearances.Values)), []);
     }
 
     private static List<CatalogueAlbum> Catalogue(IEnumerable<Album> albums)
-        => albums.OrderByDescending(album => album.Listeners)
+        => albums.OrderBy(album => album.Standing.Recent).ThenByDescending(album => album.Standing.Order)
             .Select(album => new CatalogueAlbum(album.Artist == VariousArtists ? null : album.Artist, album.Title, album.MinTracks, album.MaxTracks))
             .ToList();
 
@@ -170,12 +169,23 @@ public sealed partial class ArtistIndex(string directory) : IArtistCatalogue
         int? Number(int ordinal) => reader.IsDBNull(first + ordinal) ? null : reader.GetInt32(first + ordinal);
         return new(new Guid(Convert.ToHexString((byte[])reader.GetValue(first))), reader.GetString(first + 1), reader.GetString(first + 2),
             reader.IsDBNull(first + 3) ? null : reader.GetString(first + 3), reader.IsDBNull(first + 4) ? null : reader.GetString(first + 4),
-            reader.GetBoolean(first + 5), Number(6), Number(7), reader.GetInt64(first + 8));
+            reader.GetBoolean(first + 5), Number(6), Number(7), new(reader.GetBoolean(first + 10), reader.GetInt64(first + 8), Number(9)));
+    }
+
+    private static int Recent(string file) => file == "recent" ? 1 : 0;
+
+    /// <summary>
+    /// Where a row comes among the artist's: the base's by their listeners, then recent.db's, newest first.
+    /// recent.db counts the artist's listeners for each of its rows, which says nothing of the row.
+    /// </summary>
+    private readonly record struct Standing(bool Recent, long Listeners, int? Year)
+    {
+        public long Order => Recent ? Year ?? 0 : Listeners;
     }
 
     /// <param name="Secondary">MusicBrainz's secondary types, such as Live+Compilation.</param>
     private sealed record Album(Guid Id, string Title, string Artist, string? Type, string? Secondary, bool Bootleg,
-        int? MinTracks, int? MaxTracks, long Listeners)
+        int? MinTracks, int? MaxTracks, Standing Standing)
     {
         /// <summary>
         /// Official albums and EPs of new studio material: no live albums, remixes, demos or the artist's own

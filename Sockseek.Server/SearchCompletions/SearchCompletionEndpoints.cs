@@ -74,8 +74,7 @@ internal static class SearchCompletionEndpoints
         string? artist = null,
         int offset = 0)
     {
-        // Artists are also what a download of an artist is chosen from, with suggestions off.
-        if (!options.Value.WebUi.SearchCompletions && !(options.Value.IndexRelations && kind == "artist"))
+        if (!Suggests(options.Value, artist: kind == "artist"))
             return Disabled();
         SearchCompletionKind? parsed = kind switch
         {
@@ -100,7 +99,7 @@ internal static class SearchCompletionEndpoints
         long? deezer = null,
         string? archive = null)
     {
-        if (!options.Value.WebUi.SearchCompletions || !options.Value.WebUi.SearchCompletionCovers)
+        if (!Suggests(options.Value, artist: false) || !options.Value.WebUi.SearchCompletionCovers)
             return Disabled();
         // The archive's image is addressed as release/image; nothing else reaches its address.
         if (archive is not null && (archive.Split('/') is not [var release, var image]
@@ -122,7 +121,7 @@ internal static class SearchCompletionEndpoints
         long? deezer = null,
         Guid? artist = null)
     {
-        if (!options.Value.WebUi.SearchCompletions || !options.Value.WebUi.SearchCompletionCovers)
+        if (!Suggests(options.Value, artist: true) || !options.Value.WebUi.SearchCompletionCovers)
             return Disabled();
         if (deezer is null && artist is null)
             return Results.BadRequest(new ApiErrorDto("Give the artist's Deezer id or MBID.", "invalid-artist"));
@@ -132,6 +131,10 @@ internal static class SearchCompletionEndpoints
         response.Headers.CacheControl = "private, max-age=604800, immutable";
         return Results.Bytes(picture.Bytes, picture.ContentType);
     }
+
+    // Artists are also what a download of an artist is chosen from, with suggestions off.
+    private static bool Suggests(ServerOptions options, bool artist)
+        => options.WebUi.SearchCompletions || options.IndexRelations && artist;
 
     private static IResult Disabled()
         => Results.NotFound(new ApiErrorDto("Search completions are off.", "completions-disabled"));

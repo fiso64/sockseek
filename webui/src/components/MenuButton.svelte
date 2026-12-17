@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import type { AppIconName } from '../app/icons';
-  import { anchoredMenu, menuKeys } from '../lib/anchored-menu';
+  import { anchoredMenu, focusMenuItem, menuDismiss, menuKeys } from '../lib/anchored-menu';
   import Icon from './Icon.svelte';
 
   /** A button that opens a menu of actions below it. The menu's items are its children;
@@ -22,31 +22,35 @@
   } = $props();
   let root = $state<HTMLSpanElement>();
   let button = $state<HTMLButtonElement>();
+  let menu = $state<HTMLDivElement>();
   let open = $state(false);
 
   function toggle(): void {
     open = !open;
     if (open) onopen?.();
   }
-  function close(): void {
+  function close(refocus: boolean): void {
     if (!open) return;
     open = false;
-    button?.focus();
+    if (refocus) button?.focus();
+  }
+  // The focus is still on the button when the menu's items arrive after it opens.
+  function buttonKeydown(event: KeyboardEvent): void {
+    if (!open || (event.key !== 'ArrowDown' && event.key !== 'ArrowUp')) return;
+    event.preventDefault();
+    focusMenuItem(menu, event.key === 'ArrowUp');
   }
 </script>
 
-<svelte:window
-  onpointerdown={(event) => { if (open && !root?.contains(event.target as Node)) open = false; }}
-  onkeydown={(event) => { if (open && event.key === 'Escape') { event.preventDefault(); close(); } }} />
-
 <span class="menu-button" bind:this={root}>
   <button bind:this={button} type="button" class={buttonClass} data-testid={testId} aria-haspopup="menu" aria-expanded={open}
-    aria-label={label} title={label} {disabled} onclick={toggle}>
+    aria-label={label} title={label} {disabled} onclick={toggle} onkeydown={buttonKeydown}>
     {#if icon}<Icon name={icon} />{/if}{#if text}<span>{text}</span>{/if}
   </button>
   {#if open}
-    <div class={`popover-panel row-menu ${menuClass}`} role="menu" aria-label={label} use:anchoredMenu={{ anchor: button, align }} use:menuKeys>
-      {@render children(close)}
+    <div bind:this={menu} class={`popover-panel row-menu ${menuClass}`} role="menu" aria-label={label}
+      use:anchoredMenu={{ anchor: button, align }} use:menuKeys use:menuDismiss={{ root, close }}>
+      {@render children(() => close(true))}
     </div>
   {/if}
 </span>

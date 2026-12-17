@@ -16,8 +16,10 @@ namespace Sockseek.Server.SearchCompletions;
 /// <remarks>
 /// Each release has a manifest per index format; a daemon reads only the format it
 /// understands, so a release that changes the format leaves older daemons on their
-/// last index. Files are decompressed beside their place and checked before they
-/// replace it, so a failed download leaves the index as it was.
+/// last index. Files are decompressed beside their place and checked, and replace it
+/// together once all have arrived, so a failed download leaves the index as it was and
+/// the relations never meet files of another release. The record of what is installed
+/// names a file only while it is in place.
 /// </remarks>
 public sealed class SearchCompletionIndex(
     IOptions<ServerOptions> options,
@@ -32,6 +34,7 @@ public sealed class SearchCompletionIndex(
     private const string Releases = "https://github.com/fiso64/sockseek-search-index/releases/";
     private const string InstalledFile = "installed.json";
     private static readonly TimeSpan Interval = TimeSpan.FromHours(24);
+    private static readonly TimeSpan RetryInterval = TimeSpan.FromMinutes(15);
     private static readonly TimeSpan ProgressInterval = TimeSpan.FromMilliseconds(500);
     // A whole file may take hours on a slow line; a connection that stops delivering is given up.
     private static readonly TimeSpan StallTimeout = TimeSpan.FromMinutes(1);
@@ -42,6 +45,10 @@ public sealed class SearchCompletionIndex(
     private readonly SemaphoreSlim wake = new(0);
     // Written by the sync loop only; the state published shows it.
     private SearchIndexDownloadDto? download;
+    // The files the record names, for the state published from other threads.
+    private volatile IReadOnlySet<string> recorded = new HashSet<string>();
+    // A check that left the chosen index unusable for want of the manifest or of a finished swap.
+    private bool retrySoon;
     // The running check, which a different choice of index stops.
     private readonly Lock syncLock = new();
     private CancellationTokenSource? sync;
@@ -109,7 +116,7 @@ public sealed class SearchCompletionIndex(
                     lock (syncLock)
                         sync = null;
                 }
-                await wake.WaitAsync(Interval, stoppingToken).ConfigureAwait(false);
+                await wake.WaitAsync(retrySoon ? RetryInterval : Interval, stoppingToken).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
@@ -122,13 +129,14 @@ public sealed class SearchCompletionIndex(
     /// <summary>Downloads what the chosen index lacks and removes what it no longer needs: everything while suggestions and relations are off.</summary>
     internal async Task SyncAsync(CancellationToken cancellationToken)
     {
+        retrySoon = false;
         string? index = Choice(options.Value);
+        Installed installed = ReadInstalled();
         // Without an index on disk, a chosen one shows as starting at once, not after the manifest arrives.
-        bool complete = OnDisk(index == "relations" ? RelationsFiles : ["index.db"]);
+        bool complete = index == "relations" ? IsInstalled(RelationsFiles) : OnDisk("index.db");
         if (index is not null && (download is null || download.Error is not null) && !complete)
             download = new(0, 0);
         Publish();
-        Installed installed = ReadInstalled();
         if (index is null)
         {
             RemoveExcept(installed, []);
@@ -150,6 +158,7 @@ public sealed class SearchCompletionIndex(
                 return;
             }
             Fail(exception, "Could not read the search index manifest");
+            retrySoon = true;
             return;
         }
 
@@ -172,21 +181,51 @@ public sealed class SearchCompletionIndex(
         long done = 0;
         download = new(0, total);
         Publish();
+        Directory.CreateDirectory(directory);
         try
         {
-            Directory.CreateDirectory(directory);
-            foreach (ManifestFile file in missing)
+            try
             {
-                await InstallAsync(file, done, total, cancellationToken).ConfigureAwait(false);
-                done += file.DownloadBytes;
-                installed.Files[file.Name] = file.Sha256;
+                foreach (ManifestFile file in missing)
+                {
+                    await FetchAsync(file, done, total, cancellationToken).ConfigureAwait(false);
+                    done += file.DownloadBytes;
+                }
+            }
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                Fail(exception, $"Could not download search index {manifest.Version}");
+                return;
+            }
+            try
+            {
+                // The record lets go of the files first, so a swap cut short leaves them missing rather than mixed.
+                foreach (ManifestFile file in missing)
+                    installed.Files.Remove(file.Name);
+                WriteInstalled(installed);
+                foreach (ManifestFile file in missing)
+                {
+                    string path = Path.Combine(directory, file.Name);
+                    // Suggestions read the file through pooled connections; let them go before replacing it.
+                    SearchCompletionService.Release(path);
+                    File.Move(path + ".part", path, overwrite: true);
+                    // A query that opened the old file meanwhile would keep it alive in the pool.
+                    SearchCompletionService.Release(path);
+                    installed.Files[file.Name] = file.Sha256;
+                }
                 WriteInstalled(installed with { Version = manifest.Version });
             }
+            catch (Exception exception)
+            {
+                Fail(exception, $"Could not install search index {manifest.Version}");
+                retrySoon = true;
+                return;
+            }
         }
-        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        finally
         {
-            Fail(exception, $"Could not download search index {manifest.Version}");
-            return;
+            foreach (ManifestFile file in missing)
+                File.Delete(Path.Combine(directory, file.Name) + ".part");
         }
         download = null;
         Publish();
@@ -194,9 +233,10 @@ public sealed class SearchCompletionIndex(
             TimeProvider.System.GetElapsedTime(started));
     }
 
-    private async Task InstallAsync(ManifestFile file, long done, long total, CancellationToken cancellationToken)
+    /// <summary>Downloads a file and checks it, leaving it beside its place as its .part.</summary>
+    private async Task FetchAsync(ManifestFile file, long done, long total, CancellationToken cancellationToken)
     {
-        string path = Path.Combine(directory, file.Name), part = path + ".part", packed = path + ".br.part";
+        string part = Path.Combine(directory, file.Name) + ".part", packed = Path.Combine(directory, file.Name) + ".br.part";
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         try
         {
@@ -217,16 +257,10 @@ public sealed class SearchCompletionIndex(
                 if (cause is null) throw;
                 System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(cause);
             }
-            // Suggestions read the file through pooled connections; let them go before replacing it.
-            SearchCompletionService.Release(path);
-            File.Move(part, path, overwrite: true);
-            // A query that opened the old file meanwhile would keep it alive in the pool.
-            SearchCompletionService.Release(path);
         }
         finally
         {
             File.Delete(packed);
-            File.Delete(part);
         }
     }
 
@@ -330,11 +364,13 @@ public sealed class SearchCompletionIndex(
         bool relationsOnly = options.Value.IndexRelations && OnDisk("index.db", "long-tail.db");
         state.UpdateSearchCompletions(web.SearchCompletions
             ? new(web.SearchCompletionCovers, index, File.Exists(Path.Combine(directory, "index.db")), index is null || relationsOnly ? null : download)
-            : null, options.Value.IndexRelations ? new(OnDisk(RelationsFiles), download) : null);
+            : null, options.Value.IndexRelations ? new(IsInstalled(RelationsFiles), download) : null);
     }
 
     private static readonly string[] RelationsFiles = ["index.db", "long-tail.db", "relations.db"];
     private bool OnDisk(params string[] files) => files.All(file => File.Exists(Path.Combine(directory, file)));
+    // In place and whole: files are recorded only as the set they were installed in.
+    private bool IsInstalled(string[] files) => files.All(recorded.Contains) && OnDisk(files);
 
     private async Task<Manifest> FetchManifestAsync(CancellationToken cancellationToken)
     {
@@ -346,16 +382,25 @@ public sealed class SearchCompletionIndex(
 
     private Installed ReadInstalled()
     {
+        Installed installed;
         try
         {
             using FileStream stream = File.OpenRead(Path.Combine(directory, InstalledFile));
-            return JsonSerializer.Deserialize<Installed>(stream, Json) ?? new(null, []);
+            installed = JsonSerializer.Deserialize<Installed>(stream, Json) ?? new(Format, null, []);
         }
         catch (Exception exception) when (exception is IOException or JsonException or UnauthorizedAccessException)
         {
             // Without a record, every file counts as missing and is downloaded again.
-            return new(null, []);
+            installed = new(Format, null, []);
         }
+        if (installed.Format != Format)
+        {
+            // Files of another format are not ones this daemon can read, so they do not wait for their replacements.
+            RemoveExcept(installed, []);
+            installed = new(Format, null, []);
+        }
+        recorded = installed.Files.Keys.ToHashSet();
+        return installed;
     }
 
     private void WriteInstalled(Installed installed)
@@ -363,6 +408,7 @@ public sealed class SearchCompletionIndex(
         string path = Path.Combine(directory, InstalledFile);
         File.WriteAllText(path + ".part", JsonSerializer.Serialize(installed, Json));
         File.Move(path + ".part", path, overwrite: true);
+        recorded = installed.Files.Keys.ToHashSet();
     }
 
     private static HttpClient CreateClient(HttpMessageHandler? handler)
@@ -378,7 +424,7 @@ public sealed class SearchCompletionIndex(
     /// <param name="Asset">The compressed file's name among the release's assets.</param>
     private sealed record ManifestFile(string Name, string Index, string Release, string Asset, long DownloadBytes, long DiskBytes, string Sha256);
     private sealed record Manifest(string Version, List<ManifestFile> Files);
-    private sealed record Installed(string? Version, Dictionary<string, string> Files);
+    private sealed record Installed(int Format, string? Version, Dictionary<string, string> Files);
 
     /// <summary>A file being written, which a reader follows up to where the writer has got.</summary>
     private sealed class GrowingFile(FileStream output)

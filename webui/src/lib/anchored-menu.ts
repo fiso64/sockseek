@@ -52,7 +52,7 @@ function placeMenu(node: HTMLElement, options: AnchoredMenuOptions): void {
  * Positions an anchored popup menu inside the viewport and flips it above the
  * trigger when there is not enough room below. The browser's popover layer keeps
  * it above row stacking contexts and outside ancestor clipping. Components still
- * own open/close state, outside clicks and Escape.
+ * own open/close state; `menuDismiss` closes on outside clicks and Escape.
  */
 export function anchoredMenu(node: HTMLElement, initial: AnchoredMenuOptions) {
   let options = initial;
@@ -185,25 +185,57 @@ export function anchoredPopover(node: HTMLElement, initial: AnchoredPopoverOptio
   };
 }
 
+const menuItemsOf = (node: HTMLElement) =>
+  [...node.querySelectorAll<HTMLElement>(':is([role="menuitem"], [role="menuitemradio"]):not(:disabled)')]
+    .filter(item => item.closest('[role="menu"]') === node);
+
+/** Moves the focus to a menu's first item, or its last. */
+export function focusMenuItem(node: HTMLElement | undefined, last = false): void {
+  if (node) menuItemsOf(node).at(last ? -1 : 0)?.focus();
+}
+
 /**
  * Keyboard use of a menu: the first item takes the focus when the menu opens,
  * and the arrow keys, Home and End move between its items. Items of a submenu
  * belong to that menu.
  */
 export function menuKeys(node: HTMLElement, options: { focus?: boolean } = {}): { destroy: () => void } {
-  const items = () => [...node.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)')]
-    .filter(item => item.closest('[role="menu"]') === node);
   const keydown = (event: KeyboardEvent) => {
-    const all = items();
+    const all = menuItemsOf(node);
+    // -1 when the focus is on the panel itself: down then takes the first item, up the last.
     const at = all.indexOf(document.activeElement as HTMLElement);
     const next = event.key === 'ArrowDown' ? all[(at + 1) % all.length]
-      : event.key === 'ArrowUp' ? all[(at - 1 + all.length) % all.length]
+      : event.key === 'ArrowUp' ? all.at(at <= 0 ? -1 : at - 1)
       : event.key === 'Home' ? all[0] : event.key === 'End' ? all.at(-1) : undefined;
     if (!next || (event.target as Element).closest('[role="menu"]') !== node) return;
     event.preventDefault();
     next.focus();
   };
   node.addEventListener('keydown', keydown);
-  if (options.focus !== false) queueMicrotask(() => items()[0]?.focus());
+  if (options.focus !== false) queueMicrotask(() => focusMenuItem(node));
   return { destroy: () => node.removeEventListener('keydown', keydown) };
+}
+
+/**
+ * Closes an open menu when the user turns elsewhere: a press or a focus move
+ * outside `root` (the trigger and the menu together), a scroll outside the menu,
+ * or Escape. Only Escape asks for the focus back; the others leave it where the
+ * user put it. It lives on the panel, so a closed menu listens to nothing.
+ */
+export function menuDismiss(node: HTMLElement, options: { root: HTMLElement | null | undefined; close: (refocus: boolean) => void }): { destroy: () => void } {
+  const root = options.root ?? node;
+  const listening = new AbortController();
+  const signal = listening.signal;
+  const outside = (target: EventTarget | null, of: HTMLElement) => !(target instanceof Node && of.contains(target));
+  window.addEventListener('pointerdown', (event) => { if (outside(event.target, root)) options.close(false); }, { signal });
+  window.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    options.close(true);
+  }, { signal });
+  // The anchor may scroll out of sight, where the menu would otherwise wait at the viewport edge.
+  window.addEventListener('scroll', (event) => { if (outside(event.target, node)) options.close(false); }, { signal, capture: true });
+  // No related target means the window lost the focus or a press landed on nothing focusable; the press is handled above.
+  root.addEventListener('focusout', (event) => { if (event.relatedTarget && outside(event.relatedTarget, root)) options.close(false); }, { signal });
+  return { destroy: () => listening.abort() };
 }

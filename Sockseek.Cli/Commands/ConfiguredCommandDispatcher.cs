@@ -116,7 +116,8 @@ internal static class ConfiguredCommandDispatcher
             Console.Error.WriteLine(ex.Message);
             return Program.CliExitCode.WorkFailed;
         }
-        catch (ArgumentException ex)
+        catch (Exception ex) when (ex is ArgumentException
+                                   || ex.Message.StartsWith("Input error:", StringComparison.Ordinal))
         {
             return Usage(ex.Message);
         }

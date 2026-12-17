@@ -310,7 +310,11 @@ public static partial class ConfigManager
     public static ParsedInvocation ParseInvocation(IReadOnlyList<string> args)
         => ParseInvocation(args, null);
 
-    private static ParsedInvocation ParseInvocation(IReadOnlyList<string> args, string? loadedConfigPath)
+    /// Parses the options of a command that has its own words: they are collected, not read as a download input.
+    public static ParsedInvocation ParseCommandOptions(IReadOnlyList<string> args, List<string> words)
+        => ParseInvocation(args, null, words);
+
+    private static ParsedInvocation ParseInvocation(IReadOnlyList<string> args, string? loadedConfigPath, List<string>? words = null)
     {
         var builder = new ProfileBuilder("<cli>");
         string? configPath = null;
@@ -323,6 +327,7 @@ public static partial class ConfigManager
             string flag = tokens[i].Value;
             if (!flag.StartsWith('-'))
             {
+                if (words != null) { words.Add(flag); continue; }
                 var input = OptionCatalog.ByName["--input"];
                 input.Bind(builder.For(input.RootType), flag, "--input");
                 continue;

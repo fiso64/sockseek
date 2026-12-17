@@ -173,17 +173,19 @@ public sealed class SearchCompletionServiceTests
             Execute(Path.Combine(directory, "recent.db"), schema + """
                 INSERT INTO credit VALUES (4, 'Nova');
                 INSERT INTO artist VALUES (1, 'Nova', NULL, 0, x'0b000000000000000000000000000000', NULL);
-                INSERT INTO album (rank, title, credit, type, secondary, bootleg, listeners, mbid) VALUES
-                    (1, 'New Album', 1, 1, NULL, 0, 200, x'06000000000000000000000000000000'), (2, 'Debut', 4, 1, NULL, 0, 0, x'07000000000000000000000000000000');
-                INSERT INTO track (rank, title, credit, album, listeners) VALUES (1, 'New Song', 1, 1, 50);
+                INSERT INTO album (rank, title, credit, year, type, secondary, bootleg, listeners, mbid) VALUES
+                    (1, 'New Album', 1, 2026, 1, NULL, 0, 900, x'06000000000000000000000000000000'), (2, 'Debut', 4, 2026, 1, NULL, 0, 0, x'07000000000000000000000000000000'),
+                    (3, 'Newest Album', 1, 2027, 1, NULL, 0, 900, x'08000000000000000000000000000000');
+                INSERT INTO track (rank, title, credit, year, album, listeners) VALUES (1, 'New Song', 1, 2026, 1, 900), (2, 'Newest Song', 1, 2027, 3, 900);
                 CREATE TABLE artist_album (artist BLOB NOT NULL, album INT NOT NULL, PRIMARY KEY (artist, album)) WITHOUT ROWID;
                 CREATE TABLE artist_track (artist BLOB NOT NULL, track INT NOT NULL, PRIMARY KEY (artist, track)) WITHOUT ROWID;
-                INSERT INTO artist_album VALUES (x'0a000000000000000000000000000000', 1), (x'0b000000000000000000000000000000', 2);
-                INSERT INTO artist_track VALUES (x'0a000000000000000000000000000000', 1);
+                INSERT INTO artist_album VALUES (x'0a000000000000000000000000000000', 1), (x'0b000000000000000000000000000000', 2), (x'0a000000000000000000000000000000', 3);
+                INSERT INTO artist_track VALUES (x'0a000000000000000000000000000000', 1), (x'0a000000000000000000000000000000', 2);
                 """);
-            CollectionAssert.AreEqual(new[] { "Own Album", "New Album", "Obscure EP" },
-                (await artists.ReadAsync(mira, new()))!.Albums.Select(album => album.Title).ToArray());
-            CollectionAssert.AreEqual(new[] { "Song", "New Song", "Rare", "Deep Cut" },
+            CollectionAssert.AreEqual(new[] { "Own Album", "Obscure EP", "Newest Album", "New Album" },
+                (await artists.ReadAsync(mira, new()))!.Albums.Select(album => album.Title).ToArray(),
+                "New releases carry the artist's listeners, not their own, so they follow the rest, newest first.");
+            CollectionAssert.AreEqual(new[] { "Song", "Rare", "Deep Cut", "Newest Song", "New Song" },
                 (await artists.ReadAsync(mira, new(Tracks: true)))!.Tracks.Select(track => track.Title).ToArray());
             Assert.AreEqual("Debut", (await artists.ReadAsync(nova, new()))!.Albums.Single().Title);
 
@@ -262,6 +264,27 @@ public sealed class SearchCompletionServiceTests
             await index.SyncAsync(CancellationToken.None);
             Assert.IsTrue(File.Exists(Path.Combine(directory, "long-tail.db")) && File.Exists(Path.Combine(directory, "relations.db")));
             Assert.IsFalse(File.Exists(Path.Combine(directory, "recent.db")), "A file the release no longer has is removed.");
+            Assert.IsTrue(state.GetDaemonSnapshot().Daemon!.IndexRelations!.Ready);
+
+            // A release replaces its files together: while one of them fails, none of the old ones gives way.
+            github.Publish("2027-03", ("index.db", "standard", "standard v3"u8.ToArray()), ("long-tail.db", "full", "tail v2"u8.ToArray()),
+                ("relations.db", "relations", "relations v2"u8.ToArray()));
+            github.Damage("2027-03/relations.db.br");
+            await index.SyncAsync(CancellationToken.None);
+            Assert.AreEqual("standard v2", File.ReadAllText(Path.Combine(directory, "index.db")));
+            Assert.AreEqual(0, Directory.GetFiles(directory, "*.part").Length);
+            Assert.IsTrue(state.GetDaemonSnapshot().Daemon!.IndexRelations!.Ready, "The relations still match the files they were installed with.");
+
+            // Files on disk that were not installed as a set, as after a swap cut short, are not ready relations.
+            File.Delete(Path.Combine(directory, "installed.json"));
+            await index.SyncAsync(CancellationToken.None);
+            Assert.IsFalse(state.GetDaemonSnapshot().Daemon!.IndexRelations!.Ready);
+            github.Publish("2027-03", ("index.db", "standard", "standard v3"u8.ToArray()), ("long-tail.db", "full", "tail v2"u8.ToArray()),
+                ("relations.db", "relations", "relations v2"u8.ToArray()));
+            await index.SyncAsync(CancellationToken.None);
+            Assert.AreEqual("standard v3", File.ReadAllText(Path.Combine(directory, "index.db")));
+            Assert.AreEqual("relations v2", File.ReadAllText(Path.Combine(directory, "relations.db")));
+            Assert.IsTrue(state.GetDaemonSnapshot().Daemon!.IndexRelations!.Ready);
 
             options.Value.IndexRelations = false;
             await index.SyncAsync(CancellationToken.None);

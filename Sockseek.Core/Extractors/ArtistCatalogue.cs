@@ -18,7 +18,7 @@ public interface IArtistCatalogue
 /// </param>
 public sealed record ArtistReleasesRequest(bool Tracks = false, bool Appearances = false);
 
-/// <summary>Best known first. Albums are set for an album request, tracks for a track request.</summary>
+/// <summary>Best known first, then what came out since the index was built, newest first. Albums are set for an album request, tracks for a track request.</summary>
 public sealed record ArtistReleases(string Name, IReadOnlyList<CatalogueAlbum> Albums, IReadOnlyList<CatalogueTrack> Tracks);
 
 /// <param name="Artist">As credited, or null for a release of various artists, which is searched for by title.</param>

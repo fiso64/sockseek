@@ -37,10 +37,11 @@ export interface WishlistTarget {
   itemId?: string;
 }
 
-export function newJobStartFromSearch(search: SearchDraft): NewJobStart {
+/** `artistsReady`: the daemon knows every artist's releases (index relations are ready), which the artist choice needs. */
+export function newJobStartFromSearch(search: SearchDraft, artistsReady = false): NewJobStart {
   // A grouped search names an artist. With no song or album beside it, it is the artist that is downloaded:
   // their songs from a search for songs, their albums from one for albums.
-  if (isGroupSearchMode(search.resultMode)) {
+  if (artistsReady && isGroupSearchMode(search.resultMode)) {
     const album = searchModeFamily(search.resultMode) === 'album';
     const { artist, subject } = album ? (({ artist, album }) => ({ artist, subject: album }))(albumQuery(search))
       : (({ artist, title }) => ({ artist, subject: title }))(songQuery(search));

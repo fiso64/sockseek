@@ -28,7 +28,7 @@
   import IndexDownload from '../../components/IndexDownload.svelte';
   import CsvMapping from './CsvMapping.svelte';
   import ImportOptionsPanel from './ImportOptions.svelte';
-  import { buildImportPatch, createImportOptions, importOptionsCustomized, importOptionsFromResolved, type ImportOptions } from './import-options';
+  import { artistReleasesFromResolved, buildArtistReleasesPatch, buildImportPatch, createImportOptions, importOptionsCustomized, importOptionsFromResolved, type ArtistReleases, type ImportOptions } from './import-options';
   import type { Schema } from '../../api/types';
   import { daemonApi } from '../../api/client';
   import { PreviewController, previewNeedsReview, type PreviewState } from './preview-controller';
@@ -138,6 +138,10 @@
   // The source is an artist, of whom there is a choice of what to get.
   let artistSource = $derived(draft.choice === 'artist' || draft.choice === 'musicbrainz' && /musicbrainz\.org\/artist\//i.test(draft.source));
   const artistReleases = [['albums', 'Albums'], ['appearances', 'Albums and appearances'], ['songs', 'Songs']] as const;
+  // What to get of the artist. It is asked of an artist only, so it is not among the import
+  // options, which every source has: there it would reach sources that never showed it.
+  let artistMode = $state<ArtistReleases>('albums');
+  let artistModeBaseline = $state<ArtistReleases | null>(null);
   let hasImportOptions = $derived(['artist', 'spotify', 'youtube', 'soundcloud', 'bandcamp', 'musicbrainz', 'csv', 'list'].includes(draft.choice));
   let optionTabs = $derived([
     ...(hasImportOptions ? [{ id: 'import' as const, label: 'Import options',
@@ -167,6 +171,10 @@
   let busy = $derived(saving || uploading || !downloadBaseline || preparing || Boolean(settingsError) || preview.loading || (preview.summary?.state === 'Planning' && !needsReview) || Boolean(preview.committing));
   $effect(() => oncommittingchange(Boolean(preview.committing)));
   let excludedFor: string | null = null;
+  // The review whose rows show what the item excludes now. Saving a review stores exactly what
+  // it leaves unchosen, so one saved or changed before then would drop every exclusion.
+  let excludedLoaded = $state<string | null>(null);
+  let awaitingExcluded = $derived(Boolean(target?.itemId && preview.summary && excludedLoaded !== preview.summary.previewId));
   // Adding an artist to a wishlist for later releases: what is listed now starts out excluded.
   let newOnly = $state(false);
   let asksNewOnly = $derived(Boolean(target && !target.itemId && artistSource));
@@ -176,7 +184,8 @@
     page.items.map((node) => [node.ref, Number(node.selectableSubtreeCount)] as const))]));
   let selection = $derived(projectPreviewSelection(Number(preview.summary?.selectableNodeCount ?? 0), subtreeCounts, all, selectionRules));
   let selectedCount = $derived(selection.total);
-  let committable = $derived(connected && !needsReview && (preview.summary?.state === 'Ready' || preview.summary?.state === 'PartiallyReady'));
+  let previewReady = $derived(preview.summary?.state === 'Ready' || preview.summary?.state === 'PartiallyReady');
+  let committable = $derived(connected && !needsReview && previewReady);
   $effect(() => {
     if (connected) untrack(() => void controller.recheckReady());
   });
@@ -239,6 +248,9 @@
           const nextImport = importOptionsFromResolved(resolved.settings);
           importOptions = rebaseOptions(importBaseline, importOptions, nextImport);
           importBaseline = nextImport;
+          const nextArtistMode = artistReleasesFromResolved(resolved.settings);
+          if (artistMode === artistModeBaseline || !artistModeBaseline) artistMode = nextArtistMode;
+          artistModeBaseline = nextArtistMode;
           const nextCsv = resolved.settings.values.csv ?? {};
           csvMapping = rebaseOptions(csvBaseline, csvMapping, nextCsv);
           csvBaseline = nextCsv;
@@ -285,10 +297,15 @@
         && (state.summary.state === 'Ready' || state.summary.state === 'PartiallyReady')) {
         const reviewed = excludedFor = state.summary.previewId;
         daemonApi.getWishlistItemExcludedRefs(target.itemId, reviewed, state.summary.revision).then(refs => {
-          if (preview.summary?.previewId !== reviewed || !all || selectionRules.length) return;
+          if (preview.summary?.previewId !== reviewed) return;
           excludedRefs = refs;
-          selectionRules = refs.map(ref => ({ ref, selected: false }));
-        }, cause => { error = cause instanceof Error ? cause : new Error(String(cause)); });
+          // A rebuilt review that starts with nothing chosen has no exclusions to show.
+          if (all) selectionRules = refs.map(ref => ({ ref, selected: false }));
+          excludedLoaded = reviewed;
+        }, cause => {
+          if (preview.summary?.previewId !== reviewed) return;
+          error = new Error(`What this item excludes could not be loaded. Review it again. ${cause instanceof Error ? cause.message : String(cause)}`);
+        });
       }
       if (automaticStart && (state.summary?.state === 'Ready' || state.summary?.state === 'PartiallyReady')) {
         automaticStart = false;
@@ -375,6 +392,7 @@
     preview = { summary: null, loading: false, branches: new Map(), error: null };
     all = true;
     selectionRules = [];
+    excludedRefs = [];
     error = null;
   }
 
@@ -394,6 +412,30 @@
     } finally { if (upload === request) uploading = false; }
   }
 
+  /** The settings as the dialog has them now: what it was opened with, and every edit made on top. */
+  function editedSettings(): Schema<'DownloadSettingsPatchDto'> {
+    const edits: Schema<'DownloadSettingsPatchDto'> = { ...downloadPatch.downloadSettings };
+    if (conditionSession && draft.choice !== 'soulseek-link') {
+      const searchEdits = searchConditionsPatchForFamily(family, conditionSession.baseline, conditionSession.values);
+      if (Object.keys(searchEdits).length) edits.search = mergeSearchSettings(edits.search ?? undefined, searchEdits);
+      if (family === 'mixed' && conditionSession.values.track.expectedLength !== conditionSession.baseline.track.expectedLength) {
+        throw new Error('Expected length belongs to each extracted song; it cannot be applied to every item in a mixed source.');
+      }
+    }
+    if (draft.choice === 'csv') edits.csv = changedOptions(csvMapping, csvBaseline ?? {});
+    if (hasImportOptions) edits.extraction = buildImportPatch(importOptions, importBaseline ?? createImportOptions());
+    if (artistSource) edits.extraction = { ...edits.extraction, ...buildArtistReleasesPatch(artistMode, artistModeBaseline ?? 'albums') };
+    return mergeSettingsPatch(carriedSettings, edits);
+  }
+
+  /** The job as a wishlist item. Built when it is saved, not when it was reviewed: the download
+   *  options do not end a review, and what they hold by then is what the item stores. */
+  function wishlistItem(job: Schema<'JobDraftDto'>): Schema<'WishlistItemRequestDto'> {
+    const settings = editedSettings();
+    if (downloadPatch.outputParentDir != null) settings.output = { ...settings.output, parentDir: downloadPatch.outputParentDir };
+    return { job: { ...job, downloadSettings: Object.keys(settings).length ? settings : null }, profileNames: [...profileNames] };
+  }
+
   async function plan(start: boolean): Promise<void> {
     if (busy) return;
     preparing = true;
@@ -402,35 +444,26 @@
       await tick();
       await settingsReady;
       if (stopped || settingsError || !valid) return;
-      const edits: Schema<'DownloadSettingsPatchDto'> = { ...downloadPatch.downloadSettings };
-      if (conditionSession && draft.choice !== 'soulseek-link') {
-        const searchEdits = searchConditionsPatchForFamily(family, conditionSession.baseline, conditionSession.values);
-        if (Object.keys(searchEdits).length) edits.search = mergeSearchSettings(edits.search ?? undefined, searchEdits);
-        if (family === 'mixed' && conditionSession.values.track.expectedLength !== conditionSession.baseline.track.expectedLength) {
-          throw new Error('Expected length belongs to each extracted song; it cannot be applied to every item in a mixed source.');
-        }
-      }
-      if (draft.choice === 'csv') edits.csv = changedOptions(csvMapping, csvBaseline ?? {});
-      if (hasImportOptions) edits.extraction = buildImportPatch(importOptions, importBaseline ?? createImportOptions());
-      const settings = mergeSettingsPatch(carriedSettings, edits);
+      const settings = editedSettings();
       error = null;
       const request = buildJobPreviewRequest(draft, { ...downloadPatch, profileNames: [...profileNames], downloadSettings: settings });
       if (request.job.kind === 'Song' && conditionSession) {
         request.job.songQuery.length = searchExpectedLength(conditionSession.values.track.expectedLength) ?? null;
       }
       if (target) {
-        if (downloadPatch.outputParentDir != null) settings.output = { ...settings.output, parentDir: downloadPatch.outputParentDir };
-        reviewedItem = { job: { ...request.job, downloadSettings: Object.keys(settings).length ? settings : null }, profileNames: [...profileNames] };
+        const item = wishlistItem(request.job);
         // Only a source has anything to review: what it lists, as the wishlist would read it.
-        if (start || request.job.kind !== 'Extract') { await saveItem({ ...reviewedItem, newOnly: asksNewOnly && newOnly ? true : null }); return; }
+        if (start || request.job.kind !== 'Extract') { await saveItem({ ...item, newOnly: asksNewOnly && newOnly ? true : null }); return; }
+        reviewedJob = request.job;
         request.options = { profileNames: [...(wishlistSettings!.profileNames ?? []), ...profileNames],
-          downloadSettings: mergeSettingsPatch(wishlistSettings!.downloadSettings ?? undefined, settings) };
+          downloadSettings: mergeSettingsPatch(wishlistSettings!.downloadSettings ?? undefined, item.job.downloadSettings ?? {}) };
       }
       // A rebuilt source can contain different songs at the same positions.
       // Keep a shortlist unchecked until the user chooses from the new rows.
       all = !needsReview || (all && selectionRules.length === 0);
       if (asksNewOnly && newOnly) all = false;
       selectionRules = [];
+      excludedRefs = [];
       reviewedDownloadOptions = downloadValues && { ...downloadValues };
       automaticStart = start && !target;
       void controller.create(request);
@@ -438,22 +471,27 @@
     finally { preparing = false; }
   }
 
-  // The item a review was made of. It excludes exactly what the review leaves unchosen.
-  let reviewedItem: Schema<'WishlistItemRequestDto'> | null = null;
+  // The job a review was made of. Its item excludes exactly what the review leaves unchosen.
+  let reviewedJob: Schema<'JobDraftDto'> | null = null;
+  // The item is saved and only marking the wrong download failed: saving again would add it twice.
+  let itemSaved = false;
   async function saveItem(item: Schema<'WishlistItemRequestDto'>): Promise<void> {
     saving = true;
     try {
-      await (target!.itemId ? daemonApi.updateWishlistItem(target!.itemId, item) : daemonApi.addWishlistItem(target!.wishlist.wishlistId, item));
+      if (!itemSaved) {
+        await (target!.itemId ? daemonApi.updateWishlistItem(target!.itemId, item) : daemonApi.addWishlistItem(target!.wishlist.wishlistId, item));
+        itemSaved = true;
+      }
       if (wrong) await daemonApi.markWrongDownload(wrong.jobId, wrong.deleteFiles);
       onsaved?.();
     } finally { saving = false; }
   }
 
   async function saveReviewed(): Promise<void> {
-    if (!reviewedItem || !preview.summary) return;
+    if (!reviewedJob || !preview.summary || awaitingExcluded) return;
     error = null;
     try {
-      await saveItem({ ...reviewedItem, review: { previewId: preview.summary.previewId, revision: preview.summary.revision,
+      await saveItem({ ...wishlistItem(reviewedJob), review: { previewId: preview.summary.previewId, revision: preview.summary.revision,
         selection: { mode: all ? 'AllExcept' : 'Only', refs: [] }, subtreeOverrides: selectionRules } });
     } catch (cause) { error = cause instanceof Error ? cause : new Error(String(cause)); }
   }
@@ -469,7 +507,7 @@
   }
 
   function toggle(ref: string, selected: boolean): void {
-    if (preview.committing) return;
+    if (preview.committing || awaitingExcluded) return;
     selectionRules = toggleSubtree(ref, selected, all, selectionRules);
   }
 
@@ -504,26 +542,27 @@
           </div>
         {/if}
         <div class="new-job-config" class:unavailable={draft.choice === 'artist' && !indexRelations?.ready} inert={draft.choice === 'artist' && !indexRelations?.ready}>
-          {#if draft.choice === 'artist'}
-            <!-- The same field, naming an artist only. One is chosen from the suggestions: a name alone could be several artists. -->
+          {#if draft.choice === 'artist' || draft.choice === 'song' || draft.choice === 'album'}
+            <!-- Suggestions wait for typing: the dialog focuses the field as it opens, often with text already in it.
+                 An artist has to be chosen from them, so until one is they also show whenever the field has the focus. -->
             <div class="new-job-search" oninput={() => (searchEngaged = true)}
+              onfocusin={() => { if (draft.choice === 'artist' && !draft.artistId) searchEngaged = true; }}
               onfocusout={(event) => { if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) searchEngaged = false; }}>
-              <SearchField id="new-job-search" artistOnly highlightFirst placeholder="Artist…" engaged={searchEngaged} compact
-                value={{ resultMode: 'album', mode: 'simple', query: draft.artist, artist: '', title: '' }}
-                searchCompletions={searchCompletions ?? { covers: false, index: 'full', ready: true }}
-                onchange={(next) => change({ ...draft, artist: next.query, artistId: next.query === draft.artist ? draft.artistId : null })}
-                onartist={(artist) => change({ ...draft, artist: artist.artist, artistId: artist.id ?? null })} ondownload={() => void plan(true)} />
+              {#if draft.choice === 'artist'}
+                <!-- The same field, naming an artist only. One is chosen from the suggestions: a name alone could be several artists. -->
+                <SearchField id="new-job-search" artistOnly highlightFirst placeholder="Artist…" engaged={searchEngaged} compact
+                  value={{ resultMode: 'album', mode: 'simple', query: draft.artist, artist: '', title: '' }}
+                  searchCompletions={searchCompletions ?? { covers: false, index: 'full', ready: true }}
+                  onchange={(next) => change({ ...draft, artist: next.query, artistId: next.query === draft.artist ? draft.artistId : null })}
+                  onartist={(artist) => change({ ...draft, artist: artist.artist, artistId: artist.id ?? null })} ondownload={() => void plan(true)} />
+              {:else}
+                <!-- The search bar of the top of the page, without its mode picker: the type list beside it chooses. -->
+                <SearchField id="new-job-search" value={field} placeholder={draft.choice === 'album' ? 'Album title…' : 'Song title…'}
+                  {searchCompletions} engaged={searchEngaged} compact onchange={changeField} ondownload={() => void plan(true)} />
+              {/if}
             </div>
             <!-- Beside the field, not in it: the suggestions open right under the field. -->
-            {@render artistReleasesChoice()}
-          {:else if draft.choice === 'song' || draft.choice === 'album'}
-            <!-- The search bar of the top of the page, without its mode picker: the type list beside it chooses. -->
-            <!-- Suggestions wait for typing: the dialog focuses the field as it opens, often with text already in it. -->
-            <div class="new-job-search" oninput={() => (searchEngaged = true)}
-              onfocusout={(event) => { if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) searchEngaged = false; }}>
-              <SearchField id="new-job-search" value={field} placeholder={draft.choice === 'album' ? 'Album title…' : 'Song title…'}
-                {searchCompletions} engaged={searchEngaged} compact onchange={changeField} ondownload={() => void plan(true)} />
-            </div>
+            {#if draft.choice === 'artist'}{@render artistReleasesChoice()}{/if}
           {:else}
             <JobInputs {draft} {fileName} onchange={change} onfile={(file) => void chooseFile(file)} />
             {#if artistSource}{@render artistReleasesChoice()}{/if}
@@ -537,11 +576,11 @@
                   <button class="button" type="button" data-testid="search-config-clear" disabled={Boolean(settingsError) || !conditionPanel} onclick={() => conditionPanel?.clearActiveTab()}>Clear</button>
                   <button class="button" type="button" data-testid="search-config-reset" disabled={Boolean(settingsError) || !conditionPanel} onclick={() => conditionPanel?.resetActiveTab()}>Reset</button>
                 {:else if optionsTab === 'review'}
-                  <button class="button" type="button" data-testid="new-job-selection-toggle" onclick={() => { all = !all; selectionRules = []; }}>{all ? 'Deselect all' : 'Select all'}</button>
+                  <button class="button" type="button" data-testid="new-job-selection-toggle" disabled={awaitingExcluded} onclick={() => { all = !all; selectionRules = []; }}>{all ? 'Deselect all' : 'Select all'}</button>
                 {:else}
                   <button class="button" type="button" data-testid="new-job-options-reset" disabled={!downloadBaseline || Boolean(settingsError)} onclick={() => {
                     if (optionsTab === 'import') {
-                      importOptions = { ...(importBaseline ?? createImportOptions()), artist: importOptions.artist };
+                      importOptions = { ...(importBaseline ?? createImportOptions()) };
                       if (draft.choice === 'csv') csvMapping = { ...(csvBaseline ?? {}) };
                       invalidatePreview();
                     } else if (downloadBaseline) {
@@ -583,12 +622,13 @@
         {#if target && preview.summary}
           {@const left = Number(preview.summary.selectableNodeCount) - selectedCount}
           {@const later = artistSource ? 'new releases' : 'new additions'}
-          <span class="new-job-footer-status" data-testid="wishlist-review-status">{selectedCount
-            ? `${selectedCount} wanted${left > 0 ? ` · ${left} excluded` : ''} · ${later} are added`
+          <!-- Counts of a review still planning, failed or without the item's exclusions say nothing yet. -->
+          <span class="new-job-footer-status" data-testid="wishlist-review-status">{!previewReady || awaitingExcluded ? ''
+            : selectedCount ? `${selectedCount} wanted${left > 0 ? ` · ${left} excluded` : ''} · ${later} are added`
             : artistSource ? 'New releases only' : 'New additions only'}</span>
           <div class="new-job-footer-actions">
             <button type="button" class="button new-job-review-button" disabled={!valid || busy} onclick={() => plan(false)}>Review again</button>
-            <button type="button" class="button primary new-job-start-button" data-testid="wishlist-item-save" aria-keyshortcuts="Control+Enter" disabled={!committable || busy} onclick={() => void saveReviewed()}><span>{target.itemId ? 'Save' : 'Add to wishlist'}</span><kbd class="button-shortcut" aria-hidden="true">Ctrl+Enter</kbd></button>
+            <button type="button" class="button primary new-job-start-button" data-testid="wishlist-item-save" aria-keyshortcuts="Control+Enter" disabled={!committable || busy || awaitingExcluded} onclick={() => void saveReviewed()}><span>{target.itemId ? 'Save' : 'Add to wishlist'}</span><kbd class="button-shortcut" aria-hidden="true">Ctrl+Enter</kbd></button>
           </div>
         {:else if target}
           <span class="new-job-footer-status" role="status">{preview.loading ? 'Planning…' : ''}</span>
@@ -619,8 +659,8 @@
   <div class="new-job-source-mode new-job-artist-releases">
     <div class="segmented-control new-job-segmented" role="group" aria-label="What to download of the artist">
       {#each artistReleases as [value, label] (value)}
-        <button type="button" data-testid={`artist-releases-${value}`} aria-pressed={importOptions.artist === value} class:active={importOptions.artist === value}
-          onclick={() => { invalidatePreview(); importOptions = { ...importOptions, artist: value }; }}>{label}</button>
+        <button type="button" data-testid={`artist-releases-${value}`} aria-pressed={artistMode === value} class:active={artistMode === value}
+          onclick={() => { invalidatePreview(); artistMode = value; }}>{label}</button>
       {/each}
     </div>
     {#if asksNewOnly}<label class="config-check"><input type="checkbox" data-testid="artist-new-only" checked={newOnly}
@@ -636,7 +676,7 @@
       {@const selected = selection.subtreeCount(node.ref)}
       <div class="job-preview-node" style={`--job-preview-depth:${depth}`}>
         <label class="job-preview-row">
-          <input type="checkbox" disabled={!count} checked={selected === count && count > 0} indeterminate={selected > 0 && selected < count} onchange={(event) => toggle(node.ref, event.currentTarget.checked)} />
+          <input type="checkbox" disabled={!count || awaitingExcluded} checked={selected === count && count > 0} indeterminate={selected > 0 && selected < count} onchange={(event) => toggle(node.ref, event.currentTarget.checked)} />
           <span class="job-preview-icon"><Icon name={jobKindIcon(node.kind)} /></span>
           <span class="job-preview-name">
             <strong class="job-preview-title" title={previewNodeTitle(node)}>{previewNodeTitle(node)}</strong>

@@ -127,8 +127,9 @@ public sealed class WishlistTests
             CollectionAssert.AreEqual(new[] { WishlistItemState.Fulfilled, WishlistItemState.Waiting, WishlistItemState.Fulfilled },
                 songs.Select(member => member.State).ToArray());
             Assert.IsTrue(songs.All(member => member.ParentItemId == source.ItemId));
-            // The three ran as one job of the source's list.
-            Assert.AreEqual(1, songs.Select(member => member.Job!.Display.SubmissionId).Distinct().Count());
+            // The three ran as one job of the source's list; the one that found nothing shows none, as any item.
+            Assert.IsNull(songs[1].Job);
+            Assert.AreEqual(1, songs.Where(member => member.Job != null).Select(member => member.Job!.Display.SubmissionId).Distinct().Count());
             source = (await client.GetWishlistItemsAsync(sourced.WishlistId)).Single();
             Assert.AreEqual((3, 1, 0, WishlistItemState.Waiting),
                 (source.MemberCount, source.WaitingMemberCount, source.ExcludedMemberCount, source.State));
@@ -140,7 +141,8 @@ public sealed class WishlistTests
             await client.RunWishlistItemAsync(unshared.ItemId);
             songs = await MembersAsync(members => members[1].LastCheckedAtUtc > unshared.LastCheckedAtUtc && !members[1].Checking);
             Assert.AreEqual(songs[0].Job!.JobId, (await client.GetWishlistItemMembersAsync(source.ItemId))[0].Job!.JobId);
-            Assert.AreNotEqual(songs[0].Job!.Display.SubmissionId, songs[1].Job!.Display.SubmissionId);
+            // It found nothing again: the list read for it alone is not kept.
+            Assert.IsNull(songs[1].Job);
 
             // An excluded song is neither wanted nor counted, and stays out when the source is read again.
             await client.SetWishlistItemExcludedAsync(unshared.ItemId, true);
@@ -197,7 +199,8 @@ public sealed class WishlistTests
         var options = new ServerOptions
         {
             ConfigDir = directory,
-            Engine = new EngineSettings { MockFilesDir = Path.GetDirectoryName(mockFiles), MockFilesReadTags = false,
+            // The schedule here searches every 200 ms: far past the engine's usual search rate.
+            Engine = new EngineSettings { MockFilesDir = Path.GetDirectoryName(mockFiles), MockFilesReadTags = false, SearchesPerTime = 10_000,
                 LogLevel = Microsoft.Extensions.Logging.LogLevel.None },
             DefaultDownload = new DownloadSettings { Output = { ParentDir = output } },
             Persistence = new ServerPersistenceOptions { Enabled = true, DataDirectory = Path.Combine(directory, "data") },

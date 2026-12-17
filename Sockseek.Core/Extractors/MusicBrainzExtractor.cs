@@ -31,7 +31,7 @@ namespace Sockseek.Core.Extractors;
             int off = reverse ? 0 : offset;
 
             var match = MusicBrainzUrlRegex().Match(input);
-            if (!match.Success)
+            if (!match.Success || !Guid.TryParseExact(match.Groups[2].Value, "D", out Guid id))
                 throw new ArgumentException($"Could not parse MusicBrainz URL: {input}");
 
             var entityType = match.Groups[1].Value;
@@ -63,7 +63,7 @@ namespace Sockseek.Core.Extractors;
                     }
                 case "artist":
                     {
-                        var queue = await GetArtistReleases(Guid.Parse(mbid), extraction, context);
+                        var queue = await GetArtistReleases(id, extraction, context);
                         if (reverse) queue.ReverseMembers();
                         queue.RemoveRange(0, Math.Min(offset, queue.Jobs.Count));
                         if (queue.Jobs.Count > maxTracks)

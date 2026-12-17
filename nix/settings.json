@@ -41,7 +41,7 @@
   "incomplete-album-action": {"type":"string","description":"What to do with completed album files when the album does not complete. Values: 'move' to move to {configured output dir}/failed, 'move:<path>' to move to a custom path, 'delete' to delete them, 'keep' to leave them where they are, or 'auto' (default) to keep a folder downloaded from search results or a peer's shares and move the rest. --interactive picks are moved."},
   "incomplete-ext": {"type":"bool","description":"Download to a temporary file and move it into place when complete (default: on). Off writes directly to the destination."},
   "index-path": {"type":"string","description":"Override default path for Sockseek index"},
-  "index-relations": {"type":"bool","description":"Also download which albums and tracks belong to which artist and album. Needed for MusicBrainz artist links. Downloads the full suggestion index, also while suggestions are off. The relations add about 0.5 GB to download and 1.4 GB on disk.","defaultOnly":true},
+  "index-relations": {"type":"bool","description":"Also download which albums and tracks belong to which artist and album. Needed to download artists. Downloads the full suggestion index, also while suggestions are off. The relations add about 0.5 GB to download and 1.4 GB on disk.","defaultOnly":true},
   "input": {"type":"string","description":"Sockseek's --input setting."},
   "input-type": {"type":"string","description":"[csv|youtube|spotify|bandcamp|string|list|soulseek-link| musicbrainz] (default: auto)"},
   "interactive": {"type":"bool","description":"Interactively select folders. See --help shortcuts.","restartRequired":true},

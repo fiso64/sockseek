@@ -451,7 +451,7 @@
 
   function composeSearchDownload(draft: SearchDraft): void {
     if (composingJobCommitPending) return;
-    composer = { start: newJobStartFromSearch($state.snapshot(draft)) };
+    composer = { start: newJobStartFromSearch($state.snapshot(draft), liveState.daemon?.indexRelations?.ready ?? false) };
   }
 
   // The results page reads the view's definition (its filters and condition pills).
