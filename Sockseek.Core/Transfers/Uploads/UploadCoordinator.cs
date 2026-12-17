@@ -3,6 +3,7 @@ using System.Net;
 using Microsoft.Extensions.Logging.Abstractions;
 using Sockseek.Core.Diagnostics;
 using Sockseek.Core.IO;
+using Sockseek.Core.Services;
 using Sockseek.Core.Sharing;
 using Sockseek.Core.Snapshots;
 using Soulseek;
@@ -104,11 +105,20 @@ public interface IUploadProtocolInvoker
         Action initializingCompleted,
         Action<long, double> progress,
         CancellationToken cancellationToken);
+
+    /// <summary>Completes once uploads can reach peers: they need the server session to find them.</summary>
+    Task WaitForSessionAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    bool HasSession => true;
 }
 
 public sealed class SoulseekUploadProtocolInvoker(
-    Func<ISoulseekClient?> clientProvider, ILogger? logger = null) : IUploadProtocolInvoker
+    SoulseekClientManager manager, ILogger? logger = null) : IUploadProtocolInvoker
 {
+    public Task WaitForSessionAsync(CancellationToken cancellationToken) => manager.WaitUntilReadyAsync(cancellationToken);
+
+    public bool HasSession => manager.IsConnectedAndLoggedIn;
+
     public async Task<UploadProtocolOutcome> UploadAsync(
         string username,
         string remotePath,
@@ -118,7 +128,7 @@ public sealed class SoulseekUploadProtocolInvoker(
         Action<long, double> progress,
         CancellationToken cancellationToken)
     {
-        ISoulseekClient client = clientProvider()
+        ISoulseekClient client = manager.Client
             ?? throw new InvalidOperationException("Soulseek client is unavailable.");
         // TODO [UPSTREAM-BUG]: Upgrade when Soulseek.NET releases its upload-linger fix
         // (cf30b1bc + c97972ca). In 10.0.2, MaximumLingerTime does not interrupt
@@ -248,13 +258,13 @@ public sealed class UploadCoordinator : IAsyncDisposable
 
     public UploadCoordinator(
         IShareCatalogProvider catalogs,
-        Func<ISoulseekClient?> clientProvider,
+        SoulseekClientManager manager,
         PeerRestrictionPolicy restrictions,
         UploadScheduler scheduler,
         ILogger<UploadCoordinator>? logger = null)
         : this(
             catalogs,
-            new SoulseekUploadProtocolInvoker(clientProvider, logger),
+            new SoulseekUploadProtocolInvoker(manager, logger),
             restrictions,
             scheduler,
             shutdownGrace: null,
@@ -645,7 +655,6 @@ public sealed class UploadCoordinator : IAsyncDisposable
 
         // Cancelled when the transfer does not start in time, then when bytes stop moving.
         var stall = CancellationTokenSource.CreateLinkedTokenSource(item.Cancellation.Token);
-        stall.CancelAfter(startTimeout);
         lock (sync)
             item.Stall = stall;
         bool Stalled() => stall.IsCancellationRequested && !item.Cancellation.IsCancellationRequested;
@@ -653,6 +662,10 @@ public sealed class UploadCoordinator : IAsyncDisposable
         OpenedSharedFile? opened = null;
         try
         {
+            // Without the server no peer can be reached: the upload waits for it
+            // in its slot rather than failing, and the start timeout begins after.
+            await protocol.WaitForSessionAsync(item.Cancellation.Token).ConfigureAwait(false);
+            stall.CancelAfter(startTimeout);
             if (restrictions.IsUploadAccessBlocked(item.Request.Username, item.Endpoint))
                 throw new UploadDomainException(UploadFailureReason.Denied);
 
@@ -755,6 +768,10 @@ public sealed class UploadCoordinator : IAsyncDisposable
                         or UserNotFoundException or System.Net.Sockets.SocketException or OperationCanceledException)
                     reason = UploadFailureReason.ConnectionFailed;
             }
+            // The server session dropped meanwhile, which the library reports as
+            // misuse: the peer was never reached, like a failed connection.
+            if (reason == UploadFailureReason.InternalFailure && !protocol.HasSession)
+                reason = UploadFailureReason.ConnectionFailed;
             UploadTransferState failedDuring;
             lock (sync)
                 failedDuring = item.State;

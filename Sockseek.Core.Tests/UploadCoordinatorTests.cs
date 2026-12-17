@@ -222,15 +222,22 @@ public sealed class UploadCoordinatorTests
     }
 
     [TestMethod]
-    [DataRow(false)]
-    [DataRow(true)]
-    public async Task UnreachablePeer_IsQueuedAgainOnTheSameFolderCard(bool neverStarts)
+    [DataRow("refuses")]
+    [DataRow("never starts")]
+    [DataRow("offline")]
+    public async Task UnreachablePeer_IsQueuedAgainOnTheSameFolderCard(string peer)
     {
         await using var fixture = await CatalogFixture.CreateAsync(("Track.bin", "abcdef"));
+        bool neverStarts = peer == "never starts";
         // A peer that never answers leaves the library waiting until the start deadline.
-        var protocol = neverStarts
-            ? new ReadingProtocolInvoker(0) { Hangs = 1 }
-            : new ReadingProtocolInvoker(0, new Soulseek.ConnectionException("Failed to establish a direct or indirect message connection")) { Failures = 1 };
+        // Without the server, the library refuses to upload at all.
+        var protocol = peer switch
+        {
+            "never starts" => new ReadingProtocolInvoker(0) { Hangs = 1 },
+            "offline" => new ReadingProtocolInvoker(0, new InvalidOperationException("The server connection must be connected and logged in"))
+                { Failures = 1, DropsSession = true },
+            _ => new ReadingProtocolInvoker(0, new Soulseek.ConnectionException("Failed to establish a direct or indirect message connection")) { Failures = 1 },
+        };
         await using var coordinator = new UploadCoordinator(fixture, protocol,
             new PeerRestrictionPolicy(new PeerRestrictionSettings()), new UploadScheduler(new UploadSettings { Slots = 1 }),
             connectRetryDelay: TimeSpan.FromMilliseconds(10), startTimeout: TimeSpan.FromMilliseconds(100));
@@ -241,6 +248,13 @@ public sealed class UploadCoordinatorTests
         };
 
         var admission = await coordinator.AdmitAsync("alice", null, @"Public\Track.bin");
+        if (peer == "offline")
+        {
+            // The retry holds its slot until the server is back, without contacting the peer.
+            await protocol.WaitingForSession.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.AreEqual(1, protocol.Calls);
+            protocol.Session.TrySetResult();
+        }
         var completed = await retried.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
         UploadTransferSnapshot first = coordinator.GetTransfer(admission.TransferId!.Value)!;
@@ -427,7 +441,27 @@ public sealed class UploadCoordinatorTests
         public int Failures { get; init; } = int.MaxValue;
         /// <summary>How many calls wait until cancelled before sending anything.</summary>
         public int Hangs { get; init; }
+        /// <summary>The first failure also takes the server session down until <see cref="Session"/> completes.</summary>
+        public bool DropsSession { get; init; }
+        public TaskCompletionSource Session { get; private set; } = Completed();
+        public TaskCompletionSource WaitingForSession { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public int Calls => Volatile.Read(ref calls);
         private int calls;
+
+        private static TaskCompletionSource Completed()
+        {
+            var session = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            session.SetResult();
+            return session;
+        }
+
+        public bool HasSession => Session.Task.IsCompleted;
+
+        public Task WaitForSessionAsync(CancellationToken cancellationToken)
+        {
+            if (!HasSession) WaitingForSession.TrySetResult();
+            return Session.Task.WaitAsync(cancellationToken);
+        }
 
         public async Task<UploadProtocolOutcome> UploadAsync(
             string username,
@@ -441,7 +475,11 @@ public sealed class UploadCoordinatorTests
             RemotePath = remotePath;
             int call = Interlocked.Increment(ref calls);
             if (call <= Hangs) await Task.Delay(Timeout.Infinite, cancellationToken);
-            if (failure is not null && call - Hangs <= Failures) throw failure;
+            if (failure is not null && call - Hangs <= Failures)
+            {
+                if (DropsSession) Session = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                throw failure;
+            }
             await using Stream stream = await streamFactory(startOffset);
             initializingCompleted();
             progress(startOffset, 0);

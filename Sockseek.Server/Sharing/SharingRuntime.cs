@@ -77,7 +77,7 @@ public sealed class SharingRuntime : IAsyncDisposable
         Scheduler = new UploadScheduler(settings.Uploads);
         Uploads = new UploadCoordinator(
             catalogs,
-            () => manager.Client,
+            manager,
             Restrictions,
             Scheduler,
             uploadLogger);
