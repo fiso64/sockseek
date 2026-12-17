@@ -9,7 +9,8 @@ public class SoulseekClientProxy : DispatchProxy
 
     public ISoulseekClient Client { get; private set; } = null!;
     public SoulseekClientOptions Options { get; set; } = new(enableListener: false);
-    public Func<Action<SearchResponse>, CancellationToken, Task>? SearchHandler { get; set; }
+    /// <summary>Answers a search: its text, where the responses go, and its cancellation.</summary>
+    public Func<string, Action<SearchResponse>, CancellationToken, Task>? SearchHandler { get; set; }
     public SearchOptions? LastSearchOptions { get; private set; }
     public Func<object?[], Task<Transfer>>? DownloadHandler { get; set; }
     public Func<object?[], Task<Transfer>>? UploadHandler { get; set; }
@@ -166,7 +167,7 @@ public class SoulseekClientProxy : DispatchProxy
         LastSearchOptions = args.OfType<SearchOptions>().SingleOrDefault();
         var handler = args.OfType<Action<SearchResponse>>().Single();
         var cancellationToken = args.OfType<CancellationToken>().LastOrDefault();
-        if (SearchHandler is not null) await SearchHandler(handler, cancellationToken);
+        if (SearchHandler is not null) await SearchHandler(args.OfType<SearchQuery>().Single().SearchText, handler, cancellationToken);
         return null!;
     }
 

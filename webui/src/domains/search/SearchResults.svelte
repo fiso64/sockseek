@@ -160,6 +160,8 @@
     return () => clearTimeout(timer);
   });
   let sort = $state<'relevance' | 'speed' | 'queue' | 'size' | 'count' | 'name'>('relevance');
+  // The wide layout keeps exactly the sort control's width free beside the pills.
+  let sortWidth = $state(0);
   let sizeDirection = $state<'asc' | 'desc'>('desc');
   let conditions = $state<SearchConditions>(createEmptySearchConditions());
   let viewProfileNames = $state<string[]>([]);
@@ -1077,7 +1079,7 @@
   {#if viewState.phase !== 'failed'}
   <div class="result-refine-wrap">
     <div class="result-refine-row">
-      {#if !groupMode}<span class="result-sort-space" aria-hidden="true"></span>{/if}
+      {#if !groupMode}<span class="result-sort-space" style:width={sortWidth ? `${sortWidth}px` : undefined} aria-hidden="true"></span>{/if}
       <ResultFilterControl bind:value={() => filterText, changeFilter} placeholder={genericMode ? 'Filter files or directories…' : 'Filter results…'} ariaLabel="Filter search results">
         {#if !groupMode}
           <!-- Narrow layouts sort from inside the filter bar; the native picker opens over the icon. -->
@@ -1096,7 +1098,7 @@
           onedit={pill => editSettings(pill.tab, pill.fields)} />
       {/if}
       {#if !groupMode}
-        <div class="result-sort-control">
+        <div class="result-sort-control" bind:offsetWidth={sortWidth}>
           <label for="result-sort">Sort</label>
           <select class="field" id="result-sort" value={sort} onchange={changeSort}>{@render sortOptions()}</select>
           {@render sortDirection('')}

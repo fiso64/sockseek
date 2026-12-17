@@ -4,14 +4,36 @@ Sockseek is a self-hosted Soulseek client. Run the daemon to search, download, s
 
 ![The WebUI overview](docs/pages/screenshots/overview.png)
 
+---
+
 <table>
   <tr>
-    <td><img src="docs/pages/screenshots/search-results.png" alt="Album search results"></td>
-    <td><img src="docs/pages/screenshots/downloads.png" alt="Downloads in progress"></td>
+    <td width="50%"><img alt="Album search results" src="docs/pages/screenshots/search-results.png"></td>
+    <td width="50%"><img alt="Downloads in progress" src="docs/pages/screenshots/downloads.png"></td>
   </tr>
   <tr>
-    <td><img src="docs/pages/screenshots/shares.png" alt="Browsing a user's shares"></td>
-    <td><img src="docs/pages/screenshots/search-suggestions.png" alt="Album suggestions with covers while typing a search"></td>
+    <td width="50%" valign="top"><strong>Search</strong><br><em>Results can be ranked by relevance, then by what you prefer, like FLAC over MP3.</em></td>
+    <td width="50%" valign="top"><strong>Downloads</strong><br><em>You can download things.</em></td>
+  </tr>
+</table>
+<table>
+  <tr>
+    <td width="50%"><img alt="Browsing a user's shares" src="docs/pages/screenshots/shares.png"></td>
+    <td width="50%"><img alt="Album suggestions with covers while typing a search" src="docs/pages/screenshots/search-suggestions.png"></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><strong>Shares</strong><br><em>Browse a user's shared folders and download from them.</em></td>
+    <td width="50%" valign="top"><strong>Search completions</strong><br><em>The search bar completes songs, albums and artists. Completions are comprehensive and completely private.</em></td>
+  </tr>
+</table>
+<table>
+  <tr>
+    <td width="50%"><img alt="A wishlist with downloaded and remaining albums" src="docs/pages/screenshots/wishlists.png"></td>
+    <td width="50%"></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><strong>Wishlists</strong><br><em>Wishlists can keep searching for music nobody shares yet, follow artists for new releases, and keep playlists in sync.</em></td>
+    <td width="50%"></td>
   </tr>
 </table>
 
@@ -19,10 +41,10 @@ Sockseek is a self-hosted Soulseek client. Run the daemon to search, download, s
 
 - It's fast. 
 - Works like a classic Soulseek client when you want to browse and pick files yourself, and adds tools that make finding and downloading music easier.
-  - For example, the search bar provides search result completions for songs, albums, and artists. Completions are fast and comprehensive, and completely private.
 - Search results can be ranked by relevance, so the album or song you searched for appears above results that only happen to contain the same words. You can also tell it what you prefer, like FLAC over MP3.
 - Search has modes for songs, albums and plain files. It can also group copies of the same album or song, so that an artist search reads like a discography.
-- Supports bulk downloads from a playlist (e.g., from Spotify or YouTube), or a CSV file.
+- Supports bulk downloads from a playlist (e.g., from Spotify or YouTube), or a CSV file. 
+- Wishlists can keep searching for music nobody shares yet and optionally automatically download when a matching item appears. They can also be used to follow artists for new releases.
 - Very configurable. For example, downloads can be organized into folders by a format you define.
 
 > [!NOTE]
@@ -37,7 +59,6 @@ The [getting started guide](https://fiso64.github.io/sockseek/) covers both the 
 
 Upcoming features:
 
-- Wishlists that can search periodically and download automatically.
 - A proper desktop app.
 - Soulseek protocol extensions. For example, [shared playlists](https://github.com/fiso64/sockseek/discussions/199).
 

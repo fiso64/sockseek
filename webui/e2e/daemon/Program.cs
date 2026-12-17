@@ -289,7 +289,7 @@ static async Task RunScenarioAsync(string distribution, ScenarioOptions scenario
         bool richAlbumGroupSearch = false;
         bool albumArtSearch = false;
         bool bareFilenameSearch = false;
-        peer.SearchHandler = async (receive, cancellationToken) =>
+        peer.SearchHandler = async (query, receive, cancellationToken) =>
         {
             cancellationToken.ThrowIfCancellationRequested();
             searchStarted.TrySetResult();
@@ -301,7 +301,7 @@ static async Task RunScenarioAsync(string distribution, ScenarioOptions scenario
             }
             if (showcase)
             {
-                foreach (var response in Showcase.SearchResponses())
+                foreach (var response in Showcase.SearchResponses(query))
                     receive(response);
                 return;
             }

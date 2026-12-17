@@ -65,14 +65,23 @@ static class Showcase
 
     public static bool IsPeer(string username) => Peers.Any(peer => peer.Name == username);
 
-    /// <summary>Answers any search with the featured album, plus a second album from one peer.</summary>
-    public static IEnumerable<Soulseek.SearchResponse> SearchResponses()
+    /// <summary>
+    /// Answers a search with the library's albums whose artist and title hold every
+    /// word searched for, so music outside the library is not found. With the
+    /// featured album, one peer also sends another album by the same artist.
+    /// </summary>
+    public static IEnumerable<Soulseek.SearchResponse> SearchResponses(string query)
     {
+        string[] words = query.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(word => !word.StartsWith('-')).ToArray();
+        Album[] albums = [.. Library.Where(album => words.All(word =>
+            $"{album.Artist} {album.Title}".Contains(word, StringComparison.OrdinalIgnoreCase)))];
+        if (albums.Length == 0)
+            yield break;
         int token = 1;
         foreach (Peer peer in Peers)
         {
-            Soulseek.File[] files = [.. AlbumFiles(peer, Featured, fullPath: true)];
-            if (peer.Name == "sparrowhawk")
+            Soulseek.File[] files = [.. albums.SelectMany(album => AlbumFiles(peer, album, fullPath: true))];
+            if (peer.Name == "sparrowhawk" && albums.Contains(Featured))
                 files = [.. files, .. AlbumFiles(peer, Library[1], fullPath: true)];
             yield return new Soulseek.SearchResponse(peer.Name, token++, peer.FreeSlot, peer.Speed, peer.Queue,
                 fileList: peer.Locked ? [] : files, lockedFileList: peer.Locked ? files : []);

@@ -23,7 +23,7 @@ public sealed class PersistenceDaemonTests
         var searchesStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var releaseSearches = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         int searchCount = 0;
-        peer.SearchHandler = async (_, ct) =>
+        peer.SearchHandler = async (_, _, ct) =>
         {
             if (Interlocked.Increment(ref searchCount) == 2) searchesStarted.TrySetResult();
             await releaseSearches.Task.WaitAsync(ct);
