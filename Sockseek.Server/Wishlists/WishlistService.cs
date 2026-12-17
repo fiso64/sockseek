@@ -353,6 +353,9 @@ public sealed class WishlistService : BackgroundService
             || await store.ReadWishlistAsync(found.WishlistId, ct) is not { } wishlist) return null;
         bool ownRun = found.JobId == job.JobId;
         bool member = found.ParentId != null;
+        // The item is taken before it is put back to waiting. Otherwise a scheduled check could pick it up
+        // in between, and that one skips what the wishlist once downloaded: the item would count as downloaded again.
+        bool reserved = ownRun && !member && checks.Reserve(found.Id);
         var item = await store.UpdateItemAsync(found.Id, row =>
         {
             var request = ReadRequest(row);
@@ -367,10 +370,15 @@ public sealed class WishlistService : BackgroundService
                 HasNews = ownRun ? false : row.HasNews,
             };
         }, ct);
-        if (item == null) return null;
+        if (item == null)
+        {
+            if (reserved) checks.Release(found.Id);
+            return null;
+        }
         // A check already in progress is the item's new run.
         var rerun = !ownRun || member ? null
-            : await StartAsync(wishlist, item, scheduled: false, ct, skipExisting: false) ?? await RunningJobAsync(item.Id, ct);
+            : reserved ? await StartAsync(wishlist, item, scheduled: false, ct, skipExisting: false, reserved: true)
+            : await RunningJobAsync(item.Id, ct);
         await ChangedAsync();
         return (wishlist.Id, item.Id, rerun);
     }
@@ -410,8 +418,9 @@ public sealed class WishlistService : BackgroundService
     }
 
     /// <param name="members">For a source, which members to search for once it is read.</param>
+    /// <param name="reserved">The caller reserved the item, a song or album of its own, for this check.</param>
     private async Task<JobSummaryDto?> StartAsync(StoredWishlist wishlist, StoredWishlistItem item, bool scheduled,
-        CancellationToken ct, bool skipExisting = true, Wanted members = default)
+        CancellationToken ct, bool skipExisting = true, Wanted members = default, bool reserved = false)
     {
         if (item.IsSource) return await ReadSourceAsync(wishlist, item, scheduled, members, ct);
         // One of a source's runs as its source's job: the source is read, and the job is its list with
@@ -421,7 +430,7 @@ public sealed class WishlistService : BackgroundService
             return await Store.ReadItemAsync(sourceId, ct) is not { } source ? null
                 : await ReadSourceAsync(wishlist, source, scheduled, new(New: wishlist.SearchOnAdd, Member: item.Id), ct);
         // One check per item at a time; reserving the item also orders concurrent requests.
-        if (!checks.Reserve(item.Id)) return null;
+        if (!reserved && !checks.Reserve(item.Id)) return null;
         JobSummaryDto job;
         bool searchOnly = SearchesOnly(wishlist);
         try

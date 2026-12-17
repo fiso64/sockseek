@@ -20,7 +20,13 @@ public sealed class WishlistTests
                 {
                     var item = (await client.GetWishlistItemsAsync(wishlistId)).Single(row => row.ItemId == itemId);
                     if (reached(item)) return item;
-                    await changed.WaitAsync(deadline.Token);
+                    try { await changed.WaitAsync(deadline.Token); }
+                    catch (OperationCanceledException)
+                    {
+                        // What it was instead says which step went wrong.
+                        throw new AssertFailedException($"The item stayed {item.State}, checking: {item.Checking}, news: {item.HasNews}, "
+                            + $"checked: {item.LastCheckedAtUtc:O}, job: {item.Job?.Lifecycle.TerminalOutcome} {item.Job?.Lifecycle.FailureReason} {item.Job?.Lifecycle.SkipReason}");
+                    }
                 }
             }
 
