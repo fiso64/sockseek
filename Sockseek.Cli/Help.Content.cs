@@ -53,8 +53,9 @@ Input
 Downloads
 
   -o, --output-dir <path>         Download directory
-  --name-format <format>          Name format for downloaded tracks (default: auto, the
-                                  built-in layout). See `--help name-format`
+  --name-format <format>          Name format for downloaded files (default:
+                                  {list-folder}/{downloaded-folder}/{filename}).
+                                  See `--help name-format`
   --on-complete <command>         Run a command when a download completes. See `--help
                                   on-complete`
 
@@ -763,8 +764,9 @@ Ranking and filtering
     const string nameFormatHelp = @"
 Name format
   Use --name-format to choose how Sockseek names downloaded files and arranges them in folders.
-  When --name-format is auto (the default), songs keep their filenames, albums and whole folders
-  keep their tree, and a named list or playlist may add an enclosing folder.
+  The default format is {list-folder}/{downloaded-folder}/{filename}: each file keeps its name, and
+  a downloaded album or folder keeps its folder and whole tree, inside any list or playlist folder.
+  A single song lands directly in the list folder.
   Suppose 01.flac has the artist tag North Yard and the title tag Opening. Sockseek substitutes
   those values wherever you write {artist} and {title}:
 
@@ -804,9 +806,12 @@ Variables
     relative-path                   Relative directory plus filename, without the extension
     foldername / slsk-foldername    Selected root plus relative directory; for a direct
                                     file, its immediate remote parent folder
-    item-name                       Current song, album, file, or folder name
-    default-folder                  Enclosing list/playlist folders for the current job
+    downloaded-folder               The downloaded album's or folder's own folder plus
+                                    the file's subfolders in it. Empty for a single song
+                                    or file
+    list-folder                     Enclosing list/playlist folders for the current job
                                     (e.g. Spotify playlist name)
+    item-name                       Current song, album, file, or folder name
     output-dir / outputdir          Output parent directory (--output)
     type                            Job type (Song, Album, RemoteFile, RemoteDirectory, ..)
     extractor                       Name of the input extractor (Spotify, CSV, ..)

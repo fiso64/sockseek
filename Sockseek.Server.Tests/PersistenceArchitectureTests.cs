@@ -42,6 +42,27 @@ public sealed class PersistenceArchitectureTests
         }
     }
 
+    // Stored JSON documents are read and written whole by their codecs. A value
+    // that SQL filters, joins, counts or updates belongs in a column. JSON built
+    // from parameters ($rows, $keys) is a batching format and stays allowed.
+    [TestMethod]
+    public void PersistenceSql_DoesNotReachIntoStoredJsonColumns()
+    {
+        string root = Path.Combine(FindRepositoryRoot(), "Sockseek.Persistence");
+        var storedJson = new System.Text.RegularExpressions.Regex(
+            @"\b(json_\w+|jsonb_\w+)\(\s*(\w+\.)?\w+_json\b|\b(\w+\.)?\w+_json\s*->",
+            System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        string migrations = Path.Combine(root, "Migrations") + Path.DirectorySeparatorChar;
+        foreach (string file in Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories)
+            .Where(file => !file.StartsWith(migrations, StringComparison.Ordinal)
+                && !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)))
+        {
+            var match = storedJson.Match(File.ReadAllText(file));
+            Assert.IsFalse(match.Success,
+                $"{Path.GetRelativePath(root, file)} reaches into a stored JSON column from SQL ('{match.Value}'); store the value in a column.");
+        }
+    }
+
     [TestMethod]
     public void PublicPersistenceMutations_DoNotExposeMutableRuntimeOrProviderTypes()
     {

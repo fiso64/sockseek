@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Buffers;
 using System.Text.Json.Serialization;
 using System.Text.Encodings.Web;
 using Microsoft.Data.Sqlite;
@@ -18,12 +17,10 @@ internal sealed class SearchResultWriter : IAsyncDisposable
     private readonly long sourceId;
     private readonly SqliteWriteStatement statement;
     private SqliteWriteStatement? rawBatch;
-    private static readonly JsonSerializerOptions AttributeJson = new()
-        { Converters = { new StoredAttributeConverter() } };
     private static readonly string[] Columns = [
         "source_id", "source_sequence", "source_revision", "username", "response_file_count",
         "filename", "size_bytes", "bit_rate", "bit_depth", "sample_rate", "duration_seconds",
-        "extension", "upload_speed", "has_free_upload_slot", "queue_length", "attributes_json",
+        "extension", "upload_speed", "has_free_upload_slot", "queue_length",
         "observed_at_utc", "visibility",
     ];
 
@@ -82,10 +79,6 @@ internal sealed class SearchResultWriter : IAsyncDisposable
         }
     }
 
-    // A writer batch owns these storage-only values. All callers must prepare
-    // them before reserving SQLite; facts remain the original immutable input.
-    internal readonly record struct Prepared(SearchProjectionInput Input, string? AttributesJson);
-
     // Small first transactions avoid initializing the bulk encoder. Large ones
     // prepare one source append, even when peers send small responses. Original
     // packet identities remain with the owner for acknowledgement and retry.
@@ -95,9 +88,9 @@ internal sealed class SearchResultWriter : IAsyncDisposable
 
     internal sealed class PreparedBatch
     {
-        internal Prepared[] Rows { get; } = [];
+        internal SearchProjectionInput[] Rows { get; } = [];
         internal byte[][] Chunks { get; } = [];
-        internal PreparedBatch(Prepared[] rows) => Rows = rows;
+        internal PreparedBatch(SearchProjectionInput[] rows) => Rows = rows;
         internal PreparedBatch(byte[][] chunks) => Chunks = chunks;
     }
 
@@ -110,16 +103,7 @@ internal sealed class SearchResultWriter : IAsyncDisposable
     internal static PreparedBatch Prepare(IReadOnlyList<SearchProjectionInput> inputs)
     {
         if (inputs.Count <= SmallRawBatchSize)
-        {
-            var rows = new Prepared[inputs.Count];
-            for (int i = 0; i < rows.Length; i++)
-            {
-                var input = inputs[i];
-                rows[i] = new(input,
-                    input.Attributes == null ? null : SerializeAttributes(input.Attributes));
-            }
-            return new(rows);
-        }
+            return new([.. inputs]);
         var chunks = new byte[(inputs.Count - 1) / EncodedRawBatchSize + 1][];
         for (int chunk = 0; chunk < chunks.Length; chunk++)
         {
@@ -162,7 +146,7 @@ internal sealed class SearchResultWriter : IAsyncDisposable
     // to text and make each json_extract parse the same tuple again.
     private static readonly string RawBatchSql = $"""
         INSERT INTO search_observations({string.Join(",", Columns)})
-        SELECT $source,{string.Join(",", Enumerable.Range(0, 17).Select(i => $"json_extract(input.value,'$[{i}]')"))}
+        SELECT $source,{string.Join(",", Enumerable.Range(0, 16).Select(i => $"json_extract(input.value,'$[{i}]')"))}
         FROM jsonb_each(jsonb($rows)) input
         WHERE 1
         ORDER BY input.key
@@ -182,9 +166,6 @@ internal sealed class SearchResultWriter : IAsyncDisposable
         {
             // Encode canonical facts directly. Source/sequence and exact peer/path
             // uniqueness belong to SQLite; no second per-file identity is needed.
-            // Scratch belongs to this bounded chunk, not individual file DTOs.
-            var attributes = new ArrayBufferWriter<byte>();
-            using var attributeWriter = new Utf8JsonWriter(attributes);
             writer.WriteStartArray();
             for (int i = chunk.Offset; i < chunk.Offset + chunk.Count; i++)
             {
@@ -207,18 +188,6 @@ internal sealed class SearchResultWriter : IAsyncDisposable
                 if (input.HasFreeUploadSlot is bool free) writer.WriteBooleanValue(free);
                 else writer.WriteNullValue();
                 Number(input.QueueLength);
-                if (input.Attributes == null) writer.WriteNullValue();
-                else
-                {
-                    attributes.Clear();
-                    attributeWriter.Reset(attributes);
-                    attributeWriter.WriteStartArray();
-                    foreach (var attribute in input.Attributes)
-                        WriteAttribute(attributeWriter, attribute);
-                    attributeWriter.WriteEndArray();
-                    attributeWriter.Flush();
-                    writer.WriteStringValue(attributes.WrittenSpan);
-                }
                 writer.WriteNumberValue(input.ObservedAtUtc.ToUnixTimeMilliseconds());
                 writer.WriteStringValue(visibility);
                 writer.WriteEndArray();
@@ -232,9 +201,8 @@ internal sealed class SearchResultWriter : IAsyncDisposable
         }
     }
 
-    public string? StoreRaw(Prepared prepared, CancellationToken cancellationToken)
+    public string? StoreRaw(SearchProjectionInput result, CancellationToken cancellationToken)
     {
-        var result = prepared.Input;
         statement.Bind(1, result.Sequence);
         statement.Bind(2, result.Revision);
         statement.Bind(3, result.Username);
@@ -249,91 +217,9 @@ internal sealed class SearchResultWriter : IAsyncDisposable
         statement.Bind(12, (long?)result.UploadSpeed);
         statement.Bind(13, result.HasFreeUploadSlot is bool free ? free ? 1L : 0L : (long?)null);
         statement.Bind(14, (long?)result.QueueLength);
-        statement.Bind(15, prepared.AttributesJson);
-        statement.Bind(16, result.ObservedAtUtc.ToUnixTimeMilliseconds());
-        statement.Bind(17, result.Visibility.ToString());
+        statement.Bind(15, result.ObservedAtUtc.ToUnixTimeMilliseconds());
+        statement.Bind(16, result.Visibility.ToString());
         return statement.ExecuteScalarText(cancellationToken);
-    }
-
-    // One storage codec serves raw batches and retained
-    // projection reads. Positional triples avoid repeating property names for
-    // every attribute; names, signed codes/values, duplicates and order remain
-    // exact. Public DTOs are built from FileAttributeSnapshot, not this format.
-    internal static string SerializeAttributes(IReadOnlyList<FileAttributeSnapshot> attributes)
-        => JsonSerializer.Serialize(attributes, AttributeJson);
-
-    internal static IReadOnlyList<FileAttributeSnapshot>? ReadAttributes(string? json, bool defer = false)
-    {
-        if (string.IsNullOrWhiteSpace(json)) return null;
-        if (!defer) return DecodeAttributes(json);
-        ReadOnlySpan<char> value = json.AsSpan().Trim();
-        if (value.SequenceEqual("null")) return null;
-        if (value.SequenceEqual("[]")) return Array.Empty<FileAttributeSnapshot>();
-        return new RetainedAttributes(json);
-    }
-
-    private static FileAttributeSnapshot[]? DecodeAttributes(string json)
-        => JsonSerializer.Deserialize<FileAttributeSnapshot[]>(json, AttributeJson);
-
-    private static void WriteAttribute(Utf8JsonWriter writer, FileAttributeSnapshot attribute)
-    {
-        writer.WriteStartArray();
-        writer.WriteNumberValue(attribute.StableCode);
-        writer.WriteStringValue(attribute.Type);
-        writer.WriteNumberValue(attribute.Value);
-        writer.WriteEndArray();
-    }
-
-    private sealed class StoredAttributeConverter : JsonConverter<FileAttributeSnapshot>
-    {
-        public override bool HandleNull => true;
-
-        public override FileAttributeSnapshot Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
-        {
-            if (reader.TokenType != JsonTokenType.StartArray)
-                throw new JsonException("Invalid retained file attribute.");
-            reader.Read();
-            int code = reader.GetInt32();
-            reader.Read();
-            string? name = reader.GetString();
-            reader.Read();
-            int value = reader.GetInt32();
-            if (!reader.Read() || reader.TokenType != JsonTokenType.EndArray)
-                throw new JsonException("Invalid retained file attribute.");
-            return new(name!, value, code);
-        }
-
-        public override void Write(Utf8JsonWriter writer, FileAttributeSnapshot value, JsonSerializerOptions options)
-            => WriteAttribute(writer, value);
-    }
-
-    // Historical projection uses the scalar facts above. Keep the complete wire
-    // attributes available without decoding every file's JSON during refinement.
-    // This owns its string, not a database reader; selected output can safely
-    // enumerate it after the read snapshot closes or the source is pruned.
-    private sealed class RetainedAttributes(string json) : IReadOnlyList<FileAttributeSnapshot>
-    {
-        // Replace the encoded string with the array: accessing metadata must
-        // not retain both representations for the rest of the input's lifetime.
-        private object contents = json;
-
-        private FileAttributeSnapshot[] Values
-        {
-            get
-            {
-                object current = Volatile.Read(ref contents);
-                if (current is FileAttributeSnapshot[] values) return values;
-                FileAttributeSnapshot[] parsed = DecodeAttributes((string)current)!;
-                return Interlocked.CompareExchange(ref contents, parsed, current)
-                    is FileAttributeSnapshot[] existing ? existing : parsed;
-            }
-        }
-
-        public int Count => Values.Length;
-        public FileAttributeSnapshot this[int index] => Values[index];
-        public IEnumerator<FileAttributeSnapshot> GetEnumerator()
-            => ((IEnumerable<FileAttributeSnapshot>)Values).GetEnumerator();
-        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
     public ValueTask DisposeAsync()

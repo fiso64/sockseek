@@ -10,8 +10,7 @@ public sealed record PeerFileTargetDto(
     int? BitRate = null,
     int? BitDepth = null,
     int? SampleRate = null,
-    int? Length = null,
-    IReadOnlyList<FileAttributeDto>? Attributes = null);
+    int? Length = null);
 
 /// <summary>A file at a peer, with what was known about the peer when it was seen.</summary>
 public sealed record PeerFileDto(PeerFileTargetDto Target, PeerInfoDto Peer);
@@ -62,15 +61,7 @@ public sealed record FileMetadataDto(
     int? BitRate,
     int? BitDepth,
     int? SampleRate,
-    int? Length,
-    IReadOnlyList<FileAttributeDto>? Attributes = null);
-
-/// <summary>
-/// Soulseek file attribute pair.
-/// </summary>
-public sealed record FileAttributeDto(
-    string Type,
-    int Value);
+    int? Length);
 
 [JsonConverter(typeof(JsonStringEnumConverter<RefSelectionMode>))]
 public enum RefSelectionMode

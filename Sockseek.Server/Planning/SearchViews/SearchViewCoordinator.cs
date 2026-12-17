@@ -1161,7 +1161,6 @@ public sealed class SearchViewCoordinator : IHostedService, IAsyncDisposable
                 target.Extension ?? string.Empty,
                 peerObservation.UploadSpeed,
                 peerObservation.HasFreeUploadSlot,
-                target.Attributes,
                 peerObservation.ObservedAtUtc,
                 peerObservation.QueueLength,
                 SearchResultVisibility.Public))
@@ -1249,10 +1248,7 @@ public sealed class SearchViewCoordinator : IHostedService, IAsyncDisposable
                 row.Input.BitRate,
                 row.Input.BitDepth,
                 row.Input.SampleRate,
-                row.Input.Length,
-                row.Input.Attributes?.Select(attribute => new FileAttributeDto(
-                    attribute.Type,
-                    attribute.Value)).ToArray()));
+                row.Input.Length));
 
     private static SearchViewDirectoryDto ToDto(SearchViewDirectory row)
     {

@@ -50,6 +50,8 @@ internal sealed class JobConfiguration : IEntityTypeConfiguration<JobEntity>
         builder.Property(x => x.SemanticRole).HasColumnName("semantic_role").HasMaxLength(32);
         builder.Property(x => x.ParentJobId).HasColumnName("parent_job_id");
         builder.Property(x => x.SourceJobId).HasColumnName("source_job_id");
+        builder.Property(x => x.SourceAttempt).HasColumnName("source_attempt");
+        builder.Property(x => x.DirectoryAttempt).HasColumnName("directory_attempt");
         builder.Property(x => x.ResultJobId).HasColumnName("result_job_id");
         builder.Property(x => x.LastRuntimeId).HasColumnName("last_runtime_id");
         builder.Property(x => x.LastSequence).HasColumnName("last_sequence");
@@ -183,7 +185,6 @@ internal sealed class SearchResultConfiguration : IEntityTypeConfiguration<Searc
         builder.Property(x => x.HasFreeUploadSlot).HasColumnName("has_free_upload_slot");
         builder.Property(x => x.QueueLength).HasColumnName("queue_length");
         builder.Property(x => x.Visibility).HasColumnName("visibility").HasMaxLength(16);
-        builder.Property(x => x.AttributesJson).HasColumnName("attributes_json");
         builder.Property(x => x.ObservedAtUtc).HasColumnName("observed_at_utc");
 
     }
@@ -231,7 +232,6 @@ internal sealed class TransferConfiguration : IEntityTypeConfiguration<TransferE
         builder.Property(x => x.FileBitDepth).HasColumnName("file_bit_depth");
         builder.Property(x => x.FileSampleRate).HasColumnName("file_sample_rate");
         builder.Property(x => x.FileLength).HasColumnName("file_length");
-        builder.Property(x => x.FileAttributesJson).HasColumnName("file_attributes_json");
         builder.Property(x => x.GroupRef).HasColumnName("group_ref");
         builder.Property(x => x.GroupKind).HasColumnName("group_kind").HasDefaultValue("Directory");
         builder.Property(x => x.GroupDisplayPath).HasColumnName("group_display_path").HasMaxLength(4096);

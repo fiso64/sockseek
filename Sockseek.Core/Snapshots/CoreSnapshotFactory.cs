@@ -35,7 +35,6 @@ public static class CoreSnapshotFactory
             candidate.SampleRate,
             candidate.Length,
             candidate.Extension,
-            candidate.Attributes,
             candidate.Visibility,
             candidate.ResponseFileCount);
 
@@ -189,8 +188,7 @@ public static class CoreSnapshotFactory
             candidate.BitRate,
             candidate.BitDepth,
             candidate.SampleRate,
-            candidate.Length,
-            candidate.Attributes);
+            candidate.Length);
 
     private static TransferFileMetadataSnapshot? CreateTransferFileMetadata(
         PeerFileTarget target)
@@ -203,8 +201,7 @@ public static class CoreSnapshotFactory
                 target.BitRate,
                 target.BitDepth,
                 target.SampleRate,
-                target.Length,
-                target.Attributes);
+                target.Length);
 
     public static AlbumFolderSnapshot CreateAlbumFolder(AlbumFolder folder, bool includeFiles)
     {
@@ -382,7 +379,10 @@ public static class CoreSnapshotFactory
                 song.DownloadSource,
                 CreateFileDownloadState(song),
                 song.ExecutedSearchDefinition,
-                song.LastAttemptedCandidate == null ? null : CreateFileCandidate(song.LastAttemptedCandidate),
+                // The resolved file already records an attempt of itself.
+                song.LastAttemptedCandidate is not { } attempted
+                    || attempted.Target.Identity == song.ResolvedTarget?.Target.Identity
+                        ? null : CreateFileCandidate(attempted),
                 song.Fallback,
                 CreateRejections(song)),
             RemoteFileJob remoteFile => new RemoteFileJobSnapshotPayload(
@@ -441,9 +441,7 @@ public static class CoreSnapshotFactory
 
     private static DirectoryDownloadStateSnapshot CreateDirectoryDownloadState(DirectoryDownloadJob job)
     {
-        var progress = job.ProgressSummary;
-        long plannedBytes = job.ActiveAttempt?.Plan.TotalKnownBytes ?? 0;
-        return new(
+        return job.ProgressSummary.ApplyTo(new(
             job.DirectoryState switch
             {
                 DirectoryExecutionState.Unresolved => "unresolved",
@@ -454,15 +452,10 @@ public static class CoreSnapshotFactory
             },
             job.ActiveAttempt?.AttemptNumber,
             job.DownloadPath,
-            progress.FileCount,
-            progress.TerminalFileCount,
-            progress.SuccessfulFileCount,
-            progress.FailedFileCount,
-            progress.BytesTransferred,
-            plannedBytes,
-            job.ActiveAttempt?.Plan.UnknownFileSizeCount ?? 0,
-            progress.GetProgress(plannedBytes), job.ExistingFileSource,
-            progress.SkippedFileCount, progress.DownloadedFileCount, progress.ReusedFileCount);
+            0, 0, 0, 0, 0, 0, 0,
+            ExistingFileSource: job.ExistingFileSource),
+            job.ActiveAttempt?.Plan.TotalKnownBytes ?? 0,
+            job.ActiveAttempt?.Plan.UnknownFileSizeCount ?? 0);
     }
 
     private static RemoteDirectoryJobSnapshotPayload CreateRemoteDirectoryPayload(

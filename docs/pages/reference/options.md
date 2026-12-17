@@ -45,8 +45,9 @@ These are general options and options for one-shot downloads. Daemon, WebUI and 
 
 ```
 -o, --output-dir <path>         Download directory
---name-format <format>          Name format for downloaded tracks (default: auto, the
-                                built-in layout). See `--help name-format`
+--name-format <format>          Name format for downloaded files (default:
+                                {list-folder}/{downloaded-folder}/{filename}).
+                                See `--help name-format`
 --on-complete <command>         Run a command when a download completes. See `--help
                                 on-complete`
 

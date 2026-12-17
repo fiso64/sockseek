@@ -9,11 +9,11 @@ Sockseek is a self-hosted Soulseek client. Run the daemon to search, download, s
 <table>
   <tr>
     <td width="50%"><img alt="Album search results" src="docs/pages/screenshots/search-results.png"></td>
-    <td width="50%"><img alt="Downloads in progress" src="docs/pages/screenshots/downloads.png"></td>
+    <td width="50%"><img alt="A wishlist with downloaded and remaining albums" src="docs/pages/screenshots/wishlists.png"></td>
   </tr>
   <tr>
     <td width="50%" valign="top"><strong>Search</strong><br><em>Results can be ranked by relevance, then by what you prefer, like FLAC over MP3.</em></td>
-    <td width="50%" valign="top"><strong>Downloads</strong><br><em>You can download things.</em></td>
+    <td width="50%" valign="top"><strong>Wishlists</strong><br><em>Wishlists can keep searching for music nobody shares yet, follow artists for new releases, and keep playlists in sync.</em></td>
   </tr>
 </table>
 <table>
@@ -24,16 +24,6 @@ Sockseek is a self-hosted Soulseek client. Run the daemon to search, download, s
   <tr>
     <td width="50%" valign="top"><strong>Shares</strong><br><em>Browse a user's shared folders and download from them.</em></td>
     <td width="50%" valign="top"><strong>Search completions</strong><br><em>The search bar completes songs, albums and artists. Completions are comprehensive and completely private.</em></td>
-  </tr>
-</table>
-<table>
-  <tr>
-    <td width="50%"><img alt="A wishlist with downloaded and remaining albums" src="docs/pages/screenshots/wishlists.png"></td>
-    <td width="50%"></td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top"><strong>Wishlists</strong><br><em>Wishlists can keep searching for music nobody shares yet, follow artists for new releases, and keep playlists in sync.</em></td>
-    <td width="50%"></td>
   </tr>
 </table>
 
@@ -62,7 +52,7 @@ Upcoming features:
 - A proper desktop app.
 - Soulseek protocol extensions. For example, [shared playlists](https://github.com/fiso64/sockseek/discussions/199).
 
-More details [here](https://github.com/users/fiso64/projects/1/views/7).
+Other plans/ideas are [here](https://github.com/users/fiso64/projects/1/views/7).
 
 ## Old names
 

@@ -46,6 +46,7 @@ public sealed class PersistenceRuntimeHost
     private int suppressedFailureLogs;
     private readonly ILogger<PersistenceRuntimeHost> logger;
     private readonly IPersistenceMutationObserver? mutationObserver;
+    private readonly InterruptedDirectoryRecount? recountInterruptedDirectory;
 
     public PersistenceRuntimeHost(
         SockseekSqliteOptions sqliteOptions,
@@ -53,8 +54,10 @@ public sealed class PersistenceRuntimeHost
         PersistenceRetentionOptions retentionOptions,
         string version,
         ILogger<PersistenceRuntimeHost>? logger = null,
-        IPersistenceMutationObserver? mutationObserver = null)
+        IPersistenceMutationObserver? mutationObserver = null,
+        InterruptedDirectoryRecount? recountInterruptedDirectory = null)
     {
+        this.recountInterruptedDirectory = recountInterruptedDirectory;
         this.sqliteOptions = sqliteOptions;
         this.writerOptions = writerOptions;
         this.retentionOptions = retentionOptions;
@@ -109,7 +112,7 @@ public sealed class PersistenceRuntimeHost
             if (!integrity.IsHealthy)
                 throw new PersistenceDatabaseCorruptionException($"SQLite integrity check failed: {integrity.Result}");
 
-            runtimeSession = new PersistenceRuntimeSession(contextFactory);
+            runtimeSession = new PersistenceRuntimeSession(contextFactory, recountInterruptedDirectory: recountInterruptedDirectory);
             var reconciliation = await runtimeSession.StartAsync(version, cancellationToken).ConfigureAwait(false);
             Reconciliation = reconciliation;
 

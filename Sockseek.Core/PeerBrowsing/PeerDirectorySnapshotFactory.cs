@@ -45,12 +45,6 @@ public static class PeerDirectorySnapshotFactory
         string filename = Services.Searcher.GetBrowseFilePath(
             remoteDirectory,
             file.Filename);
-        var attributes = file.Attributes?
-            .Select(attribute => new FileAttributeSnapshot(
-                attribute.Type.ToString(),
-                attribute.Value,
-                (int)attribute.Type))
-            .ToArray();
         return new PeerFileTarget(
             new PeerFileIdentity(username, filename),
             file.Size < 0 ? null : file.Size,
@@ -58,8 +52,7 @@ public static class PeerDirectorySnapshotFactory
             file.BitRate,
             file.BitDepth,
             file.SampleRate,
-            file.Length,
-            attributes);
+            file.Length);
     }
 
     private static string NormalizeDirectory(string path)

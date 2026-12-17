@@ -56,9 +56,7 @@ internal static class UserBrowseDtoMapper
                 entry.BitRate,
                 entry.BitDepth,
                 entry.SampleRate,
-                entry.Length,
-                entry.Attributes?.Select(static attribute => new FileAttributeDto(
-                    AttributeType(attribute.Type), attribute.Value)).ToArray()),
+                entry.Length),
             entry.InvalidName);
 
     public static BrowseSearchEntryDto ToDto(PeerBrowseSearchEntry entry)
@@ -85,15 +83,4 @@ internal static class UserBrowseDtoMapper
             entry.TotalSubtreeFileCount,
             entry.TotalSubtreeBytes,
             entry.InvalidName);
-
-    private static string AttributeType(int type)
-        => type switch
-        {
-            0 => "BitRate",
-            1 => "Length",
-            2 => "VariableBitRate",
-            4 => "SampleRate",
-            5 => "BitDepth",
-            _ => type.ToString(CultureInfo.InvariantCulture),
-        };
 }

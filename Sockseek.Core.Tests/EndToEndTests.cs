@@ -330,7 +330,7 @@ namespace Tests.EndToEnd
         [TestMethod]
         public async Task CsvAlbumList_DefaultOutputDir_DownloadsAlbumInsideCsvNamedFolder()
         {
-            var tempRoot = Path.Combine(Path.GetTempPath(), "slsk-csv-album-default-folder-" + Guid.NewGuid());
+            var tempRoot = Path.Combine(Path.GetTempPath(), "slsk-csv-album-list-folder-" + Guid.NewGuid());
             var musicRoot = Path.Combine(tempRoot, "music");
             var albumRoot = Path.Combine(musicRoot, "Test Artist", "Test Album");
             var outputDir = Path.Combine(tempRoot, "out");
@@ -376,7 +376,7 @@ namespace Tests.EndToEnd
         [TestMethod]
         public async Task NestedMixedLists_ShareOutputHierarchyAndSkipCompletedWorkOnRerun()
         {
-            var tempRoot = Path.Combine(Path.GetTempPath(), "slsk-nested-default-folder-" + Guid.NewGuid());
+            var tempRoot = Path.Combine(Path.GetTempPath(), "slsk-nested-list-folder-" + Guid.NewGuid());
             var sourceDir = Path.Combine(tempRoot, "source");
             var musicRoot = Path.Combine(tempRoot, "music");
             var outputDir = Path.Combine(tempRoot, "out");

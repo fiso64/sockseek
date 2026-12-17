@@ -1194,7 +1194,7 @@ public class EngineStateStoreTests
         var metadata = second with
         {
             Revision = second.Revision + 1,
-            File = second.File! with { BitRate = 320, Attributes = [new FileAttributeSnapshot("BitRate", 320)] },
+            File = second.File! with { BitRate = 320 },
         };
         InvokePrivate(store, "OnDownloadStateChanged", new DownloadStateChangedChange(
             3, DateTimeOffset.UtcNow, Reference(song), CoreSnapshotFactory.CreateFileDownloadState(song), metadata));
@@ -1206,9 +1206,9 @@ public class EngineStateStoreTests
         {
             Revision = metadata.Revision + 1,
             BytesTransferred = 50,
-            // Snapshots can recreate equivalent attribute arrays; this must
+            // Snapshots can recreate equivalent file metadata; this must
             // not turn every progress tick into a full row replacement.
-            File = metadata.File! with { Attributes = [new FileAttributeSnapshot("BitRate", 320)] },
+            File = metadata.File! with { },
         };
         InvokePrivate(store, "OnDownloadStateChanged", new DownloadStateChangedChange(
             4, DateTimeOffset.UtcNow, Reference(song), CoreSnapshotFactory.CreateFileDownloadState(song), progress));

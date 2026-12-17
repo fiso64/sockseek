@@ -638,7 +638,7 @@ namespace Tests.ResultSorterTests
             SearchProjectionInput Input(long sequence, string user, string path, int bitrate = 320,
                 SearchResultVisibility visibility = SearchResultVisibility.Public) => new(
                     sequence, 1, user, 10, path, 1000, bitrate, null, null, 180, ".mp3",
-                    1000, true, null, DateTimeOffset.UnixEpoch, Visibility: visibility);
+                    1000, true, DateTimeOffset.UnixEpoch, Visibility: visibility);
             SearchProjectionInput[] inputs =
             [
                 Input(1, "good", @"Music\Artist - Track.mp3"),

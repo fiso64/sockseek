@@ -644,9 +644,6 @@ public sealed class TransferHistoryReader(
     {
         if (transfer.FileName is null || transfer.FileSizeBytes is null)
             return null;
-        IReadOnlyList<FileAttributeSnapshot>? attributes = transfer.FileAttributesJson is null
-            ? null
-            : JsonSerializer.Deserialize<FileAttributeSnapshot[]>(transfer.FileAttributesJson);
         return new TransferFileMetadataSnapshot(
             transfer.FileName,
             transfer.FileSizeBytes.Value,
@@ -654,8 +651,7 @@ public sealed class TransferHistoryReader(
             transfer.FileBitRate,
             transfer.FileBitDepth,
             transfer.FileSampleRate,
-            transfer.FileLength,
-            attributes);
+            transfer.FileLength);
     }
 
     private static PersistedTransferAttempt MapAttempt(Entities.TransferAttemptEntity attempt)

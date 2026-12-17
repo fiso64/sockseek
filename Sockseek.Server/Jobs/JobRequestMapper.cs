@@ -260,9 +260,7 @@ public static class JobRequestMapper
             target.BitRate,
             target.BitDepth,
             target.SampleRate,
-            target.Length,
-            target.Attributes?.Select(attribute =>
-                new FileAttributeSnapshot(attribute.Type, attribute.Value)).ToList());
+            target.Length);
 
     private static DirectoryTransferPlan ToDirectoryTransferPlan(DirectoryTransferPlanDto plan)
     {

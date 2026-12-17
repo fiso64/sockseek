@@ -63,7 +63,7 @@ public static class JobPreparer
 
         if (root.InheritedFolders is { } folders)
             foreach (string name in folders)
-                inheritedScope = inheritedScope.WithDefaultFolder(name.ReplaceInvalidChars(" ").Trim(), parentConfig.Output.InvalidReplaceStr);
+                inheritedScope = inheritedScope.WithListFolder(name.ReplaceInvalidChars(" ").Trim(), parentConfig.Output.InvalidReplaceStr);
 
         // Use a synthetic owner list so index/playlist paths are scoped correctly when
         // root is a bare leaf job (not a JobList).

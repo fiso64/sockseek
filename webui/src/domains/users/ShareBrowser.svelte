@@ -945,7 +945,7 @@
           <a role="menuitem" class="menu-item" data-action="view-share-folder" href={formatSoulseekLink(browse.username, rowMenu.path, true)} onclick={viewRowFolder}><Icon name="folder" />View folder</a>
         {/if}
       {/if}
-      <button type="button" role="menuitem" class="menu-item" data-action="copy-share-link" onclick={() => void copyRowLink()}><Icon name="link" />Copy link</button>
+      <button type="button" role="menuitem" class="menu-item" data-action="copy-share-link" onclick={() => void copyRowLink()}><Icon name="share" />Copy link</button>
     </div>
   {/if}
 </div>

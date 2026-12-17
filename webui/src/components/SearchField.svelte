@@ -187,6 +187,12 @@
   // What the last chosen suggestion added to the search settings. Emptying the title (or the
   // whole query when merged) removes those values, unless they were changed since.
   let inserted: { expectedLength?: number; lengthTolerance?: number; minTrackCount?: number; maxTrackCount?: number } | null = null;
+  // Drops the length tolerance the suggestion set, if it still has that value.
+  function withoutInsertedTolerance<T extends { lengthTolerance?: number | null }>(conditions: T | null | undefined, added?: number): T | null | undefined {
+    if (added == null || !conditions || conditions.lengthTolerance !== added) return conditions;
+    const { lengthTolerance: _, ...rest } = conditions;
+    return Object.keys(rest).length ? rest as T : undefined;
+  }
   $effect(() => {
     // Read the text first: an effect only reruns for what it read.
     const empty = value.mode === 'split' ? !value.title.trim() : !value.query.trim();
@@ -197,10 +203,8 @@
       const next: SearchDraft = { ...value };
       if (added.expectedLength != null && next.expectedLength === added.expectedLength) next.expectedLength = undefined;
       const settings = { ...next.searchSettings };
-      if (added.lengthTolerance != null && settings.necessaryCond?.lengthTolerance === added.lengthTolerance) {
-        const { lengthTolerance: _, ...rest } = settings.necessaryCond;
-        settings.necessaryCond = Object.keys(rest).length ? rest : undefined;
-      }
+      settings.necessaryCond = withoutInsertedTolerance(settings.necessaryCond, added.lengthTolerance);
+      settings.preferredCond = withoutInsertedTolerance(settings.preferredCond, added.lengthTolerance);
       const folder = { ...settings.necessaryFolderCond };
       if (added.minTrackCount != null && folder.minTrackCount === added.minTrackCount) delete folder.minTrackCount;
       if (added.maxTrackCount != null && folder.maxTrackCount === added.maxTrackCount) delete folder.maxTrackCount;
@@ -324,7 +328,8 @@
     inserted = {};
     if (bounded && family(resultMode) === 'track' && item.lengthSeconds) {
       // Rips and releases differ by a second or two from the catalogue's length, and common
-      // recordings such as a remaster's by a few more, up to a limit.
+      // recordings such as a remaster's by a few more, up to a limit. A length the filter
+      // accepts also counts as preferred.
       // TODO: insert the span as a minimum and maximum length once search conditions have them,
       // gated like the album track counts below by options like extract-min-tracks.
       const spread = Math.max(item.lengthSeconds - (item.minLengthSeconds ?? item.lengthSeconds),
@@ -332,7 +337,8 @@
       const lengthTolerance = Math.min(3 + spread, 15);
       const settings = next.searchSettings ?? {};
       next.expectedLength = item.lengthSeconds;
-      next.searchSettings = { ...settings, necessaryCond: { ...settings.necessaryCond, lengthTolerance } };
+      next.searchSettings = { ...settings, necessaryCond: { ...settings.necessaryCond, lengthTolerance },
+        preferredCond: { ...settings.preferredCond, lengthTolerance } };
       inserted = { expectedLength: item.lengthSeconds, lengthTolerance };
     }
     onchange(next);
@@ -437,6 +443,9 @@
     field.animate([{ transform: `translateX(${from.title - textX(title, '')}px)` }, { transform: 'none' }], timing);
   }
 
+
+  // Pressing the x would focus the bar and suggest for the text it is about to clear.
+  const keepFocus = (event: MouseEvent) => event.preventDefault();
 
   function clear(): void {
     suppressAutoSplit = false;
@@ -605,7 +614,7 @@
         {#if value.mode === 'simple'}
           <input id={`${id}-simple`} value={value.query} disabled={busy} {placeholder} autocomplete="off" spellcheck="false" aria-label={placeholder.replace('…', '')} oninput={handleInput} onkeydown={keydown} />
           {#if value.query || oncancel}
-            <button type="button" class="search-clear-button" aria-label={oncancel ? 'Cancel' : 'Clear search'} title={oncancel ? 'Cancel' : 'Clear search'} onclick={oncancel ?? clear}><Icon name="x" /></button>
+            <button type="button" class="search-clear-button" aria-label={oncancel ? 'Cancel' : 'Clear search'} title={oncancel ? 'Cancel' : 'Clear search'} onmousedown={keepFocus} onclick={oncancel ?? clear}><Icon name="x" /></button>
           {:else if shortcut}
             <span class="search-shortcut" aria-hidden="true">/</span>
           {/if}
@@ -615,7 +624,7 @@
           <span class="search-divider" aria-hidden="true"></span>
           <label class="search-field"><span>{family(value.resultMode) === 'album' ? 'album' : 'track'}</span><input id={`${id}-title`} value={value.title} placeholder={family(value.resultMode) === 'album' ? 'album…' : 'track…'} autocomplete="off" spellcheck="false" oninput={(event) => { const text = (event.currentTarget as HTMLInputElement).value; if (!onintercept?.(text, value.title, title => setSplit(value.artist, title))) setSplit(value.artist, text); }} onkeydown={(event) => splitKeydown(event, 'title')} onpointerdown={() => bothFieldsSelected = false} /></label>
           <!-- Always laid out, so the fields keep their width when it appears. -->
-          <button type="button" class="search-clear-button" aria-label={oncancel ? 'Cancel' : 'Clear search'} title={oncancel ? 'Cancel' : 'Clear search'} disabled={!oncancel && !value.artist && !value.title} onclick={oncancel ?? clear}><Icon name="x" /></button>
+          <button type="button" class="search-clear-button" aria-label={oncancel ? 'Cancel' : 'Clear search'} title={oncancel ? 'Cancel' : 'Clear search'} disabled={!oncancel && !value.artist && !value.title} onmousedown={keepFocus} onclick={oncancel ?? clear}><Icon name="x" /></button>
           <button type="button" class="search-mode-button" aria-label="merge"
             disabled={!canMerge}
             title={canMerge ? 'Merge search fields (Alt+S)' : 'Enter an artist to merge these fields'} onclick={merge}><Icon name="search-merge" /></button>

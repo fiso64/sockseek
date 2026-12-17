@@ -17,7 +17,8 @@ public sealed record StartupReconciliationResult(
 
 public sealed class PersistenceRuntimeSession(
     IDbContextFactory<SockseekDbContext> contextFactory,
-    TimeProvider? timeProvider = null)
+    TimeProvider? timeProvider = null,
+    InterruptedDirectoryRecount? recountInterruptedDirectory = null)
 {
     private readonly TimeProvider clock = timeProvider ?? TimeProvider.System;
     private PersistenceRuntimeInfo? current;
@@ -99,9 +100,9 @@ public sealed class PersistenceRuntimeSession(
             interruptedJobs = await InterruptJobsAsync(context.Jobs.Where(job => unfinishedIds.Contains(job.LastRuntimeId)),
                 runtime.RuntimeId, now, "Interrupted by an unclean daemon shutdown.", cancellationToken).ConfigureAwait(false);
 
-            if (interruptedJobs > 0)
-                await context.Database.ExecuteSqlRawAsync(InterruptedDirectoryProgress.Update(currentRuntimeOnly: true),
-                    [runtime.RuntimeId], cancellationToken).ConfigureAwait(false);
+            if (interruptedJobs > 0 && recountInterruptedDirectory is not null)
+                await InterruptedDirectoryProgress.RecountAsync(context, runtime.RuntimeId,
+                    recountInterruptedDirectory, cancellationToken).ConfigureAwait(false);
 
             await context.RuntimeSessions
                 .Where(session => unfinishedIds.Contains(session.Id))

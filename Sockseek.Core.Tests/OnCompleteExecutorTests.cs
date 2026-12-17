@@ -589,7 +589,7 @@ namespace Tests.OnCompleteExecutorTests
                 };
                 var settings = new DownloadSettings();
                 settings.Output.ParentDir = output;
-                settings.Output.NameFormat = "{default-folder}/{foldername}/{filename}";
+                settings.Output.NameFormat = "{list-folder}/{foldername}/{filename}";
                 settings.Skip.SkipExisting = false;
                 settings.Output.OnComplete = [
                     $"when=success scope=file lock hidden -- {AppendMarkerCommand(marker, "{path}")}",

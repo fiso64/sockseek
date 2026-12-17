@@ -98,7 +98,6 @@
         <div class="mode-menu-footer">
           <ul class="mode-menu-shortcuts" aria-label="Search bar shortcuts">
             <li><kbd>↑↓</kbd> Mode</li>
-            <li><kbd>Ctrl+↵</kbd> Automatic download</li>
           </ul>
           <button type="button" class="button quiet mode-menu-help" aria-label="About search modes" title="About search modes" onclick={() => { open = false; onhelp?.(); }}>
             <Icon name="help" />

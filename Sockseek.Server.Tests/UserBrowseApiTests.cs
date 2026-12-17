@@ -154,7 +154,7 @@ public sealed class UserBrowseApiTests
             var submissionOptions = new SubmissionOptionsDto(OutputParentDir: output, ProfileNames: ["destination"]);
             var resolved = await api.ResolveUserShareDownloadSettingsAsync(submissionOptions);
             Assert.AreEqual(5432, resolved.Settings.Values.Search!.MaxStaleTime);
-            Assert.AreEqual(OutputSettings.AutoNameFormat, resolved.Settings.Values.Output!.NameFormat);
+            Assert.AreEqual(OutputSettings.DefaultNameFormat, resolved.Settings.Values.Output!.NameFormat);
             CollectionAssert.AreEqual(new[] { new AppliedProfileDto("shared-files", "automatic"), new AppliedProfileDto("destination", "selected") }, resolved.AppliedProfiles.ToArray());
             Guid requestId = Guid.NewGuid();
             var downloadRequest = new StartUserShareDownloadsRequestDto(

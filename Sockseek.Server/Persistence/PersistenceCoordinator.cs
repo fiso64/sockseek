@@ -129,7 +129,8 @@ public sealed class PersistenceCoordinator(
             retentionOptions,
             version,
             loggerFactory.CreateLogger<PersistenceRuntimeHost>(),
-            handoffs);
+            handoffs,
+            directory => InterruptedDirectoryRecovery.Recount(directory, logger));
         var startup = await host.StartAsync(cancellationToken).ConfigureAwait(false);
         host.Health.CommitCompleted += OnHistoryHealthChanged;
         host.Health.FailureRecorded += OnHistoryHealthChanged;

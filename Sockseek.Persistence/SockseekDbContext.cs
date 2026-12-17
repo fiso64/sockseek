@@ -5,6 +5,10 @@ namespace Sockseek.Persistence;
 
 public sealed class SockseekDbContext(DbContextOptions<SockseekDbContext> options) : DbContext(options)
 {
+    // Whatever options a context is made with, its queries find the functions they call.
+    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
+        => optionsBuilder.AddInterceptors(Sqlite.SqliteFunctions.Instance);
+
     internal DbSet<ApiKeyEntity> ApiKeys => Set<ApiKeyEntity>();
     internal DbSet<RuntimeSessionEntity> RuntimeSessions => Set<RuntimeSessionEntity>();
     internal DbSet<JobEntity> Jobs => Set<JobEntity>();

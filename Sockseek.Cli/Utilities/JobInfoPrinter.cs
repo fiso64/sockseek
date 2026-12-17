@@ -115,7 +115,8 @@ internal static class JobInfoPrinter
             Field("Size", FormatBytes(size));
         }
 
-        var attrs = resolved == null ? null : FormatAttributes(resolved.Attributes, resolved.SampleRate, null);
+        var attrs = resolved == null ? null
+            : FormatAttributes(resolved.BitRate, resolved.Length, resolved.SampleRate, resolved.BitDepth);
         if (attrs != null) Field("Attributes", attrs);
 
         if (p.CandidateCount is int c && c > 0)
@@ -302,32 +303,13 @@ internal static class JobInfoPrinter
         return null;
     }
 
-    private static string? FormatAttributes(IReadOnlyList<FileAttributeDto>? attrs, int? sampleRate, int? bitDepth)
+    private static string? FormatAttributes(int? bitRate, int? length, int? sampleRate, int? bitDepth)
     {
         var parts = new List<string>();
-
-        if (attrs != null)
-        {
-            foreach (var a in attrs)
-            {
-                if (a.Value < 0) continue;
-                var formatted = a.Type switch
-                {
-                    "BitRate"    => $"{a.Value} kbps",
-                    "SampleRate" => $"{a.Value} Hz",
-                    "BitDepth"   => $"{a.Value}-bit",
-                    "Length"     => $"{a.Value / 60}:{a.Value % 60:D2}",
-                    _ => null,
-                };
-                if (formatted != null) parts.Add(formatted);
-            }
-        }
-
-        if (sampleRate is int sr && sr >= 0 && !parts.Exists(p => p.EndsWith("Hz")))
-            parts.Add($"{sr} Hz");
-        if (bitDepth is int bd && bd >= 0 && !parts.Exists(p => p.EndsWith("-bit")))
-            parts.Add($"{bd}-bit");
-
+        if (bitRate is >= 0) parts.Add($"{bitRate} kbps");
+        if (length is int seconds and >= 0) parts.Add($"{seconds / 60}:{seconds % 60:D2}");
+        if (sampleRate is >= 0) parts.Add($"{sampleRate} Hz");
+        if (bitDepth is >= 0) parts.Add($"{bitDepth}-bit");
         return parts.Count > 0 ? string.Join(" · ", parts) : null;
     }
 

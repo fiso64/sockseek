@@ -222,10 +222,10 @@ public sealed class JobSettingsComposer
             settings.Extraction.RequestedMode = requested;
 
         var output = settings.Output;
-        if (!output.UsesAutoLayout && job.IsOrdinaryRemoteTransfer(settings))
+        if (job.IsOrdinaryRemoteTransfer(settings))
         {
             try { NameFormatRenderer.ValidateVariables(output.NameFormat, NameFormatVariableProvider.Supported); }
-            catch (UnsupportedNameFormatVariableException) { output.NameFormat = OutputSettings.AutoNameFormat; }
+            catch (UnsupportedNameFormatVariableException) { output.NameFormat = OutputSettings.DefaultNameFormat; }
         }
     }
 

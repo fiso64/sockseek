@@ -34,7 +34,7 @@ public sealed class YtDlpSongDownloadFallback(IYtDlpClient client) : ISongDownlo
         var sourceName = string.IsNullOrWhiteSpace(result.Title)
             ? $"{song.Query.Artist} - {song.Query.Title}"
             : result.Title;
-        var savePathNoExt = organizer.GetSavePathNoExt(sourceName + ".mp3");
+        var savePathNoExt = OutputFinalizer.GetFallbackDownloadPathNoExt(settings, song, organizer, sourceName);
         song.Fallback = new FallbackSource("yt-dlp", sourceName, result.Id);
         song.UpdateActivity(JobActivityPhase.DownloadingFallback);
         transferStarting?.Invoke(new FallbackTransferDescriptor(result.Id, savePathNoExt));

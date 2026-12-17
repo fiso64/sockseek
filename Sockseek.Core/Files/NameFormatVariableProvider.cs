@@ -2,12 +2,17 @@ using Sockseek.Core.Models;
 
 namespace Sockseek.Core.Services;
 
+/// <param name="RemotePath">The peer's path for the file, or a fallback source's name.</param>
+/// <param name="DownloadedFolder">The downloaded folder plus the file's
+/// subfolders in it; empty for a single file.</param>
 public sealed record NameFormatContext(
-    PeerFileTarget? Target,
+    string Username,
+    string RemotePath,
     IReadOnlyList<string> RelativeDirectoryComponents,
     string FolderName,
+    string DownloadedFolder,
     string ItemName,
-    string DefaultFolder,
+    string ListFolder,
     string OutputDirectory,
     string JobType,
     string OutputExtension,
@@ -22,7 +27,7 @@ public sealed class NameFormatVariableProvider : INameFormatVariableProvider
         "peer-username", "username", "filename", "slsk-filename",
         "ext",
         "relative-path",
-        "foldername", "slsk-foldername", "item-name", "default-folder", "output-dir", "outputdir", "type",
+        "foldername", "slsk-foldername", "downloaded-folder", "item-name", "list-folder", "output-dir", "outputdir", "type",
         "extractor", "input", "bindir", "configdir",
     ];
 
@@ -46,21 +51,16 @@ public sealed class NameFormatVariableProvider : INameFormatVariableProvider
 
     public bool TryResolve(string name, out NameFormatVariableValue value)
     {
-        string remotePath = context.Target?.Filename ?? "";
-        string remoteLeaf = RemoteLeaf(remotePath);
-        string filename = Path.GetFileNameWithoutExtension(remoteLeaf);
-        string outputExtension = NormalizeExtension(context.OutputExtension);
-        string relativePath = Path.Join([.. context.RelativeDirectoryComponents, filename]);
-
         value = name switch
         {
-            "peer-username" or "username" => Component(context.Target?.Username ?? ""),
-            "filename" or "slsk-filename" => Component(filename),
-            "ext" => Component(outputExtension),
-            "relative-path" => PathValue(relativePath),
+            "peer-username" or "username" => Component(context.Username),
+            "filename" or "slsk-filename" => Component(FileStem()),
+            "ext" => Component(NormalizeExtension(context.OutputExtension)),
+            "relative-path" => PathValue(Path.Join([.. context.RelativeDirectoryComponents, FileStem()])),
             "foldername" or "slsk-foldername" => PathValue(context.FolderName),
+            "downloaded-folder" => PathValue(context.DownloadedFolder),
             "item-name" => Component(context.ItemName),
-            "default-folder" => PathValue(context.DefaultFolder),
+            "list-folder" => PathValue(context.ListFolder),
             "output-dir" or "outputdir" => Raw(context.OutputDirectory),
             "type" => Component(context.JobType),
             "extractor" => Component(context.ExtractorName),
@@ -72,6 +72,8 @@ public sealed class NameFormatVariableProvider : INameFormatVariableProvider
         return Variables.Contains(name, StringComparer.Ordinal);
     }
 
+    private string FileStem() => Path.GetFileNameWithoutExtension(RemoteLeaf(context.RemotePath));
+
     private static NameFormatVariableValue Component(string value)
         => new(value, NameFormatValueKind.Component);
 
@@ -81,7 +83,35 @@ public sealed class NameFormatVariableProvider : INameFormatVariableProvider
     private static NameFormatVariableValue Raw(string value)
         => new(value, NameFormatValueKind.Raw);
 
-    private static string RemoteLeaf(string path)
+    /// <summary>A rendered path's components. A format that renders nothing, such as
+    /// tags a file lacks, keeps the remote file's name.</summary>
+    public static string[] Components(string rendered, string remotePath, string invalidReplacement)
+    {
+        string[] components = rendered.Split(
+            [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries);
+        if (components.Length > 0)
+            return components;
+        string name = Path.GetFileNameWithoutExtension(RemoteLeaf(remotePath))
+            .ReplaceInvalidChars(invalidReplacement).Trim(' ', '.');
+        return name.Length > 0
+            ? [name]
+            : throw new InvalidOperationException("Name format produced an empty output path.");
+    }
+
+    /// <summary>A rendered path gets the output extension unless the format places it with {ext}.</summary>
+    public static string WithExtension(string format, string rendered, string extension)
+        => string.IsNullOrEmpty(extension) || NameFormatRenderer.VariableNames(format).Contains("ext", StringComparer.Ordinal)
+            ? rendered
+            : rendered + extension;
+
+    /// <summary>The output extension of a remote file: its own name's, else the one the peer reported.</summary>
+    public static string RemoteExtension(string remotePath, string? reported)
+    {
+        string own = Path.GetExtension(RemoteLeaf(remotePath));
+        return NormalizeExtension(own.Length > 0 ? own : reported);
+    }
+
+    public static string RemoteLeaf(string path)
     {
         string normalized = path.Replace('/', '\\').TrimEnd('\\');
         int separator = normalized.LastIndexOf('\\');

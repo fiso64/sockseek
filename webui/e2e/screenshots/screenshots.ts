@@ -1,6 +1,7 @@
 import { test, expect } from '../fixtures';
 import type { Locator, Page } from '@playwright/test';
 import { existsSync, readFileSync } from 'node:fs';
+import type { Schema } from '../../src/api/types';
 
 // Documentation screenshots from the test daemon's invented "showcase" network
 // (e2e/daemon/Showcase.cs). Run with: npm run docs:screenshots
@@ -94,29 +95,38 @@ test('documentation screenshots', async ({ page, daemon }) => {
   // Wishlists list in the order they were made. Albums the showcase library has are
   // downloaded at once; the others stay wanted.
   await page.goto('/wishlists');
-  async function wishlist(name: string, kind: 'album' | 'track', items: string[]): Promise<void> {
+  async function wishlist(name: string, kind: 'album' | 'track', items: string[], tracks: string[] = []): Promise<void> {
     await page.getByTestId('wishlist-new').click();
     await page.getByTestId('wishlist-name').fill(name);
     await page.getByTestId('wishlist-save').click();
-    if (kind === 'track') {
+    for (const [mode, entries] of [['track', tracks], [kind, items]] as const) {
+      if (entries.length === 0) continue;
       await page.getByTestId('wishlist-add-menu').click();
-      await page.getByTestId('wishlist-add-track').click();
-    } else await page.getByTestId('wishlist-add').click();
-    for (const item of items) {
-      await page.locator('#wishlist-add-simple').fill(item);
-      await page.locator('#wishlist-add-title').press('Enter');
+      await page.getByTestId(`wishlist-add-${mode}`).click();
+      for (const item of entries) {
+        await page.locator('#wishlist-add-simple').fill(item);
+        await page.locator('#wishlist-add-title').press('Enter');
+      }
+      await page.locator('#wishlist-add-simple').press('Escape');
     }
-    await expect(page.getByTestId('wishlist-item-row')).toHaveCount(items.length);
-    await page.locator('#wishlist-add-simple').press('Escape');
+    await expect(page.getByTestId('wishlist-item-row')).toHaveCount(items.length + tracks.length);
   }
-  await wishlist('Wanted', 'album', ['Juniper Hall - Sundays in Colour', 'North Lantern - Tinderbox', 'Kite Theory - Parallax',
-    'Pale Cartography - Atlas of Small Rooms', 'Ana Ribeira - Casa Azul', 'Odessa Fields - Night Freight']);
+  // The showcase search finds tracks by their album, so the wanted track is a title track.
+  await wishlist('Wanted', 'album', ['Juniper Hall - Sundays in Colour', 'North Lantern - Tinderbox',
+    'Pale Cartography - Atlas of Small Rooms', 'Ana Ribeira - Casa Azul', 'Odessa Fields - Night Freight'], ['Kite Theory - Parallax']);
   await expect(page.locator('[data-testid="wishlist-item-row"][data-state="Fulfilled"]')).toHaveCount(3);
   await wishlist('Artist Releases', 'album', ['Kite Theory - Updraft', 'Lake Vesper - Tidewater']);
   await wishlist('Playlist Sync', 'track', ['Juniper Hall - Lighthouse Keeper', 'Ana Ribeira - Noite Clara', 'North Lantern - Snowline',
     'The Saltmarsh Band - Shoreline Waltz']);
+  // Two of the downloaded albums have been looked at already; the newest is still new.
+  const wishlists = await (await page.request.get('/api/wishlists')).json() as Schema<'WishlistDto'>[];
+  const wanted = wishlists.find(list => list.settings.name === 'Wanted')!;
+  const items = await (await page.request.get(`/api/wishlists/${wanted.wishlistId}/items`)).json() as Schema<'WishlistItemDto'>[];
+  for (const item of items.filter(item => item.state === 'Fulfilled').slice(1))
+    expect((await page.request.post(`/api/wishlists/items/${item.itemId}/seen`)).ok()).toBe(true);
   await page.getByTestId('wishlist-open').first().click();
   await expect(page.getByTestId('wishlist-item-row')).toHaveCount(6);
+  await expect(page.getByTestId('wishlist-section-new').getByTestId('wishlist-item-row')).toHaveCount(1);
   await page.mouse.move(0, 0);
   await capture(page, 'wishlists');
 

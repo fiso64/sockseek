@@ -17,7 +17,9 @@ public sealed record SubmissionSourceRevision(
     long? Length,
     DateTimeOffset? LastModifiedUtc);
 
-public sealed record RetainedJobSettings(string Json, IReadOnlyList<string> CredentialBindings);
+public sealed record RetainedJobSettings(
+    [property: JsonConverter(typeof(EmbeddedJsonConverter))] string Json,
+    IReadOnlyList<string> CredentialBindings);
 
 /// <summary>
 /// Durable accepted intent. EffectiveSettingsJson contains the complete
@@ -27,7 +29,7 @@ public sealed record RetainedJobSettings(string Json, IReadOnlyList<string> Cred
 public sealed record SubmissionSpecification(
     int SchemaVersion,
     NormalizedJobCommand Command,
-    string EffectiveSettingsJson,
+    [property: JsonConverter(typeof(EmbeddedJsonConverter))] string EffectiveSettingsJson,
     IReadOnlyList<string> CredentialBindings,
     SearchDefinition? Search,
     SubmissionSourceRevision? SourceRevision)
@@ -395,6 +397,7 @@ public sealed record SubmissionSpecification(
                     : SnapshotCollections.Freeze(song.Candidates.Select(CaptureCandidate)),
                 SelectedSong = song.ResolvedTarget is { } selected ? CaptureCandidate(selected) : null,
                 PeerFile = song.ExactTarget,
+                RetainedDestination = song.RetainedDestination,
             },
             AlbumJob album => CaptureAlbum(command, album),
             SongGroupsJob group => command with { SongQuery = SongQueryDefinition.From(group.Query) },
@@ -475,7 +478,7 @@ public sealed record SubmissionSpecification(
             JobSnapshotKind.Search when command.SongQuery != null =>
                 new SearchJob(command.SongQuery.ToQuery(), command.IncludeFullResults) { GroupResults = command.GroupResults },
             JobSnapshotKind.Search => new SearchJob(command.QueryText!) { GroupResults = command.GroupResults },
-            JobSnapshotKind.Song => new SongJob(command.SongQuery!.ToQuery()),
+            JobSnapshotKind.Song => new SongJob(command.SongQuery!.ToQuery()) { RetainedDestination = command.RetainedDestination },
             JobSnapshotKind.Album => new AlbumJob(command.AlbumQuery!.ToQuery()),
             JobSnapshotKind.SongGroups => new SongGroupsJob(command.SongQuery!.ToQuery()),
             JobSnapshotKind.AlbumGroups => new AlbumGroupsJob(command.AlbumQuery!.ToQuery()),
@@ -650,7 +653,7 @@ public sealed record SubmissionSpecification(
         var input = new SearchProjectionInput(0, 0, candidate.Username, candidate.ResponseFileCount ?? 0,
             candidate.Filename, candidate.Size, candidate.BitRate, candidate.BitDepth,
             candidate.SampleRate, candidate.Length, candidate.Extension,
-            candidate.Peer.UploadSpeed, candidate.Peer.HasFreeUploadSlot, candidate.Attributes,
+            candidate.Peer.UploadSpeed, candidate.Peer.HasFreeUploadSlot,
             candidate.Peer.ObservedAtUtc ?? DateTimeOffset.UnixEpoch, candidate.Peer.QueueLength, candidate.Visibility);
         return new AlbumFile(query, input.ToFileCandidate());
     }
@@ -945,6 +948,22 @@ internal sealed class RetainedSettingsWriter : IDisposable
             characters = null;
         }
     }
+}
+
+// Settings travel as their serialized text, which also identifies equal settings.
+// A specification stores that text as a nested value, not as an escaped string.
+public sealed class EmbeddedJsonConverter : JsonConverter<string>
+{
+    public override string Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType != JsonTokenType.StartObject)
+            throw new JsonException("Retained settings must be a JSON object.");
+        using var document = JsonDocument.ParseValue(ref reader);
+        return document.RootElement.GetRawText();
+    }
+
+    public override void Write(Utf8JsonWriter writer, string value, JsonSerializerOptions options)
+        => writer.WriteRawValue(value);
 }
 
 // One model-derived codec for single and batch capture and settings reads.

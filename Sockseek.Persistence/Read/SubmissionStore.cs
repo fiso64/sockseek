@@ -196,8 +196,9 @@ public sealed class SubmissionStore(
                 Guid? sourceId = root.SourceJobId is Guid sourceJobId
                     && await context.Jobs.AnyAsync(job => job.Id == sourceJobId, ct).ConfigureAwait(false)
                     ? sourceJobId : null;
-                context.Jobs.Add(PersistenceWriter.ApplyJobFacts(null, root, sourceId,
-                    maximumFailureTextLength));
+                var rootRow = PersistenceWriter.ApplyJobFacts(null, root, sourceId, maximumFailureTextLength);
+                rootRow.SourceAttempt = registration.DirectoryRetry?.Attempt;
+                context.Jobs.Add(rootRow);
                 if (root.Kind == "Search")
                     context.SearchJobs.Add(PersistenceWriter.CreateSearchRow(root));
             }

@@ -806,6 +806,7 @@ public sealed class PersistenceWriter(
         entity.SemanticRole = mutation.SemanticRole;
         entity.ParentJobId = mutation.ParentJobId;
         entity.SourceJobId = sourceJobId;
+        entity.DirectoryAttempt = mutation.DirectoryAttempt;
         entity.ResultJobId = mutation.ResultJobId;
         entity.LastRuntimeId = mutation.RuntimeId;
         entity.LastSequence = mutation.Sequence;
@@ -915,9 +916,6 @@ public sealed class PersistenceWriter(
             entity.FileBitDepth = file.BitDepth;
             entity.FileSampleRate = file.SampleRate;
             entity.FileLength = file.Length;
-            entity.FileAttributesJson = file.Attributes is null
-                ? null
-                : JsonSerializer.Serialize(file.Attributes);
         }
         if (mutation.GroupRef is not null)
             entity.GroupRef = mutation.GroupRef;

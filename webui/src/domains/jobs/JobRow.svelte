@@ -123,7 +123,7 @@
       </span>
     {:else if job}
       <!-- While it runs, the number column carries the progress, so the row keeps its height. -->
-      <span data-testid={`${testId}-stats`} class="search-history-stats" class:quiet={['pending', 'complete'].includes(statusClass)}
+      <span data-testid={`${testId}-stats`} class="search-history-stats"
         class:job-row-meter={percent !== undefined} title={factDetail}>
         {#if percent !== undefined}
           <span class="job-row-meter-label">{Math.round(percent)}%{#if fact}<span class="job-row-meter-fact">{fact}</span>{/if}</span>

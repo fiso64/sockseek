@@ -18,7 +18,7 @@ public sealed class SubmissionSpecificationLoadTests
                 Enumerable.Range(1, 10).Select(track => new AlbumFile(query,
                     new SearchProjectionInput(track, 1, $"Peer-{peer:D3}", 10,
                         $@"Music\Album\{track:D2} - Track.flac", 1000, 800, 24, 48_000, 180, ".flac",
-                        1000, true, null, DateTimeOffset.UnixEpoch).ToFileCandidate())).ToList())).ToList(),
+                        1000, true, DateTimeOffset.UnixEpoch).ToFileCandidate())).ToList())).ToList(),
         };
         // Warm serializer metadata independently of this populated plan.
         _ = SubmissionSpecificationCodec.Serialize(SubmissionSpecification.Create(new AlbumJob(album.Query), new DownloadSettings()));

@@ -133,7 +133,7 @@ for (const button of ['file', 'folder']) test(`finishes the selected folder thro
   await daemon.command('reject-next-download');
   const result = await page.request.post('/api/jobs', { data: jobRequest('JobList', {
     name: 'Batch', options: { outputParentDir: testInfo.outputPath('music'),
-      downloadSettings: { skip: { skipExisting: false }, output: { nameFormat: '{default-folder}/{foldername}/{filename}' } } },
+      downloadSettings: { skip: { skipExisting: false }, output: { nameFormat: '{list-folder}/{foldername}/{filename}' } } },
     jobs: [{ kind: 'RemoteDirectory', plan: { displayRoot: 'Album', totalKnownBytes: 256,
       entries: ['one.txt', 'two.txt'].map(name => ({ target: {
         username: 'fixture-peer', filename: `Fixture\\Album\\Disc 2\\${name}`, size: 128, extension: '.txt',

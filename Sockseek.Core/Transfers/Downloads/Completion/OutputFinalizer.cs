@@ -44,12 +44,27 @@ internal sealed class OutputFinalizer
     }
 
     public static InitialDownloadTarget GetInitialDownloadTarget(
-        DownloadSettings config, FileDownloadJob file, FileManager organizer, string filename)
+        DownloadSettings config, FileDownloadJob file, FileManager organizer, PeerFileTarget target)
     {
-        if (config.Output.UsesAutoLayout)
-            return new(organizer.GetSavePath(filename), PublishToDuplicateCache: true);
-        string sourceName = Utils.FitPathComponent(Utils.GetFileNameSlsk(filename).CleanPath(config.Output.InvalidReplaceStr));
+        if (!config.Output.PlacesAfterDownload)
+        {
+            // An earlier attempt staged under a format that read the file has no final path to keep.
+            string? retained = OutputStaging.Contains(file.RetainedDestination, config.Output) ? null : file.RetainedDestination;
+            return new(retained ?? organizer.PlannedPath(file, target), PublishToDuplicateCache: true);
+        }
+        string sourceName = Utils.FitPathComponent(Utils.GetFileNameSlsk(target.Filename).CleanPath(config.Output.InvalidReplaceStr));
         return new(Path.Join(OutputStaging.Root(config.Output), file.Id.ToString("N"), sourceName), PublishToDuplicateCache: false);
+    }
+
+    /// <summary>Where a fallback source writes the song, without the extension it chooses.</summary>
+    public static string GetFallbackDownloadPathNoExt(
+        DownloadSettings config, SongJob song, FileManager organizer, string sourceName)
+    {
+        if (!config.Output.PlacesAfterDownload)
+            return organizer.PlannedPath(song, target: null, fallbackFilename: sourceName + ".mp3", withExtension: false);
+        // yt-dlp stages its partial files beside this path, so it shares the staging root.
+        return Path.Join(OutputStaging.Root(config.Output),
+            Utils.FitPathComponent(sourceName.ReplaceInvalidChars(config.Output.InvalidReplaceStr)));
     }
 
     public ValueTask<OutputFinalizationResult> FinalizeSongPlacementAsync(

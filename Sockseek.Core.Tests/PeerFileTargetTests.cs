@@ -33,25 +33,6 @@ public sealed class PeerFileTargetTests
     }
 
     [TestMethod]
-    public void Target_CopiesAttributeCollection()
-    {
-        var source = new List<FileAttributeSnapshot>
-        {
-            new("Length", 123, 1),
-        };
-        var target = new PeerFileTarget(
-            new PeerFileIdentity("Peer", @"Music\Track.flac"),
-            100,
-            ".flac",
-            attributes: source);
-
-        source.Add(new FileAttributeSnapshot("BitRate", 900, 0));
-
-        Assert.AreEqual(1, target.Attributes!.Count);
-        Assert.AreEqual("Length", target.Attributes[0].Type);
-    }
-
-    [TestMethod]
     public void FileCandidate_LiveAndPersistedAdaptersCreateEquivalentTargets()
     {
         var attribute = new Soulseek.FileAttribute(Soulseek.FileAttributeType.Length, 123);
@@ -66,16 +47,13 @@ public sealed class PeerFileTargetTests
                 file.BitRate,
                 file.BitDepth,
                 file.SampleRate,
-                file.Length,
-                live.Attributes),
+                file.Length),
             new SearchPeerSnapshot("Peer", 1, 1000, true));
 
         Assert.AreEqual(live.Target.Identity, persisted.Target.Identity);
         Assert.AreEqual(live.Target.Size, persisted.Target.Size);
         Assert.AreEqual(live.Target.Extension, persisted.Target.Extension);
-        CollectionAssert.AreEqual(
-            live.Target.Attributes!.ToArray(),
-            persisted.Target.Attributes!.ToArray());
+        Assert.AreEqual(live.Target.Length, persisted.Target.Length);
     }
 
     [TestMethod]
@@ -140,6 +118,5 @@ public sealed class PeerFileTargetTests
         Assert.IsNull(target.Size);
         Assert.IsNull(target.Extension);
         Assert.IsNull(target.BitRate);
-        Assert.IsNull(target.Attributes);
     }
 }

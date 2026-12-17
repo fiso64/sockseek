@@ -100,7 +100,7 @@ public sealed class SubmissionSpecificationTests
     public void SuppliedSongCandidatesSurviveReplayWithoutBecomingANewSearch()
     {
         var first = new SearchProjectionInput(1, 1, "ExactPeer", 12, @"Music\Exact.flac", 123,
-            800, 24, 48_000, 180, ".flac", 1000, true, null, DateTimeOffset.UnixEpoch, 2).ToFileCandidate();
+            800, 24, 48_000, 180, ".flac", 1000, true, DateTimeOffset.UnixEpoch, 2).ToFileCandidate();
         var fallback = (first.ToProjectionInput() with { Username = "exactpeer", Filename = @"Other\Exact.flac" }).ToFileCandidate();
         var root = new JobList("selected", [
             new SongJob(new SongQuery { Title = "Exact" }) { Candidates = [first, fallback], LastAttemptedCandidate = fallback },
@@ -134,7 +134,7 @@ public sealed class SubmissionSpecificationTests
     {
         var query = new SongQuery { Artist = "Exact Artist", Title = "Exact track", URI = "exact-uri", Length = 180 };
         var first = new SearchProjectionInput(1, 1, "Peer", 42, @"Music\Album\Nested\Exact.flac", 123,
-            800, 24, 48_000, 180, ".flac", 1000, true, null, DateTimeOffset.UnixEpoch, 2).ToFileCandidate();
+            800, 24, 48_000, 180, ".flac", 1000, true, DateTimeOffset.UnixEpoch, 2).ToFileCandidate();
         var second = (first.ToProjectionInput() with { Username = "peer" }).ToFileCandidate();
         var chosen = new AlbumFolder("Peer", @"Music\Album", [new(query, first)]) { IsFullyRetrieved = true };
         var fallback = new AlbumFolder("peer", @"Music\Album", [new(query, second)]);
@@ -282,7 +282,7 @@ public sealed class SubmissionSpecificationTests
         var list = new JobList("My albums", [album, other]);
         await foreach (var _ in new JobPlanner(DefaultJobSettingsResolver.Instance).PlanAsync(list, new DownloadSettings())) { }
         var settings = album.PlannedSettings!.ReadSettings();
-        settings.Output.NameFormat = "{default-folder}/{filename}";
+        settings.Output.NameFormat = "{list-folder}/{filename}";
         settings.Skip.SkipExisting = false;
         album.PlannedSettings = JobSettingsSnapshot.Capture(settings);
         var saved = SubmissionSpecification.Create(list);

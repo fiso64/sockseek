@@ -41,21 +41,19 @@ public sealed class PlacementPlanner(OutputScope outputScope)
         ArgumentNullException.ThrowIfNull(output);
 
         string parent = Path.GetFullPath(OutputScope.OutputParentDir(output));
-        string placementRoot = PlacementRoot(output);
-        string remoteLeaf = RemoteLeaf(target.Filename);
-        var plannedRelative = output.UsesAutoLayout
-            ? relativePath
-            : RenderRelativePath(
-                target,
-                relativeDirectoryComponents: relativePath.Components.Take(relativePath.Components.Count - 1).ToArray(),
-                folderName: RemoteLeaf(RemoteDirectory(target.Filename)),
-                itemName: Path.GetFileNameWithoutExtension(remoteLeaf),
-                defaultFolder: outputScope.DefaultFolder,
-                jobType: "RemoteFile",
-                parent,
-                output,
-                settings);
-        string path = ResolveContainedPath(placementRoot, plannedRelative.Components, output.InvalidReplaceStr);
+        var directories = relativePath.Components.Take(relativePath.Components.Count - 1).ToArray();
+        var plannedRelative = RenderRelativePath(
+            target,
+            directories,
+            folderName: RemoteLeaf(RemoteDirectory(target.Filename)),
+            albumFolder: Path.Join(directories),
+            itemName: Path.GetFileNameWithoutExtension(RemoteLeaf(target.Filename)),
+            listFolder: outputScope.ListFolder,
+            jobType: "RemoteFile",
+            parent,
+            output,
+            settings);
+        string path = ResolveContainedPath(parent, plannedRelative.Components, output.InvalidReplaceStr);
         return new FilePlacement(target, ToRelativePath(parent, path), path);
     }
 
@@ -85,40 +83,27 @@ public sealed class PlacementPlanner(OutputScope outputScope)
         ArgumentNullException.ThrowIfNull(output);
 
         string parent = Path.GetFullPath(OutputScope.OutputParentDir(output));
-        string placementRoot = PlacementRoot(output);
+        // A selected folder keeps its name; individually selected files land flat.
+        string selectedFolder = plan.RepresentsDirectorySelection ? plan.DisplayRoot : "";
         var occupied = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var nextSuffixByPath = new Dictionary<string, int>(StringComparer.Ordinal);
         var placements = new List<FilePlacement>(plan.Entries.Count);
 
         foreach (var entry in plan.Entries)
         {
-            IReadOnlyList<string> components;
-            if (output.UsesAutoLayout)
-            {
-                string leaf = RemoteLeaf(entry.Target.Filename);
-                var tree = new List<string>(entry.RelativeDirectoryComponents.Count + 2);
-                // A selected folder keeps its name; individually selected files land flat.
-                if (plan.DisplayRoot.Length != 0 && plan.RepresentsDirectorySelection)
-                    tree.Add(plan.DisplayRoot);
-                tree.AddRange(entry.RelativeDirectoryComponents);
-                tree.Add(leaf);
-                components = tree;
-            }
-            else
-            {
-                components = RenderRelativePath(
-                    entry.Target,
-                    entry.RelativeDirectoryComponents,
-                    Path.Join([plan.DisplayRoot, .. entry.RelativeDirectoryComponents]),
-                    plan.DisplayRoot,
-                    outputScope.DefaultFolder,
-                    "RemoteDirectory",
-                    parent,
-                    output,
-                    settings).Components;
-            }
+            var components = RenderRelativePath(
+                entry.Target,
+                entry.RelativeDirectoryComponents,
+                Path.Join([plan.DisplayRoot, .. entry.RelativeDirectoryComponents]),
+                Path.Join([selectedFolder, .. entry.RelativeDirectoryComponents]),
+                plan.DisplayRoot,
+                outputScope.ListFolder,
+                "RemoteDirectory",
+                parent,
+                output,
+                settings).Components;
 
-            string resolved = ResolveContainedPath(placementRoot, components, output.InvalidReplaceStr);
+            string resolved = ResolveContainedPath(parent, components, output.InvalidReplaceStr);
             if (!selection)
                 resolved = Utils.ResolvePathCollision(resolved, path => occupied.Add(CollisionKey(path)), nextSuffixByPath);
             placements.Add(new FilePlacement(entry.Target, ToRelativePath(parent, resolved), resolved));
@@ -126,13 +111,6 @@ public sealed class PlacementPlanner(OutputScope outputScope)
 
         return placements.AsReadOnly();
     }
-
-    // Containers supply the default hierarchy for every download type. An explicit
-    // format replaces that hierarchy, and can opt back in with {default-folder}.
-    private string PlacementRoot(OutputSettings output)
-        => Path.GetFullPath(output.UsesAutoLayout
-            ? outputScope.DefaultDirectory(output)
-            : OutputScope.OutputParentDir(output));
 
     private static string ResolveContainedPath(
         string parent,
@@ -180,23 +158,26 @@ public sealed class PlacementPlanner(OutputScope outputScope)
         PeerFileTarget target,
         IReadOnlyList<string> relativeDirectoryComponents,
         string folderName,
+        string albumFolder,
         string itemName,
-        string defaultFolder,
+        string listFolder,
         string jobType,
         string outputParent,
         OutputSettings output,
         DownloadSettings? settings)
     {
+        string extension = NameFormatVariableProvider.RemoteExtension(target.Filename, target.Extension);
         var context = new NameFormatContext(
-            target,
+            target.Username,
+            target.Filename,
             relativeDirectoryComponents,
             folderName,
+            albumFolder,
             itemName,
-            defaultFolder,
+            listFolder,
             outputParent,
             jobType,
-            NameFormatVariableProvider.NormalizeExtension(
-                target.Extension ?? Path.GetExtension(RemoteLeaf(target.Filename))),
+            extension,
             settings?.Extraction.InputType.ToInputName() ?? "",
             settings?.Extraction.Input ?? "",
             settings?.RuntimePathContext.ConfigDir ?? "");
@@ -205,28 +186,12 @@ public sealed class PlacementPlanner(OutputScope outputScope)
             output.InvalidReplaceStr,
             new NameFormatVariableProvider(context),
             rejectUnsupportedVariables: true);
-        string[] components = rendered.Split(
-            [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
-            StringSplitOptions.RemoveEmptyEntries);
-        if (components.Length == 0)
-            throw new InvalidOperationException("Name format produced an empty output path.");
-
-        string extension = NameFormatVariableProvider.NormalizeExtension(
-            target.Extension ?? Path.GetExtension(RemoteLeaf(target.Filename)));
-        if (extension.Length > 0
-            && !components[^1].EndsWith(extension, StringComparison.OrdinalIgnoreCase))
-        {
-            components[^1] += extension;
-        }
+        string[] components = NameFormatVariableProvider.Components(rendered, target.Filename, output.InvalidReplaceStr);
+        components[^1] = NameFormatVariableProvider.WithExtension(output.NameFormat, components[^1], extension);
         return new RelativeOutputPath(components);
     }
 
-    private static string RemoteLeaf(string filename)
-    {
-        string normalized = filename.Replace('/', '\\').TrimEnd('\\');
-        int separator = normalized.LastIndexOf('\\');
-        return separator < 0 ? normalized : normalized[(separator + 1)..];
-    }
+    private static string RemoteLeaf(string filename) => NameFormatVariableProvider.RemoteLeaf(filename);
 
     private static string RemoteDirectory(string filename)
     {

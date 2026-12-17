@@ -11921,7 +11921,6 @@ export interface components {
                 sampleRate?: null | number;
                 /** Format: int32 */
                 length?: null | number;
-                attributes?: components["schemas"]["FileAttributeDto"][] | null;
             };
             relativeDirectoryComponents: string[];
             /** Format: uuid */
@@ -11959,7 +11958,6 @@ export interface components {
                 sampleRate?: null | number;
                 /** Format: int32 */
                 length?: null | number;
-                attributes?: components["schemas"]["FileAttributeDto"][] | null;
             };
             relativeDirectoryComponents: string[];
         };
@@ -11980,11 +11978,6 @@ export interface components {
                     sampleRate?: null | number;
                     /** Format: int32 */
                     length?: null | number;
-                    attributes?: {
-                        type: string;
-                        /** Format: int32 */
-                        value: number;
-                    }[] | null;
                 };
                 relativeDirectoryComponents: string[];
             }[];
@@ -12076,11 +12069,6 @@ export interface components {
             title?: null | string;
             reference?: null | string;
         };
-        FileAttributeDto: {
-            type: string;
-            /** Format: int32 */
-            value: number;
-        };
         FileCandidateRefDto: {
             username: string;
             filename: string;
@@ -12142,7 +12130,6 @@ export interface components {
             sampleRate?: null | number;
             /** Format: int32 */
             length?: null | number;
-            attributes?: null | components["schemas"]["FileAttributeDto"][];
         };
         FolderConditionsPatchDto: {
             /** Format: int32 */
@@ -12315,7 +12302,6 @@ export interface components {
                 sampleRate?: null | number;
                 /** Format: int32 */
                 length?: null | number;
-                attributes?: components["schemas"]["FileAttributeDto"][] | null;
             };
             outputPathComponents?: null | string[];
             downloadSettings?: null | components["schemas"]["DownloadSettingsPatchDto"];
@@ -12901,11 +12887,6 @@ export interface components {
                             sampleRate?: null | number;
                             /** Format: int32 */
                             length?: null | number;
-                            attributes?: null | {
-                                type: string;
-                                /** Format: int32 */
-                                value: number;
-                            }[];
                         };
                         /**
                          * Format: date-time
@@ -13229,7 +13210,6 @@ export interface components {
                 sampleRate?: null | number;
                 /** Format: int32 */
                 length?: null | number;
-                attributes?: components["schemas"]["FileAttributeDto"][] | null;
             };
             outputPathComponents: string[];
             file: components["schemas"]["FileDownloadStateDto"];
@@ -13295,7 +13275,6 @@ export interface components {
                 sampleRate?: null | number;
                 /** Format: int32 */
                 length?: null | number;
-                attributes?: components["schemas"]["FileAttributeDto"][] | null;
             };
             lastAttemptedFile?: null | components["schemas"]["PeerFileDto"];
             fallback?: null | components["schemas"]["FallbackSourceDto"];
@@ -13607,7 +13586,6 @@ export interface components {
                 sampleRate?: null | number;
                 /** Format: int32 */
                 length?: null | number;
-                attributes?: components["schemas"]["FileAttributeDto"][] | null;
             };
             peer: components["schemas"]["PeerInfoDto"];
         };
@@ -13625,11 +13603,6 @@ export interface components {
             sampleRate?: null | number;
             /** Format: int32 */
             length?: null | number;
-            attributes?: {
-                type: string;
-                /** Format: int32 */
-                value: number;
-            }[] | null;
         };
         PeerInfoDto: {
             username: string;
@@ -15016,11 +14989,6 @@ export interface components {
                         sampleRate?: null | number;
                         /** Format: int32 */
                         length?: null | number;
-                        attributes?: null | {
-                            type: string;
-                            /** Format: int32 */
-                            value: number;
-                        }[];
                     };
                     /**
                      * Format: date-time
@@ -15796,11 +15764,6 @@ export interface components {
                             sampleRate?: null | number;
                             /** Format: int32 */
                             length?: null | number;
-                            attributes?: null | {
-                                type: string;
-                                /** Format: int32 */
-                                value: number;
-                            }[];
                         };
                         /**
                          * Format: date-time

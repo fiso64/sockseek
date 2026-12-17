@@ -14,9 +14,12 @@ ext                             Final output file extension, including the dot
 relative-path                   Relative directory plus filename, without the extension
 foldername / slsk-foldername    Selected root plus relative directory; for a direct
                                 file, its immediate remote parent folder
-item-name                       Current song, album, file, or folder name
-default-folder                  Enclosing list/playlist folders for the current job
+downloaded-folder               The downloaded album's or folder's own folder plus
+                                the file's subfolders in it. Empty for a single song
+                                or file
+list-folder                     Enclosing list/playlist folders for the current job
                                 (e.g. Spotify playlist name)
+item-name                       Current song, album, file, or folder name
 output-dir / outputdir          Output parent directory (--output)
 type                            Job type (Song, Album, RemoteFile, RemoteDirectory, ..)
 extractor                       Name of the input extractor (Spotify, CSV, ..)

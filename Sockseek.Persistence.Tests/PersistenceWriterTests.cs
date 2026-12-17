@@ -668,19 +668,19 @@ public sealed class PersistenceWriterTests
         var runtime = (await session.StartAsync("directory-attempt-batch-test")).Runtime;
         Guid jobId = Guid.NewGuid();
         static DirectoryTransferPlanSnapshot Plan(string name) => new(name, [
-            new(new(new("Peer", name + "\\File.bin"), 10, ".bin", null, null, null, null, null), []),
+            new(new(new("Peer", name + "\\File.bin"), 10, ".bin", null, null, null, null), []),
         ], 10);
         var first = Job(runtime.RuntimeId, jobId, 1, PersistenceMutationPriority.Structural, kind: "RemoteDirectory") with
         {
             DirectoryManifest = new DirectoryManifestSnapshot(1, Plan("First"), false, []),
-            PayloadJson = new(() => "{\"Directory\":{\"AttemptNumber\":1}}"),
+            DirectoryAttempt = 1,
         };
         var second = first with
         {
             Revision = 2,
             Sequence = 2,
             DirectoryManifest = new DirectoryManifestSnapshot(2, Plan("Second"), false, []),
-            PayloadJson = new(() => "{\"Directory\":{\"AttemptNumber\":2}}"),
+            DirectoryAttempt = 2,
         };
         var sibling = Job(runtime.RuntimeId, Guid.NewGuid(), 3, PersistenceMutationPriority.Structural);
         if (failureStage == "manifest")
@@ -717,42 +717,35 @@ public sealed class PersistenceWriterTests
         var runtime = (await new PersistenceRuntimeSession(database.Factory).StartAsync("before")).Runtime;
         Guid folder = Guid.NewGuid();
         Guid downloaded = Guid.NewGuid(), skipped = Guid.NewGuid(), interrupted = Guid.NewGuid(), reused = Guid.NewGuid();
-        var target = new PeerFileTarget(new("Peer", "Disc/track"), 100, ".flac", null, null, null, null, null);
+        var target = new PeerFileTarget(new("Peer", "Disc/track"), 100, ".flac");
         var plan = new DirectoryTransferPlanSnapshot("Disc", [new(target, []), new(target, []), new(target, []), new(target, [])], 400);
         var parent = Job(runtime.RuntimeId, folder, 1, PersistenceMutationPriority.Structural, kind: "Album") with
         {
             DirectoryManifest = new(2, plan, true, [downloaded, skipped, interrupted, reused]),
-            PayloadJson = new(() => """{"Directory":{"AttemptNumber":2}}"""),
+            DirectoryAttempt = 2,
         };
-        JobPersistenceMutation Member(Guid id, string outcome, long bytes, bool reuse = false) =>
-            Job(runtime.RuntimeId, id, 1, outcome == "None" ? PersistenceMutationPriority.Structural : PersistenceMutationPriority.Terminal,
-                terminal: outcome != "None", kind: "RemoteFile") with
-            {
-                WorkflowId = parent.WorkflowId, ParentJobId = folder, TerminalOutcome = outcome,
-                SkipReason = outcome == "Skipped" ? "AlreadyExists" : "None",
-                PayloadJson = new(() => System.Text.Json.JsonSerializer.Serialize(new
-                {
-                    File = new { FileSize = 100, BytesTransferred = bytes, Reused = reuse },
-                })),
-            };
+        JobPersistenceMutation Member(Guid id, bool terminal) =>
+            Job(runtime.RuntimeId, id, 1, terminal ? PersistenceMutationPriority.Terminal : PersistenceMutationPriority.Structural,
+                terminal: terminal, kind: "RemoteFile") with { WorkflowId = parent.WorkflowId, ParentJobId = folder };
         await RunCompletedWriterAsync(database, [
-            parent, Member(downloaded, "Succeeded", 100), Member(skipped, "Skipped", 0),
-            Member(interrupted, "None", 20), Member(reused, "Succeeded", 0, reuse: true),
-            Member(Guid.NewGuid(), "Succeeded", 100), // A child from another attempt.
+            parent, Member(downloaded, true), Member(skipped, true), Member(interrupted, false), Member(reused, true),
+            Member(Guid.NewGuid(), true), // A child from another attempt.
         ]);
-        await new PersistenceRuntimeSession(database.Factory).StartAsync("after");
+        InterruptedDirectory? recounted = null;
+        await new PersistenceRuntimeSession(database.Factory, recountInterruptedDirectory: directory =>
+        {
+            recounted = directory;
+            return """{"Recounted":true}""";
+        }).StartAsync("after");
+
+        Assert.AreEqual(folder, recounted!.Folder.Id);
+        CollectionAssert.AreEqual(new[] { downloaded, skipped, interrupted, reused },
+            recounted.Members.Select(member => member.Id).ToArray());
+        Assert.AreEqual("Terminal", recounted.Members[2].LifecycleState, "Members interrupted by the same restart count as finished.");
+        Assert.AreEqual(400L, recounted.PlannedBytes);
+        Assert.AreEqual(0, recounted.UnknownFileSizeCount);
         var retained = await new JobHistoryReader(database.Factory).GetJobAsync(folder);
-        using var json = System.Text.Json.JsonDocument.Parse(retained!.PayloadJson!);
-        var state = json.RootElement.GetProperty("Directory");
-        Assert.AreEqual(4, state.GetProperty("TerminalFileCount").GetInt32());
-        Assert.AreEqual(3, state.GetProperty("SuccessfulFileCount").GetInt32());
-        Assert.AreEqual(1, state.GetProperty("FailedFileCount").GetInt32());
-        Assert.AreEqual(1, state.GetProperty("DownloadedFileCount").GetInt32());
-        Assert.AreEqual(1, state.GetProperty("SkippedFileCount").GetInt32());
-        Assert.AreEqual(1, state.GetProperty("ReusedFileCount").GetInt32());
-        Assert.AreEqual(120, state.GetProperty("BytesTransferred").GetInt64());
-        Assert.AreEqual(400, state.GetProperty("TotalKnownBytes").GetInt64());
-        Assert.AreEqual(0.8, state.GetProperty("Progress").GetDouble(), 0.00001);
+        Assert.AreEqual("""{"Recounted":true}""", retained!.PayloadJson);
     }
 
     [TestMethod]
@@ -764,13 +757,13 @@ public sealed class PersistenceWriterTests
         Guid jobId = Guid.NewGuid();
         Guid childId = Guid.NewGuid();
         var plan = new DirectoryTransferPlanSnapshot("Music/Album", [
-            new(new(new("ExactUser", "Music\\Album\\01.flac"), 123, ".flac", null, null, null, null, null), []),
-            new(new(new("ExactUser", "Music\\Album\\02.flac"), 456, ".flac", null, null, null, null, null), ["Disc 1"]),
+            new(new(new("ExactUser", "Music\\Album\\01.flac"), 123, ".flac", null, null, null, null), []),
+            new(new(new("ExactUser", "Music\\Album\\02.flac"), 456, ".flac", null, null, null, null), ["Disc 1"]),
         ], 579);
         var first = Job(runtime.RuntimeId, jobId, 1, PersistenceMutationPriority.Structural, kind: "RemoteDirectory") with
         {
             DirectoryManifest = new DirectoryManifestSnapshot(1, plan, false, []),
-            PayloadJson = new(() => "{\"Directory\":{\"AttemptNumber\":1}}"),
+            DirectoryAttempt = 1,
         };
         await RunCompletedWriterAsync(database, [first]);
         var reader = new JobHistoryReader(database.Factory);
@@ -820,7 +813,7 @@ public sealed class PersistenceWriterTests
             Revision = 3,
             Sequence = 3,
             DirectoryManifest = null,
-            PayloadJson = new(() => "{\"Directory\":{\"AttemptNumber\":null}}"),
+            DirectoryAttempt = null,
         }]);
         Assert.IsNull(await reader.GetDirectoryManifestAsync(jobId, null, -1, 2));
         Assert.IsNotNull(await reader.GetDirectoryManifestAsync(jobId, 1, -1, 2));
@@ -1275,8 +1268,7 @@ public sealed class PersistenceWriterTests
             LastProgressAtUtc = progressed,
             BytesPerSecond = 12_345,
             File = new TransferFileMetadataSnapshot(
-                "Track.flac", 100, "flac", 900, 24, 96_000, 180,
-                [new FileAttributeSnapshot("BitDepth", 24, 4)]),
+                "Track.flac", 100, "flac", 900, 24, 96_000, 180),
             GroupRef = @"Music\Artist\Album",
             GroupDisplayPath = @"Public Music\Artist\Album",
             GroupRelativePath = "Disc 1/Track.flac",
@@ -1321,7 +1313,6 @@ public sealed class PersistenceWriterTests
         Assert.AreEqual(12_345L, detail.Transfer.BytesPerSecond);
         Assert.AreEqual("Track.flac", detail.Transfer.File?.Name);
         Assert.AreEqual(24, detail.Transfer.File?.BitDepth);
-        Assert.AreEqual("BitDepth", detail.Transfer.File?.Attributes?.Single().Type);
         Assert.AreEqual(@"Music\Artist\Album", detail.Transfer.GroupRef);
         Assert.AreEqual(@"Public Music\Artist\Album", detail.Transfer.GroupDisplayPath);
         Assert.AreEqual("Disc 1/Track.flac", detail.Transfer.GroupRelativePath);
@@ -1500,6 +1491,14 @@ public sealed class PersistenceWriterTests
                 GroupRef = Guid.NewGuid().ToString("N"),
                 AccountingObservations = [new(Guid.NewGuid(), 2, start.AddMinutes(8), 40)],
             }, null, null),
+            // A disc folder counts as its album, and its peer only once.
+            new TransferTerminalPersistenceMutation(upload with
+            {
+                TransferId = Guid.NewGuid(),
+                GroupRef = @"Music\Artist\Album\CD2",
+                GroupDisplayPath = @"Public Music\Artist\Album\CD2",
+                AccountingObservations = [new(Guid.NewGuid(), 2, start.AddMinutes(9), 40)],
+            }, null, null),
             new TransferTerminalPersistenceMutation(failed, failedAttempt, null),
         ];
 
@@ -1509,13 +1508,13 @@ public sealed class PersistenceWriterTests
         var analytics = await new TransferAnalyticsReader(database.Factory).GetAsync(
             new TransferAnalyticsQuery(start, start.AddMinutes(30), TimeSpan.FromMinutes(5)));
         Assert.AreEqual(30L, analytics.DownloadBytes);
-        Assert.AreEqual(80L, analytics.UploadBytes);
+        Assert.AreEqual(120L, analytics.UploadBytes);
         Assert.AreEqual(1, analytics.DownloadedFiles);
-        Assert.AreEqual(2, analytics.UploadedFiles);
+        Assert.AreEqual(3, analytics.UploadedFiles);
         Assert.AreEqual(3, analytics.DistinctPeers);
         Assert.AreEqual(6, analytics.Buckets.Count);
         Assert.AreEqual(30L, analytics.Peers.Single(peer => peer.Username == "ExactPeer").Bytes);
-        Assert.AreEqual(2, analytics.Content.Single().DownloadCount);
+        Assert.AreEqual(3, analytics.Content.Single().DownloadCount);
         Assert.AreEqual(2, analytics.Content.Single().DistinctPeerCount);
         Assert.AreEqual(@"Public Music\Artist\Album", analytics.Content.Single().Identity);
         Assert.AreEqual(@"Public Music\Artist\Album", analytics.Content.Single().DisplayPath);
@@ -1524,9 +1523,9 @@ public sealed class PersistenceWriterTests
         var comparison = await new TransferAnalyticsReader(database.Factory).GetAsync(
             new TransferAnalyticsQuery(start, start.AddMinutes(30), TimeSpan.FromMinutes(5), IncludeRankings: false));
         Assert.AreEqual(30L, comparison.DownloadBytes);
-        Assert.AreEqual(80L, comparison.UploadBytes);
+        Assert.AreEqual(120L, comparison.UploadBytes);
         Assert.AreEqual(1, comparison.DownloadedFiles);
-        Assert.AreEqual(2, comparison.UploadedFiles);
+        Assert.AreEqual(3, comparison.UploadedFiles);
         Assert.AreEqual(3, comparison.DistinctPeers);
         CollectionAssert.AreEqual(analytics.Buckets.ToArray(), comparison.Buckets.ToArray());
         Assert.AreEqual(0, comparison.Peers.Count);
@@ -1714,12 +1713,7 @@ public sealed class PersistenceWriterTests
         int lastPublishedCount = 0;
         var publications = new List<Task<int>>();
         var sourceCommitted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        IReadOnlyList<FileAttributeSnapshot> attributes = [
-            new("BitRate", 320, 0), new("Length", 180, 1),
-            new("SampleRate", 44_100, 4), new("BitDepth", 24, 5),
-        ];
-        var results = Enumerable.Range(1, resultCount)
-            .Select(value => Result(value) with { Attributes = attributes }).ToArray();
+        var results = Enumerable.Range(1, resultCount).Select(value => Result(value)).ToArray();
         // A pending search burst must yield to an unrelated terminal update.
         Guid urgentJobId = Guid.Parse("e27fb843-7b66-4c01-b5c0-52fd0d79b214");
         bool urgentQueued = false;
@@ -1827,9 +1821,7 @@ public sealed class PersistenceWriterTests
     }
 
     [TestMethod]
-    [DataRow(false)]
-    [DataRow(true)]
-    public async Task SearchPackets_ShareTransactionWithoutSharingFailureOwnership(bool malformedAttributes)
+    public async Task SearchPackets_ShareTransactionWithoutSharingFailureOwnership()
     {
         await using var database = new WriterDatabase();
         var session = new PersistenceRuntimeSession(database.Factory);
@@ -1839,9 +1831,7 @@ public sealed class PersistenceWriterTests
             => Enumerable.Range(first, 100).Select(i => Result(i) with { Username = peer }).ToArray();
         var first = Packet(1, "first");
         var bad = Packet(101, "rejected");
-        bad[^1] = malformedAttributes
-            ? bad[^1] with { Attributes = [null!] }
-            : bad[^1] with { Revision = 0 };
+        bad[^1] = bad[^1] with { Revision = 0 };
         var last = Packet(201, "last");
         var independent = Packet(1, "independent");
         var outcome = await RunCompletedWriterAsync(database,
@@ -1927,7 +1917,7 @@ public sealed class PersistenceWriterTests
         {
             Filename = "nullable.mp3", BitRate = null, BitDepth = null,
             SampleRate = null, Length = null, UploadSpeed = null,
-            HasFreeUploadSlot = null, QueueLength = null, Attributes = null,
+            HasFreeUploadSlot = null, QueueLength = null,
         };
         await RunCompletedWriterAsync(database,
         [
@@ -3636,13 +3626,13 @@ public sealed class PersistenceWriterTests
         Guid jobId = Guid.NewGuid();
         var entries = Enumerable.Range(0, 10_000).Select(index => new DirectoryTransferEntrySnapshot(
             new(new("Péér", $@"Music\曲\Track{index:D5}.flac"), index == 9999 ? 9_007_199_254_740_993L : index + 1,
-                ".flac", 320, 24, 96000, 123, index == 9999 ? [new("Unknown", int.MaxValue, 65535)] : null),
+                ".flac", 320, 24, 96000, 123),
             ["曲", $"Disc {index / 100}"])).ToArray();
         var plan = new DirectoryTransferPlanSnapshot("曲", entries, entries.Sum(entry => entry.Target.Size!.Value));
         var accepted = Job(runtime.RuntimeId, jobId, 1, PersistenceMutationPriority.Structural, kind: "RemoteDirectory") with
         {
             DirectoryManifest = new DirectoryManifestSnapshot(1, plan, false, []),
-            PayloadJson = new(() => "{\"Directory\":{\"AttemptNumber\":1}}"),
+            DirectoryAttempt = 1,
         };
         var watch = Stopwatch.StartNew();
         Assert.AreEqual(0L, (await RunCompletedWriterAsync(database, [accepted])).PermanentlyFailedMutationCount);
@@ -3827,7 +3817,7 @@ public sealed class PersistenceWriterTests
 
     private static SearchProjectionInput Result(long sequence)
         => new(sequence, checked((int)sequence), "user", 1, $"file-{sequence}.mp3", 100,
-            320, null, 44_100, 180, ".mp3", 1_000, true, null, DateTimeOffset.UtcNow);
+            320, null, 44_100, 180, ".mp3", 1_000, true, DateTimeOffset.UtcNow);
 
     private static async Task<PersistenceHealthSnapshot> RunCompletedWriterAsync(
         WriterDatabase database,

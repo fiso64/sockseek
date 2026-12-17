@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace Sockseek.Core.Services;
@@ -46,28 +48,65 @@ public sealed class UnsupportedNameFormatVariableException(string variable)
 /// <summary>Shared conditional/fallback name-format grammar.</summary>
 public static partial class NameFormatRenderer
 {
+    // A token is a variable name, or literal text written in parentheses.
+    private sealed record Token(string Text, bool IsLiteral);
+
+    // Names are what must all be non-empty for the option to be chosen.
+    private sealed record Option(string[] Names, Token[] Tokens);
+
+    // Literal format text, or a {..} group whose first usable option is rendered.
+    private sealed record Part(string? Literal, Option[]? Options);
+
+    private sealed record ParsedFormat(Part[] Parts, string[] VariableNames);
+
+    // Every placed file renders its format, so each format is parsed once.
+    private static readonly ConcurrentDictionary<string, ParsedFormat> parsed = new(StringComparer.Ordinal);
+
+    private static ParsedFormat Parse(string format)
+    {
+        // Formats typed while editing settings are validated too; keep only a recent few.
+        if (parsed.Count >= 256 && !parsed.ContainsKey(format))
+            parsed.Clear();
+        return parsed.GetOrAdd(format, static format =>
+        {
+            var parts = new List<Part>();
+            int position = 0;
+            foreach (Match match in VariableRegex().Matches(format))
+            {
+                string group = match.Groups[1].Value;
+                // "{{name}" keeps its first brace as text.
+                string literal = format[position..match.Index] + (group.StartsWith("{{", StringComparison.Ordinal) ? "{" : "");
+                if (literal.Length > 0) parts.Add(new(literal, null));
+                parts.Add(new(null, group[1..^1].Split('|').Select(option => new Option(
+                    ParenRegex().Split(option).Where(value => !string.IsNullOrWhiteSpace(value)).ToArray(),
+                    ConditionalChoiceRegex().Matches(option)
+                        .Select(token => token.Value.StartsWith('(') && token.Value.EndsWith(')')
+                            ? new Token(token.Value[1..^1], IsLiteral: true)
+                            : new Token(token.Value, IsLiteral: false))
+                        .ToArray())).ToArray()));
+                position = match.Index + match.Length;
+            }
+            if (position < format.Length) parts.Add(new(format[position..], null));
+            return new(parts.ToArray(),
+                parts.Where(part => part.Options != null).SelectMany(part => part.Options!).SelectMany(option => option.Names).ToArray());
+        });
+    }
 
     public static void ValidateVariables(
         string format,
         IReadOnlyCollection<string> supportedVariables)
     {
-        ArgumentNullException.ThrowIfNull(format);
         ArgumentNullException.ThrowIfNull(supportedVariables);
         var supported = supportedVariables.ToHashSet(StringComparer.Ordinal);
+        if (VariableNames(format).FirstOrDefault(name => !supported.Contains(name)) is { } unsupported)
+            throw new UnsupportedNameFormatVariableException(unsupported);
+    }
 
-        foreach (Match match in VariableRegex().Matches(format))
-        {
-            string inner = match.Groups[1].Value[1..^1];
-            foreach (string option in inner.Split('|'))
-            {
-                foreach (string name in ParenRegex().Split(option)
-                    .Where(value => !string.IsNullOrWhiteSpace(value)))
-                {
-                    if (!supported.Contains(name))
-                        throw new UnsupportedNameFormatVariableException(name);
-                }
-            }
-        }
+    /// <summary>Every variable the format names, in any of its fallback options.</summary>
+    public static IReadOnlyList<string> VariableNames(string format)
+    {
+        ArgumentNullException.ThrowIfNull(format);
+        return Parse(format).VariableNames;
     }
 
     public static string Render(
@@ -80,63 +119,38 @@ public static partial class NameFormatRenderer
         ArgumentNullException.ThrowIfNull(invalidReplacement);
         ArgumentNullException.ThrowIfNull(provider);
 
-        string rendered = format;
-        var matches = VariableRegex().Matches(rendered);
-        while (matches.Count > 0)
-        {
-            foreach (Match match in matches)
-            {
-                string inner = match.Groups[1].Value[1..^1];
-                string[] options = inner.Split('|');
-                string? chosen = null;
-
-                foreach (string option in options)
-                {
-                    string[] names = ParenRegex().Split(option)
-                        .Where(value => !string.IsNullOrWhiteSpace(value))
-                        .ToArray();
-                    if (names.All(name => TryClean(
-                        name,
-                        invalidReplacement,
-                        provider,
-                        rejectUnsupportedVariables: false,
-                        out string value) && value.Length > 0))
-                    {
-                        chosen = option;
-                        break;
-                    }
-                }
-
-                chosen ??= options[^1];
-                chosen = ConditionalChoiceRegex().Replace(chosen, token =>
-                {
-                    if (token.Value.StartsWith('(') && token.Value.EndsWith(')'))
-                        return token.Value[1..^1].ReplaceInvalidChars(invalidReplacement, removeSlash: false);
-
-                    TryClean(
-                        token.Value,
-                        invalidReplacement,
-                        provider,
-                        rejectUnsupportedVariables,
-                        out string value);
-                    return value;
-                });
-
-                string original = match.Groups[1].Value;
-                original = original.StartsWith("{{", StringComparison.Ordinal) ? original[1..] : original;
-                rendered = rendered.Replace(original, EscapeLiteralBraces(chosen));
-            }
-
-            matches = VariableRegex().Matches(rendered);
-        }
-
-        if (rendered == format)
+        var parts = Parse(format).Parts;
+        if (parts.All(part => part.Options == null))
             return format;
 
-        rendered = UnescapeLiteralBraces(rendered);
+        var rendered = new StringBuilder(format.Length * 2);
+        foreach (var part in parts)
+        {
+            if (part.Options is not { } options)
+            {
+                rendered.Append(part.Literal);
+                continue;
+            }
+
+            // A lone option is used whatever its values are.
+            var chosen = options.Length == 1 ? options[0] : options.FirstOrDefault(option => option.Names.All(name =>
+                TryClean(name, invalidReplacement, provider, rejectUnsupportedVariables: false, out string value)
+                && value.Length > 0)) ?? options[^1];
+            foreach (var token in chosen.Tokens)
+            {
+                if (token.IsLiteral)
+                {
+                    rendered.Append(token.Text.ReplaceInvalidChars(invalidReplacement, removeSlash: false));
+                    continue;
+                }
+                TryClean(token.Text, invalidReplacement, provider, rejectUnsupportedVariables, out string value);
+                rendered.Append(value);
+            }
+        }
+
         char separator = Path.DirectorySeparatorChar;
-        rendered = rendered.Replace('/', separator).Replace('\\', separator);
-        var components = rendered.Split(separator, StringSplitOptions.RemoveEmptyEntries);
+        var components = rendered.Replace('/', separator).Replace('\\', separator).ToString()
+            .Split(separator, StringSplitOptions.RemoveEmptyEntries);
         return string.Join(separator, components.Select(component =>
             component.ReplaceInvalidChars(invalidReplacement).Trim(' ', '.')));
     }
@@ -164,12 +178,6 @@ public static partial class NameFormatRenderer
         };
         return true;
     }
-
-    private static string EscapeLiteralBraces(string value)
-        => value.Replace("{", "\uE000").Replace("}", "\uE001");
-
-    private static string UnescapeLiteralBraces(string value)
-        => value.Replace("\uE000", "{").Replace("\uE001", "}");
 
     [GeneratedRegex(@"(\{(?:\{??[^\{]*?\}))")]
     private static partial Regex VariableRegex();

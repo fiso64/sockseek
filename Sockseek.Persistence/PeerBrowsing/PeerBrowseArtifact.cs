@@ -431,7 +431,7 @@ public sealed class PeerBrowseArtifact : IDisposable
                 Counts own = default;
                 if (!invalidName)
                     own.Add(file);
-                var (facts, _) = ReadAttributes<object>(index, null);
+                PeerBrowseFileMetadata facts = Metadata(index);
                 items.Add(new(hit.Kind, index + 1L, file.Directory, file.Directory, Utf8(Name(index)), KeyOf(hit).ToString(),
                     Visibility(file), own.Public, own.PublicBytes, own.Locked, own.LockedBytes,
                     file.Size, Extension(file), facts.BitRate, facts.BitDepth, facts.SampleRate, facts.Length,
@@ -678,23 +678,22 @@ public sealed class PeerBrowseArtifact : IDisposable
     private PeerBrowseFileEntry FileEntryAt(int index)
     {
         ref readonly FileRecord file = ref File(index);
-        var (metadata, attributes) = ReadAttributes(index, static (type, value) => new PeerBrowseFileAttribute(type, value));
+        PeerBrowseFileMetadata metadata = Metadata(index);
         return new(index + 1L, file.Directory, Visibility(file), Utf8(Name(index)), file.Size, Extension(file),
-            metadata.BitRate, metadata.BitDepth, metadata.SampleRate, metadata.Length, attributes,
+            metadata.BitRate, metadata.BitDepth, metadata.SampleRate, metadata.Length,
             (file.Flags & InvalidNameFlag) != 0);
     }
 
     private PeerFileTarget Target(string username, int index)
     {
         ref readonly FileRecord file = ref File(index);
-        var (metadata, attributes) = ReadAttributes(index,
-            static (type, value) => new FileAttributeSnapshot(type.ToString(CultureInfo.InvariantCulture), value, type));
+        PeerBrowseFileMetadata metadata = Metadata(index);
         string? rawName = null, wire = null;
         if ((file.Flags & ExceptionFlag) != 0 && FindException(index) is { } exception)
             (rawName, wire) = (String(exception.RawName), String(exception.WireOverride));
         wire ??= String(Directory(DirectoryIndex(file.Directory)).WirePath) + "\\" + (rawName ?? Utf8(Name(index)));
         return new(new PeerFileIdentity(username, wire), file.Size, Extension(file),
-            metadata.BitRate, metadata.BitDepth, metadata.SampleRate, metadata.Length, attributes);
+            metadata.BitRate, metadata.BitDepth, metadata.SampleRate, metadata.Length);
     }
 
     private FileException? FindException(int file)
@@ -714,22 +713,17 @@ public sealed class PeerBrowseArtifact : IDisposable
         return null;
     }
 
-    private (PeerBrowseFileMetadata Metadata, List<T>? Attributes) ReadAttributes<T>(int index, Func<int, int, T>? create)
+    private PeerBrowseFileMetadata Metadata(int index)
     {
         PeerBrowseFileMetadata metadata = default;
         ReadOnlySpan<byte> bytes = Range(Section.Attributes, Section.AttributeEnds, index);
         if (bytes.Length % 8 != 0)
             throw Corrupt();
-        List<T>? attributes = create is not null && bytes.Length > 0 ? new(bytes.Length / 8) : null;
         for (int offset = 0; offset < bytes.Length; offset += 8)
-        {
-            int type = BinaryPrimitives.ReadInt32LittleEndian(bytes[offset..]);
-            int value = BinaryPrimitives.ReadInt32LittleEndian(bytes[(offset + 4)..]);
-            metadata = metadata.WithAttribute(type, value);
-            if (create is not null)
-                attributes!.Add(create(type, value));
-        }
-        return (metadata, attributes);
+            metadata = metadata.WithAttribute(
+                BinaryPrimitives.ReadInt32LittleEndian(bytes[offset..]),
+                BinaryPrimitives.ReadInt32LittleEndian(bytes[(offset + 4)..]));
+        return metadata;
     }
 
     private string? Extension(in FileRecord file)

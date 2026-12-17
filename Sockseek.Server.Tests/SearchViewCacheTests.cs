@@ -179,10 +179,9 @@ public sealed class SearchViewCacheTests
         SearchProjectionInput[] inputs =
         [
             Input(1, "Péér", @"共有\Track.flac", 320) with
-                { Attributes = [new("曲\0", int.MinValue, 999), new("BitRate", 320, 0), new("duplicate", int.MaxValue, 999)],
-                    HasFreeUploadSlot = null, UploadSpeed = null, QueueLength = null },
+                { HasFreeUploadSlot = null, UploadSpeed = null, QueueLength = null },
             Input(2, "Péér", @"共有\Track.flac", 128) with
-                { Visibility = SearchResultVisibility.Locked, Size = -1, Attributes = pruneRawFirst ? [] : null },
+                { Visibility = SearchResultVisibility.Locked, Size = -1 },
         ];
         async Task PersistRawAsync()
         {
@@ -194,7 +193,6 @@ public sealed class SearchViewCacheTests
                     SizeBytes = input.Size, BitRate = input.BitRate, BitDepth = input.BitDepth, SampleRate = input.SampleRate,
                     DurationSeconds = input.Length, Extension = input.Extension, UploadSpeed = input.UploadSpeed,
                     HasFreeUploadSlot = input.HasFreeUploadSlot, QueueLength = input.QueueLength,
-                    AttributesJson = input.Attributes == null ? null : SearchResultWriter.SerializeAttributes(input.Attributes),
                     ObservedAtUtc = input.ObservedAtUtc.ToUnixTimeMilliseconds(), Visibility = input.Visibility.ToString(),
                 });
         }
@@ -375,7 +373,6 @@ public sealed class SearchViewCacheTests
             UploadSpeed = int.MaxValue,
             QueueLength = int.MaxValue,
             HasFreeUploadSlot = false,
-            Attributes = [new("BitRate", int.MaxValue), new("Length", int.MaxValue)],
         };
         SearchViewKernelUpdate update = new SearchViewKernel(
             new SearchViewProjectionDefinition(
@@ -2104,7 +2101,6 @@ public sealed class SearchViewCacheTests
             Path.GetExtension(filename),
             bitrate * 100,
             true,
-            null,
             DateTimeOffset.Parse("2026-08-30T00:00:00Z"),
             0,
             SearchResultVisibility.Public);
@@ -2190,7 +2186,7 @@ public sealed class SearchViewCacheTests
         SearchProjectionInput Input(int index, bool late) => new(
             index, late ? 2 : 1, "peer", late ? 99000 : 1000,
             (bare ? "" : @"Share\Large\") + $"Track-{(late ? "A" : "Z")}-{index:D6}.txt", 128,
-            null, null, null, null, ".txt", 1_000_000, true, [], DateTimeOffset.UnixEpoch, 0);
+            null, null, null, null, ".txt", 1_000_000, true, DateTimeOffset.UnixEpoch, 0);
         var view = store.Create(Guid.NewGuid(), Definition(SearchViewProjectionKind.GenericDirectories));
         view = store.Publish(view.Id, kernel.Apply(Enumerable.Range(1, 1000).Select(index => Input(index, false)).ToArray(), 1, false), "Live");
         long oldRevision = view.Revision;

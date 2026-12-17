@@ -342,13 +342,9 @@ public static class ServerSnapshotMapper
     public static bool IsRunningOrPending(JobSnapshotHeader job)
         => job.LifecycleState is JobLifecycleState.Pending or JobLifecycleState.Running;
 
-    private static FileAttributeDto ToFileAttributeDto(FileAttributeSnapshot attribute)
-        => new(attribute.Type, attribute.Value);
-
     internal static PeerFileTargetDto ToPeerFileTargetDto(FileCandidateSnapshot candidate)
         => new(candidate.Username, candidate.Filename, candidate.Size < 0 ? null : candidate.Size, candidate.Extension,
-            candidate.BitRate, candidate.BitDepth, candidate.SampleRate, candidate.Length,
-            candidate.Attributes?.Select(ToFileAttributeDto).ToArray());
+            candidate.BitRate, candidate.BitDepth, candidate.SampleRate, candidate.Length);
 
     internal static PeerFileTargetDto ToPeerFileTargetDto(PeerFileTarget target)
         => new(
@@ -359,8 +355,7 @@ public static class ServerSnapshotMapper
             target.BitRate,
             target.BitDepth,
             target.SampleRate,
-            target.Length,
-            target.Attributes?.Select(ToFileAttributeDto).ToList());
+            target.Length);
 
     internal static FileDownloadStateDto ToFileDownloadStateDto(SongJobSnapshotPayload song)
         => ToFileDownloadStateDto(song.File, song.File.FileSize > 0 ? song.File.FileSize

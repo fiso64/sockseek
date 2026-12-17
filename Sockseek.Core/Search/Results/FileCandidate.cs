@@ -24,7 +24,6 @@ namespace Sockseek.Core.Models;
         public int? QueueLength => Peer.QueueLength;
         public DateTimeOffset ObservedAtUtc => Peer.ObservedAtUtc;
         public SearchResultVisibility Visibility => Evidence.Visibility;
-        public IReadOnlyList<FileAttributeSnapshot>? Attributes => Target.Attributes;
 
         public FileCandidate(
             PeerFileTarget target,
@@ -49,7 +48,7 @@ namespace Sockseek.Core.Models;
             DateTimeOffset? observedAtUtc = null)
             => new(
                 sequence, revision, Username, ResponseFileCount, Filename, Size, BitRate, BitDepth,
-                SampleRate, Length, Extension, UploadSpeed, HasFreeUploadSlot, Attributes,
+                SampleRate, Length, Extension, UploadSpeed, HasFreeUploadSlot,
                 observedAtUtc ?? DateTimeOffset.UnixEpoch,
                 QueueLength,
                 Visibility);

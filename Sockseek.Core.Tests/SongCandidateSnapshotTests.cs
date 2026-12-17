@@ -84,21 +84,17 @@ public sealed class SongCandidateSnapshotTests
     [TestMethod]
     public void ExactFileSnapshotsPreserveCapturedMetadataAndPathsThroughProgressAndReplay()
     {
-        var attributes = new[] { new FileAttributeSnapshot("unknown", -7, 999) };
         var components = new[] { "Disc 1", "Exact.flac" };
         var target = new PeerFileTarget(new PeerFileIdentity("ExactPeer", @"Root\Disc 1\Exact.flac"),
-            128, ".flac", bitRate: 320, attributes: attributes);
+            128, ".flac", bitRate: 320);
         var job = new RemoteFileJob(target, new RelativeOutputPath(components));
         var first = (RemoteFileJobSnapshotPayload)CoreSnapshotFactory.CreateExecution(job, 1).Payload;
-        attributes[0] = new("changed", 42);
         components[0] = "Changed";
         job.BytesTransferred = 64;
         var latest = (RemoteFileJobSnapshotPayload)CoreSnapshotFactory.CreateExecution(job, 2).Payload;
         Assert.AreEqual(0L, first.File.BytesTransferred);
         Assert.AreEqual(64L, latest.File.BytesTransferred);
         Assert.AreEqual("Disc 1", first.OutputPath.Components[0]);
-        Assert.AreEqual(-7, first.Target.Attributes!.Single().Value);
-        Assert.AreEqual(999, latest.Target.Attributes!.Single().StableCode);
         using var json = System.Text.Json.JsonDocument.Parse(System.Text.Json.JsonSerializer.Serialize(first.Target));
         Assert.IsFalse(json.RootElement.TryGetProperty("Username", out _), "Persist exact identity once.");
         Assert.AreEqual("ExactPeer", json.RootElement.GetProperty("Identity").GetProperty("Username").GetString());
@@ -107,7 +103,7 @@ public sealed class SongCandidateSnapshotTests
                 Sockseek.Core.Planning.SubmissionSpecification.Create(job, new DownloadSettings())));
         var restored = (RemoteFileJob)retained.MaterializeJob();
         Assert.AreEqual(target.Identity, restored.Target.Identity);
-        Assert.AreEqual(-7, restored.Target.Attributes!.Single().Value);
+        Assert.AreEqual(320, restored.Target.BitRate);
         CollectionAssert.AreEqual(new[] { "Disc 1", "Exact.flac" }, restored.OutputPath.Components.ToArray());
     }
 

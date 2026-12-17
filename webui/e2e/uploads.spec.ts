@@ -194,7 +194,9 @@ test('keeps two completed uploads in one retained folder and Content ranking', a
   const content = page.getByTestId('overview-content').locator('.overview-list-row');
   await expect(content).toHaveCount(1);
   await expect(content).toContainText('Public');
-  await expect(content).toContainText('2 uploads');
+  // Uploads, then distinct peers.
+  await expect(content.locator('> :nth-child(2)')).toHaveText('2');
+  await expect(content.locator('> :nth-child(3)')).toHaveText('1');
 });
 
 

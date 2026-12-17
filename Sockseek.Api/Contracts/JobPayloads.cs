@@ -146,7 +146,9 @@ public sealed record ResultRejectionCount(ResultRejection Reason, int Count);
 /// </summary>
 /// <param name="Resolved">The file chosen for download, once one is.</param>
 /// <param name="ExactTarget">The file the job was asked for by identity, when it was not searched for.</param>
-/// <param name="LastAttemptedFile">The file most recently tried; an observation, not a download instruction.</param>
+/// <param name="LastAttemptedFile">
+/// The file most recently tried, when it is not the resolved file; an observation, not a download instruction.
+/// </param>
 /// <param name="Rejections">
 /// Present only when the job failed because no result matched: how many results each condition rejected.
 /// </param>

@@ -858,9 +858,9 @@ public class CliBackendParityTests
 
                 var detail = await ctx.Backend.GetJobDetailAsync(summary.JobId, ctx.Token);
                 var payload = Assert.IsInstanceOfType<SongJobPayloadDto>(detail?.Payload);
-                Assert.IsNotNull(payload.LastAttemptedFile, ctx.Name);
                 if (cancel)
                 {
+                    Assert.IsNotNull(payload.LastAttemptedFile, ctx.Name);
                     Assert.IsNull(payload.Resolved?.Target.Username, ctx.Name);
                     Assert.IsNull(payload.ExactTarget, ctx.Name);
                     Assert.AreEqual(activePayload.LastAttemptedFile.Target.Username, payload.LastAttemptedFile.Target.Username, ctx.Name);
@@ -871,7 +871,7 @@ public class CliBackendParityTests
                 else
                 {
                     Assert.AreNotEqual(ctx.Gate.BlockedUsername, payload.Resolved?.Target.Username, ctx.Name);
-                    Assert.AreEqual(payload.Resolved?.Target.Username, payload.LastAttemptedFile.Target.Username, ctx.Name);
+                    Assert.IsNull(payload.LastAttemptedFile, "The resolved file records its own attempt.");
                 }
             });
     }
@@ -1265,7 +1265,8 @@ public class CliBackendParityTests
             new JobResultSelectionDto(Files: [siblingCandidate.Ref]), ctx.Token);
         Assert.IsNotNull(siblingSelection, ctx.Name);
         var sibling = siblingSelection.Single();
-        await WaitForJobStateAsync(ctx.Backend, sibling.JobId, ExpectedJobStatus.AlreadyExists);
+        // Its path holds the same bytes already: a lone track settles that once it has them.
+        await WaitForJobStateAsync(ctx.Backend, sibling.JobId, ExpectedJobStatus.Succeeded);
         var siblingDetail = await ctx.Backend.GetJobDetailAsync(sibling.JobId, ctx.Token);
         var siblingSong = Assert.IsInstanceOfType<SongJobPayloadDto>(siblingDetail?.Payload);
         string siblingFilename = Path.GetFileName(Utils.GetAsPathSlsk(siblingCandidate.Filename));

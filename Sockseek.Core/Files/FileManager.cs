@@ -27,7 +27,8 @@ public struct FileManagerContext
     public string InputSource;    // {input}
     public string OutputDir;      // {output-dir}
     public string ConfigDir;      // {configdir}
-    public string DefaultFolder;   // {default-folder}
+    public string? ListFolder;  // {list-folder}; null falls back to the job's own name
+    public string? FallbackFilename; // stands in for the peer's filename for a fallback source
     public SongQuery Query;         // artist, title, album, length, uri, artistMaybeWrong
     public FileCandidate? Candidate;    // slsk-filename, slsk-foldername
     public PeerFileTarget? PeerTarget;  // exact remote identity; does not imply search evidence
@@ -55,6 +56,7 @@ public struct FileManagerContext
             LineNumber = song.LineNumber,
             ItemNumber = song.ItemNumber,
             RemoteBaseDir = remoteBaseDir,
+            FallbackFilename = song.Fallback?.Title is { } title ? title + Path.GetExtension(song.DownloadPath) : null,
         };
     }
 
@@ -62,18 +64,18 @@ public struct FileManagerContext
 
 public sealed class OutputScope
 {
-    private readonly string[] defaultFolderSegments;
+    private readonly string[] listFolderSegments;
 
-    private OutputScope(IEnumerable<string> defaultFolderSegments)
+    private OutputScope(IEnumerable<string> listFolderSegments)
     {
-        this.defaultFolderSegments = defaultFolderSegments.ToArray();
+        this.listFolderSegments = listFolderSegments.ToArray();
     }
 
     public static OutputScope Empty { get; } = new([]);
 
-    public string DefaultFolder => defaultFolderSegments.Length == 0
+    public string ListFolder => listFolderSegments.Length == 0
         ? ""
-        : Path.Join(defaultFolderSegments);
+        : Path.Join(listFolderSegments);
 
     public static string OutputParentDir(OutputSettings output)
         => string.IsNullOrWhiteSpace(output.ParentDir)
@@ -81,31 +83,31 @@ public sealed class OutputScope
             : output.ParentDir;
 
     public string DefaultDirectory(OutputSettings output)
-        => defaultFolderSegments.Length == 0
+        => listFolderSegments.Length == 0
             ? OutputParentDir(output)
-            : Path.Join([OutputParentDir(output), .. defaultFolderSegments]);
+            : Path.Join([OutputParentDir(output), .. listFolderSegments]);
 
     public string ScopedPath(OutputSettings output, params string[] pathParts)
         => Path.Join([DefaultDirectory(output), .. pathParts]);
 
-    public OutputScope WithDefaultFolder(string? folderName, string invalidReplaceStr)
+    public OutputScope WithListFolder(string? folderName, string invalidReplaceStr)
     {
-        var cleaned = CleanDefaultFolderSegment(folderName, invalidReplaceStr);
+        var cleaned = CleanListFolderSegment(folderName, invalidReplaceStr);
         if (string.IsNullOrEmpty(cleaned))
             return this;
 
-        return new OutputScope(defaultFolderSegments.Append(cleaned));
+        return new OutputScope(listFolderSegments.Append(cleaned));
     }
 
     public static OutputScope ForPreparedJob(Job job, OutputScope inherited, OutputSettings output)
-        => JobCreatesDefaultFolderScope(job)
-            ? inherited.WithDefaultFolder(job.DefaultFolderName(), output.InvalidReplaceStr)
+        => JobCreatesListFolder(job)
+            ? inherited.WithListFolder(job.DefaultFolderName(), output.InvalidReplaceStr)
             : inherited;
 
-    private static bool JobCreatesDefaultFolderScope(Job job)
+    private static bool JobCreatesListFolder(Job job)
         => job is JobList or SongGroupsJob or AlbumGroupsJob;
 
-    private static string CleanDefaultFolderSegment(string? folderName, string invalidReplaceStr)
+    private static string CleanListFolderSegment(string? folderName, string invalidReplaceStr)
         => string.IsNullOrWhiteSpace(folderName)
             ? ""
             : Utils.FitPathComponent(folderName.ReplaceInvalidChars(invalidReplaceStr).Trim(' ', '.'));
@@ -128,7 +130,6 @@ public class FileManager
     private int metadataReadFailureLogged;
 
     private string OutputParentDir => OutputScope.OutputParentDir(output);
-    private string DefaultOutputDir => outputScope.DefaultDirectory(output);
 
     public FileManager(
         Job job,
@@ -144,28 +145,22 @@ public class FileManager
         this.outputScope = outputScope;
     }
 
-    public string GetSavePath(string sourceFname)
-    {
-        return Utils.FitFileName(GetSavePathNoExt(sourceFname) + Path.GetExtension(sourceFname));
-    }
-
-    public string GetSavePathNoExt(string sourceFname)
+    /// <summary>
+    /// The final path of a file whose format does not read the downloaded file, named before
+    /// it is downloaded. A fallback source has no <paramref name="target"/> but a filename.
+    /// </summary>
+    public string PlannedPath(FileDownloadJob file, PeerFileTarget? target, string? fallbackFilename = null,
+        bool withExtension = true)
     {
         lock (sync)
         {
-            string? rcd = remoteBaseDir;
-            string parent = DefaultOutputDir;
-            string name = Utils.GetFileNameWithoutExtSlsk(sourceFname);
-
-            if (job is AlbumJob && !string.IsNullOrEmpty(rcd))
+            var context = NameFormatContext(file) with
             {
-                string dirname = Path.GetFileName(rcd);
-                string normFname = Utils.NormalizedPath(sourceFname);
-                string relpath = normFname.StartsWith(rcd) ? Path.GetRelativePath(rcd, normFname) : "";
-                parent = Path.Join(parent, dirname, Path.GetDirectoryName(relpath) ?? "");
-            }
-
-            return Path.Join(parent, name).CleanPath(output.InvalidReplaceStr);
+                PeerTarget = target,
+                Candidate = null,
+                FallbackFilename = fallbackFilename,
+            };
+            return RenderPath(context, withExtension);
         }
     }
 
@@ -193,8 +188,8 @@ public class FileManager
                 OrganizeDownloadedFile(track, placeFile);
             }
 
-            // Without a name format, other files already sit where the peer's layout put them.
-            if (output.UsesAutoLayout)
+            // A format named before the download placed the other files with the tracks.
+            if (!output.PlacesAfterDownload)
                 return;
             var nonAudioToOrganize = allFiles.OfType<RemoteFileJob>().ToList();
             if (nonAudioToOrganize.Count == 0)
@@ -223,30 +218,13 @@ public class FileManager
             if (string.IsNullOrEmpty(song.DownloadPath))
                 return;
 
-            if (output.UsesAutoLayout)
+            if (!output.PlacesAfterDownload)
             {
                 organized.Add(song);
                 return;
             }
 
-            string pathPart = ApplyNameFormat(output.NameFormat, FileManagerContext.FromSongJob(song, job, remoteBaseDir) with
-            {
-                ExtractorName = extraction.InputType.ToInputName(),
-                InputSource = extraction.Input ?? "",
-                OutputDir = OutputParentDir,
-                DefaultFolder = outputScope.DefaultFolder,
-                ConfigDir = job.Config?.RuntimePathContext.ConfigDir ?? "",
-            });
-            string extension = Path.GetExtension(song.DownloadPath);
-            if (!string.IsNullOrEmpty(extension)
-                && !pathPart.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
-            {
-                pathPart += extension;
-            }
-            string relative = string.Join(Path.DirectorySeparatorChar,
-                pathPart.Split(Path.DirectorySeparatorChar).Select(Utils.FitPathComponent));
-            string newFilePath = Path.Join(OutputParentDir, relative);
-
+            string newFilePath = RenderPath(NameFormatContext(song));
             PlaceOrganizedFile(song, newFilePath, placeFile);
         }
     }
@@ -256,12 +234,11 @@ public class FileManager
         if (string.IsNullOrEmpty(file.DownloadPath))
             return;
 
+        // Beside the tracks, keeping the file's folders below the album folder.
         string? part = null;
-        string? rcd = remoteBaseDir;
-        string filename = file.Target.Filename;
-
-        if (rcd != null && Utils.IsInDirectory(Utils.GetDirectoryNameSlsk(filename), rcd, true))
-            part = Utils.GetFileNameSlsk(Utils.GetDirectoryNameSlsk(filename));
+        string directory = Utils.NormalizedPath(Utils.GetDirectoryNameSlsk(file.Target.Filename));
+        if (remoteBaseDir != null && Utils.IsInDirectory(directory, remoteBaseDir, true))
+            part = Path.GetRelativePath(remoteBaseDir, directory);
 
         string newFilePath = Path.Join(parent, part, Path.GetFileName(file.DownloadPath));
 
@@ -289,6 +266,38 @@ public class FileManager
         }
         file.DownloadPath = destination;
         organized.Add(file);
+    }
+
+    private FileManagerContext NameFormatContext(FileDownloadJob file)
+        => (file is SongJob song
+            ? FileManagerContext.FromSongJob(song, job, remoteBaseDir)
+            : new FileManagerContext
+            {
+                Job = job,
+                Query = job.QueryTrack ?? new SongQuery(),
+                PeerTarget = (file as RemoteFileJob)?.Target,
+                DownloadPath = file.DownloadPath,
+                IsNotAudio = true,
+                LineNumber = file.LineNumber,
+                ItemNumber = file.ItemNumber,
+                RemoteBaseDir = remoteBaseDir,
+            }) with
+        {
+            ExtractorName = extraction.InputType.ToInputName(),
+            InputSource = extraction.Input ?? "",
+            OutputDir = OutputParentDir,
+            ListFolder = outputScope.ListFolder,
+            ConfigDir = job.Config?.RuntimePathContext.ConfigDir ?? "",
+        };
+
+    private string RenderPath(FileManagerContext context, bool withExtension = true)
+    {
+        var structural = GetStructuralNameFormatContext(context);
+        var components = NameFormatVariableProvider.Components(ApplyNameFormat(output.NameFormat, context),
+            structural.RemotePath, output.InvalidReplaceStr);
+        components[^1] = NameFormatVariableProvider.WithExtension(
+            output.NameFormat, components[^1], withExtension ? structural.OutputExtension : "");
+        return Path.Join([OutputParentDir, .. components.Select(Utils.FitPathComponent)]);
     }
 
     private string CleanupRootForSourcePath(string sourcePath)
@@ -388,6 +397,11 @@ public class FileManager
         "title", "album", "year", "track", "disc", "length"
     };
 
+    /// <summary>Whether the name format needs the downloaded file: its tags or its local path.</summary>
+    public static bool ReadsDownloadedFile(string format)
+        => NameFormatRenderer.VariableNames(format)
+            .Any(name => TagVars.Contains(name) || PostDownloadVarExtractors.ContainsKey(name));
+
     public static bool HasTagVariables(string x)
     {
         return TagVars.Any(v => x.Contains($"{{{v}}}"));
@@ -425,38 +439,49 @@ public class FileManager
         return result;
     }
 
-    private static string GetRelativeRemoteDirectory(FileManagerContext context)
+    private static string GetRelativeRemoteDirectory(string filename, string? remoteBaseDir)
     {
-        string? filename = context.PeerTarget?.Filename ?? context.Candidate?.Filename;
-        if (string.IsNullOrEmpty(filename) || string.IsNullOrEmpty(context.RemoteBaseDir))
+        if (string.IsNullOrEmpty(filename) || string.IsNullOrEmpty(remoteBaseDir))
             return "";
 
-        string root = Utils.NormalizedPath(context.RemoteBaseDir);
+        string root = Utils.NormalizedPath(remoteBaseDir);
         string directory = Path.GetDirectoryName(Utils.NormalizedPath(filename)) ?? "";
         string relative = Path.GetRelativePath(root, directory);
         return relative == "." ? "" : relative;
     }
 
+    // The downloaded folder, plus the file's folders inside it.
+    private static string GetDownloadedFolder(string filename, string? remoteBaseDir)
+    {
+        if (string.IsNullOrEmpty(remoteBaseDir))
+            return "";
+        string root = Utils.NormalizedPath(remoteBaseDir);
+        string path = Utils.NormalizedPath(filename);
+        string relative = path.StartsWith(root + '/', StringComparison.Ordinal)
+            ? Path.GetDirectoryName(Path.GetRelativePath(root, path)) ?? ""
+            : "";
+        return Path.Join(Path.GetFileName(root), relative);
+    }
+
     internal static NameFormatContext GetStructuralNameFormatContext(FileManagerContext context)
     {
         PeerFileTarget? target = context.PeerTarget ?? context.Candidate?.Target;
-        string? filename = target?.Filename;
-        string relativeDirectory = GetRelativeRemoteDirectory(context);
-        string[] relativeComponents = relativeDirectory.Split(
+        string filename = target?.Filename ?? context.FallbackFilename ?? "";
+        string[] relativeComponents = GetRelativeRemoteDirectory(filename, context.RemoteBaseDir).Split(
             [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
             StringSplitOptions.RemoveEmptyEntries);
         string outputExtension = !string.IsNullOrWhiteSpace(context.DownloadPath)
             ? Path.GetExtension(context.DownloadPath)
-            : target?.Extension ?? Path.GetExtension(filename ?? "");
+            : NameFormatVariableProvider.RemoteExtension(filename, target?.Extension);
 
         return new NameFormatContext(
-            target,
+            target?.Username ?? "",
+            filename,
             relativeComponents,
             GetFolderName(filename, context.RemoteBaseDir),
+            GetDownloadedFolder(filename, context.RemoteBaseDir),
             context.Job.ItemNameOrSource(),
-            !string.IsNullOrEmpty(context.DefaultFolder)
-                ? context.DefaultFolder
-                : context.Job.DefaultFolderName(),
+            context.ListFolder ?? context.Job.DefaultFolderName(),
             context.OutputDir,
             context.Job.GetType().Name.Replace("Job", ""),
             outputExtension,

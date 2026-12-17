@@ -933,15 +933,12 @@ public sealed partial class JobSubmissions
 
         var file = row.File;
         var target = new PeerFileTarget(new(row.Username!, row.RemotePath!), file?.Size ?? row.TotalBytes,
-            file?.Extension, file?.BitRate, file?.BitDepth, file?.SampleRate, file?.Length, file?.Attributes);
+            file?.Extension, file?.BitRate, file?.BitDepth, file?.SampleRate, file?.Length);
         FileDownloadJob job;
         if (RetainedJobPayloadCodec.Read(owner) is SongJobSnapshotPayload song)
         {
-            job = new SongJob(song.Query.ToQuery()) { ExactTarget = target };
-            if (settings.Output.UsesAutoLayout)
-                settings.Output.ParentDir = Path.GetDirectoryName(row.LocalPath);
-            else
-                job.InheritedFolders = command.InheritedFolders;
+            job = new SongJob(song.Query.ToQuery()) { ExactTarget = target, RetainedDestination = row.LocalPath };
+            job.InheritedFolders = command.InheritedFolders;
         }
         else
         {

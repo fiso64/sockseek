@@ -29,7 +29,7 @@ internal static class TransferDailyRollups
         """;
 
     public static string LiveUploads(string from, string to) => $"""
-        SELECT completed_at_utc AS at, coalesce(group_display_path, group_ref) AS content,
+        SELECT completed_at_utc AS at, album_folder(coalesce(group_display_path, group_ref)) AS content,
             coalesce(username, '') AS username, 1 AS downloads FROM transfers
         WHERE terminal_outcome = 'Succeeded' AND completed_at_utc >= {from} AND completed_at_utc < {to}
             AND direction = 'Upload' AND (group_display_path IS NOT NULL OR group_ref IS NOT NULL)

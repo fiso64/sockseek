@@ -339,7 +339,7 @@ public sealed class SearchViewKernelTests
             index + 1L, 1, $"fixture-peer-{index / titles:D3}", titles,
             $@"Music\Fixture Artist\Fixture Album-{index % titles / 10:D2}\{index % 10:D2} - Fixture Track-{index % titles:D2}.flac",
             8_000_000 + index % 10 * 100_000, 320, null, null, 200 + index % 10 * 5,
-            ".flac", 1_000_000, true, null, DateTimeOffset.UnixEpoch)).ToArray();
+            ".flac", 1_000_000, true, DateTimeOffset.UnixEpoch)).ToArray();
         long before = GC.GetAllocatedBytesForCurrentThread();
         var kernel = new SearchViewKernel(new SearchViewProjectionDefinition(
             SearchViewProjectionKind.TrackGroups, new SongQuery { Artist = "Fixture Artist" },
@@ -1209,7 +1209,6 @@ public sealed class SearchViewKernelTests
             Path.GetExtension(filename),
             1_000,
             true,
-            null,
             DateTimeOffset.Parse("2026-08-30T00:00:00Z"),
             3,
             visibility);

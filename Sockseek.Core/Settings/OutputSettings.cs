@@ -21,23 +21,21 @@ public class OutputSettings
         return value;
     }
 
-    public const string AutoNameFormat = "auto";
+    /// Files keep their names, and an album or folder its tree, inside any enclosing list folders.
+    public const string DefaultNameFormat = "{list-folder}/{downloaded-folder}/{filename}";
 
-    /// "auto" is the built-in layout: files keep their names and folders their tree.
-    /// A blank value means the same, and is stored as "auto".
+    /// A blank value, or "auto", selects the default format.
     [SettingOption("--nf", "--name-format")]
     public string NameFormat
     {
         get;
-        set => field = string.IsNullOrWhiteSpace(value) || value.Trim().Equals(AutoNameFormat, StringComparison.OrdinalIgnoreCase)
-            ? AutoNameFormat : value.Trim();
-    } = AutoNameFormat;
+        set => field = string.IsNullOrWhiteSpace(value) || value.Trim().Equals("auto", StringComparison.OrdinalIgnoreCase)
+            ? DefaultNameFormat : value.Trim();
+    } = DefaultNameFormat;
 
-    // TODO: resolve "auto" to a real format per job type where the other mode defaults
-    // are resolved, and render any format that needs no tags before the download starts.
-    // The layouts behind this check (FileManager.GetSavePath, PlacementPlanner, the
-    // single-file retry) then become one renderer, and staging applies only to tag formats.
-    public bool UsesAutoLayout => NameFormat == AutoNameFormat;
+    /// A format that reads the downloaded file (its tags or local path) places it once it is
+    /// in, from a staging folder. Any other format names the final path before the download.
+    public bool PlacesAfterDownload => FileManager.ReadsDownloadedFile(NameFormat);
 
     [SettingOption("--irs", "--invalid-replace-str")]
     public string InvalidReplaceStr { get; set; } = " ";

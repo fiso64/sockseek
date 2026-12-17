@@ -762,7 +762,7 @@ public class StaleDownloadTests
         {
             transferStarting?.Invoke(new FallbackTransferDescriptor(
                 "blocking-fallback",
-                organizer.GetSavePathNoExt(song.Query.ToString() + ".mp3")));
+                OutputFinalizer.GetFallbackDownloadPathNoExt(settings, song, organizer, song.Query.ToString())));
             started.TrySetResult();
             await release.Task.WaitAsync(ct);
             return string.IsNullOrWhiteSpace(downloadPath)

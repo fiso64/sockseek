@@ -49,8 +49,7 @@ internal static class TransferReadModel
         => ReferenceEquals(left, right) || left is not null && right is not null
             && left.Name == right.Name && left.Size == right.Size && left.Extension == right.Extension
             && left.BitRate == right.BitRate && left.BitDepth == right.BitDepth
-            && left.SampleRate == right.SampleRate && left.Length == right.Length
-            && (left.Attributes ?? []).SequenceEqual(right.Attributes ?? []);
+            && left.SampleRate == right.SampleRate && left.Length == right.Length;
 
     internal static DateTimeOffset? Milliseconds(DateTimeOffset? value)
         => value is { } time ? DateTimeOffset.FromUnixTimeMilliseconds(time.ToUnixTimeMilliseconds()) : null;
@@ -133,10 +132,7 @@ internal static class TransferReadModel
                 file.BitRate,
                 file.BitDepth,
                 file.SampleRate,
-                file.Length,
-                file.Attributes?.Select(attribute => new FileAttributeDto(
-                    attribute.Type,
-                    attribute.Value)).ToArray());
+                file.Length);
 
     public static TransferStateDto Merge(TransferStateDto retained, TransferStateDto current)
         => retained.Revision > current.Revision ? retained : current with
@@ -351,15 +347,5 @@ public sealed class TransferReadSnapshot
         => ReferenceEquals(left, right) || left is not null && right is not null
             && left.Name == right.Name && left.Size == right.Size && left.Extension == right.Extension
             && left.BitRate == right.BitRate && left.BitDepth == right.BitDepth
-            && left.SampleRate == right.SampleRate && left.Length == right.Length
-            && SameAttributes(left.Attributes, right.Attributes);
-
-    private static bool SameAttributes(IReadOnlyList<FileAttributeSnapshot>? left, IReadOnlyList<FileAttributeSnapshot>? right)
-    {
-        if (ReferenceEquals(left, right)) return true;
-        if ((left?.Count ?? 0) != (right?.Count ?? 0)) return false;
-        for (int index = 0; index < (left?.Count ?? 0); index++)
-            if (left![index].Type != right![index].Type || left[index].Value != right[index].Value) return false;
-        return true;
-    }
+            && left.SampleRate == right.SampleRate && left.Length == right.Length;
 }

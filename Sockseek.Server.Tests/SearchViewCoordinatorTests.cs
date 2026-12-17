@@ -431,7 +431,7 @@ public sealed class SearchViewCoordinatorTests
             IsComplete = retentionState != "Incomplete" };
         var rows = Enumerable.Range(1, retainedPrefix).Select(index => new SearchProjectionInput(
             index, 1, "Peer", 1000, $@"Music\Track-{index}.flac", 128,
-            320, 24, 44100, 180, ".flac", 1000, true, null,
+            320, 24, 44100, 180, ".flac", 1000, true,
             DateTimeOffset.UnixEpoch, 0, SearchResultVisibility.Public)).ToArray();
         var source = new SnapshotHistoryReader(current, rows);
 
@@ -919,7 +919,7 @@ public sealed class SearchViewCoordinatorTests
                 var inputs = new List<SearchProjectionInput>
                 {
                     new(1, 1, "ExactPeer", (int)expected, @"Artist\Album\01 - Track.flac", 900,
-                        320, null, 44100, 180, "flac", 1000, true, null, DateTimeOffset.UtcNow),
+                        320, null, 44100, 180, "flac", 1000, true, DateTimeOffset.UtcNow),
                 };
                 if (latePrune) inputs.Add(inputs[0] with { Sequence = 2, Filename = @"Artist\Album Two\02 - Track.flac" });
                 await SeedOriginalsAsync(persistence, source.JobId, inputs);

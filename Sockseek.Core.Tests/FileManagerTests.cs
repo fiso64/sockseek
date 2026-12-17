@@ -8,77 +8,6 @@ using Sockseek.Core.Diagnostics;
 namespace Tests.FileManagerTests
 {
     [TestClass]
-    public class GetSavePathTests
-    {
-        private static FileManager MakeManager(DownloadSettings? config = null, Job? job = null)
-        {
-            config ??= TestHelpers.CreateDefaultSettings().Download;
-            job ??= new JobList();
-            return new FileManager(
-                job,
-                config.Output,
-                config.Extraction,
-                Microsoft.Extensions.Logging.Abstractions.NullLogger<FileManager>.Instance,
-                OutputScope.Empty);
-        }
-
-        [TestMethod]
-        public void GetSavePath_NormalTrack_ReturnsParentDirPlusFilename()
-        {
-            var config = TestHelpers.CreateDefaultSettings().Download;
-            config.Output.ParentDir = "/music";
-            var manager = MakeManager(config);
-
-            string path = manager.GetSavePath("Music\\Artist\\Song.mp3");
-
-            Assert.IsTrue(path.EndsWith("Song.mp3"));
-            Assert.IsTrue(path.Contains("music"));
-        }
-
-        [TestMethod]
-        public void GetSavePath_PreservesExtension()
-        {
-            var config = TestHelpers.CreateDefaultSettings().Download;
-            var manager = MakeManager(config);
-
-            string path = manager.GetSavePath("folder\\track.flac");
-
-            Assert.IsTrue(path.EndsWith(".flac"));
-        }
-
-        [TestMethod]
-        public void GetSavePath_AlbumTrack_WithRemoteBaseDir_PreservesRelativePath()
-        {
-            var config = TestHelpers.CreateDefaultSettings().Download;
-            config.Output.ParentDir = "/music";
-            var job = new AlbumJob(new AlbumQuery());
-            var manager = new FileManager(
-                job,
-                config.Output,
-                config.Extraction,
-                Microsoft.Extensions.Logging.Abstractions.NullLogger<FileManager>.Instance,
-                OutputScope.Empty);
-
-            manager.SetremoteBaseDir("Music\\Artist\\Album");
-
-            string path = manager.GetSavePath("Music\\Artist\\Album\\SubDir\\track.mp3");
-
-            Assert.IsTrue(path.Contains("SubDir") || path.Contains(Path.DirectorySeparatorChar + "SubDir" + Path.DirectorySeparatorChar));
-        }
-
-        [TestMethod]
-        public void GetSavePathNoExt_NoExtension_OmitsExtension()
-        {
-            var config = TestHelpers.CreateDefaultSettings().Download;
-            var manager = MakeManager(config);
-
-            string path = manager.GetSavePathNoExt("folder\\track.mp3");
-
-            Assert.IsFalse(path.EndsWith(".mp3"));
-        }
-    }
-
-    [TestClass]
     public class GetFolderNameTests
     {
         private static string? InvokeGetFolderName(Soulseek.File? slfile, string? remoteBaseDir)
@@ -263,22 +192,22 @@ namespace Tests.FileManagerTests
             scope = OutputScope.ForPreparedJob(group, scope, output);
             scope = OutputScope.ForPreparedJob(albumGroups, scope, output);
 
-            Assert.AreEqual(Path.Join("Wishlist", "Artist1", "Artist1 Albums"), scope.DefaultFolder);
+            Assert.AreEqual(Path.Join("Wishlist", "Artist1", "Artist1 Albums"), scope.ListFolder);
         }
 
         [TestMethod]
         public void ForPreparedJob_DoesNotAddLeafSongOrAlbumSegments()
         {
             var output = new OutputSettings();
-            var inherited = OutputScope.Empty.WithDefaultFolder("Wishlist", output.InvalidReplaceStr);
+            var inherited = OutputScope.Empty.WithListFolder("Wishlist", output.InvalidReplaceStr);
             var song = new SongJob(new SongQuery { Artist = "Artist1", Title = "Track1" });
             var album = new AlbumJob(new AlbumQuery { Artist = "Artist1", Album = "Album1" });
 
             var songScope = OutputScope.ForPreparedJob(song, inherited, output);
             var albumScope = OutputScope.ForPreparedJob(album, inherited, output);
 
-            Assert.AreEqual(inherited.DefaultFolder, songScope.DefaultFolder);
-            Assert.AreEqual(inherited.DefaultFolder, albumScope.DefaultFolder);
+            Assert.AreEqual(inherited.ListFolder, songScope.ListFolder);
+            Assert.AreEqual(inherited.ListFolder, albumScope.ListFolder);
         }
     }
 
@@ -334,7 +263,7 @@ namespace Tests.FileManagerTests
             var contexts = Prepare(job);
             var manager = PreparedManager(job, contexts);
 
-            string target = manager.GetSavePath(@"User1\Artist1 - Track1.mp3");
+            string target = PlannedPath(manager, @"User1\Artist1 - Track1.mp3");
 
             AssertSamePath(Path.Combine(testRoot, "Artist1 - Track1.mp3"), target);
         }
@@ -347,9 +276,14 @@ namespace Tests.FileManagerTests
             var manager = PreparedManager(job, contexts);
             manager.SetremoteBaseDir(AlbumRemoteDir);
 
-            string target = manager.GetSavePath(AlbumRemoteTrack);
+            string target = PlannedPath(manager, AlbumRemoteTrack);
 
             AssertSamePath(Path.Combine(testRoot, "Album1", "01. Track1.mp3"), target);
+            AssertSamePath(Path.Combine(testRoot, "Album1", "CD2", "01. Track1.mp3"),
+                PlannedPath(manager, AlbumRemoteDir + @"\CD2\01. Track1.mp3"));
+            var scan = Candidate(AlbumRemoteDir + @"\Scans\Back.jpg").Target;
+            AssertSamePath(Path.Combine(testRoot, "Album1", "Scans", "Back.jpg"),
+                manager.PlannedPath(new RemoteFileJob(scan), scan));
         }
 
         [TestMethod]
@@ -364,8 +298,8 @@ namespace Tests.FileManagerTests
             var albumManager = PreparedManager(album, contexts);
             albumManager.SetremoteBaseDir(AlbumRemoteDir);
 
-            string songTarget = songManager.GetSavePath(@"User1\Artist1 - Single.mp3");
-            string albumTarget = albumManager.GetSavePath(AlbumRemoteTrack);
+            string songTarget = PlannedPath(songManager, @"User1\Artist1 - Single.mp3");
+            string albumTarget = PlannedPath(albumManager, AlbumRemoteTrack);
 
             AssertSamePath(Path.Combine(testRoot, "MyPlaylist", "Artist1 - Single.mp3"), songTarget);
             AssertSamePath(Path.Combine(testRoot, "MyPlaylist", "Album1", "01. Track1.mp3"), albumTarget);
@@ -381,36 +315,32 @@ namespace Tests.FileManagerTests
             var contexts = Prepare(outerList);
             var manager = PreparedManager(song, contexts);
 
-            string target = manager.GetSavePath(@"User1\Artist1 - Nested.mp3");
+            string target = PlannedPath(manager, @"User1\Artist1 - Nested.mp3");
 
-            Assert.AreEqual(Path.Join("Outer", "Inner"), contexts[song.Id].OutputScope.DefaultFolder);
+            Assert.AreEqual(Path.Join("Outer", "Inner"), contexts[song.Id].OutputScope.ListFolder);
             AssertSamePath(Path.Combine(testRoot, "Outer", "Inner", "Artist1 - Nested.mp3"), target);
         }
 
         [TestMethod]
         public void NestedJobLists_NameFormatCanRecoverDefaultOrganization()
         {
-            config.Output.NameFormat = "{default-folder}/{filename}";
+            config.Output.NameFormat = "{list-folder}/{filename}";
             var song = new SongJob(new SongQuery { Artist = "Artist1", Title = "Nested" });
             var innerList = new JobList("Inner", [song]);
             var outerList = new JobList("Outer", [innerList]);
 
             var contexts = Prepare(outerList);
             var manager = PreparedManager(song, contexts);
-            MarkDownloaded(song, @"User1\Artist1 - Nested.mp3", Path.Combine(testRoot, ".sockseek-staging", "download.mp3"));
 
-            manager.OrganizeDownloadedFile(song);
-
-            string expected = Path.Combine(testRoot, "Outer", "Inner", "Artist1 - Nested.mp3");
-            AssertSamePath(expected, song.DownloadPath!);
-            Assert.IsTrue(File.Exists(expected));
+            AssertSamePath(Path.Combine(testRoot, "Outer", "Inner", "Artist1 - Nested.mp3"),
+                PlannedPath(manager, @"User1\Artist1 - Nested.mp3"));
         }
 
         [TestMethod]
         public void AlbumJob_NameFormat_MovesCoverIntelligently()
         {
             var job = new AlbumJob(new AlbumQuery { Artist = "Artist1", Album = "Album1" });
-            config.Output.NameFormat = "OrgTest/{sartist}/{salbum}/{filename}";
+            config.Output.NameFormat = "OrgTest/{sartist}/{salbum}/{title|filename}";
             var contexts = Prepare(job);
             var manager = PreparedManager(job, contexts);
             manager.SetremoteBaseDir(@"Artist1\Album1");
@@ -421,6 +351,8 @@ namespace Tests.FileManagerTests
             File.WriteAllText(audio1Base, "audio1");
             File.WriteAllText(audio2Base, "audio2");
             File.WriteAllText(coverBase, "jpg");
+            string scanBase = Path.Combine(testRoot, "scan.jpg");
+            File.WriteAllText(scanBase, "jpg");
 
             var file1 = new SongJob(new SongQuery { Artist = "Artist1", Album = "Album1", Title = "Track1" })
             {
@@ -444,8 +376,14 @@ namespace Tests.FileManagerTests
                 DownloadPath = coverBase,
             };
             coverFile.SetDone();
+            var scanFile = new RemoteFileJob(SoulseekSearchAdapter.ToFileCandidate(new Soulseek.SearchResponse("user", 0, false, 0, 0, null),
+                                                   new Soulseek.File(0, @"Artist1\Album1\Scans\Booklet\1.jpg", 0, "jpg")).Target)
+            {
+                DownloadPath = scanBase,
+            };
+            scanFile.SetDone();
 
-            var allFiles = new List<FileDownloadJob> { file1, file2, coverFile };
+            var allFiles = new List<FileDownloadJob> { file1, file2, coverFile, scanFile };
 
             manager.OrganizeAlbum(job, allFiles, remainingOnly: false);
 
@@ -456,6 +394,7 @@ namespace Tests.FileManagerTests
 
             string expectedCover = Path.Combine(testRoot, "OrgTest", "Artist1", "Album1", "cover.jpg");
             Assert.IsTrue(File.Exists(expectedCover), $"Cover not found at {expectedCover}");
+            Assert.IsTrue(File.Exists(Path.Combine(testRoot, "OrgTest", "Artist1", "Album1", "Scans", "Booklet", "scan.jpg")));
         }
 
         [TestMethod]
@@ -473,7 +412,7 @@ namespace Tests.FileManagerTests
                 Microsoft.Extensions.Logging.Abstractions.NullLogger<FileManager>.Instance,
                 contexts[group.Id].OutputScope);
 
-            string target = manager.GetSavePath(@"User1\Artist1 - Track1.mp3");
+            string target = PlannedPath(manager, @"User1\Artist1 - Track1.mp3");
 
             AssertSamePath(Path.Combine(testRoot, "Artist1", "Artist1 - Track1.mp3"), target);
         }
@@ -494,7 +433,7 @@ namespace Tests.FileManagerTests
                 contexts[group.Id].OutputScope);
             manager.SetremoteBaseDir(AlbumRemoteDir);
 
-            string target = manager.GetSavePath(AlbumRemoteTrack);
+            string target = PlannedPath(manager, AlbumRemoteTrack);
 
             AssertSamePath(Path.Combine(testRoot, "Artist1", "Album1", "01. Track1.mp3"), target);
         }
@@ -505,25 +444,21 @@ namespace Tests.FileManagerTests
             var (song, contexts) = PrepareNestedExtractedCsvSong();
             var manager = PreparedManager(song, contexts);
 
-            string target = manager.GetSavePath(@"User1\Test Artist - First Song.mp3");
+            string target = PlannedPath(manager, @"User1\Test Artist - First Song.mp3");
 
-            Assert.AreEqual(Path.Join("wishlist", "songs"), contexts[song.Id].OutputScope.DefaultFolder);
+            Assert.AreEqual(Path.Join("wishlist", "songs"), contexts[song.Id].OutputScope.ListFolder);
             AssertSamePath(Path.Combine(testRoot, "wishlist", "songs", "Test Artist - First Song.mp3"), target);
         }
 
         [TestMethod]
         public void ExtractJobIndirection_NameFormatCanRecoverListAndCsvFolders()
         {
-            config.Output.NameFormat = "{default-folder}/{filename}";
+            config.Output.NameFormat = "{list-folder}/{filename}";
             var (song, contexts) = PrepareNestedExtractedCsvSong();
             var manager = PreparedManager(song, contexts);
-            MarkDownloaded(song, @"User1\Test Artist - First Song.mp3", Path.Combine(testRoot, ".sockseek-staging", "download.mp3"));
 
-            manager.OrganizeDownloadedFile(song);
-
-            string expected = Path.Combine(testRoot, "wishlist", "songs", "Test Artist - First Song.mp3");
-            AssertSamePath(expected, song.DownloadPath!);
-            Assert.IsTrue(File.Exists(expected));
+            AssertSamePath(Path.Combine(testRoot, "wishlist", "songs", "Test Artist - First Song.mp3"),
+                PlannedPath(manager, @"User1\Test Artist - First Song.mp3"));
         }
 
         [TestMethod]
@@ -536,15 +471,8 @@ namespace Tests.FileManagerTests
             var contexts = Prepare(list);
             var manager = PreparedManager(album, contexts);
             manager.SetremoteBaseDir(AlbumRemoteDir);
-            string defaultPath = manager.GetSavePath(AlbumRemoteTrack);
-            var song = DownloadedSong(AlbumRemoteTrack, defaultPath);
 
-            manager.OrganizeDownloadedFile(song);
-
-            string expected = Path.Combine(testRoot, "Custom", "01. Track1.mp3");
-            AssertSamePath(expected, song.DownloadPath!);
-            Assert.IsTrue(File.Exists(expected));
-            Assert.IsFalse(File.Exists(Path.Combine(testRoot, "MyPlaylist", "Album1", "Custom", "01. Track1.mp3")));
+            AssertSamePath(Path.Combine(testRoot, "Custom", "01. Track1.mp3"), PlannedPath(manager, AlbumRemoteTrack));
         }
 
         [TestMethod]
@@ -604,17 +532,9 @@ namespace Tests.FileManagerTests
             var song = new SongJob(new SongQuery { Artist = "Artist1", Title = "Track" });
             var contexts = Prepare(song);
             var manager = PreparedManager(song, contexts);
-            MarkDownloaded(
-                song,
-                @"User1\Original File.flac",
-                Path.Combine(testRoot, ".sockseek-staging", "download.flac"));
 
-            manager.OrganizeDownloadedFile(song);
-
-            string expected = Path.Combine(testRoot, "Formatted", "Original File.flac");
-            AssertSamePath(expected, song.DownloadPath!);
-            Assert.IsTrue(File.Exists(expected));
-            Assert.IsFalse(File.Exists(expected + ".flac"));
+            AssertSamePath(Path.Combine(testRoot, "Formatted", "Original File.flac"),
+                PlannedPath(manager, @"User1\Original File.flac"));
         }
 
         [TestMethod]
@@ -634,21 +554,16 @@ namespace Tests.FileManagerTests
         [TestMethod]
         public void NameFormat_CanRecoverDefaultOrganization()
         {
-            config.Output.NameFormat = "{default-folder}/{foldername}/{filename}";
+            config.Output.NameFormat = "{list-folder}/{foldername}/{filename}";
             var album = new AlbumJob(new AlbumQuery { Artist = "Artist1", Album = "Album1" });
             var list = new JobList("MyPlaylist", [album]);
 
             var contexts = Prepare(list);
             var manager = PreparedManager(album, contexts);
             manager.SetremoteBaseDir(AlbumRemoteDir);
-            string stagingPath = CreateDownloadedFile(Path.Combine(testRoot, ".sockseek-staging", "download.mp3"));
-            var song = DownloadedSong(AlbumRemoteTrack, stagingPath);
 
-            manager.OrganizeDownloadedFile(song);
-
-            string expected = Path.Combine(testRoot, "MyPlaylist", "Album1", "01. Track1.mp3");
-            AssertSamePath(expected, song.DownloadPath!);
-            Assert.IsTrue(File.Exists(expected));
+            AssertSamePath(Path.Combine(testRoot, "MyPlaylist", "Album1", "01. Track1.mp3"),
+                PlannedPath(manager, AlbumRemoteTrack));
         }
 
         private Dictionary<Guid, JobContext> Prepare(params Job[] jobs)
@@ -692,6 +607,9 @@ namespace Tests.FileManagerTests
             var response = new Soulseek.SearchResponse("user", 1, true, 100, 0, []);
             return SoulseekSearchAdapter.ToFileCandidate(response, TestHelpers.CreateSlFile(filename));
         }
+
+        private string PlannedPath(FileManager manager, string remoteFilename)
+            => manager.PlannedPath(new SongJob(new SongQuery()), Candidate(remoteFilename).Target);
 
         private SongJob MarkDownloaded(SongJob song, string remoteFilename, string localPath)
         {

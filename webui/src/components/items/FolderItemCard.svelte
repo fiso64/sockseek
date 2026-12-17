@@ -12,7 +12,7 @@
   import { insideModal } from '../../lib/keyboard';
   import { folderItemIconPaths } from '../../app/icons';
   import type { FolderItemFile, TransferPresentation } from '../../domains/presentation/items';
-  import { audioSummary, basename, formatBytes, formatLength, isBusyTransfer, isTerminalTransfer, parentPath } from '../../domains/presentation/items';
+  import { audioSummary, basename, formatBytes, formatLength, isBusyTransfer, isTerminalTransfer, folderNameStart } from '../../domains/presentation/items';
   import { buildFolderTreeRows, type FolderTreeNode } from '../../domains/presentation/folder-tree';
   import { fileTypeMark as typeMark } from '../../domains/presentation/file-types';
 
@@ -179,7 +179,7 @@
   <div class="folder-heading-copy">
     <div class="folder-heading-identity">
       <strong class="folder-heading-path" class:folder-transfer-path={Boolean(transfer)} title={path}>
-        <bdi dir="ltr">{@render matchedPath(path, highlight, parentPath(path).length, Boolean(transfer))}</bdi>
+        <bdi dir="ltr">{@render matchedPath(path, highlight, folderNameStart(path), Boolean(transfer))}</bdi>
       </strong>
     </div>
     <!-- A one-file folder's row already shows its size; keep only the age.

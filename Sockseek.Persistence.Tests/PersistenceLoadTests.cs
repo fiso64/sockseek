@@ -437,13 +437,9 @@ public sealed class PersistenceLoadTests
                 completed_at_utc, result_persistence_state)
             VALUES ($search, 'large search', 100001, 100000, 0, 100000, 1, 100001, 'Complete');
             """, ("$search", SqlGuid(searchId)), ("$workflow", SqlGuid(workflowId)), ("$runtime", SqlGuid(runtimeId)));
-        IReadOnlyList<FileAttributeSnapshot> attributes = [
-            new("BitRate", 320, 0), new("Length", 180, 1),
-            new("SampleRate", 44100, 4), new("BitDepth", 24, 5),
-        ];
         var inputs = Enumerable.Range(1, 100_000).Select(i => new SearchProjectionInput(
             i, i, $"peer-{i}", 1, $@"Music\\file-{i}.mp3", 100, 320, 24, 44100, 180,
-            ".mp3", null, null, attributes, DateTimeOffset.FromUnixTimeMilliseconds(i), null)).ToArray();
+            ".mp3", null, null, DateTimeOffset.FromUnixTimeMilliseconds(i), null)).ToArray();
         long beforePreparation = GC.GetTotalAllocatedBytes(precise: true);
         var prepared = inputs.Chunk(10_000)
             .Select(batch => SearchResultWriter.Prepare(batch)).ToArray();
@@ -524,9 +520,8 @@ public sealed class PersistenceLoadTests
         Console.WriteLine($"Read 100k retained projection inputs without displaying attributes: {allocated / 1048576.0:F1} MiB.");
         Assert.AreEqual(10_000_000L, bytes);
         Assert.IsTrue(allocated < 96 * 1024 * 1024,
-            $"Retained scalar processing allocated {allocated} bytes; avoid unrequested attribute decoding and intermediate per-file copies.");
-        CollectionAssert.AreEqual(new[] { "BitRate", "Length", "SampleRate", "BitDepth" },
-            selected!.ToFileCandidate().Target.Attributes!.Select(attribute => attribute.Type).ToArray());
+            $"Retained scalar processing allocated {allocated} bytes; avoid intermediate per-file copies.");
+        Assert.AreEqual(24, selected!.ToFileCandidate().Target.BitDepth);
 
         // The opposite shape matters too: one peer can contribute every file.
         // The peer seek must not create a wide, disk-backed SQL ordering pass.

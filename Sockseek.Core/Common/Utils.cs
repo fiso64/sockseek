@@ -426,11 +426,16 @@ public static partial class Utils
         : (removeSlash ? s_platformInvalid : s_platformInvalidNoSlash);
 
     public static string ReplaceInvalidChars(this string str, char replaceChar, bool windows = false, bool removeSlash = true)
+        => ReplaceAny(str, InvalidSet(windows, removeSlash), replaceChar);
+
+    public static string ReplaceInvalidChars(this string str, string replaceStr, bool windows = false, bool removeSlash = true)
+        => ReplaceAny(str, InvalidSet(windows, removeSlash), replaceStr);
+
+    private static string ReplaceAny(string str, SearchValues<char> invalid, char replaceChar)
     {
         if (str.Length == 0)
             return str;
 
-        var invalid = InvalidSet(windows, removeSlash);
         int first = str.AsSpan().IndexOfAny(invalid);
         if (first < 0)
             return str;
@@ -445,18 +450,17 @@ public static partial class Utils
         });
     }
 
-    public static string ReplaceInvalidChars(this string str, string replaceStr, bool windows = false, bool removeSlash = true)
+    private static string ReplaceAny(string str, SearchValues<char> invalid, string replaceStr)
     {
         if (str.Length == 0)
             return str;
 
-        var invalid = InvalidSet(windows, removeSlash);
         int first = str.AsSpan().IndexOfAny(invalid);
         if (first < 0)
             return str;
 
         if (replaceStr.Length == 1)
-            return str.ReplaceInvalidChars(replaceStr[0], windows, removeSlash);
+            return ReplaceAny(str, invalid, replaceStr[0]);
 
         if (replaceStr.Length == 0)
         {
@@ -485,33 +489,18 @@ public static partial class Utils
         return sb.ToString();
     }
 
+    private static readonly SearchValues<char> s_invalidRootChars =
+        SearchValues.Create(Path.GetInvalidPathChars().Where(static c => c != ':').ToArray());
+    private static readonly SearchValues<char> s_invalidFileNameChars =
+        SearchValues.Create(Path.GetInvalidFileNameChars());
+
     public static string CleanPath(this string fullPath, string replaceWith)
     {
-        fullPath = Utils.NormalizedPath(fullPath);
+        string[] pathParts = Utils.NormalizedPath(fullPath).Split('/');
+        for (int i = 0; i < pathParts.Length; i++)
+            pathParts[i] = ReplaceAny(pathParts[i], i == 0 ? s_invalidRootChars : s_invalidFileNameChars, replaceWith);
 
-        string[] pathParts = fullPath.Split('/');
-
-        foreach (char badChar in Path.GetInvalidPathChars())
-        {
-            if (badChar != ':')
-            {
-                pathParts[0] = pathParts[0].Replace(badChar.ToString(), replaceWith);
-            }
-        }
-
-        var chars = Path.GetInvalidFileNameChars();
-
-        for (int i = 1; i < pathParts.Length; i++)
-        {
-            foreach (char badChar in chars)
-            {
-                pathParts[i] = pathParts[i].Replace(badChar.ToString(), replaceWith);
-            }
-        }
-
-        if (pathParts.Length > 0)
-            pathParts[pathParts.Length - 1] = pathParts[pathParts.Length - 1].TrimEnd('.');
-
+        pathParts[^1] = pathParts[^1].TrimEnd('.');
         return string.Join('/', pathParts.Select(a => a.Trim()));
     }
 

@@ -8,7 +8,7 @@
   import { formatBytes as formatKnownBytes, formatCount as formatKnownCount, formatCountWithNoun, humanizeStateValue } from '../../app/format';
   import UsernameLink from '../../components/UsernameLink.svelte';
   import LoadingIndicator from '../../components/LoadingIndicator.svelte';
-  import { basename, parentPath } from '../presentation/items';
+  import { folderNameStart } from '../presentation/items';
   import { availableOverviewSummary, overviewChartLabels, overviewChartTickIndexes, overviewChartValueLabel, overviewChartValueTicks, overviewTransferRate, shareRatioDelta } from './presentation';
 
   const rangeIds = ['24h', '7d', '30d', '90d', '1y', 'all'] as const;
@@ -306,12 +306,17 @@
     {@render peerCard('download')}
     {@render peerCard('upload')}
     <section class="panel dim summary-card" aria-label="Most uploaded folders" data-testid="overview-content">
-      <h2 class="summary-card-heading">Most uploaded folders</h2>
+      <!-- The columns are named once, beside the heading. -->
+      <div class="content-heading">
+        <h2 class="summary-card-heading">Most uploaded folders</h2>
+        {#if data?.content?.length}<small>uploads</small><small>peers</small>{/if}
+      </div>
       {#each data?.content ?? [] as item}
+        {@const nameStart = folderNameStart(item.displayPath)}
         <div class="overview-list-row content-row">
-          <span class="overview-folder-path" title={item.displayPath}><bdi dir="ltr"><span class="overview-folder-parent">{parentPath(item.displayPath)}</span>{basename(item.displayPath)}</bdi></span>
-          <small>{formatCountWithNoun(item.distinctPeerCount, 'peer')}</small>
-          <span>{formatCountWithNoun(item.downloadCount, 'upload')}</span>
+          <span class="overview-folder-path" title={item.displayPath}><bdi dir="ltr">{item.displayPath.slice(0, nameStart)}<span class="overview-folder-name">{item.displayPath.slice(nameStart)}</span></bdi></span>
+          <small>{formatKnownCount(item.downloadCount)}</small>
+          <span>{formatKnownCount(item.distinctPeerCount)}</span>
         </div>
       {:else}
         <p class="overview-list-empty">No uploads in this range</p>

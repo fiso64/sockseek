@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { audioAttributes, formatLength } from '../src/domains/presentation/items';
+import { audioAttributes, folderNameStart, formatLength } from '../src/domains/presentation/items';
 
 describe('wire audio metadata presentation', () => {
   it('treats omitted, null, and negative fields as absent rather than invalid audio facts', () => {
@@ -17,5 +17,17 @@ describe('wire audio metadata presentation', () => {
       bitrateKbps: 320, sampleRateHz: 44100, bitDepth: undefined, lengthSeconds: 0,
     });
     expect(formatLength(audioAttributes({ length: 125 })?.lengthSeconds)).toBe('2:05');
+  });
+});
+
+describe('folder path highlighting', () => {
+  const name = (path: string) => path.slice(folderNameStart(path));
+  it('highlights the last folder, or the album with its disc folder', () => {
+    expect(name('Music\\Artist\\Album')).toBe('Album');
+    expect(name('Music/Artist/Album/CD 2')).toBe('Album/CD 2');
+    expect(name('Music\\Artist\\Album\\Disc1')).toBe('Album\\Disc1');
+    expect(name('Music\\Artist\\Album\\disk 12')).toBe('Album\\disk 12');
+    expect(name('CD1')).toBe('CD1');
+    expect(name('Music\\Artist\\CD Collection')).toBe('CD Collection');
   });
 });

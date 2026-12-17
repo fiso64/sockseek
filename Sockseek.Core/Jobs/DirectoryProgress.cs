@@ -106,4 +106,22 @@ internal readonly record struct DirectoryProgressSummary(
     public double GetProgress(long plannedBytes)
         => FileCount > 0 && SuccessfulFileCount == FileCount ? 1
             : plannedBytes > 0 ? Math.Clamp(ProgressBytes / plannedBytes, 0, 1) : 0;
+
+    /// <summary>The folder state with these counts, for a plan of the given size.</summary>
+    public DirectoryDownloadStateSnapshot ApplyTo(
+        DirectoryDownloadStateSnapshot state, long plannedBytes, int unknownFileSizeCount)
+        => state with
+        {
+            FileCount = FileCount,
+            TerminalFileCount = TerminalFileCount,
+            SuccessfulFileCount = SuccessfulFileCount,
+            FailedFileCount = FailedFileCount,
+            SkippedFileCount = SkippedFileCount,
+            DownloadedFileCount = DownloadedFileCount,
+            ReusedFileCount = ReusedFileCount,
+            BytesTransferred = BytesTransferred,
+            TotalKnownBytes = plannedBytes,
+            UnknownFileSizeCount = unknownFileSizeCount,
+            Progress = GetProgress(plannedBytes),
+        };
 }

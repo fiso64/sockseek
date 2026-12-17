@@ -20,8 +20,8 @@ public sealed class JobInfoPrinterTests
                     null,
                     new FileDownloadStateDto(null, 0, null, null),
                     Resolved: new(
-                        new PeerFileTargetDto("peer", "song.mp3", null, null, SampleRate: -1,
-                            Attributes: [new("Length", int.MinValue), new("BitRate", -1)]),
+                        new PeerFileTargetDto("peer", "song.mp3", null, null, BitRate: -1, SampleRate: -1,
+                            Length: int.MinValue),
                         new PeerInfoDto("peer"))), 0), []);
         }
 

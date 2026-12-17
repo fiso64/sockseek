@@ -45,7 +45,7 @@ public sealed class OneShotPeerDirectorySource(IPeerBrowseTransport transport)
         private PeerBrowseWireFile? currentFile;
         private PeerBrowseFilePath currentFilePath;
         private string? currentExtension;
-        private List<FileAttributeSnapshot>? currentAttributes;
+        private int currentAttributeCount;
         private PeerBrowseFileMetadata metadata;
         private bool collectingDirectory, collectingFile;
         private bool completed;
@@ -98,7 +98,7 @@ public sealed class OneShotPeerDirectorySource(IPeerBrowseTransport transport)
             collectingFile = true;
             currentFile = file;
             currentExtension = PeerBrowsePath.FileExtension(file.Extension);
-            currentAttributes = file.AttributeCount == 0 ? null : [];
+            currentAttributeCount = 0;
             metadata = default;
             return ValueTask.CompletedTask;
         }
@@ -109,15 +109,12 @@ public sealed class OneShotPeerDirectorySource(IPeerBrowseTransport transport)
         {
             if (!collectingFile)
                 return ValueTask.CompletedTask;
-            if (currentFile is null || currentAttributes is null)
+            if (currentFile is null || currentFile.AttributeCount == 0)
                 throw Invalid("a file attribute appeared outside its declared file");
-            if (currentAttributes.Count >= currentFile.AttributeCount)
+            if (currentAttributeCount >= currentFile.AttributeCount)
                 throw Invalid("a file contained more attributes than declared");
 
-            currentAttributes.Add(new FileAttributeSnapshot(
-                ((FileAttributeType)attribute.Type).ToString(),
-                attribute.Value,
-                attribute.Type));
+            currentAttributeCount++;
             metadata = metadata.WithAttribute(attribute.Type, attribute.Value);
             return ValueTask.CompletedTask;
         }
@@ -128,7 +125,7 @@ public sealed class OneShotPeerDirectorySource(IPeerBrowseTransport transport)
                 return ValueTask.CompletedTask;
             if (currentFile is null)
                 throw Invalid("a file ended before it began");
-            if ((currentAttributes?.Count ?? 0) != currentFile.AttributeCount)
+            if (currentAttributeCount != currentFile.AttributeCount)
                 throw Invalid("a file contained fewer attributes than declared");
 
             targets.Add(new PeerFileTarget(
@@ -138,12 +135,10 @@ public sealed class OneShotPeerDirectorySource(IPeerBrowseTransport transport)
                 metadata.BitRate,
                 metadata.BitDepth,
                 metadata.SampleRate,
-                metadata.Length,
-                currentAttributes));
+                metadata.Length));
             collectingFile = false;
             currentFile = null;
             currentExtension = null;
-            currentAttributes = null;
             return ValueTask.CompletedTask;
         }
 

@@ -1076,11 +1076,7 @@ public sealed class UploadCoordinator : IAsyncDisposable
             Attribute((int)FileAttributeType.BitRate),
             Attribute((int)FileAttributeType.BitDepth),
             Attribute((int)FileAttributeType.SampleRate),
-            Attribute((int)FileAttributeType.Length),
-            file.Attributes.Select(attribute => new FileAttributeSnapshot(
-                ((FileAttributeType)attribute.Type).ToString(),
-                attribute.Value,
-                attribute.Type)).ToArray());
+            Attribute((int)FileAttributeType.Length));
     }
 
     private static string FileName(string remotePath)

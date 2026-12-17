@@ -24,8 +24,7 @@ public class StateUpdateCoalescerTests
         Guid id = Guid.NewGuid(), epoch = Guid.NewGuid();
         TransferReadSnapshot Capture(long revision, long bytes, bool initializing, int attribute, TransferReadSnapshot? previous)
         {
-            var file = new TransferFileMetadataSnapshot("Exact.bin", 100, ".bin", null, null, null, null,
-                [new FileAttributeSnapshot("7", attribute, (int)revision)]);
+            var file = new TransferFileMetadataSnapshot("Exact.bin", 100, ".bin", attribute, null, null, null);
             var started = DateTimeOffset.UnixEpoch.AddSeconds(initializing ? 1 : 0);
             if (upload) return new(new UploadTransferSnapshot(id, revision, "Peer", "Folder\\Exact.bin", 100,
                 DateTimeOffset.UnixEpoch, initializing ? UploadTransferState.Initializing : UploadTransferState.InProgress,
@@ -67,9 +66,9 @@ public class StateUpdateCoalescerTests
         coalescer.Flush();
         var replacement = published[2].State.Transfers.Single().Added;
         Assert.IsNotNull(replacement, "Changed file metadata replaces the row even before its first wire projection.");
-        Assert.AreEqual(7, replacement.File!.Attributes!.Single().Value);
+        Assert.AreEqual(7, replacement.File!.BitRate);
         Assert.AreEqual(77L, replacement.Progress.BytesTransferred);
-        Assert.AreEqual(1, earlier.File!.Attributes!.Single().Value);
+        Assert.AreEqual(1, earlier.File!.BitRate);
         Assert.AreEqual(10L, earlier.Progress.BytesTransferred);
         Assert.AreEqual(80L, detail.Progress.BytesTransferred);
         Assert.AreEqual(TransferPhase.Initializing, detail.Status.Phase);

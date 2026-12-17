@@ -55,7 +55,14 @@ internal sealed class DirectoryManifests(SqliteConnection connection) : IDisposa
         if (isNew)
             entryJson = JsonSerializer.SerializeToUtf8Bytes(manifest.Plan.Entries.Select((planned, index) => new
             {
-                planned.Target,
+                planned.Target.Username,
+                planned.Target.Filename,
+                planned.Target.Size,
+                planned.Target.Extension,
+                planned.Target.BitRate,
+                planned.Target.BitDepth,
+                planned.Target.SampleRate,
+                planned.Target.Length,
                 Relative = planned.RelativeDirectoryComponents,
                 ChildId = manifest.ChildrenMaterialized && index < manifest.EntryJobIds.Count
                     ? manifest.EntryJobIds[index].ToString("D").ToUpperInvariant() : null,
@@ -88,16 +95,20 @@ internal sealed class DirectoryManifests(SqliteConnection connection) : IDisposa
         metadata.Execute(cancellationToken);
         if (prepared.Entries is { } entryJson)
         {
-            // Decode wide object rows once, while json_extract keeps stored
-            // target/relative documents as TEXT. The same statement retains
-            // the accepted prefix and exact targets.
+            // Decode wide object rows once, while json_extract keeps the stored
+            // relative document as TEXT. The same statement retains the
+            // accepted prefix and exact targets.
             entries ??= new(connection, transaction, """
                 INSERT INTO directory_manifest_entries (
-                    job_id, attempt_number, ordinal, target_json,
+                    job_id, attempt_number, ordinal, username, filename, size_bytes, extension,
+                    bit_rate, bit_depth, sample_rate, duration_seconds,
                     relative_directory_components_json, child_job_id)
                 SELECT $job, $attempt, CAST(key AS INTEGER),
-                    json_extract(value, '$.Target'), json_extract(value, '$.Relative'),
-                    json_extract(value, '$.ChildId')
+                    json_extract(value, '$.Username'), json_extract(value, '$.Filename'),
+                    json_extract(value, '$.Size'), json_extract(value, '$.Extension'),
+                    json_extract(value, '$.BitRate'), json_extract(value, '$.BitDepth'),
+                    json_extract(value, '$.SampleRate'), json_extract(value, '$.Length'),
+                    json_extract(value, '$.Relative'), json_extract(value, '$.ChildId')
                 FROM jsonb_each(jsonb($entries));
                 """);
             entries.Bind(0, job.JobId);

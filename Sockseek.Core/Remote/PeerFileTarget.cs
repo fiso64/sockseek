@@ -120,8 +120,7 @@ public sealed record PeerFileTarget
         int? bitRate = null,
         int? bitDepth = null,
         int? sampleRate = null,
-        int? length = null,
-        IReadOnlyList<FileAttributeSnapshot>? attributes = null)
+        int? length = null)
     {
         ArgumentNullException.ThrowIfNull(identity);
         if (size < 0)
@@ -134,9 +133,6 @@ public sealed record PeerFileTarget
         BitDepth = bitDepth;
         SampleRate = sampleRate;
         Length = length;
-        Attributes = attributes is null
-            ? null
-            : Array.AsReadOnly(attributes.ToArray());
     }
 
     public PeerFileIdentity Identity { get; }
@@ -146,10 +142,9 @@ public sealed record PeerFileTarget
     public int? BitDepth { get; }
     public int? SampleRate { get; }
     public int? Length { get; }
-    public IReadOnlyList<FileAttributeSnapshot>? Attributes { get; }
 
     public PeerFileTarget WithSize(long size)
-        => new(Identity, size, Extension, BitRate, BitDepth, SampleRate, Length, Attributes);
+        => new(Identity, size, Extension, BitRate, BitDepth, SampleRate, Length);
 
     [JsonIgnore]
     public string Username => Identity.Username;

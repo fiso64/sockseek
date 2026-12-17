@@ -16,10 +16,6 @@ public static class SoulseekSearchAdapter
         ArgumentNullException.ThrowIfNull(response);
         ArgumentNullException.ThrowIfNull(file);
 
-        var attributes = file.Attributes == null
-            ? null
-            : Array.AsReadOnly(file.Attributes.Select(attribute =>
-                new FileAttributeSnapshot(attribute.Type.ToString(), attribute.Value, (int)attribute.Type)).ToArray());
         var target = new PeerFileTarget(
             new PeerFileIdentity(response.Username, file.Filename),
             file.Size < 0 ? null : file.Size,
@@ -27,8 +23,7 @@ public static class SoulseekSearchAdapter
             file.BitRate,
             file.BitDepth,
             file.SampleRate,
-            file.Length,
-            attributes);
+            file.Length);
         var peer = new SearchPeerSnapshot(
             response.Username,
             response.Files.Count,

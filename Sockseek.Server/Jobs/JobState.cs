@@ -1059,24 +1059,7 @@ internal sealed class JobState
             Refresh();
         }
 
-        private void Refresh()
-        {
-            var summary = progress.Summary;
-            State = State with
-            {
-                FileCount = summary.FileCount,
-                TerminalFileCount = summary.TerminalFileCount,
-                SuccessfulFileCount = summary.SuccessfulFileCount,
-                FailedFileCount = summary.FailedFileCount,
-                SkippedFileCount = summary.SkippedFileCount,
-                DownloadedFileCount = summary.DownloadedFileCount,
-                ReusedFileCount = summary.ReusedFileCount,
-                BytesTransferred = summary.BytesTransferred,
-                TotalKnownBytes = plannedBytes,
-                UnknownFileSizeCount = plannedUnknownCount,
-                Progress = summary.GetProgress(plannedBytes),
-            };
-        }
+        private void Refresh() => State = progress.Summary.ApplyTo(State, plannedBytes, plannedUnknownCount);
 
         private static FileDownloadStateSnapshot FileState(JobSnapshot file)
             => file.Payload switch

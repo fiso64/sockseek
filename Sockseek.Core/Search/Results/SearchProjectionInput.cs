@@ -23,7 +23,6 @@ public sealed record SearchProjectionInput(
     string Extension,
     int? UploadSpeed,
     bool? HasFreeUploadSlot,
-    IReadOnlyList<FileAttributeSnapshot>? Attributes,
     DateTimeOffset ObservedAtUtc,
     int? QueueLength = null,
     SearchResultVisibility Visibility = SearchResultVisibility.Public)
@@ -37,8 +36,7 @@ public sealed record SearchProjectionInput(
                 BitRate,
                 BitDepth,
                 SampleRate,
-                Length,
-                Attributes),
+                Length),
             new SearchPeerSnapshot(
                 Username,
                 ResponseFileCount,
@@ -66,10 +64,6 @@ public sealed record SearchProjectionInput(
             file.Filename, file.Size, file.BitRate, file.BitDepth,
             file.SampleRate, file.Length, file.Extension,
             response.UploadSpeed, response.HasFreeUploadSlot,
-            file.Attributes is null
-                ? null
-                : Array.AsReadOnly(file.Attributes.Select(attribute => new FileAttributeSnapshot(
-                    attribute.Type.ToString(), attribute.Value, (int)attribute.Type)).ToArray()),
             observedAtUtc,
             response.QueueLength,
             visibility);

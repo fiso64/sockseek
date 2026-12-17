@@ -11,6 +11,8 @@ public abstract class FileDownloadJob : Job
     /// <summary>The peer-request slot this job asks its peer with; set while it runs.</summary>
     internal Transfers.Downloads.WorkSlot? RequestSlot { get; set; }
     public bool Reused { get; internal set; }
+    /// <summary>A retry's earlier destination, kept unless the name format reads the downloaded file.</summary>
+    public string? RetainedDestination { get; init; }
     private string? downloadPath;
     private long bytesTransferred;
     private long? fileSize;

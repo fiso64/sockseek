@@ -36,7 +36,7 @@ public sealed class JobPlannerTests
         Assert.AreEqual(2222, song.PlannedSettings!.ReadSettings().Search.MaxStaleTime);
         Assert.AreEqual(2222, remote.PlannedSettings!.ReadSettings().Search.MaxStaleTime);
         Assert.AreEqual("{artist}/{filename}", song.Config.Output.NameFormat);
-        Assert.AreEqual(OutputSettings.AutoNameFormat, remote.Config.Output.NameFormat);
+        Assert.AreEqual(OutputSettings.DefaultNameFormat, remote.Config.Output.NameFormat);
         CollectionAssert.AreEqual(new[] { "flac" }, song.Config.Search.NecessaryCond.Formats);
         CollectionAssert.AreEqual(resolved.Search.NecessaryCond.Formats,
             remote.Config.Search.NecessaryCond.Formats,
@@ -50,7 +50,7 @@ public sealed class JobPlannerTests
             JobPreparer.PrepareSubtree(prepared, new DownloadSettings(), resolver);
             Assert.AreEqual(3333, prepared.Config.Search.MaxStaleTime);
             Assert.AreEqual("{artist}/{filename}", prepared[0].PlannedSettings!.ReadSettings().Output.NameFormat);
-            Assert.AreEqual(OutputSettings.AutoNameFormat, prepared[1].PlannedSettings!.ReadSettings().Output.NameFormat);
+            Assert.AreEqual(OutputSettings.DefaultNameFormat, prepared[1].PlannedSettings!.ReadSettings().Output.NameFormat);
         }
     }
 
@@ -473,8 +473,7 @@ public sealed class JobPlannerTests
     public async Task CapturedSelectionsStayIndependentOfRuntimeAndExportedCollections()
     {
         var candidate = new SearchProjectionInput(1, 1, "ExactPeer", 3, @"Share\Album\track.flac", 123,
-            800, 24, 48_000, 180, "flac", 1000, true,
-            [new FileAttributeSnapshot("BitRate", 800)], DateTimeOffset.UnixEpoch).ToFileCandidate();
+            800, 24, 48_000, 180, "flac", 1000, true, DateTimeOffset.UnixEpoch).ToFileCandidate();
         var song = new SongJob(new SongQuery { Title = "track" })
         {
             Candidates = [candidate], ResolvedTarget = candidate,

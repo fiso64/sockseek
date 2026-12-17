@@ -52,6 +52,15 @@ internal sealed class JobPersistence(
             RemoteDirectoryJobSnapshotPayload directory => directory.Manifest,
             _ => null,
         };
+        // Execution snapshots can carry the compact payload, which holds the same state.
+        var directoryState = payload switch
+        {
+            AlbumJobSnapshotPayload album => album.Directory,
+            RemoteDirectoryJobSnapshotPayload directory => directory.Directory,
+            AlbumExecutionPayload album => album.Directory,
+            RemoteDirectoryExecutionPayload directory => directory.Directory,
+            _ => null,
+        };
         // The writer encodes only the coalesced revision. Capture immutable compact
         // values here, without retaining a runtime Job or its descendant graph.
         var payloadJson = RetainedJobPayloadCodec.Capture(payload);
@@ -90,7 +99,8 @@ internal sealed class JobPersistence(
             (int)job.PrintOption,
             job.AppliedProfiles.Count == 0 ? "[]" : JsonSerializer.Serialize(job.AppliedProfiles),
             job.Unlisted,
-            job.SourceArtist);
+            job.SourceArtist,
+            directoryState?.AttemptNumber);
     }
 
     private bool RetainsResults(Guid jobId)

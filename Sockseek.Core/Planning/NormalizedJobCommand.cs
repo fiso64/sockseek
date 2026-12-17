@@ -52,6 +52,7 @@ public sealed record NormalizedJobCommand
     // Planner nodes capture inline settings before submission serialization.
     // The codec writes each distinct settings/bindings pair once per submission.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonConverter(typeof(EmbeddedJsonConverter))]
     public string? PlannedEffectiveSettingsJson { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? PlannedCredentialBindings { get; init; }

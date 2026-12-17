@@ -32,6 +32,16 @@ export function parentPath(path: string): string {
   return path.slice(0, splitAt + 1);
 }
 
+// Matches Core's disc folders (SearchResultProjector.IsDiscDirectory).
+const discFolder = /^(dis[ck]|cd)\s*\d{1,2}$/i;
+
+/** Where a folder path's highlighted name starts: at its last folder, or at the album above a disc folder. */
+export function folderNameStart(path: string): number {
+  const start = parentPath(path).length;
+  if (start === 0 || !discFolder.test(path.slice(start))) return start;
+  return parentPath(path.slice(0, start - 1)).length;
+}
+
 
 export { formatBytes } from '../../app/format';
 

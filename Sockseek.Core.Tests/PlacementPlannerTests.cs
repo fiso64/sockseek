@@ -107,12 +107,12 @@ public sealed class PlacementPlannerTests
 
     [TestMethod]
     [DataRow("{foldername}/{filename}", false)]
-    [DataRow("{default-folder}/{foldername}/{filename}", true)]
+    [DataRow("{list-folder}/{foldername}/{filename}", true)]
     public void FileAndDirectoryFormatsUseTheSameContainerScope(string format, bool includeScope)
     {
         string parent = TestParent();
         var target = Target(@"Share\Documents\notes.txt", extension: ".txt");
-        var scope = OutputScope.Empty.WithDefaultFolder("wishlist", "_").WithDefaultFolder("collection", "_");
+        var scope = OutputScope.Empty.WithListFolder("wishlist", "_").WithListFolder("collection", "_");
         var planner = new PlacementPlanner(scope);
         var output = new OutputSettings { ParentDir = parent, NameFormat = format };
         var file = planner.PlanFile(target, RelativeOutputPath.FromRemoteFile(target), output);

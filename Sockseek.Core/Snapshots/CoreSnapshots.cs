@@ -57,8 +57,6 @@ public sealed record AlbumQuerySnapshot(
     };
 }
 
-public sealed record FileAttributeSnapshot(string Type, int Value, int StableCode = 0);
-
 public sealed record PeerDirectoryIdentitySnapshot(string Username, string FolderPath);
 
 // Exact file targets and output paths already own immutable data. Snapshots retain
@@ -96,7 +94,6 @@ public sealed record FileCandidateSnapshot(
     int? SampleRate,
     int? Length,
     string Extension,
-    IReadOnlyList<FileAttributeSnapshot>? Attributes,
     SearchResultVisibility Visibility = SearchResultVisibility.Public,
     int? ResponseFileCount = null);
 
@@ -155,8 +152,7 @@ public sealed record TransferFileMetadataSnapshot(
     int? BitRate,
     int? BitDepth,
     int? SampleRate,
-    int? Length,
-    IReadOnlyList<FileAttributeSnapshot>? Attributes = null);
+    int? Length);
 
 // Directory selections remain folder cards even with one member. Files groups
 // collect independent transfers and may be presented as a single file.

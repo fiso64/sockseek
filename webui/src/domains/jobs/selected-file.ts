@@ -103,7 +103,6 @@ function selectedPeerFile(payload: Schema<'JobPayloadDto'> | null | undefined, l
       extension: live.file?.extension ?? null,
       bitRate: live.file?.bitRate, bitDepth: live.file?.bitDepth,
       sampleRate: live.file?.sampleRate, length: live.file?.length,
-      attributes: live.file?.attributes,
     },
     file: payload?.file ?? {
       reused: false,

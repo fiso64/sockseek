@@ -68,7 +68,8 @@ public sealed record JobPersistenceMutation(
     int PrintOption = 0,
     string AppliedProfilesJson = "[]",
     bool Unlisted = false,
-    bool SourceArtist = false)
+    bool SourceArtist = false,
+    int? DirectoryAttempt = null)
     : PersistenceMutation(RuntimeId, Sequence, OccurredAtUtc, JobId, Revision, Priority);
 
 public sealed record TransferPersistenceMutation(

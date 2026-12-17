@@ -51,7 +51,7 @@ public sealed class SearchHistoryReader(IDbContextFactory<SockseekDbContext> con
     private const string ResultColumns = """
         fact.source_sequence, fact.source_revision, fact.username, fact.filename, fact.size_bytes,
         fact.bit_rate, fact.bit_depth, fact.response_file_count, fact.sample_rate, fact.duration_seconds,
-        fact.extension, fact.upload_speed, fact.has_free_upload_slot, fact.attributes_json,
+        fact.extension, fact.upload_speed, fact.has_free_upload_slot,
         fact.observed_at_utc, fact.queue_length, fact.visibility
         """;
 
@@ -112,9 +112,6 @@ public sealed class SearchHistoryReader(IDbContextFactory<SockseekDbContext> con
         SearchProjectionInput? result;
         await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
             result = await reader.ReadAsync(cancellationToken).ConfigureAwait(false) ? ReadInput(reader) : null;
-        // Exact lookup selects one download target. Validate its complete wire
-        // metadata now, while bulk replay keeps attribute decoding deferred.
-        _ = result?.Attributes?.Count;
         await snapshot.CommitAsync(cancellationToken).ConfigureAwait(false);
         return new(metadata, result);
     }
@@ -194,9 +191,8 @@ public sealed class SearchHistoryReader(IDbContextFactory<SockseekDbContext> con
             reader.GetInt32(7), filename, reader.GetInt64(4), Int(reader, 5), Int(reader, 6),
             Int(reader, 8), Int(reader, 9), reader.GetString(10), Int(reader, 11),
             reader.IsDBNull(12) ? null : reader.GetBoolean(12),
-            Write.SearchResultWriter.ReadAttributes(reader.IsDBNull(13) ? null : reader.GetString(13), defer: true),
-            DateTimeOffset.FromUnixTimeMilliseconds(reader.GetInt64(14)), Int(reader, 15),
-            Enum.TryParse<SearchResultVisibility>(reader.GetString(16), out var visibility) ? visibility : SearchResultVisibility.Public);
+            DateTimeOffset.FromUnixTimeMilliseconds(reader.GetInt64(13)), Int(reader, 14),
+            Enum.TryParse<SearchResultVisibility>(reader.GetString(15), out var visibility) ? visibility : SearchResultVisibility.Public);
 
     private static int? Int(DbDataReader reader, int ordinal) => reader.IsDBNull(ordinal) ? null : reader.GetInt32(ordinal);
     private static DateTimeOffset? Date(DbDataReader reader, int ordinal)

@@ -121,9 +121,8 @@ public sealed class JobHistoryReader(IDbContextFactory<SockseekDbContext> contex
             WITH requested AS MATERIALIZED (
                 SELECT j.id, j.source_job_id, k.value ->> 1 AS peer,
                     CASE WHEN j.source_job_id IS NOT NULL AND j.parent_job_id IS NULL
-                         THEN spec.specification_json ->> '$.command.directoryRetry.sourceAttempt' END AS source_attempt
+                         THEN j.source_attempt END AS source_attempt
                 FROM json_each($keys) k JOIN jobs j ON j.id = k.value ->> 0
-                LEFT JOIN submission_specifications spec ON spec.submission_id = j.submission_id AND j.source_job_id IS NOT NULL
                 WHERE j.submission_id IS NOT NULL AND j.lifecycle_state = 'Terminal' AND j.kind IN ('Album', 'RemoteDirectory')
             ), attempts AS MATERIALIZED (
                 SELECT r.*, CASE WHEN r.source_attempt IS NULL THEN r.id ELSE r.source_job_id END AS original,
@@ -132,7 +131,7 @@ public sealed class JobHistoryReader(IDbContextFactory<SockseekDbContext> contex
                         AND (r.peer IS NULL OR EXISTS (
                             SELECT 1 FROM directory_manifest_entries e
                             WHERE e.job_id = m.job_id AND e.attempt_number = m.attempt_number AND e.ordinal < m.entry_count
-                            AND e.target_json ->> '$.Identity.Username' = r.peer))
+                            AND e.username = r.peer))
                         ORDER BY m.attempt_number DESC LIMIT 1)) AS attempt
                 FROM requested r
             ), selections AS (
@@ -189,8 +188,7 @@ public sealed class JobHistoryReader(IDbContextFactory<SockseekDbContext> contex
                    children_materialized, job_revision, retry_job_id
             FROM directory_manifests
             WHERE job_id = $job AND attempt_number = COALESCE($attempt, (
-                SELECT json_extract(payload_json, '$.Directory.AttemptNumber')
-                FROM jobs WHERE id = $job))
+                SELECT directory_attempt FROM jobs WHERE id = $job))
             ORDER BY attempt_number DESC LIMIT 1;
             """;
         var jobKey = jobId;
@@ -225,7 +223,8 @@ public sealed class JobHistoryReader(IDbContextFactory<SockseekDbContext> contex
         await using var entries = connection.CreateCommand();
         entries.Transaction = transaction.GetDbTransaction();
         entries.CommandText = """
-            SELECT ordinal, target_json, relative_directory_components_json, child_job_id
+            SELECT ordinal, username, filename, size_bytes, extension, bit_rate, bit_depth, sample_rate,
+                duration_seconds, relative_directory_components_json, child_job_id
             FROM directory_manifest_entries
             WHERE job_id = $job AND attempt_number = $attempt AND ordinal > $after
             ORDER BY ordinal LIMIT $limit;
@@ -241,13 +240,16 @@ public sealed class JobHistoryReader(IDbContextFactory<SockseekDbContext> contex
         var items = new List<PersistedDirectoryManifestEntry>();
         await using (var rows = await entries.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
         {
+            int? Int(int ordinal) => rows.IsDBNull(ordinal) ? null : rows.GetInt32(ordinal);
             while (await rows.ReadAsync(cancellationToken).ConfigureAwait(false))
             {
                 items.Add(new PersistedDirectoryManifestEntry(
                     rows.GetInt32(0),
-                    JsonSerializer.Deserialize<PeerFileTarget>(rows.GetString(1))!,
-                    JsonSerializer.Deserialize<string[]>(rows.GetString(2)) ?? [],
-                    rows.IsDBNull(3) ? null : Guid.Parse(rows.GetString(3))));
+                    new PeerFileTarget(new PeerFileIdentity(rows.GetString(1), rows.GetString(2)),
+                        rows.IsDBNull(3) ? null : rows.GetInt64(3), rows.IsDBNull(4) ? null : rows.GetString(4),
+                        Int(5), Int(6), Int(7), Int(8)),
+                    JsonSerializer.Deserialize<string[]>(rows.GetString(9)) ?? [],
+                    rows.IsDBNull(10) ? null : Guid.Parse(rows.GetString(10))));
             }
         }
         bool more = items.Count > limit;
@@ -403,7 +405,7 @@ public sealed class JobHistoryReader(IDbContextFactory<SockseekDbContext> contex
         return rows.SingleOrDefault();
     }
 
-    private static Task<List<PersistedJob>> ReadRowsByIdsAsync(
+    internal static Task<List<PersistedJob>> ReadRowsByIdsAsync(
         SockseekDbContext context, IEnumerable<Guid> ids, CancellationToken cancellationToken)
         // Requested identities drive seeks, irrespective of ordered history size.
         => ReadRowsAsync(context, "FROM json_each($ids) requested CROSS JOIN jobs job",

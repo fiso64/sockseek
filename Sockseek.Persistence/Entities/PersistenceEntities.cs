@@ -32,6 +32,8 @@ internal sealed class JobEntity : IRevisionedHistoryRow
     public string SemanticRole { get; set; } = "UserRoot";
     public Guid? ParentJobId { get; set; }
     public Guid? SourceJobId { get; set; }
+    public int? SourceAttempt { get; set; }
+    public int? DirectoryAttempt { get; set; }
     public Guid? ResultJobId { get; set; }
     public Guid LastRuntimeId { get; set; }
     public long LastSequence { get; set; }
@@ -115,7 +117,6 @@ internal sealed class SearchResultEntity
     public bool? HasFreeUploadSlot { get; set; }
     public int? QueueLength { get; set; }
     public string Visibility { get; set; } = "Public";
-    public string? AttributesJson { get; set; }
     public long ObservedAtUtc { get; set; }
 }
 
@@ -153,7 +154,6 @@ internal sealed class TransferEntity : IRevisionedHistoryRow
     public int? FileBitDepth { get; set; }
     public int? FileSampleRate { get; set; }
     public int? FileLength { get; set; }
-    public string? FileAttributesJson { get; set; }
     public string? GroupRef { get; set; }
     public string? GroupDisplayPath { get; set; }
     public string? GroupRelativePath { get; set; }

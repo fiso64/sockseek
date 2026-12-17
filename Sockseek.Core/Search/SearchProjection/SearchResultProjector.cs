@@ -289,12 +289,20 @@ public static partial class SearchResultProjector
         // raw, File, Track and track-group projections.
         if (separator <= 0) return [];
         ReadOnlySpan<char> folder = filename[..separator];
-        if (combineDiscs && IsDiscDirectory(folder[(LastDirectorySeparator(folder) + 1)..]))
-        {
-            int parent = LastDirectorySeparator(folder);
-            if (parent > 0) folder = folder[..parent];
-        }
-        return folder;
+        return combineDiscs ? AlbumFolder(folder) : folder;
+    }
+
+    /// <summary>The album folder a folder belongs to: a disc folder's parent, otherwise the folder itself.</summary>
+    public static string AlbumFolder(string folder)
+    {
+        ReadOnlySpan<char> album = AlbumFolder(folder.AsSpan());
+        return album.Length == folder.Length ? folder : album.ToString();
+    }
+
+    private static ReadOnlySpan<char> AlbumFolder(ReadOnlySpan<char> folder)
+    {
+        int parent = LastDirectorySeparator(folder);
+        return parent > 0 && IsDiscDirectory(folder[(parent + 1)..]) ? folder[..parent] : folder;
     }
 
     internal static bool IsDiscDirectory(ReadOnlySpan<char> name) => DiscPatternRegex().IsMatch(name);

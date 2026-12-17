@@ -259,7 +259,6 @@ namespace Sockseek.Api;
 [JsonSerializable(typeof(AlbumFolderRefDto))]
 [JsonSerializable(typeof(PeerInfoDto))]
 [JsonSerializable(typeof(FileMetadataDto))]
-[JsonSerializable(typeof(FileAttributeDto))]
 [JsonSerializable(typeof(TransferTimelinePageDto))]
 [JsonSerializable(typeof(TransferGroupKeyDto))]
 [JsonSerializable(typeof(TransferGroupSummaryDto))]

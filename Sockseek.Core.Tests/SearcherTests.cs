@@ -1546,7 +1546,7 @@ namespace Tests.Unit
                 new SongQuery { Artist = "ELO", Title = "Blue Sky" }, settings, counts);
             SearchProjectionInput Input(long sequence, string user, int? length) => new(
                 sequence, 1, user, 1, @"Music\ELO - Blue Sky.mp3", 1000,
-                320, null, null, length, ".mp3", 1000, true, null, DateTimeOffset.UnixEpoch);
+                320, null, null, length, ".mp3", 1000, true, DateTimeOffset.UnixEpoch);
             void Add(params SearchProjectionInput[] inputs)
             {
                 if (readView) projector.AddRangeForSearchView(inputs);
@@ -1587,7 +1587,7 @@ namespace Tests.Unit
                 new SongQuery { Artist = "ELO", Title = "Track" }, settings, counts, filterText: filter);
             SearchProjectionInput Input(long sequence, string user, string folder, int speed) => new(
                 sequence, 1, user, 1, folder + @"\ELO - Track.flac", 1000,
-                320, null, null, 180, ".flac", speed, true, null, DateTimeOffset.UnixEpoch);
+                320, null, null, 180, ".flac", speed, true, DateTimeOffset.UnixEpoch);
             void Add(SearchProjectionInput input)
             {
                 if (readView) projector.AddRangeForSearchView([input]);
@@ -1625,7 +1625,7 @@ namespace Tests.Unit
                 new SongQuery { Artist = "Expected", Title = "Song" }, settings);
             projector.AddRange([new SearchProjectionInput(1, 1, "Peer", 1,
                 @"Music\Other - Song.mp3", 1000, 320, null, null, 180, ".mp3",
-                1000, true, null, DateTimeOffset.UnixEpoch)]);
+                1000, true, DateTimeOffset.UnixEpoch)]);
             Assert.AreEqual(initiallyRelaxed ? 1 : 0, projector.Snapshot().Count);
             foreach (bool relaxed in new[] { false, true, false })
             {

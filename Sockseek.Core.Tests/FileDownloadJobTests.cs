@@ -50,7 +50,7 @@ public sealed class FileDownloadJobTests
 
         JobPreparer.PrepareSubtree(job, settings);
 
-        Assert.AreEqual(OutputSettings.AutoNameFormat, job.Config.Output.NameFormat);
+        Assert.AreEqual(OutputSettings.DefaultNameFormat, job.Config.Output.NameFormat);
     }
 
     private static PeerFileTarget Target(string filename, long? size)

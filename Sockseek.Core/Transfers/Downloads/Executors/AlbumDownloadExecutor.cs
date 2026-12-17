@@ -511,7 +511,7 @@ internal sealed class AlbumDownloadExecutor
         context.RegisterForExecution(file, groupCts.Token, job);
         try
         {
-            var destination = OutputFinalizer.GetInitialDownloadTarget(config, file, organizer, file.Target.Filename);
+            var destination = OutputFinalizer.GetInitialDownloadTarget(config, file, organizer, file.Target);
             var outcome = await downloads.ProcessRemoteDownload(file, context.Ctx(job), job, file.Cts!.Token,
                 destination.Path, destination.PublishToDuplicateCache);
             JobOutcomeCommitter.Commit(file, outcome);

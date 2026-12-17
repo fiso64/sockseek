@@ -1545,11 +1545,10 @@ internal static partial class Program
                     Utils.GetFileNameSlsk(target.Filename),
                     target.Size ?? 0,
                     target.Extension,
-                    null,
-                    null,
-                    null,
-                    null,
-                    target.Attributes)));
+                    target.BitRate,
+                    target.BitDepth,
+                    target.SampleRate,
+                    target.Length)));
         }
 
         return job;

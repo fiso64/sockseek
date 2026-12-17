@@ -61,8 +61,6 @@ public sealed record PeerBrowseDirectoryEntry(
     long? TotalRecursiveFileCount = null,
     long? TotalRecursiveFileBytes = null);
 
-public sealed record PeerBrowseFileAttribute(int Type, int Value);
-
 public sealed record PeerBrowseFileEntry(
     long FileId,
     long DirectoryId,
@@ -74,7 +72,6 @@ public sealed record PeerBrowseFileEntry(
     int? BitDepth,
     int? SampleRate,
     int? Length,
-    IReadOnlyList<PeerBrowseFileAttribute>? Attributes,
     bool InvalidName = false);
 
 public enum PeerBrowseSearchEntryKind

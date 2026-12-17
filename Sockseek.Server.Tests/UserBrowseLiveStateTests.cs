@@ -96,7 +96,7 @@ public sealed class UserBrowseLiveStateTests
             false, 0, 1, 1, 10, 0, true));
         BrowseFileEntryDto file = UserBrowseDtoMapper.ToDto(new PeerBrowseFileEntry(
             2, 1, PeerBrowseEntryVisibility.Public, "song\u001B.mp3", 10, "m\tp3",
-            null, null, null, null, null));
+            null, null, null, null));
 
         Assert.AreEqual("Mu␀sic", directory.Name);
         Assert.AreEqual("Root\\Mu␀sic", directory.DisplayPath);

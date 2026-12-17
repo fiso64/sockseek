@@ -826,7 +826,7 @@ namespace Tests.Core
                 var eng = new EngineSettings { Username = "u", Password = "p" };
                 var dl = new DownloadSettings();
                 dl.Output.ParentDir = outputDir;
-                dl.Output.NameFormat = "Organized/{foldername}/{filename}";
+                dl.Output.NameFormat = "Organized/{foldername}/{title|filename}";
                 dl.Search.NoBrowseFolder = true;
                 dl.Skip.SkipExisting = true;
                 var names = new[] { "01. Artist - Song.flac", "cover.jpg", "booklet.pdf", "rip.log" };
@@ -893,7 +893,7 @@ namespace Tests.Core
                 var eng = new EngineSettings { Username = "u", Password = "p" };
                 var dl = new DownloadSettings();
                 dl.Output.ParentDir = outputDir;
-                dl.Output.NameFormat = "Organized/{foldername}/{filename}";
+                dl.Output.NameFormat = "Organized/{foldername}/{title|filename}";
                 dl.Search.NoBrowseFolder = true;
                 dl.Skip.SkipExisting = false;
 
@@ -966,7 +966,7 @@ namespace Tests.Core
                 dl.Extraction.RequestedMode = ExtractionMode.Album;
                 dl.Search.NoBrowseFolder = true;
                 dl.Output.ParentDir = outputDir;
-                dl.Output.NameFormat = "Organized/{filename}";
+                dl.Output.NameFormat = "Organized/{title|filename}";
 
                 var app = new DownloadEngine(eng, TestHelpers.CreateMockClientManager(testClient, eng));
                 var completedTransfers = new ConcurrentQueue<TransferCompletedChange>();
@@ -1281,7 +1281,7 @@ namespace Tests.Core
                 var eng = new EngineSettings { Username = "u", Password = "p" };
                 var dl = new DownloadSettings();
                 dl.Output.ParentDir = outputDir;
-                dl.Output.NameFormat = "{stitle}";
+                dl.Output.NameFormat = "{title|stitle}";
                 dl.Skip.SkipExisting = false;
                 dl.Transfer.MaxDownloadRetries = 1;
 
@@ -1376,7 +1376,7 @@ namespace Tests.Core
             {
                 var dl = new DownloadSettings();
                 dl.Output.ParentDir = outputDir;
-                dl.Output.NameFormat = "{stitle}";
+                dl.Output.NameFormat = "{title|stitle}";
                 dl.Skip.SkipExisting = true;
                 var candidate = SoulseekSearchAdapter.ToFileCandidate(
                     new SearchResponse("user1", 1, true, 100, 0, []),
@@ -1455,7 +1455,7 @@ namespace Tests.Core
                 var eng = new EngineSettings { Username = "u", Password = "p" };
                 var dl = new DownloadSettings();
                 dl.Output.ParentDir = outputDir;
-                dl.Output.NameFormat = "Organized/{filename}";
+                dl.Output.NameFormat = "Organized/{title|filename}";
                 dl.Search.NoBrowseFolder = true;
                 dl.Skip.SkipExisting = false;
 
@@ -1764,7 +1764,7 @@ namespace Tests.Core
                 Calls++;
                 ObservedPhase = song.ActivityPhase;
                 song.Fallback = new FallbackSource("Test provider", song.Query.ToString(), "fake");
-                var path = outputPath ?? organizer.GetSavePathNoExt($"{song.Query.Artist} - {song.Query.Title}.mp3") + ".mp3";
+                var path = outputPath ?? OutputFinalizer.GetFallbackDownloadPathNoExt(settings, song, organizer, $"{song.Query.Artist} - {song.Query.Title}") + ".mp3";
                 transferStarting?.Invoke(new FallbackTransferDescriptor("fake", path));
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                 System.IO.File.WriteAllBytes(path, TestHelpers.EmptyMp3Bytes);

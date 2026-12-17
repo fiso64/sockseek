@@ -391,6 +391,10 @@ partial class SockseekDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("INTEGER")
                     .HasColumnName("created_at_utc");
 
+                b.Property<int?>("DirectoryAttempt")
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("directory_attempt");
+
                 b.Property<long>("DisplayId")
                     .HasColumnType("INTEGER")
                     .HasColumnName("display_id");
@@ -482,6 +486,10 @@ partial class SockseekDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(128)
                     .HasColumnType("TEXT")
                     .HasColumnName("source_detail");
+
+                b.Property<int?>("SourceAttempt")
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("source_attempt");
 
                 b.Property<Guid?>("SourceJobId")
                     .HasColumnType("TEXT")
@@ -703,10 +711,6 @@ partial class SockseekDbContextModelSnapshot : ModelSnapshot
                 b.Property<long>("Sequence")
                     .HasColumnType("INTEGER")
                     .HasColumnName("sequence");
-
-                b.Property<string>("AttributesJson")
-                    .HasColumnType("TEXT")
-                    .HasColumnName("attributes_json");
 
                 b.Property<int?>("BitDepth")
                     .HasColumnType("INTEGER")
@@ -1088,10 +1092,6 @@ partial class SockseekDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(64)
                     .HasColumnType("TEXT")
                     .HasColumnName("failure_reason");
-
-                b.Property<string>("FileAttributesJson")
-                    .HasColumnType("TEXT")
-                    .HasColumnName("file_attributes_json");
 
                 b.Property<int?>("FileBitDepth")
                     .HasColumnType("INTEGER")

@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using Sockseek.Persistence.Read;
 using Sockseek.Api;
 using Sockseek.Core;
 using Sockseek.Core.Snapshots;
@@ -82,7 +84,7 @@ public sealed class HistoricalSongPayloadTests
         string current = Sockseek.Core.Planning.SubmissionSpecificationCodec.Serialize(
             Sockseek.Core.Planning.SubmissionSpecification.Create(new Sockseek.Core.Jobs.AlbumJob(new() { Album = "Album" }), settings));
         var specification = System.Text.Json.Nodes.JsonNode.Parse(current)!;
-        var retained = System.Text.Json.Nodes.JsonNode.Parse((string)specification["effectiveSettingsJson"]!)!;
+        var retained = System.Text.Json.Nodes.JsonNode.Parse(specification["effectiveSettingsJson"]!.ToJsonString())!;
         retained["skip"] = System.Text.Json.Nodes.JsonNode.Parse("""
             {"skipExisting":true,"skipNotFound":false,"skipMode":"Name","skipMusicDir":"/library","skipModeMusicDir":"Tag","skipCheckCond":false,"skipCheckPrefCond":true}
             """);
@@ -120,14 +122,41 @@ public sealed class HistoricalSongPayloadTests
         }
     }
 
+    // A folder interrupted by an unclean shutdown is recounted from its members'
+    // retained outcomes, with the live folder's progress rules.
+    [TestMethod]
+    public void InterruptedFolderIsRecountedFromItsMembers()
+    {
+        var target = new Sockseek.Core.Models.PeerFileTarget(new("Peer", @"Disc\track.flac"), 100, ".flac");
+        PersistedJob Member(string outcome, long bytes, bool reused = false, string lifecycle = "Terminal")
+            => RetainedJobFixture.Create("RemoteFile", new RemoteFileJobSnapshotPayload(target,
+                new Sockseek.Core.Models.RelativeOutputPath(["track.flac"]), new("/downloads/track.flac", bytes, 100, Reused: reused)))
+                with { LifecycleState = lifecycle, TerminalOutcome = outcome, SkipReason = outcome == "Skipped" ? "AlreadyExists" : "None" };
+        var folder = RetainedJobFixture.Create("RemoteDirectory", new RemoteDirectoryExecutionPayload(
+            RemoteDirectorySourceSnapshotKind.Resolved, null, "Peer", "Disc", "Disc",
+            new DirectoryDownloadStateSnapshot("transferring", 2, "/downloads", 4, 1, 1, 0, 100, 400, 0)));
+        PersistedJob[] members = [Member("Succeeded", 100), Member("Skipped", 0), Member("Failed", 20), Member("Succeeded", 0, reused: true)];
+
+        string? recounted = InterruptedDirectoryRecovery.Recount(new(folder, 400, 1, members), NullLogger.Instance);
+
+        var state = ((RemoteDirectoryExecutionPayload)RetainedJobPayloadCodec.Read(folder with { PayloadJson = recounted })!).Directory;
+        Assert.AreEqual(2, state.AttemptNumber);
+        Assert.AreEqual((4, 4, 3, 1), (state.FileCount, state.TerminalFileCount, state.SuccessfulFileCount, state.FailedFileCount));
+        Assert.AreEqual((1, 1, 1), (state.DownloadedFileCount, state.SkippedFileCount, state.ReusedFileCount));
+        Assert.AreEqual((120L, 400L, 1), (state.BytesTransferred, state.TotalKnownBytes, state.UnknownFileSizeCount));
+        Assert.AreEqual(0.8, state.Progress!.Value, 0.00001);
+        Assert.IsNull(InterruptedDirectoryRecovery.Recount(
+            new(folder, 400, 1, [.. members[..3], Member("None", 50, lifecycle: "Running")]), NullLogger.Instance),
+            "A folder with an unfinished member keeps its saved progress.");
+    }
+
     // Non-audio files were stored as songs, such as an album's cover. They become
     // remote files of the same peer file; audio stays a song.
     [TestMethod]
     public async Task NonAudioFilesStoredAsSongsAreRemoteFilesAfterMigration()
     {
         SongJobSnapshotPayload Stored(string filename) => new(new("Artist", "Title", "Album", null, null, false), 1,
-            new FileCandidateSnapshot("Peer", filename, new("Peer", true, 1000), 2048, null, null, null, null, "",
-                [new("BitDepth", 24)]),
+            new FileCandidateSnapshot("Peer", filename, new("Peer", true, 1000), 2048, null, 24, null, null, ""),
             null, SongDownloadSource.Soulseek, new("/downloads/Album/x", 2048, 2048), null);
         string cover = RetainedJobPayloadCodec.Capture(Stored(@"Music\Album\Cover.JPG")).Value!;
         string track = RetainedJobPayloadCodec.Capture(Stored(@"Music\Album\01. Title.FLAC")).Value!;
@@ -172,7 +201,7 @@ public sealed class HistoricalSongPayloadTests
                 RetainedJobFixture.Create("RemoteFile") with { PayloadJson = rows["cover"].PayloadJson })!;
             Assert.AreEqual(new Sockseek.Core.Models.PeerFileIdentity("Peer", @"Music\Album\Cover.JPG"), file.Target.Identity);
             Assert.AreEqual(2048, file.Target.Size);
-            Assert.AreEqual(24, file.Target.Attributes!.Single().Value);
+            Assert.AreEqual(24, file.Target.BitDepth);
             CollectionAssert.AreEqual(new[] { "Cover.JPG" }, file.OutputPath.Components.ToArray());
             Assert.AreEqual("/downloads/Album/x", file.File.DownloadPath);
             Assert.AreEqual("RemoteFile", rows["picked"].Kind);
@@ -196,7 +225,7 @@ public sealed class HistoricalSongPayloadTests
         var song = new SongJobSnapshotPayload(new(null, "Track", null, null, null, false),
             null, null, null, SongDownloadSource.None, new(null, 0, null), null);
         var candidate = new FileCandidateSnapshot("Peer Name", @"Music\Mix CASE.flac",
-            new("Peer Name", false, 1_000_000), 128, null, 24, 48000, null, "flac", [new("BitDepth", 24)]);
+            new("Peer Name", false, 1_000_000), 128, null, 24, 48000, null, "flac");
         var selected = Read(song with { CandidateCount = 3, ResolvedTarget = candidate });
         Assert.AreEqual("Peer Name", selected.Resolved?.Target.Username);
         Assert.AreEqual(@"Music\Mix CASE.flac", selected.Resolved?.Target.Filename);
@@ -204,7 +233,7 @@ public sealed class HistoricalSongPayloadTests
         Assert.AreEqual(false, selected.Resolved?.Peer.HasFreeUploadSlot);
         Assert.AreEqual(1_000_000, selected.Resolved?.Peer.UploadSpeed);
         Assert.AreEqual(128L, selected.Resolved?.Target.Size);
-        Assert.AreEqual(24, selected.Resolved?.Target.Attributes!.Single().Value);
+        Assert.AreEqual(24, selected.Resolved?.Target.BitDepth);
 
         var printJob = RetainedJobFixture.Create("Song", song) with { PrintOption = (int)(PrintOption.Results | PrintOption.Full) };
         Assert.AreEqual(ServerPrintOption.Results | ServerPrintOption.Full, HistoricalJobDtoMapper.ToSummary(printJob).Display.PrintOption);

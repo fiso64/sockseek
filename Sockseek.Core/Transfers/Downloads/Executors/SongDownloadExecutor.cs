@@ -305,7 +305,7 @@ internal sealed class SongDownloadExecutor
                         {
                             try
                             {
-                                var target = OutputFinalizer.GetInitialDownloadTarget(config, song, organizer, fc.Filename);
+                                var target = OutputFinalizer.GetInitialDownloadTarget(config, song, organizer, fc.Target);
 
                                 // Use the main job CTS for the download so cancelling the search doesn't kill the download.
                                 return await DownloadExactFileAsync(fc.Target, target.Path, target.PublishToDuplicateCache, song, job, config, cts.Token);
@@ -422,7 +422,7 @@ internal sealed class SongDownloadExecutor
             ExactFileTransferOutcome download;
             try
             {
-                var target = OutputFinalizer.GetInitialDownloadTarget(config, song, organizer, candidate.Filename);
+                var target = OutputFinalizer.GetInitialDownloadTarget(config, song, organizer, candidate.Target);
                 if (DestinationIsBlocked(target.Path)) continue;
                 song.ActiveCandidate = candidate;
                 song.UpdateActivity(JobActivityPhase.Downloading);
@@ -528,7 +528,7 @@ internal sealed class SongDownloadExecutor
         CancellationTokenSource cts,
         PeerFileTarget target)
     {
-        var destination = OutputFinalizer.GetInitialDownloadTarget(config, song, organizer, target.Filename);
+        var destination = OutputFinalizer.GetInitialDownloadTarget(config, song, organizer, target);
         song.UpdateActivity(JobActivityPhase.Downloading);
 
         var download = await DownloadExactFileAsync(target, destination.Path, destination.PublishToDuplicateCache, song, parentJob, config, cts.Token);

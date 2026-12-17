@@ -130,16 +130,6 @@ public static class ServerHost
                         && (Nullable.GetUnderlyingType(property.PropertyType) is not null || property.IsGetNullable))
                         schema.Required?.Remove(property.Name);
                 }
-                if (context.JsonTypeInfo.Type == typeof(PeerFileTargetDto)
-                    && schema.Properties is { } targetProperties)
-                {
-                    var attributes = await context.GetOrCreateSchemaAsync(
-                        typeof(IReadOnlyList<FileAttributeDto>), null, cancellationToken);
-                    targetProperties["attributes"] = new OpenApiSchema
-                    {
-                        AnyOf = [attributes, new OpenApiSchema { Type = JsonSchemaType.Null }],
-                    };
-                }
                 if (context.JsonTypeInfo.Type == typeof(StateDeltaDto))
                 {
                     schema.Required?.Remove("daemon");

@@ -305,7 +305,7 @@
         <Icon name="chat"/><span>{messageLabel}</span>
       </button>
       <button type="button" class="button action-button collapse-narrow" data-action="copy-profile-link" title="Copy link"
-        onclick={() => void copySoulseekLink(formatSoulseekLink(username, '', view === 'shares'))}><Icon name="link"/><span>Copy link</span></button>
+        onclick={() => void copySoulseekLink(formatSoulseekLink(username, '', view === 'shares'))}><Icon name="share" /><span>Copy link</span></button>
       {#if view === 'user'}
         <button type="button" class="button action-button collapse-narrow" data-testid="refresh-user-profile" title="Refresh"
           disabled={profileLoading} onclick={() => loadProfile(username, Boolean(profile))}>

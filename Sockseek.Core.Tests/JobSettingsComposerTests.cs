@@ -13,7 +13,7 @@ public sealed class JobSettingsComposerTests
     {
         var composer = new JobSettingsComposer(null, ProfileCatalog.Empty);
         var song = new SongJob(new SongQuery()) { SelectionSource = JobSelectionSource.ManualSearch };
-        foreach (string requested in new[] { OutputSettings.AutoNameFormat, "{foldername}/{filename}" })
+        foreach (string requested in new[] { OutputSettings.DefaultNameFormat, "{foldername}/{filename}" })
         {
             var composed = composer.ComposeDetailed(new DownloadSettings(), song, request: new(
                 Download: new SettingsPatch([new("Output.NameFormat", requested)])));
@@ -472,6 +472,5 @@ public sealed class JobSettingsComposerTests
             Path.GetExtension(filename).TrimStart('.'),
             1000,
             true,
-            null,
             DateTimeOffset.UnixEpoch);
 }

@@ -69,7 +69,7 @@
   "mock-files-read-tags": {"type":"bool","description":"Read audio tags when simulating (default: on). Off reads only filenames, which is much faster.","restartRequired":true},
   "mock-files-slow": {"type":"bool","description":"Simulate slow mock-file downloads and folder browses","restartRequired":true},
   "monitor": {"type":"bool","description":"Monitor all active workflows until interrupted Supply an input to submit it and monitor all daemon work","restartRequired":true},
-  "name-format": {"type":"string","description":"Name format for downloaded tracks (default: auto, the built-in layout). See `--help name-format`"},
+  "name-format": {"type":"string","description":"Name format for downloaded files (default: {list-folder}/{downloaded-folder}/{filename}). See `--help name-format`"},
   "number": {"type":"int","description":"Download the first n tracks of a playlist"},
   "offset": {"type":"int","description":"Skip a specified number of tracks"},
   "on-complete": {"type":"list","description":"Run a command when a download completes. See `--help on-complete`"},

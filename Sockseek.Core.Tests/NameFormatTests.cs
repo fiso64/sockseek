@@ -43,7 +43,7 @@ namespace Tests.NameFormat
             var ctx = MakeCtx(slFile: slFile, remoteBaseDir: @"Music\Artist\Album") with
             {
                 DownloadPath = Path.Combine(Path.GetTempPath(), "07. Track.mp3"),
-                DefaultFolder = "Playlist",
+                ListFolder = "Playlist",
                 OutputDir = Path.Combine(Path.GetTempPath(), "Output"),
                 ExtractorName = "Soulseek",
                 InputSource = "slsk://user/Music/Artist/Album/",

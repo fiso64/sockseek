@@ -19,14 +19,8 @@ public sealed class OneShotPeerDirectorySourceTests
         Assert.AreEqual(@"Root\Music\one.mp3", first.Filename);
         Assert.AreEqual(320, first.BitRate);
         Assert.AreEqual(180, first.Length);
-        CollectionAssert.AreEqual(
-            new[] { "BitRate", "Length" },
-            first.Attributes!.Take(2).Select(attribute => attribute.Type).ToArray());
         Assert.AreEqual(48_000, first.SampleRate);
         Assert.AreEqual(24, first.BitDepth);
-        CollectionAssert.AreEqual(new[] { 0, 1, 0, 1, 4, 4, 5, 5, 73 },
-            first.Attributes!.Select(attribute => attribute.StableCode).ToArray());
-        Assert.AreEqual(int.MinValue, first.Attributes![^1].Value);
         Assert.AreEqual("Root/Music/Sub/two.flac", snapshot.Files[1].Filename);
     }
 

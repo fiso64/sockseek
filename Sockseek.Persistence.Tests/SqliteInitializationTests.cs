@@ -57,7 +57,7 @@ public sealed class SqliteInitializationTests
             Username = "Péér", RemoteFilename = @"Share\曲\Track.flac", SizeBytes = long.MaxValue,
             BitRate = 320, BitDepth = 24, SampleRate = 96000, DurationSeconds = 123,
             ResponseFileCount = 2, Extension = "flac", UploadSpeed = 1234,
-            HasFreeUploadSlot = false, QueueLength = 7, AttributesJson = "[]",
+            HasFreeUploadSlot = false, QueueLength = 7,
             ObservedAtUtc = now.ToUnixTimeMilliseconds(), Visibility = sequence == 1 ? "Public" : "Locked",
         });
         await context.SaveChangesAsync();

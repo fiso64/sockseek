@@ -36,11 +36,9 @@ internal sealed class TestPersistenceWriter : IAsyncDisposable
             result.Username, result.ResponseFileCount, result.RemoteFilename, result.SizeBytes,
             result.BitRate, result.BitDepth, result.SampleRate, result.DurationSeconds,
             result.Extension, result.UploadSpeed, result.HasFreeUploadSlot,
-            SearchResultWriter.ReadAttributes(result.AttributesJson),
             DateTimeOffset.FromUnixTimeMilliseconds(result.ObservedAtUtc), result.QueueLength,
             Enum.Parse<SearchResultVisibility>(result.Visibility));
-        observations.StoreRaw(new SearchResultWriter.Prepared(input, result.AttributesJson),
-            CancellationToken.None);
+        observations.StoreRaw(input, CancellationToken.None);
         await transaction.CommitAsync();
     }
 

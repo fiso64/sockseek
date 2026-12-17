@@ -57,8 +57,6 @@ public sealed class PeerBrowseArtifactStoreTests
         Assert.AreEqual(@"Collection\Public\track.flac", snapshot.Files[0].Filename);
         Assert.AreEqual(900, snapshot.Files[0].BitRate);
         Assert.AreEqual(240, snapshot.Files[0].Length);
-        CollectionAssert.AreEqual(attributes.Select(a => (a.Type, a.Value)).ToArray(),
-            snapshot.Files[0].Attributes!.Select(a => (a.StableCode, a.Value)).ToArray());
 
         PeerBrowsePage<PeerBrowseDirectoryEntry> allDirectories = await restarted.ReadDirectoriesAsync(
             resource.BrowseId, null, null, true, null, null, 20);
@@ -72,14 +70,11 @@ public sealed class PeerBrowseArtifactStoreTests
             resource.BrowseId, lockedDirectory.DirectoryId, null, null, null, 20)).Items.Single();
         Assert.AreEqual(PeerBrowseEntryVisibility.Public, publicFile.Visibility);
         Assert.AreEqual(PeerBrowseEntryVisibility.Locked, lockedFile.Visibility);
-        Assert.IsNull(lockedFile.Attributes);
-        CollectionAssert.AreEqual(attributes.Select(a => new PeerBrowseFileAttribute(a.Type, a.Value)).ToArray(),
-            publicFile.Attributes!.ToArray());
+        Assert.IsNull(lockedFile.BitRate);
         PeerBrowseFileEntry direct = (await restarted.ReadFileEntryAsync(resource.BrowseId, publicFile.FileId))!;
-        CollectionAssert.AreEqual(publicFile.Attributes!.ToArray(), direct.Attributes!.ToArray());
         Assert.AreEqual(900, direct.BitRate, "The first valid scalar value still wins over duplicate codes.");
         var selected = await restarted.ResolveDownloadSelectionAsync(resource.BrowseId, [], [publicFile.FileId]);
-        CollectionAssert.AreEqual(snapshot.Files[0].Attributes!.ToArray(), selected.Plans.Single().Entries.Single().Target.Attributes!.ToArray());
+        Assert.AreEqual(snapshot.Files[0], selected.Plans.Single().Entries.Single().Target);
 
         await Assert.ThrowsExactlyAsync<PeerBrowseSelectionException>(() =>
             restarted.ResolveDownloadSelectionAsync(resource.BrowseId, [], [lockedFile.FileId]));
@@ -1012,7 +1007,6 @@ public sealed class PeerBrowseArtifactStoreTests
         Assert.AreEqual(broad.PublicMatchingBytes, shortQuery.PublicMatchingBytes);
         Assert.AreEqual(200, broad.Items.Concat(next.Items).Select(row => (row.Kind, row.EntryId)).Distinct().Count());
         Assert.AreEqual(500, firstPage.Items.Count);
-        Assert.AreEqual(4, firstPage.Items[0].Attributes!.Count);
         Assert.AreEqual(24, firstPage.Items[0].BitDepth);
         Assert.IsNotNull(firstPage.NextId);
         if (filterWrites is { } bytesWritten)
