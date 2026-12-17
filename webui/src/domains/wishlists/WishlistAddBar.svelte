@@ -2,6 +2,7 @@
   import { onMount, tick } from 'svelte';
   import ModeIconToggle from '../../components/ModeIconToggle.svelte';
   import SearchField from '../../components/SearchField.svelte';
+  import SearchSettingsButton from '../search/SearchSettingsButton.svelte';
   import type { Schema } from '../../api/types';
   import { draftInMode, emptySearchDraft, type SearchDraft } from '../search/model';
   import { newJobStartFromSearch, wishlistItemFromSearch, type NewJobStart } from '../jobs/submission';
@@ -32,6 +33,9 @@
   let value = $derived(typed.resultMode === mode ? typed : draftInMode(typed, mode));
   let engaged = $state(false);
   let menuOpen = $state(false);
+  let settings = $state<SearchSettingsButton>();
+  let settingsOpen = $state(false);
+  let settingsError = $state<string | null>(null);
   const focus = () => root?.querySelector<HTMLInputElement>('.search-bar input')?.focus();
   onMount(focus);
   const text = (draft: SearchDraft) => (draft.mode === 'split' ? draft.artist + draft.title : draft.query).trim();
@@ -41,12 +45,17 @@
     else onmode(next as Mode);
   }
 
+  // The next item starts with the same settings: only the text and what came with a suggestion go.
+  const cleared = (): SearchDraft => ({ ...emptySearchDraft, resultMode: mode, profileNames: value.profileNames, searchSettings: value.searchSettings });
+
   function add(): void {
     if (disabled || !text(value)) return;
-    onadd(wishlistItemFromSearch(value));
-    typed = { ...emptySearchDraft, resultMode: mode };
-    // The split fields give way to the single one, which takes the next item.
-    void tick().then(focus);
+    settings?.submit(() => {
+      onadd(wishlistItemFromSearch(value));
+      typed = cleared();
+      // The split fields give way to the single one, which takes the next item.
+      void tick().then(focus);
+    });
   }
 
   function keydown(event: KeyboardEvent): void {
@@ -57,7 +66,7 @@
       // Escape first discards what was typed, then puts the bar away.
       event.preventDefault();
       if (!text(value)) return onclose();
-      typed = { ...emptySearchDraft, resultMode: mode };
+      typed = cleared();
       void tick().then(focus);
     }
   }
@@ -68,7 +77,7 @@
     if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
     engaged = false;
     // Splitting and merging replace the focused input: only focus that stays away closes the bar.
-    setTimeout(() => { if (!root?.contains(document.activeElement) && !text(value)) onclose(); });
+    setTimeout(() => { if (!settingsOpen && !root?.contains(document.activeElement) && !text(value)) onclose(); });
   }}>
   <div class="search-controls-row">
     <div class="search-entry">
@@ -77,5 +86,8 @@
       <SearchField id="wishlist-add" {value} placeholder={mode === 'album' ? 'Add an album…' : 'Add a track…'} {searchCompletions}
         {engaged} suppressed={menuOpen} busy={disabled} picker compact commitOnChoose oncancel={onclose} onchange={(next) => (typed = next)} ondownload={add} onkeydown={keydown} />
     </div>
+    <SearchSettingsButton bind:this={settings} draft={value} busy={disabled} anchored bind:open={settingsOpen} bind:error={settingsError}
+      onchange={(next) => (typed = next)} />
   </div>
+  {#if !settingsOpen && settingsError}<p role="alert">{settingsError} Open the search settings to resolve it.</p>{/if}
 </div>

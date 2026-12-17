@@ -16,7 +16,7 @@
   import { isSoulseekLink } from '../domains/users/soulseek-link';
   import { keyboardShortcutsBlocked } from '../lib/keyboard';
   import Modal from './Modal.svelte';
-  import SearchConfiguration from '../domains/search/SearchConfiguration.svelte';
+  import SearchSettingsButton from '../domains/search/SearchSettingsButton.svelte';
 
   export interface UserBrowseDraft {
     query: string;
@@ -44,11 +44,8 @@
   let showCompletions = $state(false);
   let modeMenuOpen = $state(false);
   let modeHelpOpen = $state(false);
-  let settingsMounted = $state(false);
+  let settings = $state<SearchSettingsButton>();
   let configurationError = $state<string | null>(null);
-  let configurationPending = $state(false);
-  let queuedDownload = false;
-  let queuedSubmitKey = $state<string | null>(null);
   let searchRoot: HTMLDivElement;
   let searchEngaged = $state(false);
   // Until an index is chosen, the suggestion window asks which, with what each costs; then it shows the download.
@@ -86,13 +83,6 @@
     indexSizesAsked = true;
     daemonApi.getSearchIndexSizes().then(sizes => indexSizes = sizes).catch(() => { indexSizesAsked = false; });
   });
-  let conditionsResolved = $state(false);
-  let configurationCustomized = $state(false);
-  // The settings panel judges this against resolved defaults once opened; until
-  // then any setting the draft carries, such as a chosen suggestion's, counts.
-  let settingsCustomized = $derived(settingsMounted ? configurationCustomized
-    : Boolean(value.expectedLength || value.profileNames?.length
-      || (value.searchSettings && Object.keys(value.searchSettings).length)));
   // A link typed into the search bar swaps it for the user bar, and clearing it swaps back: typing continues there.
   let typingBeforeSwap = false;
   $effect.pre(() => { variant; typingBeforeSwap = Boolean(searchRoot?.contains(document.activeElement)); });
@@ -109,34 +99,9 @@
   let canGroup = $derived(currentFamily !== 'generic');
   let groupToggle = $derived({ label: groupCopiesLabel, checked: canGroup && group, disabled: !canGroup, onchange: setGroup });
 
-  function submissionKey(): string {
-    return JSON.stringify([value.resultMode, value.mode, value.query, value.artist, value.title]);
-  }
-
-  $effect(() => {
-    const queued = queuedSubmitKey;
-    if (!queued) return;
-    if (queued !== submissionKey() || (configurationError && !configurationPending)) {
-      queuedSubmitKey = null;
-      return;
-    }
-    if (configurationPending || !conditionsResolved || configurationError) return;
-    // SearchConfiguration publishes its sparse settings patch in the same
-    // update cycle as readiness. Submit the settled draft, not stale defaults.
-    void tick().then(() => {
-      if (queuedSubmitKey !== queued || queued !== submissionKey()
-        || configurationPending || configurationError || busy) return;
-      queuedSubmitKey = null;
-      submitDraft(queuedDownload);
-    });
-  });
-
   function dismissSearch(): void {
-    queuedSubmitKey = null;
-    if (configurationPending) configurationError = null;
-    configurationPending = false;
+    settings?.dismiss();
     searchEngaged = false;
-    settingsOpen = false;
     modeMenuOpen = false;
     if (document.activeElement instanceof HTMLElement && searchRoot?.contains(document.activeElement)) document.activeElement.blur();
   }
@@ -228,14 +193,7 @@
   }
 
   function submit(download: boolean): void {
-    if (busy) return;
-    if (configurationPending) {
-      queuedDownload = download;
-      queuedSubmitKey = submissionKey();
-      return;
-    }
-    if (queuedSubmitKey) return;
-    if (!configurationError) submitDraft(download);
+    settings?.submit(() => submitDraft(download));
   }
 
   function userKeydown(event: KeyboardEvent): void {
@@ -292,7 +250,7 @@
         {busy} picker shortcut bind:showing={showCompletions} {onchange} ondownload={() => submit(true)} onkeydown={keydown} onintercept={linkTyped} />
 
     </div>
-    <button type="button" data-testid="search-config-toggle" class="button search-settings-button" aria-label="New search settings" aria-expanded={settingsOpen} onclick={() => { settingsMounted = true; settingsOpen = !settingsOpen; }}><Icon name="sliders" />{#if settingsCustomized}<i class="settings-disclosure-customized" aria-hidden="true"></i>{/if}</button>
+    <SearchSettingsButton bind:this={settings} draft={value} {busy} bind:open={settingsOpen} bind:error={configurationError} {onchange} />
     {/if}
   </div>
   {#if showIndex && !showCompletions}
@@ -328,11 +286,6 @@
         <IndexDownload download={indexDownload} subject="search suggestions" />
       {/if}
       {#if indexError}<p role="alert">{indexError}</p>{/if}
-    </section>
-  {/if}
-  {#if variant === 'content' && settingsMounted}
-    <section data-shortcuts-blocked={settingsOpen} class="popover-panel form search-config-popover" aria-label="New search settings" style:display={settingsOpen ? undefined : 'none'}>
-      <SearchConfiguration draft={value} active={settingsOpen} bind:resolved={conditionsResolved} bind:customized={configurationCustomized} {onchange} onvalidation={(message, pending) => { configurationError = message; configurationPending = pending; }} onclose={() => settingsOpen = false} />
     </section>
   {/if}
   {#if variant === 'content' && settingsOpen}

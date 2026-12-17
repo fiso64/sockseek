@@ -608,10 +608,14 @@ a.linkified { padding-block: 2px; }
 .wishlists-layout.empty .list-detail-sidebar { display: none; }
 .wishlist-new-button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; margin-top: 6px; padding: 0 10px; border-radius: var(--radius-md); font-size: var(--font-sm); font-weight: 500; text-align: left; }
 /* The bar opens where its button was, beside the actions; its suggestions open over the items, as wide as it is. */
-.wishlist-add-bar { position: relative; z-index: 22; flex: 0 1 500px; min-width: 0; }
+.wishlist-add-bar { position: relative; z-index: 22; flex: 0 1 600px; min-width: 0; }
 .wishlist-add-bar .search-controls-row { height: 32px; border-radius: var(--radius-md); }
 .wishlist-add-bar .search-bar { height: 30px; }
 .wishlist-add-bar .mode-icon-button { height: 30px; font-size: var(--font-sm); }
+.wishlist-add-bar .search-settings-button { width: 34px; height: 30px; flex-basis: 34px; border-radius: 0 var(--radius-md) var(--radius-md) 0; }
+.wishlist-add-bar .search-settings-button .app-icon { --app-icon-size: 16px; }
+.wishlist-add-bar .search-settings-button::before { top: 7px; bottom: 7px; }
+.wishlist-add-bar .search-settings-button .settings-disclosure-customized { top: 5px; right: 5px; }
 .wishlist-add-button { flex: none; display: flex; }
 .wishlist-add-button .button { height: 32px; min-height: 32px; }
 .wishlist-new-button > span { font-size: var(--font-lg); line-height: 1; }
@@ -743,7 +747,9 @@ a.linkified { padding-block: 2px; }
   background-color: transparent;
   background-image: none;
   box-shadow: none;
+  color: var(--muted);
 }
+.search-settings-button:hover { background-color: var(--surface-subtle); color: var(--text); }
 .search-settings-button .app-icon { --app-icon-size: 18px; }
 /* Subdued separators between the field's controls: shorter than the field. */
 :is(.mode-icon-button, .search-mode-button, .search-settings-button) { position: relative; }
@@ -988,6 +994,7 @@ a.linkified { padding-block: 2px; }
   padding: 16px;
   border-radius: var(--radius-lg);
 }
+.search-config-popover:where(.anchored) { position: fixed; z-index: 55; right: auto; overscroll-behavior: contain; }
 .search-config-header {
   display: flex;
   align-items: center;
@@ -1581,13 +1588,6 @@ a.linkified { padding-block: 2px; }
   .result-sort-control { display: none; }
   .result-sort-inline, .size-direction-button.inline { display: grid; }
   .result-sort-inline select { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
-}
-.results-config-popover {
-  position: fixed;
-  z-index: 55;
-  right: auto;
-  overflow-y: auto;
-  overscroll-behavior: contain;
 }
 
 .floating-selection-actions {
