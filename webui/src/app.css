@@ -589,14 +589,16 @@ a.linkified { padding-block: 2px; }
 
 /* Wishlists share the chat page's two columns: the lists, then the open one's items. */
 /* Room above the heading inside the scroller, for the add bar's field labels, which sit on its top edge. */
-.wishlist-items { min-width: 0; min-height: 0; overflow-y: auto; margin-top: -8px; padding: 8px 0 24px; }
+/* The scrollbar sits in the page's margin, beside the entries rather than over them. */
+.wishlist-items { min-width: 0; min-height: 0; overflow-y: auto; margin: -8px -16px 0 0; padding: 8px 16px 24px 0; }
 .wishlist-item-section { display: grid; gap: 8px; }
 .wishlist-item-section + .wishlist-item-section { margin-top: 20px; }
 /* What a source lists, under it. */
 /* Spaced as the list they sit in is, and each row closed off as the list's own rows are. */
 .wishlist-members { display: grid; gap: 5px; margin-left: 20px; }
 .wishlist-members > .wishlist-member > .search-history-row { border-bottom: 1px solid var(--panel-border); }
-.wishlist-member.excluded { opacity: .5; }
+/* An excluded song or album fades, but the button that includes it again stays as usable as it is. */
+.wishlist-member.excluded :is(.search-history-open, .job-row-actions > :not([aria-pressed="true"])) { opacity: .5; }
 .wishlist-heading { margin-bottom: 12px; flex-wrap: nowrap; gap: 8px; }
 .wishlist-heading-title { display: flex; flex: 1 1 auto; align-items: center; gap: 16px; min-width: 0; }
 .wishlist-heading h2 { flex: none; max-width: 60%; margin: 0; overflow: hidden; font-size: var(--font-xl); font-weight: 700; letter-spacing: -0.01em; text-overflow: ellipsis; white-space: nowrap; }
@@ -654,7 +656,7 @@ a.linkified { padding-block: 2px; }
   .wishlists-layout { padding-top: 0; }
   .wishlists-layout.empty { grid-template-rows: auto minmax(0, 1fr); }
   .wishlists-layout.empty .list-detail-sidebar { display: block; }
-  .wishlists-page .wishlist-items { padding: 12px 12px 24px; }
+  .wishlists-page .wishlist-items { margin-right: 0; padding: 12px 12px 24px; }
   .wishlists-phone-heading { display: flex; margin: 4px 4px 12px; }
   .searches-view-tabs { display: flex; }
   .wishlist-back-button { display: grid; flex: none; place-items: center; width: 36px; height: 36px; margin-left: -8px; padding: 0; }
@@ -2240,6 +2242,10 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
 
 .user-browser-page { padding-bottom: 70px; }
 .user-browser-actions { display: flex; align-items: center; gap: 8px; }
+/* The field that opens a user fills the heading between the view tabs and the actions. */
+.user-browser-heading .page-heading-title { flex: 1 1 auto; }
+.user-lookup { display: flex; flex: 0 1 26rem; min-width: 12rem; }
+.user-lookup .result-filter-control { flex: 1 1 auto; width: 100%; }
 .segmented-tabs button { min-width: 72px; }
 
 .user-profile-card {
@@ -3417,9 +3423,11 @@ body:has(.floating-selection-actions) .app-notifications { bottom: calc(clamp(20
 .job-detail-meta button { max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; }
 .job-detail-meta button:hover { color: var(--text); text-decoration: underline; }
 .job-content-section, .job-related-section { display: grid; gap: 6px; min-width: 0; }
-.job-section-heading { min-height: 28px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 2px; }
+.job-section-heading { min-height: 28px; display: flex; align-items: center; gap: 8px; padding: 0 2px; }
 .job-section-heading :is(h2, h3) { margin: 0; font-size: var(--font-md); font-weight: 600; }
 .job-section-heading > span { color: var(--muted); font-size: var(--font-xs); }
+/* A bare number beside a heading sits in a circle, which widens into a pill for longer numbers. */
+.job-section-heading > .section-count { min-width: 20px; height: 20px; display: grid; place-items: center; padding: 0 6px; border-radius: 999px; background: var(--surface-subtle); font-variant-numeric: tabular-nums; }
 .job-source-heading { min-height: 28px; display: flex; align-items: center; padding: 0 2px; }
 .job-source-summary { min-width: 0; display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: var(--font-sm); white-space: nowrap; }
 .job-source-identity .username-link { color: var(--text); font-weight: 600; }
@@ -3569,6 +3577,7 @@ body:has(.floating-selection-actions) .app-notifications { bottom: calc(clamp(20
   .page-heading:is(.jobs-list-heading, .transfers-heading, .user-browser-heading, .settings-heading) > * { order: 2; }
   .page-heading .page-heading-title > h1 { order: 1; flex: 1 1 auto; }
   .page-heading .page-heading-tabs { order: 3; flex: 1 1 100%; height: auto; }
+  .user-browser-heading .user-lookup { order: 4; flex: 1 1 100%; }
   /* Bulk transfer actions keep to icons so they share the title row. */
   .transfer-bulk-actions .action-button > span { display: none; }
   .transfer-bulk-actions .action-button { width: 36px; padding: 0; }

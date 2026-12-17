@@ -7,7 +7,6 @@
   import type { SearchDraft } from '../domains/search/model';
   import { humanizeStateValue, soulseekStatusLabel } from '../app/format';
   import GlobalSearch from './GlobalSearch.svelte';
-  import type { UserBrowseDraft } from './GlobalSearch.svelte';
   import { keyboardShortcutsBlocked } from '../lib/keyboard';
   import { pressed } from '../lib/shortcuts';
   import Sidebar from './Sidebar.svelte';
@@ -20,7 +19,6 @@
     liveStatus: LiveConnectionStatus;
     liveState: ReplicatedDaemonState;
     search: SearchDraft;
-    userBrowse: UserBrowseDraft;
     searchBusy?: boolean;
     /** A wishlist is open rather than the list of them. */
     wishlistOpen?: boolean;
@@ -28,8 +26,8 @@
     onsearchchange: (search: SearchDraft) => void;
     onsearchsubmit: (search: SearchDraft) => void;
     ondownloadrequest: (search: SearchDraft) => void;
-    onuserbrowsechange: (browse: UserBrowseDraft) => void;
-    onuserbrowsesubmit: (browse: UserBrowseDraft) => void;
+    /** A slsk:// link typed into the search bar, for the Users page to open. */
+    onlink: (text: string) => void;
     children: Snippet;
   }
 
@@ -39,15 +37,13 @@
     liveStatus,
     liveState,
     search,
-    userBrowse,
     searchBusy = false,
     wishlistOpen = false,
     onnavigate,
     onsearchchange,
     onsearchsubmit,
     ondownloadrequest,
-    onuserbrowsechange,
-    onuserbrowsesubmit,
+    onlink,
     children,
   }: Props = $props();
 
@@ -81,7 +77,7 @@
 <svelte:window onkeydown={navigateByKey} />
 
 <!-- Phones show the search bar only where searching happens. -->
-<div class="app-shell" class:search-context={activePage === 'searches' || activePage === 'users' || activePage === 'wishlists' && !wishlistOpen}>
+<div class="app-shell" class:search-context={activePage === 'searches' || activePage === 'wishlists' && !wishlistOpen}>
   <aside class="sidebar">
     <button type="button" class="brand" aria-label="sockseek overview" onclick={() => onnavigate('overview')}>
       <img class="brand-mark" src="sockseek-logo.svg" alt="" />
@@ -104,7 +100,7 @@
   <div class="workspace">
     <header class="topbar">
       <div class="topbar-inner">
-        <GlobalSearch variant={activePage === 'users' || userBrowse.mode === 'link' ? 'user' : 'content'} searchCompletions={liveState.daemon?.searchCompletions ?? null} value={search} userValue={userBrowse} busy={searchBusy} onchange={onsearchchange} onsubmit={onsearchsubmit} {ondownloadrequest} onuserchange={onuserbrowsechange} onusersubmit={onuserbrowsesubmit} />
+        <GlobalSearch searchCompletions={liveState.daemon?.searchCompletions ?? null} value={search} busy={searchBusy} onchange={onsearchchange} onsubmit={onsearchsubmit} {ondownloadrequest} {onlink} />
       </div>
     </header>
     <main class:list-detail-content={activePage === 'chat' || activePage === 'wishlists'} class="page-content">

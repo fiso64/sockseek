@@ -75,8 +75,13 @@ export function wishlistItemFromSearch(search: SearchDraft): Schema<'WishlistIte
 
 const sourceChoices: readonly NewJobChoice[] = ['spotify', 'youtube', 'bandcamp', 'soundcloud', 'musicbrainz', 'soulseek-link', 'csv', 'list', 'string'];
 
-/** The request of an earlier job, as the daemon reads it back. */
-export function newJobStartFromRerun(rerun: Schema<'JobRerunDraftDto'>): NewJobStart {
+/** The artist a request downloads, as the daemon tells an artist's import from other MusicBrainz links. */
+export function requestArtistId(job: Schema<'JobDraftDto'>): string | null {
+  return job.kind === 'Extract' && /musicbrainz\.org\/artist\/([0-9a-f-]{36})/i.exec(job.input ?? '')?.[1] || null;
+}
+
+/** The request of an earlier job, as the daemon reads it back. `name` is what the job is shown as, an artist's name for an artist. */
+export function newJobStartFromRerun(rerun: Schema<'JobRerunDraftDto'>, name?: string | null): NewJobStart {
   const job = rerun.job;
   const draft = createNewJobDraft();
   if (job.kind === 'Song') {
@@ -84,6 +89,8 @@ export function newJobStartFromRerun(rerun: Schema<'JobRerunDraftDto'>): NewJobS
       album: job.songQuery.album ?? '', expectedLength: job.songQuery.length == null ? undefined : Number(job.songQuery.length) });
   } else if (job.kind === 'Album') {
     Object.assign(draft, { choice: 'album', artist: job.albumQuery.artist ?? '', album: job.albumQuery.album ?? '' });
+  } else if (requestArtistId(job)) {
+    Object.assign(draft, { choice: 'artist', artist: name ?? '', artistId: requestArtistId(job) });
   } else if (job.kind === 'Extract') {
     const input = job.input ?? '';
     const type = job.inputType?.toLowerCase() as NewJobChoice | undefined;

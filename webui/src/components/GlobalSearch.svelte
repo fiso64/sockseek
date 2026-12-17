@@ -1,7 +1,7 @@
 <script lang="ts">
   import ManualLink from './ManualLink.svelte';
   import SettingLink from './SettingLink.svelte';
-  import { tick, untrack } from 'svelte';
+  import { tick } from 'svelte';
   import SearchField from './SearchField.svelte';
   import { daemonApi } from '../api/client';
   import { DaemonApiError } from '../api/http';
@@ -18,27 +18,19 @@
   import Modal from './Modal.svelte';
   import SearchSettingsButton from '../domains/search/SearchSettingsButton.svelte';
 
-  export interface UserBrowseDraft {
-    query: string;
-    /** Link opens a slsk:// link; a link typed into either bar switches to it. */
-    mode: 'user' | 'shares' | 'link';
-  }
-
   interface Props {
-    variant?: 'content' | 'user';
     /** The daemon's search suggestions: null while they are off. */
     searchCompletions?: Schema<'SearchCompletionsStateDto'> | null;
     value: SearchDraft;
-    userValue: UserBrowseDraft;
     busy?: boolean;
     onchange: (value: SearchDraft) => void;
     onsubmit: (value: SearchDraft) => void;
     ondownloadrequest: (value: SearchDraft) => void;
-    onuserchange: (value: UserBrowseDraft) => void;
-    onusersubmit: (value: UserBrowseDraft) => void;
+    /** A slsk:// link typed or pasted here: the Users page opens it. */
+    onlink: (text: string) => void;
   }
 
-  let { variant = 'content', searchCompletions = null, value, userValue, busy = false, onchange, onsubmit, ondownloadrequest, onuserchange, onusersubmit }: Props = $props();
+  let { searchCompletions = null, value, busy = false, onchange, onsubmit, ondownloadrequest, onlink }: Props = $props();
   let settingsOpen = $state(false);
   // Reported by the field: the index choice only shows while no suggestions do.
   let showCompletions = $state(false);
@@ -75,22 +67,13 @@
       indexPending = false;
     }
   }
-  let showIndex = $derived(variant === 'content' && searchEngaged && !settingsOpen && !modeMenuOpen && family(value.resultMode) !== 'generic'
+  let showIndex = $derived(searchEngaged && !settingsOpen && !modeMenuOpen && family(value.resultMode) !== 'generic'
     && !value.query.trim() && !value.artist.trim() && !value.title.trim() && (indexChoice || Boolean(indexDownload)));
   // The sizes come from the published index, so they are asked for only when someone is choosing.
   $effect(() => {
     if (!showIndex || !indexChoice || indexSizesAsked) return;
     indexSizesAsked = true;
     daemonApi.getSearchIndexSizes().then(sizes => indexSizes = sizes).catch(() => { indexSizesAsked = false; });
-  });
-  // A link typed into the search bar swaps it for the user bar, and clearing it swaps back: typing continues there.
-  let typingBeforeSwap = false;
-  $effect.pre(() => { variant; typingBeforeSwap = Boolean(searchRoot?.contains(document.activeElement)); });
-  $effect(() => {
-    variant;
-    modeMenuOpen = false;
-    modeHelpOpen = false;
-    if (untrack(() => typingBeforeSwap)) focusSearch();
   });
   // Grouping survives a detour through File Search, which has nothing to group.
   let group = $state(false);
@@ -110,26 +93,15 @@
     if ((searchEngaged || settingsOpen) && event.target instanceof Node && !searchRoot?.contains(event.target)) dismissSearch();
   }
 
-  const userModes: { value: UserBrowseDraft['mode']; label: string }[] = [
-    { value: 'user', label: 'Profile' },
-    { value: 'shares', label: 'Files' },
-    { value: 'link', label: 'Link' },
-  ];
-  /** A slsk:// link typed or pasted into a search field opens in the user bar's Link mode. */
+  /** A slsk:// link typed or pasted into the search field goes to the Users page's field, where typing continues. */
   function linkTyped(text: string, previous: string, setField: (text: string) => void): boolean {
     if (!isSoulseekLink(text)) return false;
     // Typed, the link's first characters already reached the field.
     if (previous.trim() && 'slsk://'.startsWith(previous.trim().toLowerCase())) setField('');
-    onuserchange({ query: text.trim(), mode: 'link' });
+    dismissSearch();
+    onlink(text.trim());
     return true;
   }
-
-  function userInput(text: string): void {
-    onuserchange({ ...userValue, query: text, mode: isSoulseekLink(text) ? 'link' : userValue.mode });
-  }
-
-  const userPlaceholder = (mode: UserBrowseDraft['mode']) =>
-    mode === 'link' ? 'Paste a slsk:// link…' : mode === 'shares' ? 'Browse user files…' : 'Search users…';
 
   function setMode(next: string): void {
     const resultMode = parseSearchResultMode(next);
@@ -196,20 +168,6 @@
     settings?.submit(() => submitDraft(download));
   }
 
-  function userKeydown(event: KeyboardEvent): void {
-    if (event.isComposing) return;
-    if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && !event.altKey && !event.ctrlKey && !event.metaKey) {
-      event.preventDefault();
-      const index = userModes.findIndex(option => option.value === userValue.mode);
-      onuserchange({ ...userValue, mode: userModes.at((index + (event.key === 'ArrowDown' ? 1 : -1)) % userModes.length)!.value });
-      return;
-    }
-    if (event.key !== 'Enter') return;
-    event.preventDefault();
-    onusersubmit(userValue);
-    dismissSearch();
-  }
-
   function windowKeydown(event: KeyboardEvent): void {
     if (event.isComposing) return;
     const target = event.target as HTMLElement | null;
@@ -229,21 +187,8 @@
 
 <div class:mode-menu-open={modeMenuOpen} class="global-search" bind:this={searchRoot} onfocusin={(event) => {
   searchEngaged = true;
-}} aria-label={variant === 'user' ? 'Browse Soulseek user' : 'Global Sockseek search'}>
+}} aria-label="Global Sockseek search">
   <div class="search-controls-row">
-    {#if variant === 'user'}
-      <div class="search-entry">
-        <ModeIconToggle value={userValue.mode} options={userModes} ariaLabel="User browse mode" onchange={(mode) => { const next = userModes.find(option => option.value === mode); if (next) onuserchange({ ...userValue, mode: next.value }); }} bind:open={modeMenuOpen} onfocussearch={focusSearch} />
-        <div class="field-group search-bar simple has-mode-picker user-browser-global-search">
-          <input id="global-user-search" value={userValue.query} placeholder={userPlaceholder(userValue.mode)} autocomplete="off" spellcheck="false" aria-label={userPlaceholder(userValue.mode).replace('…', '')} oninput={(event) => userInput((event.currentTarget as HTMLInputElement).value)} onkeydown={userKeydown} />
-          {#if userValue.query}
-            <button type="button" class="search-clear-button" aria-label="Clear search" title="Clear search" onclick={() => { onuserchange({ ...userValue, query: '' }); focusSearch(); }}><Icon name="x" /></button>
-          {:else}
-            <span class="search-shortcut" aria-hidden="true">/</span>
-          {/if}
-        </div>
-      </div>
-    {:else}
     <div class="search-entry">
       <ModeIconToggle value={currentFamily} options={modes} current={searchModeOptions.find(mode => mode.value === value.resultMode)} toggle={groupToggle} ariaLabel="Search result mode" onchange={setFamily} onhelp={() => { settingsOpen = false; modeHelpOpen = true; }} bind:open={modeMenuOpen} onfocussearch={focusSearch} />
       <SearchField id="global-search" {value} placeholder={placeholder()} {searchCompletions} engaged={searchEngaged} suppressed={settingsOpen || modeMenuOpen}
@@ -251,7 +196,6 @@
 
     </div>
     <SearchSettingsButton bind:this={settings} draft={value} {busy} bind:open={settingsOpen} bind:error={configurationError} {onchange} />
-    {/if}
   </div>
   {#if showIndex && !showCompletions}
     <section class="popover-panel form search-index" aria-label="Search suggestions" data-testid="search-index">
@@ -288,10 +232,10 @@
       {#if indexError}<p role="alert">{indexError}</p>{/if}
     </section>
   {/if}
-  {#if variant === 'content' && settingsOpen}
+  {#if settingsOpen}
     <button class="search-focus-backdrop" type="button" tabindex="-1" aria-label="Close focused search" onclick={dismissSearch}></button>
   {/if}
-  {#if variant === 'content' && !settingsOpen && configurationError}<p role="alert">{configurationError} Open the new search settings to resolve it.</p>{/if}
+  {#if !settingsOpen && configurationError}<p role="alert">{configurationError} Open the new search settings to resolve it.</p>{/if}
 </div>
 
 

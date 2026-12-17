@@ -37,8 +37,8 @@ public sealed record WishlistSettingsDto(
     IReadOnlyList<string>? ProfileNames = null,
     DownloadSettingsPatchDto? DownloadSettings = null);
 
-/// <param name="ItemCount">Songs and albums wanted. A source counts as those it lists that are not excluded, and as one until it is read.</param>
-/// <param name="WaitingCount">How many of them are not found or downloaded yet.</param>
+/// <param name="ItemCount">The items added to the wishlist: songs, albums and sources, not what a source lists.</param>
+/// <param name="WaitingCount">Songs and albums still wanted and not found or downloaded yet. A source counts as those it lists that are not excluded, and as one until it is read.</param>
 public sealed record WishlistDto(
     Guid WishlistId,
     WishlistSettingsDto Settings,

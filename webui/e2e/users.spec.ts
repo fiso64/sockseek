@@ -13,7 +13,7 @@ test('renders populated and partial peer profiles without inventing missing fact
     if (new URL(request.url()).pathname.startsWith('/api/user-browses')) browseRequests.push(request.url());
   });
   const navigation = page.getByRole('navigation', { name: 'Primary navigation' });
-  const input = page.locator('#global-user-search');
+  const input = page.locator('#user-lookup');
   await page.goto('/jobs');
   await navigation.getByRole('button', { name: 'Users', exact: true }).click();
   await expect(input).toHaveAttribute('aria-label', 'Search users');
@@ -21,10 +21,6 @@ test('renders populated and partial peer profiles without inventing missing fact
   await navigation.getByRole('button', { name: 'Users', exact: true }).click();
   await expect(input).toHaveAttribute('aria-label', 'Search users');
   await expect(input).toHaveValue('fixture-peer');
-  // The search bar's mode only decides what Enter opens.
-  await input.press('ArrowDown');
-  await expect(input).toHaveAttribute('aria-label', 'Browse user files');
-  await input.press('ArrowUp');
   expect(profileReads).toEqual([]);
   expect(browseRequests).toEqual([]);
   await input.press('Enter');
@@ -36,16 +32,6 @@ test('renders populated and partial peer profiles without inventing missing fact
   await expect(page).toHaveURL(/\/users\/fixture-peer$/);
   expect(profileReads).toEqual(['/api/users/fixture-peer/profile']);
   expect(browseRequests).toEqual([]);
-
-  // Choosing the search bar's mode must not browse the displayed user.
-  await page.getByRole('button', { name: 'User browse mode: Profile. Choose mode.', exact: true }).click();
-  await page.getByRole('menuitemradio', { name: 'Files', exact: true }).click();
-  await expect(input).toHaveAttribute('aria-label', 'Browse user files');
-  await page.getByRole('menuitemradio', { name: 'Profile', exact: true }).click();
-  await page.keyboard.press('Escape');
-  await expect(card).toBeVisible();
-  expect(browseRequests).toEqual([]);
-  expect(profileReads).toEqual(['/api/users/fixture-peer/profile']);
 
   await expect(card.locator('.user-profile-description')).toContainText('A small shared library.');
   expect(await card.locator('.user-profile-description').textContent()).toContain('library.\n\nMore');
@@ -145,10 +131,12 @@ test('restores the user after reloading elsewhere without fetching peer shares a
   await page.goto('/shares/unicode-peer');
   await expect(page.getByTestId('shares-username')).toHaveText('unicode-peer');
   await expect(page.getByTestId('shares-fetched')).toHaveCount(0);
-  const input = page.locator('#global-user-search');
-  await input.fill('fixture-peer');
-  await page.getByRole('button', { name: /User browse mode:.*Choose mode/ }).click();
-  await page.getByRole('menuitemradio', { name: 'Files', exact: true }).click();
+  // A link typed into the search bar continues in the Users page's field, which opens it.
+  const input = page.locator('#user-lookup');
+  await page.locator('#global-search-simple').pressSequentially('slsk://fixture-peer/');
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue('slsk://fixture-peer/');
+  await expect(page.locator('#global-search-simple')).toHaveValue('');
   await input.press('Enter');
   await expect(page.getByTestId('shares-username')).toHaveText('fixture-peer');
   await expect(page.getByTestId('shares-fetched')).toContainText('Fetched');
@@ -281,7 +269,7 @@ test('filters shared files through the daemon and restores the tree when cleared
   const navigation = page.getByRole('navigation', { name: 'Primary navigation' });
   await navigation.getByRole('button', { name: 'Users', exact: true }).click();
   // Opening an address sets the search bar's mode to its view, and leaves its text alone.
-  await expect(page.locator('#global-user-search')).toHaveValue('');
+  await expect(page.locator('#user-lookup')).toHaveValue('');
   await expect(page.getByRole('textbox', { name: 'Browse user files', exact: true })).toBeVisible();
   await expect(page).toHaveURL(/\/shares\/fixture-peer$/);
   await expect(page.getByText('Selected.txt', { exact: true })).toBeVisible();

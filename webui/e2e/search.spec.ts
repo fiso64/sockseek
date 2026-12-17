@@ -1355,13 +1355,6 @@ test('cycles search modes from focused inputs', async ({ page }) => {
   await expect(mode).toHaveAttribute('aria-label', /File Search/);
   await expect(simple).toBeFocused();
   await expect(simple).toHaveValue('Artist Title');
-  await page.goto('/users');
-  const user = page.locator('#global-user-search');
-  await user.focus();
-  await user.press('ArrowDown');
-  await expect(page.getByRole('button', { name: /User browse mode: Files/ })).toBeVisible();
-  await user.press('ArrowUp');
-  await expect(page.getByRole('button', { name: /User browse mode: Profile/ })).toBeVisible();
 });
 
 test('manual-search auto-profiles set per-mode search defaults and leave automatic jobs at their configured defaults', async ({ page, daemon }) => {

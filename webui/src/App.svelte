@@ -20,7 +20,7 @@
   import { userBrowserSession, loadUserBrowserSession, saveUserBrowserUsername, type UserBrowseView } from './domains/users/session';
   import { isSoulseekLink, parseSoulseekLink, soulseekLinkPath } from './domains/users/soulseek-link';
   import { notify } from './lib/notifications.svelte';
-  import type { UserBrowseDraft } from './components/GlobalSearch.svelte';
+  import UserLookup from './domains/users/UserLookup.svelte';
   import ConfigurationDialog from './domains/system/ConfigurationDialog.svelte';
   import Notice from './components/Notice.svelte';
   import { setupStep } from './domains/system/setup';
@@ -117,18 +117,17 @@
       if (mode && mode !== search.resultMode && !networkQuery(search)) search = draftInMode(search, mode);
     });
   });
-  // The search bar's own draft. The page never edits its text; its mode follows the view (showUserView).
-  let userBrowse = $state<UserBrowseDraft>({ query: '', mode: 'user' });
+  // The Users page's field: its text is the user's own, kept while the page shows another user.
+  let userLookup = $state('');
+  let userLookupFocus = $state(false);
   let systemTab = $state<SystemTab>('status');
   let settingsCategory = $state<string | null>(null);
   // A setting a link asked to show; the Settings tab opens its category and scrolls to it.
   let settingsFocus = $state<SettingTarget | null>(null);
   let userBrowser = $state(loadUserBrowserSession());
   let userView = $state<UserBrowseView>('user');
-  // The search bar's mode follows the view shown below; its text is the user's own.
   function showUserView(view: UserBrowseView): void {
     userView = view;
-    userBrowse = { ...userBrowse, mode: view };
   }
   let initialChatUsername = $state<string | null>(null);
   let searchBusy = $state(false);
@@ -720,10 +719,11 @@
     navigate('users');
   }
 
-  function submitUserBrowse(value: UserBrowseDraft): void {
-    const query = value.query.trim();
-    if (value.mode !== 'link') {
-      if (query) openUserView(value.mode, query);
+  /** A username opens in the view the page shows; a slsk:// link opens what it links to. */
+  function submitUserLookup(text: string): void {
+    const query = text.trim();
+    if (!isSoulseekLink(query)) {
+      if (query) openUserView(userView, query);
       return;
     }
     const path = soulseekLinkPath(query);
@@ -731,29 +731,16 @@
       notify({ key: 'soulseek-link', tone: 'error', title: 'Not a Soulseek link', details: ['Links look like slsk://user/folder/'] });
       return;
     }
-    userBrowse = { query: parseSoulseekLink(query)!.username, mode: userView };
+    userLookup = parseSoulseekLink(query)!.username;
     setPath(path);
     applyPath(path);
   }
 
-  // A link not opened is dropped on leaving the page it was typed on, which brings the search bar back.
-  $effect(() => {
-    navigationPage;
-    untrack(() => { if (userBrowse.mode === 'link') userBrowse = { query: '', mode: userView }; });
-  });
-
-  // Off the Users page the bar becomes the user bar only to open a link: clearing
-  // the link brings the search bar back, and Profile or Files opens the Users page.
-  function changeUserBrowse(value: UserBrowseDraft): void {
-    // A link is not a username: leaving Link mode drops it.
-    if (value.mode !== 'link' && isSoulseekLink(value.query)) value = { ...value, query: '' };
-    if (activePage === 'users' || value.mode === 'link' && value.query.trim()) userBrowse = value;
-    else if (value.mode === 'link') userBrowse = { query: '', mode: userView };
-    else {
-      userBrowse = value;
-      showUserView(value.mode);
-      navigate('users');
-    }
+  // A link typed into the search bar continues in the Users page's field.
+  function continueLinkInUsers(text: string): void {
+    userLookup = text;
+    userLookupFocus = true;
+    navigate('users');
   }
 
   function backToJobs(): void {
@@ -784,7 +771,7 @@
 
 <svelte:document onclick={openSoulseekLink} />
 
-<AppShell activePage={navigationPage} markedPage={activePage === 'jobs' && jobWishlist ? 'wishlists' : navigationPage} wishlistOpen={Boolean(wishlistId)} {liveStatus} {liveState} {search} {userBrowse} {searchBusy} onnavigate={navigate} onsearchchange={(value) => (search = value)} onsearchsubmit={(value) => { if (!searchBusy) search = { ...value }; void submit(value); }} ondownloadrequest={composeSearchDownload} onuserbrowsechange={changeUserBrowse} onuserbrowsesubmit={submitUserBrowse}>
+<AppShell activePage={navigationPage} markedPage={activePage === 'jobs' && jobWishlist ? 'wishlists' : navigationPage} wishlistOpen={Boolean(wishlistId)} {liveStatus} {liveState} {search} {searchBusy} onnavigate={navigate} onsearchchange={(value) => (search = value)} onsearchsubmit={(value) => { if (!searchBusy) search = { ...value }; void submit(value); }} ondownloadrequest={composeSearchDownload} onlink={continueLinkInUsers}>
   {#if showSetup}
     <div class="page setup-notice" id="setup-notice">
       <Notice variant="degraded">
@@ -949,17 +936,20 @@
       {userActions}
     />
   {:else if activePage === 'users'}
+    {#snippet lookup()}
+      <UserLookup bind:value={userLookup} view={userView} focus={userLookupFocus} onfocused={() => (userLookupFocus = false)} onsubmit={submitUserLookup} />
+    {/snippet}
     {#if userBrowser.username}
       {#key userBrowser}
         <LazyView view={usersPage}>
           {#snippet children(UsersPage)}
-            <UsersPage {configurationRevision} session={userBrowser} {documentVisible} view={userView} onviewchange={changeUserView} {liveStatus} {liveClient} onmessageuser={userActions.message} {userActions} onopenjob={(id) => void openJob(id)} onleavelink={leaveSharesLink} />
+            <UsersPage {configurationRevision} session={userBrowser} {lookup} {documentVisible} view={userView} onviewchange={changeUserView} {liveStatus} {liveClient} onmessageuser={userActions.message} {userActions} onopenjob={(id) => void openJob(id)} onleavelink={leaveSharesLink} />
           {/snippet}
         </LazyView>
       {/key}
     {:else}
       <section class="page user-browser-page">
-        <header class="page-heading user-browser-heading"><div><h1>Users</h1></div></header>
+        <header class="page-heading user-browser-heading"><div class="page-heading-title"><h1>Users</h1>{@render lookup()}</div></header>
         <EmptyState title="No user selected" detail="Search for a user by name." />
       </section>
     {/if}

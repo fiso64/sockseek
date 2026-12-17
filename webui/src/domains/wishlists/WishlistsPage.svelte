@@ -27,8 +27,8 @@
   import { phoneLayout } from '../../app/phone.svelte';
   import { randomUUID } from '../../app/uuid';
   import type { SearchesView } from '../../app/navigation';
-  import { jobName } from '../jobs/kind';
-  import { createNewJobDraft, newJobStartFromRerun, type NewJobStart, type WishlistTarget } from '../jobs/submission';
+  import { ARTIST_MARK, jobName } from '../jobs/kind';
+  import { createNewJobDraft, newJobStartFromRerun, requestArtistId, type NewJobStart, type WishlistTarget } from '../jobs/submission';
 
   type Wishlist = Schema<'WishlistDto'>;
   type Item = Schema<'WishlistItemDto'>;
@@ -89,12 +89,7 @@
       { id: 'remaining', title: 'Remaining', rows: (rows ?? []).filter(item => !isNew(item) && item.state === 'Waiting') },
       { id: 'done', title: searchOnly ? 'Found' : 'Downloaded', rows: (rows ?? []).filter(item => !isNew(item) && item.state !== 'Waiting') },
     ].filter(group => group.rows.length);
-    // Counted as the wishlist counts: songs and albums, those a playlist, file or artist lists among them.
-    // Under "Remaining" a source counts for what it still waits for.
-    const wanted = (item: Item, remaining: boolean) => (item.memberCount ?? 0) + (item.excludedMemberCount ?? 0) > 0
-      ? (remaining ? item.waitingMemberCount : item.memberCount) ?? 0 : 1;
-    return groups.map(group => ({ ...group, headed: groups.length > 1,
-      count: group.rows.reduce((sum, item) => sum + wanted(item, group.id === 'remaining'), 0) }));
+    return groups.map(group => ({ ...group, headed: groups.length > 1, count: group.rows.length }));
   });
   // A source opens into the songs and albums it lists, read while it is open.
   const memberPage = 200;
@@ -152,7 +147,7 @@
   // A track or an album is typed in place; an artist is chosen in the dialog.
   type AddMode = 'track' | 'album' | 'artist';
   let addModeChosen = $state<{ wishlistId: string; mode: AddMode } | null>(null);
-  const isArtist = (job: Item['request']['job']) => job.kind === 'Extract' && /musicbrainz\.org\/artist\//i.test(job.input ?? '');
+  const isArtist = (job: Item['request']['job']) => requestArtistId(job) != null;
   let addMode = $derived.by((): AddMode => {
     if (addModeChosen?.wishlistId === selectedId) return addModeChosen.mode;
     const last = (rows ?? []).filter(item => item.request.job.kind !== 'Extract' || isArtist(item.request.job))
@@ -244,12 +239,10 @@
     return untrack(() => runningJobs.observe(observeJobs, ids));
   });
 
-  /** Counts only: what the wishlist does with its items is in its settings. */
+  /** Counts only: the items added, and the songs and albums still wanted, those a source lists among them. */
   function summary(wishlist: Wishlist): string {
     const count = `${formatCount(wishlist.itemCount)} ${wishlist.itemCount === 1 ? 'item' : 'items'}`;
-    // "Remaining" says something only once part of the wishlist was found.
-    return wishlist.waitingCount && wishlist.waitingCount !== wishlist.itemCount
-      ? `${count} · ${formatCount(wishlist.waitingCount)} remaining` : count;
+    return wishlist.waitingCount ? `${count} · ${formatCount(wishlist.waitingCount)} remaining` : count;
   }
 
   const sections = $derived.by(() => {
@@ -264,9 +257,7 @@
     const parts = [
       wishlist.settings.automatic ? 'Auto' : 'Manual',
       ...(wishlist.newCount ? [`${formatCount(wishlist.newCount)} new`] : []),
-      !wishlist.itemCount ? 'Empty' : !wishlist.waitingCount ? `${formatCount(wishlist.itemCount)} found`
-        : wishlist.waitingCount === wishlist.itemCount ? `${formatCount(wishlist.itemCount)} ${wishlist.itemCount === 1 ? 'item' : 'items'}`
-        : `${formatCount(wishlist.waitingCount)} remaining`,
+      !wishlist.itemCount ? 'Empty' : summary(wishlist),
     ];
     return parts.join(' · ');
   }
@@ -280,6 +271,7 @@
 
   function itemMark(item: Item): { word: string; tone: string } {
     const kind = item.request.job.kind;
+    if (isArtist(item.request.job)) return ARTIST_MARK;
     return kind === 'Song' ? { word: 'TRACK', tone: 'song' } : kind === 'Album' ? { word: 'ALBUM', tone: 'album' } : { word: 'IMPORT', tone: 'import' };
   }
 
@@ -303,7 +295,7 @@
 
   function edit(item: Item, wrong?: NewJobStart['wrong']): void {
     oncompose({ wishlist: selected!, itemId: item.itemId }, { ...newJobStartFromRerun({ job: item.request.job,
-      profileNames: [...(item.request.profileNames ?? [])], downloadSettings: item.request.job.downloadSettings }), wrong });
+      profileNames: [...(item.request.profileNames ?? [])], downloadSettings: item.request.job.downloadSettings }, item.title ?? jobName(item.job)), wrong });
   }
 
   async function act(action: () => Promise<unknown>): Promise<void> {
@@ -416,7 +408,7 @@
           {/if}
           {#each itemSections as section (section.id)}
           <section class="wishlist-item-section" data-testid={`wishlist-section-${section.id}`}>
-          {#if section.headed}<header class="job-section-heading"><h3>{section.title}</h3><span>{formatCount(section.count)}</span></header>{/if}
+          {#if section.headed}<header class="job-section-heading"><h3>{section.title}</h3><span class="section-count">{formatCount(section.count)}</span></header>{/if}
           <div class="search-history-list separate">
             {#each section.rows as item (item.itemId)}
               {@render row(item)}

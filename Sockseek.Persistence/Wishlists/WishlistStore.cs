@@ -39,13 +39,14 @@ public sealed class WishlistStore(IDbContextFactory<SockseekDbContext> readers, 
 {
     public const string Fulfilled = "Fulfilled";
 
-    // The songs and albums wanted: a source counts as its members, and as one until a read has listed them.
+    // Items are what was added; what remains counts the songs and albums still wanted,
+    // a source as its members and as one until a read has listed them.
     private const string Wanted = """
         i.excluded = 0 AND (i.is_source = 0 OR NOT EXISTS (SELECT 1 FROM wishlist_items m WHERE m.parent_id = i.id))
         """;
     private const string WishlistColumns = $"""
         w.id, w.name, w.on_found, w.automatic, w.options_json, w.created_at_utc,
-        (SELECT count(*) FROM wishlist_items i WHERE i.wishlist_id = w.id AND {Wanted}),
+        (SELECT count(*) FROM wishlist_items i WHERE i.wishlist_id = w.id AND i.parent_id IS NULL),
         (SELECT count(*) FROM wishlist_items i WHERE i.wishlist_id = w.id AND {Wanted} AND i.state = 'Waiting'),
         (SELECT count(*) FROM wishlist_items i WHERE i.wishlist_id = w.id AND i.has_news <> 0 AND i.news_seen = 0),
         w.search_on_add

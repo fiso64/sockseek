@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import { appPath } from '../../app/paths';
   import ShareBrowser from './ShareBrowserView.svelte';
   import { peerShareSource } from './share-source';
@@ -33,9 +34,11 @@
     userActions: UserLinkActions;
     /** The shares filter left the folder or file its address links to. */
     onleavelink?: () => void;
+    /** The field that opens another user, beside the view tabs. */
+    lookup?: Snippet;
   }
 
-  let { session, view, liveStatus, documentVisible, configurationRevision, liveClient, onviewchange, onmessageuser, onopenjob, userActions, onleavelink }: Props = $props();
+  let { session, view, liveStatus, documentVisible, configurationRevision, liveClient, onviewchange, onmessageuser, onopenjob, userActions, onleavelink, lookup }: Props = $props();
   // App keys this component by session. A new user starts a fresh lifetime;
   // ordinary navigation restores the saved view without keeping its DOM alive.
   const username = untrack(() => session.username);
@@ -294,6 +297,7 @@
         <PageTabs variant="segmented" id="user-view" label="User" value={view} onchange={onviewchange}
           items={[{ id: 'user', label: 'Profile' }, { id: 'shares', label: 'Files' }]} />
       </div>
+      {@render lookup?.()}
     </div>
     <div class="user-browser-actions quiet-buttons">
       {#if cancellable}

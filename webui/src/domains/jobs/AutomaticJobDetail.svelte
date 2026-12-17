@@ -244,7 +244,7 @@
     const owner = jobId;
     retryBusy = true;
     try {
-      const start = newJobStartFromRerun(await daemonApi.getRerunDraft(owner));
+      const start = newJobStartFromRerun(await daemonApi.getRerunDraft(owner), jobName(job));
       if (jobId === owner) oneditagain({ ...start, wrong });
     } catch (cause) {
       if (jobId === owner) actionError = new Error(String(cause));

@@ -139,7 +139,8 @@ public sealed class WishlistTests
             source = (await client.GetWishlistItemsAsync(sourced.WishlistId)).Single();
             Assert.AreEqual((3, 1, 0, WishlistItemState.Waiting),
                 (source.MemberCount, source.WaitingMemberCount, source.ExcludedMemberCount, source.State));
-            Assert.AreEqual((3, 1), ((await client.GetWishlistsAsync()).Single(row => row.WishlistId == sourced.WishlistId) is var counted
+            // The wishlist holds one item, and what remains is counted through the source.
+            Assert.AreEqual((1, 1), ((await client.GetWishlistsAsync()).Single(row => row.WishlistId == sourced.WishlistId) is var counted
                 ? (counted.ItemCount, counted.WaitingCount) : default));
 
             // Checking the missing one alone reads the source again and searches for nothing else.
