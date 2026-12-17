@@ -46,6 +46,7 @@ public sealed class PersistenceCoordinator(
     public InputArtifactStore? InputArtifacts => host?.InputArtifacts;
     public Sockseek.Persistence.Authentication.ApiKeyStore? ApiKeys => host?.ApiKeys;
     public Sockseek.Persistence.Wishlists.WishlistStore? Wishlists => host?.Wishlists;
+    public Sockseek.Persistence.Users.UserHistoryStore? UserHistory => host?.UserHistory;
     internal int SearchResultBatchSize => options.Persistence.SearchResultFlushCount;
     public long? DatabaseSizeBytes => host?.DatabaseSizeBytes;
     public long? WalSizeBytes => host?.WalSizeBytes;

@@ -760,6 +760,18 @@ public sealed class SockseekApiClient
             $"api/users/{Uri.EscapeDataString(username)}/profile?refresh={refresh.ToString().ToLowerInvariant()}",
             ct);
 
+    public Task<IReadOnlyList<UserHistoryEntryDto>> GetUserHistoryAsync(CancellationToken ct = default)
+        => GetRequiredAsync<IReadOnlyList<UserHistoryEntryDto>>("api/users/history", ct);
+
+    public async Task RecordUserHistoryEntryAsync(string username, CancellationToken ct = default)
+    {
+        using var response = await http.PutAsync($"api/users/history/{Uri.EscapeDataString(username)}", null, ct);
+        await EnsureSuccessAsync(response, ct);
+    }
+
+    public Task RemoveUserHistoryEntryAsync(string username, CancellationToken ct = default)
+        => DeleteRequiredAsync($"api/users/history/{Uri.EscapeDataString(username)}", ct);
+
     public Task<UserPresenceDto> GetUserPresenceAsync(
         string username,
         CancellationToken ct = default)

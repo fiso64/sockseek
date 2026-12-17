@@ -55,3 +55,6 @@ public sealed record UserProfileDto(
     bool? HasFreeUploadSlot,
     UserPictureRefDto? Picture,
     DateTimeOffset ObservedAtUtc);
+
+/// <summary>A user opened by name, as the user search suggests them again.</summary>
+public sealed record UserHistoryEntryDto(string Username, DateTimeOffset OpenedAtUtc);

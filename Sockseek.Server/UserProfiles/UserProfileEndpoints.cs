@@ -1,5 +1,7 @@
 using Sockseek.Api;
 using Sockseek.Core.UserProfiles;
+using Sockseek.Persistence.Users;
+using Sockseek.Server.Persistence;
 
 namespace Sockseek.Server.UserProfiles;
 
@@ -23,6 +25,33 @@ internal static class UserProfileEndpoints
             .Produces<UserPresenceDto>()
             .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest)
             .Produces<ApiErrorDto>(StatusCodes.Status503ServiceUnavailable);
+
+        app.MapGet("/api/users/history", async (PersistenceCoordinator persistence, CancellationToken ct) =>
+                (await History(persistence).ReadAsync(ct)).Select(entry => new UserHistoryEntryDto(entry.Username, entry.OpenedAt)).ToArray())
+            .WithTags("User Browsing")
+            .WithSummary("Lists the users opened by name, newest first.")
+            .WithDescription($"The history keeps the last {UserHistoryStore.Capacity} users.")
+            .Produces<UserHistoryEntryDto[]>();
+
+        app.MapPut("/api/users/history/{username}", async (string username, PersistenceCoordinator persistence, TimeProvider time, CancellationToken ct) =>
+            {
+                if (string.IsNullOrWhiteSpace(username) || username.Length > MaxUsernameLength)
+                    return Results.BadRequest(new ApiErrorDto("Enter a username.", "invalid-username"));
+                await History(persistence).RecordAsync(username, time.GetUtcNow(), ct);
+                return Results.NoContent();
+            })
+            .WithTags("User Browsing")
+            .WithSummary("Records a user opened by name, or moves them to the top of the history.")
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest);
+
+        app.MapDelete("/api/users/history/{username}", async (string username, PersistenceCoordinator persistence, CancellationToken ct) =>
+                await History(persistence).RemoveAsync(username, ct) ? Results.NoContent()
+                    : Results.NotFound(new ApiErrorDto("That user is not in the history.", "user-history-entry-not-found")))
+            .WithTags("User Browsing")
+            .WithSummary("Removes a user from the history.")
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces<ApiErrorDto>(StatusCodes.Status404NotFound);
 
         app.MapGet("/api/server/profile/picture", GetLocalPicture)
             .WithTags("User Browsing")
@@ -155,6 +184,12 @@ internal static class UserProfileEndpoints
             UserProfileUnavailableException or InvalidOperationException => Unavailable(),
             _ => Unavailable(),
         };
+
+    // Longer than any Soulseek username, short enough to keep a mistaken paste out of the history.
+    private const int MaxUsernameLength = 256;
+
+    private static UserHistoryStore History(PersistenceCoordinator persistence) => persistence.UserHistory
+        ?? throw new NotSupportedException("The user history is unavailable because persistence is disabled or not started.");
 
     private static IResult Unavailable()
         => Results.Json(

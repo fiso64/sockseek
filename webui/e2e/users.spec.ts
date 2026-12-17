@@ -33,6 +33,21 @@ test('renders populated and partial peer profiles without inventing missing fact
   expect(profileReads).toEqual(['/api/users/fixture-peer/profile']);
   expect(browseRequests).toEqual([]);
 
+  // The field suggests the users opened from it by prefix, none chosen until the arrows choose one.
+  const history = page.getByTestId('user-lookup-history');
+  const opened = history.getByRole('option', { name: /fixture-peer/ });
+  await input.fill('fix');
+  await expect(opened).toBeVisible();
+  await expect(history.getByRole('option', { selected: true })).toHaveCount(0);
+  await input.press('ArrowDown');
+  await expect(opened).toHaveAttribute('aria-selected', 'true');
+  await input.press('Escape');
+  await expect(history).toHaveCount(0);
+  await input.press('ArrowDown');
+  await opened.getByRole('button', { name: 'Remove fixture-peer from the history' }).click();
+  await expect(opened).toHaveCount(0);
+  await input.fill('fixture-peer');
+
   await expect(card.locator('.user-profile-description')).toContainText('A small shared library.');
   expect(await card.locator('.user-profile-description').textContent()).toContain('library.\n\nMore');
   await expect(card.locator('.user-profile-description a')).toHaveAttribute('href', 'https://example.org/fixture');

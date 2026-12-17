@@ -380,6 +380,19 @@ export class DaemonApiClient {
     return this.http.get(`/users/${encodeURIComponent(username)}/profile${queryString(partial ? { partial } : { refresh })}`, signal);
   }
 
+  /** The users opened by name, newest first. */
+  getUserHistory(signal?: AbortSignal): Promise<Schema<'UserHistoryEntryDto'>[]> {
+    return this.http.get('/users/history', signal);
+  }
+
+  recordUserHistory(username: string): Promise<void> {
+    return this.http.put(`/users/history/${encodeURIComponent(username)}`, undefined);
+  }
+
+  removeUserHistory(username: string): Promise<void> {
+    return this.http.delete(`/users/history/${encodeURIComponent(username)}`);
+  }
+
   startUserBrowse(username: string, refresh = false, signal?: AbortSignal): Promise<UserBrowseDto> {
     const request: Schema<'StartUserBrowseRequestDto'> = { refresh };
     return this.http.post(`/users/${encodeURIComponent(username)}/browses`, request, signal);

@@ -30,6 +30,8 @@ namespace Sockseek.Api;
 [JsonSerializable(typeof(ApiErrorDto))]
 [JsonSerializable(typeof(UserProfileDto))]
 [JsonSerializable(typeof(UserPresenceDto))]
+[JsonSerializable(typeof(UserHistoryEntryDto))]
+[JsonSerializable(typeof(IReadOnlyList<UserHistoryEntryDto>))]
 [JsonSerializable(typeof(UserProfileSectionDto))]
 [JsonSerializable(typeof(UserPictureRefDto))]
 [JsonSerializable(typeof(UserPresenceState))]

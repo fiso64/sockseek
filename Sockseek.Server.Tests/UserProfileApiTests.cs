@@ -48,6 +48,13 @@ public sealed class UserProfileApiTests
             await api.GetServerInfoAsync();
             UserBrowseDto browse = await api.StartUserBrowseAsync("Peer");
             Assert.AreEqual("Peer", browse.Username);
+
+            // The user history is local too. Names are kept exactly, each once, and removed one at a time.
+            foreach (string name in new[] { "Peer", "peer", "Peer" }) await api.RecordUserHistoryEntryAsync(name);
+            CollectionAssert.AreEquivalent(new[] { "Peer", "peer" }, (await api.GetUserHistoryAsync()).Select(entry => entry.Username).ToArray());
+            await api.RemoveUserHistoryEntryAsync("peer");
+            CollectionAssert.AreEqual(new[] { "Peer" }, (await api.GetUserHistoryAsync()).Select(entry => entry.Username).ToArray());
+            await Assert.ThrowsExactlyAsync<SockseekApiRequestException>(() => api.RemoveUserHistoryEntryAsync("peer"));
         }
         finally
         {

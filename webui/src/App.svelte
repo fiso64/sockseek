@@ -723,7 +723,8 @@
   function submitUserLookup(text: string): void {
     const query = text.trim();
     if (!isSoulseekLink(query)) {
-      if (query) openUserView(userView, query);
+      if (!query) return;
+      openUserView(userView, query);
       return;
     }
     const path = soulseekLinkPath(query);
