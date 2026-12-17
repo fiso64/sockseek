@@ -12,7 +12,7 @@ Sockseek is a self-hosted Soulseek client. Run the daemon to search, download, s
     <td width="50%"><img alt="A wishlist with downloaded and remaining albums" src="docs/pages/screenshots/wishlists.png"></td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><strong>Search</strong><br><em>Results can be ranked by relevance, then by what you prefer, like FLAC over MP3.</em></td>
+    <td width="50%" valign="top"><strong>Search</strong><br><em>Results can be ranked by relevance and by what you prefer, like FLAC over MP3.</em></td>
     <td width="50%" valign="top"><strong>Wishlists</strong><br><em>Wishlists can keep searching for music nobody shares yet, follow artists for new releases, and keep playlists in sync.</em></td>
   </tr>
 </table>
