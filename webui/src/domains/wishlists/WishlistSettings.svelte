@@ -2,14 +2,14 @@
   import Icon from '../../components/Icon.svelte';
   import { onMount } from 'svelte';
   import Modal from '../../components/Modal.svelte';
-  import PageTabs from '../../components/PageTabs.svelte';
+  import SettingsRows from '../../components/SettingsRows.svelte';
   import LoadingIndicator from '../../components/LoadingIndicator.svelte';
   import SearchConfigPanel from '../../components/SearchConfigPanel.svelte';
   import DownloadOptionsPanel from '../../components/DownloadOptionsPanel.svelte';
   import { daemonApi } from '../../api/client';
   import type { Schema } from '../../api/types';
-  import type { SearchConditions } from '../search/config-state';
-  import { mergeSearchSettings, readSearchConditions, searchConditionsPatchForFamily } from '../search/config-mapping';
+  import { createEmptySearchConditions, type SearchConditions } from '../search/config-state';
+  import { conditionsSectionDiffers, conditionsSectionSet, mergeSearchSettings, readSearchConditions, replaceConditionsSection, searchConditionsPatchForFamily } from '../search/config-mapping';
   import { buildDownloadOptionsPatch, downloadOptionsFromResolved, mergeSettingsPatch, type DownloadOptions } from '../jobs/download-options';
 
   type Wishlist = Schema<'WishlistDto'>;
@@ -27,19 +27,34 @@
   let onFound = $state(saved?.onFound ?? 'Download');
   let automatic = $state(saved?.automatic ?? true);
   let searchOnAdd = $state(saved?.searchOnAdd ?? true);
-  type Tab = 'wishlist' | 'filtering' | 'ranking' | 'download';
-  let tab = $state<Tab>('wishlist');
-  // Download options mean nothing while a wishlist only searches.
-  let tabs = $derived([
-    { id: 'wishlist' as const, label: 'Wishlist' },
-    { id: 'filtering' as const, label: 'Filtering' },
-    { id: 'ranking' as const, label: 'Ranking' },
-    ...(onFound === 'Download' ? [{ id: 'download' as const, label: 'Download' }] : []),
-  ]);
   // What every item starts from: the daemon's settings with this wishlist's own on top.
   let conditions = $state<{ baseline: SearchConditions; values: SearchConditions } | null>(null);
   let download = $state<{ baseline: DownloadOptions; values: DownloadOptions } | null>(null);
   const capabilities = { albumFolderEnrichment: true, playlistOutput: true, nameFormat: true, libraryCheck: true };
+  // What every item starts from, below the wishlist's own settings: one row a section, as the
+  // automatic download dialog has them. Download options mean nothing while a wishlist only searches.
+  type Section = 'filtering' | 'ranking' | 'download';
+  let section = $state<Section | null>(null);
+  let downloadChanged = $derived.by(() => {
+    if (!download) return false;
+    const patch = buildDownloadOptionsPatch(download.values, download.baseline, capabilities);
+    return patch.outputParentDir != null || Object.keys(patch.downloadSettings ?? {}).length > 0;
+  });
+  let sections = $derived([
+    { id: 'filtering' as const, label: 'Filtering', customized: Boolean(conditions && conditionsSectionDiffers(conditions.values, conditions.baseline, 'filtering')),
+      clearable: Boolean(conditions && conditionsSectionSet(conditions.values, 'filtering')) },
+    { id: 'ranking' as const, label: 'Ranking', customized: Boolean(conditions && conditionsSectionDiffers(conditions.values, conditions.baseline, 'ranking')),
+      clearable: Boolean(conditions && conditionsSectionSet(conditions.values, 'ranking')) },
+    ...(onFound === 'Download' ? [{ id: 'download' as const, label: 'Download', plain: true,
+      customized: downloadChanged }] : []),
+  ]);
+  function reset(which: Section): void {
+    if (which === 'download') { if (download) download.values = { ...download.baseline }; }
+    else if (conditions) conditions.values = replaceConditionsSection(conditions.values, which, conditions.baseline, true);
+  }
+  function clear(which: Section): void {
+    if (conditions && which !== 'download') conditions.values = replaceConditionsSection(conditions.values, which, createEmptySearchConditions(), true);
+  }
   let settingsError = $state<Error | null>(null);
   let error = $state<Error | null>(null);
   let busy = $state(false);
@@ -120,43 +135,46 @@
   });
 </script>
 
-<Modal title={saved ? name.trim() || saved.name : 'New wishlist'} heading={saved ? title : undefined} locked={busy} {onclose}>
+<Modal title={saved ? name.trim() || saved.name : 'New wishlist'} heading={saved ? title : undefined} top flush locked={busy} {onclose}>
   <div class="wishlist-settings" class:new={!saved} data-testid="wishlist-settings">
     {#if !saved}
       <label class="wishlist-settings-name"><span>Name</span><input class="field" type="text" data-testid="wishlist-name" bind:value={name} use:focusOnMount /></label>
     {/if}
-    <PageTabs variant="segmented" id="wishlist-settings" label="Sections" items={tabs} value={tab} onchange={(next) => (tab = next)} />
-    <div id="wishlist-settings-panel" class="wishlist-settings-panel" role="tabpanel" aria-labelledby={`wishlist-settings-${tab}`}>
-      {#if tab === 'wishlist'}
-        <section class="wishlist-settings-fields">
-          <!-- One row per setting, as the System settings list them: what it does on the left, its control on the right. -->
-          <ul class="panel inset setting-rows">
-            <li>
-              <div>
-                <div class="setting-title"><strong>Mode</strong></div>
-                <p>{onFound === 'SearchOnly' ? 'Keeps the results on each item for you to choose from. Songs and albums only.' : 'Downloads the best match automatically.'}</p>
-              </div>
-              <div class="segmented-control" role="group" aria-label="Mode">
-                <button type="button" data-testid="wishlist-on-found-download" class:active={onFound === 'Download'} aria-pressed={onFound === 'Download'} onclick={() => (onFound = 'Download')}>Download</button>
-                <button type="button" data-testid="wishlist-on-found-search-only" class:active={onFound === 'SearchOnly'} aria-pressed={onFound === 'SearchOnly'} onclick={() => { onFound = 'SearchOnly'; if (tab === 'download') tab = 'wishlist'; }}>Search only</button>
-              </div>
-            </li>
-            {@render toggle('wishlist-automatic', 'Run automatically', 'Searches for one item each time the Soulseek server allows a wishlist search. When off, the wishlist runs only when you press Run now.',
-              automatic, () => (automatic = !automatic))}
-            {@render toggle('wishlist-search-on-add', 'Search on add', 'Runs a search as soon as an item is added. When off, a new item waits for the next run.',
-              searchOnAdd, () => (searchOnAdd = !searchOnAdd))}
-          </ul>
-        </section>
-      {:else if settingsError}<p role="alert">{settingsError.message}</p>
+    <div class="wishlist-settings-panel">
+      <!-- One row per setting, as the System settings list them: what it does on the left, its control on the right. -->
+      <ul class="panel inset setting-rows">
+        <li>
+          <div>
+            <div class="setting-title"><strong>Mode</strong></div>
+            <p>{onFound === 'SearchOnly' ? 'Keeps the results on each item for you to choose from. Songs and albums only.' : 'Downloads the best match automatically.'}</p>
+          </div>
+          <div class="segmented-control" role="group" aria-label="Mode">
+            <button type="button" data-testid="wishlist-on-found-download" class:active={onFound === 'Download'} aria-pressed={onFound === 'Download'} onclick={() => (onFound = 'Download')}>Download</button>
+            <button type="button" data-testid="wishlist-on-found-search-only" class:active={onFound === 'SearchOnly'} aria-pressed={onFound === 'SearchOnly'} onclick={() => { onFound = 'SearchOnly'; if (section === 'download') section = null; }}>Search only</button>
+          </div>
+        </li>
+        {@render toggle('wishlist-automatic', 'Run automatically', 'Searches for one item each time the Soulseek server allows a wishlist search. When off, the wishlist runs only when you press Run now.',
+          automatic, () => (automatic = !automatic))}
+        {@render toggle('wishlist-search-on-add', 'Search on add', 'Runs a search as soon as an item is added. When off, a new item waits for the next run.',
+          searchOnAdd, () => (searchOnAdd = !searchOnAdd))}
+      </ul>
+      <h3 class="wishlist-settings-heading">Settings</h3>
+      {#if settingsError}<p role="alert">{settingsError.message}</p>
       {:else if !conditions || !download}<LoadingIndicator label="Loading effective settings" />
-      {:else if tab === 'download'}
-        <DownloadOptionsPanel bind:value={download.values} {capabilities} />
       {:else}
-        <SearchConfigPanel showActions={false} mode="track" configurationFamily="mixed" bind:conditions={conditions.values}
-          loadDefaults={() => conditions!.baseline} section={tab === 'filtering' ? 'conditions' : 'ranking'} embedded automatic singleItem={false} />
+        <SettingsRows id="wishlist-settings" testId="wishlist-settings" {sections} bind:open={section} disabled={busy} onreset={reset} onclear={clear}>
+          {#snippet panel(shown)}
+            {#if shown === 'download'}
+              <DownloadOptionsPanel bind:value={download!.values} {capabilities} />
+            {:else}
+              <SearchConfigPanel showActions={false} mode="track" configurationFamily="mixed" bind:conditions={conditions!.values}
+                loadDefaults={() => conditions!.baseline} section={shown === 'filtering' ? 'conditions' : 'ranking'} embedded automatic singleItem={false} />
+            {/if}
+          {/snippet}
+        </SettingsRows>
       {/if}
+      {#if error}<p class="mutation-status rejected" role="alert">{error.message}</p>{/if}
     </div>
-    {#if error}<p class="mutation-status rejected" role="alert">{error.message}</p>{/if}
     <footer class="wishlist-settings-footer">
       {#if wishlist && confirmingDelete}
         <span class="wishlist-settings-confirm">Delete this wishlist and its items?</span>

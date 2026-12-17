@@ -2,7 +2,7 @@
   import { onMount, tick, type Snippet } from 'svelte';
   import Icon from './Icon.svelte';
 
-  let { title, heading: headingContent, label = title, closeLabel = 'Close dialog', wide = false, compact = false, locked = false, onclose, children }: {
+  let { title, heading: headingContent, label = title, closeLabel = 'Close dialog', wide = false, compact = false, flush = false, top = false, locked = false, onclose, children }: {
     title: string;
     /** Shown in place of the title, when the heading holds more than text. */
     heading?: Snippet;
@@ -10,6 +10,10 @@
     closeLabel?: string;
     wide?: boolean;
     compact?: boolean;
+    /** The content reaches the dialog's edges and scrolls by itself, with what it pins below. */
+    flush?: boolean;
+    /** The dialog hangs from near the top of the window: as its content grows, only its lower edge moves. */
+    top?: boolean;
     locked?: boolean;
     onclose: () => void;
     children: Snippet;
@@ -103,7 +107,7 @@
 <div popover="manual" class="modal-layer" bind:this={layer}
   onpointerdown={(event) => { pressedOutside = event.target === layer; }}
   onclick={(event) => { if (pressedOutside && event.target === layer) dismiss(); }}>
-  <div role="dialog" aria-modal="true" tabindex="-1" class="popover-panel modal" bind:this={dialog} class:wide class:compact aria-label={label}>
+  <div role="dialog" aria-modal="true" tabindex="-1" class="popover-panel modal" bind:this={dialog} class:wide class:compact class:flush class:top aria-label={label}>
     <header class="panel-header">
       <h2 bind:this={heading} tabindex="-1">{#if headingContent}{@render headingContent()}{:else}{title}{/if}</h2>
       <button bind:this={closeButton} type="button" class="button quiet modal-close" aria-label={closeLabel} disabled={locked} onclick={dismiss}><Icon name="x" /></button>
@@ -128,7 +132,12 @@
   .modal-close :global(.app-icon) { --app-icon-size: 16px; }
   .modal-body { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 16px; }
   .wide .modal-body { flex: 1; padding: 0; overflow: hidden; }
-  @media (max-width: 980px) { .modal, .modal.wide { width: calc(100vw - 32px); max-height: calc(100dvh - 32px); } .modal.wide { height: min(920px, calc(100dvh - 32px)); } }
+  .modal.flush { height: auto; }
+  .modal.top { align-self: start; margin-top: min(18dvh, 160px); max-height: calc(100dvh - min(18dvh, 160px) - 24px); }
+  /* Room for the automatic download's longest setting on one line. */
+  @media (min-width: 641px) { .modal.top:not(.wide) { width: min(42.5rem, calc(100vw - 48px)); } }
+  .flush .modal-body { flex: 0 1 auto; display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+  @media (max-width: 980px) { .modal, .modal.wide { width: calc(100vw - 32px); max-height: calc(100dvh - 32px); } .modal.wide:not(.flush) { height: min(920px, calc(100dvh - 32px)); } }
   /* Phones: wide dialogs fill the screen; short ones stay centred cards. */
-  @media (max-width: 640px) { .modal.wide { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; border: 0; border-radius: 0; } }
+  @media (max-width: 640px) { .modal:is(.wide, .flush) { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin-top: 0; border: 0; border-radius: 0; } .flush .modal-body { flex: 1; } }
 </style>

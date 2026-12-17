@@ -34,7 +34,7 @@ public static class ServerSnapshotMapper
             new(job.DisplayId, job.WorkflowId, job.Kind.ToServer(), job.ItemName, job.QueryText,
                 job.AppliedProfiles.Select(profile => new AppliedProfileDto(profile.Name, profile.Source)).ToArray(),
                 job.PrintOption.ToServer(), job.SubmissionId, job.SemanticRole.ToServer(), job.CreatedAtUtc,
-                searchDefinition?.DefaultProjection, searchDefinition?.GroupResults, job.SourceDetail),
+                searchDefinition?.DefaultProjection, searchDefinition?.GroupResults, job.SourceDetail, job.SourceArtist),
             new(effectiveLifecycleState, effectiveActivityPhase,
                 effectiveActivityPhase == JobActivityPhase.None ? null : activityUntilUtc ?? job.ActivityUntilUtc,
                 effectiveTerminalOutcome, job.SkipReason, job.FailureReason.ToServer(),

@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures';
+import { test, expect, openJobSetting } from './fixtures';
 import type { Schema } from '../src/api/types';
 
 test('adds an item to a wishlist, downloads it and searches again after a wrong download', async ({ page, daemon }, testInfo) => {
@@ -13,8 +13,9 @@ test('adds an item to a wishlist, downloads it and searches again after a wrong 
   // The item dialog is the automatic download dialog, saving to the wishlist instead of starting.
   await page.getByTestId('wishlist-add-menu').click();
   await page.getByTestId('wishlist-add-more').click();
+  await page.getByTestId('job-type-song').click();
   await page.getByPlaceholder('Song title…').fill('Fixture song');
-  await page.locator('#new-job-options-download').click();
+  await openJobSetting(page, 'download');
   await page.getByLabel('Output directory', { exact: true }).fill(testInfo.outputPath('wanted'));
   const added = page.waitForRequest(request => request.method() === 'POST' && /\/api\/wishlists\/[^/]+\/items$/.test(new URL(request.url()).pathname));
   await page.getByTestId('wishlist-item-save').click();

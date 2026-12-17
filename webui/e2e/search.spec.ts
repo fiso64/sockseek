@@ -1,4 +1,4 @@
-import { test, expect, selectByDragging, jobRequest, chooseSearchMode } from './fixtures';
+import { test, expect, selectByDragging, jobRequest, chooseSearchMode, openJobSetting } from './fixtures';
 import type { Page, Request } from '@playwright/test';
 import { readFile, stat } from 'node:fs/promises';
 import { basename, dirname, join, win32 } from 'node:path';
@@ -1384,8 +1384,9 @@ test('manual-search auto-profiles set per-mode search defaults and leave automat
   await page.getByTestId('new-job').click();
   const dialog = page.getByRole('dialog', { name: 'Automatic download', exact: true });
   for (const type of ['song', 'album']) {
+    if (type === 'album') await dialog.getByTestId('new-job-back').click();
     await dialog.getByTestId(`job-type-${type}`).click();
-    await dialog.locator('#new-job-options-filtering').click();
+    await openJobSetting(dialog, 'filtering');
     await expect(dialog.getByLabel('Max bitrate kbps'), type).toHaveValue('768');
     await expect(dialog.getByLabel('Min bitrate kbps'), type).toHaveValue('');
   }

@@ -154,6 +154,7 @@ select.field:hover:not(:disabled) { border-color: var(--border-strong); }
 .menu-item.danger { color: var(--danger); }
 /* The menu of one row of a list, opened from its "more" button. */
 .row-menu { position: fixed; inset: auto; margin: 0; z-index: 60; min-width: 150px; max-width: min(320px, calc(100vw - 16px)); padding: 4px; border-radius: var(--radius-md); }
+.row-menu:focus { outline: none; }
 .row-menu .menu-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px; font-size: var(--font-sm); text-align: left; --app-icon-size: 15px; }
 /* The span only groups the button with its menu for outside clicks. */
 .menu-button { display: contents; }

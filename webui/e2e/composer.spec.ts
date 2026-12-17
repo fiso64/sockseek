@@ -1,5 +1,5 @@
 import { jobPageSize } from '../api-defaults';
-import { test, expect, chooseSearchMode } from './fixtures';
+import { test, expect, chooseSearchMode, openJobSetting } from './fixtures';
 import type { Schema } from '../src/api/types';
 import { readdir, stat, mkdir, writeFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
@@ -8,17 +8,18 @@ test('uses filtering and output settings for a direct Start download', async ({ 
   await daemon.command('music-search');
   await page.goto('/jobs');
   await page.getByTestId('new-job').click();
+  await page.getByTestId('job-type-song').click();
   await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeDisabled();
   await page.getByPlaceholder('Song title…').press('Control+Enter');
   await expect(page.getByRole('dialog', { name: 'Automatic download' })).toBeVisible();
-  await expect(page.locator('#new-job-options-download')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#new-job-options-download')).toHaveAttribute('aria-expanded', 'false');
   await page.getByPlaceholder('Song title…').fill('Fixture song');
-  await page.locator('#new-job-options-filtering').click();
+  await openJobSetting(page, 'filtering');
   const filtering = page.locator('#new-job-options-panel');
   await expect(filtering.getByRole('button', { name: 'FLAC', exact: true })).toBeVisible();
-  await page.getByTestId('search-config-clear').click();
+  await page.getByTestId('new-job-filtering-clear').click();
   await expect(filtering.getByRole('button', { name: 'Any', exact: true })).toHaveClass(/active/);
-  await page.getByTestId('search-config-reset').click();
+  await page.getByTestId('new-job-filtering-reset').click();
   for (const format of ['AAC', 'ALAC']) {
     const button = filtering.getByRole('button', { name: format, exact: true });
     await expect(button).toHaveClass(/active/);
@@ -35,18 +36,17 @@ test('uses filtering and output settings for a direct Start download', async ({ 
   await expect(customFormat).toHaveCount(0);
   await filtering.getByRole('button', { name: 'Any', exact: true }).click();
   await filtering.getByRole('button', { name: 'FLAC', exact: true }).click();
-  await page.locator('#new-job-options-download').click();
+  await openJobSetting(page, 'download');
   let tabSettingsReads = 0;
   const countTabSettingsReads = (request: import('@playwright/test').Request) => {
     if (new URL(request.url()).pathname === '/api/jobs/effective-settings') tabSettingsReads++;
   };
   page.on('request', countTabSettingsReads);
-  await page.locator('#new-job-options-ranking').click();
-  await page.locator('#new-job-options-ranking').press('ArrowLeft');
-  await expect(page.locator('#new-job-options-filtering')).toBeFocused();
+  await openJobSetting(page, 'ranking');
+  await openJobSetting(page, 'filtering');
   await expect(filtering.getByRole('button', { name: 'FLAC', exact: true })).toHaveClass(/active/);
   await expect(filtering.getByRole('button', { name: 'MP3', exact: true })).not.toHaveClass(/active/);
-  await page.locator('#new-job-options-download').click();
+  await openJobSetting(page, 'download');
   await expect(page.getByLabel('Output directory', { exact: true })).toBeVisible();
   expect(tabSettingsReads).toBe(0);
   page.off('request', countTabSettingsReads);
@@ -113,7 +113,7 @@ test('Ctrl+Enter opens an automatic download with the current query and edited s
       await expect(dialog.locator('#new-job-search-artist')).toHaveValue('Fixture artist');
       await expect(dialog.locator('#new-job-search-title')).toHaveValue('Fixture album');
     } else await expect(dialog.locator('#new-job-search-simple')).toHaveValue('Fixture song');
-    await dialog.locator('#new-job-options-filtering').click();
+    await openJobSetting(dialog, 'filtering');
     const filtering = dialog.locator('#new-job-options-panel');
     await expect(filtering.getByRole('button', { name: format, exact: true })).toHaveClass(/active/);
     await expect(filtering.getByRole('button', { name: 'MP3', exact: true })).not.toHaveClass(/active/);
@@ -155,7 +155,8 @@ test('Ctrl+Enter opens an automatic download with the current query and edited s
   await expect(dialog.locator('#new-job-search-artist')).toHaveValue('Latest artist');
   await pending;
   await expect(start).toBeEnabled();
-  await expect(dialog.getByTestId('new-job-options-reset')).toBeEnabled();
+  await openJobSetting(dialog, 'download');
+  await expect(dialog.getByLabel('Output directory', { exact: true })).toBeVisible();
   const plans: Schema<'JobRequestDto'>[] = [];
   page.on('request', request => {
     if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/job-previews') plans.push(request.postDataJSON());
@@ -184,18 +185,19 @@ test('keeps Review reachable with edited Album settings on narrow screens', asyn
   await page.goto('/jobs');
   await page.getByTestId('new-job').click();
   const dialog = page.getByRole('dialog', { name: 'Automatic download' });
-  await expect(dialog.locator('.new-job-source-disclosure')).not.toHaveAttribute('open', '');
-  await expect(dialog.getByRole('button', { name: 'Spotify', exact: true })).not.toBeVisible();
+  await dialog.getByTestId('job-type-song').click();
   await dialog.getByPlaceholder('Song title…').fill('Unsubmitted song');
   // Phones show the dialog full screen; closing it still discards the draft.
   await dialog.getByRole('button', { name: 'Close automatic download', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await page.getByTestId('new-job').click();
+  await dialog.getByTestId('job-type-song').click();
   await expect(dialog.getByPlaceholder('Song title…')).toHaveValue('');
-  await dialog.getByRole('button', { name: 'Album', exact: true }).click();
+  await dialog.getByTestId('new-job-back').click();
+  await dialog.getByTestId('job-type-album').click();
   await dialog.getByPlaceholder('Album title…').fill('Fixture Album');
-  await dialog.locator('#new-job-options-filtering').click();
-  await dialog.locator('#new-job-options-download').click();
+  await openJobSetting(dialog, 'filtering');
+  await openJobSetting(dialog, 'download');
   await dialog.locator('#new-job-options-panel').getByLabel('Name format', { exact: true }).fill('fixture/{album}');
   await expect(dialog.locator('#new-job-options-download .settings-disclosure-customized')).toBeVisible();
   const modalBounds = await dialog.boundingBox();
@@ -216,8 +218,7 @@ test('shows a failed source preview and allows correcting the same draft', async
   await page.setViewportSize({ width: 390, height: 900 });
   await page.goto('/jobs');
   await page.getByTestId('new-job').click();
-  await page.locator('.new-job-source-disclosure summary').click();
-  await page.getByRole('complementary', { name: 'Job type' }).getByRole('button', { name: 'Soulseek link', exact: true }).click();
+  await page.getByRole('group', { name: 'Job type' }).getByRole('button', { name: 'Soulseek link', exact: true }).click();
   await expect(page.locator('#new-job-options-filtering, #new-job-options-ranking')).toHaveCount(0);
   await expect(page.locator('#new-job-options-download')).toBeVisible();
   const source = page.getByPlaceholder('Paste a slsk:// link…');
@@ -236,8 +237,8 @@ test('shows a failed source preview and allows correcting the same draft', async
 
   await source.fill('slsk://fixture-peer/Fixture/');
   await expect(preview).toHaveCount(0);
-  await expect(page.locator('#new-job-options-review')).toHaveCount(0);
-  await expect(page.locator('#new-job-options-download')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('.new-job-review')).toHaveCount(0);
+  await expect(page.locator('#new-job-options-download')).toHaveAttribute('aria-expanded', 'false');
   await page.getByRole('button', { name: 'Review', exact: true }).click();
   await expect(preview.locator('.job-preview-row').filter({ hasText: 'fixture-peer — Fixture' })).toHaveCount(1);
   await expect(page.getByRole('button', { name: 'Start 1 job', exact: true })).toBeEnabled();
@@ -250,7 +251,7 @@ test('edits source settings before upload and rebases them when the artifact arr
     && response.request().method() === 'POST' && response.request().postDataJSON()?.job?.inputType === 'csv'
     && !response.request().postDataJSON()?.job?.artifactId);
   await page.getByRole('button', { name: 'CSV file', exact: true }).click();
-  await page.locator('#new-job-options-filtering').click();
+  await openJobSetting(page, 'filtering');
   const filtering = page.locator('#new-job-options-panel');
   const strictTitle = filtering.getByTestId('strict-title-conditions');
   await expect(filtering.getByLabel('Track count', { exact: true })).toBeVisible();
@@ -279,6 +280,8 @@ test('edits source settings before upload and rebases them when the artifact arr
 test('blocks stale settings after a failed refresh and retries the shared resolver', async ({ page }) => {
   await page.goto('/jobs');
   await page.getByTestId('new-job').click();
+  await page.getByTestId('job-type-song').click();
+  await openJobSetting(page, 'download');
   await expect(page.getByLabel('Output directory', { exact: true })).toBeVisible();
   const output = page.getByLabel('Output directory', { exact: true });
   const originalControl = await output.elementHandle();
@@ -302,10 +305,10 @@ test('blocks stale settings after a failed refresh and retries the shared resolv
     expect(await originalControl!.evaluate(node => node.isConnected)).toBe(true);
     await output.fill('/tmp/edited-during-settings-refresh');
     await expect(page.locator('.new-job-start-button')).toBeEnabled();
-    await expect(page.getByTestId('new-job-options-reset')).toBeEnabled();
+    await expect(page.getByTestId('new-job-download-reset')).toBeEnabled();
     await page.getByRole('button', { name: 'Review', exact: true }).click();
   } finally { release(); }
-  await page.locator('#new-job-options-filtering').click();
+  await openJobSetting(page, 'filtering');
   const filtering = page.locator('#new-job-options-panel');
   await expect(filtering.getByRole('alert')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Review', exact: true })).toBeDisabled();
@@ -315,34 +318,40 @@ test('blocks stale settings after a failed refresh and retries the shared resolv
   await expect(filtering.getByRole('button', { name: 'FLAC', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Review', exact: true })).toBeEnabled();
   expect(attempts).toBe(2);
-  await page.locator('#new-job-options-download').click();
+  await openJobSetting(page, 'download');
   await expect(output).toHaveValue('/tmp/edited-during-settings-refresh');
 });
 
 test('clears source-specific drafts and resets the options tab when choosing a job type', async ({ page }) => {
   await page.goto('/jobs');
   await page.getByTestId('new-job').click();
-  await page.locator('.new-job-source-disclosure summary').click();
   await page.getByRole('button', { name: 'YouTube', exact: true }).click();
   await page.getByPlaceholder('Paste a YouTube URL…').fill('https://www.youtube.com/playlist?list=fixture');
   const importTab = page.locator('#new-job-options-import');
   await importTab.click();
   const filteringTab = page.locator('#new-job-options-filtering');
   await filteringTab.click();
-  await expect(filteringTab).toHaveAttribute('aria-selected', 'true');
+  await expect(filteringTab).toHaveAttribute('aria-expanded', 'true');
 
+  const back = page.getByTestId('new-job-back');
+  await back.click();
   await page.getByRole('button', { name: 'Bandcamp', exact: true }).click();
   await expect(page.getByPlaceholder('Paste a Bandcamp URL…')).toHaveValue('');
   await expect(page.getByRole('button', { name: 'Review', exact: true })).toBeDisabled();
-  await expect(importTab).toHaveAttribute('aria-selected', 'false');
-  await expect(filteringTab).toHaveAttribute('aria-selected', 'false');
+  await expect(importTab).toHaveAttribute('aria-expanded', 'false');
+  await expect(filteringTab).toHaveAttribute('aria-expanded', 'false');
+  // Back to the same type, the job is as it was left.
   await page.getByPlaceholder('Paste a Bandcamp URL…').fill('https://example.bandcamp.com/album/fixture');
+  await back.click();
   await page.getByRole('button', { name: 'Bandcamp', exact: true }).click();
-  await expect(page.getByPlaceholder('Paste a Bandcamp URL…')).toHaveValue('');
+  await expect(page.getByPlaceholder('Paste a Bandcamp URL…')).toHaveValue('https://example.bandcamp.com/album/fixture');
 
+  await back.click();
   await page.getByRole('button', { name: 'Spotify', exact: true }).click();
   await page.getByRole('button', { name: 'Liked songs' }).click();
+  await back.click();
   await page.getByRole('button', { name: 'YouTube', exact: true }).click();
+  await back.click();
   await page.getByRole('button', { name: 'Spotify', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Playlist / album URL' })).toHaveClass(/active/);
   await expect(page.getByPlaceholder('Paste a Spotify URL…')).toHaveValue('');
@@ -365,7 +374,7 @@ test('uploads and reviews a CSV with custom column mapping', async ({ page, daem
     name: 'browser-input.csv', mimeType: 'text/csv',
     buffer: Buffer.from('performer,recording\nFixture Artist,Fixture CSV Song\nFixture Artist,Second CSV Song\n'),
   });
-  await page.locator('#new-job-options-import').click();
+  await openJobSetting(page, 'import');
   const mappingIndicator = page.locator('#new-job-options-import .settings-disclosure-customized');
   const artistMapping = page.locator('.new-job-csv-grid').getByLabel('Artist', { exact: true });
   await expect(artistMapping).toHaveValue('');
@@ -377,7 +386,7 @@ test('uploads and reviews a CSV with custom column mapping', async ({ page, daem
   await page.getByRole('button', { name: 'Profiles', exact: true }).click();
   await page.getByRole('checkbox', { name: 'download-options', exact: true }).check();
   await page.getByRole('button', { name: 'Profiles', exact: true }).click();
-  await page.locator('#new-job-options-import').click();
+  await openJobSetting(page, 'import');
   await expect(page.getByLabel('Offset', { exact: true })).toHaveValue('2');
   await expect(page.getByLabel('Limit items', { exact: true })).toHaveValue('20');
   await expect(page.locator('#new-job-options-import .settings-disclosure-customized')).toBeVisible();
@@ -401,7 +410,7 @@ test('uploads and reviews a CSV with custom column mapping', async ({ page, daem
   await page.locator('.new-job-csv-grid').getByLabel('Length', { exact: true }).click();
   await expect(mappingExplanation).toHaveCount(0);
   await page.locator('.new-job-csv-grid').getByLabel('Artist', { exact: true }).fill('performer');
-  await page.getByTestId('new-job-options-reset').click();
+  await page.getByTestId('new-job-import-reset').click();
   await expect(page.getByLabel('Offset', { exact: true })).toHaveValue('2');
   await expect(page.locator('.new-job-csv-grid').getByLabel('Artist', { exact: true })).toHaveValue(defaultArtistColumn);
   await page.getByLabel('Offset', { exact: true }).fill('0');
@@ -442,11 +451,9 @@ test('uploads and reviews a CSV with custom column mapping', async ({ page, daem
   const firstSong = page.locator('.job-preview-row').filter({ hasText: 'Fixture CSV Song' });
   await firstSong.locator('input[type=checkbox]').check();
   const resolvedSettingsReads = settingsReads;
-  await expect(page.locator('#new-job-options-review')).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByTestId('new-job-options-reset')).toHaveCount(0);
-  await page.locator('#new-job-options-download').click();
-  await expect(page.locator('.new-job-preview')).toHaveCount(0);
-  await page.locator('#new-job-options-review').click();
+  // The review stays beside the settings.
+  await openJobSetting(page, 'download');
+  await expect(page.locator('.new-job-preview')).toBeVisible();
   await expect(firstSong.locator('input[type=checkbox]')).toBeChecked();
   expect({ plans, settingsReads }).toEqual({ plans: 1, settingsReads: resolvedSettingsReads });
   await daemon.command('expire-job-previews');

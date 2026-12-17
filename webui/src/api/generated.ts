@@ -12236,6 +12236,8 @@ export interface components {
             searchDefaultProjection?: null | components["schemas"]["SearchDefaultProjectionKind"];
             searchGroupResults?: null | boolean;
             sourceDetail?: null | string;
+            /** @default false */
+            sourceArtist: boolean;
         };
         JobDraftDto: components["schemas"]["JobDraftDtoExtractJobDraftDto"] | components["schemas"]["JobDraftDtoSearchJobDraftDto"] | components["schemas"]["JobDraftDtoTrackSearchJobDraftDto"] | components["schemas"]["JobDraftDtoAlbumSearchJobDraftDto"] | components["schemas"]["JobDraftDtoSongJobDraftDto"] | components["schemas"]["JobDraftDtoAlbumJobDraftDto"] | components["schemas"]["JobDraftDtoSongGroupsJobDraftDto"] | components["schemas"]["JobDraftDtoAlbumGroupsJobDraftDto"] | components["schemas"]["JobDraftDtoJobListJobDraftDto"] | components["schemas"]["JobDraftDtoRemoteFileJobDraftDto"] | components["schemas"]["JobDraftDtoRemoteDirectoryJobDraftDto"];
         JobDraftDtoAlbumGroupsJobDraftDto: {
@@ -12637,6 +12639,8 @@ export interface components {
                             searchDefaultProjection?: "GenericFile" | "Track" | "Album" | null;
                             searchGroupResults?: null | boolean;
                             sourceDetail?: null | string;
+                            /** @default false */
+                            sourceArtist: boolean;
                         };
                         lifecycle: {
                             /** @enum {unknown} */
@@ -12728,6 +12732,8 @@ export interface components {
                         searchDefaultProjection?: "GenericFile" | "Track" | "Album" | null;
                         searchGroupResults?: null | boolean;
                         sourceDetail?: null | string;
+                        /** @default false */
+                        sourceArtist: boolean;
                     };
                     lifecycle?: {
                         /** @enum {unknown} */
@@ -14748,6 +14754,8 @@ export interface components {
                         searchDefaultProjection?: "GenericFile" | "Track" | "Album" | null;
                         searchGroupResults?: null | boolean;
                         sourceDetail?: null | string;
+                        /** @default false */
+                        sourceArtist: boolean;
                     };
                     lifecycle: {
                         /** @enum {unknown} */
@@ -14839,6 +14847,8 @@ export interface components {
                     searchDefaultProjection?: "GenericFile" | "Track" | "Album" | null;
                     searchGroupResults?: null | boolean;
                     sourceDetail?: null | string;
+                    /** @default false */
+                    sourceArtist: boolean;
                 };
                 lifecycle?: {
                     /** @enum {unknown} */
@@ -15524,6 +15534,8 @@ export interface components {
                             searchDefaultProjection?: "GenericFile" | "Track" | "Album" | null;
                             searchGroupResults?: null | boolean;
                             sourceDetail?: null | string;
+                            /** @default false */
+                            sourceArtist: boolean;
                         };
                         lifecycle: {
                             /** @enum {unknown} */
@@ -15615,6 +15627,8 @@ export interface components {
                         searchDefaultProjection?: "GenericFile" | "Track" | "Album" | null;
                         searchGroupResults?: null | boolean;
                         sourceDetail?: null | string;
+                        /** @default false */
+                        sourceArtist: boolean;
                     };
                     lifecycle?: {
                         /** @enum {unknown} */

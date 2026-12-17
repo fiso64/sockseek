@@ -15793,6 +15793,10 @@
               "null",
               "string"
             ]
+          },
+          "sourceArtist": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -17489,6 +17493,10 @@
                                 "null",
                                 "string"
                               ]
+                            },
+                            "sourceArtist": {
+                              "type": "boolean",
+                              "default": false
                             }
                           }
                         },
@@ -17859,6 +17867,10 @@
                             "null",
                             "string"
                           ]
+                        },
+                        "sourceArtist": {
+                          "type": "boolean",
+                          "default": false
                         }
                       }
                     },
@@ -25264,6 +25276,10 @@
                             "null",
                             "string"
                           ]
+                        },
+                        "sourceArtist": {
+                          "type": "boolean",
+                          "default": false
                         }
                       }
                     },
@@ -25634,6 +25650,10 @@
                         "null",
                         "string"
                       ]
+                    },
+                    "sourceArtist": {
+                      "type": "boolean",
+                      "default": false
                     }
                   }
                 },
@@ -28027,6 +28047,10 @@
                                 "null",
                                 "string"
                               ]
+                            },
+                            "sourceArtist": {
+                              "type": "boolean",
+                              "default": false
                             }
                           }
                         },
@@ -28397,6 +28421,10 @@
                             "null",
                             "string"
                           ]
+                        },
+                        "sourceArtist": {
+                          "type": "boolean",
+                          "default": false
                         }
                       }
                     },

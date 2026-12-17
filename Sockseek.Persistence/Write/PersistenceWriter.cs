@@ -824,6 +824,7 @@ public sealed class PersistenceWriter(
         entity.QueryText = mutation.QueryText;
         entity.SourceDetail = Limit(mutation.SourceDetail, 128);
         entity.Unlisted = mutation.Unlisted;
+        entity.SourceArtist = mutation.SourceArtist;
         entity.PrintOption = mutation.PrintOption;
         entity.AppliedProfilesJson = mutation.AppliedProfilesJson;
         entity.UpdatedAtUtc = Math.Max(entity.UpdatedAtUtc, occurredAt);

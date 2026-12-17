@@ -31,6 +31,8 @@
     picker?: boolean;
     /** At the height and text size of an ordinary field, for use among them. */
     compact?: boolean;
+    /** The suggestions lie over whatever holds the field, placed by where the field is on screen: a dialog would cut them off. */
+    floating?: boolean;
     /** Shows the key that focuses the field while it is empty. */
     shortcut?: boolean;
     /** Suggestions are showing. */
@@ -54,9 +56,24 @@
     onintercept?: (text: string, previous: string, setField: (text: string) => void) => boolean;
   }
 
-  let { value, id, placeholder, searchCompletions = null, engaged, suppressed = false, busy = false, picker = false, compact = false, shortcut = false,
+  let { value, id, placeholder, searchCompletions = null, engaged, suppressed = false, busy = false, picker = false, compact = false, floating = false, shortcut = false,
     showing = $bindable(false), onchange, ondownload, onkeydown, onintercept, commitOnChoose = false, oncancel, artistOnly = false, highlightFirst = false, onartist }: Props = $props();
   let bar = $state<HTMLDivElement>();
+  function float(list: HTMLElement, on: boolean) {
+    if (!on) return;
+    const place = () => {
+      if (!bar) return;
+      const field = bar.getBoundingClientRect();
+      const top = field.bottom + 6;
+      Object.assign(list.style, { position: 'fixed', left: `${field.left}px`, right: 'auto', top: `${top}px`, width: `${field.width}px`,
+        maxHeight: `${Math.max(120, Math.min(520, document.documentElement.clientHeight - top - 8))}px` });
+    };
+    place();
+    window.addEventListener('resize', place);
+    // Whatever scrolls the field moves the list with it.
+    document.addEventListener('scroll', place, true);
+    return { destroy() { window.removeEventListener('resize', place); document.removeEventListener('scroll', place, true); } };
+  }
   const inputOf = (field: 'simple' | 'artist' | 'title') => bar?.querySelector<HTMLInputElement>(`#${id}-${field}`);
   let suppressAutoSplit = $state(false);
   // The delimiter typed to split the fields, which merging puts back.
@@ -606,7 +623,7 @@
       </div>
 <!-- Positioned by the nearest positioned ancestor, which sets how wide the list is. -->
   {#if showCompletions}
-    <ul bind:this={completionList} class="popover-panel form search-completions" class:refreshing={completionsLoading} role="listbox"
+    <ul bind:this={completionList} use:float={floating} class="popover-panel form search-completions" class:refreshing={completionsLoading} role="listbox"
       aria-label="Suggestions" aria-busy={completionsLoading} data-testid="search-completions">
       {#if insertOptionsFor != null && completions[insertOptionsFor]}
         {@const item = completions[insertOptionsFor]!}

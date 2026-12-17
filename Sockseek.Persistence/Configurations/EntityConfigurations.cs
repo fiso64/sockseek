@@ -68,6 +68,7 @@ internal sealed class JobConfiguration : IEntityTypeConfiguration<JobEntity>
         builder.Property(x => x.QueryText).HasColumnName("query_text").HasMaxLength(4096);
         builder.Property(x => x.SourceDetail).HasColumnName("source_detail").HasMaxLength(128);
         builder.Property(x => x.Unlisted).HasColumnName("unlisted").HasDefaultValue(false);
+        builder.Property(x => x.SourceArtist).HasColumnName("source_artist").HasDefaultValue(false);
         builder.Property(x => x.PrintOption).HasColumnName("print_option").HasDefaultValue(0);
         builder.Property(x => x.AppliedProfilesJson).HasColumnName("applied_profiles_json").HasDefaultValue("[]").IsRequired();
         builder.Property(x => x.CreatedAtUtc).HasColumnName("created_at_utc");

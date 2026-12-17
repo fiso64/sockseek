@@ -3,9 +3,9 @@ import type { AppIconName } from './icons';
 export const navigationItems = [
   { id: 'overview', label: 'Overview', icon: 'overview', placement: 'primary' },
   { id: 'searches', label: 'Searches', icon: 'search', placement: 'primary' },
-  { id: 'wishlists', label: 'Wishlists', icon: 'bookmark', placement: 'primary' },
   { id: 'downloads', label: 'Downloads', icon: 'download', placement: 'primary' },
   { id: 'uploads', label: 'Uploads', icon: 'upload', placement: 'primary' },
+  { id: 'wishlists', label: 'Wishlists', icon: 'bookmark', placement: 'primary' },
   { id: 'users', label: 'Users', icon: 'user', placement: 'primary' },
   { id: 'chat', label: 'Chat', icon: 'chat', placement: 'primary' },
   { id: 'system', label: 'System', icon: 'settings', placement: 'secondary' },

@@ -56,7 +56,8 @@ public sealed record PersistedJob(
     string? SourceDetail = null,
     int PrintOption = 0,
     string AppliedProfilesJson = "[]",
-    bool SearchResultsRemoved = false);
+    bool SearchResultsRemoved = false,
+    bool SourceArtist = false);
 
 public sealed record PersistedJobPage(IReadOnlyList<PersistedJob> Items, string? NextCursor);
 public sealed record PersistedDirectoryManifestEntry(
@@ -474,7 +475,7 @@ public sealed class JobHistoryReader(IDbContextFactory<SockseekDbContext> contex
             DateTimeOffset.FromUnixTimeMilliseconds(job.CreatedAtUtc),
             DateTimeOffset.FromUnixTimeMilliseconds(job.UpdatedAtUtc), FromUnixMilliseconds(job.CompletedAtUtc),
             job.Revision, job.PayloadSchemaVersion, job.PayloadJson, job.SubmissionId, job.SemanticRole,
-            publicCount, lockedCount, peerCount, job.SourceDetail, job.PrintOption, job.AppliedProfilesJson, resultsRemoved);
+            publicCount, lockedCount, peerCount, job.SourceDetail, job.PrintOption, job.AppliedProfilesJson, resultsRemoved, job.SourceArtist);
 
     private static DateTimeOffset? FromUnixMilliseconds(long? value)
         => value.HasValue ? DateTimeOffset.FromUnixTimeMilliseconds(value.Value) : null;

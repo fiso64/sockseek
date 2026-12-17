@@ -12,6 +12,14 @@ namespace Sockseek.Core.Extractors;
         [GeneratedRegex(@"musicbrainz\.org/([a-z\-]+)/([0-9a-f\-]{36})")]
         private static partial Regex MusicBrainzUrlRegex();
 
+        // A link says nothing to read: the job shows as what it listed, an artist by name.
+        public JobSourceInfo? DescribeSource(ExtractJob source, Job item)
+        {
+            bool artist = source.Input.Contains("musicbrainz.org/artist/", StringComparison.OrdinalIgnoreCase);
+            if (ReferenceEquals(source, item)) return new(Detail: "MusicBrainz import", UseResultName: true, Artist: artist);
+            return artist && item is JobList ? new(Artist: true) : null;
+        }
+
         public static bool InputMatches(string input)
         {
             return input.IsInternetUrl()

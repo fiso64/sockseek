@@ -11,13 +11,13 @@
   import { onMount, tick, untrack } from 'svelte';
   import Icon from '../../components/Icon.svelte';
   import Modal from '../../components/Modal.svelte';
-  import PageTabs from '../../components/PageTabs.svelte';
   import DownloadOptionsPanel from '../../components/DownloadOptionsPanel.svelte';
   import SearchConfigPanel from '../../components/SearchConfigPanel.svelte';
-  import type { SearchConditions } from '../search/config-state';
+  import { createEmptySearchConditions, type SearchConditions } from '../search/config-state';
+  import SettingsRows from '../../components/SettingsRows.svelte';
   import SearchField from '../../components/SearchField.svelte';
   import { searchModeFamily, type SearchDraft } from '../search/model';
-  import { readSearchConditions, rebaseSearchConditions, searchConditionsPatchForFamily, searchExpectedLength, mergeSearchSettings } from '../search/config-mapping';
+  import { conditionsSectionDiffers, conditionsSectionSet, readSearchConditions, rebaseSearchConditions, replaceConditionsSection, searchConditionsPatchForFamily, searchExpectedLength, mergeSearchSettings } from '../search/config-mapping';
   import { buildDownloadOptionsPatch, downloadOptionsFromResolved, mergeSettingsPatch, profileSettingsSections, rebaseOptions, changedOptions, type DownloadOptions } from './download-options';
   import JobTypeNav, { jobChoiceMetadata } from './JobTypeNav.svelte';
   import JobInputs from './JobInputs.svelte';
@@ -68,6 +68,12 @@
     void controller.commit(...request);
   }
   let draft = $state(initial ? { ...initial.draft } : createNewJobDraft());
+  // The dialog has two screens: what to download, then that one job. Opened with a job, it starts on the second.
+  let picking = $state(!initial);
+  let chosen = $state(Boolean(initial));
+  let composer = $state<HTMLElement>();
+  // The second screen is never shorter than the first was: the dialog does not shrink on the way in.
+  let pickerHeight = $state(0);
   const initialChoice = untrack(() => draft.choice);
   // Settings the dialog was opened with belong to that kind of job. They are
   // its starting point: the panels show them, and edits are made on top.
@@ -108,19 +114,20 @@
   let profileSections = $state(profileSettingsSections({}));
   let importBaseline = $state<ImportOptions | null>(null);
   let csvBaseline = $state<Schema<'CsvSettingsPatchDto'> | null>(null);
-  type OptionsTab = 'import' | 'filtering' | 'ranking' | 'download' | 'review';
-  let optionsTab = $state<OptionsTab>('download');
+  type OptionsTab = 'import' | 'filtering' | 'ranking' | 'download';
+  let optionsTab = $state<OptionsTab | null>(null);
   let preview = $state<PreviewState>({ summary: null, loading: false, branches: new Map(), error: null });
-  let conditionPanel = $state<ReturnType<typeof SearchConfigPanel>>();
   type ConditionFamily = 'track' | 'album' | 'mixed';
   type ConditionSession = { baseline: SearchConditions; values: SearchConditions };
   let conditionSessions = $state<Record<ConditionFamily, ConditionSession | null>>({ track: null, album: null, mixed: null });
   const conditionFingerprints = new Map<ConditionFamily, string>();
   let family = $derived<ConditionFamily>(draft.choice === 'song' ? 'track' : draft.choice === 'album' ? 'album' : 'mixed');
   let conditionSession = $derived(conditionSessions[family]);
-  let filteringCustomized = $derived(profileSections.filtering || Boolean(conditionSession && JSON.stringify({ common: conditionSession.values.common, track: conditionSession.values.track, album: conditionSession.values.album })
-    !== JSON.stringify({ common: conditionSession.baseline.common, track: conditionSession.baseline.track, album: conditionSession.baseline.album })));
-  let rankingCustomized = $derived(profileSections.ranking || Boolean(conditionSession && JSON.stringify(conditionSession.values.ranking) !== JSON.stringify(conditionSession.baseline.ranking)));
+  let filteringCustomized = $derived(profileSections.filtering || Boolean(conditionSession && conditionsSectionDiffers(conditionSession.values, conditionSession.baseline, 'filtering')));
+  let rankingCustomized = $derived(profileSections.ranking || Boolean(conditionSession && conditionsSectionDiffers(conditionSession.values, conditionSession.baseline, 'ranking')));
+  // A section holds conditions at all: there is something to clear.
+  let filteringSet = $derived(Boolean(conditionSession && conditionsSectionSet(conditionSession.values, 'filtering')));
+  let rankingSet = $derived(Boolean(conditionSession && conditionsSectionSet(conditionSession.values, 'ranking')));
   let downloadValues = $state<DownloadOptions | null>(null);
   let downloadBaseline = $state<DownloadOptions | null>(null);
   let reviewedDownloadOptions: DownloadOptions | null = null;
@@ -146,13 +153,12 @@
   let optionTabs = $derived([
     ...(hasImportOptions ? [{ id: 'import' as const, label: 'Import options',
       customized: profileSections.import || importOptionsCustomized(importOptions, importBaseline ?? createImportOptions())
-        || draft.choice === 'csv' && (profileSections.csv || Object.keys(changedOptions(csvMapping, csvBaseline ?? {})).length > 0) }] : []),
+        || draft.choice === 'csv' && (profileSections.csv || Object.keys(changedOptions(csvMapping, csvBaseline ?? {})).length > 0), plain: true }] : []),
     ...(draft.choice !== 'soulseek-link' ? [
-      { id: 'filtering' as const, label: 'Filtering', customized: filteringCustomized },
-      { id: 'ranking' as const, label: 'Ranking', customized: rankingCustomized },
+      { id: 'filtering' as const, label: 'Filtering', customized: filteringCustomized, clearable: filteringSet },
+      { id: 'ranking' as const, label: 'Ranking', customized: rankingCustomized, clearable: rankingSet },
     ] : []),
-    { id: 'download' as const, label: 'Download', customized: downloadCustomized },
-    ...(preview.summary ? [{ id: 'review' as const, label: 'Review' }] : []),
+    { id: 'download' as const, label: 'Download', customized: downloadCustomized, plain: true },
   ]);
   let fileName = $state('');
   let uploading = $state(false);
@@ -277,8 +283,6 @@
 
   onMount(() => {
     const unsubscribe = controller.subscribe((state) => {
-      if (state.summary && state.summary.previewId !== preview.summary?.previewId) optionsTab = 'review';
-      else if (!state.summary && optionsTab === 'review') optionsTab = 'download';
       preview = state;
       // A review of a wishlist item starts from what the item excludes now.
       review.showExcluded().catch(cause => {
@@ -339,13 +343,38 @@
     showDraftInField();
   }
 
+  function resetSection(section: OptionsTab): void {
+    if (section === 'import') {
+      importOptions = { ...(importBaseline ?? createImportOptions()) };
+      if (draft.choice === 'csv') csvMapping = { ...(csvBaseline ?? {}) };
+      invalidatePreview();
+    } else if (section === 'download') {
+      if (downloadBaseline) downloadValues = { ...downloadBaseline };
+    } else if (conditionSession) conditionSession.values = replaceConditionsSection(conditionSession.values, section, conditionSession.baseline, family === 'mixed');
+  }
+  function clearSection(section: OptionsTab): void {
+    if (conditionSession && (section === 'filtering' || section === 'ranking'))
+      conditionSession.values = replaceConditionsSection(conditionSession.values, section, createEmptySearchConditions(), family === 'mixed');
+  }
+  // Every section back to what the job started from. Profiles are a choice of their own, and stay.
+  let settingsCustomized = $derived(optionTabs.some(tab => tab.customized));
+  function resetSettings(): void {
+    for (const tab of optionTabs) resetSection(tab.id);
+  }
+
   function choose(choice: NewJobChoice): void {
     if (preview.committing) return;
+    pickerHeight = document.querySelector('.new-job-type-nav')?.closest<HTMLElement>('.modal-body')?.offsetHeight ?? pickerHeight;
+    picking = false;
+    void tick().then(() => composer?.querySelector<HTMLElement>('.new-job-config :is(input:not([type="file"]), textarea)')?.focus());
+    // Back to the type it was: the job is as it was left.
+    if (chosen && choice === draft.choice) return;
+    chosen = true;
     upload?.abort();
     upload = null;
     uploading = false;
     fileName = '';
-    optionsTab = 'download';
+    optionsTab = null;
     const next = { ...draft, choice, artifactId: null, fileInput: 'upload' as const };
     next.artistId = null;
     if (choice === 'song' || choice === 'album' || choice === 'artist') {
@@ -363,7 +392,6 @@
 
   function invalidatePreview(): void {
     if (preview.committing) return;
-    if (optionsTab === 'review') optionsTab = 'download';
     controller.stop();
     automaticStart = false;
     preview = { summary: null, loading: false, branches: new Map(), error: null };
@@ -482,25 +510,14 @@
 
 </script>
 
-<Modal title={heading} label={target ? heading : 'Automatic download'} closeLabel="Close automatic download" wide locked={Boolean(preview.committing) || saving} {onclose}>
-<section class="new-job-composer" aria-label={target ? heading : 'Automatic download'}>
-  <div class="new-job-layout" inert={preparing || preview.committing ? true : undefined}>
-    <JobTypeNav value={draft.choice} onchange={choose} searchesOnly={searchOnly} />
-    <div class="new-job-workspace">
+<Modal title={heading} heading={composerHeading} label={target ? heading : 'Automatic download'} closeLabel="Close automatic download" top flush={!picking} wide={!picking && Boolean(preview.summary)} locked={Boolean(preview.committing) || saving} {onclose}>
+{#if picking}
+  <JobTypeNav value={chosen ? draft.choice : null} onchange={choose} searchesOnly={searchOnly} />
+{:else}
+<section class="new-job-composer" aria-label={target ? heading : 'Automatic download'} bind:this={composer} style:min-height={pickerHeight ? `${pickerHeight}px` : undefined}>
+  <div class="new-job-workspace" inert={preparing || preview.committing ? true : undefined}>
+    <div class="new-job-layout" class:reviewing={Boolean(preview.summary)}>
       <div class="new-job-scroll-area">
-        <header class="new-job-current-choice"><div><strong>{choiceMetadata.label}</strong><small>{choiceMetadata.detail}</small>
-          <!-- What the input needs, with the manual's section for it. -->
-          {#if draft.choice === 'csv'}
-            <HelpPopover title="CSV file" testId="csv-input-help">A row with a track title is a song; a row without one is an album. Only a title or album column is needed, and columns with common names are found automatically. <ManualLink topic="csvInput">CSV files</ManualLink></HelpPopover>
-          {:else if draft.choice === 'list'}
-            <HelpPopover title="List file" testId="list-input-help">One input per line: a search string, a URL or the path of another file. Conditions for that line can follow it, separated by at least two spaces or a tab. <ManualLink topic="listInput">List files</ManualLink></HelpPopover>
-          {:else if draft.choice === 'spotify'}
-            <HelpPopover title="Spotify input" testId="spotify-input-help"><span>Uses the <SettingLink section="spotify-id">Spotify app set in Settings</SettingLink>. Playlists and liked music also need a one-time login, and playlists must be your own or ones you collaborate on.</span> <ManualLink topic="spotifyInput">Setting up Spotify</ManualLink></HelpPopover>
-          {:else if draft.choice === 'soundcloud'}
-            <HelpPopover title="SoundCloud input" testId="soundcloud-input-help"><span>SoundCloud needs an <SettingLink setting="soundcloud-token">OAuth token</SettingLink>, also for public items.</span> <ManualLink topic="soundcloudInput">Setting up SoundCloud</ManualLink></HelpPopover>
-          {/if}</div>
-          <ProfilePicker value={profileNames} applied={appliedProfiles} disabled={Boolean(preview.committing)} onchange={selectProfiles} quiet />
-        </header>
         {#if draft.choice === 'artist' && !indexRelations}
           <p class="new-job-artist-note" data-testid="new-job-artist-off">Artists need the server to know every artist's releases. <SettingLink setting="index-relations">Turn on index-relations in Settings</SettingLink>.</p>
         {:else if draft.choice === 'artist' && !indexRelations?.ready}
@@ -519,14 +536,14 @@
               onfocusout={(event) => { if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) searchEngaged = false; }}>
               {#if draft.choice === 'artist'}
                 <!-- The same field, naming an artist only. One is chosen from the suggestions: a name alone could be several artists. -->
-                <SearchField id="new-job-search" artistOnly highlightFirst placeholder="Artist…" engaged={searchEngaged} compact
+                <SearchField id="new-job-search" floating artistOnly highlightFirst placeholder="Artist…" engaged={searchEngaged} compact
                   value={{ resultMode: 'album', mode: 'simple', query: draft.artist, artist: '', title: '' }}
                   searchCompletions={searchCompletions ?? { covers: false, index: 'full', ready: true }}
                   onchange={(next) => change({ ...draft, artist: next.query, artistId: next.query === draft.artist ? draft.artistId : null })}
                   onartist={(artist) => change({ ...draft, artist: artist.artist, artistId: artist.id ?? null })} ondownload={() => void plan(true)} />
               {:else}
                 <!-- The search bar of the top of the page, without its mode picker: the type list beside it chooses. -->
-                <SearchField id="new-job-search" value={field} placeholder={draft.choice === 'album' ? 'Album title…' : 'Song title…'}
+                <SearchField id="new-job-search" floating value={field} placeholder={draft.choice === 'album' ? 'Album title…' : 'Song title…'}
                   {searchCompletions} engaged={searchEngaged} compact onchange={changeField} ondownload={() => void plan(true)} />
               {/if}
             </div>
@@ -537,56 +554,53 @@
             {#if artistSource}{@render artistReleasesChoice()}{/if}
           {/if}
           <section class="new-job-job-settings" aria-labelledby="new-job-settings-title">
-            <h3 id="new-job-settings-title" class="new-job-settings-title">Settings</h3>
-            <div class="new-job-options-header">
-              <PageTabs variant="segmented" id="new-job-options" label="Job options" items={optionTabs} value={optionsTab} onchange={(tab) => (optionsTab = tab)} />
-              <div class="search-config-actions quiet-buttons">
-                {#if optionsTab === 'filtering' || optionsTab === 'ranking'}
-                  <button class="button" type="button" data-testid="search-config-clear" disabled={Boolean(settingsError) || !conditionPanel} onclick={() => conditionPanel?.clearActiveTab()}>Clear</button>
-                  <button class="button" type="button" data-testid="search-config-reset" disabled={Boolean(settingsError) || !conditionPanel} onclick={() => conditionPanel?.resetActiveTab()}>Reset</button>
-                {:else if optionsTab === 'review'}
-                  <button class="button" type="button" data-testid="new-job-selection-toggle" disabled={review.awaitingExcluded} onclick={() => review.toggleAll()}>{review.all ? 'Deselect all' : 'Select all'}</button>
-                {:else}
-                  <button class="button" type="button" data-testid="new-job-options-reset" disabled={!downloadBaseline || Boolean(settingsError)} onclick={() => {
-                    if (optionsTab === 'import') {
-                      importOptions = { ...(importBaseline ?? createImportOptions()) };
-                      if (draft.choice === 'csv') csvMapping = { ...(csvBaseline ?? {}) };
-                      invalidatePreview();
-                    } else if (downloadBaseline) {
-                      downloadValues = { ...downloadBaseline };
-                    }
-                  }}>Reset</button>
-                {/if}
+            <div class="new-job-settings-heading">
+              <h3 id="new-job-settings-title" class="new-job-settings-title">Settings</h3>
+              <div class="new-job-settings-actions quiet-buttons">
+                {#if settingsCustomized}<button class="button" type="button" data-testid="new-job-settings-reset" disabled={!downloadBaseline || Boolean(settingsError)} onclick={resetSettings}>Reset</button>{/if}
+                <ProfilePicker value={profileNames} applied={appliedProfiles} disabled={Boolean(preview.committing)} onchange={selectProfiles} quiet />
               </div>
             </div>
-            <div id="new-job-options-panel" class="new-job-options-panel" role="tabpanel" aria-labelledby={`new-job-options-${optionsTab}`}>
-              {#if optionsTab === 'review' && preview.summary}
-                <section class="new-job-preview">
-                  {@render branch(null, 0)}
-                </section>
-              {:else if settingsLoading && !downloadBaseline}<LoadingIndicator label="Loading effective settings" />
+            <SettingsRows id="new-job-options" testId="new-job" sections={optionTabs} bind:open={optionsTab} disabled={!downloadBaseline || Boolean(settingsError)}
+              onreset={resetSection} onclear={clearSection}>
+              {#snippet panel(section)}
+              {#if settingsLoading && !downloadBaseline}<LoadingIndicator label="Loading effective settings" />
               {:else if settingsError}<p role="alert">{settingsError.message}</p><button type="button" data-testid="new-job-settings-retry" onclick={() => settingsRetry++}>Retry settings</button>
-              {:else if optionsTab === 'import'}
+              {:else if section === 'import'}
                 <div class="config-sections">
                   <ImportOptionsPanel value={importOptions} upgrade={!artistSource} onchange={(value) => { invalidatePreview(); importOptions = value; }} />
                   {#if draft.choice === 'csv'}
                     <CsvMapping value={csvMapping} onchange={(value) => { invalidatePreview(); csvMapping = value; }} />
                   {/if}
                 </div>
-              {:else if (optionsTab === 'filtering' || optionsTab === 'ranking') && conditionSession}
-                <SearchConfigPanel bind:this={conditionPanel} showActions={false} mode={family === 'album' ? 'album' : 'track'} configurationFamily={family}
+              {:else if (section === 'filtering' || section === 'ranking') && conditionSession}
+                <SearchConfigPanel showActions={false} mode={family === 'album' ? 'album' : 'track'} configurationFamily={family}
                   bind:conditions={conditionSession.values} loadDefaults={() => conditionSession!.baseline}
-                  section={optionsTab === 'filtering' ? 'conditions' : 'ranking'} embedded automatic singleItem={family !== 'mixed'} />
-              {:else if optionsTab === 'download' && downloadValues}
+                  section={section === 'filtering' ? 'conditions' : 'ranking'} embedded automatic singleItem={family !== 'mixed'} />
+              {:else if section === 'download' && downloadValues}
                 <DownloadOptionsPanel bind:value={downloadValues} capabilities={downloadCapabilities} />
               {/if}
-            </div>
+              {/snippet}
+            </SettingsRows>
           </section>
         </div>
         {#if error || preview.error || preview.summary?.state === 'Expired'}<p class="mutation-status rejected" role="alert">{(error ?? preview.error)?.message ?? 'This preview has expired. Review it again before starting.'}</p>{/if}
         {#if uploading}<p role="status">Uploading source file…</p>{/if}
         {#if wrong}<p class="new-job-wrong-note" data-testid="new-job-wrong-note">{target ? 'Saving searches for this item again' : 'This replaces the wrong download'}{wrong.deleteFiles ? ', and deletes the files of the wrong download.' : '. Its files are kept.'}</p>{/if}
       </div>
+      {#if preview.summary}
+        <!-- What the job would start, beside what it was made from. -->
+        <aside class="new-job-review" aria-label="Review">
+          <header>
+            <strong>Review</strong>
+            <button class="button quiet" type="button" data-testid="new-job-selection-toggle" disabled={review.awaitingExcluded} onclick={() => review.toggleAll()}>{review.all ? 'Deselect all' : 'Select all'}</button>
+          </header>
+          <section class="new-job-preview">
+            {@render branch(null, 0)}
+          </section>
+        </aside>
+      {/if}
+    </div>
       <footer class="new-job-footer">
         {#if target && preview.summary}
           {@const left = Number(preview.summary.selectableNodeCount) - review.selectedCount}
@@ -619,10 +633,29 @@
           </div>
         {/if}
       </footer>
-    </div>
   </div>
 </section>
+{/if}
 </Modal>
+
+{#snippet composerHeading()}
+  <span class="new-job-heading">
+    {#if !picking}<button type="button" class="button quiet new-job-back" data-testid="new-job-back" aria-label="Choose another type" disabled={preparing || Boolean(preview.committing) || saving} onclick={() => (picking = true)}><Icon name="arrow-left" /></button>{/if}
+    <span>{heading}</span>
+    {#if !picking}<span class="badge new-job-type-badge" data-testid="new-job-type">{choiceMetadata.label}</span>
+          <!-- What the input needs, with the manual's section for it. -->
+          {#if draft.choice === 'csv'}
+            <HelpPopover title="CSV file" testId="csv-input-help">A row with a track title is a song; a row without one is an album. Only a title or album column is needed, and columns with common names are found automatically. <ManualLink topic="csvInput">CSV files</ManualLink></HelpPopover>
+          {:else if draft.choice === 'list'}
+            <HelpPopover title="List file" testId="list-input-help">One input per line: a search string, a URL or the path of another file. Conditions for that line can follow it, separated by at least two spaces or a tab. <ManualLink topic="listInput">List files</ManualLink></HelpPopover>
+          {:else if draft.choice === 'spotify'}
+            <HelpPopover title="Spotify input" testId="spotify-input-help"><span>Uses the <SettingLink section="spotify-id">Spotify app set in Settings</SettingLink>. Playlists and liked music also need a one-time login, and playlists must be your own or ones you collaborate on.</span> <ManualLink topic="spotifyInput">Setting up Spotify</ManualLink></HelpPopover>
+          {:else if draft.choice === 'soundcloud'}
+            <HelpPopover title="SoundCloud input" testId="soundcloud-input-help"><span>SoundCloud needs an <SettingLink setting="soundcloud-token">OAuth token</SettingLink>, also for public items.</span> <ManualLink topic="soundcloudInput">Setting up SoundCloud</ManualLink></HelpPopover>
+          {/if}
+    {/if}
+  </span>
+{/snippet}
 
 {#snippet artistReleasesChoice()}
   <div class="new-job-source-mode new-job-artist-releases">

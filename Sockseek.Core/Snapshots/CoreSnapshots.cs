@@ -406,7 +406,8 @@ public record JobSnapshotHeader(
     bool CanCancel,
     string? SourceDetail = null,
     JobRetention Retention = JobRetention.History,
-    bool Unlisted = false);
+    bool Unlisted = false,
+    bool SourceArtist = false);
 
 public sealed record JobSnapshot : JobSnapshotHeader
 {

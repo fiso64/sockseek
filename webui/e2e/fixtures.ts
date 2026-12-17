@@ -50,6 +50,12 @@ const webRoot = fileURLToPath(new URL('../dist/', import.meta.url));
 
 /** Selects an element's text with a mouse drag across it, as a person would, and returns the selection. */
 /** Picks a search mode by its name; the group modes are a mode plus the "Group copies" switch. */
+/** Opens a settings row of the automatic download dialog, unless it is open already. */
+export async function openJobSetting(scope: Page | Locator, section: 'import' | 'filtering' | 'ranking' | 'download'): Promise<void> {
+  const row = scope.locator(`#new-job-options-${section}`);
+  if (await row.getAttribute('aria-expanded') !== 'true') await row.click();
+}
+
 export async function chooseSearchMode(page: Page, label: string): Promise<void> {
   const group = label === 'Song Groups' || label === 'Album Groups';
   const family = label === 'Song Groups' ? 'Track Search' : label === 'Album Groups' ? 'Album Search' : label;

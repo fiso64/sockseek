@@ -194,10 +194,18 @@ export function focusMenuItem(node: HTMLElement | undefined, last = false): void
   if (node) menuItemsOf(node).at(last ? -1 : 0)?.focus();
 }
 
+// Whether the user last acted with the pointer: a menu opened that way has no item to point out.
+let byPointer = false;
+if (typeof window !== 'undefined') {
+  window.addEventListener('pointerdown', () => (byPointer = true), true);
+  window.addEventListener('keydown', () => (byPointer = false), true);
+}
+
 /**
- * Keyboard use of a menu: the first item takes the focus when the menu opens,
- * and the arrow keys, Home and End move between its items. Items of a submenu
- * belong to that menu.
+ * Keyboard use of a menu: opened from the keyboard, its first item takes the
+ * focus; opened with the pointer, the menu itself does, so no item is marked
+ * before the user moves to one. The arrow keys, Home and End move between its
+ * items. Items of a submenu belong to that menu.
  */
 export function menuKeys(node: HTMLElement, options: { focus?: boolean } = {}): { destroy: () => void } {
   const keydown = (event: KeyboardEvent) => {
@@ -212,7 +220,11 @@ export function menuKeys(node: HTMLElement, options: { focus?: boolean } = {}): 
     next.focus();
   };
   node.addEventListener('keydown', keydown);
-  if (options.focus !== false) queueMicrotask(() => focusMenuItem(node));
+  if (options.focus !== false) queueMicrotask(() => {
+    if (!byPointer) return focusMenuItem(node);
+    node.tabIndex = -1;
+    node.focus();
+  });
   return { destroy: () => node.removeEventListener('keydown', keydown) };
 }
 

@@ -624,15 +624,12 @@ a.linkified { padding-block: 2px; }
 .search-history-open[aria-disabled="true"] { cursor: default; }
 /* Names of other wishlists can be long. */
 .wishlist-item-menu .submenu-panel .menu-item { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* Wide enough for the longest condition label to stay on one line in its half-width card. */
-.popover-panel.modal:has(> .modal-body > .wishlist-settings) { width: min(45rem, calc(100vw - 48px)); }
-/* One height for every tab; the open tab scrolls between the tabs and the footer. */
-.wishlist-settings { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 12px; height: min(560px, calc(100dvh - 150px)); }
-.wishlist-settings.new { grid-template-rows: auto auto minmax(0, 1fr) auto; }
-.wishlist-settings-name { display: grid; gap: 6px; color: var(--muted); font-size: var(--font-sm); }
+/* The settings scroll; the footer stays under them. */
+.wishlist-settings { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.wishlist-settings-name { flex: none; display: grid; gap: 6px; padding: 16px 16px 0; color: var(--muted); font-size: var(--font-sm); }
 .wishlist-settings-name .field { width: 100%; min-height: 36px; padding: 6px 12px; font-size: var(--font-md); }
-.wishlist-settings-panel { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-.wishlist-settings-fields { display: grid; gap: 16px; }
+.wishlist-settings-panel { min-height: 0; overflow-y: auto; overscroll-behavior: contain; flex: 1; display: grid; grid-auto-rows: max-content; align-content: start; gap: 12px; padding: 16px; }
+.wishlist-settings-heading { margin: 4px 0 -4px; font-size: var(--font-base); font-weight: 600; }
 /* The dialog's heading: the wishlist's name with its rename button, or the field that renames it. */
 .wishlist-settings-title { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .wishlist-settings-title > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -640,8 +637,7 @@ a.linkified { padding-block: 2px; }
 .wishlist-settings-title .field { width: min(320px, 60vw); min-height: 34px; margin: -3px 0; padding: 4px 10px; font: inherit; }
 .wishlist-settings .setting-rows > li { padding-inline: 14px; }
 /* Outweighs the tabs' own bottom margin: the dialog's gap spaces them. */
-.wishlist-settings > .page-tabs.segmented-tabs { justify-self: start; margin-bottom: 0; }
-.wishlist-settings-footer { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding-top: 12px; border-top: 1px solid var(--panel-border); }
+.wishlist-settings-footer { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--panel-border); }
 .wishlist-settings-footer > .danger:first-child { margin-right: auto; }
 .wishlist-settings-confirm { margin-right: auto; color: var(--muted); font-size: var(--font-sm); }
 .wrong-download { display: grid; gap: 14px; padding: 0 4px 4px; }
@@ -3235,60 +3231,40 @@ body:has(.floating-selection-actions) .app-notifications { bottom: calc(clamp(20
 /* Jobs: automatic jobs, imports, and review-before-start planning. */
 .new-job-button > span { font-size: var(--font-lg); line-height: 1; }
 
-.new-job-composer {
-  min-height: 0;
-  height: 100%;
-  display: grid;
-  grid-template-rows: minmax(0, 1fr);
-  overflow: hidden;
-  border-radius: inherit;
-  background: var(--surface);
-}
-.new-job-layout {
-  min-height: 0;
-  height: 100%;
-  display: grid;
-  grid-template-columns: 220px minmax(0, 1fr);
-}
-.new-job-type-nav {
-  min-width: 0;
-  overflow-y: auto;
-  padding: 12px 8px;
-  border-right: 1px solid var(--border);
-}
-.new-job-type-nav section + section { margin-top: 12px; }
-.new-job-type-nav h3,
-.new-job-source-disclosure summary {
-  margin: 0 8px 4px;
-  color: var(--muted);
-  font-size: var(--font-sm);
-  font-weight: 600;
-}
+.new-job-composer, .new-job-workspace { min-width: 0; min-height: 0; flex: 1 1 auto; display: flex; flex-direction: column; overflow: hidden; }
+.new-job-composer { border-radius: inherit; background: var(--surface); }
+.new-job-layout { min-width: 0; min-height: 0; flex: 1 1 auto; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.new-job-layout.reviewing { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.new-job-review { min-width: 0; min-height: 0; overflow-y: auto; display: grid; align-content: start; gap: 8px; padding: 12px 16px 16px; border-left: 1px solid var(--border); background: var(--surface-dim); }
+.new-job-review > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; }
+.new-job-heading { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.new-job-back { width: 32px; height: 32px; display: grid; place-items: center; margin-left: -8px; padding: 0; border-radius: var(--radius-md); }
+.new-job-back .app-icon { --app-icon-size: 16px; }
+.new-job-type-badge { padding: 2px 8px; border-radius: 999px; color: var(--accent-text); font-size: var(--font-xs); font-weight: 500; }
+.new-job-type-nav { min-width: 0; display: grid; gap: 16px; }
+.new-job-type-nav section { min-width: 0; display: grid; gap: 8px; }
+.new-job-type-nav h3 { margin: 0; color: var(--muted); font-size: var(--font-md); font-weight: 600; }
+.new-job-type-nav p { margin: -4px 0 0; color: var(--muted); font-size: var(--font-sm); }
+.new-job-type-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .new-job-type-choice {
-  width: 100%;
   min-width: 0;
-  min-height: 36px;
+  min-height: 40px;
   display: grid;
   grid-template-columns: 22px minmax(0, 1fr);
   align-items: center;
   gap: 8px;
-  padding: 6px 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
   border-radius: var(--radius-md);
+  color: var(--text);
   text-align: left;
 }
 .new-job-type-choice .app-icon { --app-icon-size: 17px; color: var(--muted); }
-.new-job-type-choice + .new-job-type-choice { margin-top: 4px; }
 .new-job-type-choice.active .app-icon { color: inherit; }
-.new-job-type-choice > span { min-width: 0; display: grid; gap: 1px; }
-.new-job-type-choice strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-sm); font-weight: 600; }
-.new-job-type-choice small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--font-2xs); }
-.new-job-workspace {
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-  display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
-}
+.new-job-type-choice strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-md); font-weight: 600; }
+.new-job-type-choice small { color: var(--muted); font-size: var(--font-sm); font-weight: 400; line-height: 1.35; }
+.new-job-type-choice .job-kind-mark { margin: 0; }
+.new-job-type-choices.leading .new-job-type-choice { grid-template-columns: minmax(0, 1fr); align-content: start; justify-items: start; gap: 10px; padding: 14px 12px; border-color: var(--border-strong); }
 .new-job-scroll-area {
   min-width: 0;
   min-height: 0;
@@ -3298,11 +3274,6 @@ body:has(.floating-selection-actions) .app-notifications { bottom: calc(clamp(20
   gap: 12px;
   padding: 16px;
 }
-.new-job-current-choice { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-bottom: 2px; }
-.new-job-current-choice > div { min-width: 0; display: flex; align-items: baseline; gap: 8px; }
-.new-job-current-choice strong { font-size: var(--font-base); font-weight: 600; }
-.new-job-current-choice .help-popover { align-self: center; }
-.new-job-current-choice small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--font-xs); }
 .new-job-config { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: 8px; }
 /* Room above for the labels the split fields carry on their border. */
 .new-job-search { position: relative; grid-column: 1 / -1; min-width: 0; margin-top: 4px; }
@@ -3330,14 +3301,12 @@ body:has(.floating-selection-actions) .app-notifications { bottom: calc(clamp(20
 .settings-disclosure-customized { width: 7px; height: 7px; flex: 0 0 7px; border-radius: 50%; background: var(--accent); }
 /* Sets the options apart from what is being downloaded, at the weight of the pane's own title. */
 .new-job-settings-title { margin: 10px 0 8px; font-size: var(--font-base); font-weight: 600; }
-.new-job-options-header { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
-.new-job-job-settings .new-job-options-header .page-tabs { position: static; min-width: 0; margin-bottom: 0; }
-.new-job-options-header .search-config-actions { flex-shrink: 0; margin-inline-start: auto; }
+.new-job-settings-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.new-job-settings-actions { display: flex; align-items: center; gap: 4px; }
+.new-job-settings-actions > .button { min-height: 32px; padding: 4px 8px; border-radius: var(--radius-md); font-size: var(--font-sm); }
 .search-config-header .search-config-close { margin-left: 0; }
-.new-job-options-panel { min-width: 0; container: search-config / inline-size; }
-.new-job-options-panel .search-config-flow { padding-top: 0; }
-.new-job-options-panel .config-section { padding: 12px; }
 .new-job-footer {
+  flex-shrink: 0;
   min-width: 0;
   min-height: 60px;
   display: flex;
@@ -3479,30 +3448,14 @@ body:has(.floating-selection-actions) .app-notifications { bottom: calc(clamp(20
 .page-empty-state { margin: clamp(34px, 8vh, 78px) auto; padding-inline: 20px; }
 .inline-empty-state { justify-items: start; padding-block: 12px; text-align: left; }
 
-@media (max-width: 900px) {
-  .new-job-layout { grid-template-columns: 190px minmax(0, 1fr); }
-}
 @media (max-width: 640px) {
-  .new-job-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-  .new-job-type-nav {
-    display: flex;
-    gap: 8px;
-    overflow-x: auto;
-    overflow-y: hidden;
-    padding: 8px;
-    border-right: 0;
-    border-bottom: 1px solid var(--border);
-  }
-  .new-job-type-nav section { flex: 0 0 auto; display: flex; align-items: center; gap: 4px; }
-  .new-job-type-nav section + section { margin-top: 0; }
-  .new-job-type-nav h3 { display: none; }
-  .new-job-type-choice { width: auto; min-height: 36px; grid-template-columns: 18px auto; padding: 4px 8px; }
-  .new-job-type-choice + .new-job-type-choice { margin-top: 0; }
-  .new-job-type-choice .app-icon { --app-icon-size: 15px; }
-  .new-job-type-choice small { display: none; }
+  /* The review follows the job, and the two scroll as one. */
+  .new-job-layout.reviewing { display: block; overflow-y: auto; }
+  .new-job-layout.reviewing > * { overflow: visible; }
+  .new-job-review { border-left: 0; border-top: 1px solid var(--border); }
+  .new-job-type-choices:not(.leading) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .new-job-scroll-area { padding: 12px; }
   .new-job-footer { padding-inline: 16px; }
-  .new-job-current-choice small { display: none; }
   .new-job-config { grid-template-columns: minmax(0, 1fr); }
   .new-job-source-field, .new-job-drop-zone, .new-job-source-mode, .new-job-job-settings { grid-column: 1; }
   .new-job-segmented { width: 100%; }
@@ -3578,22 +3531,6 @@ body:has(.floating-selection-actions) .app-notifications { bottom: calc(clamp(20
 
 .text-button { padding: 4px 8px; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--accent-text); font-size: var(--font-md); cursor: pointer; }
 .text-button:hover { background: var(--surface-subtle); }
-
-.new-job-source-disclosure { margin-top: 12px; }
-.new-job-source-disclosure summary { min-height: 36px; display: flex; align-items: center; gap: 6px; padding: 0 8px; margin: 0 0 4px; cursor: pointer; border-radius: var(--radius-md); list-style: none; }
-.new-job-source-disclosure summary::-webkit-details-marker { display: none; }
-.new-job-source-disclosure summary::after {
-  content: ""; width: 5px; height: 5px; margin-left: auto; border: solid currentColor; border-width: 0 1.5px 1.5px 0;
-  transform: translateY(-2px) rotate(45deg); transition: transform 120ms ease;
-}
-.new-job-source-disclosure[open] summary::after { transform: translateY(1px) rotate(-135deg); }
-.new-job-source-disclosure summary:hover { background: var(--surface-subtle); color: var(--text); }
-.new-job-source-disclosure p { margin: 6px 8px 8px; font-size: var(--font-xs); line-height: 1.5; color: var(--muted); }
-@media (max-width: 640px) {
-  .new-job-source-disclosure { margin-top: 0; flex: 0 0 auto; }
-  .new-job-source-options { display: flex; align-items: center; gap: 4px; }
-  .new-job-source-options p { width: 160px; flex: 0 0 auto; }
-}
 
 /* The keyboard cursor is drawn in the text colour, apart from the accent of the selection. */
 [data-keyboard-item].keyboard-current {

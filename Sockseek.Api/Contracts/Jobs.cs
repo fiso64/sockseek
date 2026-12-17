@@ -51,7 +51,9 @@ public sealed record JobDisplayFieldsDto(
     DateTimeOffset? CreatedAtUtc,
     SearchDefaultProjectionKind? SearchDefaultProjection = null,
     bool? SearchGroupResults = null,
-    string? SourceDetail = null);
+    string? SourceDetail = null,
+    // The job reads an artist's releases, or is the list of them.
+    bool SourceArtist = false);
 
 /// <summary>
 /// A cohesive replacement for job lifecycle state. Nullable failure and timing fields

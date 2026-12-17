@@ -28,7 +28,7 @@
   import { randomUUID } from '../../app/uuid';
   import type { SearchesView } from '../../app/navigation';
   import { jobName } from '../jobs/kind';
-  import { newJobStartFromRerun, type NewJobStart, type WishlistTarget } from '../jobs/submission';
+  import { createNewJobDraft, newJobStartFromRerun, type NewJobStart, type WishlistTarget } from '../jobs/submission';
 
   type Wishlist = Schema<'WishlistDto'>;
   type Item = Schema<'WishlistItemDto'>;
@@ -148,13 +148,21 @@
   // The add button opens the bar in its place, for this wishlist.
   let addingTo = $state<string | null>(null);
   let adding = $derived(addingTo != null && addingTo === selectedId);
-  let addModeChosen = $state<{ wishlistId: string; mode: 'track' | 'album' } | null>(null);
-  let addMode = $derived.by((): 'track' | 'album' => {
+  // What the add button adds: what was chosen last, else what the wishlist was last given.
+  // A track or an album is typed in place; an artist is chosen in the dialog.
+  type AddMode = 'track' | 'album' | 'artist';
+  let addModeChosen = $state<{ wishlistId: string; mode: AddMode } | null>(null);
+  const isArtist = (job: Item['request']['job']) => job.kind === 'Extract' && /musicbrainz\.org\/artist\//i.test(job.input ?? '');
+  let addMode = $derived.by((): AddMode => {
     if (addModeChosen?.wishlistId === selectedId) return addModeChosen.mode;
-    const last = (rows ?? []).filter(item => item.request.job.kind !== 'Extract')
+    const last = (rows ?? []).filter(item => item.request.job.kind !== 'Extract' || isArtist(item.request.job))
       .reduce<Item | null>((latest, item) => !latest || item.addedAtUtc > latest.addedAtUtc ? item : latest, null);
-    return last?.request.job.kind === 'Song' ? 'track' : 'album';
+    return !last ? 'album' : isArtist(last.request.job) ? 'artist' : last.request.job.kind === 'Song' ? 'track' : 'album';
   });
+  function addArtist(): void {
+    addModeChosen = { wishlistId: selectedId!, mode: 'artist' };
+    oncompose({ wishlist: selected! }, { draft: { ...createNewJobDraft(), choice: 'artist' }, profileNames: [] });
+  }
 
   function addItem(request: Schema<'WishlistItemRequestDto'>): void {
     const wishlist = selected!;
@@ -382,7 +390,7 @@
             <span class="page-summary" data-testid="page-summary">{summary(selected)}</span>
           </div>
           {#if adding}
-            <WishlistAddBar mode={addMode} {searchCompletions} disabled={!connected}
+            <WishlistAddBar mode={addMode === 'track' ? 'track' : 'album'} {searchCompletions} disabled={!connected}
               onmode={(mode) => (addModeChosen = { wishlistId: selectedId!, mode })} onadd={addItem}
               more={!searchOnly} onmore={(start) => { addingTo = null; oncompose({ wishlist: selected! }, start); }} onclose={() => (addingTo = null)} />
           {:else if rows?.length}
@@ -525,12 +533,14 @@
 
 {#snippet add()}
   <!-- The button adds what was added last; its arrow offers the other kind and the full dialog. -->
-  <SplitButton label={addMode === 'album' ? 'Add album' : 'Add track'} icon="plus" tinted testId="wishlist-add" disabled={!connected}
-    onclick={() => (addingTo = selectedId)} menuLabel="Choose what to add"
+  <SplitButton label={addMode === 'artist' ? 'Add artist' : addMode === 'album' ? 'Add album' : 'Add track'} icon="plus" tinted testId="wishlist-add" disabled={!connected}
+    onclick={() => { if (addMode === 'artist') addArtist(); else addingTo = selectedId; }} menuLabel="Choose what to add"
     items={[
       ...(['track', 'album'] as const).map(mode => ({ id: mode, label: mode === 'album' ? 'Album' : 'Track', checked: addMode === mode,
         onselect: () => { addModeChosen = { wishlistId: selectedId!, mode }; addingTo = selectedId; } })),
-      // Playlists, files and lists are what the dialog adds; a search-only wishlist takes none of them.
-      ...(searchOnly ? [] : [{ id: 'more', label: 'More…', onselect: () => oncompose({ wishlist: selected! }, null) }]),
+      // An artist, playlists, files and lists are what the dialog adds; a search-only wishlist takes none of them.
+      ...(searchOnly ? [] : [
+        { id: 'artist', label: 'Artist', checked: addMode === 'artist', onselect: addArtist },
+        { id: 'more', label: 'More…', onselect: () => oncompose({ wishlist: selected! }, null) }]),
     ]} />
 {/snippet}
