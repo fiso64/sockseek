@@ -12,9 +12,12 @@ export function progressiveCount(total: () => number, slice = 6, replaced?: () =
   let count = $state(wholeAtFirst ? Infinity : slice);
   let rowHeight = $state(0);
   if (replaced) {
+    // Derived, so that only another value restarts the list: the state it is read
+    // from may be written again with the same one on every live update.
+    const key = $derived(replaced());
     let first = true;
     $effect.pre(() => {
-      replaced();
+      void key;
       if (first) first = false;
       else untrack(() => (count = slice));
     });
