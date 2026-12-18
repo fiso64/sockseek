@@ -24,6 +24,12 @@ public sealed record SearchViewDefinition(
     public SearchSettings ResolveBaseSettings(SearchSettings? settings = null)
     {
         settings ??= Source.ProjectionSettings.ToSettings();
+        // Across the File Search boundary a view takes its own mode's defaults, as a search
+        // submitted in that mode would; the music modes share theirs.
+        bool generic = Projection.Kind == SearchViewProjectionKind.GenericDirectories;
+        if (generic != (Source.DefaultProjection == SearchDefaultProjectionKind.GenericFile))
+            SearchSettingsBaselines.Rebase(settings, Source.Baseline,
+                generic ? SearchSettingsBaselineKind.Generic : SearchSettingsBaselineKind.Music);
         if (ProfileSettings != null) DownloadSettingsPatchDtoMapper.ApplyTo(settings, ProfileSettings);
         return settings;
     }

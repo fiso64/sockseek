@@ -563,7 +563,7 @@
   }
 
   async function openJob(job: JobSummaryDto | string, detail?: Schema<'JobDetailDto'>, replace = false,
-    refinement?: Pick<SearchViewRequest, 'profileNames' | 'refinementSettings'>): Promise<void> {
+    refinement?: Omit<SearchViewRequest, 'kind'>): Promise<void> {
     if (typeof job === 'string') {
       await openJobFromPath(job, routeLocation());
       return;

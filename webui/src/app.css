@@ -1447,6 +1447,10 @@ a.linkified { padding-block: 2px; }
 .detail-heading-title { grid-area: title; min-width: 0; }
 .detail-heading-title h1 { margin: 0; overflow-wrap: anywhere; font-size: var(--font-3xl); font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; }
 .detail-heading-meta { grid-area: meta; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-width: 0; margin: 0; color: var(--muted); font-size: var(--font-md); }
+/* A text control like the back link above it: no box, so it lines up with the title. */
+.view-as-button { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; --app-icon-size: 14px; }
+.view-as-button:is(:hover, [aria-expanded="true"]):not(:disabled) { color: var(--text); }
+.view-as-button .app-icon { order: 1; }
 .detail-heading-facts { display: contents; }
 .detail-heading-facts > :not(.status-label)::before { content: "·"; margin-right: 8px; color: var(--faint); }
 .detail-heading-actions { grid-area: actions; align-self: center; display: inline-flex; align-items: center; gap: 6px; }
@@ -1731,6 +1735,9 @@ a.linkified { padding-block: 2px; }
 .result-card.selected { border-color: var(--accent); background-color: color-mix(in srgb, var(--accent-soft) 34%, var(--surface)); }
 .result-card.partial { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
 .result-card.locked { background-color: color-mix(in srgb, var(--warning) 4%, var(--surface)); }
+/* A hovered card only hints at itself: in a long list the pointer is always over one. */
+.result-card:not(.preferred, .selected, .partial):hover { border-color: color-mix(in srgb, var(--border-strong) 45%, var(--result-frame)); }
+.result-card.selectable:not(.selected, .locked):hover { background-color: color-mix(in srgb, var(--surface-raised) 35%, var(--selectable-card-background)); }
 /* Hovering a file row highlights that row, not the whole card. */
 .result-card:not(.selected, .locked):has(.folder-files-table:hover) { background-color: var(--surface); }
 .result-card.selectable:not(.selected, .locked):has(.folder-files-table:hover) { background-color: var(--selectable-card-background); }

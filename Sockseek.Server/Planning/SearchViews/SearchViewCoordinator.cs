@@ -1077,9 +1077,7 @@ public sealed class SearchViewCoordinator : IHostedService, IAsyncDisposable
 
     private static SearchViewProjectionDefinition ResolveProjection(
         SearchDefinition definition,
-        CreateSearchViewRequestDto request,
-        SongQuery? defaultSongQuery = null,
-        AlbumQuery? defaultAlbumQuery = null)
+        CreateSearchViewRequestDto request)
     {
         SearchViewProjectionKind kind = request.Kind ?? definition.DefaultProjection switch
         {
@@ -1090,14 +1088,17 @@ public sealed class SearchViewCoordinator : IHostedService, IAsyncDisposable
                 ? SearchViewProjectionKind.AlbumGroups : SearchViewProjectionKind.AlbumDirectories,
             _ => throw new ArgumentOutOfRangeException(),
         };
-        SongQuery? song = request.SongQuery == null
-            ? defaultSongQuery ?? definition.FileQuery?.ToQuery()
-            : JobRequestMapper.ToSongQuery(request.SongQuery);
+        // A search can be viewed in any mode. Between the music modes a query keeps each
+        // field's meaning. A File Search's free text is the title or album, as in a simple
+        // search, and a music search viewed as files is only its text: no artist, no length.
+        bool asFiles = kind == SearchViewProjectionKind.GenericDirectories
+            && definition.DefaultProjection != SearchDefaultProjectionKind.GenericFile;
+        SongQuery? song = request.SongQuery != null ? JobRequestMapper.ToSongQuery(request.SongQuery)
+            : asFiles ? new SongQuery { Title = definition.NetworkQuery }
+            : definition.FileQuery?.ToQuery();
         AlbumQuery? album = request.AlbumQuery == null
-            ? defaultAlbumQuery ?? definition.AlbumQuery?.ToQuery()
+            ? definition.AlbumQuery?.ToQuery()
             : JobRequestMapper.ToAlbumQuery(request.AlbumQuery);
-        // A search can be viewed in any mode. Another family's query keeps each field's
-        // meaning; a File Search's free text is the title or album, as in a simple search.
         if (kind is SearchViewProjectionKind.Files
             or SearchViewProjectionKind.GenericDirectories
             or SearchViewProjectionKind.TrackGroups)

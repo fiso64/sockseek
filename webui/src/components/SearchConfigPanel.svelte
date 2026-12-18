@@ -96,7 +96,8 @@
     highlighted = request;
     const targets = request.fields.flatMap(field => [...flow!.querySelectorAll<HTMLElement>(`[data-config-field="${field}"]`)]);
     targets[0]?.scrollIntoView({ block: 'nearest' });
-    targets[0]?.querySelector<HTMLElement>('input, select')?.focus({ preventScroll: true });
+    // A format has no field of its own: its pressed button stands for it.
+    targets.map(target => target.querySelector<HTMLElement>('input, select, button[aria-pressed="true"]')).find(Boolean)?.focus({ preventScroll: true });
     for (const target of targets) {
       target.classList.remove('config-highlight');
       void target.offsetWidth;
@@ -350,15 +351,15 @@
         {#if family === 'album' || family === 'mixed'}
           <section class="panel subtle config-section">
             <h3>Album structure</h3>
-            <div data-config-field="trackCount" class="config-grid track-count-grid" class:split={trackCountSplitShown}>
+            <div class="config-grid track-count-grid" class:split={trackCountSplitShown}>
               {#if trackCountSplitShown}
-                <label><span>{fields.minTrackCount.conditions.label}</span><IntegerInput bind:value={conditions.album.minTrackCount} placeholder="Any" /></label>
-                <label><span>{fields.maxTrackCount.conditions.label}</span><IntegerInput bind:value={conditions.album.maxTrackCount} placeholder="Any" /></label>
+                <label data-config-field="minTrackCount"><span>{fields.minTrackCount.conditions.label}</span><IntegerInput bind:value={conditions.album.minTrackCount} placeholder="Any" /></label>
+                <label data-config-field="maxTrackCount"><span>{fields.maxTrackCount.conditions.label}</span><IntegerInput bind:value={conditions.album.maxTrackCount} placeholder="Any" /></label>
                 <button type="button" class="button quiet track-count-mode" data-action="merge-track-count"
                   aria-label="Use one track count" title="Use one track count"
                   onclick={mergeTrackCount}><Icon name="search-merge" /></button>
               {:else}
-                <label><span>{fields.trackCount.conditions.label}</span><IntegerInput placeholder="Any"
+                <label data-config-field="trackCount"><span>{fields.trackCount.conditions.label}</span><IntegerInput placeholder="Any"
                   bind:value={() => conditions.album.minTrackCount, setTrackCount} /></label>
                 <button type="button" class="button quiet track-count-mode" data-action="split-track-count"
                   aria-label="Set min and max track counts" title="Set min and max track counts"

@@ -24,6 +24,30 @@ public sealed class JobSettingsComposerTests
     }
 
     [TestMethod]
+    public void RebasingSwapsOnlyTheBaselinesOwnConditions()
+    {
+        SearchSettings music = SearchSettingsBaselines.Create(SearchSettingsBaselineKind.Music).Search;
+        music.NecessaryCond.MinBitrate = 320;
+        music.PreferredCond.Formats = ["flac"];
+
+        SearchSettingsBaselines.Rebase(music, SearchSettingsBaselineKind.Music, SearchSettingsBaselineKind.Generic);
+
+        Assert.AreEqual(0, music.NecessaryCond.Formats.Length);
+        Assert.IsFalse(music.PreferredCond.StrictTitle);
+        Assert.IsNull(music.PreferredCond.LengthTolerance);
+        Assert.AreEqual(320, music.NecessaryCond.MinBitrate);
+        CollectionAssert.AreEqual(new[] { "flac" }, music.PreferredCond.Formats);
+
+        SearchSettingsBaselines.Rebase(music, SearchSettingsBaselineKind.Generic, SearchSettingsBaselineKind.Music);
+
+        var expected = SearchSettingsBaselines.Create(SearchSettingsBaselineKind.Music).Search;
+        expected.NecessaryCond.MinBitrate = 320;
+        expected.PreferredCond.Formats = ["flac"];
+        Assert.AreEqual(expected.NecessaryCond, music.NecessaryCond);
+        Assert.AreEqual(expected.PreferredCond, music.PreferredCond);
+    }
+
+    [TestMethod]
     public void BuiltInModeDefaultsDependOnHowTheJobRunsAndYieldToOperatorSettings()
     {
         var composer = new JobSettingsComposer(null, ProfileCatalog.Empty);

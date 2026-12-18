@@ -72,6 +72,20 @@ public static class SearchSettingsBaselines
 
         return settings;
     }
+
+    /// <summary>
+    /// Shows settings resolved for one kind of search as the other kind would have them:
+    /// the first baseline's own conditions become the second's, chosen ones stay.
+    /// Folder conditions are the same in both baselines.
+    /// </summary>
+    public static void Rebase(SearchSettings settings, SearchSettingsBaselineKind from, SearchSettingsBaselineKind to)
+    {
+        if (from == to)
+            return;
+        SearchSettings was = Create(from).Search, becomes = Create(to).Search;
+        settings.NecessaryCond = settings.NecessaryCond.Rebased(was.NecessaryCond, becomes.NecessaryCond);
+        settings.PreferredCond = settings.PreferredCond.Rebased(was.PreferredCond, becomes.PreferredCond);
+    }
 }
 
 /// <summary>

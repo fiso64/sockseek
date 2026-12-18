@@ -177,7 +177,7 @@ export class DaemonApiClient {
 
   async openSearchJob(job: JobSummaryDto, signal?: AbortSignal,
     knownDetail?: Schema<'JobDetailDto'>, requestedMode?: SearchResultMode | null,
-    refinement?: Pick<SearchViewRequest, 'profileNames' | 'refinementSettings'>): Promise<SubmittedSearch> {
+    refinement?: Omit<SearchViewRequest, 'kind'>): Promise<SubmittedSearch> {
     if (!job.jobId) throw new Error('The search job has no ID.');
     const detail = knownDetail ?? await this.getJob(job.jobId, signal);
     const payload = detail.payload?.kind === 'Search' ? detail.payload : null;

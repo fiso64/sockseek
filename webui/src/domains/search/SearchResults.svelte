@@ -1,8 +1,6 @@
 <script lang="ts">
   import AddToWishlist from '../wishlists/AddToWishlist.svelte';
   import { wishlistItemFromSearch } from '../jobs/submission';
-  import ManualLink from '../../components/ManualLink.svelte';
-  import SettingLink from '../../components/SettingLink.svelte';
   import HelpPopover from '../../components/HelpPopover.svelte';
   import { onMount, untrack } from 'svelte';
   import { searchPanels } from '../../lib/search-panels.svelte';
@@ -18,6 +16,7 @@
   import FileItemCard from '../../components/items/FileItemCard.svelte';
   import FolderItemCard from '../../components/items/FolderItemCard.svelte';
   import SelectionToolbar from '../../components/SelectionToolbar.svelte';
+  import MenuButton from '../../components/MenuButton.svelte';
   import Icon from '../../components/Icon.svelte';
   import LoadMoreButton from '../../components/LoadMoreButton.svelte';
   import PeerItemGroup from '../../components/items/PeerItemGroup.svelte';
@@ -33,13 +32,13 @@
   import { missCounts, missedPreferences } from './applied-conditions';
   import SearchConfigPanel from '../../components/SearchConfigPanel.svelte';
   import { anchoredPopover } from '../../lib/anchored-menu';
-  import { readSearchConditions, rebaseSearchConditions, editedSearchSettings, searchExpectedLength, searchConditionsPatch, mergeSearchSettings, requiredFormatsSettings } from './config-mapping';
+  import { readSearchConditions, rebaseSearchConditions, editedSearchSettings, searchExpectedLength, searchConditionsPatch, mergeSearchSettings } from './config-mapping';
   import { createEmptySearchConditions, type SearchConditions } from './config-state';
   import type { DownloadOptions } from '../jobs/download-options';
   import { buildSearchSelectionDownloadPatch, searchDownloadOptionDefaults, type SearchDownloadOptionDefaults } from './download-options';
   import type { UserLinkActions } from '../../app/navigation';
   import { audioAttributes as audio, type FolderItemFile } from '../presentation/items';
-  import { directoryTotals, editableSearchDraft, isGroupSearchMode, searchModeFamily, searchModeLabel, type SearchDraft, type SearchResultMode } from './model';
+  import { alternativeViewModes, directoryTotals, editableSearchDraft, isGroupSearchMode, searchModeFamily, searchModeLabel, type SearchDraft, type SearchResultMode } from './model';
   import { progressiveCount } from '../../lib/progressive.svelte';
   import { notify } from '../../lib/notifications.svelte';
   import { activateOnKey } from '../../lib/text-selection';
@@ -94,7 +93,7 @@
     /** Starts a new search from this one. */
     onsearch: (draft: SearchDraft) => void;
     /** Shows this search in another result mode, with these refinements. */
-    onviewmode: (mode: SearchResultMode, refinement: Pick<SearchViewRequest, 'profileNames' | 'refinementSettings'>) => void;
+    onviewmode: (mode: SearchResultMode, refinement: Omit<SearchViewRequest, 'kind'>) => void;
   }
 
   let {
@@ -368,6 +367,40 @@
     return readSearchConditions(settings, length == null ? undefined : Number(length));
   }
 
+  /** This view as it stands: its profiles, edited conditions, filter and order. */
+  function viewRequest(definition: Schema<'SearchViewDefinitionDto'>, before: SearchConditions): SearchViewRequest {
+    const request: SearchViewRequest = {
+      kind: definition.projection.kind,
+      songQuery: definition.projection.songQuery,
+      albumQuery: definition.projection.albumQuery,
+      profileNames: viewProfileNames.length ? [...viewProfileNames] : undefined,
+      filterText,
+      sortOrder: currentSortOrder(),
+      refinementSettings: editedSearchSettings(viewState.draft!.resultMode, definition.projection.refinementSettings,
+        before, conditions, inheritedConditions),
+    };
+    if (searchModeFamily(viewState.draft!.resultMode) === 'track' && request.songQuery) {
+      request.songQuery = { ...request.songQuery, length: searchExpectedLength(conditions.track.expectedLength) ?? null };
+    }
+    return request;
+  }
+
+  // Another mode keeps what was set in this view. The order starts over, since each
+  // mode has its own; the query goes along only to the grouped or ungrouped form of the same
+  // mode, where its fields mean the same.
+  function viewAs(mode: SearchResultMode): void {
+    if (!baseline || !baselineConditions) { onviewmode(mode, {}); return; }
+    let request: SearchViewRequest;
+    try { request = viewRequest(baseline, baselineConditions); }
+    catch (error) {
+      notify({ key: 'view-as', tone: 'error', title: 'Cannot change the view', details: [error instanceof Error ? error.message : String(error)] });
+      return;
+    }
+    const { kind: _kind, sortOrder: _sortOrder, songQuery, albumQuery, ...kept } = request;
+    onviewmode(mode, searchModeFamily(mode) === searchModeFamily(viewState.draft!.resultMode)
+      ? { ...kept, songQuery, albumQuery } : kept);
+  }
+
   async function requestRefinement(resetSelection = false): Promise<void> {
     if (!baseline || !baselineConditions) {
       if (resetSelection) window.location.reload();
@@ -385,19 +418,7 @@
         return;
       }
       const submitted = profilesChanged ? $state.snapshot(conditions) : null;
-      const request: SearchViewRequest = {
-        kind: baseline.projection.kind,
-        songQuery: baseline.projection.songQuery,
-        albumQuery: baseline.projection.albumQuery,
-        profileNames: viewProfileNames.length ? [...viewProfileNames] : undefined,
-        filterText,
-        sortOrder: currentSortOrder(),
-        refinementSettings: editedSearchSettings(viewState.draft!.resultMode, baseline.projection.refinementSettings,
-          baselineConditions, conditions, inheritedConditions),
-      };
-      if (searchModeFamily(viewState.draft!.resultMode) === 'track' && request.songQuery) {
-        request.songQuery = { ...request.songQuery, length: searchExpectedLength(conditions.track.expectedLength) ?? null };
-      }
+      const request = viewRequest(baseline, baselineConditions);
       localRefinementError = null;
       lastRequestedFingerprint = fingerprint;
       if (!await onrefine(request, resetSelection) || version !== refinementRequest) return;
@@ -1006,7 +1027,17 @@
       <h1>{queryTitle()}</h1>
     </div>
     <div class="detail-heading-meta">
-    <span class="search-results-meta">{viewState.draft ? searchModeLabel(viewState.draft.resultMode) : 'Search'}</span>
+    {#if viewState.draft}
+      <MenuButton label="View as" text={searchModeLabel(viewState.draft.resultMode)} icon="chevron-down" align="start"
+        class="view-as-button" testId="view-as" disabled={viewState.committing}>
+        {#snippet children(close)}
+          {#each alternativeViewModes(viewState.draft!.resultMode) as mode (mode)}
+            <button type="button" role="menuitem" class="menu-item" data-action={`view-as-${mode}`}
+              onclick={() => { close(); viewAs(mode); }}>{searchModeLabel(mode)}</button>
+          {/each}
+        {/snippet}
+      </MenuButton>
+    {:else}<span class="search-results-meta">Search</span>{/if}
     <div class="detail-heading-facts search-results-summary">
       {#if viewState.phase === 'ready'}
       {#if statusLabel !== 'Complete'}
@@ -1137,10 +1168,7 @@
           profiles={{ value: viewProfileNames, onchange: names => viewProfileNames = names }}
           loadDefaults={() => inheritedConditions!} initialTab={conditionsInitialTab} highlight={conditionsHighlight}
           rankingAvailable={viewState.sortOrder === 'Relevance'} onclose={() => (conditionsOpen = false)}
-          onswitchtogeneric={formats => { conditionsOpen = false; onviewmode('generic', {
-            profileNames: viewProfileNames.length ? [...viewProfileNames] : undefined,
-            refinementSettings: requiredFormatsSettings(formats),
-          }); }} />
+          onswitchtogeneric={() => { conditionsOpen = false; viewAs('generic'); }} />
       </section>
     {/if}
   </div>
@@ -1225,10 +1253,10 @@
     </div>
   {:else}
     {#each visibleTiers as { tier, groups, pending } (tier)}
-        {#if tier !== 'All' && (tier !== 'Other' || groupedTiers.some(group => group.tier === 'Preferred'))}
+        {#if tier === 'Other' && groupedTiers.some(group => group.tier === 'Preferred')}
           <div class="result-tier-heading">
-            <span>{tier === 'Preferred' ? 'Preferred matches' : 'Other matches'}</span>
-            {#if tier === 'Other' && otherMisses.length}
+            <span>Other matches</span>
+            {#if otherMisses.length}
               <HelpPopover title="Other matches" icon="info" testId="other-matches-misses">
                 {#snippet children(close)}
                   <span>These results miss at least one ranking preference:</span>
@@ -1239,15 +1267,6 @@
                         onclick={() => { close(); editSettings('ranking', line.fields); }}><Icon name="pencil" /></button></li>
                     {/each}
                   </ul>
-                {/snippet}
-              </HelpPopover>
-            {/if}
-            {#if tier === 'Preferred'}
-              <HelpPopover title="Preferred matches" testId="preferred-matches-help">
-                {#snippet children(close)}
-                  <span>These results satisfy all your ranking conditions when using "Relevance" sorting. Other matches remain available below.</span>
-                  <span><button type="button" class="text-link" data-testid="edit-search-preferences" disabled={configurationLoading || !baseline}
-                    onclick={() => { close(); editSettings('ranking'); }}>Edit for this search</button> · <SettingLink section="pref-format">Edit defaults</SettingLink> · <ManualLink topic="rankingAndFiltering">Docs</ManualLink></span>
                 {/snippet}
               </HelpPopover>
             {/if}

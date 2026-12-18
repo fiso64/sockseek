@@ -147,6 +147,14 @@ export function networkQuery(draft: SearchDraft): string {
     : draft.query.trim();
 }
 
+/** The other modes worth showing a search in. A track search collected no whole
+ * albums and an album search no loose tracks, so those two are not offered for each other. */
+export function alternativeViewModes(mode: SearchResultMode): SearchResultMode[] {
+  const family = searchModeFamily(mode);
+  if (family === 'generic') return ['track', 'album', 'song-groups', 'album-groups'];
+  return [searchModeFor(family, !isGroupSearchMode(mode)), 'generic'];
+}
+
 export function searchModeLabel(mode: SearchResultMode): string {
   return searchModes[mode].label;
 }

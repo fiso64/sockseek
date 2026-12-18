@@ -60,10 +60,10 @@ export function conditionPills(mode: SearchResultMode, conditions: SearchConditi
   } else if (family === 'album') {
     if (album.strictAlbum) add(['strictAlbum'], 'exact album name', () => { album.strictAlbum = false; });
     if (album.minTrackCount != null && album.minTrackCount === album.maxTrackCount)
-      add(['trackCount'], `tracks = ${album.minTrackCount}`, () => { album.minTrackCount = null; album.maxTrackCount = null; });
+      add(['trackCount', 'minTrackCount', 'maxTrackCount'], `tracks = ${album.minTrackCount}`, () => { album.minTrackCount = null; album.maxTrackCount = null; });
     else {
-      if (album.minTrackCount) add(['trackCount'], `tracks ≥ ${album.minTrackCount}`, () => { album.minTrackCount = null; });
-      if (album.maxTrackCount) add(['trackCount'], `tracks ≤ ${album.maxTrackCount}`, () => { album.maxTrackCount = null; });
+      if (album.minTrackCount) add(['minTrackCount'], `tracks ≥ ${album.minTrackCount}`, () => { album.minTrackCount = null; });
+      if (album.maxTrackCount) add(['maxTrackCount'], `tracks ≤ ${album.maxTrackCount}`, () => { album.maxTrackCount = null; });
     }
     for (const title of album.requiredTrackTitles)
       add(['requiredTrackTitle'], `contains: ${title}`, () => { album.requiredTrackTitles = album.requiredTrackTitles.filter(item => item !== title); });
@@ -83,6 +83,11 @@ export type PreferenceCondition = Schema<'SearchPreferenceCondition'>;
 type RankingSlot = PreferenceCondition | 'PreferredUsers';
 const rankingOrder: RankingSlot[] = ['Username', 'Title', 'Album', 'Artist', 'Length', 'PreferredUsers', 'Format', 'Bitrate', 'SampleRate', 'BitDepth', 'ExcludeLocked'];
 
+/** The bounds of a range that are set: the fields its pill leads to. */
+function setBounds(bounds: Record<string, number | null>): string[] {
+  return Object.keys(bounds).filter(field => bounds[field] != null);
+}
+
 function range(min: number | null, max: number | null, label: (value: number) => string, unit = ''): string {
   if (min != null && max != null) return `${label(min)}–${label(max)}${unit}`;
   return min != null ? `≥ ${label(min)}${unit}` : `≤ ${label(max ?? 0)}${unit}`;
@@ -101,11 +106,11 @@ function rankingPreference(condition: RankingSlot, conditions: SearchConditions)
       const formats = common.formats.join('/');
       return { set: common.formats.length > 0, fields: ['formats'], pill: `prefer ${formats}`, missed: `not ${formats}`, remove: () => { common.formats = []; } };
     }
-    case 'Bitrate': return { set: common.minBitrate != null || common.maxBitrate != null, fields: ['minBitrate', 'maxBitrate'], pill: `prefer ${range(common.minBitrate, common.maxBitrate, String, ' kbps')}`, missed: 'other bitrate',
+    case 'Bitrate': return { set: common.minBitrate != null || common.maxBitrate != null, fields: setBounds({ minBitrate: common.minBitrate, maxBitrate: common.maxBitrate }), pill: `prefer ${range(common.minBitrate, common.maxBitrate, String, ' kbps')}`, missed: 'other bitrate',
       remove: () => { common.minBitrate = null; common.maxBitrate = null; } };
-    case 'SampleRate': return { set: common.minSampleRate != null || common.maxSampleRate != null, fields: ['minSampleRate', 'maxSampleRate'], pill: `prefer ${range(common.minSampleRate, common.maxSampleRate, rate)}`, missed: 'other sample rate',
+    case 'SampleRate': return { set: common.minSampleRate != null || common.maxSampleRate != null, fields: setBounds({ minSampleRate: common.minSampleRate, maxSampleRate: common.maxSampleRate }), pill: `prefer ${range(common.minSampleRate, common.maxSampleRate, rate)}`, missed: 'other sample rate',
       remove: () => { common.minSampleRate = null; common.maxSampleRate = null; } };
-    case 'BitDepth': return { set: common.minBitDepth != null || common.maxBitDepth != null, fields: ['minBitDepth', 'maxBitDepth'], pill: `prefer ${range(common.minBitDepth, common.maxBitDepth, String, '-bit')}`, missed: 'other bit depth',
+    case 'BitDepth': return { set: common.minBitDepth != null || common.maxBitDepth != null, fields: setBounds({ minBitDepth: common.minBitDepth, maxBitDepth: common.maxBitDepth }), pill: `prefer ${range(common.minBitDepth, common.maxBitDepth, String, '-bit')}`, missed: 'other bit depth',
       remove: () => { common.minBitDepth = null; common.maxBitDepth = null; } };
     case 'Length': return { set: track.lengthTolerance != null, fields: ['lengthTolerance'], pill: `prefer length ±${track.lengthTolerance ?? 0}s`, missed: 'other length', remove: () => { track.lengthTolerance = null; } };
     case 'ExcludeLocked': return { set: common.excludeLocked, fields: ['excludeLocked'], pill: 'prefer unlocked', missed: 'locked', remove: () => { common.excludeLocked = false; } };
@@ -119,7 +124,8 @@ export function rankingPills(configured: readonly PreferenceCondition[], conditi
   // A pill goes as soon as its preference is removed here, not when the refreshed results arrive.
   return rankingOrder.filter(slot => configured.includes(slot === 'PreferredUsers' ? 'Username' : slot) && rankingPreference(slot, conditions).set).map(condition => {
     const { pill, remove, fields } = rankingPreference(condition, conditions);
-    return { label: pill, removeLabel: `Stop ranking by: ${pill.replace(/^prefer:? /, '')}`, remove, tab: 'ranking' as const, fields };
+    // The Username condition covers both user lists; its pill is the avoided users alone.
+    return { label: pill, removeLabel: `Stop ranking by: ${pill.replace(/^prefer:? /, '')}`, remove, tab: 'ranking' as const, fields: condition === 'Username' ? ['bannedUsers'] : fields };
   });
 }
 

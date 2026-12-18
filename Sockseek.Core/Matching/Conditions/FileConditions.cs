@@ -71,6 +71,38 @@ namespace Sockseek.Core.Models;
             AcceptMissingProps = AcceptMissingProps && other.AcceptMissingProps,
         };
 
+        /// <summary>
+        /// Moves conditions resolved on one baseline onto another. A value equal to
+        /// <paramref name="from"/>'s is taken as supplied by it and becomes <paramref name="to"/>'s;
+        /// any other value was chosen by a profile or the submitter and stays.
+        /// </summary>
+        public FileConditions Rebased(FileConditions from, FileConditions to)
+        {
+            static T Pick<T>(T value, T was, T becomes)
+                => EqualityComparer<T>.Default.Equals(value, was) ? becomes : value;
+            static string[] PickList(string[] value, string[] was, string[] becomes)
+                => value.SequenceEqual(was) ? becomes.ToArray() : value.ToArray();
+            return new()
+            {
+                LengthTolerance = Pick(LengthTolerance, from.LengthTolerance, to.LengthTolerance),
+                MinBitrate = Pick(MinBitrate, from.MinBitrate, to.MinBitrate),
+                MaxBitrate = Pick(MaxBitrate, from.MaxBitrate, to.MaxBitrate),
+                MinSampleRate = Pick(MinSampleRate, from.MinSampleRate, to.MinSampleRate),
+                MaxSampleRate = Pick(MaxSampleRate, from.MaxSampleRate, to.MaxSampleRate),
+                MinBitDepth = Pick(MinBitDepth, from.MinBitDepth, to.MinBitDepth),
+                MaxBitDepth = Pick(MaxBitDepth, from.MaxBitDepth, to.MaxBitDepth),
+                StrictTitle = Pick(StrictTitle, from.StrictTitle, to.StrictTitle),
+                StrictArtist = Pick(StrictArtist, from.StrictArtist, to.StrictArtist),
+                StrictAlbum = Pick(StrictAlbum, from.StrictAlbum, to.StrictAlbum),
+                ExcludeLocked = Pick(ExcludeLocked, from.ExcludeLocked, to.ExcludeLocked),
+                Formats = PickList(Formats, from.Formats, to.Formats),
+                BannedUsers = PickList(BannedUsers, from.BannedUsers, to.BannedUsers),
+                AllowedUsers = PickList(AllowedUsers, from.AllowedUsers, to.AllowedUsers),
+                AcceptNoLength = Pick(AcceptNoLength, from.AcceptNoLength, to.AcceptNoLength),
+                AcceptMissingProps = Pick(AcceptMissingProps, from.AcceptMissingProps, to.AcceptMissingProps),
+            };
+        }
+
         public void AddConditions(FileConditionPatch mod)
         {
             LengthTolerance = mod.LengthTolerance ?? LengthTolerance;
