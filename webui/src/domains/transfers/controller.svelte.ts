@@ -21,6 +21,8 @@ type TransferTimelineState = Readonly<{
   summaryError: Error | null;
   /** Everything the scope covers in visible history; null until the daemon reports it. */
   totals: Schema<'TransferScopeTotalsDto'> | null;
+  /** The text filter these rows and totals were read with. */
+  filterText: string;
   loading: boolean;
   error: Error | null;
 }>;
@@ -39,9 +41,11 @@ export class TransferTimelineController {
   // Each response replaces a snapshot; individual wire fields are not mutable
   // UI state. Deep proxies would create subscriptions for every file property.
   timeline = $state.raw<Readonly<Record<TransferDirection, TransferTimelineState>>>({
-    download: { items: [], cursor: null, coverage: null, summaries: [], summaryCoverage: null, summaryError: null, totals: null, loading: false, error: null },
-    upload: { items: [], cursor: null, coverage: null, summaries: [], summaryCoverage: null, summaryError: null, totals: null, loading: false, error: null },
+    download: { items: [], cursor: null, coverage: null, summaries: [], summaryCoverage: null, summaryError: null, totals: null, filterText: '', loading: false, error: null },
+    upload: { items: [], cursor: null, coverage: null, summaries: [], summaryCoverage: null, summaryError: null, totals: null, filterText: '', loading: false, error: null },
   });
+  /** The text filter each direction asks for; its rows follow once they are read. */
+  readonly filters = $state({ download: '', upload: '' });
   private scopeRevision = $state({ download: 0, upload: 0 });
   private pageLimit = { download: defaultPageSize, upload: defaultPageSize };
   private httpRead = { download: false, upload: false };
@@ -74,11 +78,12 @@ export class TransferTimelineController {
     this.activeDirection = direction;
     const stop = untrack(() => {
       const limit = this.pageLimit[direction];
+      const filterText = this.filters[direction];
       const scope: Schema<'TransferTimelineScopeDto'> = {
         direction: direction === 'download' ? 'Download' : 'Upload', limit,
         knownRevisions: Object.fromEntries(this.timeline[direction].items.map(row => [row.transferId, this.rows[direction].get(row.transferId)?.revision ?? row.revision])),
         includeGroupSummaries: true, includeScopeTotals: true, folderCompletionLimit: nestedPageSize,
-        expandedGroups: [...this.expandedGroups[direction].values()],
+        expandedGroups: [...this.expandedGroups[direction].values()], filterText,
       };
       let ids = new Set<string>();
       return this.observeTimeline(scope, update => {
@@ -87,7 +92,7 @@ export class TransferTimelineController {
           this.observedDirection = direction;
           this.observationFailed = false;
         }
-        ids = this.applyUpdate(direction, update, ids);
+        ids = this.applyUpdate(direction, update, ids, filterText);
       }, cause => {
         if (disposed) return;
         this.observedDirection = null;
@@ -108,7 +113,7 @@ export class TransferTimelineController {
   }
 
   private applyUpdate(direction: TransferDirection, update: Schema<'TransferTimelineUpdateDto'>,
-    ids: Set<string>): Set<string> {
+    ids: Set<string>, filterText: string): Set<string> {
     const current = this.timeline[direction];
     if (update.windowTransferIds) {
       ids = new Set(update.windowTransferIds);
@@ -141,7 +146,7 @@ export class TransferTimelineController {
       ...current, items: rows, coverage: update.retainedCoverage, cursor: update.nextCursor ?? null,
       summaries, summaryCoverage: update.groupSummaries?.retainedCoverage ?? current.summaryCoverage,
       summaryError: update.groupSummaries ? summaryFailure(update.groupSummaries) : current.summaryError,
-      totals: update.scopeTotals ?? current.totals,
+      totals: update.scopeTotals ?? current.totals, filterText,
       loading: update.windowTransferIds ? false : current.loading,
       error: update.windowTransferIds ? null : current.error,
     } };
@@ -185,6 +190,15 @@ export class TransferTimelineController {
     else void this.load(direction, true);
   }
 
+  /** Show only transfers whose peer or path contains the text, starting from the newest again. */
+  setFilter(direction: TransferDirection, text: string): void {
+    if (this.filters[direction] === text) return;
+    this.filters[direction] = text;
+    this.pageLimit[direction] = defaultPageSize;
+    this.expandedGroups[direction].clear();
+    void this.load(direction, true);
+  }
+
   afterMutation(direction: TransferDirection): Promise<void> | void {
     if (this.observedDirection !== direction) return this.load(direction, true);
   }
@@ -201,6 +215,7 @@ export class TransferTimelineController {
       return;
     }
     this.stop(direction);
+    const filterText = this.filters[direction];
     this.httpRead[direction] = true;
     this.timeline = { ...this.timeline, [direction]: { ...this.timeline[direction], loading: true, error: null } };
     try {
@@ -209,10 +224,10 @@ export class TransferTimelineController {
       const page = await this.api.getTransferTimeline({
         direction: direction === 'download' ? 'Download' : 'Upload', limit,
         includeGroupSummaries: true, includeScopeTotals: true, folderCompletionLimit: nestedPageSize,
-        expandedGroups: [...this.expandedGroups[direction].values()],
+        expandedGroups: [...this.expandedGroups[direction].values()], filterText,
       });
       this.pageLimit[direction] = limit;
-      this.applyUpdate(direction, page, new Set());
+      this.applyUpdate(direction, page, new Set(), filterText);
       if (this.activeDirection === null || this.activeDirection === direction) this.observationFailed = false;
     } catch (error) {
       this.timeline = { ...this.timeline, [direction]: { ...this.timeline[direction], loading: false, error: asError(error) } };
@@ -220,6 +235,8 @@ export class TransferTimelineController {
       this.httpRead[direction] = false;
       this.scopeRevision[direction]++;
     }
+    // The filter changed while this read was out; it could not start then.
+    if (this.filters[direction] !== filterText) void this.load(direction, true);
   }
 }
 

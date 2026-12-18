@@ -48,7 +48,8 @@ public sealed record TransferHistoryFilter(
     string? TerminalOutcome = null,
     string? Username = null,
     bool IncludeRemoved = false,
-    string? GroupRef = null);
+    string? GroupRef = null,
+    string? FilterText = null);
 
 /// <summary>Exception raised for daemon HTTP responses that intentionally return an API error body.</summary>
 public sealed class SockseekApiRequestException : InvalidOperationException
@@ -569,6 +570,7 @@ public sealed class SockseekApiClient
             + QueryPart("terminalOutcome", query.TerminalOutcome)
             + QueryPart("username", query.Username)
             + QueryPart("groupRef", query.GroupRef)
+            + QueryPart("filterText", query.FilterText)
             + QueryPart("includeRemoved", query.IncludeRemoved.ToString().ToLowerInvariant())
             + QueryPart("cursor", cursor);
         return await GetRequiredAsync<TransferTimelinePageDto>(url, ct);

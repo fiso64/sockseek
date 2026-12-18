@@ -170,6 +170,10 @@ internal static class TransferReadModel
             current.File?.Size ?? retained?.FileSize,
             current.BytesTransferred, current.BytesPerSecond, retained?.RemovedAtUtc);
 
+    public static bool MatchesText(TransferStateDto transfer, string? filterText)
+        => TransferTextFilter.Matches(filterText, transfer.Identity.Username, transfer.Identity.RemotePath,
+            transfer.Identity.GroupDisplayPath);
+
     private static bool TransferStatusEquals(TransferStatusFieldsDto left, TransferStatusFieldsDto right)
         => left == right;
 
@@ -237,6 +241,8 @@ public sealed class TransferReadSnapshot
     /// <summary>The stored phase name.</summary>
     internal string State => Phase.ToString();
     internal string? LocalPath => download?.LocalPath;
+    internal bool MatchesText(string? filterText)
+        => TransferTextFilter.Matches(filterText, Username, RemotePath, GroupDisplayPath);
     internal int AttemptCount => download?.AttemptCount ?? upload?.Attempt?.Number ?? 0;
     private int? QueuePosition => download?.QueuePosition;
     internal bool IsTerminal { get; }

@@ -117,7 +117,8 @@ internal static class SharingAndTransferCommands
                     direction,
                     scope,
                     Username: Option(args, "--username"),
-                    GroupRef: Option(args, "--group-ref")),
+                    GroupRef: Option(args, "--group-ref"),
+                    FilterText: Option(args, "--filter")),
                 cancellationToken).ConfigureAwait(false);
             WriteReceipt(receipt, Json(args));
             return Program.CliExitCode.Success;
@@ -129,7 +130,8 @@ internal static class SharingAndTransferCommands
                     Direction: Option(args, "--direction"),
                     TerminalOutcome: Option(args, "--outcome"),
                     Username: Option(args, "--username"),
-                    GroupRef: Option(args, "--group-ref")),
+                    GroupRef: Option(args, "--group-ref"),
+                    FilterText: Option(args, "--filter")),
                 cancellationToken).ConfigureAwait(false);
             WriteReceipt(receipt, Json(args));
             return Program.CliExitCode.Success;
@@ -143,6 +145,7 @@ internal static class SharingAndTransferCommands
             Phase: Option(args, "--phase"),
             TerminalOutcome: Option(args, "--outcome"),
             Username: Option(args, "--username"),
+            FilterText: Option(args, "--filter"),
             IncludeRemoved: args.Contains("--include-removed", StringComparer.OrdinalIgnoreCase));
         TransferTimelinePageDto page = await api.GetTransfersPageAsync(
             filter,
@@ -312,6 +315,7 @@ internal static class SharingAndTransferCommands
            || argument.Equals("--outcome", StringComparison.OrdinalIgnoreCase)
            || argument.Equals("--username", StringComparison.OrdinalIgnoreCase)
            || argument.Equals("--group-ref", StringComparison.OrdinalIgnoreCase)
+           || argument.Equals("--filter", StringComparison.OrdinalIgnoreCase)
            || argument.Equals("--cursor", StringComparison.OrdinalIgnoreCase)
            || argument.Equals("--limit", StringComparison.OrdinalIgnoreCase)
            || argument.Equals("--scope", StringComparison.OrdinalIgnoreCase);
@@ -333,6 +337,7 @@ internal static class SharingAndTransferCommands
                         "--outcome",
                         "--username",
                         "--group-ref",
+                        "--filter",
                         "--cursor",
                         "--limit",
                         "--scope",

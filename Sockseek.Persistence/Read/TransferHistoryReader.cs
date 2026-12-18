@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Sockseek.Persistence.Sqlite;
 using System.Text;
 using System.Text.Json;
+using Sockseek.Core;
 using Sockseek.Core.Snapshots;
 
 namespace Sockseek.Persistence.Read;
@@ -80,7 +81,41 @@ public sealed record TransferQuery(
     string? GroupRef = null,
     IReadOnlyCollection<Guid>? TransferIds = null,
     IReadOnlyCollection<LiveTransferCandidate>? LiveCandidates = null,
-    bool LiveHasMore = false);
+    bool LiveHasMore = false,
+    string? FilterText = null);
+
+/// <summary>
+/// The text filter of transfer lists: a transfer matches when its peer, its
+/// remote path or its folder contains the text, compared as display text. A
+/// transfer keeps these for life, so its live state and its stored row agree.
+/// </summary>
+public static class TransferTextFilter
+{
+    private static readonly string[] Columns = ["username", "remote_path", "group_display_path"];
+
+    public static string? Normalize(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+
+    public static bool Matches(string? text, string? username, string? remotePath, string? groupDisplayPath)
+        => text is null || Has(username, text) || Has(remotePath, text) || Has(groupDisplayPath, text);
+
+    private static bool Has(string? value, string text) => value is not null && Utils.ContainsDisplayText(value, text);
+
+    /// <summary>
+    /// The same test over a transfers row. SQLite's own LIKE decides plain ASCII
+    /// values, which is nearly all of them; only the others call back into the daemon.
+    /// </summary>
+    internal static string Sql(string alias) => "(" + string.Join(" OR ", Columns.Select(column =>
+        $"{alias}.{column} LIKE $filterLike ESCAPE '\\' OR length({alias}.{column}) <> length(CAST({alias}.{column} AS BLOB))"
+        + $" AND contains_display_text({alias}.{column}, $filter)")) + ")";
+
+    internal static readonly string MatchingRows = "SELECT * FROM transfers t WHERE " + Sql("t");
+
+    internal static SqliteParameter[] Parameters(string text) =>
+    [
+        new("$filter", text),
+        new("$filterLike", "%" + Utils.FoldDisplayText(text).Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%"),
+    ];
+}
 // TransferIds is the complete ordered page, including source-only transfers.
 // Items supplies retained facts for those identities, from the same SQL snapshot.
 public sealed record PersistedTransferPage(
@@ -132,7 +167,8 @@ public sealed record TransferRemovalFilter(
     string? Username = null,
     DateTimeOffset? FromUtc = null,
     DateTimeOffset? ToUtc = null,
-    string? GroupRef = null);
+    string? GroupRef = null,
+    string? FilterText = null);
 public sealed record TransferRemovalResult(
     int ResolvedCount,
     int ChangedCount,
@@ -148,13 +184,15 @@ public interface ITransferHistoryReader
     Task<PersistedTransferGroupProjection> GetGroupProjectionAsync(
         IReadOnlyCollection<TransferGroupKey> keys,
         IReadOnlyCollection<Guid> overlappingTransferIds,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        string? filterText = null);
     Task<PersistedTransferScopeProjection> GetScopeProjectionAsync(
         string direction,
         string? username,
         string? groupRef,
         IReadOnlyCollection<Guid> overlappingTransferIds,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        string? filterText = null);
     /// <summary>The stored counting facts of these transfers, by primary key.</summary>
     Task<IReadOnlyList<TransferGroupMember>> GetMembersAsync(
         IReadOnlyCollection<Guid> transferIds, CancellationToken cancellationToken = default);
@@ -232,6 +270,11 @@ public sealed class TransferHistoryReader(
         Filter("t.group_ref = $group", "$group", query.GroupRef);
         Filter("t.created_at_utc >= $from", "$from", query.FromUtc?.ToUnixTimeMilliseconds());
         Filter("t.created_at_utc <= $to", "$to", query.ToUtc?.ToUnixTimeMilliseconds());
+        if (query.FilterText is { } text)
+        {
+            conditions.Add(TransferTextFilter.Sql("t"));
+            values.AddRange(TransferTextFilter.Parameters(text).Select(parameter => (parameter.ParameterName, parameter.Value!)));
+        }
         if (cursor is { } boundary)
         {
             conditions.Add("(t.created_at_utc < $before OR t.created_at_utc = $before AND t.id < $beforeId)");
@@ -355,7 +398,8 @@ public sealed class TransferHistoryReader(
         string? username,
         string? groupRef,
         IReadOnlyCollection<Guid> overlappingTransferIds,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? filterText = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(direction);
         ArgumentNullException.ThrowIfNull(overlappingTransferIds);
@@ -364,16 +408,19 @@ public sealed class TransferHistoryReader(
         var overlapping = await ReadMembersAsync(context, overlappingTransferIds, cancellationToken).ConfigureAwait(false);
         // One row per user: the group index holds every filtered column, so the
         // count never reads the transfer rows themselves, and seeks a folder.
-        var users = await SqliteReadQuery.ReadAsync(context, """
+        // A text filter reads paths, which only the rows hold.
+        var users = await SqliteReadQuery.ReadAsync(context, $"""
             SELECT COALESCE(t.username, ''), COUNT(*)
-            FROM transfers t INDEXED BY IX_transfers_group_ref_username_direction_removed_at_utc
+            FROM transfers t {(filterText is null ? "INDEXED BY IX_transfers_group_ref_username_direction_removed_at_utc" : "")}
             WHERE t.removed_at_utc IS NULL AND t.direction = $direction
                 AND ($username IS NULL OR t.username = $username)
                 AND ($group IS NULL OR t.group_ref = $group)
+                {(filterText is null ? "" : "AND " + TransferTextFilter.Sql("t"))}
             GROUP BY t.username
             """, [new SqliteParameter("$direction", direction),
                 new SqliteParameter("$username", (object?)username ?? DBNull.Value),
-                new SqliteParameter("$group", (object?)groupRef ?? DBNull.Value)],
+                new SqliteParameter("$group", (object?)groupRef ?? DBNull.Value),
+                .. filterText is null ? [] : TransferTextFilter.Parameters(filterText)],
             static row => (Username: row.GetString(0), Files: row.GetInt64(1)), cancellationToken).ConfigureAwait(false);
         return new(users.ToDictionary(user => user.Username, user => user.Files), overlapping);
     }
@@ -401,7 +448,8 @@ public sealed class TransferHistoryReader(
     public async Task<PersistedTransferGroupProjection> GetGroupProjectionAsync(
         IReadOnlyCollection<TransferGroupKey> keys,
         IReadOnlyCollection<Guid> overlappingTransferIds,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? filterText = null)
     {
         ArgumentNullException.ThrowIfNull(keys);
         ArgumentNullException.ThrowIfNull(overlappingTransferIds);
@@ -421,7 +469,7 @@ public sealed class TransferHistoryReader(
         // Test exact tuple membership after grouping, once per group, while the
         // independent candidate sets let SQLite seek the existing group index.
         // Require that index: choosing the timeline index scans unrelated history.
-        command.CommandText = """
+        command.CommandText = $$"""
             WITH requested AS MATERIALIZED (
                 SELECT json_extract(value, '$[0]') AS direction,
                     json_extract(value, '$[1]') AS username,
@@ -451,12 +499,14 @@ public sealed class TransferHistoryReader(
                 AND t.direction IN (SELECT direction FROM requested)
                 AND (t.username IN (SELECT username FROM requested)
                     OR t.username IS NULL AND EXISTS (SELECT 1 FROM requested WHERE username IS NULL))
+                {{(filterText is null ? "" : "AND " + TransferTextFilter.Sql("t"))}}
             GROUP BY t.group_ref, t.username, t.direction
             HAVING EXISTS (SELECT 1 FROM requested r
                 WHERE r.group_ref = t.group_ref AND r.username IS t.username AND r.direction = t.direction)
             """;
         command.Parameters.AddWithValue("$keys", requestedKeys);
         command.Parameters.AddWithValue("$unknown", long.MaxValue);
+        if (filterText is not null) command.Parameters.AddRange(TransferTextFilter.Parameters(filterText));
         var summaries = new List<PersistedTransferGroupSummary>();
         await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
         {
@@ -533,8 +583,11 @@ public sealed class TransferHistoryReader(
         return await inbox.CommitOnceAdmittedAsync<TransferRemovalResult>(
             async (context, ct) =>
             {
+                // The text filter is SQL of its own; the other filters compose around it.
                 IQueryable<Entities.TransferEntity> matching = ApplyRemovalFilter(
-                    context.Transfers,
+                    filter.FilterText is { } text
+                        ? context.Transfers.FromSqlRaw(TransferTextFilter.MatchingRows, TransferTextFilter.Parameters(text))
+                        : context.Transfers,
                     filter);
                 // A bulk filter means "the finished ones"; only a named transfer
                 // that is still active is a rejection.

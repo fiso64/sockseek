@@ -5,6 +5,7 @@
   import Notice from '../../components/Notice.svelte';
   import { daemonApi } from '../../api/client';
   import { downloadOptionsFromResolved, buildDownloadOptionsPatch, rebaseOptions, type DownloadOptions } from '../jobs/download-options';
+  import { progressiveCount } from '../../lib/progressive.svelte';
   import { keyboardList } from '../../lib/keyboard';
   import EmptyState from '../../components/EmptyState.svelte';
   import LoadingIndicator, { RENDER_SPINNER_DELAY_MS } from '../../components/LoadingIndicator.svelte';
@@ -243,6 +244,11 @@
   const lifetime = new AbortController();
   let treeRows = $derived(flattenTree());
   let filteredRows = $derived(filteredTreeRows(filterItems, collapsedFiltered));
+  // Rows that replace the shown ones, a filter's results or the tree it gives back,
+  // are built a slice per frame, so typing on is never held up.
+  let rowsReplaced = $state(0);
+  const rendered = progressiveCount(() => (filterQuery ? filteredRows : treeRows).length, 30,
+    () => [filterQuery, rowsReplaced], true);
   let filteredEntries = $derived(new Map(filterItems.map(item => [`${item.kind === 'Directory' ? 'd' : 'f'}:${item.entryId}`, item])));
   let loadedFiles = $derived.by(() => {
     const entries = new Map<string, BrowseFileEntryDto>();
@@ -488,6 +494,7 @@
       if (!isCurrent()) return;
       filterPage = page;
       filterItems = reset ? page.items : [...filterItems, ...page.items];
+      if (reset) rowsReplaced++;
     } catch (cause) {
       if (isCurrent()) filterError = browseError(cause);
     } finally {
@@ -746,7 +753,7 @@
 <div bind:this={container} class="share-browser" class:read-only={!source.download} use:keyboardList={{
   scope: `${browse.browseId}:${filterQuery}`,
   enabled: true,
-  revision: [treeRows, filteredRows, filterLoading],
+  revision: [treeRows, filteredRows, filterLoading, rendered.count],
   beginRange: source.download && !requesting ? beginRange : undefined,
   loadPage: key => {
     if (filterQuery) {
@@ -818,7 +825,7 @@
           {#if collectingMatches}<LoadingIndicator label="Selecting matching files" />{/if}
           {#if filterItems.length}
             <div class="share-tree" class:refreshing={filterLoading} inert={collectingMatches || filterLoading} aria-busy={collectingMatches || filterLoading} aria-label={`${browse.username} filtered shared files`}>
-              {#each filteredRows as { entry: item, depth } (`${item.kind}:${item.entryId}`)}
+              {#each filteredRows.slice(0, rendered.count) as { entry: item, depth } (`${item.kind}:${item.entryId}`)}
                 {@const key = `${item.kind === 'Directory' ? 'd' : 'f'}:${item.entryId}`}
                 {#if item.kind === 'Directory'}
                   {@const count = Number(item.totalSubtreeFileCount ?? item.publicSubtreeFileCount ?? 0)}
@@ -859,6 +866,7 @@
                 {/if}
               {/each}
             </div>
+            {#if rendered.count < filteredRows.length}<div use:rendered.reserve={(node) => node.previousElementSibling} aria-hidden="true"></div>{/if}
           {/if}
           {#if filterPage && !filterLoading && !filterError && !filterItems.length}
             <EmptyState class="search-results-empty" title="No matching files" />
@@ -866,7 +874,7 @@
           {#if filterPage?.nextCursor}<div data-keyboard-page="filter" data-loading={filterLoading} data-failed={Boolean(filterError)}><LoadMoreButton loading={filterLoading} onclick={() => browse && void loadFilter(browse.browseId, filterQuery, filterPage?.nextCursor ?? null, false)}/></div>{/if}
         {:else if treeRows.length}
           <div class="share-tree" aria-label={`${browse.username} shared files`}>
-            {#each treeRows as row (row.kind === 'page' ? `p:${row.parentKey}` : row.kind === 'directory' ? `d:${row.entry.directoryId}` : `f:${row.entry.fileId}`)}
+            {#each treeRows.slice(0, rendered.count) as row (row.kind === 'page' ? `p:${row.parentKey}` : row.kind === 'directory' ? `d:${row.entry.directoryId}` : `f:${row.entry.fileId}`)}
               {#if row.kind === 'directory'}
                 {@const id = String(row.entry.directoryId)}
                 {@const key = `d:${id}`}
@@ -921,6 +929,7 @@
               {/if}
             {/each}
           </div>
+          {#if rendered.count < treeRows.length}<div use:rendered.reserve={(node) => node.previousElementSibling} aria-hidden="true"></div>{/if}
         {:else if pageStates.get('root')?.loading}
           <LoadingIndicator label="Loading shares" delayMs={250} />
         {:else if pageStates.get('root')?.loaded && !pageStates.get('root')?.error}

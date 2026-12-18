@@ -215,12 +215,14 @@ public enum TransferCancellationScope
 /// <summary>
 /// Cancels a current transfer snapshot. Username and GroupRef are exact,
 /// optional filters; pair them to target one peer's directory group.
+/// FilterText keeps the transfers a timeline with the same text shows.
 /// </summary>
 public sealed record BulkCancelTransfersRequestDto(
     TransferCommandDirection Direction,
     TransferCancellationScope Scope = TransferCancellationScope.All,
     string? Username = null,
-    string? GroupRef = null);
+    string? GroupRef = null,
+    string? FilterText = null);
 
 /// <summary>
 /// Fixed-size result for a command resolved against a target snapshot. A no-op
@@ -237,6 +239,7 @@ public sealed record TransferCommandReceiptDto(
 /// <summary>
 /// Removes terminal transfers from ordinary listings; retained statistics are preserved. Username and GroupRef are exact,
 /// optional filters; pair them to target one peer's directory group.
+/// FilterText keeps the transfers a timeline with the same text shows.
 /// </summary>
 public sealed record RemoveTransfersRequestDto(
     string? Direction = null,
@@ -244,7 +247,8 @@ public sealed record RemoveTransfersRequestDto(
     string? Username = null,
     DateTimeOffset? FromUtc = null,
     DateTimeOffset? ToUtc = null,
-    string? GroupRef = null);
+    string? GroupRef = null,
+    string? FilterText = null);
 
 /// <summary>
 /// Moving newest-first keyset page. New transfers can appear above a cursor;
@@ -269,6 +273,9 @@ public sealed record TransferTimelinePageDto(
 /// show. Known revisions suppress retransmission when the reader expands or
 /// reconnects; they do not change which rows belong to the extent. No selection
 /// is stored.
+/// FilterText keeps the transfers whose peer, remote path or folder contains
+/// it, ignoring case and accents. Rows, folder totals and scope totals then
+/// cover those transfers only, and folder totals carry no retry status.
 /// </summary>
 public sealed record TransferTimelineScopeDto(
     TransferCommandDirection Direction,
@@ -279,7 +286,8 @@ public sealed record TransferTimelineScopeDto(
     bool IncludeGroupSummaries = false,
     int FolderCompletionLimit = ServerProtocol.DefaultNestedPageSize,
     IReadOnlyList<TransferGroupExtentDto>? ExpandedGroups = null,
-    bool IncludeScopeTotals = false);
+    bool IncludeScopeTotals = false,
+    string? FilterText = null);
 
 /// <summary>
 /// Every transfer a timeline scope covers in visible history, regardless of its

@@ -2135,9 +2135,37 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
 
 
 .transfer-bulk-actions { display: inline-flex; align-items: center; gap: 8px; }
+/* The filter is a button beside the bulk actions, and a bar in its place while used. */
+.transfers-heading-actions { display: flex; align-items: center; gap: 8px; }
+.transfers-filter { display: flex; flex: 0 1 auto; width: 20rem; min-width: 5rem; }
+.transfers-filter .result-filter-control { flex: 1 1 auto; width: 100%; min-width: 0; }
+/* The heading stays one line: the open filter narrows, and a narrow window drops the summary. */
+@media (min-width: 641px) {
+  .transfers-heading { flex-wrap: nowrap; }
+  .transfers-heading .page-heading-title { flex: none; }
+  .transfers-heading-actions { flex: 0 1 auto; min-width: 0; }
+  .transfers-heading-actions > :not(.transfers-filter) { flex: none; }
+}
+@media (min-width: 641px) and (max-width: 900px) {
+  .transfers-heading .page-summary { display: none; }
+}
 
 .page-content:has(> .downloads-page, > .uploads-page) { scrollbar-gutter: stable; }
 .transfer-peer-list { display: grid; gap: 12px; }
+/* A peer's cards outside the viewport are not laid out or painted: adding or
+   removing cards elsewhere then costs the same however long the list is. Until
+   a group is laid out, and for the groups still to be built, its height is
+   estimated from its cards and file rows, so the scrollbar stays put. */
+:is(.downloads-page, .uploads-page) { --transfer-group-height: 34px; --transfer-card-height: 71px; --transfer-row-height: 48px; }
+.transfer-peer-list > .peer-item-group {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto calc(var(--transfer-group-height) + var(--cards) * var(--transfer-card-height) + var(--rows) * var(--transfer-row-height));
+}
+.transfer-list-reserve {
+  height: calc(var(--groups) * (var(--transfer-group-height) + 12px) + var(--cards) * var(--transfer-card-height) + var(--rows) * var(--transfer-row-height));
+}
+@media (max-width: 980px) { :is(.downloads-page, .uploads-page) { --transfer-card-height: 104px; } }
+@media (max-width: 640px) { :is(.downloads-page, .uploads-page) { --transfer-card-height: 129px; --transfer-row-height: 58px; } }
 .transfer-peer-list .result-peer-items { padding-top: 2px; }
 .transfer-peer-list .peer-result-count { color: var(--faint); font-size: var(--font-xs); font-weight: 400; }
 .transfer-peer-list .file-result-row:not(.transfer-summary) {
@@ -2368,7 +2396,8 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
   .shares-filter-count.inside { display: none; }
 }
 .shares-filter .result-filter-control > button { order: 1; }
-.share-tree.refreshing { opacity: .55; transition: opacity 120ms ease; }
+/* A list still showing the previous filter's rows dims until the new ones arrive. */
+:is(.share-tree, .transfer-peer-list).refreshing { opacity: .55; transition: opacity 120ms ease; }
 
 .share-tree-row {
   min-width: 0;
@@ -3593,6 +3622,13 @@ body:has(.floating-selection-actions) .app-notifications { bottom: calc(clamp(20
   .user-browser-heading .user-lookup { order: 4; flex: 1 1 100%; }
   /* Bulk transfer actions keep to icons so they share the title row. */
   .transfer-bulk-actions .action-button > span { display: none; }
+  .transfers-heading-actions > .action-button > span { display: none; }
+  .transfers-heading-actions > .action-button { width: 36px; padding: 0; }
+  /* On a phone the open filter sits beside the view tabs, or alone below the title. */
+  .transfers-heading-actions { display: contents; }
+  .transfers-heading-actions > * { order: 2; }
+  .transfers-heading .page-heading-tabs { flex: none; }
+  .transfers-heading-actions > .transfers-filter { order: 3; flex: 1 1 8rem; width: auto; }
   .transfer-bulk-actions .action-button { width: 36px; padding: 0; }
 }
 

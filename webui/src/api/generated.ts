@@ -8651,6 +8651,7 @@ export interface paths {
                     terminalOutcome?: string;
                     username?: string;
                     groupRef?: string;
+                    filterText?: string;
                     includeRemoved?: boolean;
                     cursor?: string;
                     limit?: number;
@@ -11580,6 +11581,7 @@ export interface components {
             scope?: components["schemas"]["TransferCancellationScope"];
             username?: null | string;
             groupRef?: null | string;
+            filterText?: null | string;
         };
         CancelJobsResponseDto: {
             /** Format: int32 */
@@ -13984,6 +13986,7 @@ export interface components {
             /** Format: date-time */
             toUtc?: null | string;
             groupRef?: null | string;
+            filterText?: null | string;
         };
         ResolveEffectiveSettingsResponseDto: {
             baseline: components["schemas"]["SearchSettingsBaselineKind"];
@@ -16633,6 +16636,7 @@ export interface components {
             expandedGroups?: null | components["schemas"]["TransferGroupExtentDto"][];
             /** @default false */
             includeScopeTotals: boolean;
+            filterText?: null | string;
         };
         TransferTimelineUpdateDto: {
             items: components["schemas"]["TransferStateDto"][];

@@ -912,6 +912,9 @@
       onloadmore={() => void transferTimeline.load('download')}
       onchanged={() => transferTimeline.afterMutation('download')}
       onretrysummaries={() => transferTimeline.load('download', true)}
+      filter={transferTimeline.filters.download}
+      appliedFilter={transferTimeline.timeline.download.filterText}
+      onfilter={(text) => transferTimeline.setFilter('download', text)}
       {userActions}
     />
   {:else if activePage === 'uploads'}
@@ -934,6 +937,9 @@
       onloadmore={() => void transferTimeline.load('upload')}
       onchanged={() => transferTimeline.afterMutation('upload')}
       onretrysummaries={() => transferTimeline.load('upload', true)}
+      filter={transferTimeline.filters.upload}
+      appliedFilter={transferTimeline.timeline.upload.filterText}
+      onfilter={(text) => transferTimeline.setFilter('upload', text)}
       {userActions}
     />
   {:else if activePage === 'users'}

@@ -2556,6 +2556,8 @@ public sealed class PersistenceWriterTests
                     Direction = "Download",
                     Source = index == 1 ? "YtDlpFallback" : "SoulseekPeer",
                     Username = index == 2 ? "special-user" : "user",
+                    RemotePath = index == 0 ? @"Music\Beyoncé\01 Halo.flac" : index == 1 ? @"Music\100%_Pure\track.mp3" : null,
+                    GroupRef = index == 0 ? "folder" : null,
                     State = index == 0 ? "Failed" : "Completed",
                     TerminalOutcome = "Succeeded",
                     TotalBytes = 100,
@@ -2688,6 +2690,16 @@ public sealed class PersistenceWriterTests
         Assert.AreEqual(0, sourceOnly.Items.Count);
         CollectionAssert.AreEqual(new[] { sourceOnlyId }, sourceOnly.TransferIds.ToArray(),
             "A live-only transfer keeps its page identity without fabricated retained metadata.");
+
+        // Text filters ignore case and accents, and take LIKE's wildcards literally.
+        foreach (var (text, expected) in new[] { ("beyonce", ids[0]), ("HALO", ids[0]), ("100%_p", ids[1]), ("SPECIAL", ids[2]) })
+            Assert.AreEqual(expected, (await reader.GetTransfersAsync(new TransferQuery(
+                WorkflowId: workflowId, FilterText: text))).Items.Single().Id, text);
+        Assert.AreEqual(0, (await reader.GetTransfersAsync(new TransferQuery(FilterText: "1000"))).Items.Count);
+        TransferGroupKey[] folder = [new("Download", "user", "folder")];
+        Assert.AreEqual(1, (await reader.GetGroupProjectionAsync(folder, [], filterText: "halo")).Summaries.Single().FileCount);
+        Assert.AreEqual(0, (await reader.GetGroupProjectionAsync(folder, [], filterText: "pure")).Summaries.Count);
+        Assert.AreEqual(1, (await reader.GetScopeProjectionAsync("Download", null, null, [], filterText: "pure")).FilesByUser["user"]);
 
         var detail = await reader.GetTransferAsync(ids[0]);
         Assert.IsNotNull(detail);
@@ -2894,8 +2906,9 @@ public sealed class PersistenceWriterTests
             projection.OverlappingTransfers
                 .Select(transfer => transfer.Id).ToArray());
 
-        TransferRemovalResult removed = await reader.RemoveAsync(
-            new TransferRemovalFilter(Direction: "Upload", Username: "peer", GroupRef: "folder"));
+        var folderRemoval = new TransferRemovalFilter(Direction: "Upload", Username: "peer", GroupRef: "folder", FilterText: "PEER");
+        Assert.AreEqual(0, (await reader.RemoveAsync(folderRemoval with { FilterText = "elsewhere" })).ResolvedCount);
+        TransferRemovalResult removed = await reader.RemoveAsync(folderRemoval);
         Assert.AreEqual(1, removed.ResolvedCount);
         Assert.AreEqual(1, removed.ChangedCount);
         Assert.AreEqual(0, removed.RejectedCount);

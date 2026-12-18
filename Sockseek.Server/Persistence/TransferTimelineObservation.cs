@@ -41,6 +41,7 @@ public sealed partial class TransferReadService
         if (scope.Limit < 1) throw new ArgumentOutOfRangeException(nameof(scope.Limit));
         if (scope.FolderCompletionLimit < 0) throw new ArgumentOutOfRangeException(nameof(scope.FolderCompletionLimit));
         string direction = scope.Direction.ToString();
+        string? filterText = TransferTextFilter.Normalize(scope.FilterText);
         // A scoped read of one folder is already that folder; only the general
         // timeline extends its newest transfers to whole folders.
         bool wholeFolders = scope.IncludeGroupSummaries && scope.GroupRef is null;
@@ -84,7 +85,8 @@ public sealed partial class TransferReadService
 
         bool Matches(TransferReadSnapshot row) => row.Direction.Equals(direction, StringComparison.OrdinalIgnoreCase)
             && (scope.Username is null || row.Username == scope.Username)
-            && (scope.GroupRef is null || row.GroupRef == scope.GroupRef);
+            && (scope.GroupRef is null || row.GroupRef == scope.GroupRef)
+            && row.MatchesText(filterText);
         bool CouldEnter(TransferReadSnapshot row)
         {
             var key = (row.RequestedAtUtc?.ToUnixTimeMilliseconds() ?? 0L, row.TransferId);
@@ -268,7 +270,7 @@ public sealed partial class TransferReadService
                         }
                     }
                     var summaries = refreshGroups
-                        ? await ReadRequestedTransferGroupSummariesAsync(requestedGroups, cancellationToken).ConfigureAwait(false)
+                        ? await ReadRequestedTransferGroupSummariesAsync(requestedGroups, filterText, cancellationToken).ConfigureAwait(false)
                         : null;
                     RememberFileCounts(summaries);
                     var progressTotals = scope.IncludeScopeTotals
@@ -327,7 +329,7 @@ public sealed partial class TransferReadService
                 // it continues beyond the newest transfers.
                 TransferGroupSummariesResponseDto? groupSummaries = scope.IncludeGroupSummaries
                     && (first || refreshGroups || !nextGroups.SetEquals(requestedGroups))
-                    ? await ReadRequestedTransferGroupSummariesAsync(nextGroups, cancellationToken).ConfigureAwait(false)
+                    ? await ReadRequestedTransferGroupSummariesAsync(nextGroups, filterText, cancellationToken).ConfigureAwait(false)
                     : null;
                 RememberFileCounts(groupSummaries);
                 Dictionary<TransferGroupKeyDto, (long CreatedAt, Guid Id)> nextFloors = [];
@@ -363,7 +365,8 @@ public sealed partial class TransferReadService
                             if (readHistory || counted && olderMembers.Count < wanted)
                             {
                                 var tail = await GetTransfersAsync(new TransferQuery(Cursor: window.NextCursor, Limit: (int)wanted,
-                                    Direction: direction, Username: folder.Key.Username, GroupRef: folder.Key.GroupRef),
+                                    Direction: direction, Username: folder.Key.Username, GroupRef: folder.Key.GroupRef,
+                                    FilterText: filterText),
                                     cancellationToken).ConfigureAwait(false);
                                 if (tail.RetainedCoverage.State != TransferCoverageState.Available)
                                     coverage = tail.RetainedCoverage;
@@ -408,7 +411,7 @@ public sealed partial class TransferReadService
                 }
                 if (refreshLate)
                 {
-                    groupSummaries = await ReadRequestedTransferGroupSummariesAsync(requestedGroups, cancellationToken).ConfigureAwait(false);
+                    groupSummaries = await ReadRequestedTransferGroupSummariesAsync(requestedGroups, filterText, cancellationToken).ConfigureAwait(false);
                     RememberFileCounts(groupSummaries);
                 }
                 refreshGroups = groupSummaries is not null;
@@ -462,7 +465,7 @@ public sealed partial class TransferReadService
             activity?.SetTag("read.epoch", position.Epoch);
             activity?.SetTag("read.sequence", position.Sequence);
             var query = new TransferQuery(Limit: scope.Limit, Direction: scope.Direction.ToString(),
-                Username: scope.Username, GroupRef: scope.GroupRef);
+                Username: scope.Username, GroupRef: scope.GroupRef, FilterText: scope.FilterText);
             var page = await GetTransfersAsync(query, cancellationToken).ConfigureAwait(false);
             return page with { ReadPosition = position };
         }

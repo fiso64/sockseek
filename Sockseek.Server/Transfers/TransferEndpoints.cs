@@ -16,6 +16,7 @@ internal static class TransferEndpoints
             string? terminalOutcome,
             string? username,
             string? groupRef,
+            string? filterText,
             bool? includeRemoved,
             string? cursor,
             int? limit,
@@ -24,7 +25,7 @@ internal static class TransferEndpoints
             var page = await transfers.GetTransfersAsync(new(
                 Cursor: cursor, Limit: limit ?? ServerProtocol.DefaultPageSize,
                 JobId: jobId, WorkflowId: workflowId, Direction: direction, State: phase, TerminalOutcome: terminalOutcome, Username: username,
-                IncludeRemoved: includeRemoved ?? false, GroupRef: groupRef),
+                IncludeRemoved: includeRemoved ?? false, GroupRef: groupRef, FilterText: filterText),
                 cancellationToken);
             return Results.Ok(page);
         })
@@ -184,7 +185,8 @@ internal static class TransferEndpoints
                     Username: request.Username,
                     FromUtc: request.FromUtc,
                     ToUtc: request.ToUtc,
-                    GroupRef: request.GroupRef),
+                    GroupRef: request.GroupRef,
+                    FilterText: request.FilterText),
                 cancellationToken));
         })
             .WithTags("Transfers")

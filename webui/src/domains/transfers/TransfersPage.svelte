@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { tick, untrack } from 'svelte';
+  import Icon from '../../components/Icon.svelte';
   import EmptyState from '../../components/EmptyState.svelte';
   import LoadingIndicator, { RENDER_SPINNER_DELAY_MS } from '../../components/LoadingIndicator.svelte';
   import { runTransferCommands } from './commands';
@@ -13,6 +15,9 @@
   import TransferBulkActions, { type BulkCancelMode } from '../../components/TransferBulkActions.svelte';
   import LoadMoreButton from '../../components/LoadMoreButton.svelte';
   import MutationStatus, { type MutationState } from '../../components/MutationStatus.svelte';
+  import { progressiveCount } from '../../lib/progressive.svelte';
+  import ResultFilterControl from '../../components/ResultFilterControl.svelte';
+  import { filterPattern } from '../../components/MatchedText.svelte';
   import { basename, isTerminalTransfer, type FolderItemFile } from '../presentation/items';
   import { transferGroupKeyId } from './history';
   import { arrangeTransferGroups, presentTransferEntry, transferEntryActions, TransferProjection, isQueuedTransfer, type TransferTimelineEntry } from './model';
@@ -41,6 +46,10 @@
     deferred?: boolean;
     /** The direction's whole visible history, when the daemon has reported it. */
     totals?: Schema<'TransferScopeTotalsDto'> | null;
+    /** The text filter asked for, and the one the shown transfers were read with. */
+    filter?: string;
+    appliedFilter?: string;
+    onfilter: (text: string) => void;
   }
 
   let {
@@ -64,7 +73,37 @@
     userActions,
     deferred = false,
     totals = null,
+    filter = '',
+    appliedFilter = '',
+    onfilter,
   }: Props = $props();
+
+  let filterText = $state(untrack(() => filter));
+  // The filter is a button until it is used, and again once it is left empty.
+  let filterOpen = $state(untrack(() => Boolean(filter)));
+  let filterControl = $state<ResultFilterControl>();
+  async function openFilter(): Promise<void> {
+    filterOpen = true;
+    await tick();
+    filterControl?.focus();
+  }
+  function closeEmptyFilter(event: FocusEvent): void {
+    if (!filterText.trim() && !(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) filterOpen = false;
+  }
+  function filterKey(event: KeyboardEvent): void {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    filterText = '';
+    filterOpen = false;
+  }
+  let highlight = $derived(filterPattern(appliedFilter));
+  // Bulk and folder actions cover what the filter shows.
+  let shown = $derived({ filterText: appliedFilter || undefined });
+  $effect(() => {
+    const text = filterText.trim();
+    const timer = setTimeout(() => onfilter(text), text ? 300 : 0);
+    return () => clearTimeout(timer);
+  });
 
   let summary = $derived(totals?.retainedCoverage.state === 'Available'
     ? `${formatCountWithNoun(Number(totals.fileCount), direction)} · ${formatCountWithNoun(Number(totals.userCount), 'user')}` : '');
@@ -81,6 +120,24 @@
   // reorder the page, and unrelated global transfers are never dependencies.
   let groups = $derived(arrangeTransferGroups(deferred ? [] : items, direction,
     !summaryError && (summaryCoverage === null || summaryCoverage.state === 'Available') ? summaries : [], projection));
+  // Cards are built a few file rows per frame, so a filter's results never hold up typing.
+  // The groups not built yet are counted, so the page reserves their height
+  // and the scrollbar shows the whole list from the start.
+  const rendered = progressiveCount(() => items.length, 8, () => appliedFilter);
+  const fileRows = (entries: (typeof groups)[number]['items']) => entries.reduce((count, entry) => count + entry.rows.length, 0);
+  let shownGroups = $derived.by(() => {
+    let budget = rendered.count;
+    const shown: typeof groups = [];
+    const pending = { groups: 0, cards: 0, rows: 0 };
+    for (const group of groups) {
+      const fitting = budget <= 0 ? 0 : group.items.findIndex(entry => (budget -= entry.rows.length) <= 0) + 1 || group.items.length;
+      if (fitting) shown.push(fitting < group.items.length ? { ...group, items: group.items.slice(0, fitting) } : group);
+      else pending.groups++;
+      pending.cards += group.items.length - fitting;
+      pending.rows += fileRows(group.items.slice(fitting));
+    }
+    return { shown, pending };
+  });
   let canBulkCancel = $derived.by(() => {
     for (const group of groups) for (const entry of group.items)
       for (const transfer of transferEntryActions(entry, projection, readTransfer)) {
@@ -148,7 +205,7 @@
     mutation = { phase: 'pending', label: `Cancelling ${bulkCancelMode === 'all' ? `all ${direction}s` : bulkCancelMode === 'queued' ? 'queued transfers' : 'transfers in progress'}…` };
     try {
       const scope: Schema<'TransferCancellationScope'> = bulkCancelMode === 'active' ? 'InProgress' : bulkCancelMode === 'queued' ? 'Queued' : 'All';
-      const receipt = await daemonApi.cancelTransfers(direction === 'download' ? 'Download' : 'Upload', scope);
+      const receipt = await daemonApi.cancelTransfers(direction === 'download' ? 'Download' : 'Upload', scope, shown);
       mutation = receiptStatus(receipt, 'cancelled');
       await onchanged();
     } catch (cause) {
@@ -160,7 +217,7 @@
     if (mutation.phase === 'pending') return;
     mutation = { phase: 'pending', label: `Removing completed ${direction}s…` };
     try {
-      const receipt = await daemonApi.removeTransfers(direction, {});
+      const receipt = await daemonApi.removeTransfers(direction, shown);
       mutation = receiptStatus(receipt, 'removed');
       await onchanged();
     } catch (cause) {
@@ -194,7 +251,7 @@
     if (mutation.phase === 'pending') return;
     mutation = { phase: 'pending', label: `Cancelling ${basename(entry.path)}…` };
     try {
-      const receipt = await daemonApi.cancelTransfers(direction === 'download' ? 'Download' : 'Upload', 'All', { username: entry.username, groupRef });
+      const receipt = await daemonApi.cancelTransfers(direction === 'download' ? 'Download' : 'Upload', 'All', { username: entry.username, groupRef, ...shown });
       mutation = receiptStatus(receipt, 'cancelled');
       await onchanged();
     } catch (cause) {
@@ -206,7 +263,7 @@
     if (mutation.phase === 'pending') return;
     mutation = { phase: 'pending', label: `Removing ${basename(entry.path)}…` };
     try {
-      const receipt = await daemonApi.removeTransfers(direction, { username: entry.username, groupRef });
+      const receipt = await daemonApi.removeTransfers(direction, { username: entry.username, groupRef, ...shown });
       mutation = receiptStatus(receipt, 'removed');
       await onchanged();
     } catch (cause) {
@@ -245,6 +302,17 @@
       {/if}
       {#if summary}<span class="page-summary" data-testid="page-summary">{summary}</span>{/if}
     </div>
+    <div class="transfers-heading-actions">
+    {#if filterOpen}
+      <span class="transfers-filter" onfocusout={closeEmptyFilter}>
+        <ResultFilterControl bind:this={filterControl} bind:value={filterText} id={`${direction}s-filter`} placeholder={`Filter ${direction}s…`} ariaLabel={`Filter ${direction}s`} onkeydown={filterKey} onclose={() => (filterOpen = false)} />
+      </span>
+    {:else}
+      <button type="button" class="button action-button" data-testid="transfers-filter-open" aria-label={`Filter ${direction}s`} onclick={() => void openFilter()}>
+        <Icon name="search" />
+        <span>Filter</span>
+      </button>
+    {/if}
     <TransferBulkActions
       mode={bulkCancelMode}
       canCancel={canBulkCancel}
@@ -254,6 +322,7 @@
       oncancel={() => void cancelBulk()}
       onremovecompleted={() => void removeCompleted()}
     />
+    </div>
   </header>
 
   <div class="transfer-resource-state">
@@ -273,15 +342,15 @@
   {:else if error && !groups.length}
     <div class={`resource-state-notice ${daemonOffline ? 'offline' : 'unavailable'} blocking`} role="alert"><span class="resource-state-dot"></span><span class="resource-state-copy"><strong>{daemonOffline ? 'Daemon unavailable' : 'Transfers unavailable'}</strong><small>{daemonOffline ? direction === 'download' ? 'Downloads can’t be loaded while the daemon is offline.' : 'Uploads can’t be loaded while the daemon is offline.' : error.message}</small></span>{#if !daemonOffline}<button class="button" type="button" onclick={() => void onchanged()}>Retry</button>{/if}</div>
   {:else if !groups.length && !error && coverage?.state === 'Available'}
-    <EmptyState title={`No ${direction}s`} />
+    <EmptyState title={appliedFilter ? `No ${direction}s match the filter` : `No ${direction}s`} />
   {:else if groups.length}
-    <div class="transfer-peer-list">
-      {#each groups as group (group.key)}
-        <section class="result-peer-group peer-item-group">
+    <div class="transfer-peer-list" class:refreshing={filter !== appliedFilter} aria-busy={filter !== appliedFilter}>
+      {#each shownGroups.shown as group (group.key)}
+        <section class="result-peer-group peer-item-group" style:--cards={group.items.length} style:--rows={fileRows(group.items)}>
           <div class="result-peer-header compact">
             <button type="button" class="peer-header-toggle" aria-label={`${collapsedPeers.has(group.key) ? 'Expand' : 'Collapse'} ${group.peer} transfers`} aria-expanded={!collapsedPeers.has(group.key)} onclick={() => togglePeer(group.key)}></button>
             <svg class:collapsed={collapsedPeers.has(group.key)} class="peer-chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 5l6 5-6 5" /></svg>
-            <span class="peer-identity">{#if group.username}<UsernameLink username={group.username} actions={userActions}/>{:else}{group.peer}{/if}</span>
+            <span class="peer-identity">{#if group.username}<UsernameLink {highlight} username={group.username} actions={userActions}/>{:else}{group.peer}{/if}</span>
             <span class="peer-metadata"><span class="peer-result-count">{group.transferCount} {group.transferCount === 1 ? direction : `${direction}s`}</span></span>
           </div>
           {#if !collapsedPeers.has(group.key)}
@@ -289,7 +358,7 @@
               {#each group.items as layout (layout.id)}
                 {@const entry = presentTransferEntry(layout, projection, readTransfer)}
                 {@const expanding = entry.groupRef != null && expandingGroups.includes(transferGroupKeyId({ direction: direction === 'download' ? 'Download' : 'Upload', username: entry.username, groupRef: entry.groupRef }))}
-                <FolderItemCard path={entry.path} sizeBytes={entry.sizeBytes} files={entry.files} totalFileCount={entry.totalsKnown ? entry.totalFileCount : null} filesComplete={entry.filesComplete} transfer={entry.transfer} onloadmorefiles={entry.groupRef && entry.totalsKnown && !entry.filesComplete ? () => onexpandgroup(entry.username, entry.groupRef!, entry.files.length) : undefined} loadingMoreFiles={expanding || summaryCoverage === null}
+                <FolderItemCard {highlight} path={entry.path} sizeBytes={entry.sizeBytes} files={entry.files} totalFileCount={entry.totalsKnown ? entry.totalFileCount : null} filesComplete={entry.filesComplete} transfer={entry.transfer} onloadmorefiles={entry.groupRef && entry.totalsKnown && !entry.filesComplete ? () => onexpandgroup(entry.username, entry.groupRef!, entry.files.length) : undefined} loadingMoreFiles={expanding || summaryCoverage === null}
                   actionsDisabled={mutation.phase === 'pending'} onretryfile={(file) => void retryDownload(() => daemonApi.retryTransfer(file.transfer!.record!.transferId!))}>
                   {#snippet actions()}
                     {#if direction === 'download' && layout.rows[0]?.groupKind === 'Directory' && isTerminalTransfer(entry.transfer) && entry.transfer.tone !== 'complete'}
@@ -313,6 +382,7 @@
         </section>
       {/each}
     </div>
+    {#if shownGroups.pending.cards}<div class="transfer-list-reserve" style:--groups={shownGroups.pending.groups} style:--cards={shownGroups.pending.cards} style:--rows={shownGroups.pending.rows} aria-hidden="true"></div>{/if}
     {#if nextCursor}<LoadMoreButton loading={loading} onclick={onloadmore} />{/if}
   {/if}
 </section>

@@ -23,7 +23,13 @@ internal sealed class SqliteFunctions : DbConnectionInterceptor
     }
 
     private static void Register(DbConnection connection)
+    {
+        var sqlite = (SqliteConnection)connection;
         // Upload statistics count a disc folder as part of its album.
-        => ((SqliteConnection)connection).CreateFunction<string?, string?>("album_folder",
+        sqlite.CreateFunction<string?, string?>("album_folder",
             folder => folder is null ? null : SearchResultProjector.AlbumFolder(folder), isDeterministic: true);
+        // Text filters compare text that is not plain ASCII the way the rest of the daemon does.
+        sqlite.CreateFunction<string?, string, bool>("contains_display_text",
+            (value, filter) => value is not null && Sockseek.Core.Utils.ContainsDisplayText(value, filter), isDeterministic: true);
+    }
 }

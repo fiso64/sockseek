@@ -17,6 +17,7 @@ public sealed partial class TransferReadService(EngineStateStore live, DaemonRun
         TransferQuery query, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(query);
+        query = query with { FilterText = TransferTextFilter.Normalize(query.FilterText) };
         var transferIds = query.TransferIds as IReadOnlySet<Guid> ?? query.TransferIds?.ToHashSet();
         if (query.Limit < 1)
             throw new ArgumentOutOfRangeException(nameof(query.Limit));
@@ -38,9 +39,11 @@ public sealed partial class TransferReadService(EngineStateStore live, DaemonRun
             && CanIncludeQueuedUploads(query)
             && runtime?.Sharing is { } sharing)
         {
+            // The queue cannot filter by text, so a filtered read takes all of it.
             var queued = sharing.Uploads.GetNewestQueuePage(
                 boundary is { } value ? DateTimeOffset.FromUnixTimeMilliseconds(value.CreatedAtUtc) : null,
-                boundary?.Id, query.Limit == int.MaxValue ? query.Limit : query.Limit + 1, query.Username, query.FromUtc, query.ToUtc);
+                boundary?.Id, query.Limit == int.MaxValue || query.FilterText is not null ? int.MaxValue : query.Limit + 1,
+                query.Username, query.FromUtc, query.ToUtc);
             queueHasMore = queued.NextTransferId != null;
             var queuedIds = queued.Items.Select(item => item.TransferId).ToHashSet();
             foreach (var row in live.GetTransferFactsSnapshot(queuedIds))
@@ -84,14 +87,14 @@ public sealed partial class TransferReadService(EngineStateStore live, DaemonRun
             .ToHashSet();
 
     private async Task<TransferGroupSummariesResponseDto> ReadRequestedTransferGroupSummariesAsync(
-        IReadOnlyCollection<TransferGroupKeyDto> groups, CancellationToken cancellationToken)
+        IReadOnlyCollection<TransferGroupKeyDto> groups, string? filterText, CancellationToken cancellationToken)
     {
         using var activity = TransferReads.StartActivity("timeline.groups");
         activity?.SetTag("group.count", groups.Count);
         long started = System.Diagnostics.Stopwatch.GetTimestamp();
         try
         {
-            return await GetTransferGroupSummariesAsync(groups.ToArray(), cancellationToken).ConfigureAwait(false);
+            return await GetTransferGroupSummariesAsync(groups.ToArray(), cancellationToken, filterText).ConfigureAwait(false);
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
@@ -122,15 +125,21 @@ public sealed partial class TransferReadService(EngineStateStore live, DaemonRun
         public TransferRetainedCoverageDto Coverage = new(TransferCoverageState.Unavailable);
         public TransferScopeTotalsDto? Published;
 
+        public string? FilterText { get; } = TransferTextFilter.Normalize(scope.FilterText);
+
         public bool Covers(string rowDirection, string? username, string? groupRef)
             => string.Equals(rowDirection, Direction, StringComparison.OrdinalIgnoreCase)
                 && (scope.Username is null || username == scope.Username)
                 && (scope.GroupRef is null || groupRef == scope.GroupRef);
 
+        public bool Covers(TransferReadSnapshot row)
+            => Covers(row.Direction, row.Username, row.GroupRef) && row.MatchesText(FilterText);
+
         /// <summary>Count a live transfer in place of its stored row.</summary>
         public void Apply(TransferReadSnapshot row, TransferGroupMember? stored)
         {
-            if (!Counted.Add(row.TransferId)) return;
+            // A stored row the text filter leaves out was not counted either.
+            if (!Counted.Add(row.TransferId) || !row.MatchesText(FilterText)) return;
             if (stored is not null) Add(stored, -1);
             Add(TransferReadModel.ForGroup(row, stored), 1);
         }
@@ -169,9 +178,9 @@ public sealed partial class TransferReadService(EngineStateStore live, DaemonRun
         {
             if (recount)
             {
-                var current = live.GetTransferScopeSnapshot(row => totals.Covers(row.Direction, row.Username, row.GroupRef));
+                var current = live.GetTransferScopeSnapshot(totals.Covers);
                 var retained = await history.GetScopeProjectionAsync(totals.Direction, totals.Scope.Username, totals.Scope.GroupRef,
-                    current.Select(row => row.TransferId).ToArray(), cancellationToken).ConfigureAwait(false);
+                    current.Select(row => row.TransferId).ToArray(), cancellationToken, totals.FilterText).ConfigureAwait(false);
                 totals.FilesByUser = retained.FilesByUser.ToDictionary();
                 totals.Counted = [];
                 var stored = retained.OverlappingTransfers.ToDictionary(row => row.Id);
@@ -206,11 +215,14 @@ public sealed partial class TransferReadService(EngineStateStore live, DaemonRun
         }
     }
 
+    /// <summary>Folder totals; with a text filter, of the members it keeps, without retry status.</summary>
     public async Task<TransferGroupSummariesResponseDto> GetTransferGroupSummariesAsync(
         IReadOnlyList<TransferGroupKeyDto> groups,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? filterText = null)
     {
         ArgumentNullException.ThrowIfNull(groups);
+        filterText = TransferTextFilter.Normalize(filterText);
         var readPosition = live.GetTransferReadPosition();
         var coverage = RetainedTransferCoverage();
         if (coverage.State == TransferCoverageState.Unavailable
@@ -225,9 +237,10 @@ public sealed partial class TransferReadService(EngineStateStore live, DaemonRun
 
         // Capture volatile rows before their durable successors. The reader
         // obtains group totals and overlap rows from one SQLite snapshot.
-        var current = live.GetTransferGroupSnapshot(groups.ToHashSet());
+        var current = live.GetTransferGroupSnapshot(groups.ToHashSet())
+            .Where(row => row.MatchesText(filterText)).ToArray();
         PersistedTransferGroupProjection retained = await persistence.TransferHistory
-            .GetGroupProjectionAsync(requested, current.Select(row => row.TransferId).ToArray(), cancellationToken)
+            .GetGroupProjectionAsync(requested, current.Select(row => row.TransferId).ToArray(), cancellationToken, filterText)
             .ConfigureAwait(false);
         var totals = retained.Summaries.ToDictionary(summary => summary.Key);
         var persistedById = retained.OverlappingTransfers.ToDictionary(transfer => transfer.Id);
@@ -242,7 +255,7 @@ public sealed partial class TransferReadService(EngineStateStore live, DaemonRun
                 AdjustGroupTotals(totals, chosen, 1);
         }
 
-        var folderKeys = totals.Values.Where(s => s.Key.Direction == "Download" && s.Key.Username != null
+        var folderKeys = totals.Values.Where(s => filterText is null && s.Key.Direction == "Download" && s.Key.Username != null
                 && s.QueuedCount + s.InProgressCount == 0 && s.FailedCount + s.CancelledCount + s.InterruptedCount > 0)
             .Where(s => Guid.TryParse(s.Key.GroupRef, out _))
             .ToDictionary(s => s.Key, s => new DirectoryRetryKey(Guid.Parse(s.Key.GroupRef), s.Key.Username));
@@ -352,6 +365,7 @@ public sealed partial class TransferReadService(EngineStateStore live, DaemonRun
         if (persistence.TransferHistory is null)
             throw new NotSupportedException(
                 "Transfer removal is unavailable because persistence is disabled or not started.");
+        filter = filter with { FilterText = TransferTextFilter.Normalize(filter.FilterText) };
         // A terminal delta is readable before its durable successor exists.
         // Remove only after those known terminal writes can participate, then
         // release the same captured population rather than newer completions.
@@ -395,6 +409,7 @@ public sealed partial class TransferReadService(EngineStateStore live, DaemonRun
                 || string.Equals(transfer.Identity.Username, filter.Username, StringComparison.Ordinal))
             && (filter.GroupRef is null
                 || string.Equals(transfer.Identity.GroupRef, filter.GroupRef, StringComparison.Ordinal))
+            && TransferReadModel.MatchesText(transfer, filter.FilterText)
             && (!filter.FromUtc.HasValue || created >= filter.FromUtc.Value)
             && (!filter.ToUtc.HasValue || created <= filter.ToUtc.Value);
     }
@@ -442,6 +457,7 @@ public sealed partial class TransferReadService(EngineStateStore live, DaemonRun
             && (query.TerminalOutcome == null || EqualsFilter(row.TerminalOutcome.ToString(), query.TerminalOutcome))
             && (query.Username == null || string.Equals(row.Username, query.Username, StringComparison.Ordinal))
             && (query.GroupRef == null || string.Equals(row.GroupRef, query.GroupRef, StringComparison.Ordinal))
+            && row.MatchesText(query.FilterText)
             && (!query.FromUtc.HasValue || created >= query.FromUtc.Value.ToUnixTimeMilliseconds())
             && (!query.ToUtc.HasValue || created <= query.ToUtc.Value.ToUnixTimeMilliseconds());
     }

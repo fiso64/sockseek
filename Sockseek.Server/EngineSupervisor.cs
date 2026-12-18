@@ -16,6 +16,7 @@ using Sockseek.Core.Snapshots;
 using Soulseek;
 using Sockseek.Api;
 using Sockseek.Server.Persistence;
+using Sockseek.Persistence.Read;
 using Sockseek.Persistence.Write;
 using Sockseek.Core.Diagnostics;
 using Sockseek.Core.Events;
@@ -273,8 +274,10 @@ public sealed class EngineSupervisor : IDisposable
         BulkCancelTransfersRequestDto request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        string? filterText = TransferTextFilter.Normalize(request.FilterText);
         // A directory starts its next file as slots open. Cancel its owner so
-        // members still waiting for a slot receive the same cancellation.
+        // members still waiting for a slot receive the same cancellation. With a
+        // text filter that holds only when the peer or folder itself matches.
         if (request.Direction == TransferCommandDirection.Download && request.Scope == TransferCancellationScope.All
             && Guid.TryParseExact(request.GroupRef, "D", out Guid directoryId))
         {
@@ -282,7 +285,8 @@ public sealed class EngineSupervisor : IDisposable
             lock (engineGate) engine = currentEngine;
             if (engine?.GetJob(directoryId) is DirectoryDownloadJob { IsTerminal: false, ActiveAttempt: { } attempt }
                 && attempt.Plan.RepresentsDirectorySelection
-                && (request.Username == null || request.Username == attempt.Plan.Username))
+                && (request.Username == null || request.Username == attempt.Plan.Username)
+                && TransferTextFilter.Matches(filterText, attempt.Plan.Username, null, attempt.Plan.DisplayRoot))
             {
                 int count = attempt.FileJobs.Count(file => !file.IsTerminal);
                 if (count > 0 && engine.CancelJob(directoryId))
@@ -301,6 +305,7 @@ public sealed class EngineSupervisor : IDisposable
                     transfer.Identity.Username, request.Username, StringComparison.Ordinal))
                 && (request.GroupRef is null || string.Equals(
                     transfer.Identity.GroupRef, request.GroupRef, StringComparison.Ordinal))
+                && TransferReadModel.MatchesText(transfer, filterText)
                 && request.Scope switch
                 {
                     TransferCancellationScope.Queued => TransferReadModel.IsQueued(transfer.Status.Phase),

@@ -589,6 +589,12 @@ public sealed class ReadServiceTests
             var folder = await facade.GetTransferTimelineSnapshotAsync(new(TransferCommandDirection.Upload, Limit: 1,
                 Username: "peer", GroupRef: groupRef, IncludeScopeTotals: true), events, deadline.Token);
             Assert.AreEqual(new TransferScopeTotalsDto(2, 1, available), folder.ScopeTotals);
+            // A text filter narrows rows, folder totals and scope totals alike, stored or live.
+            var filtered = await facade.GetTransferTimelineSnapshotAsync(new(TransferCommandDirection.Upload, Limit: 10,
+                IncludeGroupSummaries: true, IncludeScopeTotals: true, FilterText: " ONE.bin "), events, deadline.Token);
+            Assert.AreEqual(persistedId, filtered.Items.Single().TransferId);
+            Assert.AreEqual((1L, 60L), (filtered.GroupSummaries!.Items.Single().FileCount, filtered.GroupSummaries.Items.Single().TransferredBytes));
+            Assert.AreEqual(new TransferScopeTotalsDto(1, 1, available), filtered.ScopeTotals);
             await using var observation = facade.ObserveTransferTimelineAsync(
                 new(TransferCommandDirection.Upload, Limit: 1, Username: "peer", GroupRef: groupRef,
                     IncludeGroupSummaries: true), events, deadline.Token).GetAsyncEnumerator();

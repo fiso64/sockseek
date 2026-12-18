@@ -337,8 +337,8 @@ export class DaemonApiClient {
     return this.http.post('/transfers/timeline', scope, signal);
   }
 
-  cancelTransfers(direction: 'Download' | 'Upload', scope: Schema<'TransferCancellationScope'>, group?: { username: string | null; groupRef: string }, signal?: AbortSignal): Promise<TransferCommandReceiptDto> {
-    const request: Schema<'BulkCancelTransfersRequestDto'> = { direction, scope, ...group };
+  cancelTransfers(direction: 'Download' | 'Upload', scope: Schema<'TransferCancellationScope'>, filter?: Pick<Schema<'BulkCancelTransfersRequestDto'>, 'username' | 'groupRef' | 'filterText'>, signal?: AbortSignal): Promise<TransferCommandReceiptDto> {
+    const request: Schema<'BulkCancelTransfersRequestDto'> = { direction, scope, ...filter };
     return this.http.post('/transfers/cancel', request, signal);
   }
 
@@ -346,7 +346,7 @@ export class DaemonApiClient {
     return this.http.delete(`/transfers/${encodeURIComponent(transferId)}`, signal);
   }
 
-  removeTransfers(direction: 'download' | 'upload', filter: Pick<Schema<'RemoveTransfersRequestDto'>, 'username' | 'groupRef'>, signal?: AbortSignal): Promise<TransferCommandReceiptDto> {
+  removeTransfers(direction: 'download' | 'upload', filter: Pick<Schema<'RemoveTransfersRequestDto'>, 'username' | 'groupRef' | 'filterText'>, signal?: AbortSignal): Promise<TransferCommandReceiptDto> {
     const request: Schema<'RemoveTransfersRequestDto'> = { direction, ...filter };
     return this.http.post('/transfers/remove', request, signal);
   }

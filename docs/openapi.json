@@ -8905,6 +8905,13 @@
             }
           },
           {
+            "name": "filterText",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "includeRemoved",
             "in": "query",
             "schema": {
@@ -12672,6 +12679,12 @@
             ]
           },
           "groupRef": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "filterText": {
             "type": [
               "null",
               "string"
@@ -21803,6 +21816,12 @@
             "format": "date-time"
           },
           "groupRef": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "filterText": {
             "type": [
               "null",
               "string"
@@ -31443,6 +31462,12 @@
           "includeScopeTotals": {
             "type": "boolean",
             "default": false
+          },
+          "filterText": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

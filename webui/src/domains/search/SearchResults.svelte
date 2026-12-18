@@ -845,22 +845,10 @@
   let groupedRows: SearchRow[] | null = null;
   let groupedByPreference = false;
   let cachedGroups: ReturnType<typeof groupRows> = [];
-  // A results page builds its list a slice per frame when it opens. Later filters
-  // and sorts update the keyed list in place, which reuses the rows they keep.
-  const rendered = progressiveCount(() => viewState.rows.length);
-  // Until every row is built, reserve their estimated height so the scrollbar
-  // shows the whole list from the start instead of growing under the reader.
-  let reserve = $state<HTMLElement>();
-  let rowHeight = $state(0);
-  let reservedHeight = $derived(rowHeight && Math.max(0, Math.round(rowHeight * (viewState.rows.length - rendered.count))));
-  $effect(() => {
-    // Measure the first slice once: reading layout on every frame would force
-    // the whole growing list to lay out again each time.
-    if (rendered.count !== rendered.slice) return;
-    const first = reserve?.parentElement?.querySelector('.result-tier-heading, .result-tier, .group-results-list');
-    if (!reserve || !first) return;
-    rowHeight = (reserve.getBoundingClientRect().top - first.getBoundingClientRect().top) / rendered.count;
-  });
+  // A results page builds its list a slice per frame when it opens, and again when
+  // the text filter gives it other rows, so typing on is never held up. Sorts
+  // update the keyed list in place, which reuses the rows they keep.
+  const rendered = progressiveCount(() => viewState.rows.length, 6, () => viewState.summary?.filterText);
   let visibleTiers = $derived.by(() => {
     let budget = rendered.count;
     const visible: (typeof groupedTiers[number] & { pending: typeof groupedTiers[number]['groups'] })[] = [];
@@ -1377,7 +1365,7 @@
     {/each}
   {/if}
 
-  {#if rendered.count < viewState.rows.length}<div class="progressive-reserve" bind:this={reserve} style:height={`${reservedHeight}px`} aria-hidden="true"></div>{/if}
+  {#if rendered.count < viewState.rows.length}<div use:rendered.reserve={(node) => node.parentElement?.querySelector('.result-tier-heading, .result-tier, .group-results-list')} aria-hidden="true"></div>{/if}
   {#if viewState.nextCursor}<div data-keyboard-page="results" data-loading={viewState.loadingMore} data-failed={Boolean(viewState.error)}><LoadMoreButton loading={viewState.loadingMore} disabled={viewState.refining} onclick={onloadmore}/></div>{/if}
   {/if}
   <SelectionToolbar

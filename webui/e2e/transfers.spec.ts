@@ -265,9 +265,22 @@ test('groups independent downloads by submission and keeps group actions isolate
   expect(one.status.localPath?.replaceAll('\\', '/')).toMatch(/\/One.txt$/);
   expect(one.status.localPath?.replaceAll('\\', '/')).not.toMatch(/\/Fixture\/One.txt$/);
 
+  // The filter narrows the files, and what a folder's action covers, to what it shows.
+  const cards = page.locator('.folder-item-card');
+  await page.getByTestId('transfers-filter-open').click();
+  await page.locator('#downloads-filter').fill('two.TXT');
+  await expect(cards.locator('.folder-file-row')).toHaveCount(1);
+  await expect(cards.locator('mark.filter-match')).toHaveText('Two.txt');
+  await expect(page.getByTestId('page-summary')).toContainText('1 download');
+  await cards.locator('.folder-item-summary').hover();
+  await cards.getByRole('button', { name: 'Cancel Fixture', exact: true }).click();
+  await expect(page.locator('.mutation-status')).toContainText('1 transfer cancelled');
+  await page.locator('#downloads-filter').fill('');
+  await expect(folder.locator('.folder-file-row').getByRole('button', { name: 'Cancelled', exact: true })).toHaveCount(1);
+
   await folder.locator('.folder-item-summary').hover();
   await folder.getByRole('button', { name: 'Cancel Fixture', exact: true }).click();
-  await expect(page.locator('.mutation-status')).toContainText('2 transfers cancelled');
+  await expect(page.locator('.mutation-status')).toContainText('1 transfer cancelled');
   await expect(folder.locator('.folder-file-row').getByRole('button', { name: 'Cancelled', exact: true })).toHaveCount(2);
   await expect(separate.getByLabel('50% complete', { exact: true }).first()).toBeVisible();
   await page.reload();

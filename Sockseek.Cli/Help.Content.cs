@@ -1424,6 +1424,7 @@ Settings
     --phase <phase>                   Filter by transfer phase
     --outcome <outcome>               Filter by terminal outcome
     --username <name>                 Filter by peer
+    --filter <text>                   Keep transfers whose peer or path contains the text
     --include-removed                 Include transfers removed from history
     --cursor <cursor>                 Continue from an earlier page
 
@@ -1433,6 +1434,7 @@ Settings
     --direction upload|download       Filter by transfer direction
     --outcome <outcome>               Filter by terminal outcome
     --username <name>                 Filter either bulk action by peer
+    --filter <text>                   Limit either bulk action to transfers whose peer or path contains the text
     --group-ref <ref>                 Limit either bulk action to a group (requires --username and --direction)",
         ["transfer"] = @"
   sockseek transfer cancel|retry|remove <id>
