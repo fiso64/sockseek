@@ -34,6 +34,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          persist-credentials: false
           # Page "last updated" times come from history.
           fetch-depth: 0
       - uses: actions/setup-node@v6

@@ -37,12 +37,17 @@ on:
       - 'webui/**'
       - '.github/workflows/**.yml'
 
+permissions:
+  contents: read
+
 jobs:
   backend:
     runs-on: ubuntu-latest
     timeout-minutes: 7
     steps:
     - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
     - uses: actions/setup-dotnet@v6
       with:
         global-json-file: global.json
@@ -105,6 +110,8 @@ jobs:
     timeout-minutes: 7
     steps:
     - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
     - uses: actions/setup-dotnet@v6
       with:
         global-json-file: global.json
