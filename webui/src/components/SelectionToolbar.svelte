@@ -59,10 +59,10 @@
     event.preventDefault();
     onaction();
   }
-  // An open popover, menu or dialog takes Escape first; this listener runs before or after theirs.
+  // An open popover, menu or dialog, or a row the keyboard is on, takes Escape first; this listener runs before or after theirs.
   function clearByKey(event: KeyboardEvent): void {
     if (event.key !== 'Escape' || event.repeat || !selectedCount || keyboardShortcutsBlocked(event)
-      || document.querySelector('[role="menu"]')) return;
+      || document.querySelector('[role="menu"], .keyboard-current')) return;
     onclear();
   }
 </script>
