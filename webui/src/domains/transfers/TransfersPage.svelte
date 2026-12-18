@@ -123,7 +123,7 @@
   // Cards are built a few file rows per frame, so a filter's results never hold up typing.
   // The groups not built yet are counted, so the page reserves their height
   // and the scrollbar shows the whole list from the start.
-  const rendered = progressiveCount(() => items.length, 8, () => appliedFilter);
+  const rendered = progressiveCount(() => items.length, 16, () => appliedFilter);
   const fileRows = (entries: (typeof groups)[number]['items']) => entries.reduce((count, entry) => count + entry.rows.length, 0);
   let shownGroups = $derived.by(() => {
     let budget = rendered.count;
