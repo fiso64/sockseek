@@ -34,7 +34,8 @@ export function ignoreClicksThatSelectText(target: EventTarget): void {
  * `<button>` would make its text unselectable.
  */
 export function activateOnKey(event: KeyboardEvent, activate: (event: KeyboardEvent) => void): void {
-  if (event.key !== 'Enter' && event.key !== ' ') return;
+  // With a modifier the key is a shortcut, such as Ctrl+Enter to download, not this control's.
+  if (event.key !== 'Enter' && event.key !== ' ' || event.ctrlKey || event.metaKey || event.altKey) return;
   event.preventDefault();
   activate(event);
 }
