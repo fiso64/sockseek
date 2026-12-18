@@ -47,6 +47,8 @@ public sealed class SearchCompletionIndex(
     private SearchIndexDownloadDto? download;
     // The files the record names, for the state published from other threads.
     private volatile IReadOnlySet<string> recorded = new HashSet<string>();
+    // The release each recorded file came from, for the status.
+    private volatile IReadOnlyDictionary<string, string> releases = new Dictionary<string, string>();
     // A check that left the chosen index unusable for want of the manifest or of a finished swap.
     private bool retrySoon;
     // The running check, which a different choice of index stops.
@@ -87,6 +89,20 @@ public sealed class SearchCompletionIndex(
         SearchIndexSizeDto Size(IEnumerable<ManifestFile> files)
             => new(files.Sum(file => file.DownloadBytes), files.Sum(file => file.DiskBytes));
         return new(Size(Included(manifest, "standard")), Size(Included(manifest, "full")));
+    }
+
+    /// <summary>What is installed, or null while no index is.</summary>
+    public SearchIndexStatusDto? GetStatus()
+    {
+        IReadOnlySet<string> files = recorded;
+        if (!IsInstalled(["index.db"]))
+            return null;
+        IReadOnlyDictionary<string, string> from = releases;
+        return new(
+            IsInstalled(RelationsFiles) ? "relations" : IsInstalled(["index.db", "long-tail.db"]) ? "full" : "standard",
+            from.GetValueOrDefault("index.db"),
+            IsInstalled(["recent.db"]) ? from.GetValueOrDefault("recent.db") : null,
+            files.Sum(file => new FileInfo(Path.Combine(directory, file)) is { Exists: true } info ? info.Length : 0));
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -164,6 +180,13 @@ public sealed class SearchCompletionIndex(
 
         List<ManifestFile> wanted = Included(manifest, index).ToList();
         RemoveExcept(installed, wanted.Select(file => file.Name));
+        // An installed file the release still has is that release's file, whichever record installed it.
+        List<ManifestFile> unnamed = wanted.Where(file => installed.Files.GetValueOrDefault(file.Name) == file.Sha256
+            && installed.Releases!.GetValueOrDefault(file.Name) != file.Release).ToList();
+        foreach (ManifestFile file in unnamed)
+            installed.Releases![file.Name] = file.Release;
+        if (unnamed.Count > 0)
+            WriteInstalled(installed);
         List<ManifestFile> missing = wanted
             .Where(file => installed.Files.GetValueOrDefault(file.Name) != file.Sha256 || !File.Exists(Path.Combine(directory, file.Name)))
             .ToList();
@@ -201,7 +224,10 @@ public sealed class SearchCompletionIndex(
             {
                 // The record lets go of the files first, so a swap cut short leaves them missing rather than mixed.
                 foreach (ManifestFile file in missing)
+                {
                     installed.Files.Remove(file.Name);
+                    installed.Releases!.Remove(file.Name);
+                }
                 WriteInstalled(installed);
                 foreach (ManifestFile file in missing)
                 {
@@ -212,6 +238,7 @@ public sealed class SearchCompletionIndex(
                     // A query that opened the old file meanwhile would keep it alive in the pool.
                     SearchCompletionService.Release(path);
                     installed.Files[file.Name] = file.Sha256;
+                    installed.Releases![file.Name] = file.Release;
                 }
                 WriteInstalled(installed with { Version = manifest.Version });
             }
@@ -343,6 +370,7 @@ public sealed class SearchCompletionIndex(
             File.Delete(path);
             SearchCompletionService.Release(path);
             installed.Files.Remove(name);
+            installed.Releases!.Remove(name);
             WriteInstalled(installed);
             logger.LogInformation("Removed {File} from the search index", name);
         }
@@ -387,19 +415,21 @@ public sealed class SearchCompletionIndex(
         {
             using FileStream stream = File.OpenRead(Path.Combine(directory, InstalledFile));
             installed = JsonSerializer.Deserialize<Installed>(stream, Json) ?? new(Format, null, []);
+            // A record written before releases were kept gets them at the next check.
+            installed = installed with { Releases = installed.Releases ?? [] };
         }
         catch (Exception exception) when (exception is IOException or JsonException or UnauthorizedAccessException)
         {
             // Without a record, every file counts as missing and is downloaded again.
-            installed = new(Format, null, []);
+            installed = new(Format, null, [], []);
         }
         if (installed.Format != Format)
         {
             // Files of another format are not ones this daemon can read, so they do not wait for their replacements.
             RemoveExcept(installed, []);
-            installed = new(Format, null, []);
+            installed = new(Format, null, [], []);
         }
-        recorded = installed.Files.Keys.ToHashSet();
+        Record(installed);
         return installed;
     }
 
@@ -408,7 +438,13 @@ public sealed class SearchCompletionIndex(
         string path = Path.Combine(directory, InstalledFile);
         File.WriteAllText(path + ".part", JsonSerializer.Serialize(installed, Json));
         File.Move(path + ".part", path, overwrite: true);
+        Record(installed);
+    }
+
+    private void Record(Installed installed)
+    {
         recorded = installed.Files.Keys.ToHashSet();
+        releases = new Dictionary<string, string>(installed.Releases!);
     }
 
     private static HttpClient CreateClient(HttpMessageHandler? handler)
@@ -424,7 +460,9 @@ public sealed class SearchCompletionIndex(
     /// <param name="Asset">The compressed file's name among the release's assets.</param>
     private sealed record ManifestFile(string Name, string Index, string Release, string Asset, long DownloadBytes, long DiskBytes, string Sha256);
     private sealed record Manifest(string Version, List<ManifestFile> Files);
-    private sealed record Installed(int Format, string? Version, Dictionary<string, string> Files);
+    /// <param name="Files">Each file in place, with its checksum.</param>
+    /// <param name="Releases">The release each of those files came from.</param>
+    private sealed record Installed(int Format, string? Version, Dictionary<string, string> Files, Dictionary<string, string>? Releases = null);
 
     /// <summary>A file being written, which a reader follows up to where the writer has got.</summary>
     private sealed class GrowingFile(FileStream output)

@@ -87,14 +87,14 @@
     <Sidebar activePage={shownPage} {downloadCount} {uploadCount} {unreadChats} {newWishlistItems} {updateAvailable} onnavigate={navigateFromTab} />
     <div class="sidebar-spacer"></div>
 
+    <Sidebar activePage={shownPage} {downloadCount} {uploadCount} {unreadChats} {newWishlistItems} {updateAvailable} placement="secondary" onnavigate={navigateFromTab} />
+
     <div class="connection-status">
       <div aria-label="Connection status">
         <span class:warning={daemonReachable && !liveState.daemon?.soulseekClient.isReady} class:offline={!daemonReachable} class="status-dot"></span>
         <strong>{connectionLabel}</strong>
       </div>
     </div>
-
-    <Sidebar activePage={shownPage} {downloadCount} {uploadCount} {unreadChats} {newWishlistItems} {updateAvailable} placement="secondary" onnavigate={navigateFromTab} />
   </aside>
 
   <div class="workspace">

@@ -225,6 +225,7 @@ public sealed class SearchCompletionServiceTests
 
             await index.SyncAsync(CancellationToken.None);
             Assert.AreEqual(0, github.Requests, "Nothing is downloaded before an index is chosen.");
+            Assert.IsNull(index.GetStatus());
             Assert.AreEqual(new SearchCompletionsStateDto(false, null, false), Current());
 
             options.Value.WebUi = options.Value.WebUi with { SearchCompletionIndex = "full" };
@@ -233,6 +234,8 @@ public sealed class SearchCompletionServiceTests
             Assert.AreEqual("tail v1", File.ReadAllText(Path.Combine(directory, "long-tail.db")));
             Assert.IsFalse(File.Exists(Path.Combine(directory, "relations.db")), "Relations are downloaded only when asked for.");
             Assert.AreEqual(new SearchCompletionsStateDto(false, "full", true), Current());
+            Assert.AreEqual(new SearchIndexStatusDto("full", "2026-12", null, "standard v1".Length + "tail v1".Length),
+                index.GetStatus());
 
             // A newer release whose file arrives damaged: the installed index stays, and the failure shows.
             github.Publish("2027-01", ("index.db", "standard", "standard v2"u8.ToArray()), ("long-tail.db", "full", "tail v1"u8.ToArray()));
@@ -255,6 +258,7 @@ public sealed class SearchCompletionServiceTests
             await index.SyncAsync(CancellationToken.None);
             Assert.AreEqual("recent v1", File.ReadAllText(Path.Combine(directory, "recent.db")));
             Assert.AreEqual(2, github.Requests - requests, "Only the manifest and the new file are downloaded.");
+            Assert.AreEqual(("standard", "2027-02"), (index.GetStatus()!.Index, index.GetStatus()!.RecentRelease));
 
             // Relations bring the full index with them, also while suggestions are off.
             github.Publish("2027-02", ("index.db", "standard", "standard v2"u8.ToArray()), ("long-tail.db", "full", "tail v1"u8.ToArray()),

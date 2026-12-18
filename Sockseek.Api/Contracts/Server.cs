@@ -55,7 +55,8 @@ public sealed record ServerStatusDto(
     ConfigurationStatusDto? Configuration = null,
     SoulseekConnectionDto? Connection = null,
     LocalUserProfileDto? Profile = null,
-    ProcessMemoryDto? Memory = null);
+    ProcessMemoryDto? Memory = null,
+    SearchIndexStatusDto? SearchIndex = null);
 
 /// <summary>
 /// Memory held by the daemon process. The three parts add up to

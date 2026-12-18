@@ -39,6 +39,13 @@ public sealed record SearchIndexDownloadDto(long ReceivedBytes, long TotalBytes,
 /// <param name="Download">The download under way, or the one that failed last.</param>
 public sealed record IndexRelationsStateDto(bool Ready, SearchIndexDownloadDto? Download = null);
 
+/// <summary>The index installed in the data directory.</summary>
+/// <param name="Index">What is installed: standard, full, or relations for the full index with its relations.</param>
+/// <param name="Release">The release the index was built in, named after its MusicBrainz dump's date; null until the daemon has checked the installed files against a release.</param>
+/// <param name="RecentRelease">The release of the additions since the index was built; null while there are none.</param>
+/// <param name="DiskBytes">Bytes the installed files take on disk.</param>
+public sealed record SearchIndexStatusDto(string Index, string? Release, string? RecentRelease, long DiskBytes);
+
 /// <summary>What each index costs, from the latest published index.</summary>
 public sealed record SearchIndexSizesDto(SearchIndexSizeDto Standard, SearchIndexSizeDto Full);
 

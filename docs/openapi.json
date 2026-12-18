@@ -22323,6 +22323,34 @@
           }
         }
       },
+      "SearchIndexStatusDto": {
+        "required": [
+          "index",
+          "diskBytes"
+        ],
+        "type": "object",
+        "properties": {
+          "index": {
+            "type": "string"
+          },
+          "release": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "recentRelease": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "diskBytes": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "SearchPreferenceCondition": {
         "enum": [
           "Format",
@@ -23642,6 +23670,16 @@
               },
               {
                 "$ref": "#/components/schemas/ProcessMemoryDto"
+              }
+            ]
+          },
+          "searchIndex": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SearchIndexStatusDto"
               }
             ]
           }

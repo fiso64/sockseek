@@ -13,7 +13,8 @@ internal static class ServerEndpoints
             .WithSummary("Gets server identity and protocol information.")
             .Produces<ServerInfoDto>();
 
-        app.MapGet("/api/server/status", (EngineSupervisor supervisor) => Results.Ok(supervisor.GetStatus()))
+        app.MapGet("/api/server/status", (EngineSupervisor supervisor, SearchCompletions.SearchCompletionIndex index)
+                => Results.Ok(supervisor.GetStatus() with { SearchIndex = index.GetStatus() }))
             .WithTags("Server")
             .WithSummary("Gets current daemon and Soulseek client status.")
             .Produces<ServerStatusDto>();

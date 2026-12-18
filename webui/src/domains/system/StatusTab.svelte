@@ -29,6 +29,8 @@
   const sharing = $derived(daemon?.sharing);
   const uploads = $derived(daemon?.uploads);
   const persistence = $derived(status?.persistence);
+  const searchIndex = $derived(status?.searchIndex);
+  const indexDownload = $derived(daemon?.indexRelations?.download ?? daemon?.searchCompletions?.download);
   const connection = $derived(status?.connection);
   const client = $derived(daemon?.soulseekClient ?? status?.soulseekClient);
   const profile = $derived(status?.profile);
@@ -185,6 +187,15 @@
       <div><dt>Write-ahead log</dt><dd>{persistence?.walSizeBytes == null ? '—' : formatBytes(persistence.walSizeBytes)}</dd></div>
       <div><dt>Last saved</dt><dd>{date(persistence?.lastSuccessfulCommitAtUtc)}</dd></div>
       <div><dt>Last retention cleanup</dt><dd>{date(persistence?.lastRetentionAtUtc)}</dd></div>
+      <div data-testid="search-index-status"><dt>Search index <HelpPopover title="Search index" testId="search-index-help"><span>What search suggestions and artist downloads read: albums, tracks and artists from MusicBrainz. The daemon checks for a newer one daily. <SettingLink setting="web-search-completions">Edit</SettingLink></span></HelpPopover></dt><dd>
+        {#if !status}—{:else if searchIndex}
+          {searchIndex.index === 'standard' ? 'Standard' : searchIndex.index === 'full' ? 'Full' : 'Full with relations'}<span class="memory-note"> · {formatBytes(searchIndex.diskBytes)}</span>
+        {:else}Not installed{/if}
+        {#if indexDownload}<span class="memory-legend" class:storage-error={Boolean(indexDownload.error)}>{indexDownload.error ? `Update failed: ${indexDownload.error}` : 'Updating…'}</span>{/if}
+      </dd></div>
+      {#if searchIndex}
+        <div><dt>Index date</dt><dd>{searchIndex.release ?? '—'}{#if searchIndex.recentRelease}<span class="memory-note"> · additions to {searchIndex.recentRelease}</span>{/if}</dd></div>
+      {/if}
     </dl>
     {#if persistence?.lastFailure}<p class="storage-error">Last storage error: {persistence.lastFailure}</p>{/if}
   </section>

@@ -109,16 +109,15 @@ input[type="number"]::-webkit-inner-spin-button { appearance: none; -webkit-appe
 }
 .sidebar-spacer { flex: 1; }
 
-.connection-status { padding: 12px 12px; border-top: 1px solid var(--border); }
+.connection-status { padding: 12px 12px 0; border-top: 1px solid var(--border); }
 .connection-status > div {
-  display: flex; align-items: center; gap: 6px;
+  min-width: 0; display: flex; align-items: center; gap: 6px;
   padding: 4px 0; color: var(--muted); font-size: var(--font-sm);
 }
 .connection-status .status-dot { flex-shrink: 0; }
 .connection-status strong {
-  white-space: nowrap;
-  min-width: 0;
-  color: var(--text);
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--muted);
   font-weight: 500;
   line-height: 1.2;
 }

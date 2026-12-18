@@ -14116,6 +14116,13 @@ export interface components {
             standard: components["schemas"]["SearchIndexSizeDto"];
             full: components["schemas"]["SearchIndexSizeDto"];
         };
+        SearchIndexStatusDto: {
+            index: string;
+            release?: null | string;
+            recentRelease?: null | string;
+            /** Format: int64 */
+            diskBytes: number;
+        };
         /** @enum {unknown} */
         SearchPreferenceCondition: "Format" | "Length" | "Bitrate" | "SampleRate" | "BitDepth" | "Title" | "Artist" | "Album" | "Username" | "ExcludeLocked";
         SearchPreferenceMissesDto: {
@@ -14455,6 +14462,7 @@ export interface components {
             connection?: null | components["schemas"]["SoulseekConnectionDto"];
             profile?: null | components["schemas"]["LocalUserProfileDto"];
             memory?: null | components["schemas"]["ProcessMemoryDto"];
+            searchIndex?: null | components["schemas"]["SearchIndexStatusDto"];
         };
         /** @enum {unknown} */
         ServerWorkflowState: "Active" | "Failed" | "Completed";
