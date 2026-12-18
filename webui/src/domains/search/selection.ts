@@ -2,14 +2,19 @@ import { randomUUID } from '../../app/uuid';
 import type { Schema, SearchViewSummaryDto } from '../../api/types';
 import { sameWireInteger } from '../../api/types';
 
+/** `position` is the option's one-based place in its group. */
 export type GroupOption =
-  | { kind: 'track'; ref: string; value: Schema<'SearchViewFileDto'> }
-  | { kind: 'album'; ref: string; value: Schema<'SearchViewDirectoryDto'> };
+  | { kind: 'track'; ref: string; position?: number; value: Schema<'SearchViewFileDto'> }
+  | { kind: 'album'; ref: string; position?: number; value: Schema<'SearchViewDirectoryDto'> };
+
+/**
+ * A group's chosen option. Its value and position describe the revision named by
+ * `checkedAt`; `stale` means that revision no longer offers the option.
+ */
+export type ChosenOption = GroupOption & { readonly checkedAt: string | null; readonly stale: boolean };
 
 export interface SearchSelectionState {
-  readonly chosenOptions: ReadonlyMap<string, GroupOption>;
-  readonly checkedChoiceRevisions: ReadonlyMap<string, string>;
-  readonly staleChoices: ReadonlySet<string>;
+  readonly chosenOptions: ReadonlyMap<string, ChosenOption>;
   readonly albumFileSelections: ReadonlyMap<string, { optionRef: string; mode: 'Only' | 'AllExcept'; refs: ReadonlySet<string> }>;
   readonly selectedAll: boolean;
   readonly selectionRevision: number | null;
@@ -105,6 +110,13 @@ function choiceRevisionKey(summary: SearchViewSummaryDto): string {
   return `${summary.viewId}:${String(summary.revision)}`;
 }
 
+/** The group's choice, once it has been checked against the shown revision and is still offered. */
+export function currentChoice(chosenOptions: SearchSelectionState['chosenOptions'],
+  summary: SearchViewSummaryDto | null | undefined, groupRef: string): ChosenOption | undefined {
+  const choice = chosenOptions.get(groupRef);
+  return choice && summary && !choice.stale && choice.checkedAt === choiceRevisionKey(summary) ? choice : undefined;
+}
+
 export function selectionCountKey(viewId: string, request: Schema<'CountSearchViewSelectionRequestDto'>): string {
   // Sorting set-derived refs ignores insertion order; revision and the complete
   // selection expression still invalidate any formerly exact count.
@@ -147,8 +159,6 @@ export class SearchSelection {
       includedFiles: new Map(this.state.includedFiles),
       directoryPathRules: [...this.state.directoryPathRules],
       chosenOptions: new Map(this.state.chosenOptions),
-      checkedChoiceRevisions: new Map(this.state.checkedChoiceRevisions),
-      staleChoices: new Set(this.state.staleChoices),
       albumFileSelections: new Map([...this.state.albumFileSelections]
         .map(([ref, selection]) => [ref, { ...selection, refs: new Set(selection.refs) }])),
     };
@@ -242,7 +252,7 @@ export class SearchSelection {
   hasUnreadySelectedChoices(visibleGroups: readonly string[]): boolean {
     if (selectionUsesEarlierRevision({ ...this.state, summary: this.summary })) return false;
     return visibleGroups.some(ref => this.state.chosenOptions.has(ref)
-      && this.isSelected(ref) && !this.choiceIsCurrent(ref));
+      && this.isSelected(ref) && !this.currentChoice(ref));
   }
   toggle(items: string | readonly string[], selected: boolean, parentRef?: string, files?: readonly Schema<'SearchViewDirectoryFileDto'>[]): boolean {
     if (this.selectionReadOnly()) return false;
@@ -392,11 +402,8 @@ export class SearchSelection {
     return true;
   }
 
-  choiceIsCurrent(groupRef: string): boolean {
-    const checked = this.state.checkedChoiceRevisions.get(groupRef);
-    return checked !== undefined && this.summary !== null
-      && checked === choiceRevisionKey(this.summary)
-      && !this.state.staleChoices.has(groupRef);
+  currentChoice(groupRef: string): ChosenOption | undefined {
+    return currentChoice(this.state.chosenOptions, this.summary, groupRef);
   }
 
   input(revision: number = this.state.selectionRevision ?? this.summary!.revision): Schema<'CountSearchViewSelectionRequestDto'> {
@@ -429,11 +436,8 @@ export class SearchSelection {
   choose(groupRef: string, option: GroupOption, select = true): boolean {
     if (this.selectionReadOnly() || (select && option.value.visibility === 'Locked')) return false;
     this.rememberResult(groupRef, option.value.visibility === 'Locked');
-    const chosenOptions = new Map(this.state.chosenOptions).set(groupRef, option);
-    const checkedChoiceRevisions = new Map(this.state.checkedChoiceRevisions);
-    if (this.summary) checkedChoiceRevisions.set(groupRef, choiceRevisionKey(this.summary));
-    const staleChoices = new Set(this.state.staleChoices);
-    staleChoices.delete(groupRef);
+    const chosenOptions = new Map(this.state.chosenOptions).set(groupRef, { ...option, stale: false,
+      checkedAt: this.summary ? choiceRevisionKey(this.summary) : this.state.chosenOptions.get(groupRef)?.checkedAt ?? null });
     const refs = new Set(this.state.selectionRefs);
     const albumFileSelections = new Map(this.state.albumFileSelections);
     const subset = albumFileSelections.get(groupRef);
@@ -444,8 +448,7 @@ export class SearchSelection {
       if (selected === this.state.selectedAll) refs.delete(groupRef); else refs.add(groupRef);
       if (select && subset?.optionRef !== option.ref) albumFileSelections.delete(groupRef);
     }
-    this.state = { ...this.state, chosenOptions, checkedChoiceRevisions, staleChoices,
-      albumFileSelections, selectionRefs: refs };
+    this.state = { ...this.state, chosenOptions, albumFileSelections, selectionRefs: refs };
     this.changed();
     return true;
   }
@@ -455,15 +458,12 @@ export class SearchSelection {
     if (this.selectionReadOnly()) return false;
     const targets = (typeof files === 'string' ? [files] : files).filter(ref => !selected || !this.lockedRefs.has(ref));
     if (!targets.length) return false;
-    const option = this.choiceIsCurrent(groupRef) ? this.state.chosenOptions.get(groupRef) : null;
-    const chosenOptions = option?.kind === 'album' ? this.state.chosenOptions
+    // File refs belong to one folder, so ticking them pins the folder shown: the representative unless another is chosen.
+    const chosenOptions = this.currentChoice(groupRef)?.kind === 'album' ? this.state.chosenOptions
       : new Map(this.state.chosenOptions).set(groupRef, {
-        kind: 'album', ref: representative.ref.ref, value: representative,
+        kind: 'album', ref: representative.ref.ref, position: 1, value: representative,
+        checkedAt: choiceRevisionKey(this.summary!), stale: false,
       });
-    const checkedChoiceRevisions = new Map(this.state.checkedChoiceRevisions);
-    checkedChoiceRevisions.set(groupRef, choiceRevisionKey(this.summary!));
-    const staleChoices = new Set(this.state.staleChoices);
-    staleChoices.delete(groupRef);
     const wasSelected = this.isSelected(groupRef);
     const optionRef = chosenOptions.get(groupRef)!.ref;
     const saved = this.state.albumFileSelections.get(groupRef);
@@ -483,8 +483,7 @@ export class SearchSelection {
     const albumFileSelections = new Map(this.state.albumFileSelections);
     if (!groupSelected || (mode === 'AllExcept' && refs.size === 0) || (mode === 'Only' && allLoadedRefsMatch)) albumFileSelections.delete(groupRef);
     else albumFileSelections.set(groupRef, { optionRef, mode, refs });
-    this.state = { ...this.state, selectionRefs, chosenOptions, checkedChoiceRevisions,
-      staleChoices, albumFileSelections };
+    this.state = { ...this.state, selectionRefs, chosenOptions, albumFileSelections };
     this.changed();
     return true;
   }
@@ -492,7 +491,7 @@ export class SearchSelection {
   choicesToValidate(visibleGroups: readonly string[]): Record<string, string> {
     return Object.fromEntries(visibleGroups.flatMap(ref => {
       const choice = this.state.chosenOptions.get(ref);
-      return choice && this.summary && this.state.checkedChoiceRevisions.get(ref) !== choiceRevisionKey(this.summary)
+      return choice && this.summary && choice.checkedAt !== choiceRevisionKey(this.summary)
         ? [[ref, choice.ref]] : [];
     }));
   }
@@ -503,23 +502,21 @@ export class SearchSelection {
       || !sameWireInteger(this.summary.revision, summary.revision)) return [];
     const byGroup = new Map(resolved.items.map(item => [item.groupRef, item]));
     const chosenOptions = new Map(this.state.chosenOptions);
-    const checkedChoiceRevisions = new Map(this.state.checkedChoiceRevisions);
-    const staleChoices = new Set(this.state.staleChoices);
     const albums: Schema<'SearchViewDirectoryDto'>[] = [];
     for (const [groupRef, optionRef] of Object.entries(choices)) {
-      if (chosenOptions.get(groupRef)?.ref !== optionRef) continue;
+      const choice = chosenOptions.get(groupRef);
+      if (choice?.ref !== optionRef) continue;
       const item = byGroup.get(groupRef);
-      checkedChoiceRevisions.set(groupRef, choiceRevisionKey(summary));
-      if (item?.optionRef === optionRef && (item.track || item.album)) {
-        staleChoices.delete(groupRef);
-        if (item.track) chosenOptions.set(groupRef, { kind: 'track', ref: optionRef, value: item.track });
-        else if (item.album) {
-          chosenOptions.set(groupRef, { kind: 'album', ref: optionRef, value: item.album });
-          albums.push(item.album);
-        }
-      } else staleChoices.add(groupRef);
+      const checked = { ref: optionRef, checkedAt: choiceRevisionKey(summary), stale: false,
+        position: item?.position == null ? undefined : Number(item.position) };
+      if (item?.optionRef !== optionRef || !(item.track || item.album)) chosenOptions.set(groupRef, { ...choice, ...checked, stale: true });
+      else if (item.track) chosenOptions.set(groupRef, { ...checked, kind: 'track', value: item.track });
+      else if (item.album) {
+        chosenOptions.set(groupRef, { ...checked, kind: 'album', value: item.album });
+        albums.push(item.album);
+      }
     }
-    this.state = { ...this.state, chosenOptions, checkedChoiceRevisions, staleChoices };
+    this.state = { ...this.state, chosenOptions };
     return albums;
   }
 
@@ -586,8 +583,6 @@ export class SearchSelection {
 function emptySelection(): SearchSelectionState {
   return {
     chosenOptions: new Map(),
-    checkedChoiceRevisions: new Map(),
-    staleChoices: new Set(),
     albumFileSelections: new Map(),
     selectedAll: false,
     selectionRevision: null,

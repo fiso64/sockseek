@@ -24,6 +24,15 @@ public readonly record struct SearchConditionFacts(
                 SatisfiedPreferredConditions = SatisfiedPreferredConditions.Where(c => c != SearchPreferenceCondition.ExcludeLocked).ToArray() }
             : this;
 
+    // A folder meets a preferred quality condition only when every track does.
+    internal SearchConditionFacts WithFolderQuality(uint metByEveryTrack)
+    {
+        if (SatisfiedPreferredConditions is not { } satisfied
+            || satisfied.All(condition => (SearchProjectionSortKey.QualityFlag(condition) & ~metByEveryTrack) == 0)) return this;
+        return this with { PreferredConditionsSatisfied = false,
+            SatisfiedPreferredConditions = satisfied.Where(condition => (SearchProjectionSortKey.QualityFlag(condition) & ~metByEveryTrack) == 0).ToArray() };
+    }
+
     public IReadOnlyList<SearchPreferenceCondition> UnsatisfiedPreferredConditions
         => (ConfiguredPreferredConditions ?? [])
             .Except(SatisfiedPreferredConditions ?? [])
@@ -44,6 +53,18 @@ public sealed record ProjectedFileCandidate(
             SortKey = SortKey.WithoutLockedPreference() };
     }
 
+    internal ProjectedFileCandidate ForFolderQuality(uint metByEveryTrack)
+    {
+        var key = SortKey.WithFolderQuality(metByEveryTrack);
+        return key == SortKey ? this : this with { ConditionFacts = ConditionFacts.WithFolderQuality(metByEveryTrack), SortKey = key };
+    }
+
+    internal ProjectedFileCandidate ForFolderCoverage(in AlbumAudioQualityCoverage coverage)
+    {
+        var key = SortKey.WithFolderCoverage(coverage);
+        return key == SortKey ? this : this with { SortKey = key };
+    }
+
     internal ProjectedFileCandidate ForIncompleteFolder()
         => this with { SortKey = SortKey.WithoutCompleteFolder() };
 }
@@ -56,19 +77,54 @@ public readonly record struct SearchProjectionSortKey(
     int BitRate,
     int StableTieBreaker) : IComparable<SearchProjectionSortKey>
 {
-    // The thirteenth identity flag, then preferred users and four quality flags,
-    // then availability. Construction and folder adjustment share these
-    // positions; neither reevaluates conditions.
+    // The thirteenth identity flag, a folder's coverage of the necessary
+    // quality conditions, then preferred users and four quality flags, then
+    // availability. Construction and folder adjustment share these positions;
+    // neither reevaluates conditions.
     internal const uint CompleteFolder = 1u << 19;
-    private const uint UnlockedPreference = 1u << 13;
-    private const uint AllPreferences = 1u << 12;
-    private const uint FreeSlot = 1u << 11;
+    internal const int FolderCoverageBits = 10;
+    private const int FolderCoverageShift = 9;
+    // Four coverage steps of 0..4, most significant first. A file, and a folder
+    // with no such condition, holds the highest value.
+    internal const uint FullFolderCoverage = 624;
+    private const uint FormatPreference = 1u << 7;
+    private const uint BitratePreference = 1u << 6;
+    private const uint SampleRatePreference = 1u << 5;
+    private const uint BitDepthPreference = 1u << 4;
+    internal const uint QualityPreferences = FormatPreference | BitratePreference | SampleRatePreference | BitDepthPreference;
+    private const uint UnlockedPreference = 1u << 3;
+    private const uint AllPreferences = 1u << 2;
+    private const uint FreeSlot = 1u << 1;
 
     internal static uint AvailabilityFlags(bool unlocked, bool allPreferences, bool freeSlot)
         => (unlocked ? UnlockedPreference : 0) | (allPreferences ? AllPreferences : 0) | (freeSlot ? FreeSlot : 0);
 
     internal SearchProjectionSortKey WithoutLockedPreference()
         => this with { HighFlags = HighFlags & ~(UnlockedPreference | AllPreferences) };
+
+    internal static uint QualityFlag(SearchPreferenceCondition condition) => condition switch
+    {
+        SearchPreferenceCondition.Format => FormatPreference,
+        SearchPreferenceCondition.Bitrate => BitratePreference,
+        SearchPreferenceCondition.SampleRate => SampleRatePreference,
+        SearchPreferenceCondition.BitDepth => BitDepthPreference,
+        _ => 0,
+    };
+
+    // Ranks a folder by how much of it meets the necessary quality conditions, ahead of everything but identity.
+    internal SearchProjectionSortKey WithFolderCoverage(in AlbumAudioQualityCoverage coverage)
+    {
+        uint steps = (uint)(((coverage.Format.Bucket * 5 + coverage.Bitrate.Bucket) * 5 + coverage.SampleRate.Bucket) * 5 + coverage.BitDepth.Bucket);
+        uint flags = (HighFlags & ~(((1u << FolderCoverageBits) - 1) << FolderCoverageShift)) | (steps << FolderCoverageShift);
+        return flags == HighFlags ? this : this with { HighFlags = flags };
+    }
+
+    // Keeps a quality flag only where every track of the folder has it.
+    internal SearchProjectionSortKey WithFolderQuality(uint metByEveryTrack)
+    {
+        uint unmet = HighFlags & QualityPreferences & ~metByEveryTrack;
+        return unmet == 0 ? this : this with { HighFlags = HighFlags & ~(unmet | AllPreferences) };
+    }
 
     internal SearchProjectionSortKey WithoutCompleteFolder()
         => this with { HighFlags = HighFlags & ~CompleteFolder };
@@ -96,6 +152,53 @@ public sealed class SearchProjectionSortKeyComparer : IComparer<SearchProjection
     private SearchProjectionSortKeyComparer() { }
 
     public int Compare(SearchProjectionSortKey x, SearchProjectionSortKey y) => y.CompareTo(x);
+}
+
+/// <summary>
+/// The one relevance order for search results. Everything that lists results by
+/// relevance compares through here: the core's folder list, which automatic
+/// downloads follow, and the server's paged indexes, which the web UI and the
+/// remote CLI show.
+/// </summary>
+/// <remarks>
+/// A ranking criterion belongs in <see cref="SearchProjectionSortKey"/>, which a
+/// folder gets from its best file adjusted by its folder-wide facts. The server
+/// sees only that key, so a criterion compared anywhere else is a criterion the
+/// web UI silently drops. Do not add comparison steps beside these methods or
+/// in their callers.
+/// </remarks>
+public static class SearchRelevanceOrder
+{
+    /// <summary>Best key first, then the earlier result.</summary>
+    public static int CompareFiles(in SearchProjectionSortKey x, long xSequence, in SearchProjectionSortKey y, long ySequence)
+    {
+        int comparison = y.CompareTo(x);
+        return comparison != 0 ? comparison : xSequence.CompareTo(ySequence);
+    }
+
+    /// <summary>Orders folders by their key and its file's sequence, then by owner and path.</summary>
+    public static int CompareFolders(
+        in SearchProjectionSortKey x, long xSequence, string xUsername, string xFolderPath,
+        in SearchProjectionSortKey y, long ySequence, string yUsername, string yFolderPath)
+    {
+        int comparison = CompareFiles(x, xSequence, y, ySequence);
+        if (comparison == 0) comparison = string.CompareOrdinal(xUsername, yUsername);
+        return comparison != 0 ? comparison : string.CompareOrdinal(xFolderPath, yFolderPath);
+    }
+
+    // The folder list and a group's options are the same order: a group's
+    // options are the folder list restricted to that group.
+    internal static int CompareFolders(AlbumFolder x, AlbumFolder y)
+    {
+        if (x.SearchGroupSortEntry is { } first && y.SearchGroupSortEntry is { } second)
+            return CompareFolders(
+                first.Key.Rank, first.Input.Sequence, x.Username, x.FolderPath,
+                second.Key.Rank, second.Input.Sequence, y.Username, y.FolderPath);
+        // Folders that did not come from a search have nothing to rank by.
+        int comparison = y.SearchGroupSortEntry.HasValue.CompareTo(x.SearchGroupSortEntry.HasValue);
+        if (comparison == 0) comparison = string.CompareOrdinal(x.Username, y.Username);
+        return comparison != 0 ? comparison : string.CompareOrdinal(x.FolderPath, y.FolderPath);
+    }
 }
 
 public sealed class IncrementalResultSorter

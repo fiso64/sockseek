@@ -158,10 +158,7 @@ public static partial class SearchResultProjector
 
         if (useAlbumFolderQualityRanking)
         {
-            orderedFolders = candidateFolders.Order(
-                activeQuality.IsActive
-                    ? AlbumFolderBuilderComparer.WithQualityCoverage
-                    : AlbumFolderBuilderComparer.WithoutQualityCoverage);
+            orderedFolders = candidateFolders.Order(AlbumFolderBuilderComparer.Instance);
         }
         else
         {
@@ -221,10 +218,9 @@ public static partial class SearchResultProjector
     public static List<AlbumJob> GroupAlbums(
         IEnumerable<AlbumFolder> albums,
         AlbumQuery query,
-        SearchSettings search,
-        ConcurrentDictionary<string, int>? peerFailureCounts = null)
+        SearchSettings search)
     {
-        var projector = new IncrementalAlbumGroupProjector(query, search, peerFailureCounts);
+        var projector = new IncrementalAlbumGroupProjector(query, search);
         projector.ResetBatch(albums);
         return projector.Snapshot();
     }
@@ -363,6 +359,8 @@ public static partial class SearchResultProjector
         // consumer never needs to reconstruct evidence or index every candidate.
         public EvaluatedAlbumProjectionInput Best { get; private set; }
         private bool hasLockedFile;
+        // The preferred quality flags that every track's own key carries.
+        private uint qualityMetByEveryTrack = SearchProjectionSortKey.QualityPreferences;
         private EvaluatedAlbumProjectionInput? folderBest;
         public EvaluatedAlbumProjectionInput FolderBest => folderBest ??= BuildFolderBest();
         public ResultSorter.SortEntry GroupSortEntry => FolderBest.SortEntry;
@@ -370,10 +368,13 @@ public static partial class SearchResultProjector
         private EvaluatedAlbumProjectionInput BuildFolderBest()
         {
             // Any locked member makes the folder locked for preferences, even
-            // when its best-quality track is public. Individual file facts stay
-            // unchanged. Membership changes invalidate this small cached value.
-            if (!hasLockedFile) return Best;
-            var file = Best.File.ForLockedFolder();
+            // when its best-quality track is public, and one track short of a
+            // preferred quality leaves the folder short of it. Its coverage of the
+            // necessary quality conditions ranks it ahead of its best track's own
+            // criteria. Individual file facts stay unchanged. Membership and
+            // coverage changes invalidate this small cached value.
+            var file = (hasLockedFile ? Best.File.ForLockedFolder() : Best.File)
+                .ForFolderQuality(qualityMetByEveryTrack).ForFolderCoverage(QualityCoverage);
             if (ReferenceEquals(file, Best.File)) return Best;
             var key = Best.SortEntry.Key with { Rank = file.SortKey, ConditionFacts = file.ConditionFacts };
             return Best with { SortEntry = Best.SortEntry with { Key = key }, File = file };
@@ -391,13 +392,16 @@ public static partial class SearchResultProjector
             // Grow from actual members instead of reserving it for every folder.
             Files = new List<AlbumFolderFile> { file };
             MusicCount = file.IsMusic ? 1 : 0;
+            if (file.IsMusic) qualityMetByEveryTrack &= evaluated.File.SortKey.HighFlags;
             QualityCoverage = AlbumAudioQualityCoverage.Inactive(MusicCount);
             Best = evaluated;
             hasLockedFile = evaluated.Input.Visibility == SearchResultVisibility.Locked;
         }
 
         public void RefreshQualityCoverage(FileConditions conditions, ActiveAlbumTrackConditions activeQuality)
-            => QualityCoverage = AlbumQualityPolicy.Evaluate(
+        {
+            folderBest = null;
+            QualityCoverage = AlbumQualityPolicy.Evaluate(
                 Files.Where(file => file.IsMusic).Select(file => new ConditionFile(
                     file.Input.Filename,
                     file.Input.Length,
@@ -406,9 +410,13 @@ public static partial class SearchResultProjector
                     file.Input.BitDepth)),
                 conditions,
                 activeQuality);
+        }
 
         public void RefreshInactiveQualityCoverage()
-            => QualityCoverage = AlbumAudioQualityCoverage.Inactive(MusicCount);
+        {
+            folderBest = null;
+            QualityCoverage = AlbumAudioQualityCoverage.Inactive(MusicCount);
+        }
 
         private void AddGroupBest(EvaluatedAlbumProjectionInput evaluated)
         {
@@ -423,7 +431,10 @@ public static partial class SearchResultProjector
             hasLockedFile |= evaluated.Input.Visibility == SearchResultVisibility.Locked;
             folderBest = null;
             if (file.IsMusic)
+            {
                 MusicCount++;
+                qualityMetByEveryTrack &= evaluated.File.SortKey.HighFlags;
+            }
             AddGroupBest(evaluated);
         }
 
@@ -431,6 +442,7 @@ public static partial class SearchResultProjector
         {
             Files.AddRange(other.Files);
             hasLockedFile |= other.hasLockedFile;
+            qualityMetByEveryTrack &= other.qualityMetByEveryTrack;
             folderBest = null;
             AddGroupBest(other.Best);
             MusicCount += other.MusicCount;
@@ -439,15 +451,7 @@ public static partial class SearchResultProjector
 
     private sealed class AlbumFolderBuilderComparer : IComparer<AlbumFolderBuilder>
     {
-        public static AlbumFolderBuilderComparer WithQualityCoverage { get; } = new(compareQualityCoverage: true);
-        public static AlbumFolderBuilderComparer WithoutQualityCoverage { get; } = new(compareQualityCoverage: false);
-
-        private readonly bool compareQualityCoverage;
-
-        private AlbumFolderBuilderComparer(bool compareQualityCoverage)
-        {
-            this.compareQualityCoverage = compareQualityCoverage;
-        }
+        public static AlbumFolderBuilderComparer Instance { get; } = new();
 
         public int Compare(AlbumFolderBuilder? x, AlbumFolderBuilder? y)
         {
@@ -458,14 +462,10 @@ public static partial class SearchResultProjector
             if (y == null)
                 return -1;
 
-            int rank = AlbumFolderGroupComparer.CompareRank(x.GroupSortEntry, y.GroupSortEntry,
-                x.QualityCoverage, y.QualityCoverage, compareQualityCoverage);
-            if (rank != 0) return rank;
-
-            int usernameComparison = string.Compare(x.Username, y.Username, StringComparison.Ordinal);
-            return usernameComparison != 0
-                ? usernameComparison
-                : string.Compare(x.FolderPath, y.FolderPath, StringComparison.Ordinal);
+            var (first, second) = (x.GroupSortEntry, y.GroupSortEntry);
+            return SearchRelevanceOrder.CompareFolders(
+                first.Key.Rank, first.Input.Sequence, x.Username, x.FolderPath,
+                second.Key.Rank, second.Input.Sequence, y.Username, y.FolderPath);
         }
 
     }

@@ -81,7 +81,7 @@ public sealed partial class SearchViewCache
                 if (size.HasValue) bytes = checked(bytes + size.Value); else unknown++;
             }
             directory = directory with { ObservationId = observation.Id, RetrievedSizes = sizes, KnownBytes = bytes, UnknownSizes = unknown,
-                Value = directory.Value with { IsFullyRetrieved = snapshot.IsComplete,
+                Value = directory.Value with { IsFullyRetrieved = snapshot.IsComplete, AudioFileCount = directory.AudioCount,
                     RetrievedFileCount = directory.PublicCount + directory.LockedCount, RetrievedBytes = unknown == 0 ? bytes : null } };
             next.Directories = next.Directories.SetItem(directoryRef, directory);
             FinishPublication(view, before, next, summary, changed, new HashSet<string> { directoryRef }, new HashSet<string>(), []);

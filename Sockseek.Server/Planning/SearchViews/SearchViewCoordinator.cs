@@ -454,7 +454,8 @@ public sealed class SearchViewCoordinator : IHostedService, IAsyncDisposable
                 pair.Value,
                 resolved.Tracks.TryGetValue(pair.Key, out SearchViewFile? track) ? ToDto(track) : null,
                 resolved.Albums.TryGetValue(pair.Key, out SearchViewDirectory? album)
-                    ? ToDtoWithInitialFiles(viewId, request.Revision, album, resolved.DirectoryFilePreviews) : null)).ToArray());
+                    ? ToDtoWithInitialFiles(viewId, request.Revision, album, resolved.DirectoryFilePreviews) : null,
+                resolved.Positions.TryGetValue(pair.Key, out int position) ? position : null)).ToArray());
     }
 
     public async Task<SearchViewUpdateDto?> GetUpdatesAsync(
@@ -1271,6 +1272,7 @@ public sealed class SearchViewCoordinator : IHostedService, IAsyncDisposable
             row.LockedMatchingBytes,
             row.RetrievedFileCount,
             row.RetrievedBytes,
+            row.AudioFileCount,
             row.IsFullyRetrieved
                 ? SearchViewDirectoryRetrievalState.Complete
                 : row.RetrievedFileCount != null

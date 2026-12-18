@@ -194,7 +194,7 @@ public class SearchJob : Job
                     peerFailureCounts,
                     ignoreStringSortConditions: true,
                     sortMode: FolderSortMode.DeterministicUnranked);
-                var groups = new IncrementalAlbumGroupProjector(projection.Query, ProjectionSettings(search), peerFailureCounts);
+                var groups = new IncrementalAlbumGroupProjector(projection.Query, ProjectionSettings(search));
                 return new IncrementalProjection<AlbumJob>(
                     results => groups.ApplyChanges(folders.AddRangeAndGetChanges(results)), groups.Snapshot, includeLocked);
             });

@@ -105,7 +105,6 @@ public sealed partial class SearchViewSnapshot
     internal readonly Dictionary<SearchViewSortOrder, ImmutableSortedSet<SearchViewFilePosition>> FileIndexes = [];
     private readonly Dictionary<SearchViewSortOrder, SearchViewFilePosition[]> completedFileOrders = [];
     internal readonly Dictionary<SearchViewSortOrder, ImmutableSortedSet<SearchViewDirectoryPosition>> DirectoryIndexes = [];
-    internal readonly Dictionary<string, ImmutableSortedSet<SearchViewDirectoryPosition>> AlbumOptionIndexes = [];
     internal ImmutableSortedSet<SearchViewTrackGroupPosition> TrackIndex = ImmutableSortedSet.Create(TrackComparer);
     internal ImmutableSortedSet<SearchViewAlbumGroupPosition> AlbumIndex = ImmutableSortedSet.Create(AlbumComparer);
 
@@ -128,29 +127,32 @@ public sealed partial class SearchViewSnapshot
         return position >= 0 ? position + 1 : ~position;
     }
 
+    // Options page in their group's order. `after` is the index of the cursor's option.
     private static (T[] Items, T? Next, int[]? Positions) OptionPage<T>(
-        ImmutableSortedSet<T> index, T? after, int limit, SearchViewGroupOptionQuery? query,
-        Func<string, T?> positionOf, Func<T, string, bool> matches, CancellationToken cancellationToken) where T : class
+        IReadOnlyList<T> index, int? after, int limit, SearchViewGroupOptionQuery? query,
+        Func<string, int> indexOf, Func<T, string, bool> matches, CancellationToken cancellationToken) where T : class
     {
         if (query != null && (query.PreviousTo ?? query.NextTo) is { } anchor)
         {
             if (after != null || !string.IsNullOrWhiteSpace(query.FilterText) || (query.PreviousTo != null && query.NextTo != null))
                 throw new ArgumentException("An adjacent option requires a single anchor and no cursor or filter.");
-            int current = positionOf(anchor) is { } key ? index.IndexOf(key) : -1;
+            int current = indexOf(anchor);
             if (current < 0) throw new ArgumentException("The anchor does not belong to this group revision.");
             int neighbor = current + (query.PreviousTo != null ? -1 : 1);
             return neighbor >= 0 && neighbor < index.Count ? ([index[neighbor]], null, [neighbor + 1]) : ([], null, []);
         }
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
+        int start = after + 1 ?? 0;
         if (string.IsNullOrWhiteSpace(query?.FilterText))
         {
-            var page = Page(index, after, limit);
-            return (page.Items, page.Next, null);
+            var page = new T[Math.Max(0, Math.Min(limit, index.Count - start))];
+            for (int i = 0; i < page.Length; i++) page[i] = index[start + i];
+            return (page, page.Length > 0 && start + page.Length < index.Count ? page[^1] : null, null);
         }
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
         string filter = query.FilterText.Trim();
         List<T> items = [];
         List<int> positions = [];
-        for (int i = PageStart(index, after); i < index.Count; i++)
+        for (int i = start; i < index.Count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             T item = index[i];
@@ -197,7 +199,7 @@ public sealed partial class SearchViewSnapshot
                 SearchViewSortOrder.ItemSizeDescending => b.Size.CompareTo(a.Size),
                 SearchViewSortOrder.UploadSpeed => b.UploadSpeed.CompareTo(a.UploadSpeed),
                 SearchViewSortOrder.QueueDepth => a.QueueLength.CompareTo(b.QueueLength),
-                _ => SearchProjectionSortKeyComparer.Instance.Compare(a.Rank, b.Rank),
+                _ => SearchRelevanceOrder.CompareFiles(a.Rank, a.Sequence, b.Rank, b.Sequence),
             };
             if (result == 0 && order == SearchViewSortOrder.QueueDepth)
                 result = b.UploadSpeed.CompareTo(a.UploadSpeed);
@@ -212,12 +214,8 @@ public sealed partial class SearchViewSnapshot
         {
             int result;
             if (order == SearchViewSortOrder.Relevance)
-            {
-                result = SearchProjectionSortKeyComparer.Instance.Compare(
-                    a.Rank,
-                    b.Rank);
-                if (result == 0) result = a.Sequence.CompareTo(b.Sequence);
-            }
+                result = SearchRelevanceOrder.CompareFolders(
+                    a.Rank, a.Sequence, a.Username, a.FolderPath, b.Rank, b.Sequence, b.Username, b.FolderPath);
             else if (order is SearchViewSortOrder.DirectoryNameAscending or SearchViewSortOrder.DirectoryNameDescending)
             {
                 result = CultureInfo.InvariantCulture.CompareInfo.Compare(a.PrimaryText, b.PrimaryText,
@@ -345,8 +343,8 @@ public sealed partial class SearchViewSnapshot
         cancellationToken.ThrowIfCancellationRequested();
         if (!Tracks.TryGetValue(groupRef, out var group))
             return null;
-        var page = OptionPage(group.Options, after, limit, query,
-            key => Files.TryGetValue(key, out var row) ? Position(row.Value, row.Key) : null,
+        var page = OptionPage(group.Options, after == null ? null : PageStart(group.Options, after) - 1, limit, query,
+            key => Files.TryGetValue(key, out var row) ? group.Options.IndexOf(Position(row.Value, row.Key)) : -1,
             (position, filter) => SearchViewProjectionDefinition.MatchesFileInput(Files[position.Ref].Value.Input, filter), cancellationToken);
         return new(Revision, groupRef,
             page.Items.Select(position => Files[position.Ref].Value).ToArray(), page.Next, page.Positions);
@@ -362,39 +360,26 @@ public sealed partial class SearchViewSnapshot
         return new(Revision, rows, page.Next,
             Previews(this, rows.Select(row => row.Representative.Ref), initialFileLimit));
     }
-    internal static ImmutableSortedSet<SearchViewDirectoryPosition> AlbumOptions(SearchViewSnapshot snapshot, AlbumRow group)
-    {
-        lock (snapshot.IndexGate)
-        {
-            if (!snapshot.AlbumOptionIndexes.TryGetValue(group.Ref, out var index))
-            {
-                index = DirectorySet(SearchViewSortOrder.Relevance).Union(group.Options.Select(key =>
-                    DirectoryPosition(snapshot.Directories[key].Value, snapshot.Directories[key].Key)));
-                snapshot.AlbumOptionIndexes.Add(group.Ref, index);
-            }
-            return index;
-        }
-    }
-
     public SearchViewAlbumGroupOptionPage? GetAlbumGroupOptions(string groupRef, SearchViewDirectoryPosition? after, int limit, int initialFileLimit = 0, CancellationToken cancellationToken = default, SearchViewGroupOptionQuery? query = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (!Albums.TryGetValue(groupRef, out var group))
             return HiddenAlbums.ContainsKey(groupRef)
                 ? new(Revision, groupRef, [], null, new Dictionary<string, SearchViewDirectoryFilePreview>()) : null;
-        var index = AlbumOptions(this, group);
-        var page = OptionPage(index, after, limit, query,
-            key => Directories.TryGetValue(key, out var row) ? DirectoryPosition(row.Value, row.Key) : null,
-            Matches, cancellationToken);
-        var rows = page.Items.Select(position => Directories[position.Ref].Value).ToArray();
-        return new(Revision, groupRef, rows, page.Next,
+        // The cursor names the last option read; this revision's order places it.
+        var page = OptionPage(group.Options, after == null ? null : group.Options.IndexOf(after.Ref), limit, query,
+            group.Options.IndexOf, Matches, cancellationToken);
+        var rows = page.Items.Select(option => Directories[option].Value).ToArray();
+        return new(Revision, groupRef, rows,
+            page.Next != null && Directories[page.Next] is var last ? DirectoryPosition(last.Value, last.Key) : null,
             Previews(this, rows.Select(row => row.Ref), initialFileLimit), page.Positions);
 
-        bool Matches(SearchViewDirectoryPosition position, string filter)
+        bool Matches(string option, string filter)
         {
-            if (Utils.ContainsDisplayText(position.Username, filter)
-                || Utils.ContainsDisplayText(position.FolderPath, filter)) return true;
-            foreach (var child in Directories[position.Ref].Children)
+            var directory = Directories[option];
+            if (Utils.ContainsDisplayText(directory.Value.Username, filter)
+                || Utils.ContainsDisplayText(directory.Value.FolderPath, filter)) return true;
+            foreach (var child in directory.Children)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (Utils.ContainsDisplayText(Files[child.Ref].Value.Input.Filename, filter)) return true;
@@ -410,15 +395,24 @@ public sealed partial class SearchViewSnapshot
             throw new ArgumentException("Chosen options require a grouped Search View.", nameof(choices));
         var tracks = new Dictionary<string, SearchViewFile>(StringComparer.Ordinal);
         var albums = new Dictionary<string, SearchViewDirectory>(StringComparer.Ordinal);
+        var positions = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var (groupRef, optionRef) in choices)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (Tracks.TryGetValue(groupRef, out var track) && Files.TryGetValue(optionRef, out var file)
-                && track.Options.Contains(Position(file.Value, file.Key))) tracks.Add(groupRef, file.Value);
-            else if (Albums.TryGetValue(groupRef, out var album) && album.Options.Contains(optionRef)
-                && Directories.TryGetValue(optionRef, out var directory)) albums.Add(groupRef, directory.Value);
+                && track.Options.IndexOf(Position(file.Value, file.Key)) is >= 0 and var trackIndex)
+            {
+                tracks.Add(groupRef, file.Value);
+                positions.Add(groupRef, trackIndex + 1);
+            }
+            else if (Albums.TryGetValue(groupRef, out var album) && album.Options.IndexOf(optionRef) is >= 0 and var albumIndex
+                && Directories.TryGetValue(optionRef, out var directory))
+            {
+                albums.Add(groupRef, directory.Value);
+                positions.Add(groupRef, albumIndex + 1);
+            }
         }
-        return new(Revision, tracks, albums,
+        return new(Revision, tracks, albums, positions,
             Previews(this, albums.Values.Select(row => row.Ref), initialFileLimit));
     }
 

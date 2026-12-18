@@ -1,5 +1,6 @@
 <script lang="ts">
   import { keyboardShortcutsBlocked } from '../lib/keyboard';
+  import Icon from './Icon.svelte';
   interface Props {
     selectedCount: number;
     visible?: boolean;
@@ -58,9 +59,15 @@
     event.preventDefault();
     onaction();
   }
+  // An open popover, menu or dialog takes Escape first; this listener runs before or after theirs.
+  function clearByKey(event: KeyboardEvent): void {
+    if (event.key !== 'Escape' || event.repeat || !selectedCount || keyboardShortcutsBlocked(event)
+      || document.querySelector('[role="menu"]')) return;
+    onclear();
+  }
 </script>
 
-<svelte:window onkeydown={downloadByKey} />
+<svelte:window onkeydown={(event) => { downloadByKey(event); clearByKey(event); }} />
 
 {#if display.visible}
   <div class="selection-space" style:height={`${toolbarHeight}px`} aria-hidden="true"></div>
@@ -78,7 +85,7 @@
         aria-expanded={optionsOpen}
         onclick={onoptions}
       >
-        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5h12M4 10h12M4 15h12"/><circle cx="8" cy="5" r="1.6"/><circle cx="13" cy="10" r="1.6"/><circle cx="7" cy="15" r="1.6"/></svg>
+        <Icon name="sliders" />
         {#if optionsCustomized}<i aria-hidden="true"></i>{/if}
       </button>
     {/if}

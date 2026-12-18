@@ -1132,6 +1132,7 @@ public sealed class SearchViewCacheTests
         Assert.AreEqual(@"A", current.Items[0].FolderPath);
         Assert.AreEqual(4L, current.Items[0].PublicMatchingFileCount);
         Assert.AreEqual(5L, current.Items[0].RetrievedFileCount);
+        Assert.AreEqual(4L, current.Items[0].AudioFileCount);
         Assert.AreEqual(6000L, current.Items[0].RetrievedBytes);
         Assert.IsFalse(current.Items[0].IsFullyRetrieved);
         var children = new List<SearchViewDirectoryFile>();
@@ -1581,6 +1582,8 @@ public sealed class SearchViewCacheTests
         var heldTrack = new Dictionary<string, string> { [current.Ref] = first.Representative.Ref };
         var resolvedTrack = store.GetSnapshot(view.Id, view.Revision, default)?.ResolveChosenOptions(heldTrack);
         Assert.AreEqual(first.Representative.Ref, resolvedTrack!.Tracks[current.Ref].Ref);
+        Assert.AreEqual(1 + store.GetSnapshot(view.Id, view.Revision, default)!.GetTrackGroupOptions(current.Ref, null, 10)!.Items
+            .Select(item => item.Ref).ToList().IndexOf(first.Representative.Ref), resolvedTrack.Positions[current.Ref]);
         Assert.AreEqual(0, resolvedTrack.Albums.Count);
         Assert.AreEqual(0, (store.GetSnapshot(view.Id, view.Revision, default)?.ResolveChosenOptions(new Dictionary<string, string> { [current.Ref] = "missing-option" }))!.Tracks.Count);
         SearchViewTrackGroupOptionPage firstPage = (store.GetSnapshot(view.Id, view.Revision, default)?.GetTrackGroupOptions(current.Ref, null, 1))!;
@@ -1764,6 +1767,8 @@ public sealed class SearchViewCacheTests
         var heldAlbum = new Dictionary<string, string> { [current.Ref] = first.Representative.Ref };
         var resolvedAlbum = store.GetSnapshot(view.Id, view.Revision, default)?.ResolveChosenOptions(heldAlbum);
         Assert.AreEqual(first.Representative.Ref, resolvedAlbum!.Albums[current.Ref].Ref);
+        Assert.AreEqual(1 + store.GetSnapshot(view.Id, view.Revision, default)!.GetAlbumGroupOptions(current.Ref, null, 10)!.Items
+            .Select(item => item.Ref).ToList().IndexOf(first.Representative.Ref), resolvedAlbum.Positions[current.Ref]);
         Assert.AreEqual(0, resolvedAlbum.Tracks.Count);
         Assert.AreEqual(0, (store.GetSnapshot(view.Id, view.Revision, default)?.ResolveChosenOptions(new Dictionary<string, string> { [current.Ref] = "missing-option" }))!.Albums.Count);
 
@@ -1889,6 +1894,77 @@ public sealed class SearchViewCacheTests
         PublishGroups(7, [other with { StableIdentity = group.StableIdentity, Index = group.Index }], [], 2);
         Assert.AreEqual("Peer-B", (store.GetSnapshot(view.Id, view.Revision, default)?.GetAlbumGroupOptions(current.Ref, null, 10))!.Items.Single().Username);
         Assert.AreEqual(0, (store.GetSnapshot(view.Id, groupRemovedRevision, default)?.GetAlbumGroupOptions(current.Ref, null, 10))!.Items.Count);
+    }
+
+    [TestMethod]
+    public void AlbumDirectoriesRankByHowMuchOfTheFolderMeetsNecessaryQuality()
+    {
+        var store = new SearchViewCache();
+        SearchViewInfo view = store.Create(Guid.NewGuid(), Definition(SearchViewProjectionKind.AlbumDirectories));
+        var kernel = new SearchViewKernel(
+            new SearchViewProjectionDefinition(
+                SearchViewProjectionKind.AlbumDirectories,
+                AlbumQuery: new AlbumQuery { Artist = "ELO", Album = "Time" }),
+            new SearchSettings
+            {
+                NecessaryCond = new FileConditions { Formats = ["flac"] },
+                PreferredCond = new FileConditions(),
+                NecessaryFolderCond = new FolderConditions(),
+            },
+            trackPeerIdentities: false);
+        // The partial folder holds the single best file and arrives first.
+        view = store.Publish(view.Id, kernel.Apply(
+            [
+                Input(1, "Partial", @"ELO\Time\01. Track.flac", 1400),
+                Input(2, "Partial", @"ELO\Time\02. Track.mp3", 320),
+                Input(3, "Whole", @"ELO\Time\01. Track.flac", 500),
+                Input(4, "Whole", @"ELO\Time\02. Track.flac", 500),
+            ], 4, false), "Live");
+
+        CollectionAssert.AreEqual(new[] { "Whole", "Partial" },
+            store.GetSnapshot(view.Id, view.Revision, default)!.GetDirectories(null, 10)!.Items.Select(item => item.Username).ToArray());
+    }
+
+    [TestMethod]
+    public void AlbumGroupOptionsKeepTheOrderThatChoseTheRepresentative()
+    {
+        var store = new SearchViewCache();
+        SearchViewInfo view = store.Create(Guid.NewGuid(), Definition(SearchViewProjectionKind.AlbumGroups));
+        var kernel = new SearchViewKernel(
+            new SearchViewProjectionDefinition(
+                SearchViewProjectionKind.AlbumGroups,
+                AlbumQuery: new AlbumQuery { Artist = "ELO", Album = "Time" }),
+            new SearchSettings
+            {
+                NecessaryCond = new FileConditions { Formats = ["flac"] },
+                PreferredCond = new FileConditions(),
+                NecessaryFolderCond = new FolderConditions(),
+                MinGroupShares = 1,
+            },
+            trackPeerIdentities: false);
+        // One folder meets the format throughout. The other has the single best
+        // file, which must not put it ahead in the group's option order.
+        view = store.Publish(view.Id, kernel.Apply(
+            [
+                Input(1, "Whole", @"ELO\Time\01. Track.flac", 500),
+                Input(2, "Whole", @"ELO\Time\02. Track.flac", 500),
+                Input(3, "Partial", @"ELO\Time\01. Track.flac", 1400),
+                Input(4, "Partial", @"ELO\Time\02. Track.mp3", 320),
+            ], 4, false), "Live");
+        SearchViewSnapshot snapshot = store.GetSnapshot(view.Id, view.Revision, default)!;
+        SearchViewAlbumGroup group = snapshot.GetAlbumGroups(null, 10)!.Items.Single();
+        SearchViewAlbumGroupOptionPage first = snapshot.GetAlbumGroupOptions(group.Ref, null, 1)!;
+        SearchViewAlbumGroupOptionPage second = snapshot.GetAlbumGroupOptions(group.Ref, first.NextPosition, 1)!;
+
+        Assert.AreEqual("Whole", group.Representative.Username);
+        CollectionAssert.AreEqual(new[] { "Whole", "Partial" },
+            first.Items.Concat(second.Items).Select(item => item.Username).ToArray());
+        Assert.IsNull(second.NextPosition);
+        Assert.AreEqual("Partial", snapshot.GetAlbumGroupOptions(group.Ref, null, 1, query: new(NextTo: group.Representative.Ref))!.Items.Single().Username);
+        Assert.AreEqual(1, snapshot.ResolveChosenOptions(
+            new Dictionary<string, string> { [group.Ref] = group.Representative.Ref }).Positions[group.Ref]);
+        CollectionAssert.AreEqual(new[] { "Whole", "Partial" },
+            snapshot.ReadPublicAlbumGroupOptions(group.Ref).Select(item => item.Username).ToArray());
     }
 
     [TestMethod]

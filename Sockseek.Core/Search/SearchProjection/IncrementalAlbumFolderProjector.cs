@@ -17,7 +17,6 @@ public sealed class IncrementalAlbumFolderProjector
 {
     private readonly AlbumFolderProjectionPlan projectionPlan;
     private readonly FolderSortMode sortMode;
-    private readonly bool rankQualityCoverage;
     // Roots own connected album branches: an advertised ancestor absorbs its
     // descendants. Independent albums from the same peer never rebuild each other.
     private readonly Dictionary<PeerPathKey, List<EvaluatedAlbumProjectionInput>> rowsByRoot = [];
@@ -40,7 +39,6 @@ public sealed class IncrementalAlbumFolderProjector
         bool enforceMinimumTrackCount = true)
     {
         this.sortMode = sortMode;
-        rankQualityCoverage = AlbumQualityPolicy.ActiveConditions(search.NecessaryCond).IsActive;
         orderedFolders = new SortedSet<OrderedFolderEntry>(
             Comparer<OrderedFolderEntry>.Create(CompareOrdered));
         trackCounts = new AlbumTrackCountConsensus(query, search, sortMode);
@@ -204,11 +202,10 @@ public sealed class IncrementalAlbumFolderProjector
                 previous.Remove(key);
                 if (!orderEntries.TryGetValue(key, out var prior)) addedKeys.Add(key);
                 else if (!SameSearchMetadata(prior.Folder, folder)) updatedKeys.Add(key);
-                IReadOnlyList<ProjectedFileCandidate> projectionFiles = folder.ProjectionFiles
-                    ?? throw new InvalidDataException("An album projection has no admitted file facts.");
+                if (folder.ProjectionFiles == null)
+                    throw new InvalidDataException("An album projection has no admitted file facts.");
                 trackCounts.Add(folder);
-                var entry = new OrderedFolderEntry(key, AlbumTrackCountConsensus.Rank(folder, trackCountReference), folder,
-                    projectionFiles.Count == 0 ? long.MaxValue : projectionFiles.Min(file => file.Input.Sequence));
+                var entry = new OrderedFolderEntry(key, AlbumTrackCountConsensus.Rank(folder, trackCountReference), folder);
                 orderEntries[key] = entry;
                 if (!orderedFolders.Add(entry))
                     throw new InvalidDataException("Distinct album folders have the same order identity.");
@@ -260,21 +257,7 @@ public sealed class IncrementalAlbumFolderProjector
                 ? user
                 : string.Compare(x.Key.RemotePath, y.Key.RemotePath, StringComparison.Ordinal);
         }
-        return CompareRanked(x.Folder, y.Folder, x.FirstSequence, y.FirstSequence);
-    }
-
-    private int CompareRanked(AlbumFolder x, AlbumFolder y, long xFirstSequence, long yFirstSequence)
-    {
-        int rank = AlbumFolderGroupComparer.CompareRank(x.SearchGroupSortEntry, y.SearchGroupSortEntry,
-            x.SearchAudioQualityCoverage, y.SearchAudioQualityCoverage, rankQualityCoverage);
-        if (rank != 0) return rank;
-        rank = xFirstSequence.CompareTo(yFirstSequence);
-        if (rank != 0)
-            return rank;
-        int username = string.Compare(x.Username, y.Username, StringComparison.Ordinal);
-        return username != 0
-            ? username
-            : string.Compare(x.FolderPath, y.FolderPath, StringComparison.Ordinal);
+        return SearchRelevanceOrder.CompareFolders(x.Folder, y.Folder);
     }
 
     private static PeerPathKey FolderKey(AlbumFolder folder)
@@ -284,8 +267,7 @@ public sealed class IncrementalAlbumFolderProjector
     private sealed record OrderedFolderEntry(
         PeerPathKey Key,
         AlbumFolder Folder,
-        AlbumFolder Source,
-        long FirstSequence);
+        AlbumFolder Source);
 
     private static bool SameSearchMetadata(AlbumFolder a, AlbumFolder b)
         => a.SearchFileCount == b.SearchFileCount && a.SearchAudioFileCount == b.SearchAudioFileCount

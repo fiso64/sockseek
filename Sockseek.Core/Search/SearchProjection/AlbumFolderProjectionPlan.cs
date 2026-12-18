@@ -191,16 +191,9 @@ internal sealed class AlbumTrackCountConsensus
         if (!folders.Any(folder => IsBelow(folder, reference)))
             return folders;
 
-        bool compareCoverage = AlbumQualityPolicy.ActiveConditions(search.NecessaryCond).IsActive;
         return folders
             .Select(folder => Rank(folder, reference))
-            .Order(Comparer<AlbumFolder>.Create((x, y) =>
-            {
-                int rank = AlbumFolderGroupComparer.CompareRank(x.SearchGroupSortEntry, y.SearchGroupSortEntry,
-                    x.SearchAudioQualityCoverage, y.SearchAudioQualityCoverage, compareCoverage);
-                if (rank == 0) rank = string.Compare(x.Username, y.Username, StringComparison.Ordinal);
-                return rank != 0 ? rank : string.Compare(x.FolderPath, y.FolderPath, StringComparison.Ordinal);
-            }))
+            .Order(Comparer<AlbumFolder>.Create(SearchRelevanceOrder.CompareFolders))
             .ToList();
     }
 

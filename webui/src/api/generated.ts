@@ -14207,6 +14207,8 @@ export interface components {
             optionRef: string;
             track?: null | components["schemas"]["SearchViewFileDto"];
             album?: null | components["schemas"]["SearchViewDirectoryDto"];
+            /** Format: int32 */
+            position?: null | number;
         };
         SearchViewCountersDto: {
             /** Format: int64 */
@@ -14259,6 +14261,8 @@ export interface components {
             retrievedFileCount?: null | number;
             /** Format: int64 */
             retrievedBytes?: null | number;
+            /** Format: int64 */
+            audioFileCount: number;
             retrievalState: components["schemas"]["SearchViewDirectoryRetrievalState"];
             peer: components["schemas"]["PeerInfoDto"];
             bestChild: components["schemas"]["SearchViewFileDto"];

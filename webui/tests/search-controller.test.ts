@@ -27,7 +27,7 @@ function directorySummary(ref: string, folderPath = 'Music'): Schema<'SearchView
   return {
     ref: { ref, username: 'peer', folderPath }, visibility: 'Public', preferenceTier: 'Preferred',
     hasFilteredFiles: false, satisfiedPreferredConditions: [], publicMatchingFileCount: 1, lockedMatchingFileCount: 0,
-    publicMatchingBytes: 1, lockedMatchingBytes: 0, retrievedFileCount: null, retrievedBytes: null,
+    publicMatchingBytes: 1, lockedMatchingBytes: 0, retrievedFileCount: null, retrievedBytes: null, audioFileCount: 1,
     retrievalState: 'SearchResultsOnly', peer: { username: 'peer' },
     bestChild: { ref: `${ref}-file`, visibility: 'Public', preferenceTier: 'Preferred',
       necessaryRejection: 'None', satisfiedPreferredConditions: [], unsatisfiedPreferredConditions: [],
@@ -1269,7 +1269,7 @@ describe('Search View request isolation', () => {
       controller.selectAll(false);
       const refreshed = new Promise<void>(resolve => {
         const unsubscribe = controller.subscribe(state => {
-          if (state.checkedChoiceRevisions.get('group') === 'group:2'
+          if (state.chosenOptions.get('group')?.checkedAt === 'group:2'
             && state.directoryFiles.get(chosen)?.items.at(-1)?.ref === `${chosen}-continued-2`) {
             unsubscribe(); resolve();
           }
@@ -1292,7 +1292,7 @@ describe('Search View request isolation', () => {
       await failed;
       const retried = new Promise<void>(resolve => {
         const unsubscribe = controller.subscribe(state => {
-          if (state.checkedChoiceRevisions.get('group') === 'group:3'
+          if (state.chosenOptions.get('group')?.checkedAt === 'group:3'
             && state.directoryFiles.get(chosen)?.items.at(-1)?.ref === `${chosen}-continued-3`) {
             unsubscribe(); resolve();
           }
@@ -1309,7 +1309,7 @@ describe('Search View request isolation', () => {
     const directory = (ref: string): Schema<'SearchViewDirectoryDto'> => ({
       ref: { ref, username: ref, folderPath: `${ref}/album` }, visibility: 'Public', preferenceTier: 'Preferred',
       hasFilteredFiles: false, satisfiedPreferredConditions: [], publicMatchingFileCount: 2, lockedMatchingFileCount: 0,
-      publicMatchingBytes: 256, lockedMatchingBytes: 0, retrievedFileCount: null, retrievedBytes: null,
+      publicMatchingBytes: 256, lockedMatchingBytes: 0, retrievedFileCount: null, retrievedBytes: null, audioFileCount: 1,
       retrievalState: 'SearchResultsOnly', peer: { username: ref },
       bestChild: { ref: `${ref}-intro`, visibility: 'Public', preferenceTier: 'Preferred',
         necessaryRejection: 'None', satisfiedPreferredConditions: [], unsatisfiedPreferredConditions: [],
@@ -1460,7 +1460,7 @@ describe('Search View request isolation', () => {
         draft: { ...emptySearchDraft, resultMode: 'song-groups' } });
       await controller.stepGroupOption('group', 1);
       expect(controller.current().chosenOptions.get('group')?.ref).toBe('second-option');
-      expect(controller.current().optionSteps.get('group')?.position).toBe(2);
+      expect(controller.current().chosenOptions.get('group')?.position).toBe(2);
       expect(controller.isSelected('group')).toBe(false);
       expect(controller.current().groupOptions).toBeNull();
       await controller.stepGroupOption('group', -1);
@@ -1535,12 +1535,12 @@ describe('Search View request isolation', () => {
       await controller.refresh();
       expect(checked).toEqual([{ revision: 2, chosenOptions: { group: second.ref } }]);
       expect(controller.current().choiceValidationLoading).toBe(true);
-      expect(controller.current().checkedChoiceRevisions.get('group')).toBe('group:1');
+      expect(controller.current().chosenOptions.get('group')?.checkedAt).toBe('group:1');
       await controller.commit();
       expect(commits).toEqual([]);
       const stale = new Promise<void>(resolve => {
         const unsubscribe = controller.subscribe(state => {
-          if (state.staleChoices.has('group')) resolve();
+          if (state.chosenOptions.get('group')?.stale) resolve();
         });
         void unsubscribe;
       });
@@ -1554,7 +1554,7 @@ describe('Search View request isolation', () => {
       expect(commits).toEqual([]);
       await controller.openGroupOptions('group');
       controller.chooseGroupOption('group', controller.current().groupOptions!.items[0]!);
-      expect(controller.current().staleChoices.has('group')).toBe(false);
+      expect(controller.current().chosenOptions.get('group')?.stale).toBe(false);
       await controller.commit();
       expect(commits).toEqual([first.ref]);
     } finally { controller.stop(); }
@@ -1655,7 +1655,7 @@ describe('Search View request isolation', () => {
     const directories: Schema<'SearchViewDirectoryDto'>[] = ['first', 'second'].map(ref => ({
       ref: { ref, username: 'peer', folderPath: ref }, visibility: 'Public', preferenceTier: 'Preferred',
       hasFilteredFiles: false, satisfiedPreferredConditions: [], publicMatchingFileCount: 1, lockedMatchingFileCount: 0,
-      publicMatchingBytes: 1, lockedMatchingBytes: 0, retrievedFileCount: null, retrievedBytes: null,
+      publicMatchingBytes: 1, lockedMatchingBytes: 0, retrievedFileCount: null, retrievedBytes: null, audioFileCount: 1,
       retrievalState: 'SearchResultsOnly', peer: { username: 'peer' },
       bestChild: { ref: `${ref}-file`, visibility: 'Public', preferenceTier: 'Preferred',
         necessaryRejection: 'None', satisfiedPreferredConditions: [], unsatisfiedPreferredConditions: [],

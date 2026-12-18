@@ -22698,6 +22698,13 @@
                 "$ref": "#/components/schemas/SearchViewDirectoryDto"
               }
             ]
+          },
+          "position": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -22812,6 +22819,7 @@
           "lockedMatchingFileCount",
           "publicMatchingBytes",
           "lockedMatchingBytes",
+          "audioFileCount",
           "retrievalState",
           "peer",
           "bestChild"
@@ -22861,6 +22869,10 @@
               "null",
               "integer"
             ],
+            "format": "int64"
+          },
+          "audioFileCount": {
+            "type": "integer",
             "format": "int64"
           },
           "retrievalState": {

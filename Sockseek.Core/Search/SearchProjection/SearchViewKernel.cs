@@ -299,8 +299,7 @@ public sealed class SearchViewKernel
             {
                 albumGroupProjector = new IncrementalAlbumGroupProjector(
                     projection.AlbumQuery!,
-                    SettingsCloner.Clone(settings),
-                    peerFailures);
+                    SettingsCloner.Clone(settings));
             }
         }
         else if (projectionKind == SearchViewProjectionKind.TrackGroups)
@@ -972,11 +971,8 @@ public sealed class SearchViewKernel
                 publicCount++;
                 publicBytes = checked(publicBytes + Math.Max(0, file.Input.Size));
             }
-            if (best == null
-                || SearchProjectionSortKeyComparer.Instance.Compare(
-                    file.SortKey,
-                    best.SortKey) < 0
-                || file.SortKey == best.SortKey && file.Input.Sequence < best.Input.Sequence)
+            if (best == null || SearchRelevanceOrder.CompareFiles(
+                    file.SortKey, file.Input.Sequence, best.SortKey, best.Input.Sequence) < 0)
                 best = file;
         }
 
@@ -987,11 +983,8 @@ public sealed class SearchViewKernel
             publicBytes = checked(publicBytes + child.publicBytes);
             lockedBytes = checked(lockedBytes + child.lockedBytes);
             if (child.best != null
-                && (best == null
-                    || SearchProjectionSortKeyComparer.Instance.Compare(
-                        child.best.SortKey, best.SortKey) < 0
-                    || child.best.SortKey == best.SortKey
-                        && child.best.Input.Sequence < best.Input.Sequence))
+                && (best == null || SearchRelevanceOrder.CompareFiles(
+                    child.best.SortKey, child.best.Input.Sequence, best.SortKey, best.Input.Sequence) < 0))
                 best = child.best;
         }
 

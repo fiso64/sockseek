@@ -143,6 +143,8 @@ public sealed record SearchViewDirectoryDto(
     long LockedMatchingBytes,
     long? RetrievedFileCount,
     long? RetrievedBytes,
+    // Audio files among the retrieved files, or among the matching files when none were retrieved.
+    long AudioFileCount,
     SearchViewDirectoryRetrievalState RetrievalState,
     PeerInfoDto Peer,
     SearchViewFileDto BestChild,
@@ -213,7 +215,9 @@ public sealed record SearchViewChosenOptionDto(
     string GroupRef,
     string OptionRef,
     SearchViewFileDto? Track,
-    SearchViewDirectoryDto? Album);
+    SearchViewDirectoryDto? Album,
+    // One-based place among the group's options; null when the option left the group.
+    int? Position = null);
 
 public sealed record ResolveSearchViewChosenOptionsResponseDto(
     SearchViewRevisionDto Revision,

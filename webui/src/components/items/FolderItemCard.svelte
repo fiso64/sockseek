@@ -22,6 +22,8 @@
     sizeBytes: number | null;
     files: FolderItemFile[];
     totalFileCount?: number | null;
+    /** Audio files among the counted files, where the folder is shown as an album. Replaces the file count; the rest show as other. */
+    trackCount?: number | null;
     filesComplete?: boolean;
     fileLayout?: 'sections' | 'tree';
     dataStateLabel?: string;
@@ -63,6 +65,7 @@
     sizeBytes,
     files,
     totalFileCount = files.length,
+    trackCount = null,
     filesComplete = true,
     fileLayout = 'sections',
     dataStateLabel,
@@ -189,7 +192,12 @@
       <div class="folder-heading-meta">
         {#if activeTransfer?.speed || activeTransfer?.eta}<span class="folder-heading-rate"><TransferRate speed={activeTransfer.speed} eta={activeTransfer.eta} /></span>{/if}
         {#if totalFileCount !== 1}
-          <span class="folder-file-count" class:folder-transfer-file-count={Boolean(transfer)}><strong>{transfer && !filesComplete ? `${files.length}/${totalFileCount ?? '?'}` : totalFileCount ?? '—'}</strong> files</span>
+          {#if trackCount != null}
+            <span class="folder-file-count"><strong>{trackCount}</strong> {trackCount === 1 ? 'track' : 'tracks'}</span>
+            {#if totalFileCount != null && totalFileCount > trackCount}<span class="folder-file-count"><strong>{totalFileCount - trackCount}</strong> other</span>{/if}
+          {:else}
+            <span class="folder-file-count" class:folder-transfer-file-count={Boolean(transfer)}><strong>{transfer && !filesComplete ? `${files.length}/${totalFileCount ?? '?'}` : totalFileCount ?? '—'}</strong> files</span>
+          {/if}
           <span class="folder-heading-size" title="Total known file size; unreported sizes are excluded.">{sizeBytes == null ? '—' : formatBytes(sizeBytes)}</span>
         {/if}
         {#if transfer?.createdAt}<span class="folder-transfer-age"><RelativeTime timestamp={transfer.createdAt} lowercase /></span>{/if}

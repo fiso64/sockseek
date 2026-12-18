@@ -62,9 +62,6 @@ interface DirectoryFilesPage {
 interface GroupOptionStep {
   loading: boolean;
   error: Error | null;
-  position?: number;
-  optionRef?: string;
-  revision?: string;
 }
 
 export interface SearchViewState extends SearchSelectionState {
@@ -658,11 +655,7 @@ export class SearchViewController {
     const panel = this.state.groupOptions;
     const chosen = panel?.items.find(item => item.ref === option.ref);
     if (!panel || panel.groupRef !== groupRef || panel.kind !== option.kind || !chosen) return;
-    const status = new Map(this.state.optionSteps);
-    status.set(groupRef, { loading: false, error: null, position: chosen.position,
-      optionRef: option.ref, revision: `${this.state.summary?.viewId}:${String(panel.revision)}` });
-    this.state = { ...this.state, optionSteps: status };
-    this.applyGroupOption(groupRef, option);
+    this.applyGroupOption(groupRef, chosen);
   }
 
   private applyGroupOption(groupRef: string, option: GroupOption, select = true): void {
@@ -679,15 +672,14 @@ export class SearchViewController {
     const summary = this.state.summary;
     const row = this.state.rows.find(item => item.ref === groupRef);
     if (!summary || !row || (row.kind !== 'track-group' && row.kind !== 'album-group') || this.state.optionSteps.get(groupRef)?.loading) return;
-    const revision = `${summary.viewId}:${String(summary.revision)}`;
     const representative = row.kind === 'track-group' ? row.value.representative.ref : row.value.representative.ref.ref;
     const chosen = this.selection.value.chosenOptions.get(groupRef);
-    const currentRef = chosen && this.selection.value.checkedChoiceRevisions.get(groupRef) === revision && !this.selection.value.staleChoices.has(groupRef) ? chosen.ref : representative;
+    const currentRef = this.selection.currentChoice(groupRef)?.ref ?? representative;
     const setStatus = (status: GroupOptionStep) => {
       this.state = { ...this.state, optionSteps: new Map(this.state.optionSteps).set(groupRef, status) };
       this.emit();
     };
-    const pending = { ...this.state.optionSteps.get(groupRef), loading: true, error: null };
+    const pending = { loading: true, error: null };
     const ownsRequest = () => !this.stopped && this.state.optionSteps.get(groupRef) === pending;
     setStatus(pending);
     try {
@@ -701,8 +693,7 @@ export class SearchViewController {
         return;
       }
       if (target) this.applyGroupOption(groupRef, target, false);
-      setStatus({ loading: false, error: null, position: target?.position ?? (direction === -1 ? 1 : Number(row.value.optionCount)),
-        optionRef: target?.ref ?? currentRef, revision });
+      setStatus({ loading: false, error: null });
     } catch (error) {
       if (ownsRequest()) setStatus({ ...pending, loading: false, error: asError(error) });
     }
@@ -883,7 +874,7 @@ export class SearchViewController {
   private setAlbumGroupFiles(groupRef: string, fileRefs: string[], selected: boolean): boolean {
     const row = this.state.rows.find(row => row.kind === 'album-group' && row.ref === groupRef);
     if (row?.kind !== 'album-group') return false;
-    const choice = this.selection.choiceIsCurrent(groupRef) ? this.selection.value.chosenOptions.get(groupRef) : null;
+    const choice = this.selection.currentChoice(groupRef);
     const directoryRef = choice?.kind === 'album' ? choice.ref : row.value.representative.ref.ref;
     const files = this.state.directoryFiles.get(directoryRef);
     const completeRefs = files && (!files.loading || files.refreshing) && !files.error && !files.nextCursor
@@ -1042,7 +1033,7 @@ export class SearchViewController {
       ? new Map(this.state.directoryFiles) : new Map<string, DirectoryFilesPage>());
     const retrievals = new Map(this.state.retrievals);
     for (const row of rows) {
-      const choice = this.selection.choiceIsCurrent(row.ref) ? this.selection.value.chosenOptions.get(row.ref) : null;
+      const choice = this.selection.currentChoice(row.ref);
       const value = row.kind === 'file' || row.kind === 'directory' ? row.value : choice?.value ?? row.value.representative;
       this.selection.rememberResult(row.ref, value.visibility === 'Locked');
       if (row.kind === 'directory') {

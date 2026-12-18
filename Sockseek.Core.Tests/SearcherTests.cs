@@ -400,6 +400,37 @@ namespace Tests.Unit
         }
 
         [TestMethod]
+        public void AlbumFolders_MeetAPreferredQualityOnlyWhenEveryTrackDoes()
+        {
+            // The partial folder holds the single best file. One preferred track must not carry the rest.
+            var partial = new SearchResponse("Partial", 1, true, 1000 * 1024, 0,
+            [
+                TestHelpers.CreateSlFile(@"Artist\Album\01. Track.flac", bitrate: 1400, length: 180),
+                TestHelpers.CreateSlFile(@"Artist\Album\02. Track.mp3", bitrate: 320, length: 200),
+                TestHelpers.CreateSlFile(@"Artist\Album\cover.jpg"),
+            ]);
+            var whole = new SearchResponse("Whole", 2, true, 1000 * 1024, 0,
+            [
+                TestHelpers.CreateSlFile(@"Artist\Album\01. Track.flac", bitrate: 900, length: 180),
+                TestHelpers.CreateSlFile(@"Artist\Album\02. Track.flac", bitrate: 900, length: 200),
+                TestHelpers.CreateSlFile(@"Artist\Album\cover.jpg"),
+            ]);
+            var search = TestHelpers.CreateDefaultSettings().Download.Search;
+            search.PreferredCond = new FileConditions { Formats = ["flac"] };
+
+            var folders = SearchResultProjector.AlbumFolders(
+                new[] { partial, whole }.SelectMany(response => response.Files.Select(file => (response, file))).ToList(),
+                new AlbumQuery { Artist = "Artist", Album = "Album" }, search);
+
+            CollectionAssert.AreEqual(new[] { "Whole", "Partial" }, folders.Select(folder => folder.Username).ToArray());
+            Assert.AreEqual(SearchPreferenceTier.Preferred, folders[0].BestProjectionFile!.ConditionFacts.PreferenceTier);
+            Assert.AreEqual(SearchPreferenceTier.Other, folders[1].BestProjectionFile!.ConditionFacts.PreferenceTier);
+            // The file itself keeps its own facts.
+            Assert.AreEqual(SearchPreferenceTier.Preferred, folders[1].ProjectionFiles!
+                .Single(file => file.Input.Filename.EndsWith(".flac", StringComparison.Ordinal)).ConditionFacts.PreferenceTier);
+        }
+
+        [TestMethod]
         [DataRow(false, false)]
         [DataRow(false, true)]
         [DataRow(true, false)]

@@ -7,6 +7,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using Sockseek.Api;
+using Sockseek.Core;
 using Sockseek.Core.Models;
 using Sockseek.Core.Services;
 using Sockseek.Core.Settings;
@@ -94,7 +95,9 @@ public sealed record SearchViewDirectory(
     bool IsFullyRetrieved,
     long? RetrievedFileCount,
     long? RetrievedBytes,
-    SearchViewFile BestChild);
+    SearchViewFile BestChild,
+    // Audio files among the files this directory counts.
+    long AudioFileCount = 0);
 
 public sealed record SearchViewDirectoryPosition(
     SearchProjectionSortKey Rank,
@@ -210,6 +213,8 @@ public sealed record SearchViewChosenOptions(
     SearchViewRevision Revision,
     IReadOnlyDictionary<string, SearchViewFile> Tracks,
     IReadOnlyDictionary<string, SearchViewDirectory> Albums,
+    // One-based place of each resolved choice among its group's options.
+    IReadOnlyDictionary<string, int> Positions,
     IReadOnlyDictionary<string, SearchViewDirectoryFilePreview> DirectoryFilePreviews);
 
 public sealed record SearchViewCommitItem(
@@ -267,7 +272,7 @@ public sealed partial class SearchViewCache(TimeProvider? timeProvider = null)
     internal sealed record DirectoryRow(SearchViewDirectory Value, SearchProjectionSortKey Key,
         ImmutableSortedSet<SearchViewDirectoryFilePosition> Children,
         long PublicCount, long LockedCount, long KnownBytes, long UnknownSizes,
-        Guid? ObservationId = null, ImmutableDictionary<string, long?>? RetrievedSizes = null);
+        Guid? ObservationId = null, ImmutableDictionary<string, long?>? RetrievedSizes = null, long AudioCount = 0);
     internal sealed class TrackRow(string reference, int index, SongQuery query, int shareCount,
         long selectableOptionCount, SearchViewFile representative,
         ImmutableSortedSet<SearchViewFilePosition> options)
@@ -277,7 +282,33 @@ public sealed partial class SearchViewCache(TimeProvider? timeProvider = null)
         public ImmutableSortedSet<SearchViewFilePosition> Options { get; } = options;
     }
     internal sealed record AlbumRow(string Ref, int Index, AlbumQuery Query, int ShareCount,
-        long SelectableOptionCount, string Representative, ImmutableHashSet<string> Options);
+        long SelectableOptionCount, string Representative, AlbumOptions Options);
+
+    /// <summary>
+    /// One album group's folder refs in the order its projector ranked them, which
+    /// puts the representative first. A group republishes the whole order whenever
+    /// it changes, so no second ordering is kept here.
+    /// </summary>
+    internal sealed class AlbumOptions : IReadOnlyList<string>
+    {
+        private readonly string[] ordered;
+        private readonly Dictionary<string, int> positions;
+
+        public AlbumOptions(IReadOnlyCollection<string> refs)
+        {
+            positions = new(refs.Count, StringComparer.Ordinal);
+            foreach (string option in refs) positions.TryAdd(option, positions.Count);
+            ordered = new string[positions.Count];
+            foreach (var (option, position) in positions) ordered[position] = option;
+        }
+
+        public int Count => ordered.Length;
+        public string this[int index] => ordered[index];
+        public bool Contains(string option) => positions.ContainsKey(option);
+        public int IndexOf(string option) => positions.TryGetValue(option, out int position) ? position : -1;
+        public IEnumerator<string> GetEnumerator() => ((IEnumerable<string>)ordered).GetEnumerator();
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => ordered.GetEnumerator();
+    }
 
 
     public SearchViewInfo Create(Guid sourceJobId, SearchViewDefinition definition, TimeSpan? retention = null, CancellationToken cancellationToken = default)
@@ -478,7 +509,7 @@ public sealed partial class SearchViewCache(TimeProvider? timeProvider = null)
                     directory.PublicMatchingFileCount, directory.LockedMatchingFileCount,
                     directory.PublicMatchingBytes, directory.LockedMatchingBytes,
                     directory.IsFullyRetrieved, directory.RetrievedFileCount, directory.RetrievedBytes,
-                    best);
+                    best, row.AudioCount);
                 bool hasRetrievedChildren = old?.ObservationId != null
                     || row.PublicCount + row.LockedCount > directory.PublicMatchingFileCount + directory.LockedMatchingFileCount;
                 if (hasRetrievedChildren)
@@ -524,7 +555,7 @@ public sealed partial class SearchViewCache(TimeProvider? timeProvider = null)
                 string key = AlbumRef(summary.SourceJobId, group.StableIdentity);
                 var old = next.Albums.GetValueOrDefault(key) ?? next.HiddenAlbums.GetValueOrDefault(key);
                 next.HiddenAlbums = next.HiddenAlbums.Remove(key);
-                var options = group.Options.Select(folder => DirectoryRef(summary.SourceJobId, folder.DirectoryIdentity)).ToImmutableHashSet();
+                var options = new AlbumOptions(group.Options.Select(folder => DirectoryRef(summary.SourceJobId, folder.DirectoryIdentity)).ToArray());
                 foreach (string option in options) AddParent(next, option, key);
                 next.Albums = next.Albums.SetItem(key, new(key, group.Index,
                     old?.Query ?? group.Query, group.ShareCount, group.SelectableOptionCount,
@@ -592,7 +623,8 @@ public sealed partial class SearchViewCache(TimeProvider? timeProvider = null)
         return directory with { Children = directory.Children.Add(position),
             PublicCount = directory.PublicCount + (locked ? 0 : 1), LockedCount = directory.LockedCount + (locked ? 1 : 0),
             KnownBytes = checked(directory.KnownBytes + (size ?? 0)),
-            UnknownSizes = directory.UnknownSizes + (size.HasValue ? 0 : 1) };
+            UnknownSizes = directory.UnknownSizes + (size.HasValue ? 0 : 1),
+            AudioCount = directory.AudioCount + (Utils.IsMusicFile(file.Input.Filename) ? 1 : 0) };
     }
 
     internal static long? ObservedSize(SearchProjectionInput input, ImmutableDictionary<string, long?>? retrieved)
@@ -644,20 +676,6 @@ public sealed partial class SearchViewCache(TimeProvider? timeProvider = null)
         }
         foreach (string key in directories)
             albums.UnionWith(next.Parents.GetValueOrDefault(key) ?? []);
-        lock (before.IndexGate)
-            foreach (var (key, index) in before.AlbumOptionIndexes)
-            {
-                if (!next.Albums.TryGetValue(key, out var album)) continue;
-                var updated = index.ToBuilder();
-                var old = before.Albums[key];
-                foreach (string option in old.Options.Except(album.Options).Concat(directories.Where(old.Options.Contains)))
-                    updated.Remove(DirectoryPosition(before.Directories[option].Value,
-                        before.Directories[option].Key));
-                foreach (string option in album.Options.Except(old.Options).Concat(directories.Where(album.Options.Contains)))
-                    updated.Add(DirectoryPosition(next.Directories[option].Value,
-                        next.Directories[option].Key));
-                next.AlbumOptionIndexes.Add(key, updated.ToImmutable());
-            }
         foreach (string key in albums)
         {
             if (before.Albums.TryGetValue(key, out var old)) next.AlbumIndex = next.AlbumIndex.Remove(new(old.ShareCount, old.Index, key));

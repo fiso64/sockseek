@@ -361,7 +361,7 @@ public partial class Searcher : IDisposable
             search,
             includeLocked: job.Config?.PrintResults == true,
             peerFailureCounts: peerFailures.GetCounts(job.WorkflowId));
-        var albums = SearchResultProjector.GroupAlbums(folders.Items, job.Query, search, peerFailures.GetCounts(job.WorkflowId));
+        var albums = SearchResultProjector.GroupAlbums(folders.Items, job.Query, search);
         foreach (AlbumJob album in albums)
             SubmissionIdentity.AssignExecutionChild(job, album);
         job.Albums = albums;

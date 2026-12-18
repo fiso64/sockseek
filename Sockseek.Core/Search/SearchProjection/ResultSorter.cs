@@ -271,29 +271,15 @@ public static partial class ResultSorter
 
         public int Compare(SortEntry x, SortEntry y)
         {
-            int comparison = y.Key.CompareTo(x.Key);
+            int comparison = SearchRelevanceOrder.CompareFiles(x.Key.Rank, x.Input.Sequence, y.Key.Rank, y.Input.Sequence);
             return comparison != 0
                 ? comparison
                 : x.OriginalIndex.CompareTo(y.OriginalIndex);
         }
     }
 
-    internal sealed class AlbumBeforeQualitySortEntryComparer : IComparer<SortEntry>
-    {
-        public static readonly AlbumBeforeQualitySortEntryComparer Instance = new();
-
-        private AlbumBeforeQualitySortEntryComparer()
-        {
-        }
-
-        public int Compare(SortEntry x, SortEntry y)
-            => y.Key.CompareAlbumBeforeQualityTo(x.Key);
-    }
-
     internal readonly record struct SortKey : IComparable<SortKey>
     {
-        private uint AlbumBeforeQualityFlags { get; init; }
-
         public SearchConditionFacts ConditionFacts { get; init; }
         public SearchProjectionSortKey Rank { get; init; }
 
@@ -328,7 +314,7 @@ public static partial class ResultSorter
             SearchConditionFacts conditionFacts)
         {
             // Identity beats quality: an MP3 from the requested album outranks
-            // a FLAC from an unrelated album. Album coverage uses this prefix too.
+            // a FLAC from an unrelated album. A folder's coverage follows identity.
             // An unrequested version of the requested song still beats another song.
             // Downranked users are a last resort, but a preferred user's wrong
             // item never beats someone else's right one.
@@ -348,8 +334,8 @@ public static partial class ResultSorter
                 // A file is never incomplete; album projection clears this for
                 // folders holding fewer tracks than most peers share.
                 .Then(true);
-            AlbumBeforeQualityFlags = identity.Value;
             uint highFlags = identity
+                .Then(SearchProjectionSortKey.FullFolderCoverage, SearchProjectionSortKey.FolderCoverageBits)
                 .Then(preferredUser)
                 .Then(formatMatch)
                 .Then(bitrateMatch)
@@ -367,15 +353,8 @@ public static partial class ResultSorter
             ConditionFacts = conditionFacts;
         }
 
-        internal int CompareAlbumBeforeQualityTo(SortKey other)
-            => AlbumBeforeQualityFlags.CompareTo(other.AlbumBeforeQualityFlags);
-
         internal SortKey ForIncompleteFolder()
-            => this with
-            {
-                Rank = Rank.WithoutCompleteFolder(),
-                AlbumBeforeQualityFlags = AlbumBeforeQualityFlags & ~SearchProjectionSortKey.CompleteFolder,
-            };
+            => this with { Rank = Rank.WithoutCompleteFolder() };
 
         public int CompareTo(SortKey other) => Rank.CompareTo(other.Rank);
     }
@@ -400,6 +379,10 @@ public static partial class ResultSorter
 
         public BoolSortKey Then(bool preferred)
             => new(preferred ? value | (1u << nextBit) : value, nextBit - 1);
+
+        // A number of the given width, larger preferred.
+        public BoolSortKey Then(uint number, int bits)
+            => new(value | (number << (nextBit - bits + 1)), nextBit - bits);
     }
 
     private static int StableTieBreaker(string username, string filename)

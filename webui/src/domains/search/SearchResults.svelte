@@ -12,7 +12,7 @@
   import LoadingIndicator from '../../components/LoadingIndicator.svelte';
   import type { JobSummaryDto, Schema, SearchViewRequest } from '../../api/types';
   import { searchViewUnavailable } from './controller';
-  import { allSearchResultsSelected, selectionUsesEarlierRevision as usesEarlierRevision, type GroupOption } from './selection';
+  import { allSearchResultsSelected, currentChoice as currentChoiceOf, selectionUsesEarlierRevision as usesEarlierRevision, type GroupOption } from './selection';
   import { DaemonApiError } from '../../api/http';
   import { formatCount, formatCountWithNoun, humanizeStateValue } from '../../app/format';
   import FileItemCard from '../../components/items/FileItemCard.svelte';
@@ -514,10 +514,8 @@
       if (!rowFullySelected(row)) continue;
       let directory: Schema<'SearchViewDirectoryDto'>;
       if (row.kind === 'directory') directory = row.value;
-      else if (row.kind === 'album-group' && (!viewState.chosenOptions.has(row.ref) || choiceIsCurrent(row.ref))) {
-        const chosen = viewState.chosenOptions.get(row.ref);
-        directory = chosen?.kind === 'album' ? chosen.value : row.value.representative;
-      } else continue;
+      else if (row.kind === 'album-group' && !choiceUnready(row.ref)) directory = albumDirectory(row.ref, row.value.representative);
+      else continue;
       directory = viewState.directoryFiles.get(directory.ref.ref)?.directorySummary ?? directory;
       if (directory.ref.folderPath && directory.retrievalState !== 'Complete'
         && !viewState.retrievals.get(directory.ref.ref)?.loading) onretrievedirectory(directory.ref.ref);
@@ -529,6 +527,9 @@
     if (viewState.groupOptions) oncloseoptions();
     else if (downloadOptionsOpen) downloadOptionsOpen = false;
     else if (conditionsOpen) conditionsOpen = false;
+    else return;
+    // Closing a panel is all this press does; the selection stays.
+    event.preventDefault();
   }
 
   function windowPointerDown(event: PointerEvent): void {
@@ -717,19 +718,27 @@
   }
 
   function trackRepresentative(groupRef: string, fallback: Schema<'SearchViewFileDto'>): Schema<'SearchViewFileDto'> {
-    const chosen = viewState.chosenOptions.get(groupRef);
-    return choiceIsCurrent(groupRef) && chosen?.kind === 'track' ? chosen.value : fallback;
+    const chosen = currentChoice(groupRef);
+    return chosen?.kind === 'track' ? chosen.value : fallback;
   }
 
-  function choiceIsCurrent(groupRef: string): boolean {
-    const summary = viewState.summary;
-    return Boolean(summary && !viewState.staleChoices.has(groupRef)
-      && viewState.checkedChoiceRevisions.get(groupRef) === `${summary.viewId}:${String(summary.revision)}`);
+  function albumDirectory(groupRef: string, fallback: Schema<'SearchViewDirectoryDto'>): Schema<'SearchViewDirectoryDto'> {
+    const chosen = currentChoice(groupRef);
+    return chosen?.kind === 'album' ? chosen.value : fallback;
+  }
+
+  function currentChoice(groupRef: string) {
+    return currentChoiceOf(viewState.chosenOptions, viewState.summary, groupRef);
+  }
+
+  // A choice that is not current yet is still being checked, or is stale.
+  function choiceUnready(groupRef: string): boolean {
+    return viewState.chosenOptions.has(groupRef) && !currentChoice(groupRef);
   }
 
   function hasUnreadySelectedChoice(): boolean {
     return viewState.rows.some(row => (row.kind === 'track-group' || row.kind === 'album-group')
-      && isselected(row.ref) && viewState.chosenOptions.has(row.ref) && !choiceIsCurrent(row.ref));
+      && isselected(row.ref) && choiceUnready(row.ref));
   }
 
   function albumFull(groupRef: string): boolean {
@@ -877,9 +886,8 @@
 
 {#snippet groupOptionControls(ref: string, count: number)}
   {@const step = viewState.optionSteps.get(ref)}
-  {@const revision = `${viewState.summary?.viewId}:${String(viewState.summary?.revision)}`}
-  {@const choice = choiceIsCurrent(ref) ? viewState.chosenOptions.get(ref) : undefined}
-  {@const position = choice ? (step?.revision === revision && step.optionRef === choice.ref ? step.position : undefined) : 1}
+  {@const choice = currentChoice(ref)}
+  {@const position = choice ? choice.position : 1}
   <div class="group-result-stats">
     <button type="button" class="button quiet group-option-step" aria-label="Previous option" title="Previous option" disabled={selectionReadOnly || position === 1 || step?.loading} onclick={() => onstepoption(ref, -1)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12 5-5 5 5 5" /></svg></button>
     <button type="button" class="button group-options-button" disabled={step?.loading} onclick={() => onopenoptions(ref)}>{position ? formatCount(position) : '—'} / {formatCount(count)} {Number(count) === 1 ? 'option' : 'options'}</button>
@@ -887,7 +895,7 @@
   </div>
 {/snippet}
 
-{#snippet groupIdentity(row: Extract<SearchRow, { kind: 'track-group' | 'album-group' }>)}
+{#snippet groupIdentity(row: Extract<SearchRow, { kind: 'track-group' | 'album-group' }>, trackCount?: number)}
   <span class="group-result-title">
     <strong>{@render matchedText(row.kind === 'track-group' ? row.value.query.title ?? 'Untitled track' : row.value.query.album ?? 'Untitled album', highlight)}</strong>
     {#if libraryMatches.has(row.ref)}
@@ -896,16 +904,18 @@
         : 'A matching album was found locally. Download requests the selected files from this peer.'}>In library</span>
     {/if}
   </span>
-  {#if row.value.query.artist}<small>{@render matchedText(row.value.query.artist, highlight)}</small>{/if}
+  {#if row.value.query.artist || trackCount != null}
+    <small>{#if row.value.query.artist}{@render matchedText(row.value.query.artist, highlight)}{/if}{#if row.value.query.artist && trackCount != null}{' · '}{/if}{#if trackCount != null}{formatCountWithNoun(trackCount, 'track')}{/if}</small>
+  {/if}
 {/snippet}
 
-{#snippet groupHeaderToggle(row: Extract<SearchRow, { kind: 'track-group' | 'album-group' }>, disabled: boolean, label: string, pressed: boolean)}
+{#snippet groupHeaderToggle(row: Extract<SearchRow, { kind: 'track-group' | 'album-group' }>, disabled: boolean, label: string, pressed: boolean, trackCount?: number)}
   {@const toggle = () => { if (!disabled) ontoggle(row.ref, !pressed); }}
   <!-- Not a <button>: its title and artist stay selectable text. -->
   <div role="button" tabindex={disabled ? -1 : 0} class="group-header-select-button group-result-identity" data-range-toggle
     aria-disabled={disabled || undefined} aria-describedby={libraryMatches.has(row.ref) ? `library-${row.ref}` : undefined}
     aria-label={label} aria-pressed={pressed} onclick={toggle} onkeydown={(event) => activateOnKey(event, toggle)}>
-    {@render groupIdentity(row)}
+    {@render groupIdentity(row, trackCount)}
   </div>
 {/snippet}
 
@@ -919,21 +929,21 @@
         {@render groupOptionControls(row.ref, row.value.optionCount)}
       </header>
       {#if viewState.optionSteps.get(row.ref)?.error}<div class="resource-state-notice unavailable" role="alert">Could not load option: {viewState.optionSteps.get(row.ref)?.error?.message}</div>{/if}
-      {#if viewState.chosenOptions.has(row.ref) && !choiceIsCurrent(row.ref)}
+      {#if choiceUnready(row.ref)}
         <div class="resource-state-notice degraded group-choice-notice" role="status">
           <span class="resource-state-dot"></span>
-          <span>{viewState.staleChoices.has(row.ref)
+          <span>{viewState.chosenOptions.get(row.ref)?.stale
             ? 'Chosen source is no longer in these results. Select another option before downloading.'
             : viewState.choiceValidationError
               ? 'Could not check the chosen source. Retry the result refresh before downloading.'
               : 'Checking the chosen source in the updated results…'}</span>
-          {#if viewState.staleChoices.has(row.ref)}<button class="button" type="button" onclick={() => onopenoptions(row.ref)}>Choose another</button>{/if}
+          {#if viewState.chosenOptions.get(row.ref)?.stale}<button class="button" type="button" onclick={() => onopenoptions(row.ref)}>Choose another</button>{/if}
         </div>
       {/if}
       <FileItemCard {highlight} path={representative.remoteFilename} sizeBytes={Number(representative.file.size)} audio={audio(representative.file)} locked={representative.visibility === 'Locked'} selected={isselected(row.ref)} selectable={!rowsReadOnly} onselect={(checked) => ontoggle(row.ref, checked)} />
     </section>
   {:else}
-    {@const chosenDirectory = choiceIsCurrent(row.ref) && viewState.chosenOptions.get(row.ref)?.kind === 'album' ? viewState.chosenOptions.get(row.ref)?.value as Schema<'SearchViewDirectoryDto'> : row.value.representative}
+    {@const chosenDirectory = albumDirectory(row.ref, row.value.representative)}
     {@const children = viewState.directoryFiles.get(chosenDirectory.ref.ref)}
     {@const directory = children?.directorySummary ?? chosenDirectory}
     {@const files = children ? children.items.map((child) => folderFile(child.file, child.relativePath)) : [folderFile(directory.bestChild)]}
@@ -941,20 +951,20 @@
     {@const retrieval = viewState.retrievals.get(directory.ref.ref)}
     <section class:selected={albumFull(row.ref)} class:partial={albumPartial(row.ref)} class="panel group-result-group" data-keyboard-item={row.ref} data-range-disabled={directory.visibility === 'Locked' || undefined} tabindex="-1">
       <header class="group-result-header">
-        {@render groupHeaderToggle(row, selectionReadOnly || directory.visibility === 'Locked', `${albumFull(row.ref) ? 'Deselect' : 'Select'} ${row.value.query.album ?? 'album'}`, albumFull(row.ref))}
+        {@render groupHeaderToggle(row, selectionReadOnly || directory.visibility === 'Locked', `${albumFull(row.ref) ? 'Deselect' : 'Select'} ${row.value.query.album ?? 'album'}`, albumFull(row.ref), Number(directory.audioFileCount))}
         <div class="group-result-source">{@render groupPeerSummary(directory.peer, highlight)}</div>
         {@render groupOptionControls(row.ref, row.value.optionCount)}
       </header>
       {#if viewState.optionSteps.get(row.ref)?.error}<div class="resource-state-notice unavailable" role="alert">Could not load option: {viewState.optionSteps.get(row.ref)?.error?.message}</div>{/if}
-      {#if viewState.chosenOptions.has(row.ref) && !choiceIsCurrent(row.ref)}
+      {#if choiceUnready(row.ref)}
         <div class="resource-state-notice degraded group-choice-notice" role="status">
           <span class="resource-state-dot"></span>
-          <span>{viewState.staleChoices.has(row.ref)
+          <span>{viewState.chosenOptions.get(row.ref)?.stale
             ? 'Chosen folder is no longer in these results. Select another option before downloading.'
             : viewState.choiceValidationError
               ? 'Could not check the chosen folder. Retry the result refresh before downloading.'
               : 'Checking the chosen folder in the updated results…'}</span>
-          {#if viewState.staleChoices.has(row.ref)}<button class="button" type="button" onclick={() => onopenoptions(row.ref)}>Choose another</button>{/if}
+          {#if viewState.chosenOptions.get(row.ref)?.stale}<button class="button" type="button" onclick={() => onopenoptions(row.ref)}>Choose another</button>{/if}
         </div>
       {/if}
       <FolderItemCard {highlight} keyboardChildren
@@ -1311,6 +1321,7 @@
                       sizeBytes={totals.bytes}
                       {files}
                       totalFileCount={totals.fileCount}
+                      trackCount={genericMode ? null : Number(row.value.audioFileCount)}
                       filesComplete={Boolean(children && !children.nextCursor && (!children.loading || children.refreshing) && !children.error)}
                       fileLayout={genericMode ? 'tree' : 'sections'}
                       dataStateLabel={retrieval?.error?.message ?? children?.error?.message ?? (children?.loading && !children.refreshing ? 'Loading matching files…' : undefined)}
@@ -1390,7 +1401,7 @@
         {/if}
         {#each panel.items as option (option.ref)}
           {@const peer = option.value.peer}
-          <div class:current={(choiceIsCurrent(panel.groupRef) ? viewState.chosenOptions.get(panel.groupRef)?.ref : panel.representativeRef) === option.ref} class="group-option">
+          <div class:current={(currentChoice(panel.groupRef)?.ref ?? panel.representativeRef) === option.ref} class="group-option">
             <div class="group-option-toolbar">
               {@render groupPeerSummary(peer, optionHighlight)}
               <button type="button" class="button group-use-option" disabled={selectionReadOnly || option.value.visibility === 'Locked'} onclick={() => onchooseoption(panel.groupRef, option)}>Use this option</button>

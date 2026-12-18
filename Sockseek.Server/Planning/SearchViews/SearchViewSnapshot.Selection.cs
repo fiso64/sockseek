@@ -155,10 +155,10 @@ public sealed partial class SearchViewSnapshot
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (!Albums.TryGetValue(groupRef, out var group)) yield break;
-        foreach (var position in AlbumOptions(this, group))
+        foreach (string option in group.Options)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var directory = Directories[position.Ref];
+            var directory = Directories[option];
             if (directory.Value.PublicMatchingFileCount > 0) yield return directory.Value;
         }
     }

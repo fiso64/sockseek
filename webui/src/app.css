@@ -1790,7 +1790,7 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
 .folder-heading-path b { color: var(--text); font-weight: 600; }
 .folder-heading-actions { position: relative; flex: 0 0 auto; display: flex; align-items: center; gap: 8px; }
 .folder-heading-actions:empty { display: none; }
-.folder-heading-meta { flex: 0 1 auto; min-width: 0; display: flex; justify-content: flex-end; align-items: baseline; gap: 12px; overflow: hidden; white-space: nowrap; margin-left: auto; color: var(--faint); font-size: var(--font-xs); }
+.folder-heading-meta { flex: 0 1 auto; min-width: 0; display: flex; justify-content: flex-end; align-items: baseline; gap: 12px; overflow: hidden; white-space: nowrap; margin-left: auto; color: var(--faint); font-size: var(--font-sm); }
 .folder-heading-meta > * { flex: none; }
 /* Speed and time left give way first when the details do not fit. */
 .folder-heading-meta > .folder-heading-rate { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -3503,8 +3503,8 @@ body:has(.floating-selection-actions) .app-notifications { bottom: calc(clamp(20
   place-items: center;
   padding: 0;
   border-radius: var(--radius-lg);
+  --app-icon-size: 18px;
 }
-.floating-options-action svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.5; }
 .floating-options-action > i {
   position: absolute;
   width: 7px; height: 7px;
@@ -3524,7 +3524,7 @@ body:has(.floating-selection-actions) .app-notifications { bottom: calc(clamp(20
   padding: 12px;
   border-radius: var(--radius-lg);
 }
-.floating-download-options-popover > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+.floating-download-options-popover > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .floating-download-options-popover > header strong { font-size: var(--font-md); font-weight: 600; }
 .floating-download-options-popover > header .download-options-actions > button { width: 28px; height: 28px; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--muted); font-size: var(--font-lg); }
 .floating-download-options-popover > header .download-options-actions > button:hover { background: var(--surface-subtle); color: var(--text); }

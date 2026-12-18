@@ -65,18 +65,15 @@ public sealed class IncrementalAlbumGroupProjector
     private readonly Dictionary<AlbumFolder, SongQuery?> representativeQueries = [];
     private readonly Dictionary<PeerPathKey, int> folderOrder = [];
     private readonly Dictionary<PeerPathKey, AlbumGroupsBucket> bucketByFolder = [];
-    private readonly AlbumFolderGroupComparer folderComparer;
     private readonly List<AlbumGroupsBucket> buckets = [];
     private readonly HashSet<PeerPathKey> seenFolders = [];
     private List<AlbumFolder> orderedFolders = [];
 
-    public IncrementalAlbumGroupProjector(AlbumQuery query, SearchSettings search,
-        ConcurrentDictionary<string, int>? peerFailureCounts = null)
+    public IncrementalAlbumGroupProjector(AlbumQuery query, SearchSettings search)
     {
         this.query = query;
         this.search = search;
         maxDiff = search.GroupLengthTol;
-        folderComparer = new AlbumFolderGroupComparer(query, search, folderOrder, peerFailureCounts);
     }
 
     public int Count => seenFolders.Count;
@@ -87,7 +84,6 @@ public sealed class IncrementalAlbumGroupProjector
         representativeQueries.Clear();
         folderOrder.Clear();
         bucketByFolder.Clear();
-        folderComparer.ClearCache();
         buckets.Clear();
         seenFolders.Clear();
         orderedFolders.Clear();
@@ -143,7 +139,6 @@ public sealed class IncrementalAlbumGroupProjector
 
         orderedFolders = changes.Folders.Take(boundary).ToList();
         UpdateFolderOrder(changes.Folders);
-        folderComparer.ClearCache();
         int processed = 0;
         for (int index = boundary; index < changes.Folders.Count; index++)
         {
@@ -190,7 +185,6 @@ public sealed class IncrementalAlbumGroupProjector
                 return false;
         }
 
-        folderComparer.ClearCache();
         foreach (AlbumFolder folder in changes.Updated)
         {
             PeerPathKey key = FolderKey(folder);
@@ -200,7 +194,7 @@ public sealed class IncrementalAlbumGroupProjector
             if (bucket.RemoveVersion(key) == null)
                 throw new InvalidDataException("An updated album folder is missing from its group bucket.");
             representativeQueries.Remove(oldFolder);
-            bucket.AddVersion(folder, CompareFolders);
+            bucket.AddVersion(folder);
             orderedFolders[index] = folder;
             affected?.Add(bucket.Index);
             processed++;
@@ -313,7 +307,7 @@ public sealed class IncrementalAlbumGroupProjector
 
         if (matchingBucket != null)
         {
-            matchingBucket.AddVersion(folder, CompareFolders);
+            matchingBucket.AddVersion(folder);
             bucketByFolder[FolderKey(folder)] = matchingBucket;
             return matchingBucket.Index;
         }
@@ -387,9 +381,6 @@ public sealed class IncrementalAlbumGroupProjector
         foreach (var folder in folders)
             folderOrder[FolderKey(folder)] = index++;
     }
-
-    private int CompareFolders(AlbumFolder x, AlbumFolder y)
-        => folderComparer.Compare(x, y);
 
     private static PeerPathKey FolderKey(AlbumFolder folder)
         => new(folder.Username, folder.FolderPath);
@@ -472,6 +463,8 @@ public sealed class IncrementalAlbumGroupProjector
         }
 
 
+        private static readonly Comparer<AlbumFolder> FolderOrder = Comparer<AlbumFolder>.Create(SearchRelevanceOrder.CompareFolders);
+
         public AlbumGroupsBucket(int index, ReadOnlyMemory<int> lengths, AlbumFolder folder)
         {
             Index = index;
@@ -481,9 +474,9 @@ public sealed class IncrementalAlbumGroupProjector
             userCounts.Add(folder.Username, 1);
         }
 
-        public void AddVersion(AlbumFolder folder, Comparison<AlbumFolder> comparison)
+        public void AddVersion(AlbumFolder folder)
         {
-            int index = Versions.BinarySearch(folder, Comparer<AlbumFolder>.Create(comparison));
+            int index = Versions.BinarySearch(folder, FolderOrder);
             if (index < 0)
                 index = ~index;
             Versions.Insert(index, folder);
