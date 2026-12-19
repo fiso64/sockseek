@@ -55,6 +55,9 @@ export default defineConfig({
         { text: 'On-complete actions', link: '/downloading/on-complete' },
         { text: 'Troubleshooting & tips', link: '/downloading/troubleshoot' },
       ] },
+      { text: 'Integrations', items: [
+        { text: 'Lidarr', link: '/integrations/lidarr' },
+      ] },
       { text: 'Reference', items: [
         { text: 'Options', link: '/reference/options' },
         { text: 'Daemon and remote CLI', link: '/reference/daemon-options' },

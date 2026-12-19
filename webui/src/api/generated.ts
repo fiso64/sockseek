@@ -11991,6 +11991,7 @@ export interface components {
             searchCompletions?: null | components["schemas"]["SearchCompletionsStateDto"];
             wishlists?: null | components["schemas"]["WishlistsStateDto"];
             indexRelations?: null | components["schemas"]["IndexRelationsStateDto"];
+            integrations?: null | components["schemas"]["IntegrationStateDto"][];
         };
         DeleteCompletedJobsRequestDto: {
             category: components["schemas"]["CompletedJobCategory"];
@@ -12328,6 +12329,11 @@ export interface components {
             /** Format: date-time */
             expiresAtUtc: string;
             originalName?: null | string;
+        };
+        IntegrationStateDto: {
+            name: string;
+            connected: boolean;
+            problem?: null | string;
         };
         /** @enum {unknown} */
         JobActivityPhase: "None" | "WaitingForSearchConcurrency" | "SearchRateLimited" | "Searching" | "ProcessingSearchResults" | "Extracting" | "Downloading" | "RetrievingFolder" | "RunningChildren" | "Organizing" | "RunningOnComplete" | "RunningFallback" | "SearchingFallback" | "DownloadingFallback" | "ProcessingFallback";
@@ -12732,6 +12738,11 @@ export interface components {
                             unpacking: boolean;
                         };
                     };
+                    integrations?: null | {
+                        name: string;
+                        connected: boolean;
+                        problem?: null | string;
+                    }[];
                 };
                 workflows: {
                     /** Format: int64 */
@@ -13651,7 +13662,7 @@ export interface components {
         /** @enum {unknown} */
         LiveClientInvocation: "SubscribeAll" | "UnsubscribeAll" | "SubscribeWorkflow" | "UnsubscribeWorkflow" | "SubscribeChat" | "UnsubscribeChat" | "SubscribeUserBrowse" | "UnsubscribeUserBrowse" | "ObserveUserPresence" | "ObserveSearchView" | "ObserveTransferTimeline" | "ObserveJobs" | "ObserveJobList";
         /** @enum {integer} */
-        LiveProtocolContractVersion: 25;
+        LiveProtocolContractVersion: 26;
         /** @enum {unknown} */
         LiveServerMessage: "stateUpdateBatch";
         LocalUserProfileDto: {
@@ -14849,6 +14860,11 @@ export interface components {
                         unpacking: boolean;
                     };
                 };
+                integrations?: null | {
+                    name: string;
+                    connected: boolean;
+                    problem?: null | string;
+                }[];
             };
             workflows: {
                 /** Format: int64 */
@@ -15624,6 +15640,11 @@ export interface components {
                             unpacking: boolean;
                         };
                     };
+                    integrations?: null | {
+                        name: string;
+                        connected: boolean;
+                        problem?: null | string;
+                    }[];
                 };
                 workflows: {
                     /** Format: int64 */

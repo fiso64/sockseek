@@ -14225,6 +14225,15 @@
                 "$ref": "#/components/schemas/IndexRelationsStateDto"
               }
             ]
+          },
+          "integrations": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/IntegrationStateDto"
+            }
           }
         }
       },
@@ -15602,6 +15611,27 @@
             "format": "date-time"
           },
           "originalName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "IntegrationStateDto": {
+        "required": [
+          "name",
+          "connected"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "connected": {
+            "type": "boolean"
+          },
+          "problem": {
             "type": [
               "null",
               "string"
@@ -17350,6 +17380,33 @@
                             "type": "boolean",
                             "default": false
                           }
+                        }
+                      }
+                    }
+                  },
+                  "integrations": {
+                    "type": [
+                      "null",
+                      "array"
+                    ],
+                    "items": {
+                      "required": [
+                        "name",
+                        "connected"
+                      ],
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "connected": {
+                          "type": "boolean"
+                        },
+                        "problem": {
+                          "type": [
+                            "null",
+                            "string"
+                          ]
                         }
                       }
                     }
@@ -20691,7 +20748,7 @@
       },
       "LiveProtocolContractVersion": {
         "enum": [
-          25
+          26
         ],
         "type": "integer"
       },
@@ -25110,6 +25167,33 @@
                     }
                   }
                 }
+              },
+              "integrations": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "required": [
+                    "name",
+                    "connected"
+                  ],
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "connected": {
+                      "type": "boolean"
+                    },
+                    "problem": {
+                      "type": [
+                        "null",
+                        "string"
+                      ]
+                    }
+                  }
+                }
               }
             }
           },
@@ -27856,6 +27940,33 @@
                             "type": "boolean",
                             "default": false
                           }
+                        }
+                      }
+                    }
+                  },
+                  "integrations": {
+                    "type": [
+                      "null",
+                      "array"
+                    ],
+                    "items": {
+                      "required": [
+                        "name",
+                        "connected"
+                      ],
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "connected": {
+                          "type": "boolean"
+                        },
+                        "problem": {
+                          "type": [
+                            "null",
+                            "string"
+                          ]
                         }
                       }
                     }

@@ -17,8 +17,8 @@ namespace Sockseek.Server.Wishlists;
 /// Owns wishlists: lists of job drafts that are searched for until found. An
 /// item runs as an ordinary job when it is added or asked for; automatic
 /// wishlists also check one waiting item per Soulseek wishlist interval, with
-/// the server's wishlist search. A source (a playlist, a file, an artist) is
-/// read for its songs and albums, which are items of their own under it: each
+/// the server's wishlist search, by turns with <see cref="IScheduledSearches"/>. A source (a
+/// playlist, a file, an artist) is read for its songs and albums, which are items of their own under it: each
 /// is checked, found and excluded like any other, and runs as one job of the
 /// source's list. A daemon feature: it needs the database.
 /// </summary>
@@ -39,6 +39,8 @@ public sealed class WishlistService : BackgroundService
     private readonly DaemonRuntime runtime;
     private readonly InputArtifactCoordinator inputArtifacts;
     private readonly JobPreviewCoordinator previews;
+    private readonly IScheduledSearches others;
+    private bool othersTurn;
     private readonly ILogger<WishlistService> logger;
     private readonly string indexDirectory;
     private readonly Channel<JobSummaryDto> finished = Channel.CreateUnbounded<JobSummaryDto>(
@@ -105,9 +107,10 @@ public sealed class WishlistService : BackgroundService
 
     public WishlistService(PersistenceCoordinator persistence, JobSubmissions submissions, JobReadService jobs,
         EngineSupervisor supervisor, EngineStateStore state, SearchViewCoordinator searchViews, DaemonRuntime runtime,
-        InputArtifactCoordinator inputArtifacts, JobPreviewCoordinator previews, IOptions<ServerOptions> options,
-        ILogger<WishlistService> logger)
+        InputArtifactCoordinator inputArtifacts, JobPreviewCoordinator previews, IScheduledSearches others,
+        IOptions<ServerOptions> options, ILogger<WishlistService> logger)
     {
+        this.others = others;
         this.previews = previews;
         this.persistence = persistence;
         this.submissions = submissions;
@@ -836,21 +839,8 @@ public sealed class WishlistService : BackgroundService
         Guid? viewId = null;
         try
         {
-            var view = await searchViews.CreateAsync(jobId, new CreateSearchViewRequestDto(), ct);
+            var view = await searchViews.CreateCompleteAsync(jobId, ct);
             viewId = view?.ViewId;
-            // Finished checks are recorded one at a time: a view that never completes must not hold up the rest.
-            using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            limit.CancelAfter(TimeSpan.FromSeconds(30));
-            try
-            {
-                while (view is { IsComplete: false })
-                    view = (await searchViews.GetUpdatesAsync(view.ViewId, view.Revision, waitForChange: true, limit.Token))?.Summary;
-            }
-            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-            {
-                logger.LogWarning("The results of wishlist search {JobId} took too long to count; the next check counts again", jobId);
-                return 0;
-            }
             return (int)Math.Min(view?.Counters.TopLevelItemCount ?? 0, int.MaxValue);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
@@ -953,8 +943,16 @@ public sealed class WishlistService : BackgroundService
     {
         if (runtime.SoulseekSession?.IsConnectedAndLoggedIn != true) return;
         var due = await Store.ReadDueItemsAsync(DateTimeOffset.UtcNow - SourceInterval, checks.Count + 1, ct);
-        if (due.FirstOrDefault(item => !checks.Has(item.Id)) is not { } next
-            || await Store.ReadWishlistAsync(next.WishlistId, ct) is not { } wishlist)
+        var next = due.FirstOrDefault(item => !checks.Has(item.Id));
+        // By turns, however much else is waiting: it must not push the wishlists back by days.
+        if ((othersTurn || next == null) && await others.NextAsync(ct) is { } start)
+        {
+            othersTurn = false;
+            start();
+            return;
+        }
+        othersTurn = true;
+        if (next == null || await Store.ReadWishlistAsync(next.WishlistId, ct) is not { } wishlist)
         {
             logger.LogDebug("No wishlist item is due a check");
             return;

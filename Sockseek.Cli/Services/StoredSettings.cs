@@ -358,7 +358,7 @@ public static partial class StoredSettings
     [
         "Soulseek Account and Session", "Interface", "Sharing and Uploads", "Chat", "Downloads", "Search",
         "Filtering & Ranking", "Album Downloads", "Group Downloads", "Skipping Existing Files", "Automatic Downloads",
-        "Extractors", "History Retention", "Daemon", "Logging",
+        "Extractors", "Integrations", "History Retention", "Daemon", "Logging",
     ];
 
     // How to write a list in the configuration file, and where the CLI's help is, are not properties of the setting.

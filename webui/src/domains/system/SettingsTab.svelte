@@ -132,7 +132,7 @@
       .map(section => [section, entries.filter(setting => setting.section === section)] as const)));
 
   const words: Record<string, string> = {
-    pref: 'prefer', ip: 'IP', ui: 'UI', kib: 'KiB', dir: 'directory', tol: 'tolerance', cond: 'conditions',
+    pref: 'prefer', ip: 'IP', ui: 'UI', kib: 'KiB', dir: 'directory', tol: 'tolerance', cond: 'conditions', url: 'URL', api: 'API',
     str: 'string', ft: 'feat.', yt: 'yt', dlp: 'dlp',
   };
   function title(setting: Setting): string {
@@ -160,7 +160,7 @@
   };
   const sectionManual: Record<string, ManualTopic> = {
     'Sharing and Uploads': 'sharing', Required: 'rankingAndFiltering', Preferred: 'rankingAndFiltering',
-    Spotify: 'spotifyInput', YouTube: 'youtubeKey', SoundCloud: 'soundcloudInput',
+    Spotify: 'spotifyInput', YouTube: 'youtubeKey', SoundCloud: 'soundcloudInput', Lidarr: 'lidarr',
   };
 
   function message(cause: unknown): string { return cause instanceof Error ? cause.message : 'Request failed.'; }

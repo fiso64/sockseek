@@ -244,6 +244,7 @@ public static class ServerHost
         builder.Services.AddSingleton<SearchViewCoordinator>();
         builder.Services.AddSingleton<ServerEventBroadcaster>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<ServerEventBroadcaster>());
+        Lidarr.LidarrModule.AddLidarr(builder.Services);
         builder.Services.AddHostedService<EngineRuntimeHostedService>();
         builder.Services.AddSingleton<Wishlists.WishlistService>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<Wishlists.WishlistService>());
@@ -377,6 +378,7 @@ public static class ServerHost
         ChatEndpoints.Map(app);
         JobEndpoints.Map(app);
         Wishlists.WishlistEndpoints.Map(app);
+        Lidarr.LidarrEndpoints.Map(app);
         TransferEndpoints.Map(app);
         SharingEndpoints.Map(app);
     }

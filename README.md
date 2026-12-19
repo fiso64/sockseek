@@ -35,6 +35,7 @@ Sockseek is a self-hosted Soulseek client. Run the daemon to search, download, s
 - Search has modes for songs, albums and plain files. It can also group copies of the same album or song, so that an artist search reads like a discography.
 - Supports bulk downloads from a playlist (e.g., from Spotify or YouTube), or a CSV file. 
 - Wishlists can keep searching for music nobody shares yet and optionally automatically download when a matching item appears. They can also be used to follow artists for new releases.
+- If you already use Lidarr to manage your library, Sockseek can act as its indexer and download client (experimental).
 - Very configurable. For example, downloads can be organized into folders by a format you define.
 
 > [!NOTE]

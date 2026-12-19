@@ -647,6 +647,12 @@ public sealed class EngineStateStore
     public void UpdateWishlists(WishlistsStateDto wishlists)
         => UpdateDaemonState(state => state with { Wishlists = wishlists });
 
+    /// <param name="next">Null once the integration is no longer set up.</param>
+    public void UpdateIntegration(string name, IntegrationStateDto? next)
+        => UpdateDaemonState(state => (state.Integrations ?? []).FirstOrDefault(known => known.Name == name) == next ? state
+            : state with { Integrations = [.. (state.Integrations ?? []).Where(known => known.Name != name)
+                .Concat(next == null ? [] : [next]).OrderBy(known => known.Name, StringComparer.Ordinal)] });
+
     public void UpdateSharingRuntime(SharingStateDto sharing, UploadRuntimeStateDto uploads)
         => UpdateDaemonState(state => state with { Sharing = sharing, Uploads = uploads });
 

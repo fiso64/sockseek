@@ -15,6 +15,7 @@ public sealed class ServerOptions
     public bool CheckForUpdates { get; set; }
     /// <summary>Also download which albums and tracks belong to which artist and album, with the full suggestion index they refer to.</summary>
     public bool IndexRelations { get; set; }
+    public LidarrOptions Lidarr { get; set; } = new();
     public string Name { get; set; } = "Sockseek";
     public Authentication.AuthenticationOptions Authentication { get; set; } = new();
     /// <summary>Maximum time allowed for graceful connection and service shutdown.</summary>
@@ -52,6 +53,14 @@ public sealed record WebUiOptions(string Theme = "flat", string ColorScheme = "d
     bool SearchCompletions = true,
     bool SearchCompletionCovers = false,
     string? SearchCompletionIndex = null);
+
+/// <summary>The Lidarr whose wanted albums this server finds. Used when both are set.</summary>
+public sealed record LidarrOptions(string? Url = null, string? ApiKey = null)
+{
+    public bool HasUrl => !string.IsNullOrWhiteSpace(Url);
+    public bool HasApiKey => !string.IsNullOrWhiteSpace(ApiKey);
+    public bool IsConfigured => HasUrl && HasApiKey;
+}
 
 public sealed class ServerPersistenceOptions
 {

@@ -5,7 +5,7 @@ namespace Sockseek.Api;
 /// <summary>The live replication protocol implemented by this API.</summary>
 public static class LiveProtocol
 {
-    public const int Version = 25;
+    public const int Version = 26;
     public const string HubPath = "api/events";
     public const string StateUpdateBatchMethod = "stateUpdateBatch";
     public const string SubscribeAllMethod = nameof(LiveClientInvocation.SubscribeAll);
@@ -154,7 +154,13 @@ public sealed record DaemonStateDto(
     // Null until wishlists are read, and without persistence.
     WishlistsStateDto? Wishlists = null,
     // Null while index-relations is off.
-    IndexRelationsStateDto? IndexRelations = null);
+    IndexRelationsStateDto? IndexRelations = null,
+    // Other programs this daemon is set up to work with, by name.
+    IReadOnlyList<IntegrationStateDto>? Integrations = null);
+
+/// <param name="Connected">Whether the other program answered last time.</param>
+/// <param name="Problem">What keeps the integration from working, if anything.</param>
+public sealed record IntegrationStateDto(string Name, bool Connected, string? Problem = null);
 
 /// <summary>Typed compact state changes carried by one stream batch.</summary>
 public sealed record StateDeltaDto(

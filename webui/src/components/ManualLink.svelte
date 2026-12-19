@@ -8,6 +8,7 @@
     onComplete: 'downloading/on-complete.html',
     rateLimits: 'downloading/troubleshoot.html#rate-limits',
     csvInput: 'downloading/auto-downloads.html#csv-file',
+    lidarr: 'integrations/lidarr.html',
     spotifyInput: 'downloading/auto-downloads.html#spotify',
     soundcloudInput: 'downloading/auto-downloads.html#soundcloud',
     youtubeKey: 'downloading/auto-downloads.html#getting-a-youtube-api-key',

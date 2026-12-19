@@ -727,6 +727,29 @@ public sealed class SearchViewCoordinator : IHostedService, IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// A view with every result of a finished search, for a caller that reads it once and releases it. Null when
+    /// the search is gone. A view that does not complete is given up, so that it holds up nothing else.
+    /// </summary>
+    public async Task<SearchViewSummaryDto?> CreateCompleteAsync(Guid sourceJobId, CancellationToken cancellationToken)
+    {
+        var view = await CreateAsync(sourceJobId, new CreateSearchViewRequestDto(), cancellationToken).ConfigureAwait(false);
+        if (view is not { ViewId: var viewId }) return null;
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(TimeSpan.FromSeconds(30));
+        try
+        {
+            while (view is { IsComplete: false })
+                view = (await GetUpdatesAsync(viewId, view.Revision, waitForChange: true, limit.Token).ConfigureAwait(false))?.Summary;
+            return view;
+        }
+        catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException($"The results of search {sourceJobId} took too long to prepare.", exception);
+        }
+        finally { if (view is not { IsComplete: true }) Release(viewId); }
+    }
+
     /// <summary>Drops a view that was built to be read once, without waiting for it to expire.</summary>
     public void Release(Guid viewId)
     {

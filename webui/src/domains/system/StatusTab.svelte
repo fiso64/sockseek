@@ -203,6 +203,16 @@
     </dl>
     {#if persistence?.lastFailure}<p class="storage-error">Last storage error: {persistence.lastFailure}</p>{/if}
   </section>
+  {#if daemon?.integrations?.length}
+    <section class="panel dim summary-card status-card" aria-labelledby="integrations-heading">
+      <h2 id="integrations-heading" class="summary-card-heading">Integrations</h2>
+      <dl>
+        {#each daemon.integrations as { name, problem } (name)}
+          <div data-testid={`integration-${name.toLowerCase()}`}><dt>{name}</dt><dd class:healthy={!problem} class:warning={Boolean(problem)}>{problem ?? 'Connected'}</dd></div>
+        {/each}
+      </dl>
+    </section>
+  {/if}
 </div>
 
 <style>

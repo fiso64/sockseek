@@ -54,6 +54,13 @@ public class DaemonSettings
     [SettingOption("--index-relations", DefaultProfileOnly = true), SettingReloadable]
     public bool IndexRelations { get; set; }
 
+    [SettingOption("--lidarr-url", Parser = nameof(ParseHttpUrl), DefaultProfileOnly = true), SettingReloadable]
+    public string? LidarrUrl { get; set; }
+
+    [SettingOption("--lidarr-api-key", DefaultProfileOnly = true, Secret = true), SettingReloadable]
+    [SettingOption("--lidarr-api-key-file", DefaultProfileOnly = true, CredentialFile = true)]
+    public string? LidarrApiKey { get; set; }
+
     [SettingOption("--docs", DefaultProfileOnly = true), SettingReloadable]
     public bool ServeDocumentation { get; set; } = Defaults.ServeDocumentation;
 
@@ -89,6 +96,11 @@ public class DaemonSettings
     private static string ParseListenIp(string value, string flag)
         => System.Net.IPAddress.TryParse(value, out _) ? value
             : throw new ArgumentException($"{flag} must be an IP address such as 127.0.0.1, 0.0.0.0, ::1 or ::.");
+
+    private static string? ParseHttpUrl(string value, string flag)
+        => value.Length == 0 ? null
+            : Uri.TryCreate(value, UriKind.Absolute, out var url) && url.Scheme is "http" or "https" ? value.TrimEnd('/')
+            : throw new ArgumentException($"{flag} must be an address such as http://localhost:8686.");
 
     private static TimeSpan ParseSessionLifetime(string value, string flag)
     {
@@ -178,6 +190,7 @@ public class DaemonSettings
         options.ServeDocumentation = ServeDocumentation;
         options.CheckForUpdates = CheckForUpdates;
         options.IndexRelations = IndexRelations;
+        options.Lidarr = new(LidarrUrl, LidarrApiKey);
         options.Authentication.SessionLifetime = WebSessionLifetime;
     }
 

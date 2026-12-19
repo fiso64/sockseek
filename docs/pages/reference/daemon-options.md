@@ -133,6 +133,17 @@ sockseek daemon                 Start the HTTP/SignalR daemon
                                 Prefix with '+ ' to append one exact name.
 ```
 
+## Integrations
+
+### Lidarr
+
+```text
+--lidarr-url <url>              Address of the Lidarr to find music for, such as
+                                http://localhost:8686. Needs --lidarr-api-key.
+--lidarr-api-key <key>          Lidarr's API key
+--lidarr-api-key-file <path>    Read Lidarr's API key from a file
+```
+
 ## History Retention
 
 ```text

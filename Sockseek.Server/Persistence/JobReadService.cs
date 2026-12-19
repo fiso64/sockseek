@@ -282,6 +282,24 @@ public sealed partial class JobReadService(EngineStateStore live, EngineSupervis
         return ids.Where(found.ContainsKey).Select(id => found[id]).ToArray();
     }
 
+    /// <summary>The job once it has ended.</summary>
+    public async Task<JobSummaryDto> WaitForEndAsync(Guid jobId, CancellationToken ct)
+    {
+        var ended = new TaskCompletionSource<JobSummaryDto>(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Check(JobSummaryDto job)
+        {
+            if (job.JobId == jobId && job.Lifecycle.LifecycleState == JobLifecycleState.Terminal) ended.TrySetResult(job);
+        }
+        live.JobUpserted += Check;
+        try
+        {
+            // It may have ended before anyone listened.
+            foreach (var job in await LookupJobsAsync(new JobLookupRequestDto([jobId]), ct)) Check(job);
+            return await ended.Task.WaitAsync(ct);
+        }
+        finally { live.JobUpserted -= Check; }
+    }
+
     public async Task<string?> GetFailureDetailAsync(Guid jobId, CancellationToken ct)
     {
         if (live.TryGetJobFailureDetail(jobId, out var detail)) return detail;

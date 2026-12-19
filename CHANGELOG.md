@@ -19,6 +19,7 @@ The docs now live at https://fiso64.github.io/sockseek/.
 - **Sign-in.** Web interface login with `--web-password-hash` or `--web-password-file`, and API keys for the remote CLI with `--remote-api-key`.
 - **Install options.** An apt repository for Debian and Ubuntu, a NixOS module with a binary cache, and a Docker image.
 - **Wishlists.** Built-in wishlists can search (and optionally automatically download) tracks, albums, as well as follow artists and sync playlists.
+- **Lidarr (experimental).** Sockseek can be an indexer and download client for Lidarr, and keeps searching for the albums Lidarr is missing.
 
 ### Changed
 

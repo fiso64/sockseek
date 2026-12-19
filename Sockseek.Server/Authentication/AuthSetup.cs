@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.OpenApi;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Primitives;
 using Microsoft.OpenApi;
 using Sockseek.Api;
 
@@ -60,6 +61,12 @@ internal static class AuthSetup
         });
     }
 
+    /// <summary>The API key a request carries: in its header, or in the query on endpoints marked with <see cref="ApiKeyInQuery"/>.</summary>
+    internal static StringValues ReadApiKey(HttpRequest request)
+        => request.Headers.TryGetValue(ApiKeyHeader, out var header) ? header
+            : request.HttpContext.GetEndpoint()?.Metadata.GetMetadata<ApiKeyInQuery>() is { } query ? request.Query[query.Parameter]
+            : StringValues.Empty;
+
     public static void AddOperatorAuthentication(this IServiceCollection services, bool schemaOnly)
     {
         services.TryAddSingleton(TimeProvider.System);
@@ -68,7 +75,7 @@ internal static class AuthSetup
         services.AddAuthentication("Operator")
             .AddPolicyScheme("Operator", null, scheme => scheme.ForwardDefaultSelector = context =>
                 !context.RequestServices.GetRequiredService<IOptions<ServerOptions>>().Value.Authentication.Enabled
-                || context.Request.Headers.ContainsKey(ApiKeyHeader) ? ApiKeyScheme : CookieScheme)
+                || ReadApiKey(context.Request).Count > 0 ? ApiKeyScheme : CookieScheme)
             .AddScheme<AuthenticationSchemeOptions, ApiKeyAuthenticationHandler>(ApiKeyScheme, _ => { })
             .AddCookie(CookieScheme);
         services.AddOptions<CookieAuthenticationOptions>(CookieScheme)
@@ -182,6 +189,9 @@ internal static class AuthSetup
     }
 }
 
+/// <summary>Marks endpoints of foreign protocols, whose clients can only send the API key as this query parameter.</summary>
+internal sealed record ApiKeyInQuery(string Parameter);
+
 internal sealed class ApiKeyAuthenticationHandler(
     IOptionsMonitor<AuthenticationSchemeOptions> schemes, ILoggerFactory logger, UrlEncoder encoder,
     IOptions<ServerOptions> server, OperatorAuthentication owner)
@@ -192,7 +202,7 @@ internal sealed class ApiKeyAuthenticationHandler(
         if (!server.Value.Authentication.Enabled)
             return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(
                 OperatorAuthentication.Principal("Operator", "NoAuth"), Scheme.Name)));
-        var keys = Request.Headers[AuthSetup.ApiKeyHeader];
+        var keys = AuthSetup.ReadApiKey(Request);
         var user = keys.Count == 1 ? owner.AuthenticateKey(keys[0]!) : null;
         return Task.FromResult(user is null ? AuthenticateResult.Fail("Invalid API key.")
             : AuthenticateResult.Success(new AuthenticationTicket(user, Scheme.Name)));

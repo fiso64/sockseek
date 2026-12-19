@@ -86,6 +86,7 @@ public sealed class PersistenceRuntimeHost
     public InputArtifactStore? InputArtifacts { get; private set; }
     public Authentication.ApiKeyStore? ApiKeys { get; private set; }
     public Wishlists.WishlistStore? Wishlists { get; private set; }
+    public Lidarr.LidarrStore? Lidarr { get; private set; }
     public Users.UserHistoryStore? UserHistory { get; private set; }
     public Downloads.DownloadRecordStore? DownloadRecord { get; private set; }
     public long? DatabaseSizeBytes => FileSize(sqliteOptions.DatabasePath);
@@ -137,6 +138,7 @@ public sealed class PersistenceRuntimeHost
             await Chat.ReconcilePendingMessagesAsync(cancellationToken).ConfigureAwait(false);
             ApiKeys = new Authentication.ApiKeyStore(readers, inbox);
             Wishlists = new Wishlists.WishlistStore(readers, inbox);
+            Lidarr = new Lidarr.LidarrStore(readers, inbox);
             UserHistory = new Users.UserHistoryStore(readers, inbox);
             DownloadRecord = new Downloads.DownloadRecordStore(readers, inbox);
             InputArtifacts = new InputArtifactStore(
