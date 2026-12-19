@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sockseek</title>
+  <link rel="stylesheet" href="connection.css">
+  <script src="connection.js"></script>
+</head>
+<body>
+  <main>
+    <img src="sockseek-logo.svg" alt="" width="56" height="56">
+    <h1>Sockseek</h1>
+    <p id="message" role="status">Starting…</p>
+    <pre id="detail" hidden></pre>
+    <form id="choice" hidden>
+      <label class="option"><input type="radio" name="where" value="local" id="local"> <span>On this computer</span></label>
+      <label class="option"><input type="radio" name="where" value="server" id="remote"> <span>On a Sockseek server</span></label>
+      <input id="server" type="text" placeholder="http://server:5030" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="Server address">
+      <p id="error" role="alert" hidden></p>
+      <div class="actions">
+        <button type="button" id="back" hidden>Cancel</button>
+        <button type="submit" id="connect">Connect</button>
+      </div>
+    </form>
+    <button type="button" id="retry" hidden>Try again</button>
+    <button type="button" id="change" class="quiet" hidden>Connection…</button>
+  </main>
+</body>
+</html>

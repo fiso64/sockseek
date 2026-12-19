@@ -6,7 +6,7 @@
   import RelativeTime from '../../components/RelativeTime.svelte';
   import { contextMenu, copyEntry, type MenuEntries } from '../../lib/menu.svelte';
   import { canDeleteSubmission } from './deletion';
-  import { runAgainEntry } from './job-menu';
+  import { jobFolderEntry, runAgainEntry } from './job-menu';
   import { jobKindLabel, jobKindMark, jobName, jobTypeLine } from './kind';
   import { automaticJobCountStats, jobRowFact, jobRowProgressPercent, searchJobStats } from './list-stats';
   import { jobOutcomeDetail, jobStatusLabel, jobStatusClass } from './status';
@@ -102,6 +102,7 @@
     return [
       openable && { label: 'Open', onselect: open },
       ...(menu?.() ?? []),
+      job && live && jobFolderEntry(job),
       job && live && !entry && onopen && runAgainEntry(job, onopen),
       '-',
       copyEntry('Copy title', title),

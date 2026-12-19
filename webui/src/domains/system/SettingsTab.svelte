@@ -11,6 +11,8 @@
   import ResultFilterControl from '../../components/ResultFilterControl.svelte';
   import LoadingIndicator from '../../components/LoadingIndicator.svelte';
   import type { SettingTarget } from '../../components/SettingLink.svelte';
+  import { desktop, desktopLocal } from '../desktop/shell.svelte';
+  import DesktopSettings from '../desktop/DesktopSettings.svelte';
   import ShortcutsReference from './ShortcutsReference.svelte';
 
   type Setting = Schema<'SettingDto'>;
@@ -119,12 +121,15 @@
     return result;
   });
   const filtering = $derived(query.trim() !== '' || onlyModified);
-  // Not a category of settings: the keyboard shortcuts, listed from the same registry the handlers use.
+  // Not categories of the daemon's settings: the keyboard shortcuts, listed from the same registry the
+  // handlers use, and the options of the desktop app the page is shown in.
   const SHORTCUTS = 'keyboard-shortcuts';
+  const DESKTOP = 'desktop';
   const showingShortcuts = $derived(!filtering && category === SHORTCUTS);
+  const showingDesktop = $derived(!filtering && !!desktop && category === DESKTOP);
   const selected = $derived(filtering
     ? [...matches.keys()].find(group => slug(group) === resultCategory) ?? null
-    : showingShortcuts ? null
+    : showingShortcuts || showingDesktop ? null
     : [...matches.keys()].find(group => slug(group) === category) ?? [...matches.keys()][0] ?? null);
   // One card per section of each visible category.
   const shown = $derived([...matches].filter(([group, entries]) => entries.length && (selected === null || group === selected))
@@ -258,6 +263,18 @@
     input.value = '';
     storeItems(setting, [...items(setting), item]);
   }
+  // Settings that name a folder. The desktop app offers the system's dialog for them while the
+  // daemon runs on its computer: a server's folders are not this computer's.
+  const folders = new Set(['output-dir', 'skip-music-dir', 'share', 'share-exclude']);
+  const browsable = (setting: Setting) => desktopLocal.yes && folders.has(setting.name) && !setting.locked;
+  async function browse(setting: Setting): Promise<void> {
+    try {
+      const folder = await desktop!.pickFolder(setting.type === 'list' ? undefined : text(setting) || undefined);
+      if (folder === null) return;
+      if (setting.type === 'list') storeItems(setting, [...items(setting), folder]);
+      else void store(setting, { text: folder });
+    } catch (cause) { errors[setting.name] = message(cause); }
+  }
   function commitOnEnter(event: KeyboardEvent): void {
     if (event.key === 'Enter') (event.currentTarget as HTMLElement).blur();
   }
@@ -283,6 +300,7 @@
 </script>
 
 {#if disabled}<EmptyState title="Settings are managed in the config file" detail="To change them here, set web-settings-policy in the config file." />
+  {#if desktop}<DesktopSettings />{/if}
 {:else if loadError}<p class="setting-error" role="alert">{loadError}</p>
 {:else if !settings}<LoadingIndicator />
 {:else}
@@ -301,6 +319,11 @@
             <span>{group}</span>{#if filtering}<small>{entries.length}</small>{/if}
           </button>
         {/if}
+        <!-- The app's own options sit beside those of the interface it shows. -->
+        {#if desktop && !filtering && group === 'Interface'}
+          <button class="choice" class:active={showingDesktop} type="button" data-category={DESKTOP}
+            onclick={() => { category = DESKTOP; oncategorychange?.(DESKTOP); }}><span>Desktop</span></button>
+        {/if}
       {/each}
       {#if !filtering}
         <button class="choice settings-shortcuts-choice" class:active={showingShortcuts} type="button" data-category="keyboard-shortcuts"
@@ -315,8 +338,8 @@
   </div>
 
   <div class="settings-list">
-    {#if showingShortcuts}<ShortcutsReference />{:else if !shown.length}<p class="settings-empty">No settings match.</p>{/if}
-    {#each showingShortcuts ? [] : shown as [section, entries] (`${entries[0]?.group}/${section}`)}
+    {#if showingShortcuts}<ShortcutsReference />{:else if showingDesktop}<DesktopSettings />{:else if !shown.length}<p class="settings-empty">No settings match.</p>{/if}
+    {#each showingShortcuts || showingDesktop ? [] : shown as [section, entries] (`${entries[0]?.group}/${section}`)}
       <section class="panel dim" aria-label={section}>
         <h2>{section}{#if sectionManual[section]}<ManualLink topic={sectionManual[section]} class="help-button" label={`${section} in the manual`}><Icon name="help" /></ManualLink>{/if}</h2>
         <ul class="setting-rows">
@@ -389,6 +412,9 @@
                     placeholder={setting.secret ? (setting.source === 'default' ? 'Not set' : 'Set — type to replace') : setting.default?.text ?? ''}
                     value={text(setting)} onkeydown={commitOnEnter} onchange={event => void storeText(setting, event.currentTarget)} />
                 {/if}
+                {#if browsable(setting)}
+                  <button class="button setting-browse" type="button" data-action="browse" disabled={busy} onclick={() => void browse(setting)}>Browse…</button>
+                {/if}
               </div>
               {#if asking?.name === setting.name}
                 <p class="setting-confirm" role="alert">
@@ -447,6 +473,7 @@
   .setting-control select.field { min-width: 160px; }
   li.long .setting-control :is(input.field, textarea.field, .setting-items) { width: 100%; max-width: 560px; }
   .setting-control textarea { resize: vertical; }
+  .setting-browse { flex: none; align-self: flex-end; min-height: 34px; margin-left: 8px; padding: 6px 12px; font-size: var(--font-md); }
   .setting-lock { display: grid; flex: none; color: var(--faint); --app-icon-size: 13px; }
   .setting-readonly { display: flex; align-items: center; gap: 6px; max-width: 320px; min-width: 0; color: var(--muted); }
   /* Long paths lose their ancestors first. */

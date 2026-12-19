@@ -1,0 +1,41 @@
+[package]
+name = "sockseek-desktop"
+version = "0.0.0"
+edition = "2021"
+description = "Sockseek as a desktop application"
+license = "AGPL-3.0-only"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["image-png"] }
+tauri-plugin-autostart = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-window-state = "2"
+reqwest = { version = "0.13", features = ["json"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "time"] }
+
+# The tray: the system's own protocol on Linux, where Tauri's tray cannot tell a click
+# from a request for the menu.
+[target.'cfg(target_os = "linux")'.dependencies]
+ksni = { version = "0.3", features = ["blocking"] }
+
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+
+# Notifications that can be clicked, which the Tauri plugin's cannot.
+[target.'cfg(not(windows))'.dependencies]
+notify-rust = "4"
+
+[target.'cfg(windows)'.dependencies]
+tauri-winrt-notification = "0.7"
+
+[profile.release]
+strip = true
+lto = true
+opt-level = "s"

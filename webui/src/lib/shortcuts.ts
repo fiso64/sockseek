@@ -51,16 +51,22 @@ export const shortcuts = {
   downloadSelection: { keys: ['Ctrl+Enter'], description: 'Download the selected files', aria: 'Control+Enter' },
   dialogAction: { keys: ['Ctrl+Enter'], description: 'In a dialog, start or confirm its main action', aria: 'Control+Enter' },
   sendMessage: { keys: ['Ctrl+Enter'], description: 'Send a chat message' },
+
+  // Of the desktop app: what a browser has of its own, and quitting.
+  goBack: { keys: ['Alt+←', 'Alt+→'], description: 'Go back or forward' },
+  reload: { keys: ['Ctrl+R', 'F5'], description: 'Reload Sockseek’s window', match: [{ key: 'r', ctrl: true }, { key: 'r', meta: true }, { key: 'f5' }] },
+  quit: { keys: ['Ctrl+Q'], description: 'Quit Sockseek', match: [{ key: 'q', ctrl: true }] },
 } satisfies Record<string, Shortcut>;
 
 export type ShortcutId = keyof typeof shortcuts;
 
-export const shortcutGroups: { title: string; ids: ShortcutId[] }[] = [
+export const shortcutGroups: { title: string; ids: ShortcutId[]; desktop?: true }[] = [
   { title: 'Anywhere', ids: ['focusSearch', 'openPage'] },
   { title: 'Search bar', ids: ['changeSearchMode', 'automaticDownload', 'splitFields', 'selectBothFields', 'mergeFields',
     'suggestionInsert', 'suggestionArtist'] },
   { title: 'Results and lists', ids: ['listMove', 'listExpand', 'listSelect', 'listRange', 'retrieveFolders'] },
   { title: 'Actions', ids: ['downloadSelection', 'dialogAction', 'sendMessage'] },
+  { title: 'Window', ids: ['goBack', 'reload', 'quit'], desktop: true },
 ];
 
 /** Whether the event is one of the shortcut's key combinations, with no other modifier held. */

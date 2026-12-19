@@ -31,6 +31,7 @@ export default defineConfig({
     sidebar: [
       { text: 'Get started', items: [
         { text: 'Introduction', link: '/' },
+        { text: 'Desktop app', link: '/installation/desktop' },
         { text: 'Docker Compose', link: '/installation/docker' },
         { text: 'NixOS', link: '/installation/nixos' },
         { text: 'Debian & Ubuntu', link: '/installation/debian' },

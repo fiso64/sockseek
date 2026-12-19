@@ -18,6 +18,7 @@
   import ManagementTab from './ManagementTab.svelte';
   import Modal from '../../components/Modal.svelte';
   import SettingsTab from './SettingsTab.svelte';
+  import { desktop } from '../desktop/shell.svelte';
   import type { SystemTab } from './tabs';
   import { setupStep } from './setup';
   import { daemonRestart, restartDaemon } from './restart.svelte';
@@ -107,6 +108,7 @@
         <button class="button auth-button" onclick={() => void logout()} disabled={pending}><Icon name="log-out" />Sign out</button>
       {/if}
       <DocumentationLink />
+      {#if desktop}<button class="button auth-button" id="quit" title="Quit Sockseek (Ctrl+Q)" onclick={() => void desktop!.quit()}><Icon name="power" />Quit</button>{/if}
     </div>
   </header>
   <div role="tabpanel" id="system-tab-panel" aria-labelledby={`system-tab-${tab}`}>

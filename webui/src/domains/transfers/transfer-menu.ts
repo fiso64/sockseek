@@ -1,5 +1,6 @@
 import type { UserLinkActions } from '../../app/navigation';
 import { copyEntry, type MenuEntries } from '../../lib/menu.svelte';
+import { showInFolderEntry } from '../desktop/shell.svelte';
 import { basename, folderSources, transferLocalPath, type FolderItemFile, type TransferPresentation } from '../presentation/items';
 import { inUserFilesEntry, peerFolderLines, userSubmenu } from '../users/user-menu';
 
@@ -13,6 +14,7 @@ export function transferFileLines(file: FolderItemFile, owner: Owner, transfer =
   const username = owner.username ?? transfer?.record?.identity.username ?? transfer?.target?.username;
   const localPath = transferLocalPath(transfer);
   return [
+    showInFolderEntry(localPath),
     owner.peer && inUserFilesEntry(username, remotePath, false),
     userSubmenu(username, owner.userActions),
     '-',
@@ -27,6 +29,7 @@ export function transferFolderLines(folder: { path: string; files: readonly Fold
   const username = owner.username ?? sources.peer;
   const localPath = transferLocalPath(folder.transfer);
   return [
+    showInFolderEntry(localPath),
     owner.peer && sources.folders.length === 1 && inUserFilesEntry(username, sources.folders[0], true),
     userSubmenu(username, owner.userActions),
     '-',

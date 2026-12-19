@@ -17,6 +17,7 @@ The docs now live at https://fiso64.github.io/sockseek/.
 - **Chat.** Private messages and chat rooms, with message history.
 - **Overview** with transfer history and statistics.
 - **Sign-in.** Web interface login with `--web-password-hash` or `--web-password-file`, and API keys for the remote CLI with `--remote-api-key`.
+- **Desktop app.** Sockseek Desktop runs Sockseek in its own window with a tray icon and notifications, on this computer or connected to a Sockseek server. Installers for Windows, macOS, Debian/Ubuntu and Fedora.
 - **Install options.** An apt repository for Debian and Ubuntu, a NixOS module with a binary cache, and a Docker image.
 - **Wishlists.** Built-in wishlists can search (and optionally automatically download) tracks, albums, as well as follow artists and sync playlists.
 

@@ -1,0 +1,25 @@
+/* Sockseek's background and text colours come with the address; the rest follows from them. */
+:root {
+  font: 15px/1.45 system-ui, sans-serif;
+  --background: #0e0f10; --text: #ebebea;
+  --muted: color-mix(in srgb, var(--text) 62%, var(--background)); --border: color-mix(in srgb, var(--text) 24%, var(--background));
+  --surface: color-mix(in srgb, var(--text) 8%, var(--background)); --accent: #355bb7;
+}
+[hidden] { display: none !important; }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--background); color: var(--text); }
+main { width: min(360px, 100% - 48px); display: grid; gap: 12px; justify-items: center; text-align: center; }
+h1 { margin: 0; font-size: 1.35rem; font-weight: 600; }
+p { margin: 0; }
+#message { color: var(--muted); }
+#detail { margin: 0; width: 100%; max-height: 110px; overflow: auto; text-align: left; white-space: pre-wrap; font-size: 0.78rem; color: var(--muted); }
+form { width: 100%; display: grid; gap: 10px; text-align: left; }
+.option { display: flex; gap: 8px; align-items: center; }
+input[type=radio] { accent-color: var(--accent); }
+input[type=text] { font: inherit; padding: 7px 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); }
+input[type=text]:disabled { opacity: 0.5; }
+#error { color: color-mix(in srgb, #e5483d 75%, var(--text)); font-size: 0.88rem; }
+.actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+button { font: inherit; padding: 7px 16px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); color: var(--text); }
+button[type=submit], #retry { background: var(--accent); border-color: var(--accent); color: #fff; }
+button.quiet { border-color: transparent; background: none; color: var(--muted); }
+button:disabled { opacity: 0.6; }

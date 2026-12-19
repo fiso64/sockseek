@@ -1,6 +1,6 @@
 # Sockseek
 
-Sockseek is a self-hosted Soulseek client. Run the daemon to search, download, share files and chat from the web interface or the CLI.
+Sockseek is a self-hosted Soulseek client. Run the daemon to search, download, share files and chat from the desktop app, the web interface or the CLI.
 
 ![The overview page](docs/pages/screenshots/overview.png)
 
@@ -49,7 +49,6 @@ The [getting started guide](https://fiso64.github.io/sockseek/) covers both the 
 
 Upcoming features:
 
-- A proper desktop app.
 - Soulseek protocol extensions. For example, [shared playlists](https://github.com/fiso64/sockseek/discussions/199).
 
 Other plans/ideas are [here](https://github.com/users/fiso64/projects/1/views/7).

@@ -7,6 +7,8 @@ import '@fontsource/barlow-condensed/latin-600.css';
 import './themes.css';
 import './ui.css';
 import './app.css';
+// Nothing in a browser.
+import './domains/desktop/shell.svelte';
 
 // The browser chrome of an installed app matches the configured theme and scheme.
 const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');

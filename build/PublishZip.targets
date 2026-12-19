@@ -67,7 +67,7 @@ dotnet msbuild build/PublishZip.targets -t:PublishZip -p:RID=win-x64
     <RemoveDir Directories="$(PublishDir)" Condition="Exists('$(PublishDir)')" />
     <MakeDir Directories="$(PublishDir);$(PackageDir)" />
 
-    <Exec Command="dotnet publish &quot;$(CliProject)&quot; -c Release -f $(Framework) -r $(RID) -o &quot;$(PublishDir)&quot; $(VersionProperties) -p:PublishSingleFile=true -p:PublishTrimmed=false -p:DebugType=embedded -p:DebugSymbols=true -p:IncludeSymbolsInSingleFile=false -p:OpenApiGenerateDocuments=false -p:SkipNixSettingsGeneration=true -p:PathMap=&quot;$(RepoRoot)=/_/&quot; --self-contained=$(SelfContained)" />
+    <Exec Command="dotnet publish &quot;$(CliProject)&quot; -c Release -f $(Framework) -r $(RID) -o &quot;$(PublishDir)&quot; $(VersionProperties) -p:PublishSingleFile=true -p:PublishTrimmed=false -p:DebugType=embedded -p:DebugSymbols=true -p:IncludeSymbolsInSingleFile=false -p:OpenApiGenerateDocuments=false -p:SkipNixSettingsGeneration=true -p:PathMap=&quot;$(RepoRoot)=/_/&quot; --self-contained=$(SelfContained) $(PublishOptions)" />
 
     <Copy SourceFiles="$(RepoRoot)/LICENSE"
           DestinationFolder="$(PublishDir)"
@@ -103,6 +103,39 @@ dotnet msbuild build/PublishZip.targets -t:PublishZip -p:RID=win-x64
     <Error Condition="'$(DebArchitecture)' == '' or '$(SelfContained)' != 'true'" Text="Debian packages require a self-contained linux-x64 or linux-arm64 publish." />
     <!-- dpkg reports failures via its exit status and also emits nonfatal linker warnings. -->
     <Exec IgnoreStandardErrorWarningFormat="true" Command="&quot;$(RepoRoot)/build/build-deb.sh&quot; &quot;$(PublishDir)&quot; &quot;$(PackageVersion)&quot; &quot;$(DebArchitecture)&quot; &quot;$(PackageDir)&quot;" />
+  </Target>
+
+  <!--
+    The desktop app with this platform's daemon inside. Run on the platform the
+    app is for, with Rust and Node installed: the Tauri bundler does not cross-build.
+  -->
+  <Target Name="PublishDesktop" DependsOnTargets="SetPackageVersion">
+    <PropertyGroup>
+      <PublishLabel Condition="'$(PublishLabel)' == ''">$(RID)</PublishLabel>
+      <DesktopDir>$(RepoRoot)/desktop</DesktopDir>
+      <DesktopBundleDir>$(DesktopDir)/target/release/bundle</DesktopBundleDir>
+      <DesktopPublishLabel>desktop-$(PublishLabel)</DesktopPublishLabel>
+    </PropertyGroup>
+    <!--
+      The app's daemon is its own publish, precompiled: it starts in about half the
+      time and is about a third larger. One image per assembly, because a composite
+      image needs several GB of memory to build.
+      TODO: consider precompiling every release build.
+    -->
+    <MSBuild Projects="$(MSBuildThisFileFullPath)" Targets="PublishBinary"
+             Properties="PublishLabel=$(DesktopPublishLabel);PublishOptions=-p:PublishReadyToRun=true -p:PublishReadyToRunComposite=false" />
+    <ItemGroup>
+      <DesktopDaemonFile Include="$(PublishRoot)/$(DesktopPublishLabel)/**" Exclude="$(PublishRoot)/$(DesktopPublishLabel)/*.a" />
+    </ItemGroup>
+    <RemoveDir Directories="$(DesktopDir)/daemon;$(DesktopBundleDir)" />
+    <Copy SourceFiles="@(DesktopDaemonFile)" DestinationFolder="$(DesktopDir)/daemon/%(RecursiveDir)" />
+    <!-- A file, so that no shell has to quote JSON. -->
+    <WriteLinesToFile File="$(DesktopDir)/target/version.json" Lines="{ &quot;version&quot;: &quot;$(PackageVersion)&quot; }" Overwrite="true" />
+    <Exec WorkingDirectory="$(DesktopDir)" Command="npx --yes @tauri-apps/cli@2 build --config target/version.json" />
+    <ItemGroup>
+      <DesktopBundle Include="$(DesktopBundleDir)/*/*.deb;$(DesktopBundleDir)/*/*.rpm;$(DesktopBundleDir)/*/*.exe;$(DesktopBundleDir)/*/*.dmg" />
+    </ItemGroup>
+    <Copy SourceFiles="@(DesktopBundle)" DestinationFiles="@(DesktopBundle->'$(PackageDir)/sockseek-desktop_$(PackageVersion)_$(PublishLabel)%(Extension)')" />
   </Target>
 
   <Target Name="PublishZip" DependsOnTargets="PublishPackage" />

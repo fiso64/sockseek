@@ -3,6 +3,8 @@
   import { daemonApi } from '../../api/client';
   import AppliedProfiles from '../AppliedProfiles.svelte';
   import Modal from '../Modal.svelte';
+  import ShowInFolder from '../../domains/desktop/ShowInFolder.svelte';
+  import { desktopLocal } from '../../domains/desktop/shell.svelte';
   import { jobSkipExplanation, rejectionLines } from '../../domains/jobs/status';
   import { folderSources, isBusyTransfer, transferLocalPath, transferPhaseLabel, type FolderItemFile, type TransferPresentation } from '../../domains/presentation/items';
   import { formatBytes, formatCount, humanizeStateValue } from '../../app/format';
@@ -143,7 +145,7 @@
       </section>
     {/each}
     {#if transfer.job?.display.appliedProfiles?.length}<section><h3>Profiles</h3><AppliedProfiles profiles={transfer.job.display.appliedProfiles} /></section>{/if}
-    {#if actions}<div class="transfer-details-actions">{@render actions()}</div>{/if}
+    {#if actions || (desktopLocal.yes && localPath)}<div class="transfer-details-actions"><ShowInFolder class="transfer-details-action" path={localPath} />{@render actions?.()}</div>{/if}
   </Modal>
 {/if}
 

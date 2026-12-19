@@ -1,8 +1,9 @@
 <script lang="ts">
   import { shortcutGroups, shortcuts } from '../../lib/shortcuts';
+  import { desktop } from '../desktop/shell.svelte';
 </script>
 
-{#each shortcutGroups as group (group.title)}
+{#each shortcutGroups.filter(group => !group.desktop || desktop) as group (group.title)}
   <section class="panel dim shortcuts-group" aria-label={group.title}>
     <h2>{group.title}</h2>
     <dl>

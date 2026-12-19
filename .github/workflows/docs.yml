@@ -59,12 +59,13 @@ jobs:
           if [[ -z $SIGNING_KEY ]]; then echo "APT_SIGNING_KEY is not set; publishing the manual only."; exit 0; fi
           repo=docs/.vitepress/dist/apt
           mkdir -p "$repo/pool/main"
-          # The latest three published releases that have Debian packages.
+          # The latest three published releases that have Debian packages. The
+          # desktop app's package stays a release download: it would not fit the Pages limit.
           found=0
           while read -r tag && (( found < 3 )); do
-            debs=$(gh release view "$tag" --json assets --jq '[.assets[].name | select(endswith(".deb"))] | length')
+            debs=$(gh release view "$tag" --json assets --jq '[.assets[].name | select(test("^sockseek_.*\\.deb$"))] | length')
             (( debs > 0 )) || continue
-            gh release download "$tag" --pattern '*.deb' --dir "$repo/pool/main"
+            gh release download "$tag" --pattern 'sockseek_*.deb' --dir "$repo/pool/main"
             found=$((found + 1))
           done < <(gh release list --exclude-drafts --limit 50 --json tagName --jq '.[].tagName')
           if (( found == 0 )); then echo "No published release has Debian packages yet; publishing the manual only."; rm -rf "$repo"; exit 0; fi

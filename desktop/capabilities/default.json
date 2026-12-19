@@ -1,0 +1,6 @@
+{
+  "identifier": "default",
+  "description": "The app's own page. What the pages served by a Sockseek server may reach is granted once it is reached.",
+  "windows": ["main"],
+  "permissions": ["core:default", "allow-status", "allow-connect", "allow-show-sockseek"]
+}

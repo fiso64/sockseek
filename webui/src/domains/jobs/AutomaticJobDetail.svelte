@@ -1,4 +1,6 @@
 <script lang="ts">
+  import ShowInFolder from '../desktop/ShowInFolder.svelte';
+  import { jobDownloadPath } from './job-menu';
   import { transferFileLines, transferFolderLines, transferSubfolderLines } from '../transfers/transfer-menu';
   import WrongDownloadDialog from './WrongDownloadDialog.svelte';
   import JobRow from './JobRow.svelte';
@@ -519,6 +521,7 @@
 
     {#if job}
       <div class="detail-heading-actions quiet-buttons">
+        <ShowInFolder class="action-button collapse-narrow" path={jobDownloadPath(payload)} />
         {#if repeatOptions?.canRunAgain}
           <!-- The main action reads the source as it is now when there is one.
                Replaying the saved items is the alternative, not the default. -->

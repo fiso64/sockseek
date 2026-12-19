@@ -31,14 +31,16 @@ Then:
 
 ## On your computer
 
+Install the [desktop app](./installation/desktop.md). It runs Sockseek in its own window and keeps it in the tray.
+
+To use a browser instead:
+
 1. Install the [release archive](./installation/release-archive.md).
 2. Run `sockseek daemon --no-auth` in a terminal and leave it open.
 3. Open [http://127.0.0.1:5030](http://127.0.0.1:5030).
 4. Enter your Soulseek username and password, and choose a download folder, under **System → Settings**. Restart when Sockseek asks you to.
 
 `--no-auth` turns off signing in. That's safe because Sockseek only accepts connections from your own computer unless you change it.
-
-A desktop app that doesn't need a terminal is planned.
 
 ## From the command line
 

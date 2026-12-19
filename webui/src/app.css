@@ -2109,10 +2109,11 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
 }
 .transfer-item-action-button .app-icon { --app-icon-size: 14px; }
 /* In the transfer details dialog the row's action is a labelled button. */
-.transfer-details-actions .transfer-item-action-button {
+.transfer-details-actions :is(.transfer-item-action-button, .transfer-details-action) {
   width: auto; height: 32px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px;
   border-color: var(--border); border-radius: var(--radius-md); opacity: 1; pointer-events: auto; font-size: var(--font-md);
 }
+.transfer-details-action .app-icon { --app-icon-size: 14px; }
 .transfer-details-actions .transfer-item-action-button::after { content: attr(data-text); font-size: var(--font-md); }
 .transfer-details-actions .transfer-item-action-button.danger { color: var(--danger); }
 .folder-file-row.has-transfer { cursor: pointer; }
