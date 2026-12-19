@@ -147,9 +147,8 @@ namespace Sockseek.Core.Services;
         protected static string AlbumDirectory(string file, string libraryRoot)
         {
             string directory = Path.GetDirectoryName(file)!;
-            return SearchResultProjector.IsDiscDirectory(Path.GetFileName(directory))
-                && Path.GetRelativePath(libraryRoot, directory) != "."
-                ? Path.GetDirectoryName(directory) ?? directory : directory;
+            string album = SearchResultProjector.AlbumFolder(directory);
+            return album != directory && Path.GetRelativePath(libraryRoot, directory) != "." ? album : directory;
         }
 
         protected abstract string Preprocess(string text, bool isQuery);

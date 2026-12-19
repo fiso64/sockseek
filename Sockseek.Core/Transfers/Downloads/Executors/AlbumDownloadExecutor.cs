@@ -150,6 +150,12 @@ internal sealed class AlbumDownloadExecutor
                 outcome = JobOutcome.Done();
             }
         }
+        else if ((job.Cts?.IsCancellationRequested == true || context.Runtime.IsCancellationRequested)
+            && audioResult.Outcome?.FailureReason != JobFailureReason.Cancelled)
+        {
+            // Candidates not got round to, or whose check was cut short, were not rejected.
+            outcome = JobOutcome.Cancelled(JobOrchestrator.CancellationSourceForDerivedCancellation(job));
+        }
         else if (audioResult.Outcome != null)
         {
             outcome = audioResult.Outcome;

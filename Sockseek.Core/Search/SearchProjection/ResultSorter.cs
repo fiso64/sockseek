@@ -442,6 +442,8 @@ public static partial class ResultSorter
         {
             if (!queryAllowsBrackets && HasBracketedVersionText(path))
                 return true;
+            // Most paths name no version anywhere.
+            if (!path.AsSpan().ContainsAny(AnyVersionWord)) return false;
             return Unrequested(Leaf(path), albumFolder: false)
                 || Unrequested(Leaf(SearchResultProjector.AlbumDirectoryPath(path.AsSpan(), combineDiscs: true)), albumFolder: true);
         }

@@ -1,4 +1,5 @@
 using Sockseek.Api;
+using System.Buffers;
 using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
 using Soulseek;
@@ -270,12 +271,26 @@ public static partial class SearchResultProjector
         };
 
     internal static bool CanCombineDiscDirectories(AlbumQuery query)
-        => !DiscPatternRegex().IsMatch(query.Album) && !DiscPatternRegex().IsMatch(query.Artist);
+        => !IsDiscOf(query.Album, "") && !IsDiscOf(query.Artist, "");
 
-    internal static string? AlbumDirectoryPath(string filename, bool combineDiscs)
+    /// <summary>Album folders of search results, worked out once for each run of files from one folder.</summary>
+    internal sealed class AlbumDirectoryPaths(bool combineDiscs)
     {
-        ReadOnlySpan<char> folder = AlbumDirectoryPath(filename.AsSpan(), combineDiscs);
-        return folder.IsEmpty ? null : folder.ToString();
+        private string lastFile = "";
+        private int lastSeparator = -1;
+        private string? lastPath;
+
+        public string? For(string filename)
+        {
+            int separator = LastDirectorySeparator(filename);
+            if (separator != lastSeparator || !filename.AsSpan(0, Math.Max(0, separator)).SequenceEqual(lastFile.AsSpan(0, Math.Max(0, separator))))
+            {
+                ReadOnlySpan<char> folder = AlbumDirectoryPath(filename.AsSpan(), combineDiscs);
+                lastPath = folder.IsEmpty ? null : folder.ToString();
+                (lastFile, lastSeparator) = (filename, separator);
+            }
+            return lastPath;
+        }
     }
 
     internal static ReadOnlySpan<char> AlbumDirectoryPath(ReadOnlySpan<char> filename, bool combineDiscs)
@@ -298,10 +313,26 @@ public static partial class SearchResultProjector
     private static ReadOnlySpan<char> AlbumFolder(ReadOnlySpan<char> folder)
     {
         int parent = LastDirectorySeparator(folder);
-        return parent > 0 && IsDiscDirectory(folder[(parent + 1)..]) ? folder[..parent] : folder;
+        return parent > 0 && IsDiscOf(folder[(parent + 1)..], folder[..parent]) ? folder[..parent] : folder;
     }
 
-    internal static bool IsDiscDirectory(ReadOnlySpan<char> name) => DiscPatternRegex().IsMatch(name);
+    // A name with nothing but a disc number, or whose other words its parent has too: "Album (2CD)\CD1 - Album" or
+    // "Album\Album CD1". Other text may be an album of its own, as in a box set. Runs for every search result,
+    // so most names must not get past the first line.
+    private static bool IsDiscOf(ReadOnlySpan<char> name, ReadOnlySpan<char> parent)
+    {
+        if (!name.ContainsAny(DiscWords)) return false;
+        foreach (ValueMatch disc in DiscNumberRegex().EnumerateMatches(name))
+        {
+            string before = FileConditions.FuzzyPhrasePreprocess(name[..disc.Index].ToString());
+            string after = FileConditions.FuzzyPhrasePreprocess(name[(disc.Index + disc.Length)..].ToString());
+            if (before.Length > 0 && after.Length > 0) continue;
+            if (before.Length + after.Length == 0) return true;
+            string album = FileConditions.FuzzyPhrasePreprocess(parent[(LastDirectorySeparator(parent) + 1)..].ToString());
+            if ($" {album} ".Contains($" {before}{after} ", StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        return false;
+    }
 
     private static int LastDirectorySeparator(ReadOnlySpan<char> path)
         => Math.Max(path.LastIndexOf('\\'), path.LastIndexOf('/'));
@@ -494,6 +525,8 @@ public static partial class SearchResultProjector
         }
     }
 
-    [GeneratedRegex(@"^(?i)(dis[ck]|cd)\s*\d{1,2}$")]
-    private static partial Regex DiscPatternRegex();
+    private static readonly SearchValues<string> DiscWords = SearchValues.Create(["cd", "disc", "disk"], StringComparison.OrdinalIgnoreCase);
+
+    [GeneratedRegex(@"(?<![^\W_])(dis[ck]|cd)[\s._#-]*(\d{1,2}|one|two|three|four|i{1,3})(?![^\W_])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex DiscNumberRegex();
 }

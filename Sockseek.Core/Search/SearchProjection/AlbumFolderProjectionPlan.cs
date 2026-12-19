@@ -51,7 +51,7 @@ internal readonly struct AlbumFolderProjectionPlan
     private readonly SearchSettings search;
     private readonly ConditionSatisfactionPolicy.AlbumSearchFilter projectionFilter;
     private readonly FolderSortMode sortMode;
-    private readonly bool combineDiscs;
+    private readonly SearchResultProjector.AlbumDirectoryPaths directoryPaths;
     private readonly bool enforceMinimumTrackCount;
     private readonly ResultSorter.SortKeyContext groupSortKeyContext;
 
@@ -67,7 +67,7 @@ internal readonly struct AlbumFolderProjectionPlan
         this.search = search;
         this.sortMode = sortMode;
         this.enforceMinimumTrackCount = enforceMinimumTrackCount;
-        combineDiscs = SearchResultProjector.CanCombineDiscDirectories(query);
+        directoryPaths = new(SearchResultProjector.CanCombineDiscDirectories(query));
         projectionFilter = ConditionSatisfactionPolicy.CreateAlbumSearchFilter(query, search);
         groupSortKeyContext = new ResultSorter.SortKeyContext(
             projectionFilter.SortQuery,
@@ -90,7 +90,7 @@ internal readonly struct AlbumFolderProjectionPlan
             && admitted.Key.ConditionFacts.NecessaryConditionsSatisfied
                 ? new EvaluatedAlbumProjectionInput(
                     new ProjectedFileCandidate(input, admitted.Key.ConditionFacts, admitted.Key.Rank), admitted,
-                    SearchResultProjector.AlbumDirectoryPath(input.Filename, combineDiscs))
+                    directoryPaths.For(input.Filename))
                 : null;
     }
 

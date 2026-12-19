@@ -32,16 +32,24 @@ export function parentPath(path: string): string {
   return path.slice(0, splitAt + 1);
 }
 
-// Matches Core's disc folders (SearchResultProjector.IsDiscDirectory).
-const discFolder = /^(dis[ck]|cd)\s*\d{1,2}$/i;
+const discNumber = /(?<![\p{L}\p{N}])(dis[ck]|cd)[\s._#-]*(\d{1,2}|one|two|three|four|i{1,3})(?![\p{L}\p{N}])/giu;
+const words = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+// Matches Core's disc folders (SearchResultProjector.IsDiscOf).
+function isDiscOf(name: string, parent: string): boolean {
+  return [...name.matchAll(discNumber)].some(disc => {
+    const before = words(name.slice(0, disc.index)), after = words(name.slice(disc.index + disc[0].length));
+    return !(before && after) && (!(before || after) || ` ${words(parent)} `.includes(` ${before}${after} `));
+  });
+}
 
 /** Where a folder path's highlighted name starts: at its last folder, or at the album above a disc folder. */
 export function folderNameStart(path: string): number {
   const start = parentPath(path).length;
-  if (start === 0 || !discFolder.test(path.slice(start))) return start;
-  return parentPath(path.slice(0, start - 1)).length;
+  if (start === 0) return start;
+  const parent = path.slice(0, start - 1), album = parentPath(parent).length;
+  return isDiscOf(path.slice(start), parent.slice(album)) ? album : start;
 }
-
 
 export { formatBytes } from '../../app/format';
 

@@ -607,7 +607,7 @@ internal sealed class SongDownloadExecutor
         if (song.CancellationSource != JobCancellationSource.None)
             return song.CancellationSource;
         if (context.Runtime.IsCancellationRequested)
-            return JobCancellationSource.UserRequestedAllJobs;
+            return JobCancellationSource.InternalEngine;
         if (parentJob.Cts?.IsCancellationRequested == true || groupCts.IsCancellationRequested)
             return JobCancellationSource.ParentJob;
 

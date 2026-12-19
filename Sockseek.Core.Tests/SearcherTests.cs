@@ -1074,10 +1074,17 @@ namespace Tests.Unit
         }
 
         [TestMethod]
-        public void IncrementalAlbumFolders_CollapsesDiscFoldersLikeFullAlbumFolders()
+        [DataRow(@"ELO\Time", "CD 1", "CD 2", true)]
+        [DataRow(@"ELO\Time", "[Disc One]", "cd-2", true)]
+        [DataRow(@"ELO\ELO - Time (1981) {2CD}", "CD1 - Time", "Disc 2 [Time]", true)]
+        [DataRow(@"ELO\Time", "ELO CD1", "ELO CD2", false)]
+        [DataRow(@"Time\ELO", "Time CD1", "Time CD2", false)]
+        [DataRow(@"ELO\Time Box", "CD1 - Timeless", "CD2 - Balance of Power", false)]
+        [DataRow(@"ELO\Time", "ABCD 1", "CD 2001", false)]
+        public void IncrementalAlbumFolders_CollapsesDiscFoldersLikeFullAlbumFolders(string album, string disc1, string disc2, bool joined)
         {
-            var disc1File = TestHelpers.CreateSlFile(@"ELO\Time\CD 1\01. Twilight.flac", length: 209);
-            var disc2File = TestHelpers.CreateSlFile(@"ELO\Time\CD 2\02. Hold On Tight.flac", length: 200);
+            var disc1File = TestHelpers.CreateSlFile($@"{album}\{disc1}\01. Twilight.flac", length: 209);
+            var disc2File = TestHelpers.CreateSlFile($@"{album}\{disc2}\02. Hold On Tight.flac", length: 200);
             var response = new SearchResponse("User1", 1, true, 1000, 0, [disc1File, disc2File]);
             var rawResults = new List<(SearchResponse Response, Soulseek.File File)>
             {
@@ -1093,9 +1100,9 @@ namespace Tests.Unit
             incremental.AddRange(rawResults.Skip(1));
             var actual = incremental.Snapshot();
 
-            Assert.AreEqual(1, actual.Count);
-            Assert.AreEqual(expected[0].FolderPath, actual[0].FolderPath);
-            Assert.AreEqual(2, actual[0].SearchAudioFileCount);
+            CollectionAssert.AreEqual(expected.Select(folder => folder.FolderPath).ToList(), actual.Select(folder => folder.FolderPath).ToList());
+            CollectionAssert.AreEquivalent(joined ? [album] : new[] { $@"{album}\{disc1}", $@"{album}\{disc2}" },
+                actual.Select(folder => folder.FolderPath).ToList());
         }
 
         [TestMethod]

@@ -223,7 +223,8 @@ public sealed class TransferHistoryReader(
     public async Task<List<Guid>> GetPendingRecoveryIdsAsync(CancellationToken ct)
     {
         await using var context = await contextFactory.CreateDbContextAsync(ct);
-        return await context.Transfers.Where(t => t.RecoveryPending && t.RemovedAtUtc == null)
+        // Deleting a job leaves its transfers in the history, with nothing to resume them by.
+        return await context.Transfers.Where(t => t.RecoveryPending && t.RemovedAtUtc == null && t.JobId != null)
             .OrderBy(t => t.CreatedAtUtc).Select(t => t.Id).ToListAsync(ct);
     }
 

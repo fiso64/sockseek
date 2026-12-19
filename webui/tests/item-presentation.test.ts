@@ -27,6 +27,10 @@ describe('folder path highlighting', () => {
     expect(name('Music/Artist/Album/CD 2')).toBe('Album/CD 2');
     expect(name('Music\\Artist\\Album\\Disc1')).toBe('Album\\Disc1');
     expect(name('Music\\Artist\\Album\\disk 12')).toBe('Album\\disk 12');
+    expect(name('Music\\Artist\\Album\\[Disc One]')).toBe('Album\\[Disc One]');
+    expect(name('Music\\Artist\\Album (2CD)\\CD1 - Album')).toBe('Album (2CD)\\CD1 - Album');
+    expect(name('Music\\Artist\\Album CD1')).toBe('Album CD1');
+    expect(name('Music\\Artist\\Box Set\\CD1 - Album')).toBe('CD1 - Album');
     expect(name('CD1')).toBe('CD1');
     expect(name('Music\\Artist\\CD Collection')).toBe('CD Collection');
   });
