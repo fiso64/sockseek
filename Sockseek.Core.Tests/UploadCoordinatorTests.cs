@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Net;
+using Sockseek.Core.Settings;
 using Sockseek.Core.Sharing;
 using Sockseek.Core.Transfers.Uploads;
 
@@ -75,6 +76,83 @@ public sealed class UploadCoordinatorTests
     }
 
     [TestMethod]
+    public async Task Admission_RefusesFilesTheCurrentSettingsNoLongerShare()
+    {
+        await using var fixture = await CatalogFixture.CreateAsync(
+            ("Kept.bin", "a"),
+            ("Private/Gone.bin", "b"),
+            ("Draft.tmp", "c"));
+        var protocol = new BlockingProtocolInvoker();
+        await using var coordinator = CreateCoordinator(fixture, protocol, slots: 1);
+        Assert.IsTrue(fixture.TryAcquire(out var lease));
+        string root;
+        using (lease)
+            root = (await lease!.Reader.ResolveFileAsync(RemotePathKey.Create(@"Public\Kept.bin")))!.Root.LocalPath;
+
+        // The catalog still lists all three; the settings changed after its scan.
+        coordinator.Scope = new ShareScope(new SharingSettings
+        {
+            Roots = [new ShareRootSettings { LocalPath = root, EffectiveAlias = "Public" }],
+            ExcludedDirectories = [Path.Combine(root, "Private")],
+            Filters = [@"\.tmp$"],
+        });
+        Assert.AreEqual(UploadAdmissionRejection.NotShared,
+            (await coordinator.AdmitAsync("alice", null, @"Public\Private\Gone.bin")).Rejection);
+        Assert.AreEqual(UploadAdmissionRejection.NotShared,
+            (await coordinator.AdmitAsync("alice", null, @"Public\Draft.tmp")).Rejection);
+        Assert.AreEqual(UploadAdmissionResultKind.Accepted,
+            (await coordinator.AdmitAsync("alice", null, @"Public\Kept.bin")).Kind);
+
+        coordinator.Scope = new ShareScope(new SharingSettings());
+        Assert.AreEqual(UploadAdmissionRejection.NotShared,
+            (await coordinator.AdmitAsync("bob", null, @"Public\Kept.bin")).Rejection);
+        protocol.Release.TrySetResult();
+    }
+
+    [TestMethod]
+    public async Task Admission_TellsAnOfflineFolderFromADeletedFile()
+    {
+        await using var fixture = await CatalogFixture.CreateAsync(("One.bin", "one"), ("Two.bin", "two"));
+        await using var coordinator = CreateCoordinator(fixture, new BlockingProtocolInvoker(), slots: 1);
+        Assert.IsTrue(fixture.TryAcquire(out var lease));
+        string root;
+        using (lease)
+            root = (await lease!.Reader.ResolveFileAsync(RemotePathKey.Create(@"Public\One.bin")))!.Root.LocalPath;
+
+        File.Delete(Path.Combine(root, "One.bin"));
+        Assert.AreEqual(UploadAdmissionRejection.NotShared,
+            (await coordinator.AdmitAsync("alice", null, @"Public\One.bin")).Rejection);
+        File.Delete(Path.Combine(root, "Two.bin")); // An unmounted drive leaves an empty folder,
+        Assert.AreEqual(UploadAdmissionRejection.FolderUnavailable,
+            (await coordinator.AdmitAsync("alice", null, @"Public\Two.bin")).Rejection);
+        Directory.Delete(root); // or none.
+        Assert.AreEqual(UploadAdmissionRejection.FolderUnavailable,
+            (await coordinator.AdmitAsync("alice", null, @"Public\Two.bin")).Rejection);
+    }
+
+    [TestMethod]
+    public async Task QueuedUpload_TellsThePeerWhenItsFolderWentOffline()
+    {
+        await using var fixture = await CatalogFixture.CreateAsync(("One.bin", "one"), ("Two.bin", "two"));
+        var protocol = new BlockingProtocolInvoker();
+        await using var coordinator = CreateCoordinator(fixture, protocol, slots: 1);
+        Assert.IsTrue(fixture.TryAcquire(out var lease));
+        string root;
+        using (lease)
+            root = (await lease!.Reader.ResolveFileAsync(RemotePathKey.Create(@"Public\One.bin")))!.Root.LocalPath;
+        await coordinator.AdmitAsync("alice", null, @"Public\One.bin");
+        await protocol.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var queued = await coordinator.AdmitAsync("bob", null, @"Public\Two.bin");
+
+        Directory.Move(root, root + "-offline");
+        protocol.Release.TrySetResult();
+        await WaitForStateAsync(coordinator, queued.TransferId!.Value, UploadTransferState.Failed);
+
+        CollectionAssert.AreEqual(new[] { @"Public\Two.bin" }, protocol.ReportedFailed.ToArray());
+        CollectionAssert.DoesNotContain(protocol.RemotePaths.ToArray(), @"Public\Two.bin");
+    }
+
+    [TestMethod]
     public async Task QueuedCancellation_TerminalizesWithZeroAttempts()
     {
         await using var fixture = await CatalogFixture.CreateAsync(
@@ -136,6 +214,7 @@ public sealed class UploadCoordinatorTests
         // The peer is never contacted for it, and asking again is declined
         // until a rescan catches up.
         CollectionAssert.DoesNotContain(protocol.RemotePaths.ToArray(), @"Public\Changed.bin");
+        Assert.IsEmpty(protocol.ReportedFailed);
         var again = await coordinator.AdmitAsync("bob", null, @"Public\Changed.bin");
         Assert.AreEqual(UploadAdmissionRejection.NotShared, again.Rejection);
         Assert.IsNull(again.TransferId);
@@ -171,7 +250,7 @@ public sealed class UploadCoordinatorTests
         Assert.AreEqual(1, completed.Attempt.Number);
         Assert.AreEqual(6, completed.BytesTransferred);
         Assert.AreEqual(6 - startOffset, completed.Attempt.BytesTransferred);
-        Assert.AreEqual(startOffset < 6 ? 100 : 0, coordinator.MeasuredUploadSpeed,
+        Assert.AreEqual(startOffset < 6 ? 100 : 0, coordinator.AdvertisedUploadSpeed,
             "An EOF-only resume provides no new speed sample.");
     }
 
@@ -531,6 +610,13 @@ public sealed class UploadCoordinatorTests
         // asserted terminal transition depend on CI thread-pool availability.
         public TaskCompletionSource Release { get; } = new();
         public ConcurrentQueue<string> RemotePaths { get; } = new();
+        public ConcurrentQueue<string> ReportedFailed { get; } = new();
+
+        public Task ReportFailedAsync(string username, string remotePath, long sizeBytes)
+        {
+            ReportedFailed.Enqueue(remotePath);
+            return Task.CompletedTask;
+        }
 
         public async Task<UploadProtocolOutcome> UploadAsync(
             string username,
@@ -664,7 +750,8 @@ public sealed class UploadCoordinatorTests
         public ValueTask<IReadOnlyList<Soulseek.File>> SearchAsync(
             string query,
             int limit,
-            IReadOnlyList<string> exclusions,
+            IReadOnlyList<string> excludedWords,
+            IReadOnlyList<string> excludedPhrases,
             CancellationToken cancellationToken = default)
             => ValueTask.FromResult<IReadOnlyList<Soulseek.File>>([]);
 
@@ -687,9 +774,7 @@ public sealed class UploadCoordinatorTests
         {
             public IShareCatalogReader Reader { get; } = reader;
             public ShareCatalogMetadata Metadata => Reader.Metadata;
-            public ShareBrowseStream OpenBrowseStream(
-                TimeSpan idleTimeout,
-                Action? releasePermit = null) => throw new NotSupportedException();
+            public ShareBrowseStream OpenBrowseStream(TimeSpan idleTimeout) => throw new NotSupportedException();
             public void Dispose() { }
             public ValueTask DisposeAsync() => ValueTask.CompletedTask;
         }
@@ -725,7 +810,8 @@ public sealed class UploadCoordinatorTests
             public ValueTask<IReadOnlyList<Soulseek.File>> SearchAsync(
                 string query,
                 int limit,
-                IReadOnlyList<string> exclusions,
+                IReadOnlyList<string> excludedWords,
+                IReadOnlyList<string> excludedPhrases,
                 CancellationToken cancellationToken = default)
                 => throw new NotSupportedException();
 
@@ -742,9 +828,7 @@ public sealed class UploadCoordinatorTests
                 yield break;
             }
 
-            public ShareBrowseStream OpenBrowseStream(
-                TimeSpan idleTimeout,
-                Action? releasePermit = null) => throw new NotSupportedException();
+            public ShareBrowseStream OpenBrowseStream(TimeSpan idleTimeout) => throw new NotSupportedException();
 
             public void Dispose() { }
             public ValueTask DisposeAsync() => ValueTask.CompletedTask;

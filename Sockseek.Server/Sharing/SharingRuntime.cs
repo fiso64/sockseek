@@ -34,6 +34,8 @@ public sealed class SharingRuntime : IAsyncDisposable
     private Task? periodicTask;
     private Task? sessionStartupTask;
     private bool started;
+    // A reload can come before the last catalog is loaded; StartAsync then scans for it.
+    private volatile bool catalogLoaded;
     private readonly object stateSync = new();
     private readonly Dictionary<Guid, ShareScanStateDto> recentScans = [];
     private readonly Queue<Guid> recentScanOrder = [];
@@ -80,7 +82,10 @@ public sealed class SharingRuntime : IAsyncDisposable
             manager,
             Restrictions,
             Scheduler,
-            uploadLogger);
+            uploadLogger)
+        {
+            Scope = new ShareScope(settings.Sharing),
+        };
         Adapter = new SoulseekSharingAdapter(
             catalogs,
             Uploads,
@@ -92,6 +97,7 @@ public sealed class SharingRuntime : IAsyncDisposable
         ClientManager = manager;
         inboundRegistration = soulseek.InboundRequests.Attach(Adapter);
         ClientManager.StateChanged += OnClientStateChanged;
+        ClientManager.PortReachabilityChanged += PublishState;
         scans.StateChanged += OnScanStateChanged;
         Uploads.QueueChanged += OnUploadQueueChanged;
     }
@@ -147,12 +153,14 @@ public sealed class SharingRuntime : IAsyncDisposable
         if (started)
             return;
         started = true;
-        bool ready = await catalogs.InitializeAsync(
-            SettingsHash,
-            cancellationToken).ConfigureAwait(false);
+        bool ready = await catalogs.InitializeAsync(cancellationToken).ConfigureAwait(false);
+
+        catalogLoaded = true;
+        ShareConfiguration configuration = Volatile.Read(ref shareConfiguration);
+        bool configured = configuration.Settings.Roots.Count > 0;
 
         ShareCatalogMetadata? initializedCatalog = catalogs.CurrentMetadata;
-        if (settings.Sharing.Roots.Count > 0 && initializedCatalog is not null)
+        if (configured && initializedCatalog is not null)
         {
             SharingLogMessages.CatalogLoaded(
                 logger,
@@ -162,15 +170,18 @@ public sealed class SharingRuntime : IAsyncDisposable
                 initializedCatalog.TotalBytes);
         }
 
-        if (settings.Sharing.Roots.Count > 0)
+        if (configured)
         {
             // Session startup and a potentially long first scan must not delay
             // the daemon API or download engine. Both have their own bounded,
             // observed lifetime and publish readiness as they complete.
             sessionStartupTask = StartSessionForSharingAsync(lifetime.Token);
-            if (!ready || settings.Sharing.ScanOnStart)
-                _ = StartScan();
         }
+        // A catalog scanned under other settings is served until this scan
+        // replaces it, also when those settings no longer share anything.
+        bool outdated = initializedCatalog is not null && initializedCatalog.SettingsHash != configuration.Hash;
+        if (outdated || configured && (!ready || settings.Sharing.ScanOnStart))
+            _ = StartScan();
 
         if (settings.Sharing.RescanInterval is not null)
             periodicTask = RunPeriodicScansAsync(lifetime.Token);
@@ -204,10 +215,20 @@ public sealed class SharingRuntime : IAsyncDisposable
         // One scan retains one configuration even when the file changes midway.
         ShareConfiguration configuration = Volatile.Read(ref shareConfiguration);
         SharingSettings current = configuration.Settings;
-        ShareScanResult result = await scans.ScanAsync(
-            current,
-            configuration.Hash,
-            cancellationToken).ConfigureAwait(false);
+        ShareScanResult result;
+        try
+        {
+            result = await scans.ScanAsync(
+                current,
+                configuration.Hash,
+                cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            // The settings changed while this scan ran, however it ended: scan the new ones.
+            if (configuration.Hash != SettingsHash)
+                _ = StartScan();
+        }
         if (current.Roots.Count > 0 && !ClientManager.IsConnectedAndLoggedIn)
             sessionStartupTask = StartSessionForSharingAsync(lifetime.Token);
         // Catalog publication is authoritative even if the connected server
@@ -227,17 +248,7 @@ public sealed class SharingRuntime : IAsyncDisposable
                 return (false, activeScan);
         }
 
-        Task scanTask;
-        try
-        {
-            scanTask = ScanNowAsync(lifetime.Token).AsTask();
-        }
-        catch (ShareScanAlreadyRunningException)
-        {
-            lock (stateSync)
-                return activeScan is null ? null : (false, activeScan);
-        }
-
+        Task scanTask = ScanNowAsync(lifetime.Token).AsTask();
         ShareScanStateDto? scan;
         lock (stateSync)
         {
@@ -262,6 +273,10 @@ public sealed class SharingRuntime : IAsyncDisposable
         catch (OperationCanceledException)
         {
         }
+        catch (ShareScanAlreadyRunningException)
+        {
+            // Another start came first, with the same current settings.
+        }
         catch (Exception ex)
         {
             SharingLogMessages.ScanFailed(logger, ex, "manual");
@@ -283,6 +298,10 @@ public sealed class SharingRuntime : IAsyncDisposable
         {
             while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
             {
+                // Nothing to share, and nothing left over from when there was.
+                if (Volatile.Read(ref shareConfiguration).Settings.Roots.Count == 0
+                    && catalogs.CurrentMetadata is not { FileCount: > 0 })
+                    continue;
                 try
                 {
                     await ScanNowAsync(cancellationToken).ConfigureAwait(false);
@@ -317,6 +336,7 @@ public sealed class SharingRuntime : IAsyncDisposable
             || !state.HasFlag(SoulseekClientStates.LoggedIn))
             return;
         _ = RequestCountPublication();
+        _ = Uploads.RefreshServerUploadSpeedAsync();
     }
 
     private void OnUploadQueueChanged()
@@ -422,8 +442,9 @@ public sealed class SharingRuntime : IAsyncDisposable
         string? reason;
         if (catalogReady && metadata!.SettingsHash != configuration.Hash)
         {
-            state = DaemonFeatureState.Degraded;
-            reason = "RescanRequired";
+            (state, reason) = active is null
+                ? (DaemonFeatureState.Degraded, "RescanRequired")
+                : (DaemonFeatureState.Starting, "Rescanning");
         }
         else if (!configured)
         {
@@ -440,6 +461,11 @@ public sealed class SharingRuntime : IAsyncDisposable
             state = DaemonFeatureState.Degraded;
             reason = "LastScanFailed";
         }
+        else if (last?.ErrorSamples.Any(error => error.Code == ShareScanner.RootUnavailable) == true)
+        {
+            state = DaemonFeatureState.Degraded;
+            reason = "SharedFolderUnavailable";
+        }
         else if (metadata!.BrowseStatus != ShareBrowseStatus.Ready)
         {
             state = DaemonFeatureState.Degraded;
@@ -449,6 +475,11 @@ public sealed class SharingRuntime : IAsyncDisposable
         {
             state = DaemonFeatureState.Degraded;
             reason = "SessionUnavailable";
+        }
+        else if (ClientManager.PortSeemsClosed)
+        {
+            state = DaemonFeatureState.Degraded;
+            reason = "PortClosed";
         }
         else
         {
@@ -536,7 +567,14 @@ public sealed class SharingRuntime : IAsyncDisposable
             string hash = candidate.Sharing.CatalogFingerprint();
             sharesChanged = hash != SettingsHash;
             Volatile.Write(ref shareConfiguration, new(candidate.Sharing, hash));
-            if (sharesChanged) SharingLogMessages.RescanRequired(logger);
+            if (sharesChanged)
+            {
+                Uploads.Scope = new ShareScope(candidate.Sharing);
+                SharingLogMessages.RescanRequired(logger);
+                // A scan already running finishes under the old settings and then starts this one.
+                if (catalogLoaded)
+                    _ = StartScan();
+            }
         }
         if (slotsChanged) Uploads.SetSlots(candidate.Uploads.Slots); // Publishes the changed queue and runtime state.
         else if (uploadsChanged || sharesChanged) PublishState();
@@ -692,6 +730,7 @@ public sealed class SharingRuntime : IAsyncDisposable
             await sessionStartupTask.ConfigureAwait(false);
 
         ClientManager.StateChanged -= OnClientStateChanged;
+        ClientManager.PortReachabilityChanged -= PublishState;
         scans.StateChanged -= OnScanStateChanged;
         Uploads.QueueChanged -= OnUploadQueueChanged;
         Task? countTask;
@@ -743,7 +782,7 @@ public sealed class SharingRuntime : IAsyncDisposable
 
 internal static partial class SharingLogMessages
 {
-    [LoggerMessage(4317, LogLevel.Information, "Shared folders or filters changed; rescan shares to apply the new configuration", EventName = "sharing.rescan-required")]
+    [LoggerMessage(4317, LogLevel.Information, "Shared folders or filters changed; rescanning shares", EventName = "sharing.rescan-required")]
     public static partial void RescanRequired(ILogger logger);
     [LoggerMessage(
         EventId = 4301,

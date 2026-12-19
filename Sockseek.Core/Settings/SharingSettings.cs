@@ -29,7 +29,7 @@ public sealed class SharingSettings
     public bool ScanOnStart { get; set; } = true;
 
     [SettingOption("--share-rescan-interval", Parser = nameof(ParseRescanInterval), DefaultProfileOnly = true)]
-    public TimeSpan? RescanInterval { get; set; }
+    public TimeSpan? RescanInterval { get; set; } = TimeSpan.FromDays(1);
 
     private static ShareRootSettings ParseRoot(string value, string flag) => ShareRootParser.Parse(value);
 

@@ -112,7 +112,7 @@ sockseek daemon                 Start the HTTP/SignalR daemon
                                 match the pattern (case-insensitive). Prefix with '+ ' to append.
 --[no-]share-scan-on-start      Scan configured shares when the daemon starts (default: on)
 --share-rescan-interval <time>  Periodic rescan interval (for example 30m, 12h, or off;
-                                default: off)
+                                default: 1d)
 --share-search-result-limit <n> Max files sent per peer search reply (default: 500, 0 disables replies)
 
 --upload-slots <num>            Maximum concurrent uploads (default: 10)

@@ -93,13 +93,19 @@ public sealed class ShareScanCoordinator
                 linked.Token).ConfigureAwait(false);
 
             SetPhase(ShareScanPhase.Enumerating);
-            ShareScanResult result = await scanner.ScanAsync(
-                settings,
-                writer,
-                generationId,
-                settingsHash,
-                linked.Token,
-                progress => SetProgress(progress)).ConfigureAwait(false);
+            ShareScanResult result;
+            manager.TryAcquire(out IShareCatalogLease? previous);
+            await using (previous)
+            {
+                result = await scanner.ScanAsync(
+                    settings,
+                    writer,
+                    generationId,
+                    settingsHash,
+                    linked.Token,
+                    progress => SetProgress(progress),
+                    previous?.Reader).ConfigureAwait(false);
+            }
 
             SetPhase(ShareScanPhase.FinalizingIndex);
             var phaseDuration = System.Diagnostics.Stopwatch.StartNew();

@@ -152,9 +152,8 @@ public sealed class SoulseekSharingAdapterTests
 
         Assert.IsNotNull(response);
         Assert.AreEqual(500, reader.LastLimit);
-        CollectionAssert.AreEquivalent(
-            new[] { "blocked", "forbidden" },
-            reader.LastExclusions.ToArray());
+        CollectionAssert.AreEqual(new[] { "blocked" }, reader.LastExcludedWords);
+        CollectionAssert.AreEqual(new[] { "forbidden" }, reader.LastExcludedPhrases);
         CollectionAssert.AreEqual(
             new[]
             {
@@ -301,9 +300,7 @@ public sealed class SoulseekSharingAdapterTests
         public IShareCatalogReader Reader { get; } = reader;
         public ShareCatalogMetadata Metadata => Reader.Metadata;
 
-        public ShareBrowseStream OpenBrowseStream(
-            TimeSpan idleTimeout,
-            Action? releasePermit = null)
+        public ShareBrowseStream OpenBrowseStream(TimeSpan idleTimeout)
             => throw new NotSupportedException();
 
         public void Dispose()
@@ -320,7 +317,8 @@ public sealed class SoulseekSharingAdapterTests
         public Exception? SearchFailure { get; set; }
         public int SearchCount { get; private set; }
         public int LastLimit { get; private set; }
-        public IReadOnlyCollection<string> LastExclusions { get; private set; } = [];
+        public string[] LastExcludedWords { get; private set; } = [];
+        public string[] LastExcludedPhrases { get; private set; } = [];
 
         public ShareCatalogMetadata Metadata { get; } = new(
             Guid.NewGuid(),
@@ -342,12 +340,15 @@ public sealed class SoulseekSharingAdapterTests
                 : ValueTask.FromResult<ShareCatalogResolvedFile?>(null);
 
         public ValueTask<IReadOnlyList<Soulseek.File>> SearchAsync(
-            string query, int limit, IReadOnlyList<string> exclusions, CancellationToken cancellationToken = default)
+            string query, int limit, IReadOnlyList<string> excludedWords, IReadOnlyList<string> excludedPhrases,
+            CancellationToken cancellationToken = default)
         {
             SearchCount++;
             if (SearchFailure is { } failure) return ValueTask.FromException<IReadOnlyList<Soulseek.File>>(failure);
             LastLimit = limit;
-            LastExclusions = exclusions.ToArray();
+            string[] exclusions = [.. excludedWords, .. excludedPhrases];
+            LastExcludedWords = [.. excludedWords];
+            LastExcludedPhrases = [.. excludedPhrases];
             return ValueTask.FromResult<IReadOnlyList<Soulseek.File>>(files
                 .Where(file => !exclusions.Any(ex => file.RemotePath.Contains(ex, StringComparison.OrdinalIgnoreCase)))
                 .Take(limit).Select(file => new Soulseek.File(file.ProtocolCode, file.RemotePath,

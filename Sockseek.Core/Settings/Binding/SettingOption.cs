@@ -210,10 +210,13 @@ public sealed class SettingOption
         {
             // A custom parser has no formatter: offer the usual spellings and keep the one it reads back.
             static string Number(double number) => number.ToString(CultureInfo.InvariantCulture);
+            static string WithUnit(TimeSpan time)
+                => time.TotalDays % 1 == 0 ? $"{Number(time.TotalDays)}d"
+                    : time.TotalHours % 1 == 0 ? $"{Number(time.TotalHours)}h" : $"{Number(time.TotalMinutes)}m";
             string[] spellings = value switch
             {
                 null => ["off", "forever", "none", "auto"],
-                TimeSpan time => [time.ToString("c"), Number(time.TotalDays), Number(time.TotalHours), Number(time.TotalMinutes), Number(time.TotalSeconds)],
+                TimeSpan time => [WithUnit(time), time.ToString("c"), Number(time.TotalDays), Number(time.TotalHours), Number(time.TotalMinutes), Number(time.TotalSeconds)],
                 Enum choice => [SettingParser.EnumName(choice), choice.ToString()],
                 _ => [Convert.ToString(value, CultureInfo.InvariantCulture) ?? ""],
             };

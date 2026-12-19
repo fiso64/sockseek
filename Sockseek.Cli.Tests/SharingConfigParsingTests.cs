@@ -13,7 +13,7 @@ public sealed class SharingConfigParsingTests
 
         Assert.AreEqual(0, settings.Sharing.Roots.Count);
         Assert.IsTrue(settings.Sharing.ScanOnStart);
-        Assert.IsNull(settings.Sharing.RescanInterval);
+        Assert.AreEqual(TimeSpan.FromDays(1), settings.Sharing.RescanInterval);
         Assert.AreEqual(10, settings.Uploads.Slots);
         Assert.IsNull(settings.Uploads.SpeedLimitKiBPerSecond);
         Assert.IsNull(settings.UserPicturePath);

@@ -77,7 +77,6 @@ public sealed class SoulseekSharingAdapter : ISoulseekInboundRequestRouter, IDis
     private readonly bool uploadServingEnabled;
     private readonly SemaphoreSlim searchConcurrency =
         new(IncomingSearchConcurrency, IncomingSearchConcurrency);
-    private readonly SemaphoreSlim browseConcurrency = new(10, 10);
     private readonly BoundedCallbackGate directoryGate =
         new(InboundDirectoryConcurrency, InboundDirectoryQueueCapacity);
     private readonly BoundedCallbackGate uploadGate =
@@ -181,11 +180,8 @@ public sealed class SoulseekSharingAdapter : ISoulseekInboundRequestRouter, IDis
                 return null;
             await using (lease.ConfigureAwait(false))
             {
-                string[] serverExclusions = Volatile.Read(ref excludedPhrases);
-                IReadOnlyList<string> exclusions = query.Exclusions.Count == 0
-                    ? serverExclusions : [.. query.Exclusions, .. serverExclusions];
                 var files = await lease.Reader.SearchAsync(query.Query, limit,
-                    exclusions, timeout.Token).ConfigureAwait(false);
+                    [.. query.Exclusions], Volatile.Read(ref excludedPhrases), timeout.Token).ConfigureAwait(false);
                 if (files.Count == 0)
                     return null;
 
@@ -234,24 +230,16 @@ public sealed class SoulseekSharingAdapter : ISoulseekInboundRequestRouter, IDis
         {
             return Task.FromResult<BrowseResponse>(new BrowseResponse());
         }
-        if (!browseConcurrency.Wait(0))
-        {
-            SharingTelemetry.RecordDroppedRequest("browse");
-            return Task.FromResult<BrowseResponse>(new BrowseResponse());
-        }
 
+        // Not limited: a refused peer would see a user who shares nothing, and
+        // a browse only streams a prepared file.
         IShareCatalogLease? lease = null;
         try
         {
             if (!catalogs.TryAcquire(out lease) || lease is null)
-            {
-                browseConcurrency.Release();
                 return Task.FromResult<BrowseResponse>(new BrowseResponse());
-            }
 
-            ShareBrowseStream browse = lease.OpenBrowseStream(
-                BrowseIdleTimeout,
-                SafeReleaseBrowsePermit);
+            ShareBrowseStream browse = lease.OpenBrowseStream(BrowseIdleTimeout);
             lease = null; // ownership moved into the stream wrapper
             return Task.FromResult<BrowseResponse>(
                 new RawBrowseResponse(browse.Length, browse.Stream));
@@ -260,7 +248,6 @@ public sealed class SoulseekSharingAdapter : ISoulseekInboundRequestRouter, IDis
         {
             ReportCallbackFailure("browse", username, exception);
             lease?.Dispose();
-            browseConcurrency.Release();
             return Task.FromResult<BrowseResponse>(new BrowseResponse());
         }
     }
@@ -381,6 +368,8 @@ public sealed class SoulseekSharingAdapter : ISoulseekInboundRequestRouter, IDis
             throw new DownloadEnqueueException(result.Rejection switch
             {
                 UploadAdmissionRejection.Unavailable => TryAgainLater,
+                // Nicotine+ gives this reason too, and asks again later after it.
+                UploadAdmissionRejection.FolderUnavailable => "File read error.",
                 _ => "File not shared.",
             });
         }
@@ -423,19 +412,8 @@ public sealed class SoulseekSharingAdapter : ISoulseekInboundRequestRouter, IDis
 
     private int EffectiveUploadSpeedBytesPerSecond
         => Volatile.Read(ref settings).Uploads.SpeedLimitKiBPerSecond is { } kib
-            ? Math.Min(uploads.MeasuredUploadSpeed, checked(kib * 1_024))
-            : uploads.MeasuredUploadSpeed;
-
-    private void SafeReleaseBrowsePermit()
-    {
-        try
-        {
-            browseConcurrency.Release();
-        }
-        catch (ObjectDisposedException)
-        {
-        }
-    }
+            ? Math.Min(uploads.AdvertisedUploadSpeed, checked(kib * 1_024))
+            : uploads.AdvertisedUploadSpeed;
 
     private static bool IsValidSearch(SearchQuery? query)
         => query is not null
@@ -477,8 +455,8 @@ public sealed class SoulseekSharingAdapter : ISoulseekInboundRequestRouter, IDis
         if (disposed)
             return;
         disposed = true;
-        // In-flight callback and browse-stream owners can release after the
-        // session begins shutting down. These bounded semaphores are therefore
-        // left for GC instead of being disposed underneath those owners.
+        // In-flight callbacks can release after the session begins shutting
+        // down. These bounded semaphores are therefore left for GC instead of
+        // being disposed underneath those owners.
     }
 }

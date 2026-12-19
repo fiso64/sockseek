@@ -256,8 +256,10 @@ internal static class SharingAndTransferCommands
         }
 
         Console.WriteLine(
-            $"Sharing: {state.State}"
-            + (state.Reason is null ? "" : $" ({state.Reason})"));
+            // What is wrong says more than that something is.
+            state is { State: DaemonFeatureState.Degraded, Reason: { } problem }
+                ? $"Sharing: {problem}"
+                : $"Sharing: {state.State}" + (state.Reason is null ? "" : $" ({state.Reason})"));
         Console.WriteLine($"Aliases: {(state.Aliases.Count == 0 ? "-" : string.Join(", ", state.Aliases))}");
         Console.WriteLine(
             $"Catalog: generation "

@@ -155,10 +155,13 @@ public sealed class FeatureHealthLogger(ILogger logger, string feature)
             "NotConfigured" => "no shared folders configured",
             "SoulseekDisconnected" or "SessionUnavailable" => "Soulseek is disconnected",
             "RescanRequired" => "shared folders need a new scan",
+            "Rescanning" => "scanning the changed shared folders",
             "CatalogUnavailable" => "share catalog unavailable",
+            "SharedFolderUnavailable" => "a shared folder is missing or empty",
             "LastScanFailed" => "the last share scan failed",
             "BrowseUnavailable" => "peers cannot browse shares",
             "PeerListenerUnavailable" => "the peer listening port is unavailable",
+            "PortClosed" => "the listening port seems closed, as no peer has connected to it",
             "QueueCapacity" => "the upload queue is full",
             _ => reason,
         };

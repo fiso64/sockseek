@@ -658,7 +658,8 @@ public sealed partial class SqliteShareCatalogReader : IShareCatalogReader
     public async ValueTask<IReadOnlyList<Soulseek.File>> SearchAsync(
         string query,
         int limit,
-        IReadOnlyList<string> exclusions,
+        IReadOnlyList<string> excludedWords,
+        IReadOnlyList<string> excludedPhrases,
         CancellationToken cancellationToken = default)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
@@ -679,9 +680,11 @@ public sealed partial class SqliteShareCatalogReader : IShareCatalogReader
         }
         string match = string.Join(" AND ", complete.Select(term => $"\"{term}\""));
         if (match.Length == 0) return [];
-        var excludedTokens = exclusions.Where(term => term.Length > 0 && term.All(char.IsAsciiLetterOrDigit))
-            .Select(term => $"\"{term}\"");
-        string negative = string.Join(" OR ", excludedTokens);
+        // Like Nicotine+, "-live" drops paths with the word "live", not "Oliver".
+        string[] excluded = excludedWords
+            .SelectMany(word => SearchTermRegex().Matches(word).Select(term => term.Value))
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        string negative = string.Join(" OR ", excluded.Where(term => Ascii.IsValid(term)).Select(term => $"\"{term}\""));
         if (negative.Length > 0) match += $" NOT ascii_terms : ({negative})";
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -694,7 +697,7 @@ public sealed partial class SqliteShareCatalogReader : IShareCatalogReader
         command ??= await OpenSearchCommandAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            return ReadMatches(command, match, limit, exclusions, endings, cancellationToken);
+            return ReadMatches(command, match, limit, excluded, excludedPhrases, endings, cancellationToken);
         }
         finally
         {
@@ -733,7 +736,8 @@ public sealed partial class SqliteShareCatalogReader : IShareCatalogReader
     }
 
     private static IReadOnlyList<Soulseek.File> ReadMatches(SqliteCommand command, string match, int limit,
-        IReadOnlyList<string> exclusions, IReadOnlyList<string> endings, CancellationToken cancellationToken)
+        string[] excludedWords, IReadOnlyList<string> excludedPhrases, IReadOnlyList<string> endings,
+        CancellationToken cancellationToken)
     {
         command.Parameters["$match"].Value = match;
         var files = new List<Soulseek.File>();
@@ -747,7 +751,8 @@ public sealed partial class SqliteShareCatalogReader : IShareCatalogReader
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 string path = reader.GetString(0);
-                if (IsExcluded(path, exclusions) || !HasWordEndings(path, endings)) continue;
+                if (HasPhrase(path, excludedPhrases) || HasWord(path, excludedWords)
+                    || !HasWordEndings(path, endings)) continue;
                 string attributes = reader.GetString(4);
                 files.Add(new Soulseek.File(reader.GetInt32(1), path, reader.GetInt64(2), reader.GetString(3),
                     attributes == "[]" ? null : JsonSerializer.Deserialize<ShareFileAttribute[]>(attributes)?
@@ -785,10 +790,21 @@ public sealed partial class SqliteShareCatalogReader : IShareCatalogReader
         return folded.ToString().ToLowerInvariant();
     }
 
-    private static bool IsExcluded(string path, IReadOnlyList<string> exclusions)
+    private static bool HasPhrase(string path, IReadOnlyList<string> phrases)
     {
-        for (int i = 0; i < exclusions.Count; i++)
-            if (path.Contains(exclusions[i], StringComparison.OrdinalIgnoreCase)) return true;
+        for (int i = 0; i < phrases.Count; i++)
+            if (path.Contains(phrases[i], StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
+    }
+
+    // The index cannot answer this alone: it folds accents, and an exclusion
+    // of "cafe" must keep "café".
+    private static bool HasWord(string path, string[] words)
+    {
+        if (words.Length == 0) return false;
+        foreach (ValueMatch word in SearchTermRegex().EnumerateMatches(path))
+            foreach (string excluded in words)
+                if (path.AsSpan(word.Index, word.Length).Equals(excluded, StringComparison.OrdinalIgnoreCase)) return true;
         return false;
     }
 

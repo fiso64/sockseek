@@ -27,6 +27,10 @@
   let retry = $state(0);
   const connectionState = $derived(daemon?.soulseekClient.state);
   const sharing = $derived(daemon?.sharing);
+  // What is wrong says more than that something is.
+  const sharingStatus = $derived(!sharing ? '—'
+    : [sharing.state === 'Degraded' && sharing.reason ? null : sharing.state, sharing.reason]
+        .filter(value => value != null).map(humanizeStateValue).join(' · '));
   const uploads = $derived(daemon?.uploads);
   const persistence = $derived(status?.persistence);
   const searchIndex = $derived(status?.searchIndex);
@@ -140,11 +144,11 @@
   <section class="panel dim summary-card status-card" aria-labelledby="sharing-heading">
     <h2 id="sharing-heading" class="summary-card-heading">Sharing</h2>
     <dl>
-      <div><dt>Status</dt><dd>{sharing ? humanizeStateValue(sharing.state) : '—'}{sharing?.reason ? ` · ${humanizeStateValue(sharing.reason)}` : ''}</dd></div>
+      <div><dt>Status</dt><dd class:warning={sharing?.state === 'Degraded'}>{sharingStatus}</dd></div>
       <div><dt>Shared files</dt><dd>{sharing ? formatCount(sharing.catalog.fileCount) : '—'}</dd></div>
       <div><dt>Folders</dt><dd>{sharing ? formatCount(sharing.catalog.directoryCount) : '—'}</dd></div>
       <div><dt>Total size</dt><dd>{sharing ? formatBytes(sharing.catalog.totalBytes) : '—'}</dd></div>
-      <div><dt>Shared roots <HelpPopover title="Shared roots" testId="shared-roots-help"><span>The folders other users can browse and download from. <SettingLink setting="share">Edit</SettingLink>, then rescan.</span> <ManualLink topic="sharing">Sharing</ManualLink></HelpPopover></dt><dd>{sharing ? sharing.aliases.join(', ') || 'None' : '—'}</dd></div>
+      <div><dt>Shared roots <HelpPopover title="Shared roots" testId="shared-roots-help"><span>The folders other users can browse and download from. <SettingLink setting="share">Edit</SettingLink></span> <ManualLink topic="sharing">Sharing</ManualLink></HelpPopover></dt><dd>{sharing ? sharing.aliases.join(', ') || 'None' : '—'}</dd></div>
       <div><dt>Published</dt><dd>{date(sharing?.catalog.publishedAtUtc)}</dd></div>
       {#if sharing?.lastScan}<div><dt>Last scan</dt><dd>{humanizeStateValue(sharing.lastScan.phase)}{sharing.lastScan.errorCount ? ` · ${formatCount(sharing.lastScan.errorCount)} errors` : ''}</dd></div>{/if}
     </dl>
@@ -208,6 +212,7 @@
   dt { color: var(--muted); }
   dd { margin: 0; overflow-wrap: anywhere; }
   .healthy { color: var(--success); }
+  .warning { color: var(--warning); }
   .memory-note { color: var(--muted); }
   .memory-legend { display: flex; flex-wrap: wrap; gap: 0 12px; margin-top: 2px; color: var(--faint); font-size: var(--font-sm); }
   /* The card takes its row's height; a picture fills that height as a square beside the text. */

@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using Sockseek.Api;
 using Sockseek.Cli;
 using Sockseek.Core.Sharing;
+using Sockseek.Persistence.Sharing;
 using Sockseek.Server;
 using Tests.ClientTests;
 using UserInfo = Soulseek.UserInfo;
@@ -86,7 +87,7 @@ public sealed class DaemonConfigWatcherTests
             await fixture.Store("incomplete-album-action", "move:/tmp/failed");
             Assert.AreEqual("move:/tmp/failed", fixture.Setting("incomplete-album-action").Value!.Text);
             await fixture.Store("incomplete-album-action", "auto");
-            Assert.AreEqual(("2", "forever", "off"), (fixture.Setting("min-group-shares").Value!.Text,
+            Assert.AreEqual(("2", "forever", "1d"), (fixture.Setting("min-group-shares").Value!.Text,
                 fixture.Setting("successful-job-retention-days").Value!.Text, fixture.Setting("share-rescan-interval").Value!.Text));
             await fixture.Store("min-group-shares", "2");
             await fixture.Store("successful-job-retention-days", "forever");
@@ -205,17 +206,28 @@ public sealed class DaemonConfigWatcherTests
         using (var png = image.Encode(SKEncodedImageFormat.Png, 100))
             await File.WriteAllBytesAsync(picture, png.ToArray());
         string runtimeConfig = $"upload-slots = 3\nupload-speed-limit-kib = 64\nshare =\n    - {root}\nuser-picture = {picture}\n";
+        SharingRuntime sharing = fixture.Supervisor.Runtime.Sharing!;
+        // Changed shares are scanned again without being asked.
+        Task Rescanned(int files)
+        {
+            var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            sharing.StateChanged += (state, _) =>
+            {
+                if (state.Catalog.FileCount == files && state.ActiveScan is null && state.LastScan is not null)
+                    done.TrySetResult();
+            };
+            return done.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        }
+        Task scanned = Rescanned(1);
         fixture.Write(runtimeConfig + "user-description = updated");
         Assert.IsTrue(await fixture.Watcher.ReloadAsync());
         Assert.IsFalse(fixture.Supervisor.GetStatus().Configuration!.RestartRequired);
-        SharingRuntime sharing = fixture.Supervisor.Runtime.Sharing!;
         Assert.AreEqual(3, sharing.Uploads.GetQueueSnapshot().TotalSlots);
         Assert.AreEqual(64, fixture.Client.LastOptionsPatch!.MaximumUploadSpeed);
         UserInfo info = await sharing.Adapter.ResolveUserInfoAsync("peer", new IPEndPoint(IPAddress.Loopback, 1234));
         Assert.AreEqual("updated", info.Description);
         Assert.IsTrue(info.HasPicture);
-        Assert.IsNull(sharing.Catalogs.CurrentMetadata);
-        await sharing.ScanNowAsync();
+        await scanned;
         Assert.AreEqual(1, sharing.Catalogs.CurrentMetadata!.FileCount);
 
         // Description-only changes retain the loaded image even if its source
@@ -232,14 +244,13 @@ public sealed class DaemonConfigWatcherTests
         Assert.AreSame(appliedLimits, fixture.Client.LastOptionsPatch);
         Assert.AreEqual(0, runtimeUpdates);
 
+        scanned = Rescanned(0);
         fixture.Write(""); // Remove roots and restore the default unlimited speed.
         Assert.IsTrue(await fixture.Watcher.ReloadAsync());
         Assert.AreEqual(int.MaxValue, fixture.Client.LastOptionsPatch!.MaximumUploadSpeed);
         info = await sharing.Adapter.ResolveUserInfoAsync("peer", new IPEndPoint(IPAddress.Loopback, 1234));
         Assert.IsFalse(info.HasPicture);
-        Assert.AreEqual("RescanRequired", sharing.GetSharingState().Reason);
-        Assert.AreEqual(1, sharing.Catalogs.CurrentMetadata.FileCount);
-        await sharing.ScanNowAsync();
+        await scanned;
         Assert.AreEqual(0, sharing.Catalogs.CurrentMetadata!.FileCount);
         Assert.AreEqual(DaemonFeatureState.Disabled, sharing.GetSharingState().State);
 
@@ -360,6 +371,35 @@ public sealed class DaemonConfigWatcherTests
                 CollectionAssert.AreEqual(new[] { "flac" }, fixture.Settings().Search!.PreferredCond!.Formats!.Replace!.ToArray());
             }
         }
+    }
+
+    [TestMethod]
+    public async Task SharesRemovedWhileStoppedAreNoLongerListedAfterAStart()
+    {
+        await using var fixture = new Fixture("", []);
+        string data = System.IO.Path.GetDirectoryName(fixture.Path)!;
+        string root = Directory.CreateDirectory(System.IO.Path.Combine(data, "library")).FullName;
+        File.WriteAllText(System.IO.Path.Combine(root, "shared.txt"), "testing");
+        await using (var earlier = new ShareCatalogManager(System.IO.Path.Combine(data, "sharing")))
+        {
+            await earlier.InitializeAsync();
+            var settings = new SharingSettings
+            {
+                Roots = [new ShareRootSettings { LocalPath = root, Alias = "library", EffectiveAlias = "library" }],
+            };
+            Assert.AreEqual(1, (await new ShareScanCoordinator(earlier).ScanAsync(settings, settings.CatalogFingerprint())).FilesIndexed);
+        }
+
+        await fixture.StartRuntimeAsync();
+        SharingRuntime sharing = fixture.Supervisor.Runtime.Sharing!;
+        var emptied = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Observe(SharingStateDto state)
+        {
+            if (state.Catalog.GenerationId is not null && state.Catalog.FileCount == 0) emptied.TrySetResult();
+        }
+        sharing.StateChanged += (state, _) => Observe(state);
+        Observe(sharing.GetSharingState());
+        await emptied.Task.WaitAsync(TimeSpan.FromSeconds(30));
     }
 
     private sealed class Fixture : IAsyncDisposable

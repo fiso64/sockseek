@@ -237,6 +237,31 @@ public class SoulseekClientManagerTests
     }
 
     [TestMethod]
+    public async Task PortSeemsClosedUntilAPeerConnects()
+    {
+        var settings = new EngineSettings { Username = "user", Password = "pass" };
+        var graceOver = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var manager = new SoulseekClientManager(
+            settings, new MockSoulseekClient([], initialState: SoulseekClientStates.None), null,
+            (delay, ct) => delay == SoulseekClientManager.IncomingConnectionGrace
+                ? graceOver.Task.WaitAsync(ct)
+                : Task.Delay(Timeout.InfiniteTimeSpan, ct));
+        using var changed = new SemaphoreSlim(0);
+        manager.PortReachabilityChanged += () => changed.Release();
+        await manager.EnsureConnectedAndLoggedInAsync(settings);
+        Assert.IsFalse(manager.PortSeemsClosed);
+
+        graceOver.SetResult();
+        Assert.IsTrue(await changed.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.IsTrue(manager.PortSeemsClosed);
+        manager.OnIncomingConnection(new IPEndPoint(IPAddress.Loopback, 1));
+        Assert.IsTrue(manager.PortSeemsClosed);
+        manager.OnIncomingConnection(new IPEndPoint(IPAddress.Parse("203.0.113.1"), 1));
+        Assert.IsTrue(await changed.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.IsFalse(manager.PortSeemsClosed);
+    }
+
+    [TestMethod]
     public async Task ShortLivedLoginsBackOffAndWaitersOnlyResumeAfterSessionSetup()
     {
         var settings = new EngineSettings { Username = "user", Password = "pass" };

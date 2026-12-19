@@ -1,16 +1,19 @@
 # Sharing
 
 1. Add the folders you want to share under **System → Settings → Sharing and Uploads**.
-2. Choose **Rescan shares** on the System page.
-3. Check **System → Shares** to see what other users can browse.
+2. Check **System → Shares** to see what other users can browse.
 
-The folders must be on the machine Sockseek runs on. With Docker, use the path inside the container, such as `/shares`.
+Sockseek scans the folders after each change to these settings. Until the scan finishes, other users see the previous list, but cannot download files that are no longer shared.
+
+With Docker, use the path inside the container, such as `/shares`.
 
 Other users see a shared folder under its own name. To give it another name, put the name in brackets before the path: `[Music]/srv/media/music`.
 
 To hide part of a shared folder, add it to the excluded folders. To hide files by name, add a pattern to the share filter, for example `\.(jpg|png)$` for images.
 
-Sockseek doesn't notice new files by itself, so rescan after adding music, or set a rescan interval such as `12h`.
+Sockseek rescans once a day. To share new files sooner, choose **Rescan shares** on the System page, or set a shorter rescan interval such as `1h`. Each scan opens every shared file, which wakes sleeping drives; set the interval to `off` to scan only at startup and on request.
+
+If a shared folder is missing or empty during a scan, such as on an unmounted drive, its files stay listed and the sharing status reports it. To stop listing them, remove the folder from your shares.
 
 ## Uploads
 

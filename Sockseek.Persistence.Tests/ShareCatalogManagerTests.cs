@@ -19,7 +19,7 @@ public sealed class ShareCatalogManagerTests
         cancellation.Cancel();
 
         await Assert.ThrowsExactlyAsync<OperationCanceledException>(
-            () => manager.InitializeAsync("settings", cancellation.Token).AsTask());
+            () => manager.InitializeAsync(cancellation.Token).AsTask());
     }
 
     [TestMethod]
@@ -27,7 +27,7 @@ public sealed class ShareCatalogManagerTests
     {
         await using var directory = new TemporaryDirectory();
         await using var manager = new ShareCatalogManager(directory.Path);
-        Assert.IsFalse(await manager.InitializeAsync("settings"));
+        Assert.IsFalse(await manager.InitializeAsync());
 
         var first = await CreatePublicationAsync(manager, "settings", 1);
         await manager.PublishAsync(first);
@@ -55,7 +55,7 @@ public sealed class ShareCatalogManagerTests
         Guid currentId;
         await using (var manager = new ShareCatalogManager(directory.Path))
         {
-            await manager.InitializeAsync("settings");
+            await manager.InitializeAsync();
             var current = await CreatePublicationAsync(manager, "settings", 1);
             await manager.PublishAsync(current);
             currentId = current.GenerationId;
@@ -66,7 +66,7 @@ public sealed class ShareCatalogManagerTests
         }
 
         await using var restarted = new ShareCatalogManager(directory.Path);
-        Assert.IsTrue(await restarted.InitializeAsync("settings"));
+        Assert.IsTrue(await restarted.InitializeAsync());
         Assert.AreEqual(currentId, restarted.CurrentMetadata!.GenerationId);
     }
 
@@ -78,7 +78,7 @@ public sealed class ShareCatalogManagerTests
         ShareCatalogPublication second;
         await using (var manager = new ShareCatalogManager(directory.Path))
         {
-            await manager.InitializeAsync("settings");
+            await manager.InitializeAsync();
             first = await CreatePublicationAsync(manager, "settings", 1);
             await manager.PublishAsync(first);
             second = await CreatePublicationAsync(manager, "settings", 2);
@@ -88,26 +88,26 @@ public sealed class ShareCatalogManagerTests
         await File.AppendAllTextAsync(second.BrowseArtifactPath, "corrupt");
 
         await using var restarted = new ShareCatalogManager(directory.Path);
-        Assert.IsTrue(await restarted.InitializeAsync("settings"));
+        Assert.IsTrue(await restarted.InitializeAsync());
         Assert.AreEqual(first.GenerationId, restarted.CurrentMetadata!.GenerationId);
         Assert.IsFalse(File.Exists(second.DatabasePath));
         Assert.IsFalse(File.Exists(second.BrowseArtifactPath));
     }
 
     [TestMethod]
-    public async Task Initialize_RejectsCatalogForDifferentSettings()
+    public async Task Initialize_LoadsCatalogScannedUnderOtherSettings()
     {
         await using var directory = new TemporaryDirectory();
         await using (var manager = new ShareCatalogManager(directory.Path))
         {
-            await manager.InitializeAsync("settings-a");
+            await manager.InitializeAsync();
             await manager.PublishAsync(
                 await CreatePublicationAsync(manager, "settings-a", 1));
         }
 
         await using var restarted = new ShareCatalogManager(directory.Path);
-        Assert.IsFalse(await restarted.InitializeAsync("settings-b"));
-        Assert.IsFalse(restarted.IsReady);
+        Assert.IsTrue(await restarted.InitializeAsync());
+        Assert.AreEqual("settings-a", restarted.CurrentMetadata!.SettingsHash);
     }
 
     [TestMethod]
@@ -120,6 +120,21 @@ public sealed class ShareCatalogManagerTests
         string excluded = System.IO.Path.Combine(rootPath, "Private");
         Directory.CreateDirectory(excluded);
         await File.WriteAllTextAsync(System.IO.Path.Combine(rootPath, "Keep.txt"), "hello");
+        string wave = System.IO.Path.Combine(rootPath, "Tone.wav");
+        byte[] audio = new byte[44 + 8_820];
+        "RIFF"u8.CopyTo(audio);
+        BitConverter.TryWriteBytes(audio.AsSpan(4), audio.Length - 8);
+        "WAVEfmt "u8.CopyTo(audio.AsSpan(8));
+        BitConverter.TryWriteBytes(audio.AsSpan(16), 16);
+        BitConverter.TryWriteBytes(audio.AsSpan(20), (short)1); // PCM
+        BitConverter.TryWriteBytes(audio.AsSpan(22), (short)1); // mono
+        BitConverter.TryWriteBytes(audio.AsSpan(24), 44_100);
+        BitConverter.TryWriteBytes(audio.AsSpan(28), 88_200);
+        BitConverter.TryWriteBytes(audio.AsSpan(32), (short)2);
+        BitConverter.TryWriteBytes(audio.AsSpan(34), (short)16);
+        "data"u8.CopyTo(audio.AsSpan(36));
+        BitConverter.TryWriteBytes(audio.AsSpan(40), 8_820);
+        await File.WriteAllBytesAsync(wave, audio);
         await File.WriteAllTextAsync(System.IO.Path.Combine(rootPath, "Skip.part"), "partial");
         await File.WriteAllTextAsync(System.IO.Path.Combine(excluded, "Secret.txt"), "secret");
 
@@ -140,14 +155,15 @@ public sealed class ShareCatalogManagerTests
 
         await using var manager = new ShareCatalogManager(
             System.IO.Path.Combine(directory.Path, "catalog"));
-        await manager.InitializeAsync("settings");
+        await manager.InitializeAsync();
         var coordinator = new ShareScanCoordinator(manager);
 
         ShareScanResult result = await coordinator.ScanAsync(settings, "settings");
 
         Assert.AreEqual(ShareScanPhase.Completed, coordinator.State.Phase);
         Assert.AreEqual(2, result.DirectoriesVisited);
-        Assert.AreEqual(1, result.FilesIndexed);
+        Assert.AreEqual(2, result.FilesIndexed);
+        Assert.AreEqual(0, result.MetadataFailures);
         Assert.AreEqual(1, result.FilesFiltered);
         Assert.AreEqual(1, result.DirectoriesExcluded);
         Assert.AreEqual(ShareBrowseStatus.Ready, result.ProvisionalMetadata.BrowseStatus);
@@ -167,6 +183,17 @@ public sealed class ShareCatalogManagerTests
             Assert.IsNull(await lease.Reader.ResolveFileAsync(
                 RemotePathKey.Create(@"Public\Private\Secret.txt")));
         }
+
+        // A file of the same size and time is not read for its audio attributes
+        // again: unreadable contents go unnoticed until either changes.
+        DateTime written = File.GetLastWriteTimeUtc(wave);
+        await File.WriteAllBytesAsync(wave, new byte[audio.Length]);
+        File.SetLastWriteTimeUtc(wave, written);
+        ShareScanResult again = await coordinator.ScanAsync(settings, "settings");
+        Assert.AreEqual(2, again.FilesIndexed);
+        Assert.AreEqual(0, again.MetadataFailures);
+        File.SetLastWriteTimeUtc(wave, written.AddSeconds(1));
+        Assert.AreEqual(1, (await coordinator.ScanAsync(settings, "settings")).MetadataFailures);
     }
 
     [TestMethod]
@@ -195,7 +222,7 @@ public sealed class ShareCatalogManagerTests
 
         await using (var manager = new ShareCatalogManager(catalogPath))
         {
-            await manager.InitializeAsync("settings");
+            await manager.InitializeAsync();
             var coordinator = new ShareScanCoordinator(
                 manager,
                 artifactBuilder: new SoulseekBrowseArtifactBuilder(
@@ -216,10 +243,17 @@ public sealed class ShareCatalogManagerTests
                 Assert.ThrowsExactly<InvalidOperationException>(
                     () => lease.OpenBrowseStream(TimeSpan.FromSeconds(1)));
             }
+
+            // The failed browse let go of the catalog, so replacing it twice removes its files.
+            string database = manager.GetGenerationPaths(generationId).DatabasePath;
+            Assert.IsTrue(File.Exists(database));
+            await coordinator.ScanAsync(settings, "settings");
+            generationId = (await coordinator.ScanAsync(settings, "settings")).ProvisionalMetadata.GenerationId;
+            Assert.IsFalse(File.Exists(database));
         }
 
         await using var restarted = new ShareCatalogManager(catalogPath);
-        Assert.IsTrue(await restarted.InitializeAsync("settings"));
+        Assert.IsTrue(await restarted.InitializeAsync());
         Assert.AreEqual(generationId, restarted.CurrentMetadata!.GenerationId);
         Assert.AreEqual(
             ShareBrowseStatus.UnavailableOversize,
@@ -244,7 +278,7 @@ public sealed class ShareCatalogManagerTests
         };
         await using var manager = new ShareCatalogManager(
             System.IO.Path.Combine(directory.Path, "catalog"));
-        await manager.InitializeAsync("settings");
+        await manager.InitializeAsync();
         var coordinator = new ShareScanCoordinator(manager);
 
         ShareScanResult result = await coordinator.ScanAsync(settings, "settings");
@@ -257,6 +291,52 @@ public sealed class ShareCatalogManagerTests
         Assert.AreEqual("root-unavailable", error.Code);
         Assert.AreEqual("Public", error.RelativePath);
         Assert.IsFalse(error.Message.Contains(directory.Path, StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task UnavailableRootKeepsItsFilesFromTheLastScan(bool emptyMountPoint)
+    {
+        await using var directory = new TemporaryDirectory();
+        ShareRootSettings Root(string name)
+        {
+            string path = System.IO.Path.Combine(directory.Path, name);
+            Directory.CreateDirectory(System.IO.Path.Combine(path, "Album"));
+            File.WriteAllText(System.IO.Path.Combine(path, "Album", "one.txt"), name);
+            File.WriteAllText(System.IO.Path.Combine(path, "two.tmp"), name);
+            return new ShareRootSettings { LocalPath = path, Alias = name, EffectiveAlias = name };
+        }
+        ShareRootSettings drive = Root("Drive"), local = Root("Local");
+        var settings = new SharingSettings { Roots = [drive, local] };
+        await using var manager = new ShareCatalogManager(System.IO.Path.Combine(directory.Path, "catalog"));
+        await manager.InitializeAsync();
+        var coordinator = new ShareScanCoordinator(manager);
+        Assert.AreEqual(4, (await coordinator.ScanAsync(settings, "settings")).FilesIndexed);
+
+        string offline = drive.LocalPath + "-offline";
+        Directory.Move(drive.LocalPath, offline);
+        if (emptyMountPoint) Directory.CreateDirectory(drive.LocalPath);
+        await File.WriteAllTextAsync(System.IO.Path.Combine(local.LocalPath, "new.txt"), "new");
+        settings.Filters = [@"\.tmp$"];
+        // Twice: what was kept once must survive the next scan as well.
+        for (int scan = 0; scan < 2; scan++)
+        {
+            ShareScanResult result = await coordinator.ScanAsync(settings, "settings");
+            Assert.AreEqual(3, result.FilesIndexed);
+            Assert.AreEqual(("root-unavailable", "Drive"), (result.Errors.Single().Code, result.Errors.Single().RelativePath));
+            Assert.IsTrue(manager.TryAcquire(out var lease));
+            using (lease)
+            {
+                Assert.IsNotNull(await lease!.Reader.ResolveFileAsync(RemotePathKey.Create(@"Drive\Album\one.txt")));
+                Assert.IsNull(await lease.Reader.ResolveFileAsync(RemotePathKey.Create(@"Drive\two.tmp")));
+                Assert.IsNotNull(await lease.Reader.ResolveFileAsync(RemotePathKey.Create(@"Local\new.txt")));
+            }
+        }
+
+        if (emptyMountPoint) Directory.Delete(drive.LocalPath);
+        Directory.Move(offline, drive.LocalPath);
+        Assert.AreEqual(0, (await coordinator.ScanAsync(settings, "settings")).Errors.Count);
     }
 
     private static async ValueTask<ShareCatalogPublication> CreatePublicationAsync(

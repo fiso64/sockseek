@@ -13,7 +13,7 @@ Sockseek will look for a file named `sockseek.conf` in the following locations:
 
 Use `--config <path>` to choose a config file, `--config none` or `--no-config` to skip config loading.
 
-The daemon automatically reloads config changes; share changes require a rescan, and some settings still require a restart. Changes made on the Settings page are kept separately: see [settings](./settings.md).
+The daemon automatically reloads config changes; share changes start a rescan, and some settings still require a restart. Changes made on the Settings page are kept separately: see [settings](./settings.md).
 
 ## Syntax
 

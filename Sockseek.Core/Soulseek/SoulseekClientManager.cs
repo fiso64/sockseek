@@ -38,6 +38,9 @@ public class SoulseekClientManager : IDisposable, IAsyncDisposable
     // How long a transfer connection may take to arrive, including a firewalled
     // peer connecting back through the server (Nicotine+ waits 20 seconds).
     internal const int TransferConnectTimeoutMilliseconds = 20_000;
+    // Every connection we open also asks the peer to connect back, so an open
+    // port is used soon after login. Nothing for this long means it is closed.
+    internal static readonly TimeSpan IncomingConnectionGrace = TimeSpan.FromMinutes(15);
     private const string KickedFromServerMessage =
         "Soulseek server kicked this client, probably because the same account logged in elsewhere.";
 
@@ -67,6 +70,13 @@ public class SoulseekClientManager : IDisposable, IAsyncDisposable
 
     public event Action<SoulseekClientStates>? StateChanged;
     public event Action<ISoulseekClient>? ClientCreated;
+    public event Action? PortReachabilityChanged;
+
+    private volatile bool incomingConnectionSeen;
+    private volatile bool portSeemsClosed;
+
+    /// <summary>Whether no peer has connected to the listening port although there was time for it.</summary>
+    public bool PortSeemsClosed => portSeemsClosed;
 
     public ISoulseekClient? Client => _client;
 
@@ -349,6 +359,8 @@ public class SoulseekClientManager : IDisposable, IAsyncDisposable
             SoulseekLogMessages.LoginCompleted(logger, _client.IPEndPoint, loginAttempts, (long)Stopwatch.GetElapsedTime(since).TotalMilliseconds);
             loginAttempts = 0;
             StartMonitoring();
+            if (_initialSettings.Listen && !incomingConnectionSeen && _monitorCts is { } monitor)
+                _ = ExpectIncomingConnectionAsync(monitor.Token);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
@@ -503,6 +515,35 @@ public class SoulseekClientManager : IDisposable, IAsyncDisposable
         }
     }
 
+    private async Task ExpectIncomingConnectionAsync(CancellationToken cancellationToken)
+    {
+        Task sessionReady = _readyTcs.Task;
+        try { await monitorDelay(IncomingConnectionGrace, cancellationToken).ConfigureAwait(false); }
+        catch (OperationCanceledException) { return; }
+        // A login that replaced this one has its own wait.
+        if (incomingConnectionSeen || portSeemsClosed || !IsConnectedAndLoggedIn || _readyTcs.Task != sessionReady)
+            return;
+        portSeemsClosed = true;
+        if (incomingConnectionSeen)
+            portSeemsClosed = false;
+        PortReachabilityChanged?.Invoke();
+    }
+
+    internal void OnIncomingConnection(System.Net.EndPoint? peer)
+    {
+        // Local health checks say nothing about the port. Private addresses
+        // count: container networks can hide a peer's address behind one.
+        if (incomingConnectionSeen || peer is not System.Net.IPEndPoint { Address: var address }
+            || System.Net.IPAddress.IsLoopback(address))
+            return;
+        incomingConnectionSeen = true;
+        if (!portSeemsClosed)
+            return;
+        portSeemsClosed = false;
+        // Not on the connection's own path: observers must not delay or fail it.
+        _ = Task.Run(() => PortReachabilityChanged?.Invoke());
+    }
+
     public async Task UpdateUploadSpeedLimitAsync(int? kibPerSecond, CancellationToken cancellationToken = default)
     {
         // Soulseek.NET accepts KiB/s here, unlike search responses (bytes/s).
@@ -546,7 +587,8 @@ public class SoulseekClientManager : IDisposable, IAsyncDisposable
             int startingToken = CreateRandomStartingToken();
             return new SoulseekClient(
                 SockseekSoulseekClientIdentity.MinorVersion,
-                CreateClientOptions(settings, startingToken, inboundRouter, localProfile, maximumUploadSpeed));
+                CreateClientOptions(settings, startingToken, inboundRouter, localProfile, maximumUploadSpeed,
+                    socket => OnIncomingConnection(socket.RemoteEndPoint)));
         }
     }
 
@@ -558,7 +600,8 @@ public class SoulseekClientManager : IDisposable, IAsyncDisposable
         int startingToken,
         ISoulseekInboundRequestRouter? inboundRouter = null,
         LocalUserProfile? localProfile = null,
-        int? maximumUploadSpeedOverride = null)
+        int? maximumUploadSpeedOverride = null,
+        Action<Socket>? onIncomingConnection = null)
     {
         // Soulseek.NET 10.0.2 races direct and indirect peer connections. If the direct
         // connection wins while the indirect request is being written to the server,
@@ -623,11 +666,14 @@ public class SoulseekClientManager : IDisposable, IAsyncDisposable
             peerConnectionOptions: peerConnectionOptions,
             transferConnectionOptions: transferConnectionOptions,
             serverConnectionOptions: serverConnectionOptions,
+            // Used only for sockets the listener accepted.
+            incomingConnectionOptions: new ConnectionOptions(configureSocket: onIncomingConnection),
             listenPort: settings.ListenPort,
             maximumConcurrentSearches: int.MaxValue, // this is limited later in the searcher code
             maximumConcurrentUploads: int.MaxValue, // UploadScheduler owns admission, including live slot changes.
             maximumUploadSpeed: maximumUploadSpeed,
             searchResponseResolver: searchResolver,
+            searchResponseCache: searchResolver is null ? null : new LateSearchResponses(),
             browseResponseResolver: browseResolver,
             directoryContentsResolver: directoryResolver,
             userInfoResolver: resolvedUserInfo,
@@ -667,6 +713,43 @@ public class SoulseekClientManager : IDisposable, IAsyncDisposable
                 foreach (var entry in entries)
                     if (entry.Value.Expires <= now) entries.TryRemove(entry);
             entries[username] = (endPoint, now + LifetimeMilliseconds);
+        }
+    }
+
+    /// <summary>
+    /// Search replies whose searcher could not be reached in time. A firewalled
+    /// searcher connects back through the server, sometimes after we stopped
+    /// waiting; the library then sends the reply kept here. Bounded: a reply
+    /// that does not fit is dropped, as all were before.
+    /// </summary>
+    private sealed class LateSearchResponses : ISearchResponseCache
+    {
+        private const long LifetimeMilliseconds = 60_000;
+        private const int MaximumEntries = 256;
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<int, ((string Username, int Token, string Query, SearchResponse SearchResponse) Response, long Expires)> entries = new();
+
+        public void AddOrUpdate(int responseToken, (string Username, int Token, string Query, SearchResponse SearchResponse) response)
+        {
+            long now = Environment.TickCount64;
+            // Replies can hold hundreds of files each, so expired ones go at once.
+            foreach (var entry in entries)
+                if (entry.Value.Expires <= now) entries.TryRemove(entry);
+            if (entries.Count >= MaximumEntries) return;
+            entries[responseToken] = (response, now + LifetimeMilliseconds);
+        }
+
+        public bool TryGet(int responseToken, out (string Username, int Token, string Query, SearchResponse SearchResponse) response)
+        {
+            bool found = entries.TryGetValue(responseToken, out var entry) && entry.Expires > Environment.TickCount64;
+            response = found ? entry.Response : default;
+            return found;
+        }
+
+        public bool TryRemove(int responseToken, out (string Username, int Token, string Query, SearchResponse SearchResponse) response)
+        {
+            bool found = entries.TryRemove(responseToken, out var entry) && entry.Expires > Environment.TickCount64;
+            response = found ? entry.Response : default;
+            return found;
         }
     }
 

@@ -2277,9 +2277,10 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
 .user-browser-heading .page-heading-title { flex: 1 1 auto; }
 .user-lookup { position: relative; display: flex; flex: 0 1 26rem; min-width: 12rem; }
 /* The users opened before: quiet menu rows, each with its remove button at the end. */
-.user-lookup-history { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; right: 0; max-height: min(320px, 50vh); margin: 0; padding: 4px; overflow-y: auto; list-style: none; border-radius: var(--radius-md); }
-.user-lookup-history > li { position: relative; }
-.user-lookup-history .menu-item { display: block; width: 100%; padding: 6px 34px 6px 10px; overflow: hidden; color: var(--muted); font-size: var(--font-sm); text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.user-lookup-history { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; right: 0; --user-history-row: 28px; max-height: calc(5 * var(--user-history-row) + 10px); margin: 0; padding: 4px; overflow-y: auto; list-style: none; border-radius: var(--radius-md); }
+/* Rows have a set height, so the list shows five of them before it scrolls. */
+.user-lookup-history > li { position: relative; height: var(--user-history-row); }
+.user-lookup-history .menu-item { display: block; width: 100%; height: 100%; padding: 0 34px 0 10px; overflow: hidden; color: var(--muted); font-size: var(--font-sm); text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .user-lookup-history .menu-item:is(:hover, .active) { color: var(--text); }
 .user-lookup-remove { position: absolute; z-index: 2; top: 50%; right: 4px; width: 24px; height: 24px; display: grid; place-items: center; padding: 0; transform: translateY(-50%); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted); opacity: 0; cursor: pointer; --app-icon-size: 13px; }
 .user-lookup-history > li:hover > .user-lookup-remove, .user-lookup-history .menu-item.active + .user-lookup-remove { opacity: 1; }

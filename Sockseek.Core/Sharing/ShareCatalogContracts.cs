@@ -4,6 +4,8 @@ namespace Sockseek.Core.Sharing;
 
 public static class ShareCatalogVersions
 {
+    // Raise it too when ShareAudioMetadata reads attributes differently: a
+    // scan otherwise keeps those of unchanged files from the last catalog.
     public const int Schema = 8;
     public const int BrowseWire = 1;
 }
@@ -90,11 +92,15 @@ public interface IShareCatalogReader : IAsyncDisposable
         RemotePathKey remotePath,
         CancellationToken cancellationToken = default);
 
-    /// <summary>Returns up to limit wire files after excluding ordinal case-insensitive path substrings.</summary>
+    /// <summary>
+    /// Returns up to limit wire files, leaving out paths that hold an excluded
+    /// whole word or, anywhere in them, an excluded phrase (both ignoring case).
+    /// </summary>
     ValueTask<IReadOnlyList<Soulseek.File>> SearchAsync(
         string query,
         int limit,
-        IReadOnlyList<string> exclusions,
+        IReadOnlyList<string> excludedWords,
+        IReadOnlyList<string> excludedPhrases,
         CancellationToken cancellationToken = default);
 
     ValueTask<ShareCatalogBrowseDirectory?> GetDirectoryAsync(
@@ -113,9 +119,7 @@ public interface IShareCatalogLease : IAsyncDisposable, IDisposable
 
     ShareCatalogMetadata Metadata { get; }
 
-    ShareBrowseStream OpenBrowseStream(
-        TimeSpan idleTimeout,
-        Action? releasePermit = null);
+    ShareBrowseStream OpenBrowseStream(TimeSpan idleTimeout);
 }
 
 public interface IShareCatalogProvider

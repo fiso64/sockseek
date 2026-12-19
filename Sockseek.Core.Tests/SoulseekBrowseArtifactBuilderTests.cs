@@ -119,7 +119,8 @@ public sealed class SoulseekBrowseArtifactBuilderTests
         public ValueTask<IReadOnlyList<Soulseek.File>> SearchAsync(
             string query,
             int limit,
-            IReadOnlyList<string> exclusions,
+            IReadOnlyList<string> excludedWords,
+            IReadOnlyList<string> excludedPhrases,
             CancellationToken cancellationToken = default)
             => ValueTask.FromResult<IReadOnlyList<Soulseek.File>>([]);
 

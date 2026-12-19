@@ -48,6 +48,8 @@ public enum UploadAdmissionRejection
     InvalidRequest,
     Denied,
     NotShared,
+    /// <summary>The whole shared folder is missing or empty, such as on an unmounted drive.</summary>
+    FolderUnavailable,
     Unavailable,
 }
 
@@ -110,6 +112,14 @@ public interface IUploadProtocolInvoker
     Task WaitForSessionAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
     bool HasSession => true;
+
+    /// <summary>Tells a peer that a queued file failed, without offering it, so that it asks again. Never throws.</summary>
+    Task ReportFailedAsync(string username, string remotePath, long sizeBytes) => Task.CompletedTask;
+
+    /// <summary>The server's average upload speed for this account, in bytes per second; 0 while unknown.</summary>
+    int ServerUploadSpeed => 0;
+
+    Task RefreshServerUploadSpeedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 }
 
 public sealed class SoulseekUploadProtocolInvoker(
@@ -118,6 +128,48 @@ public sealed class SoulseekUploadProtocolInvoker(
     public Task WaitForSessionAsync(CancellationToken cancellationToken) => manager.WaitUntilReadyAsync(cancellationToken);
 
     public bool HasSession => manager.IsConnectedAndLoggedIn;
+
+    public async Task ReportFailedAsync(string username, string remotePath, long sizeBytes)
+    {
+        if (manager.Client is not { } client)
+            return;
+        try
+        {
+            // Soulseek.NET cannot send the message by itself, only after an
+            // upload fails: this one does before the peer is offered the file.
+            await client.UploadAsync(username, remotePath, sizeBytes,
+                _ => Task.FromException<Stream>(new IOException("The file is unavailable.")),
+                options: new TransferOptions(slotAwaiter: (_, _) =>
+                    Task.FromException(new IOException("The file is unavailable.")))).ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            logger?.LogDebug(exception, "Reported a queued upload as failed to its peer");
+        }
+    }
+
+    private int serverUploadSpeed;
+
+    public int ServerUploadSpeed => Volatile.Read(ref serverUploadSpeed);
+
+    public async Task RefreshServerUploadSpeedAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            // The server does not answer a request sent while login is still being set up.
+            await manager.WaitUntilReadyAsync(cancellationToken).ConfigureAwait(false);
+            if (manager.Client is not { } client || manager.LoggedInUsername is not { } username)
+                return;
+            UserStatistics statistics = await client.GetUserStatisticsAsync(username, cancellationToken).ConfigureAwait(false);
+            Volatile.Write(ref serverUploadSpeed, Math.Max(0, statistics.AverageSpeed));
+            logger?.LogDebug("Server reports this account's average upload speed as {BytesPerSecond} B/s", statistics.AverageSpeed);
+        }
+        catch (Exception exception)
+        {
+            // The last known speed stays advertised; the next login or upload asks again.
+            logger?.LogDebug(exception, "Could not read this account's upload speed from the server");
+        }
+    }
 
     public async Task<UploadProtocolOutcome> UploadAsync(
         string username,
@@ -194,7 +246,11 @@ public sealed class SoulseekUploadProtocolInvoker(
     {
         // Reporting a completed transfer's measured speed must not hold its slot
         // or turn a successful upload into a failure if the server disconnects.
-        try { await client.SendUploadSpeedAsync(speed, cancellationToken).ConfigureAwait(false); }
+        try
+        {
+            await client.SendUploadSpeedAsync(speed, cancellationToken).ConfigureAwait(false);
+            await RefreshServerUploadSpeedAsync(cancellationToken).ConfigureAwait(false);
+        }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
         catch (Exception exception)
         {
@@ -301,15 +357,36 @@ public sealed class UploadCoordinator : IAsyncDisposable
     public event Action<UploadTransferSnapshot>? TransferChanged;
     public event Action? QueueChanged;
 
+    private ShareScope? scope;
+
+    /// <summary>
+    /// The current share settings. The catalog may come from an earlier scan:
+    /// its listings stay until the next one, but a file those settings no
+    /// longer share is not uploaded (as in Nicotine+).
+    /// </summary>
+    public ShareScope? Scope
+    {
+        get => Volatile.Read(ref scope);
+        set => Volatile.Write(ref scope, value);
+    }
+
+    private bool IsShared(ShareCatalogResolvedFile file) => Scope?.Covers(file) ?? true;
+
     public void SetSlots(int slots)
     {
         Dispatch(scheduler.SetSlots(slots));
         PublishQueueChanged();
     }
 
-    // Unknown until this process completes an upload; a configured limit is not
-    // evidence of available bandwidth. No request or persistent cache per search.
-    public int MeasuredUploadSpeed => Volatile.Read(ref measuredUploadSpeed);
+    // Like Nicotine+, the server's average for this account: known from login,
+    // and what peers see in our user statistics. An account the server has no
+    // speed for yet advertises its last completed upload. A configured limit is
+    // not evidence of available bandwidth.
+    public int AdvertisedUploadSpeed
+        => protocol.ServerUploadSpeed is > 0 and int server ? server : Volatile.Read(ref measuredUploadSpeed);
+
+    public Task RefreshServerUploadSpeedAsync(CancellationToken cancellationToken = default)
+        => protocol.RefreshServerUploadSpeedAsync(cancellationToken);
 
     public ValueTask<UploadCoordinatorAdmission> AdmitAsync(
         string username,
@@ -361,6 +438,8 @@ public sealed class UploadCoordinator : IAsyncDisposable
                         : UploadAdmissionRejection.Unavailable,
                     peerHash);
             }
+            if (!IsShared(resolved))
+                return Rejected(UploadAdmissionRejection.NotShared, peerHash);
             // The catalog keeps a deleted or changed file until the next rescan.
             // "File not shared." stops the peer asking again for it.
             try
@@ -369,7 +448,9 @@ public sealed class UploadCoordinator : IAsyncDisposable
             }
             catch (SharedFileOpenException)
             {
-                return Rejected(UploadAdmissionRejection.NotShared, peerHash);
+                return Rejected(IsFolderUnavailable(resolved)
+                    ? UploadAdmissionRejection.FolderUnavailable
+                    : UploadAdmissionRejection.NotShared, peerHash);
             }
 
             var request = new UploadAdmissionRequest(
@@ -673,9 +754,21 @@ public sealed class UploadCoordinator : IAsyncDisposable
                 item.Request.RemotePathKey,
                 stall.Token).ConfigureAwait(false);
             EnsureSameFile(item, current);
+            if (!IsShared(current!))
+                throw new UploadDomainException(UploadFailureReason.NotShared);
             // Like Nicotine+, open the file before contacting the peer: a file
             // that fails only after the peer connected makes it queue the file again.
-            opened = OpenShared(current!);
+            try
+            {
+                opened = OpenShared(current!);
+            }
+            catch (SharedFileOpenException) when (IsFolderUnavailable(current!))
+            {
+                // The peer asks again, and admission then answers that it can
+                // retry later. Not awaited: it must not hold this slot.
+                _ = protocol.ReportFailedAsync(item.Request.Username, item.Request.RemotePath, item.Request.SizeBytes);
+                throw;
+            }
             OpenedSharedFile file = opened;
 
             UploadProtocolOutcome outcome = await protocol.UploadAsync(
@@ -800,6 +893,9 @@ public sealed class UploadCoordinator : IAsyncDisposable
             Dispatch(mutation.Grants);
         }
     }
+
+    private static bool IsFolderUnavailable(ShareCatalogResolvedFile file)
+        => ShareScanner.ProbeRoot(file.Root.LocalPath) is not null;
 
     private static OpenedSharedFile OpenShared(ShareCatalogResolvedFile current)
         => SafeSharedFileOpener.Open(

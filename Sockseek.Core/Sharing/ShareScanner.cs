@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Runtime.ExceptionServices;
-using System.Text.RegularExpressions;
 using System.Threading.Channels;
 using Sockseek.Core.Settings;
 using Sockseek.Core.Services;
@@ -39,6 +38,8 @@ public sealed record ShareScanResult(
 /// </summary>
 public sealed class ShareScanner
 {
+    public const string RootUnavailable = "root-unavailable";
+    private const string EmptyRoot = "The configured root is empty.";
     private const int MaximumErrorSamples = 100;
     private static readonly int MetadataWorkerCount =
         Math.Clamp(Environment.ProcessorCount, 1, 16);
@@ -49,18 +50,14 @@ public sealed class ShareScanner
         Guid generationId,
         string settingsHash,
         CancellationToken cancellationToken = default,
-        Action<ShareScanProgress>? progress = null)
+        Action<ShareScanProgress>? progress = null,
+        IShareCatalogReader? previous = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(writer);
         ArgumentException.ThrowIfNullOrWhiteSpace(settingsHash);
         var started = System.Diagnostics.Stopwatch.StartNew();
-        Regex[] filters = settings.Filters
-            .Select(SharingSettingsValidator.CompileFilter)
-            .ToArray();
-        var exclusions = new HashSet<string>(
-            settings.ExcludedDirectories.Select(Path.GetFullPath),
-            LocalPathComparer);
+        var scope = new ShareScope(settings);
         int capacity = Math.Clamp(MetadataWorkerCount * 8, 32, 256);
         var candidates = Channel.CreateBounded<FileCandidate>(
             new BoundedChannelOptions(capacity)
@@ -101,13 +98,15 @@ public sealed class ShareScanner
         Task writerFailureMonitor = CancelPipelineOnFailureAsync(writerTask, pipelineStop);
         Task workerFailureMonitor = CancelPipelineOnFailureAsync(allWorkers, pipelineStop);
 
+        var scannedRoots = new List<ShareRootSettings>();
         Exception? discoveryFailure = null;
         try
         {
             await DiscoverAsync(
                 settings,
-                exclusions,
-                filters,
+                scope,
+                previous,
+                scannedRoots,
                 candidates.Writer,
                 records.Writer,
                 counters,
@@ -152,6 +151,10 @@ public sealed class ShareScanner
         if (failure is not null)
             ExceptionDispatchInfo.Capture(failure).Throw();
         cancellationToken.ThrowIfCancellationRequested();
+        // A folder lost while it was being scanned left an unknown part of its
+        // files out. The last catalog is better than that: fail and keep it.
+        if (previous is not null && scannedRoots.Any(root => ProbeRoot(root.LocalPath) is not null))
+            throw new IOException("A shared folder became unavailable during the scan.");
         progressReporter.Report(force: true);
 
         started.Stop();
@@ -200,8 +203,9 @@ public sealed class ShareScanner
 
     private static async Task DiscoverAsync(
         SharingSettings settings,
-        HashSet<string> exclusions,
-        Regex[] filters,
+        ShareScope scope,
+        IShareCatalogReader? previous,
+        List<ShareRootSettings> scannedRoots,
         ChannelWriter<FileCandidate> candidates,
         ChannelWriter<CatalogRecord> records,
         ScanCounters counters,
@@ -214,26 +218,33 @@ public sealed class ShareScanner
         foreach (var configured in settings.Roots)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            string? rootError = null;
-            try
+            string? rootError = ProbeRoot(configured.LocalPath);
+            if (rootError != null && previous is not null)
             {
-                var attributes = File.GetAttributes(configured.LocalPath);
-                if ((attributes & FileAttributes.Directory) == 0)
-                    rootError = "The configured root is not a directory.";
+                long carriedRootId = rootId + 1;
+                (bool carried, directoryId) = await CarryOverRootAsync(
+                    previous, scope, configured, carriedRootId, directoryId,
+                    records, counters, progress, cancellationToken).ConfigureAwait(false);
+                if (carried)
+                {
+                    rootId = carriedRootId;
+                    Interlocked.Increment(ref counters.IoFailures);
+                    Record(errors, RootUnavailable, configured.EffectiveAlias,
+                        $"{rootError} Its files from the last scan are kept.");
+                    continue;
+                }
             }
-            catch (Exception ex) when (IsExpectedIo(ex))
-            {
-                rootError = $"Configured root could not be read ({ex.GetType().Name}).";
-            }
-            if (rootError != null)
+            if (rootError != null && rootError != EmptyRoot)
             {
                 Interlocked.Increment(ref counters.IoFailures);
                 Interlocked.Increment(ref counters.EntriesSkipped);
-                Record(errors, "root-unavailable", configured.EffectiveAlias, rootError);
+                Record(errors, RootUnavailable, configured.EffectiveAlias, rootError);
                 progress.Report();
                 continue;
             }
 
+            if (rootError is null)
+                scannedRoots.Add(configured);
             var root = new ShareCatalogRoot(
                 ++rootId,
                 configured.EffectiveAlias,
@@ -260,7 +271,8 @@ public sealed class ShareScanner
                 stack.Push(OpenDirectory(
                     configured.LocalPath,
                     "",
-                    rootDirectory));
+                    rootDirectory,
+                    await PreviousFilesAsync(previous, rootDirectory, cancellationToken).ConfigureAwait(false)));
 
                 while (stack.TryPeek(out DirectoryFrame? frame))
                 {
@@ -280,7 +292,7 @@ public sealed class ShareScanner
                             Interlocked.Increment(ref counters.EntriesSkipped);
                             Record(
                                 errors,
-                                "root-unavailable",
+                                RootUnavailable,
                                 configured.EffectiveAlias,
                                 $"Configured root could not be enumerated ({ex.GetType().Name}).");
                         }
@@ -318,17 +330,17 @@ public sealed class ShareScanner
                         continue;
                     }
 
-                    string entryRemote = CombineRemote(
+                    string entryRemote = ShareScope.CombineRemote(
                         configured.EffectiveAlias,
                         entryRelative);
                     if (isDirectory)
                     {
-                        if (exclusions.Contains(Path.GetFullPath(entry)))
+                        if (scope.IsExcludedDirectory(entry))
                         {
                             Interlocked.Increment(ref counters.DirectoriesExcluded);
                             continue;
                         }
-                        if (IsFiltered(filters, entryRemote))
+                        if (scope.IsFiltered(entryRemote))
                         {
                             Interlocked.Increment(ref counters.DirectoriesExcluded);
                             continue;
@@ -352,7 +364,8 @@ public sealed class ShareScanner
                         DirectoryFrame childFrame;
                         try
                         {
-                            childFrame = OpenDirectory(entry, entryRelative, child);
+                            childFrame = OpenDirectory(entry, entryRelative, child,
+                                await PreviousFilesAsync(previous, child, cancellationToken).ConfigureAwait(false));
                         }
                         catch (Exception ex) when (IsExpectedIo(ex))
                         {
@@ -368,7 +381,7 @@ public sealed class ShareScanner
                         continue;
                     }
 
-                    if (IsFiltered(filters, entryRemote))
+                    if (scope.IsFiltered(entryRemote))
                     {
                         Interlocked.Increment(ref counters.FilesFiltered);
                         continue;
@@ -388,7 +401,8 @@ public sealed class ShareScanner
                             frame.Directory,
                             entryRelative,
                             entryRemote,
-                            fileRemoteKey),
+                            fileRemoteKey,
+                            frame.Previous?.GetValueOrDefault(entryRelative)),
                         cancellationToken).ConfigureAwait(false);
                 }
             }
@@ -400,14 +414,131 @@ public sealed class ShareScanner
         }
     }
 
+    /// <summary>Why a shared folder cannot be scanned, or null. An empty one may be an unmounted drive.</summary>
+    internal static string? ProbeRoot(string path)
+    {
+        try
+        {
+            if ((File.GetAttributes(path) & FileAttributes.Directory) == 0)
+                return "The configured root is not a directory.";
+            return Directory.EnumerateFileSystemEntries(path).Any() ? null : EmptyRoot;
+        }
+        catch (Exception ex) when (IsExpectedIo(ex))
+        {
+            return $"Configured root could not be read ({ex.GetType().Name}).";
+        }
+    }
+
+    /// <summary>
+    /// Copies an unavailable folder's entries from the last catalog, less what
+    /// the settings no longer share. Writes nothing when it had no files.
+    /// </summary>
+    private static async Task<(bool Carried, long DirectoryId)> CarryOverRootAsync(
+        IShareCatalogReader previous,
+        ShareScope scope,
+        ShareRootSettings configured,
+        long rootId,
+        long directoryId,
+        ChannelWriter<CatalogRecord> records,
+        ScanCounters counters,
+        ScanProgressReporter progress,
+        CancellationToken cancellationToken)
+    {
+        string alias = configured.EffectiveAlias;
+        // Directories wait for the first file, which proves there is something
+        // to keep and that the alias still names the same local folder.
+        var waiting = new List<CatalogRecord>
+        {
+            new RootRecord(new ShareCatalogRoot(rootId, alias, configured.LocalPath, RemotePathKey.CreateAlias(alias))),
+        };
+        bool carried = false;
+        bool covered = false;
+        await foreach (ShareCatalogBrowseRow row in previous.EnumerateBrowseRowsAsync(cancellationToken).ConfigureAwait(false))
+        {
+            if (row is ShareCatalogBrowseDirectoryRow { Directory: var directory })
+            {
+                covered = (directory.RemotePath == alias
+                        || directory.RemotePath.StartsWith(alias + "\\", StringComparison.Ordinal))
+                    && scope.CoversDirectory(configured.LocalPath, alias, directory.RelativePath);
+                if (!covered)
+                    continue;
+                var record = new DirectoryRecord(directory with { DirectoryId = ++directoryId, RootId = rootId });
+                if (carried)
+                    await WriteDirectoryAsync(record).ConfigureAwait(false);
+                else
+                    waiting.Add(record);
+            }
+            else if (covered && row is ShareCatalogBrowseFileRow { File: var file } && !scope.IsFiltered(file.RemotePath))
+            {
+                if (!carried)
+                {
+                    var resolved = await previous.ResolveFileAsync(file.ComparisonPath, cancellationToken).ConfigureAwait(false);
+                    if (resolved is null || !ShareScope.LocalPathComparer.Equals(resolved.Root.LocalPath, configured.LocalPath))
+                        return (false, directoryId);
+                    carried = true;
+                    foreach (CatalogRecord record in waiting)
+                        await WriteDirectoryAsync(record).ConfigureAwait(false);
+                    waiting.Clear();
+                }
+                await records.WriteAsync(
+                    new FileRecord(file with
+                    {
+                        FileId = Interlocked.Increment(ref counters.NextFileId),
+                        RootId = rootId,
+                        DirectoryId = directoryId,
+                    }),
+                    cancellationToken).ConfigureAwait(false);
+                Interlocked.Increment(ref counters.FilesIndexed);
+                Interlocked.Add(ref counters.BytesIndexed, file.SizeBytes);
+                progress.Report();
+            }
+        }
+        return (carried, directoryId);
+
+        async ValueTask WriteDirectoryAsync(CatalogRecord record)
+        {
+            await records.WriteAsync(record, cancellationToken).ConfigureAwait(false);
+            if (record is DirectoryRecord)
+                Interlocked.Increment(ref counters.DirectoriesVisited);
+        }
+    }
+
     private static DirectoryFrame OpenDirectory(
         string path,
         string relativePath,
-        ShareCatalogDirectory directory)
+        ShareCatalogDirectory directory,
+        Dictionary<string, ShareCatalogFile>? previous)
         => new(
             relativePath,
             directory,
-            Directory.EnumerateFileSystemEntries(path).GetEnumerator());
+            Directory.EnumerateFileSystemEntries(path).GetEnumerator(),
+            previous);
+
+    // The last scan's files of one directory, in one query, so that an
+    // unchanged file keeps its audio attributes without being read again.
+    private static async ValueTask<Dictionary<string, ShareCatalogFile>?> PreviousFilesAsync(
+        IShareCatalogReader? previous,
+        ShareCatalogDirectory directory,
+        CancellationToken cancellationToken)
+    {
+        if (previous is null)
+            return null;
+        try
+        {
+            if (await previous.GetDirectoryAsync(directory.ComparisonPath, cancellationToken).ConfigureAwait(false)
+                is not { Files.Count: > 0 } known)
+                return null;
+            var files = new Dictionary<string, ShareCatalogFile>(known.Files.Count, StringComparer.Ordinal);
+            foreach (ShareCatalogFile file in known.Files)
+                files[file.RelativePath] = file;
+            return files;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // An unreadable earlier catalog only costs reading these files again.
+            return null;
+        }
+    }
 
     private static async Task ReadMetadataAsync(
         ChannelReader<FileCandidate> candidates,
@@ -425,7 +556,14 @@ public sealed class ShareScanner
                     candidate.Root.LocalPath,
                     candidate.RelativePath);
                 IReadOnlyList<ShareFileAttribute> attributes = [];
-                if (Utils.IsMusicFile(candidate.RelativePath))
+                // A file whose attributes could not be read last time is tried again.
+                if (candidate.Previous is { Attributes.Count: > 0 } known
+                    && known.SizeBytes == opened.Fingerprint.SizeBytes
+                    && known.ModifiedAtUtc == opened.Fingerprint.LastWriteTimeUtc)
+                {
+                    attributes = known.Attributes;
+                }
+                else if (Utils.IsMusicFile(candidate.RelativePath))
                 {
                     try
                     {
@@ -544,17 +682,6 @@ public sealed class ShareScanner
         return !OperatingSystem.IsWindows() && name.StartsWith(".", StringComparison.Ordinal);
     }
 
-    private static bool IsFiltered(Regex[] filters, string remotePath)
-    {
-        foreach (var filter in filters)
-        {
-            // A timeout intentionally escapes and fails the staging generation.
-            if (filter.IsMatch(remotePath))
-                return true;
-        }
-        return false;
-    }
-
     private static bool TryCreateRemotePathKey(
         string remotePath,
         string relativePath,
@@ -579,15 +706,6 @@ public sealed class ShareScanner
             return false;
         }
     }
-
-    private static string CombineRemote(string alias, string relative)
-        => relative.Length == 0
-            ? alias
-            : $"{alias}\\{ToRemoteSeparators(relative)}";
-
-    private static string ToRemoteSeparators(string path)
-        => path.Replace(Path.DirectorySeparatorChar, '\\')
-            .Replace(Path.AltDirectorySeparatorChar, '\\');
 
     private static bool IsExpectedIo(Exception ex)
         => ex is IOException
@@ -615,32 +733,31 @@ public sealed class ShareScanner
         string relative,
         string message)
     {
-        if (errors.Count >= MaximumErrorSamples)
+        // Unavailable folders are few, and the sharing status depends on them.
+        if (errors.Count >= MaximumErrorSamples && code != RootUnavailable)
             return;
         const int maximumRelativeCharacters = 512;
-        string display = ToRemoteSeparators(relative);
+        string display = ShareScope.ToRemoteSeparators(relative);
         if (display.Length > maximumRelativeCharacters)
             display = $"{display[..(maximumRelativeCharacters - 1)]}…";
         errors.Enqueue(new ShareScanError(code, display, message));
     }
-
-    private static StringComparer LocalPathComparer
-        => OperatingSystem.IsWindows()
-            ? StringComparer.OrdinalIgnoreCase
-            : StringComparer.Ordinal;
 
     private sealed record FileCandidate(
         ShareCatalogRoot Root,
         ShareCatalogDirectory Directory,
         string RelativePath,
         string RemotePath,
-        RemotePathKey RemotePathKey);
+        RemotePathKey RemotePathKey,
+        ShareCatalogFile? Previous);
 
     private sealed class DirectoryFrame(
         string relativePath,
         ShareCatalogDirectory directory,
-        IEnumerator<string> entries) : IDisposable
+        IEnumerator<string> entries,
+        Dictionary<string, ShareCatalogFile>? previous) : IDisposable
     {
+        public Dictionary<string, ShareCatalogFile>? Previous { get; } = previous;
         public string RelativePath { get; } = relativePath;
         public ShareCatalogDirectory Directory { get; } = directory;
         public IEnumerator<string> Entries { get; } = entries;

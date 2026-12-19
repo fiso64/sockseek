@@ -47,7 +47,7 @@ Save [`docker-compose.yml`](https://github.com/fiso64/sockseek/blob/v4/docker-co
 | `./instance/downloads` | `/downloads` | Default download destination |
 | `./instance/shares` | `/shares` | Optional read-only music library |
 
-Paths in `sockseek.conf` refer to the container. To share an existing library, change the host side of the `/shares` mount to its location, add `share = /shares` to the config, and rescan from the interface.
+Paths in `sockseek.conf` refer to the container. To share an existing library, change the host side of the `/shares` mount to its location, and add `share = /shares` to the config.
 
 The example publishes port **5030** only on the host's loopback interface. For access from other machines, see [web interface access options](../reference/daemon-options.md#access). Port **49998/TCP** is the Soulseek peer listener. To accept incoming peer connections behind a router, forward that port to the Docker host (see [ports and connectivity](../using-sockseek/daemon.md#ports-and-connectivity)). If you change it, use the same port in `listen-port`, the Compose mapping, and the router.
 

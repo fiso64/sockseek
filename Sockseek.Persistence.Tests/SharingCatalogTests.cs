@@ -18,14 +18,14 @@ public sealed class SharingCatalogTests
         var resolved = await reader.ResolveFileAsync(
             RemotePathKey.Create(fixture.File.RemotePath));
         Assert.IsNull(await reader.ResolveFileAsync(RemotePathKey.Create("music/artist/cafe\u0301 track.FLAC")));
-        var search = await reader.SearchAsync("café track", 10, []);
+        var search = await reader.SearchAsync("café track", 10, [], []);
         // A legacy client's lower-cased request still finds the file.
         var lowerCased = await reader.ResolveFileAsync(RemotePathKey.Create(fixture.File.RemotePath.ToLowerInvariant()));
         Assert.AreEqual(fixture.File.RemotePath, lowerCased?.File.RemotePath);
         // "*rack" matches words ending in "rack", and only beside a complete word.
-        Assert.AreEqual(1, (await reader.SearchAsync("*rack café", 10, [])).Count);
-        Assert.AreEqual(0, (await reader.SearchAsync("*rac café", 10, [])).Count);
-        Assert.AreEqual(0, (await reader.SearchAsync("*rack", 10, [])).Count);
+        Assert.AreEqual(1, (await reader.SearchAsync("*rack café", 10, [], [])).Count);
+        Assert.AreEqual(0, (await reader.SearchAsync("*rac café", 10, [], [])).Count);
+        Assert.AreEqual(0, (await reader.SearchAsync("*rack", 10, [], [])).Count);
         var directory = await reader.GetDirectoryAsync(
             RemotePathKey.Create(@"Music\Artist"));
         var browse = new List<ShareCatalogBrowseDirectoryRow>();
@@ -71,7 +71,7 @@ public sealed class SharingCatalogTests
         await using var fixture = await CatalogFixture.CreateAsync();
         await using var reader = await SqliteShareCatalogReader.OpenAsync(fixture.DatabasePath);
 
-        var results = await reader.SearchAsync("\" OR * NOT", 10, []);
+        var results = await reader.SearchAsync("\" OR * NOT", 10, [], []);
 
         Assert.AreEqual(0, results.Count);
     }
@@ -85,18 +85,22 @@ public sealed class SharingCatalogTests
         var singleToken = await reader.SearchAsync(
             "Music Artist",
             10,
-            ["Second"]);
+            ["Second"],
+            []);
         var compoundSubstring = await reader.SearchAsync(
             "Music Artist",
             10,
+            [],
             ["Café Track"]);
-        var first = await reader.SearchAsync("Music Artist", 1, []);
+        var first = await reader.SearchAsync("Music Artist", 1, [], []);
 
         Assert.AreEqual(1, singleToken.Count);
         Assert.AreEqual(fixture.File.RemotePath, singleToken[0].Filename);
         Assert.AreEqual(1, compoundSubstring.Count);
         Assert.AreNotEqual(fixture.File.RemotePath, compoundSubstring[0].Filename);
-        var accent = await reader.SearchAsync("Music Artist", 10, ["Cafe"]);
+        // A peer's exclusion is a whole word, not part of one.
+        Assert.AreEqual(2, (await reader.SearchAsync("Music Artist", 10, ["Secon"], [])).Count);
+        var accent = await reader.SearchAsync("Music Artist", 10, ["Cafe"], ["Cafe"]);
         Assert.IsTrue(accent.Any(file => file.Filename == fixture.File.RemotePath));
         Assert.AreEqual(compoundSubstring[0].Filename, first.Single().Filename);
     }
@@ -140,7 +144,7 @@ public sealed class SharingCatalogTests
             "settings", 1, 1, 1234, ShareBrowseStatus.Ready, ShareCatalogVersions.BrowseWire, 100, new string('A', 64));
         await builder.PrepareForReadAsync();
         await using (var staging = await SqliteShareCatalogReader.OpenStagingAsync(databasePath, metadata))
-            Assert.AreEqual(valid.RemotePath, (await staging.SearchAsync("Valid", 500, [])).Single().Filename);
+            Assert.AreEqual(valid.RemotePath, (await staging.SearchAsync("Valid", 500, [], [])).Single().Filename);
         // A caller can resume scanning after a staging read. Later files need
         // not have larger IDs, and repeated read preparation must not duplicate
         // search entries or reintroduce the rejected path above.
@@ -160,9 +164,9 @@ public sealed class SharingCatalogTests
         var restored = (await reader.ResolveFileAsync(valid.ComparisonPath))!.File;
         Assert.AreEqual(valid.RemotePath, restored.RemotePath);
         CollectionAssert.AreEqual(valid.Attributes.ToArray(), restored.Attributes.ToArray());
-        Assert.AreEqual(1, (await reader.SearchAsync("Valid", 500, [])).Count);
-        Assert.AreEqual(later.RemotePath, (await reader.SearchAsync("Later", 500, [])).Single().Filename);
-        Assert.AreEqual(4, (await reader.SearchAsync("Music", 500, [])).Count);
+        Assert.AreEqual(1, (await reader.SearchAsync("Valid", 500, [], [])).Count);
+        Assert.AreEqual(later.RemotePath, (await reader.SearchAsync("Later", 500, [], [])).Single().Filename);
+        Assert.AreEqual(4, (await reader.SearchAsync("Music", 500, [], [])).Count);
         foreach (ShareCatalogFile file in new[] { valid, later, renamed, plain })
         {
             ShareCatalogFile read = (await reader.ResolveFileAsync(file.ComparisonPath))!.File;
@@ -202,19 +206,19 @@ public sealed class SharingCatalogTests
         TimeSpan indexing = watch.Elapsed;
         await using var reader = await SqliteShareCatalogReader.OpenAsync(path);
         watch.Restart();
-        var broad = await reader.SearchAsync("Music", 500, []);
+        var broad = await reader.SearchAsync("Music", 500, [], []);
         TimeSpan broadRead = watch.Elapsed;
         Assert.AreEqual(500, broad.Count);
         watch.Restart();
-        var warmed = await reader.SearchAsync("Music", 500, []);
+        var warmed = await reader.SearchAsync("Music", 500, [], []);
         TimeSpan warmedRead = watch.Elapsed;
         CollectionAssert.AreEqual(broad.Select(file => file.Filename).ToArray(),
             warmed.Select(file => file.Filename).ToArray());
         Assert.IsTrue(warmedRead.TotalMilliseconds < 100,
             $"A warmed 500-file page from 100k broad matches took {warmedRead.TotalMilliseconds:F1} ms.");
-        var beyondExcludedPrefix = await reader.SearchAsync("Music", 1, ["Album00"]);
+        var beyondExcludedPrefix = await reader.SearchAsync("Music", 1, [], ["Album00"]);
         Assert.AreEqual(@"Music\Album010\Track00000.flac", beyondExcludedPrefix.Single().Filename);
-        var exact = (await reader.SearchAsync("Album099 Track00983", 500, [])).Single();
+        var exact = (await reader.SearchAsync("Album099 Track00983", 500, [], [])).Single();
         Assert.AreEqual(@"Music\Album099\Track00983.flac", exact.Filename);
         var lookup = await reader.ResolveFileAsync(RemotePathKey.Create(@"Music\Album099\Track00983.flac"));
         Assert.AreEqual(exact.Filename, lookup!.File.RemotePath);

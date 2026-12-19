@@ -874,5 +874,6 @@ public partial class Searcher : IDisposable
         ["little", "boy"],
         ["bethlehem", "little", "town"],
         ["madeon"],
+        ["invaders", "must", "die"],
     ];
 }

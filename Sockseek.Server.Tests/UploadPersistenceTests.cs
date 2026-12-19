@@ -620,7 +620,8 @@ public sealed class UploadPersistenceTests
         public ValueTask<IReadOnlyList<Soulseek.File>> SearchAsync(
             string query,
             int limit,
-            IReadOnlyList<string> exclusions,
+            IReadOnlyList<string> excludedWords,
+            IReadOnlyList<string> excludedPhrases,
             CancellationToken cancellationToken = default)
             => ValueTask.FromResult<IReadOnlyList<Soulseek.File>>([]);
 
@@ -664,9 +665,7 @@ public sealed class UploadPersistenceTests
         {
             public IShareCatalogReader Reader { get; } = reader;
             public ShareCatalogMetadata Metadata => Reader.Metadata;
-            public ShareBrowseStream OpenBrowseStream(
-                TimeSpan idleTimeout,
-                Action? releasePermit = null) => throw new NotSupportedException();
+            public ShareBrowseStream OpenBrowseStream(TimeSpan idleTimeout) => throw new NotSupportedException();
             public void Dispose() { }
             public ValueTask DisposeAsync() => ValueTask.CompletedTask;
         }

@@ -132,7 +132,7 @@
   "share": {"type":"list","description":"Share a local directory, optionally under an alias. The share root may be a symlink. Prefix with '+ ' to append.","defaultOnly":true},
   "share-exclude": {"type":"list","description":"Exclude a local directory and its contents from shares. Prefix with '+ ' to append.","defaultOnly":true},
   "share-filter": {"type":"list","description":"Exclude files and directories whose remote relative paths match the pattern (case-insensitive). Prefix with '+ ' to append.","defaultOnly":true},
-  "share-rescan-interval": {"type":"string","description":"Periodic rescan interval (for example 30m, 12h, or off; default: off)","restartRequired":true,"defaultOnly":true},
+  "share-rescan-interval": {"type":"string","description":"Periodic rescan interval (for example 30m, 12h, or off; default: 1d)","restartRequired":true,"defaultOnly":true},
   "share-scan-on-start": {"type":"bool","description":"Scan configured shares when the daemon starts (default: on)","restartRequired":true,"defaultOnly":true},
   "share-search-result-limit": {"type":"int","description":"Max files sent per peer search reply (default: 500, 0 disables replies)","defaultOnly":true},
   "skip-check": {"type":"string","description":"Conditions an existing file must meet to be skipped: off|required|preferred (default: off). With off, a record of the download is enough, even if the file was moved or deleted. Otherwise the file must still exist and meet the required or the required and preferred conditions."},

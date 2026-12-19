@@ -41,18 +41,16 @@ public sealed class ShareCatalogLease : IShareCatalogLease
 
     public ShareCatalogMetadata Metadata => Reader.Metadata;
 
-    public ShareBrowseStream OpenBrowseStream(
-        TimeSpan idleTimeout,
-        Action? releasePermit = null)
+    public ShareBrowseStream OpenBrowseStream(TimeSpan idleTimeout)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref released) != 0, this);
-        if (Interlocked.Exchange(ref browseOwnershipTransferred, 1) != 0)
-            throw new InvalidOperationException("This catalog lease already owns a browse stream.");
         if (handle.Metadata.BrowseStatus != ShareBrowseStatus.Ready
             || handle.Metadata.BrowseLengthBytes is not { } length)
         {
             throw new InvalidOperationException("The current catalog has no browse artifact.");
         }
+        if (Interlocked.Exchange(ref browseOwnershipTransferred, 1) != 0)
+            throw new InvalidOperationException("This catalog lease already owns a browse stream.");
 
         try
         {
@@ -77,17 +75,7 @@ public sealed class ShareCatalogLease : IShareCatalogLease
             var expiring = new SelfExpiringReadStream(
                 exact,
                 idleTimeout,
-                () =>
-                {
-                    try
-                    {
-                        releasePermit?.Invoke();
-                    }
-                    finally
-                    {
-                        Release();
-                    }
-                });
+                Release);
             return new ShareBrowseStream(length, expiring);
         }
         catch
@@ -169,8 +157,12 @@ public sealed class ShareCatalogManager : IAsyncDisposable, IShareCatalogProvide
             Path.Combine(directory, $"share-index-{generationId:D}.sqlite3"),
             Path.Combine(directory, $"browse-{generationId:D}.bin"));
 
+    /// <summary>
+    /// Loads the last published catalog, whatever settings it was scanned
+    /// under: it is served, and its file attributes reused, until a scan under
+    /// the current settings replaces it.
+    /// </summary>
     public async ValueTask<bool> InitializeAsync(
-        string expectedSettingsHash,
         CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
@@ -214,7 +206,6 @@ public sealed class ShareCatalogManager : IAsyncDisposable, IShareCatalogProvide
 
         GenerationHandle? loaded = await TryLoadAsync(
             manifest.Current,
-            expectedSettingsHash,
             cancellationToken).ConfigureAwait(false);
         ManifestGeneration? selectedManifest = manifest.Current;
 
@@ -222,7 +213,6 @@ public sealed class ShareCatalogManager : IAsyncDisposable, IShareCatalogProvide
         {
             loaded = await TryLoadAsync(
                 manifest.Previous,
-                expectedSettingsHash,
                 cancellationToken).ConfigureAwait(false);
             selectedManifest = loaded is null ? null : manifest.Previous;
         }
@@ -268,7 +258,6 @@ public sealed class ShareCatalogManager : IAsyncDisposable, IShareCatalogProvide
         var duration = System.Diagnostics.Stopwatch.StartNew();
         GenerationHandle next = await LoadRequiredAsync(
             ToManifest(publication),
-            publication.Metadata.SettingsHash,
             cancellationToken).ConfigureAwait(false);
         duration.Stop();
         TimeSpan validationElapsed = duration.Elapsed;
@@ -388,7 +377,6 @@ public sealed class ShareCatalogManager : IAsyncDisposable, IShareCatalogProvide
 
     private async ValueTask<GenerationHandle?> TryLoadAsync(
         ManifestGeneration? generation,
-        string expectedSettingsHash,
         CancellationToken cancellationToken)
     {
         if (generation is null)
@@ -397,7 +385,6 @@ public sealed class ShareCatalogManager : IAsyncDisposable, IShareCatalogProvide
         {
             return await LoadRequiredAsync(
                 generation,
-                expectedSettingsHash,
                 cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -412,7 +399,6 @@ public sealed class ShareCatalogManager : IAsyncDisposable, IShareCatalogProvide
 
     private async ValueTask<GenerationHandle> LoadRequiredAsync(
         ManifestGeneration generation,
-        string expectedSettingsHash,
         CancellationToken cancellationToken)
     {
         string databasePath = ResolveOwnedFile(
@@ -430,13 +416,6 @@ public sealed class ShareCatalogManager : IAsyncDisposable, IShareCatalogProvide
         {
             if (reader.Metadata.GenerationId != generation.GenerationId)
                 throw new InvalidDataException("Catalog generation ID does not match its manifest.");
-            if (!string.Equals(
-                    reader.Metadata.SettingsHash,
-                    expectedSettingsHash,
-                    StringComparison.Ordinal))
-            {
-                throw new InvalidDataException("Catalog settings hash is stale.");
-            }
             if (reader.Metadata.BrowseStatus == ShareBrowseStatus.UnavailableOversize)
             {
                 if (reader.Metadata.BrowseWireVersion is not null

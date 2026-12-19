@@ -859,9 +859,8 @@ Configuration
     - {sockseek executable dir}/sockseek.conf
     Use --config <path> to choose a config file, --config none or --no-config to skip config
     loading.
-    The daemon automatically reloads config changes; share changes require a rescan, and some
-    settings still require a restart. Changes made on the Settings page are kept separately: see
-    settings.
+    The daemon automatically reloads config changes; share changes start a rescan, and some settings
+    still require a restart. Changes made on the Settings page are kept separately: see settings.
 
   Syntax
     Example config file:
@@ -1214,7 +1213,9 @@ Daemon and remote access
     - 49998/TCP, the Soulseek peer listener (listen-port). Other Soulseek users connect to it to
       download from you and to send you files. Sockseek works without it being reachable, but
       transfers with peers who are also unreachable will fail. If you are behind a router, forward
-      this port to the machine running the daemon, and allow it through that machine's firewall.
+      this port to the machine running the daemon, and allow it through that machine's firewall. If
+      nobody has connected to the port 15 minutes after login, the sharing status reports the port
+      as closed.
 
   Remote CLI
     Create a named API key in System → API. Copy the secret when it is shown and save it in a file
@@ -1314,7 +1315,7 @@ Sharing and Uploads
                                   match the pattern (case-insensitive). Prefix with '+ ' to append.
   --[no-]share-scan-on-start      Scan configured shares when the daemon starts (default: on)
   --share-rescan-interval <time>  Periodic rescan interval (for example 30m, 12h, or off;
-                                  default: off)
+                                  default: 1d)
   --share-search-result-limit <n> Max files sent per peer search reply (default: 500, 0 disables replies)
 
   --upload-slots <num>            Maximum concurrent uploads (default: 10)
