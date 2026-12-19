@@ -201,13 +201,23 @@ test('cancels a live download and retains its cancelled state after reload', asy
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByRole('menu')).toHaveCount(0);
   await page.getByRole('button', { name: 'Actions for fixture-peer', exact: true }).click();
-  for (const name of ['Profile', 'Files', 'Message', 'Copy']) {
+  for (const name of ['Profile', 'Files', 'Message', 'Copy username']) {
     await expect(page.getByRole('menuitem', { name, exact: true })).toBeVisible();
   }
   await page.getByRole('menuitem', { name: 'Message', exact: true }).click();
   await expect(page).toHaveURL(/\/chat\/users\/fixture-peer$/);
   await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toBeVisible();
   await page.goto('/downloads');
+  // A row's context menu acts on that row; Escape closes it without acting.
+  await file.click({ button: 'right' });
+  await expect(page.getByTestId('context-menu')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('context-menu')).toHaveCount(0);
+  await file.click({ button: 'right' });
+  await page.getByTestId('menu-transfer-details').click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(card.getByLabel('50% complete', { exact: true }).first()).toBeVisible();
   await page.mouse.move(0, 0);
   const cancelAction = file.getByRole('button', { name: 'Cancel Fixture song.txt', exact: true });

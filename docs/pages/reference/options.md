@@ -1,6 +1,6 @@
 # Options
 
-These are general options and options for one-shot downloads. Daemon, WebUI and remote CLI settings are in [Daemon and remote CLI](daemon-options.md).
+These are general options and options for one-shot downloads. Daemon, interface and remote CLI settings are in [Daemon and remote CLI](daemon-options.md).
 
 <!-- sockseek-help:start(main) -->
 
@@ -172,7 +172,7 @@ Required conditions filter search results; preferred conditions rank the files t
 
 ## Automatic Downloads
 
-These apply when Sockseek searches for a song, album or list and picks the files itself, from the command line or an automatic download in the WebUI. They don't affect the Search page.
+These apply when Sockseek searches for a song, album or list and picks the files itself, from the command line or an automatic download in the interface. They don't affect the Search page.
 
 ### Preparing Searches
 

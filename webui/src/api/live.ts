@@ -344,7 +344,7 @@ export class DaemonLiveClient {
 
   private setServerInfo(info: Schema<'ServerInfoDto'>): void {
     if (Number(info.liveProtocolVersion) !== expectedLiveProtocolVersion) {
-      const error = new Error(`Incompatible live protocol: WebUI requires ${expectedLiveProtocolVersion}, daemon exposes ${info.liveProtocolVersion}.`);
+      const error = new Error(`Incompatible live protocol: the interface requires ${expectedLiveProtocolVersion}, daemon exposes ${info.liveProtocolVersion}.`);
       this.emitStatus('failed', error);
       throw error;
     }

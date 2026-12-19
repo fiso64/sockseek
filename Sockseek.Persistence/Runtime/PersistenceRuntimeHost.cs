@@ -110,7 +110,8 @@ public sealed class PersistenceRuntimeHost
             Initialization = await initializer.InitializeAsync(cancellationToken).ConfigureAwait(false);
 
             maintenance = new SqliteMaintenanceService(readers, sqliteOptions);
-            var integrity = await maintenance.CheckIntegrityAsync(cancellationToken).ConfigureAwait(false);
+            // Every start pays for this one. The full check is the operator's, on request.
+            var integrity = await maintenance.CheckIntegrityAsync(cancellationToken, quick: true).ConfigureAwait(false);
             if (!integrity.IsHealthy)
                 throw new PersistenceDatabaseCorruptionException($"SQLite integrity check failed: {integrity.Result}");
 

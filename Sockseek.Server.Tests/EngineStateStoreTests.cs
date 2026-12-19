@@ -365,10 +365,18 @@ public class EngineStateStoreTests
         Assert.AreEqual(TransferPhase.QueuedLocally, earlier.Status.Phase);
     }
 
+    private sealed class SecondsClock : TimeProvider
+    {
+        public long Second = 10;
+        public override long TimestampFrequency => 1;
+        public override long GetTimestamp() => Second;
+    }
+
     [TestMethod]
     public void TransferTotalsTrackProgressUploadsAndWorkflowVisibilityWithoutDependingOnViewedRows()
     {
-        var state = new TransferState();
+        var clock = new SecondsClock();
+        var state = new TransferState(clock);
         Guid workflow = Guid.NewGuid();
         Guid job = Guid.NewGuid();
         var download = new TransferSnapshot(Guid.NewGuid(), TransferSnapshotDirection.Download,
@@ -381,31 +389,38 @@ public class EngineStateStoreTests
         state.ApplyUpload(upload);
         Assert.AreEqual(TransferSummary.Empty, state.Summary);
         state.SetWorkflowVisible(workflow, true);
-        Assert.AreEqual(new TransferSummary(1, 1, 0, 0, 0, 10, 0), state.Summary);
+        Assert.AreEqual(new TransferSummary(1, 1, 0, 0, 0, 0, 0), state.Summary);
         TransferSummary earlier = state.Summary;
 
-        upload = upload with { Revision = 2, State = UploadTransferState.InProgress, BytesPerSecond = 7,
+        upload = upload with { Revision = 2, State = UploadTransferState.InProgress, BytesTransferred = 21, BytesPerSecond = 7,
             Attempt = new(Guid.NewGuid(), 1, DateTimeOffset.UnixEpoch, null, 0, 7) };
         state.ApplyUpload(upload);
-        download = download with { Revision = 2, BytesTransferred = 50, BytesPerSecond = 30 };
+        download = download with { Revision = 2, BytesTransferred = 60, BytesPerSecond = 30 };
         state.ApplyDownload(download, terminal: false);
         Assert.AreEqual(download.Id, state.ForJobs(new HashSet<Guid> { job }).Single().TransferId);
         Assert.AreEqual(0, state.ForJobs(new HashSet<Guid> { Guid.NewGuid() }).Count);
-        Assert.AreEqual(new TransferSummary(2, 1, 1, 0, 0, 30, 7), state.Summary);
-        Assert.AreEqual(10, earlier.DownloadRate, "Previously published totals must not mutate.");
+        // Rates are the bytes of the last whole seconds over that time, not the transfers' own speeds.
+        Assert.AreEqual(new TransferSummary(2, 1, 1, 0, 0, 0, 0), state.Summary);
+        clock.Second++;
+        Assert.AreEqual(new TransferSummary(2, 1, 1, 0, 0, 20, 7), state.Summary);
+        Assert.AreEqual(0, earlier.DownloadRate, "Previously published totals must not mutate.");
 
         state.SetWorkflowVisible(workflow, false);
-        Assert.AreEqual(new TransferSummary(1, 0, 1, 0, 0, 0, 7), state.Summary);
+        Assert.AreEqual(new TransferSummary(1, 0, 1, 0, 0, 20, 7), state.Summary);
         Assert.AreEqual(2, state.Active.Count, "Visibility must not retire the underlying transfer facts.");
         state.SetWorkflowVisible(workflow, true);
         download = download with { Revision = 3, Phase = TransferPhase.QueuedRemotely, BytesPerSecond = 0 };
         state.ApplyDownload(download, terminal: false);
-        Assert.AreEqual(new TransferSummary(2, 1, 1, 1, 0, 0, 7), state.Summary);
+        Assert.AreEqual(new TransferSummary(2, 1, 1, 1, 0, 20, 7), state.Summary);
         Assert.AreEqual("QueuedRemotely", state.Active[download.Id].State);
         download = download with { Revision = 4,
             Phase = TransferPhase.Ended, TerminalOutcome = TransferSnapshotTerminalOutcome.Failed };
         state.ApplyDownload(download, terminal: false);
-        Assert.AreEqual(new TransferSummary(1, 0, 1, 0, 1, 0, 7), state.Summary);
+        Assert.AreEqual(new TransferSummary(1, 0, 1, 0, 1, 20, 7), state.Summary);
+        Assert.IsTrue(state.RatesMoving);
+        clock.Second += 4;
+        Assert.AreEqual(new TransferSummary(1, 0, 1, 0, 1, 0, 0), state.Summary);
+        Assert.IsFalse(state.RatesMoving);
         state.SetWorkflowVisible(workflow, false);
         Assert.AreEqual(0, state.Summary.Failed);
         state.SetWorkflowVisible(workflow, true);

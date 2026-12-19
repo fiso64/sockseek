@@ -20,7 +20,8 @@
   import { daemonApi } from '../../api/client';
   import type { DaemonLiveClient } from '../../api/live';
   import { RunningJobs } from '../jobs/job-list.svelte';
-  import Submenu from '../../components/Submenu.svelte';
+  import MenuItems from '../../components/MenuItems.svelte';
+  import { contextMenu, copyEntry, type MenuEntries } from '../../lib/menu.svelte';
   import type { JobSummaryDto, Schema } from '../../api/types';
   import LoadMoreButton from '../../components/LoadMoreButton.svelte';
   import { formatCount } from '../../app/format';
@@ -136,7 +137,7 @@
       ...(excluded ? [`${formatCount(excluded)} excluded`] : [])].join(' · ');
   }
 
-  let settings = $state<{ wishlist: Wishlist | null } | null>(null);
+  let settings = $state<{ wishlist: Wishlist | null; deleting?: boolean } | null>(null);
   let wrong = $state<Item | null>(null);
   let running = $state<string | null>(null);
   // The add bar starts as the last item was added, until another kind is chosen for this wishlist.
@@ -326,8 +327,19 @@
     }
   }
 
-  async function runNow(): Promise<void> {
-    const id = selectedId!;
+  // An item's "more" menu, which is also the start of its context menu.
+  function itemMenu(item: Item): MenuEntries {
+    const others = item.parentItemId ? [] : (wishlists ?? []).filter(wishlist => wishlist.wishlistId !== item.wishlistId);
+    return [
+      { label: 'Run now', testId: 'wishlist-item-run', disabled: item.checking || Boolean(item.excluded) || !connected, onselect: () => void act(() => daemonApi.runWishlistItem(item.itemId)) },
+      editable(item) && { label: 'Edit…', testId: 'wishlist-item-edit', onselect: () => edit(item) },
+      canBeWrong(item) && { label: 'Wrong download…', testId: 'wishlist-item-wrong', disabled: !connected, onselect: () => { wrong = item; } },
+      { label: 'Move to', testId: 'wishlist-item-move', items: others.map(wishlist => ({ label: wishlist.settings.name, disabled: !connected,
+        onselect: () => void act(() => daemonApi.moveWishlistItem(item.itemId, wishlist.wishlistId)) })) },
+    ];
+  }
+
+  async function runNow(id = selectedId!): Promise<void> {
     running = id;
     await act(() => daemonApi.runWishlist(id));
     if (running === id) running = null;
@@ -347,7 +359,16 @@
         <div class="list-detail-rows">
           {#each section.wishlists as wishlist (wishlist.wishlistId)}
             <button type="button" class="choice list-detail-row" data-testid="wishlist-open" class:active={wishlist.wishlistId === selectedId}
-              aria-current={wishlist.wishlistId === selectedId ? 'page' : undefined} onclick={() => onselect(wishlist.wishlistId)}>
+              aria-current={wishlist.wishlistId === selectedId ? 'page' : undefined} onclick={() => onselect(wishlist.wishlistId)}
+              use:contextMenu={() => [
+                { label: 'Open', onselect: () => onselect(wishlist.wishlistId) },
+                { label: 'Run now', disabled: !connected || running === wishlist.wishlistId || !wishlist.itemCount, onselect: () => void runNow(wishlist.wishlistId) },
+                { label: 'Settings…', disabled: !connected, onselect: () => { settings = { wishlist }; } },
+                '-',
+                copyEntry('Copy name', wishlist.settings.name),
+                '-',
+                { label: 'Delete…', testId: 'wishlist-menu-delete', danger: true, disabled: !connected, onselect: () => { settings = { wishlist, deleting: true }; } },
+              ]}>
               <span class="list-detail-row-copy"><strong>{wishlist.settings.name}</strong><small>{listLine(wishlist)}</small></span>
               {#if wishlist.newCount > 0}<span class="count-badge">{wishlist.newCount}</span>{/if}
             </button>
@@ -438,7 +459,7 @@
 
 {#if settings}
   {#key settings}
-    <WishlistSettings wishlist={settings.wishlist} onclose={() => (settings = null)}
+    <WishlistSettings wishlist={settings.wishlist} deleting={settings.deleting} onclose={() => (settings = null)}
       onsaved={(saved) => {
         const created = !settings?.wishlist;
         settings = null;
@@ -478,36 +499,21 @@
         if (item.hasNews) void daemonApi.markWishlistItemSeen(item.itemId).catch(() => {});
         onopenjob(job, selected!);
       } }}
+    menu={() => itemMenu(item)} menuEnd={() => [member
+      ? { label: item.excluded ? 'Include again' : 'Exclude', disabled: !connected, onselect: () => void setExcluded(item, !item.excluded) }
+      : { label: 'Remove from wishlist', danger: true, disabled: !connected, onselect: () => removeItem(item) }]}
     oncancel={(running) => void act(() => daemonApi.cancelJob(running.jobId))}>
     {#snippet lead()}
       {#if item.state === 'Fulfilled' && item.foundAtUtc}<span>downloaded <RelativeTime timestamp={item.foundAtUtc} lowercase /></span>{:else if item.lastCheckedAtUtc}<span>{source ? 'read' : 'searched'} <RelativeTime timestamp={item.lastCheckedAtUtc} lowercase /></span>{:else}<span>added <RelativeTime timestamp={item.addedAtUtc} lowercase /></span>{/if}
     {/snippet}
     {#snippet actions()}
-      {@const others = member ? [] : (wishlists ?? []).filter(wishlist => wishlist.wishlistId !== item.wishlistId)}
       {#if source && hasMembers(item)}
         <button type="button" class="button quiet search-history-remove" data-testid="wishlist-source-toggle" aria-expanded={opened.has(item.itemId)}
           aria-label={`${opened.has(item.itemId) ? 'Hide' : 'Show'} the items of ${title}`} title={opened.has(item.itemId) ? 'Hide items' : 'Show items'}
           onclick={() => toggleSource(item)}><Icon name={opened.has(item.itemId) ? 'chevron-down' : 'chevron-right'} /></button>
       {/if}
       <MenuButton label={`More for ${title}`} icon="more" class="button quiet search-history-remove" menuClass="wishlist-item-menu" testId="wishlist-item-menu">
-        {#snippet children(close)}
-          <button type="button" role="menuitem" class="menu-item" data-testid="wishlist-item-run" disabled={item.checking || item.excluded || !connected}
-            onclick={() => { close(); void act(() => daemonApi.runWishlistItem(item.itemId)); }}>Run now</button>
-          {#if editable(item)}
-            <button type="button" role="menuitem" class="menu-item" data-testid="wishlist-item-edit" onclick={() => { close(); edit(item); }}>Edit…</button>
-          {/if}
-          {#if canBeWrong(item)}
-            <button type="button" role="menuitem" class="menu-item" data-testid="wishlist-item-wrong" disabled={!connected} onclick={() => { close(); wrong = item; }}>Wrong download…</button>
-          {/if}
-          {#if others.length}
-            <Submenu label="Move to" testId="wishlist-item-move">
-              {#each others as wishlist (wishlist.wishlistId)}
-                <button type="button" role="menuitem" class="menu-item" disabled={!connected}
-                  onclick={() => { close(); void act(() => daemonApi.moveWishlistItem(item.itemId, wishlist.wishlistId)); }}>{wishlist.settings.name}</button>
-              {/each}
-            </Submenu>
-          {/if}
-        {/snippet}
+        {#snippet children(close)}<MenuItems entries={itemMenu(item)} {close} />{/snippet}
       </MenuButton>
     {/snippet}
     {#snippet remove()}

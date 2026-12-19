@@ -54,6 +54,8 @@ internal sealed partial class DaemonConfigWatcher : BackgroundService, IDaemonSe
         this.supervisor = supervisor;
         this.logger = logger;
         current = initial;
+        // The check once watching begins then reloads only what changed since startup.
+        appliedText = (initial.File.Text, initial.Stored.Text);
         ReportIgnored(initial);
         (startupEngine, _, _, startupDaemon, _) = ConfigManager.BindAll(initial.Merged, invocation);
     }

@@ -10,6 +10,7 @@
   import TransferItemActionButton from './TransferItemActionButton.svelte';
   import RelativeTime from '../RelativeTime.svelte';
   import { insideModal } from '../../lib/keyboard';
+  import { contextMenu, copyEntry, type MenuEntries } from '../../lib/menu.svelte';
   import { folderItemIconPaths } from '../../app/icons';
   import type { FolderItemFile, TransferPresentation } from '../../domains/presentation/items';
   import { audioSummary, basename, formatBytes, formatLength, isBusyTransfer, isTerminalTransfer, folderNameStart } from '../../domains/presentation/items';
@@ -44,6 +45,11 @@
     /** Retries a failed file; its button sits left of the file state label. */
     onretryfile?: (file: FolderItemFile) => void;
     actionsDisabled?: boolean;
+    /** The card's context menu, and that of each file in it. */
+    menu?: () => MenuEntries;
+    fileMenu?: (file: FolderItemFile) => MenuEntries;
+    /** That of a folder inside the card, by its path on the peer where the files tell it. Selecting is the card's own line. */
+    folderMenu?: (remotePath: string | undefined) => MenuEntries;
     onselectall?: (selected: boolean) => void;
     onselectfiles?: (files: FolderItemFile[], selected: boolean) => void;
     onselectfolder?: (relativePath: string, selected: boolean) => void;
@@ -84,6 +90,9 @@
     fileActions,
     onretryfile,
     actionsDisabled = false,
+    menu,
+    fileMenu,
+    folderMenu,
     onselectall,
     onselectfiles,
     onselectfolder,
@@ -126,6 +135,12 @@
   let activeTransfer = $derived(transfer && !isTerminalTransfer(transfer) ? transfer : undefined);
   let transferDirectionClass = $derived(transfer?.direction ? `transfer-${transfer.direction}` : '');
 
+  // A file's menu starts with the details its state label opens.
+  function fileEntries(file: FolderItemFile, target: Element): MenuEntries {
+    const label = file.transfer ? target.closest('.folder-file-row')?.querySelector<HTMLButtonElement>('.status-label') : null;
+    return [label && { label: 'Details', testId: 'menu-transfer-details', onselect: () => label.click() }, ...(fileMenu?.(file) ?? [])];
+  }
+
   function openTransferDetails(event: MouseEvent): void {
     if ((event.target as Element).closest('button, a, input') || insideModal(event.target)) return;
     (event.currentTarget as HTMLElement).querySelector<HTMLButtonElement>('.status-label')?.click();
@@ -153,6 +168,24 @@
   }
 
   // Without path-level selection, a subfolder selects its loaded files at once.
+  /** A folder's path on the peer: that of a file in it, less what lies below the folder. */
+  function subfolderRemotePath(node: FolderTreeNode): string | undefined {
+    let holder = node;
+    while (!holder.files.length) {
+      const [next] = holder.folders.values();
+      if (!next) return undefined;
+      holder = next;
+    }
+    const { file } = holder.files[0]!;
+    const remote = file.transfer?.record?.identity.remotePath ?? file.transfer?.target?.filename ?? file.sourcePath;
+    if (!remote) return undefined;
+    const parts = (path: string) => path.split(/[\\/]+/).filter(Boolean).length;
+    let end = remote.length;
+    for (let below = parts(file.relativePath) - parts(node.relativePath); below > 0 && end > 0; below--)
+      end = Math.max(remote.lastIndexOf('\\', end - 1), remote.lastIndexOf('/', end - 1));
+    return end > 0 ? remote.slice(0, end) : undefined;
+  }
+
   function subfolderFiles(node: FolderTreeNode, selected: boolean, into: FolderItemFile[] = []): FolderItemFile[] {
     for (const { file } of node.files)
       if (!file.locked && selectedFileIds.has(file.id) !== selected) into.push(file);
@@ -242,6 +275,7 @@
   class:selectable={selectable && !locked}
   class:tree-layout={fileLayout === 'tree'}
   class:transfer-card={Boolean(transfer)}
+  use:contextMenu={() => menu?.() ?? []}
 >
   <div class="folder-item-summary folder-result-summary" class:folder-transfer-summary={Boolean(transfer)}>
     <div class="folder-heading-primary">
@@ -295,6 +329,10 @@
           : row.node.selectableFileCount > 0 && row.node.selectedCount === row.node.selectableFileCount}
         {@const rowPartial = row.node.selectedCount > 0 && (row.node.selectedCount < row.node.selectableFileCount || !rowSelected)}
         {@const selectableFolder = selectable && Boolean(onselectfolder || onselectfiles) && row.node.selectableFileCount > 0}
+        {@const toggle = () => toggleFolder(row.relativePath, rowSelected, (checked) => {
+          if (onselectfolder) onselectfolder(row.relativePath, checked);
+          else onselectfiles?.(subfolderFiles(row.node, checked), checked);
+        })}
         <svelte:element
           this={selectableFolder ? 'label' : 'div'}
           data-keyboard-item={keyboardChildren && fileLayout === 'tree' ? row.relativePath : undefined}
@@ -305,6 +343,11 @@
           title={selectableFolder ? folderTitle(row.relativePath, rowSelected) : undefined}
           class="folder-subfolder-row"
           class:clickable={selectableFolder}
+          use:contextMenu={() => [
+            selectableFolder && { label: rowSelected ? 'Deselect' : 'Select', onselect: toggle },
+            '-',
+            ...(folderMenu?.(subfolderRemotePath(row.node)) ?? [copyEntry('Copy path', row.relativePath)]),
+          ]}
         >
           {#if row.node.selectableFileCount === 0}
             <LockedIndicator />
@@ -318,10 +361,7 @@
               onchange={(event) => {
                 event.currentTarget.checked = rowSelected;
                 event.currentTarget.indeterminate = rowPartial;
-                toggleFolder(row.relativePath, rowSelected, (checked) => {
-                  if (onselectfolder) onselectfolder(row.relativePath, checked);
-                  else onselectfiles?.(subfolderFiles(row.node, checked), checked);
-                });
+                toggle();
               }}
             />
           {:else}
@@ -354,6 +394,7 @@
           data-range-disabled={file.locked || undefined}
           tabindex={keyboardChildren ? -1 : undefined}
           class="folder-file-row"
+          use:contextMenu={(target) => fileEntries(file, target)}
         >
           {#if file.locked}
             <LockedIndicator />

@@ -182,6 +182,6 @@ test('refreshes retained analytics after the terminal transfer commit', async ({
   // downloaded from them.
   await expect(page.getByTestId('overview-content').locator('.overview-list-row')).toHaveCount(0);
   await ranking.getByRole('button', { name: 'Actions for fixture-peer', exact: true }).click();
-  await ranking.getByRole('menuitem', { name: 'Profile' }).click();
+  await page.getByRole('menuitem', { name: 'Profile' }).click();
   await expect(page).toHaveURL(/\/users\/fixture-peer$/);
 });

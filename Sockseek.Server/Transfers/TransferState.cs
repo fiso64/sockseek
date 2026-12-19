@@ -19,8 +19,10 @@ internal readonly record struct TransferSummary(
 /// EngineStateStore holds its gate; callers receive read-only dictionaries so a
 /// new write path cannot silently bypass observation/freshness invalidation.
 /// </summary>
-internal sealed class TransferState
+internal sealed class TransferState(TimeProvider? clock = null)
 {
+    private readonly RateMeter downloadRate = new(clock ?? TimeProvider.System);
+    private readonly RateMeter uploadRate = new(clock ?? TimeProvider.System);
     private readonly Dictionary<Guid, TransferReadSnapshot> active = [];
     private readonly Dictionary<Guid, SortedList<int, TransferAttemptHistoryDto>> attempts = [];
     private readonly Dictionary<Guid, TransferReadSnapshot> uploads = [];
@@ -44,7 +46,10 @@ internal sealed class TransferState
             .Select(id => active[id]).ToArray();
     public StateStreamPositionDto Position => new(epoch, revision);
     public TransferSummary Summary => new(totals.Active, totals.Downloads,
-        totals.Uploads, totals.Queued, totals.Failed, totals.DownloadRate, totals.UploadRate);
+        totals.Uploads, totals.Queued, totals.Failed, downloadRate.BytesPerSecond, uploadRate.BytesPerSecond);
+
+    /// <summary>The rates are still settling: they change with time alone, without another transfer event.</summary>
+    public bool RatesMoving => downloadRate.Moving || uploadRate.Moving;
 
     public int AttemptCount => attempts.Count;
     public IReadOnlyList<TransferAttemptHistoryDto>? ReadAttempts(Guid id, int after, int limit)
@@ -59,6 +64,7 @@ internal sealed class TransferState
         var row = new TransferReadSnapshot(source, terminal, completedAt,
             failureMessage ?? (context is TransferOutputChangedChange ? previous?.FailureMessage : null), previous, retainedHistory: Persistence != null);
         var change = new TransferChange(row);
+        if (previous is not null && Counted(row.WorkflowId)) downloadRate.Add(row.BytesTransferred - previous.BytesTransferred);
         UpsertActive(row, change.Added);
         // A place in a peer's queue is not stored: thousands of queued files
         // report theirs every few minutes.
@@ -89,6 +95,7 @@ internal sealed class TransferState
         bool replicated = source.State != UploadTransferState.Queued
             && (row.IsTerminal || source.Attempt is not null || active.ContainsKey(source.TransferId));
         var change = new TransferChange(row);
+        if (previous is not null && Counted(row.WorkflowId)) uploadRate.Add(row.BytesTransferred - previous.BytesTransferred);
         UpsertUpload(row, replicated, change.Added);
         if (Persistence is { } writer)
         {
@@ -308,18 +315,20 @@ internal sealed class TransferState
         counts.Add(contribution, sign);
         if (counts.Rows == 0) ownerCounts.Remove(owner);
         else ownerCounts[owner] = counts;
-        if (owner.WorkflowId is null || visibleWorkflows.Contains(owner.WorkflowId.Value))
+        if (Counted(owner.WorkflowId))
         {
             totals.Add(contribution, sign);
         }
     }
+
+    // The totals are those of the daemon's live workflows, and of transfers outside any.
+    private bool Counted(Guid? workflowId) => workflowId is null || visibleWorkflows.Contains(workflowId.Value);
 
     private readonly record struct TransferOwner(Guid? WorkflowId);
 
     private record struct Counts
     {
         public int Rows, Active, Downloads, Uploads, Queued, Failed;
-        public long DownloadRate, UploadRate;
 
         public static Counts From(TransferReadSnapshot row)
         {
@@ -331,8 +340,6 @@ internal sealed class TransferState
                 Rows = 1, Active = active ? 1 : 0, Downloads = download ? 1 : 0, Uploads = upload ? 1 : 0,
                 Queued = active && TransferReadModel.IsQueued(row.Phase) ? 1 : 0,
                 Failed = row.TerminalOutcome == TransferTerminalOutcome.Failed ? 1 : 0,
-                DownloadRate = download ? row.BytesPerSecond ?? 0 : 0,
-                UploadRate = upload ? row.BytesPerSecond ?? 0 : 0,
             };
         }
 
@@ -341,7 +348,54 @@ internal sealed class TransferState
             Rows += sign * value.Rows; Active += sign * value.Active;
             Downloads += sign * value.Downloads; Uploads += sign * value.Uploads;
             Queued += sign * value.Queued; Failed += sign * value.Failed;
-            DownloadRate += sign * value.DownloadRate; UploadRate += sign * value.UploadRate;
+        }
+    }
+
+    /// <summary>
+    /// Throughput from the bytes that arrived, over the last whole seconds. The sum of the
+    /// transfers' own speeds is that of whichever move at one instant: nothing between two
+    /// files of a fast download. A new attempt starts over at zero bytes and counts from there.
+    /// </summary>
+    private sealed class RateMeter(TimeProvider clock)
+    {
+        private const int Window = 3;
+        // One count per second, the running second included.
+        private readonly long[] seconds = new long[Window + 1];
+        private long newest = long.MinValue;
+
+        public void Add(long bytes)
+        {
+            if (bytes <= 0) return;
+            seconds[Advance() % seconds.Length] += bytes;
+        }
+
+        public long BytesPerSecond
+        {
+            get
+            {
+                long now = Advance(), sum = 0;
+                for (long second = Math.Max(0, now - Window); second < now; second++) sum += seconds[second % seconds.Length];
+                return sum / Window;
+            }
+        }
+
+        public bool Moving
+        {
+            get
+            {
+                Advance();
+                return seconds.Any(count => count != 0);
+            }
+        }
+
+        // Clears the seconds that have begun since the last look.
+        private long Advance()
+        {
+            long now = clock.GetTimestamp() / clock.TimestampFrequency;
+            if (newest == long.MinValue || now - newest >= seconds.Length) Array.Clear(seconds);
+            else for (long second = newest + 1; second <= now; second++) seconds[second % seconds.Length] = 0;
+            newest = Math.Max(newest, now);
+            return now;
         }
     }
     private void Publish(TransferReadSnapshot? previous, TransferReadSnapshot? current, bool structural)

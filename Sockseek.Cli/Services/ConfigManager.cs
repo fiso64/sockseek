@@ -580,7 +580,7 @@ public static partial class ConfigManager
             }
         }
 
-        return new ConfigFile(path, profiles.ToDictionary(pair => pair.Key, pair => pair.Value.Build()), hasAutoProfiles);
+        return new ConfigFile(path, profiles.ToDictionary(pair => pair.Key, pair => pair.Value.Build()), hasAutoProfiles) { Text = text };
 
         static string Unquote(string value)
             => value.Length >= 2 && value[0] == '"' && value[^1] == '"' ? value[1..^1] : value;

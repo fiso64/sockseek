@@ -20,6 +20,7 @@
   import SettingsTab from './SettingsTab.svelte';
   import type { SystemTab } from './tabs';
   import { setupStep } from './setup';
+  import { daemonRestart, restartDaemon } from './restart.svelte';
   import SettingLink, { type SettingTarget } from '../../components/SettingLink.svelte';
 
   let { daemon, liveStatus, liveClient, tab, ontabchange, settingsCategory = null, settingsFocus = null, onsettingscategorychange, workActive = false }: {
@@ -66,7 +67,7 @@
   async function restart(): Promise<void> {
     restartBusy = true;
     try {
-      await http.post('/server/restart');
+      await restartDaemon();
       restarting = false;
     } catch (cause) { restartError = message(cause); }
     finally { restartBusy = false; }
@@ -119,9 +120,9 @@
   {/if}
   <!-- Before the first login, the notice above every page asks for the account, then the restart. -->
   {#if configuration?.restartRequired && setupStep(daemon) === null}
-    <Notice variant="degraded">
-      <span class="notice-action">Some changes take effect after the daemon restarts.
-        {#if configuration.canRestart}<button class="button" id="restart-daemon" type="button" onclick={requestRestart}>Restart now</button>{/if}</span>
+    <Notice variant={daemonRestart.active ? 'loading' : 'degraded'}>
+      <span class="notice-action"><span>{daemonRestart.active ? 'Restarting Sockseek…' : 'Some changes take effect after the daemon restarts.'}</span>
+        {#if configuration.canRestart}<button class="button" id="restart-daemon" type="button" disabled={daemonRestart.active} onclick={requestRestart}>Restart now</button>{/if}</span>
     </Notice>
   {/if}
   {#if scanError}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { transferFileLines, transferFolderLines, transferSubfolderLines } from '../transfers/transfer-menu';
   import WrongDownloadDialog from './WrongDownloadDialog.svelte';
   import JobRow from './JobRow.svelte';
   import LoadingIndicator from '../../components/LoadingIndicator.svelte';
@@ -607,20 +608,27 @@
       {/snippet}
       <FileItemCard path={selectedFile.path} sizeBytes={file.fileSize == null && target?.size == null ? null : Number(file.fileSize ?? target?.size)}
         audio={audioAttributes(target)}
-        transfer={detailTransfer} retry={retryId ? fileRetry : undefined} />
+        transfer={detailTransfer} retry={retryId ? fileRetry : undefined}
+        menu={() => transferFileLines({ id: '', relativePath: selectedFile.path, sourcePath: selectedFile.path, sizeBytes: 0 }, { username: target?.username, userActions, peer: true }, detailTransfer)} />
     </section>
   {:else if payload?.kind === 'Album' && !skippedOutput}
     {#if payload.resolvedFolderPath || manifest}
       <section class="job-content-section">
         {#if payload.resolvedFolderUsername}<div class="job-source-heading"><div class="job-source-summary"><span class="job-source-identity">From: <UsernameLink username={payload.resolvedFolderUsername} actions={userActions} /></span></div></div>{/if}
-        <FolderItemCard path={(payload.resolvedFolderPath ?? manifest?.displayRoot) || 'Selected files'} sizeBytes={directoryKnownSize(payload.directory)} files={folderFiles} totalFileCount={folderFileCount} filesComplete={manifest != null && !moreFolderFiles} dataStateLabel={planStateLabel} transfer={folderTransfer} retry={missingFiles > 0 ? folderRetry : undefined} />
+        <FolderItemCard menu={() => transferFolderLines({ path: payload.resolvedFolderPath ?? '', files: folderFiles, filesComplete: manifest != null && !moreFolderFiles, transfer: folderTransfer }, { username: payload.resolvedFolderUsername, userActions, peer: true })}
+          fileMenu={(file) => transferFileLines(file, { username: payload.resolvedFolderUsername, userActions, peer: true })}
+          folderMenu={(path) => transferSubfolderLines(path, { username: payload.resolvedFolderUsername, userActions, peer: true, files: folderFiles })}
+          path={(payload.resolvedFolderPath ?? manifest?.displayRoot) || 'Selected files'} sizeBytes={directoryKnownSize(payload.directory)} files={folderFiles} totalFileCount={folderFileCount} filesComplete={manifest != null && !moreFolderFiles} dataStateLabel={planStateLabel} transfer={folderTransfer} retry={missingFiles > 0 ? folderRetry : undefined} />
         {#if moreFolderFiles}<button type="button" class="button job-child-load-more" disabled={manifestLoading} onclick={() => void loadMoreFiles()}>Load more</button>{/if}
       </section>
     {/if}
   {:else if payload?.kind === 'RemoteDirectory'}
     <section class="job-content-section">
       {#if payload.sourceUsername}<div class="job-source-heading"><div class="job-source-summary"><span class="job-source-identity">From: <UsernameLink username={payload.sourceUsername} actions={userActions} /></span></div></div>{/if}
-      <FolderItemCard path={(payload.sourceFolderPath ?? manifest?.displayRoot ?? payload.displayRoot) || 'Selected files'} sizeBytes={directoryKnownSize(payload.directory)} files={folderFiles} totalFileCount={folderFileCount} filesComplete={manifest != null && !moreFolderFiles} dataStateLabel={planStateLabel} transfer={folderTransfer} retry={missingFiles > 0 ? folderRetry : undefined} />
+      <FolderItemCard menu={() => transferFolderLines({ path: payload.sourceFolderPath ?? '', files: folderFiles, filesComplete: manifest != null && !moreFolderFiles, transfer: folderTransfer }, { username: payload.sourceUsername, userActions, peer: true })}
+        fileMenu={(file) => transferFileLines(file, { username: payload.sourceUsername, userActions, peer: true })}
+        folderMenu={(path) => transferSubfolderLines(path, { username: payload.sourceUsername, userActions, peer: true, files: folderFiles })}
+        path={(payload.sourceFolderPath ?? manifest?.displayRoot ?? payload.displayRoot) || 'Selected files'} sizeBytes={directoryKnownSize(payload.directory)} files={folderFiles} totalFileCount={folderFileCount} filesComplete={manifest != null && !moreFolderFiles} dataStateLabel={planStateLabel} transfer={folderTransfer} retry={missingFiles > 0 ? folderRetry : undefined} />
       {#if moreFolderFiles}<button type="button" class="button job-child-load-more" disabled={manifestLoading} onclick={() => void loadMoreFiles()}>Load more</button>{/if}
     </section>
   {/if}

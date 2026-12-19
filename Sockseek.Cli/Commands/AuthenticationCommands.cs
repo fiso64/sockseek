@@ -77,7 +77,7 @@ internal static class AuthenticationCommands
     private static string ReadPassword()
     {
         if (Console.IsInputRedirected) return Console.ReadLine() ?? "";
-        Console.Error.Write("WebUI password: ");
+        Console.Error.Write("Web interface password: ");
         var password = new System.Text.StringBuilder();
         while (true)
         {

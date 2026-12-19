@@ -94,7 +94,7 @@ internal static class SettingsCommands
         }
         catch (InvalidOperationException)
         {
-            throw new ArgumentException("The daemon is running: change its settings in the WebUI or with --remote.");
+            throw new ArgumentException("The daemon is running: change its settings in the interface or with --remote.");
         }
     }
 

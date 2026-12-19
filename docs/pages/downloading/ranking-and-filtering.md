@@ -34,7 +34,7 @@ pref-strict-title = true
 pref-strict-album = true
 
 # Prefer results that aren't locked. This is only relevant for
-# interactive searches in the WebUI. Automated downloads always
+# interactive searches in the interface. Automated downloads always
 # ignore locked items.
 pref-exclude-locked = true
 ```

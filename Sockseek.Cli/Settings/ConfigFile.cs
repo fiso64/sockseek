@@ -4,6 +4,9 @@ namespace Sockseek.Cli;
 
 public record ConfigFile(string Path, Dictionary<string, ProfileEntry> Profiles, bool HasAutoProfiles = false)
 {
+    /// The text this was parsed from, so that a later read can tell whether it changed.
+    public string Text { get; init; } = "";
+
     public string? ConfigDir => DirectoryOf(Path);
 
     /// Applies <paramref name="upper"/> after this file, profile by profile.

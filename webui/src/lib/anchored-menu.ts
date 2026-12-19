@@ -1,7 +1,10 @@
 export type AnchoredMenuAlign = 'start' | 'end';
 
+/** Where a menu opens: an element, or anything with a rectangle, such as the point of a click. */
+export type MenuPlace = Pick<Element, 'getBoundingClientRect'>;
+
 export interface AnchoredMenuOptions {
-  anchor: HTMLElement | null | undefined;
+  anchor: MenuPlace | null | undefined;
   align?: AnchoredMenuAlign;
   /** Below the anchor (or above, for room), or beside it as a submenu is. */
   side?: 'below' | 'beside';
@@ -87,6 +90,7 @@ export function anchoredMenu(node: HTMLElement, initial: AnchoredMenuOptions) {
 }
 
 export interface AnchoredPopoverOptions extends AnchoredMenuOptions {
+  anchor: HTMLElement | null | undefined;
   /** Minimum useful height before preferring the opposite side of the anchor. */
   minHeight?: number;
 }
@@ -231,14 +235,14 @@ export function menuKeys(node: HTMLElement, options: { focus?: boolean } = {}): 
 /**
  * Closes an open menu when the user turns elsewhere: a press or a focus move
  * outside `root` (the trigger and the menu together), a scroll outside the menu,
- * or Escape. Only Escape asks for the focus back; the others leave it where the
+ * or Escape. A `trigger` that is not inside `root` counts as part of it. Only Escape asks for the focus back; the others leave it where the
  * user put it. It lives on the panel, so a closed menu listens to nothing.
  */
-export function menuDismiss(node: HTMLElement, options: { root: HTMLElement | null | undefined; close: (refocus: boolean) => void }): { destroy: () => void } {
+export function menuDismiss(node: HTMLElement, options: { root: HTMLElement | null | undefined; trigger?: HTMLElement | null; close: (refocus: boolean) => void }): { destroy: () => void } {
   const root = options.root ?? node;
   const listening = new AbortController();
   const signal = listening.signal;
-  const outside = (target: EventTarget | null, of: HTMLElement) => !(target instanceof Node && of.contains(target));
+  const outside = (target: EventTarget | null, of: HTMLElement) => !(target instanceof Node && (of.contains(target) || options.trigger?.contains(target)));
   window.addEventListener('pointerdown', (event) => { if (outside(event.target, root)) options.close(false); }, { signal });
   window.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return;

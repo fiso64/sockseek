@@ -138,6 +138,31 @@ describe('Search View request isolation', () => {
       } finally { controller.stop(); }
     });
 
+  it('downloads one row alone and keeps the selection', async () => {
+    const commits: Schema<'CommitSearchViewSelectionRequestDto'>[] = [];
+    class Api extends DaemonApiClient {
+      override async getSearchViewFiles(id: string) { return page(id); }
+      override async countSearchViewSelection(_id: string, request: Schema<'CountSearchViewSelectionRequestDto'>) {
+        return { revision: request.revision, publicFileCount: 1, lockedFileCount: 0, selectedItemCount: 1 };
+      }
+      override async commitSearchView(_id: string, request: Schema<'CommitSearchViewSelectionRequestDto'>) {
+        commits.push(request);
+        return { viewRevision: request.revision } as Schema<'CommitSearchViewSelectionResponseDto'>;
+      }
+    }
+    const controller = new SearchViewController(new Api(), 60_000);
+    try {
+      await open(controller, 'search');
+      controller.toggle('kept', true);
+      expect(await controller.commitOnly('alone')).toHaveProperty('receipt');
+      expect(commits[0]).toMatchObject({ selection: { mode: 'Only', refs: ['alone'] } });
+      expect(controller.isSelected('kept')).toBe(true);
+      expect(controller.isSelected('alone')).toBe(false);
+      await controller.commit();
+      expect(commits[1]).toMatchObject({ selection: { mode: 'Only', refs: ['kept'] } });
+    } finally { controller.stop(); }
+  });
+
   it('requires an explicit reload after expiry, preserving filters but clearing the old selection', async () => {
     const request: SearchViewRequest = { kind: 'Files', filterText: 'flac' };
     const creates: SearchViewRequest[] = [];

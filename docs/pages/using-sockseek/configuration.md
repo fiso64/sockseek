@@ -26,7 +26,7 @@ pref-format = flac
 fast-search = true
 ```
 
-Every command-line option is also a config setting: drop the leading `--` and write it as `name = value`. For example `--pref-format flac` becomes `pref-format = flac`, and a flag such as `--fast-search` becomes `fast-search = true`. See [options](../reference/options.md) for everything you can set, and [daemon options](../reference/daemon-options.md#daemon-options) for the daemon, WebUI and sharing settings.
+Every command-line option is also a config setting: drop the leading `--` and write it as `name = value`. For example `--pref-format flac` becomes `pref-format = flac`, and a flag such as `--fast-search` becomes `fast-search = true`. See [options](../reference/options.md) for everything you can set, and [daemon options](../reference/daemon-options.md#daemon-options) for the daemon, web interface and sharing settings.
 
 Lines starting with `#` will be treated as comments. Tildes in paths are expanded as the user
 directory (even on Windows). Path settings also support `{bindir}` for the Sockseek binary directory
@@ -45,7 +45,7 @@ To activate the above profile, use `--profile lossless`. This will apply all of 
 
 To list all configured profiles, run `--profile help`.
 
-Some settings apply to the whole Sockseek process rather than to one download, for example `user-description`, `user-picture`, `concurrent-searches` and `log-file`. They take effect only when the profile is chosen at startup with `--profile`. A profile containing them cannot be an auto-profile or be selected for a single download in the WebUI or remote CLI.
+Some settings apply to the whole Sockseek process rather than to one download, for example `user-description`, `user-picture`, `concurrent-searches` and `log-file`. They take effect only when the profile is chosen at startup with `--profile`. A profile containing them cannot be an auto-profile or be selected for a single download in the web interface or remote CLI.
 
 ## Auto-profiles
 

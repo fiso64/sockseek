@@ -417,7 +417,7 @@ test('filters shared files through the daemon and restores the tree when cleared
   await filter.fill('Nest');
   const nestedFolder = tree.locator('.share-tree-row.folder').filter({ has: page.getByText('Nested', { exact: true }) });
   await nestedFolder.locator('[data-action="share-row-menu"]').click();
-  await page.locator('[data-action="view-share-folder"]').click();
+  await page.locator('[data-testid="view-share-folder"]').click();
   await expect(page).toHaveURL(/\/shares\/fixture-peer\/Fixture\/Nested\/?$/);
   await expect(filter).toHaveValue('Fixture\\Nested');
   await expect(page.getByText('Nested.txt', { exact: true })).toBeVisible();

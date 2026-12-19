@@ -63,6 +63,11 @@ public class DaemonSettings
     [SettingOption("--config-watch", DefaultProfileOnly = true, OperatorOnly = true)]
     public bool ConfigWatch { get; set; } = true;
 
+    /// For a parent process that owns the daemon's lifetime, such as the desktop app:
+    /// the pipe closes when the parent exits, however it exits.
+    [SettingOption("--stop-on-stdin-close", DefaultProfileOnly = true, OperatorOnly = true)]
+    public bool StopOnStdinClose { get; set; }
+
     /// Whether stored settings (web UI, `sockseek settings`) win over the configuration file.
     [SettingOption("--web-settings-policy", DefaultProfileOnly = true, OperatorOnly = true), SettingReloadable]
     public SettingsPolicy SettingsPolicy { get; set; }

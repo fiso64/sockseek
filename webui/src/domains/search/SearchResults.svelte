@@ -37,7 +37,10 @@
   import type { DownloadOptions } from '../jobs/download-options';
   import { buildSearchSelectionDownloadPatch, searchDownloadOptionDefaults, type SearchDownloadOptionDefaults } from './download-options';
   import type { UserLinkActions } from '../../app/navigation';
-  import { audioAttributes as audio, type FolderItemFile } from '../presentation/items';
+  import { audioAttributes as audio, basename, type FolderItemFile } from '../presentation/items';
+  import { contextMenu, copyEntry, type MenuEntries } from '../../lib/menu.svelte';
+  import { copySoulseekLink, formatSoulseekLink } from '../users/soulseek-link';
+  import { inUserFilesEntry, peerFolderLines, userSubmenu } from '../users/user-menu';
   import { alternativeViewModes, directoryTotals, editableSearchDraft, isGroupSearchMode, searchModeFamily, searchModeLabel, type SearchDraft, type SearchResultMode } from './model';
   import { progressiveCount } from '../../lib/progressive.svelte';
   import { notify } from '../../lib/notifications.svelte';
@@ -68,6 +71,8 @@
     isfolderselected: (directoryRef: string, relativePath: string, filtered?: boolean) => boolean;
     onselectall: (selected: boolean) => void;
     ondownload: (options?: Schema<'SubmissionOptionsDto'>) => Promise<{ receipt: Schema<'CommitSearchViewSelectionResponseDto'> } | { error: Error } | null>;
+    /** Downloads rows alone, leaving the selection as it is. */
+    ondownloadonly: (ref: string | readonly string[], parentRef?: string, options?: Schema<'SubmissionOptionsDto'>) => ReturnType<Props['ondownload']>;
     onlibrarymatches: (id: string, request: Schema<'SearchViewLibraryMatchesRequestDto'>, signal: AbortSignal) => Promise<string[]>;
     onresolvesettings: (options?: Schema<'SubmissionOptionsDto'>) => Promise<Schema<'ResolveSearchViewSelectionSettingsResponseDto'>>;
     oncheckrevision: (viewId: string, revision: number, signal: AbortSignal) => Promise<Schema<'SearchViewRevisionLifetimeDto'>>;
@@ -118,6 +123,7 @@
     isfolderselected,
     onselectall,
     ondownload,
+    ondownloadonly,
     onlibrarymatches,
     onresolvesettings,
     oncheckrevision,
@@ -271,11 +277,12 @@
   let rowsReadOnly = $derived(selectionUsesEarlierRevision || viewState.selectionNeedsReview || viewUnavailable);
   let selectionReadOnly = $derived(rowsReadOnly || viewState.refining);
   // The outcome is a notification: the list may be scrolled far from any inline status.
-  async function download(): Promise<void> {
+  async function download(only?: { ref: string | readonly string[]; parentRef?: string }): Promise<void> {
     // Generic directory jobs group transfers internally. For a fully accepted
     // revision-bound selection, report the public file count the user reviewed.
-    const reviewed = genericMode ? viewState.selectionCounts : null;
-    const outcome = await ondownload(downloadCustomized ? downloadPatch : undefined);
+    const reviewed = genericMode && !only ? viewState.selectionCounts : null;
+    const options = downloadCustomized ? downloadPatch : undefined;
+    const outcome = await (only ? ondownloadonly(only.ref, only.parentRef, options) : ondownload(options));
     if (!outcome) return;
     if ('error' in outcome) {
       notify({ key: 'search-download', tone: 'error', title: 'Download request failed', details: [outcome.error.message] });
@@ -707,6 +714,33 @@
     });
   });
 
+  // Context menus. A row that is part of the selection downloads the selection; any other
+  // row downloads alone and leaves the selection as it is.
+  function resultMenu(item: { ref: string | readonly string[]; parentRef?: string; username: string; path: string; folder: boolean; locked: boolean; selected: boolean;
+    select: (selected: boolean) => void; more?: MenuEntries }): MenuEntries {
+    const busy = selectionReadOnly || viewState.committing;
+    return [
+      !item.locked && (item.selected
+        ? { label: selectedCount > 1 ? 'Download selection' : 'Download', disabled: busy, onselect: () => void download() }
+        : { label: 'Download', disabled: busy || viewState.canRetryPendingCommit, onselect: () => void download({ ref: item.ref, parentRef: item.parentRef }) }),
+      !item.locked && (item.selected || selectedCount === 0) && { label: 'Download with options…', disabled: busy,
+        onselect: () => { if (!item.selected) item.select(true); if (!downloadOptionsOpen) toggleDownloadOptions(); } },
+      !item.locked && { label: item.selected ? 'Deselect' : 'Select', disabled: busy, onselect: () => item.select(!item.selected) },
+      ...(item.more ?? []),
+      '-',
+      inUserFilesEntry(item.username, item.path, item.folder),
+      userSubmenu(item.username, userActions),
+      '-',
+      copyEntry(item.folder ? 'Copy folder name' : 'Copy file name', basename(item.path)),
+      copyEntry('Copy path', item.path),
+      Boolean(item.path) && { label: 'Copy link', onselect: () => void copySoulseekLink(formatSoulseekLink(item.username, item.path, item.folder)) },
+    ];
+  }
+  function fileResultMenu(file: Schema<'SearchViewFileDto'>, ref: string, parentRef?: string): MenuEntries {
+    return resultMenu({ ref: parentRef ? [ref] : ref, parentRef, username: file.peer.username, path: file.remoteFilename, folder: false, locked: file.visibility === 'Locked',
+      selected: isselected(ref, parentRef), select: selected => parentRef ? ontoggle([ref], selected, parentRef) : ontoggle(ref, selected) });
+  }
+
   function toggleDownloadOptions(): void {
     downloadOptionsOpen = !downloadOptionsOpen;
     if (downloadOptionsOpen && !downloadDefaults && !downloadOptionsLoading)
@@ -931,7 +965,10 @@
 {#snippet groupGroupCard(row: Extract<SearchRow, { kind: 'track-group' | 'album-group' }>)}
   {#if row.kind === 'track-group'}
     {@const representative = trackRepresentative(row.ref, row.value.representative)}
-    <section class:selected={isselected(row.ref)} class="panel group-result-group" data-keyboard-item={row.ref} data-range-disabled={representative.visibility === 'Locked' || undefined} tabindex="-1">
+    <section class:selected={isselected(row.ref)} class="panel group-result-group" data-keyboard-item={row.ref} data-range-disabled={representative.visibility === 'Locked' || undefined} tabindex="-1"
+      use:contextMenu={() => resultMenu({ ref: row.ref, username: representative.peer.username, path: representative.remoteFilename, folder: false,
+        locked: representative.visibility === 'Locked', selected: isselected(row.ref), select: selected => ontoggle(row.ref, selected),
+        more: [Number(row.value.optionCount) > 1 && { label: 'Choose another option…', onselect: () => onopenoptions(row.ref) }] })}>
       <header class="group-result-header">
         {@render groupHeaderToggle(row, selectionReadOnly || representative.visibility === 'Locked', `${isselected(row.ref) ? 'Deselect' : 'Select'} ${row.value.query.title ?? 'track'}`, isselected(row.ref))}
         <div class="group-result-source">{@render groupPeerSummary(representative.peer, highlight)}</div>
@@ -958,7 +995,10 @@
     {@const files = children ? children.items.map((child) => folderFile(child.file, child.relativePath)) : [folderFile(directory.bestChild)]}
     {@const totals = directoryTotals(directory)}
     {@const retrieval = viewState.retrievals.get(directory.ref.ref)}
-    <section class:selected={albumFull(row.ref)} class:partial={albumPartial(row.ref)} class="panel group-result-group" data-keyboard-item={row.ref} data-range-disabled={directory.visibility === 'Locked' || undefined} tabindex="-1">
+    <section class:selected={albumFull(row.ref)} class:partial={albumPartial(row.ref)} class="panel group-result-group" data-keyboard-item={row.ref} data-range-disabled={directory.visibility === 'Locked' || undefined} tabindex="-1"
+      use:contextMenu={() => resultMenu({ ref: row.ref, username: directory.peer.username, path: directory.ref.folderPath, folder: true,
+        locked: directory.visibility === 'Locked', selected: albumFull(row.ref), select: selected => ontoggle(row.ref, selected),
+        more: [Number(row.value.optionCount) > 1 && { label: 'Choose another option…', onselect: () => onopenoptions(row.ref) }] })}>
       <header class="group-result-header">
         {@render groupHeaderToggle(row, selectionReadOnly || directory.visibility === 'Locked', `${albumFull(row.ref) ? 'Deselect' : 'Select'} ${row.value.query.album ?? 'album'}`, albumFull(row.ref), Number(directory.audioFileCount))}
         <div class="group-result-source">{@render groupPeerSummary(directory.peer, highlight)}</div>
@@ -1275,6 +1315,7 @@
                     preferred={tier === 'Preferred'}
                     selectable={!rowsReadOnly}
                     onselect={(checked) => ontoggle(row.ref, checked)}
+                    menu={() => fileResultMenu(row.value, row.ref)}
                   >
                     {#snippet header()}
                       <UsernameLink {highlight} username={row.value.peer.username} actions={userActions} />
@@ -1308,6 +1349,7 @@
                       preferred={tier === 'Preferred'}
                       selectable={!rowsReadOnly}
                       onselect={(checked) => ontoggle(row.ref, checked)}
+                      menu={() => fileResultMenu(row.value, row.ref)}
                     />
                   {:else}
                     {@const children = viewState.directoryFiles.get(row.ref)}
@@ -1347,6 +1389,13 @@
                         selected: (path) => isfolderselected(row.ref, path, true) && !(path ? partialPaths.has(path) : partialPaths.size),
                         include: (path) => onselectfolder(row.ref, path, true, true),
                       } : undefined}
+                      menu={() => resultMenu({ ref: row.ref, username: row.value.peer.username, path: row.value.ref.folderPath, folder: true,
+                        locked: row.value.visibility === 'Locked', selected: folderSelection.selected, select: selected => ontoggle(row.ref, selected),
+                        more: [Boolean(row.value.ref.folderPath) && row.value.retrievalState !== 'Complete' && !retrieval?.loading
+                          && { label: 'Load full contents', onselect: () => onretrievedirectory(row.ref) }] })}
+                      folderMenu={(path) => peerFolderLines(row.value.peer.username, path, userActions)}
+                      fileMenu={(file) => { const child = children?.items.find(child => child.file.ref === file.id)?.file ?? row.value.bestChild;
+                        return child.ref === file.id ? fileResultMenu(child, file.id, row.ref) : []; }}
                     />
                     {#if !children || (children.loading && !children.refreshing) || children.error || children.nextCursor}
                       <div class="load-more-row"><button class="button" type="button" disabled={children?.loading} onclick={() => onloaddirectory(row.ref)}>{children?.loading ? 'Loading…' : children?.error ? 'Retry matching files' : children ? 'Load more' : 'Load matching files'}</button></div>

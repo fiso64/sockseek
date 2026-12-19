@@ -32512,7 +32512,7 @@
       },
       "Browser": {
         "type": "apiKey",
-        "description": "WebUI session; mutations additionally require X-CSRF-Token from /api/auth/session.",
+        "description": "Web interface session; mutations additionally require X-CSRF-Token from /api/auth/session.",
         "name": "sockseek-session",
         "in": "cookie"
       }

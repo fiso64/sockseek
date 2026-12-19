@@ -38,7 +38,7 @@ services.sockseek = {
 };
 ```
 
-Apply the configuration with `sudo nixos-rebuild switch`. On the NixOS host, open <http://127.0.0.1:5030> and sign in as `admin` with your WebUI password.
+Apply the configuration with `sudo nixos-rebuild switch`. On the NixOS host, open <http://127.0.0.1:5030> and sign in as `admin` with your web interface password.
 
 ## Logs, storage, other
 

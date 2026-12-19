@@ -43,7 +43,7 @@ internal static class WebUiHosting
         if (!index.Exists)
         {
             if (options.WebUiDirectory != null)
-                app.Logger.LogError("WebUI unavailable: web-ui-dir {Directory} contains no index.html", options.WebUiDirectory);
+                app.Logger.LogError("Web interface unavailable: web-ui-dir {Directory} contains no index.html", options.WebUiDirectory);
             return false;
         }
         using var reader = new StreamReader(index.CreateReadStream());

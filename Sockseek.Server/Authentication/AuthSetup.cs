@@ -37,7 +37,7 @@ internal static class AuthSetup
                 [CookieScheme] = new OpenApiSecurityScheme
                 {
                     Type = SecuritySchemeType.ApiKey, In = ParameterLocation.Cookie, Name = "sockseek-session",
-                    Description = "WebUI session; mutations additionally require X-CSRF-Token from /api/auth/session.",
+                    Description = "Web interface session; mutations additionally require X-CSRF-Token from /api/auth/session.",
                 },
             };
             return Task.CompletedTask;

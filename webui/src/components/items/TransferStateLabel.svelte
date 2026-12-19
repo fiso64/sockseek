@@ -4,7 +4,7 @@
   import AppliedProfiles from '../AppliedProfiles.svelte';
   import Modal from '../Modal.svelte';
   import { jobSkipExplanation, rejectionLines } from '../../domains/jobs/status';
-  import { folderSources, isBusyTransfer, transferPhaseLabel, type FolderItemFile, type TransferPresentation } from '../../domains/presentation/items';
+  import { folderSources, isBusyTransfer, transferLocalPath, transferPhaseLabel, type FolderItemFile, type TransferPresentation } from '../../domains/presentation/items';
   import { formatBytes, formatCount, humanizeStateValue } from '../../app/format';
 
   let { transfer, path, sizeBytes, files, filesComplete = false, percent, children, actions, class: extraClass = '' }: {
@@ -21,6 +21,7 @@
     class?: string;
   } = $props();
   let open = $state(false);
+  const localPath = $derived(transferLocalPath(transfer));
   let message = $derived(transfer.detail ?? transfer.job?.lifecycle.failureMessage);
   let expanded = $state(false);
   let technicalDetails = $derived(open && expanded && transfer.job?.lifecycle.hasFailureDetail && transfer.job.jobId
@@ -54,7 +55,6 @@
     const remoteFolders = sources.folders;
     const peer = transfer.target?.username ?? row?.identity.username ?? group?.key.username ?? sources.peer;
     const terminal = job ? job.lifecycle.lifecycleState === 'Terminal' : row?.status.isTerminal;
-    const localPath = file?.downloadPath ?? directory?.downloadPath ?? row?.status.localPath;
     const bytes = row?.progress.bytesTransferred ?? file?.bytesTransferred ?? directory?.bytesTransferred ?? group?.transferredBytes;
     const reportedTotal = file?.fileSize ?? (directory?.unknownFileSizeCount === 0 ? directory.totalKnownBytes : undefined) ?? row?.progress.totalBytes ?? (group && Number(group.unknownTotalCount) === 0 ? group.knownTotalBytes : sizeBytes);
     const total = reportedTotal != null && Number(reportedTotal) >= 0 ? reportedTotal : undefined;

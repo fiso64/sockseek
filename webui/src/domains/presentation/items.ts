@@ -94,6 +94,11 @@ export interface TransferPresentation {
   completedAt?: string;
 }
 
+/** Where a transfer's file or folder is on the daemon's disk, once it is known. */
+export function transferLocalPath(transfer?: TransferPresentation): string | undefined {
+  return transfer?.file?.downloadPath ?? transfer?.directory?.downloadPath ?? transfer?.record?.status.localPath ?? undefined;
+}
+
 export function isTerminalTransfer(transfer?: TransferPresentation): boolean {
   return transfer?.tone === 'complete' || transfer?.tone === 'partial'
     || transfer?.tone === 'failed' || transfer?.tone === 'cancelled'

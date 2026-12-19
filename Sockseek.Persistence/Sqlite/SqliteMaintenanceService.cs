@@ -12,11 +12,13 @@ public sealed class SqliteMaintenanceService(
     IDbContextFactory<SockseekDbContext> contextFactory,
     SockseekSqliteOptions options)
 {
-    public async Task<DatabaseIntegrityResult> CheckIntegrityAsync(CancellationToken cancellationToken = default)
+    /// <paramref name="quick"/> checks the structure of the file, not that indexes agree
+    /// with their tables: it stays fast as the database grows.
+    public async Task<DatabaseIntegrityResult> CheckIntegrityAsync(CancellationToken cancellationToken = default, bool quick = false)
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
         await context.Database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        return await CheckIntegrityAsync((SqliteConnection)context.Database.GetDbConnection(), cancellationToken).ConfigureAwait(false);
+        return await CheckIntegrityAsync((SqliteConnection)context.Database.GetDbConnection(), cancellationToken, quick).ConfigureAwait(false);
     }
 
     public async Task<DatabaseBackupResult> BackupAsync(string backupPath, CancellationToken cancellationToken = default)
@@ -124,10 +126,10 @@ public sealed class SqliteMaintenanceService(
     }
 
     private static async Task<DatabaseIntegrityResult> CheckIntegrityAsync(
-        SqliteConnection connection, CancellationToken cancellationToken)
+        SqliteConnection connection, CancellationToken cancellationToken, bool quick = false)
     {
         await using var command = connection.CreateCommand();
-        command.CommandText = "PRAGMA integrity_check;";
+        command.CommandText = quick ? "PRAGMA quick_check;" : "PRAGMA integrity_check;";
         string result = Convert.ToString(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false)) ?? "";
         return new DatabaseIntegrityResult(string.Equals(result, "ok", StringComparison.OrdinalIgnoreCase), result);
     }

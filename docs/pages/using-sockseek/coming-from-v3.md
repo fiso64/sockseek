@@ -1,6 +1,6 @@
 # Coming from 3.x
 
-Sockseek 3.x was a command-line downloader. 4.0 keeps that tool and adds a daemon that is a full Soulseek client, with a WebUI, file sharing and chat.
+Sockseek 3.x was a command-line downloader. 4.0 keeps that tool and adds a daemon that is a full Soulseek client, with a web interface, file sharing and chat.
 
 ## One-shot downloads still work
 
@@ -49,9 +49,9 @@ Downloads no longer open a Spotify login in the browser, and `--spotify-token` i
 
 3.x had a daemon that only served the remote CLI. In 4.0 it is the Soulseek client, and it is no longer open by default.
 
-- **It requires sign-in.** Set a WebUI password before starting it, or run it with `--no-auth` on a computer only you can reach. See [daemon and remote access](./daemon.md).
+- **It requires sign-in.** Set a web interface password before starting it, or run it with `--no-auth` on a computer only you can reach. See [daemon and remote access](./daemon.md).
 - **The remote CLI needs an API key**, passed with `--remote-api-key` or `--remote-api-key-file`, unless the daemon runs with `--no-auth`.
-- **Everything the download tool does is in the WebUI** under **Automatic download**, so a playlist or CSV download no longer needs a terminal.
+- **Everything the download tool does is in the interface** under **Automatic download**, so a playlist or CSV download no longer needs a terminal.
 
 ## Found something else?
 

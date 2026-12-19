@@ -4,19 +4,19 @@ Notable changes in each Sockseek release. The format follows [Keep a Changelog](
 
 ## [Unreleased]
 
-Sockseek 4.0 turns the daemon into a full Soulseek client with a WebUI! One-shot downloads from the CLI work as before. For config and script changes, see [Coming from 3.x](https://fiso64.github.io/sockseek/using-sockseek/coming-from-v3). 
+Sockseek 4.0 turns the daemon into a full Soulseek client with a web interface! One-shot downloads from the CLI work as before. For config and script changes, see [Coming from 3.x](https://fiso64.github.io/sockseek/using-sockseek/coming-from-v3). 
 
 The docs now live at https://fiso64.github.io/sockseek/.
 
 ### Added
 
-- **WebUI.** Search, download and follow transfers in the browser. Every download-tool job, including albums, playlists, CSV and list files, is available under **New job**. The WebUI works okay on phones.
+- **Web interface.** Search, download and follow transfers in the browser. Every download-tool job, including albums, playlists, CSV and list files, is available under **New job**. The web interface works okay on phones.
 - **Search modes.** File, Track, Album, Song Groups and Album Groups searches, with live filtering, sorting, and ranking conditions you can adjust for each search.
 - **Browse users.** Browse a peer's shared folders, filter them, and download folders or files from the tree.
 - **Sharing and uploads.** Share folders with `--share`. Limit uploads with `--upload-slots` and `--upload-speed-limit-kib`, and block users or IP addresses with `--upload-blocked-user` and `--upload-blocked-ip`.
 - **Chat.** Private messages and chat rooms, with message history.
 - **Overview** with transfer history and statistics.
-- **Sign-in.** WebUI login with `--web-password-hash` or `--web-password-file`, and API keys for the remote CLI with `--remote-api-key`.
+- **Sign-in.** Web interface login with `--web-password-hash` or `--web-password-file`, and API keys for the remote CLI with `--remote-api-key`.
 - **Install options.** An apt repository for Debian and Ubuntu, a NixOS module with a binary cache, and a Docker image.
 - **Wishlists.** Built-in wishlists can search (and optionally automatically download) tracks, albums, as well as follow artists and sync playlists.
 

@@ -102,11 +102,11 @@ test('browses the served catalog and confirms cleanup without deleting active wo
   // Your own shares have no address: viewing a folder from filtered results fills in the filter.
   const albumRow = page.locator('.share-tree-row.folder').filter({ has: page.getByText('Album', { exact: true }) });
   await albumRow.locator('[data-action="share-row-menu"]').click();
-  await expect(page.locator('[data-action="view-share-folder"]')).toHaveCount(0);
+  await expect(page.locator('[data-testid="view-share-folder"]')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await page.getByRole('textbox', { name: 'Filter user shares' }).fill('Album');
   await albumRow.locator('[data-action="share-row-menu"]').click();
-  await page.locator('[data-action="view-share-folder"]').click();
+  await page.locator('[data-testid="view-share-folder"]').click();
   await expect(page.getByRole('textbox', { name: 'Filter user shares' })).toHaveValue(/\\Album$/);
   await expect(page).toHaveURL(/\/system\/shares$/);
   await page.goBack();

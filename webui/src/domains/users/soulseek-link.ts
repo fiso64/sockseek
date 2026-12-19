@@ -47,3 +47,11 @@ export async function copySoulseekLink(link: string): Promise<void> {
   notify(await copyText(link) ? { key: 'soulseek-link', tone: 'success', title: 'Link copied' }
     : { key: 'soulseek-link', tone: 'error', title: 'Could not copy the link', details: [link] });
 }
+
+/** Opens a link in the app, as a click on it would: the app answers slsk:// clicks on the document. */
+export function followSoulseekLink(link: string): void {
+  const anchor = Object.assign(document.createElement('a'), { href: link, hidden: true });
+  document.body.append(anchor);
+  anchor.click();
+  anchor.remove();
+}

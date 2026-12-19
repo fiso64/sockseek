@@ -17,7 +17,9 @@
   import UsernameLink from '../../components/UsernameLink.svelte';
   import LoadMoreButton from '../../components/LoadMoreButton.svelte';
   import MutationStatus, { type MutationState } from '../../components/MutationStatus.svelte';
-  import { anchoredMenu } from '../../lib/anchored-menu';
+  import MenuButton from '../../components/MenuButton.svelte';
+  import { contextMenu, copyEntry, type MenuEntries } from '../../lib/menu.svelte';
+  import { userSubmenu } from '../users/user-menu';
   import { type ChatTarget as Target, type createChatDrafts, mergeMessages, snapshotNeedsHistory, startsNewDay, chatDayLabel } from './messages';
   type ChatList = 'rooms' | 'conversations';
   const chatLists: ChatList[] = ['conversations', 'rooms'];
@@ -64,9 +66,7 @@
   let composerTextarea = $state<HTMLTextAreaElement | null>(null);
   let adding = $state<'room' | 'user' | null>(null);
   let addDraft = $state('');
-  let menuOpen = $state(false);
   let messagesElement = $state<HTMLDivElement | null>(null);
-  let chatOptionsElement = $state<HTMLDivElement | null>(null);
   let mutation = $state<MutationState>({ phase: 'idle' });
   let activeSubscription: (() => Promise<void>) | null = null;
   let activation = 0;
@@ -90,6 +90,9 @@
   let activeUserBlocked = $derived(activeConversation?.privateMessagesBlocked ?? false);
   const presence = userPresence(() => activeUsername, () => liveClient, () => liveStatus);
   let activeMessages = $derived(mergeMessages(historicalMessages, targetSnapshot?.messages ?? []));
+  // Chat that has never been connected has no lists to load. That is a state to wait in, not a
+  // failure to report: the lists are asked for again as the daemon's state changes.
+  let awaitingChat = $derived(!!listsError && !targetError && liveStatus === 'connected' && !!runtime && runtime.state !== 'Ready');
   let composerDisabled = $derived(liveStatus !== 'connected' || runtime?.state !== 'Ready' || !target);
 
   onMount(() => {
@@ -429,7 +432,6 @@
     messageCursor = null;
     messagesLoading = false;
     targetError = null;
-    menuOpen = false;
     mutation = { phase: 'idle' };
   }
 
@@ -565,9 +567,19 @@
     void loadLists(true, ['conversations']);
   }
 
-  async function deleteActiveConversation(): Promise<void> {
-    if (!activeConversation || mutation.phase === 'pending') return;
-    const id = activeConversation.conversationId;
+  // A message's menu. In a room, a reply names who it answers, as people there do by hand.
+  function messageMenu(message: { text: string; sender: string; direction: string }, room: boolean): MenuEntries {
+    const theirs = message.direction !== 'Outgoing';
+    return [
+      room && theirs && !composerDisabled && { label: 'Reply', onselect: () => { setDraft(`${message.sender}: ${draft}`); composerTextarea?.focus(); } },
+      copyEntry('Copy message', message.text),
+      '-',
+      room && theirs && userSubmenu(message.sender, userActions),
+    ];
+  }
+
+  async function deleteConversation(id = activeConversation?.conversationId): Promise<void> {
+    if (!id || mutation.phase === 'pending') return;
     const revision = selectionRevision;
     mutation = { phase: 'pending', label: 'Deleting chat…' };
     try {
@@ -576,18 +588,17 @@
     } catch (cause) { if (revision === selectionRevision) mutation = { phase: 'rejected', label: 'Delete failed', detail: asError(cause).message }; }
   }
 
-  async function leaveActiveRoom(): Promise<void> {
-    if (!activeRoom || mutation.phase === 'pending') return;
-    const id = activeRoom.roomId;
+  async function leaveRoom(id = activeRoom?.roomId): Promise<void> {
+    if (!id || mutation.phase === 'pending') return;
+    const open = target?.kind === 'room' && target.id === id;
     const revision = selectionRevision;
     mutation = { phase: 'pending', label: 'Leaving room…' };
     try {
       await daemonApi.leaveRoom(id);
       rooms = rooms.filter((item) => item.roomId !== id);
       if (revision !== selectionRevision) return;
-      selectTarget(null);
+      if (open) selectTarget(null);
       mutation = { phase: 'succeeded', label: 'Room left' };
-      menuOpen = false;
       await loadLists(true, ['rooms']);
     } catch (cause) { if (revision === selectionRevision) mutation = { phase: 'rejected', label: 'Leave failed', detail: asError(cause).message }; }
   }
@@ -691,14 +702,7 @@
   onresize={resizeComposer}
   onkeydown={(event) => {
     if (event.isComposing) return;
-    if (event.key === 'Escape') {
-      menuOpen = false;
-      adding = null;
-    }
-  }}
-  onpointerdown={(event) => {
-    if (menuOpen && chatOptionsElement && event.target instanceof Node
-      && !chatOptionsElement.contains(event.target)) menuOpen = false;
+    if (event.key === 'Escape') adding = null;
   }}
 />
 
@@ -728,6 +732,12 @@
             <button type="button" class:active={target?.kind === 'room' && target.id === room.roomId}
               class="choice list-detail-row chat-destination room"
               aria-current={target?.kind === 'room' && target.id === room.roomId ? 'page' : undefined}
+              use:contextMenu={() => [
+                { label: 'Open', onselect: () => { selectTarget({ kind: 'room', id: room.roomId }); showThread(); } },
+                copyEntry('Copy room name', room.name),
+                '-',
+                { label: 'Leave room', danger: true, onselect: () => void leaveRoom(room.roomId) },
+              ]}
               onclick={() => { selectTarget({ kind: 'room', id: room.roomId }); showThread(); }}>
               <span class="list-detail-row-copy">
                 <strong><span class="room-mark" aria-hidden="true">#</span>{room.name}</strong>
@@ -774,7 +784,16 @@
           {/each}
           {#each conversations as conversation (conversation.conversationId)}
             <div class:active={target?.kind === 'conversation' && target.id === conversation.conversationId}
-              class="choice list-detail-row chat-destination user">
+              class="choice list-detail-row chat-destination user"
+              use:contextMenu={() => [
+                { label: 'Open', onselect: () => { selectTarget(conversationTarget(conversation)); showThread(); } },
+                '-',
+                { label: 'Profile', onselect: () => userActions.profile(conversation.username) },
+                { label: 'Files', onselect: () => userActions.shares(conversation.username) },
+                copyEntry('Copy username', conversation.username),
+                '-',
+                { label: 'Delete chat', danger: true, onselect: () => void deleteConversation(conversation.conversationId) },
+              ]}>
               <button type="button" class="chat-destination-open"
                 aria-label={`Open conversation with ${conversation.username}`}
                 aria-current={target?.kind === 'conversation' && target.id === conversation.conversationId ? 'page' : undefined}
@@ -815,30 +834,26 @@
             <small>{activeRoom.kind === 'Private' ? 'Private room' : 'Public room'} · {formatCount(activeRoom.memberCount)} users{activeRoom.rosterComplete ? '' : ' · member list incomplete'}{activeRoom.phase !== 'Joined' ? ` · ${activeRoom.phase}` : ''}</small>
           </div>
         {/if}
-        <div class="chat-thread-options" bind:this={chatOptionsElement}>
+        <div class="chat-thread-options">
           {#if activeConversation || activeRoom}
-            <button type="button" class="button quiet chat-options-button" aria-label="Chat options"
-              aria-haspopup="menu" aria-expanded={menuOpen}
-              onclick={() => (menuOpen = !menuOpen)}><Icon name="more"/></button>
-          {/if}
-          {#if menuOpen}
-            <div class="popover-panel chat-options-menu" role="menu" aria-label="Chat options"
-              use:anchoredMenu={{ anchor: chatOptionsElement, align: 'end' }}>
-              {#if activeConversation}
-                <button type="button" role="menuitem" class="menu-item danger"
-                  onclick={() => void deleteActiveConversation()}>Delete chat</button>
-              {:else if activeRoom}
-                <button type="button" role="menuitem" class="menu-item danger"
-                  onclick={() => void leaveActiveRoom()}>Leave room</button>
-              {/if}
-            </div>
+            <MenuButton label="Chat options" icon="more" class="button quiet chat-options-button">
+              {#snippet children(close)}
+                {#if activeConversation}
+                  <button type="button" role="menuitem" class="menu-item danger"
+                    onclick={() => { close(); void deleteConversation(); }}>Delete chat</button>
+                {:else if activeRoom}
+                  <button type="button" role="menuitem" class="menu-item danger"
+                    onclick={() => { close(); void leaveRoom(); }}>Leave room</button>
+                {/if}
+              {/snippet}
+            </MenuButton>
           {/if}
         </div>
       </header>
       {/if}
 
       <div class="chat-resource-state">
-        {#if listsError || targetError}
+        {#if (listsError || targetError) && !awaitingChat}
           <div class={`resource-state-notice ${liveStatus === 'offline' ? 'offline' : 'unavailable'}`} role="alert">
             <span class="resource-state-dot"></span>
             <span class="resource-state-copy">
@@ -863,7 +878,9 @@
         {:else if listsLoading && !target && !listsError}
           <LoadingIndicator label="Loading chat" />
         {:else if activeMessages.length === 0}
-          {#if targetError || (listsError && !target)}
+          {#if awaitingChat && !target}
+            <EmptyState class="chat-empty-thread" title="Chat is not connected" detail="It becomes available once Sockseek is connected to Soulseek." />
+          {:else if targetError || (listsError && !target)}
             <div class="chat-empty-thread"><strong>Messages unavailable</strong></div>
           {:else}
             <EmptyState class="chat-empty-thread"
@@ -874,7 +891,7 @@
             {@render daySeparator(index)}
             <div class:mine={message.direction === 'Outgoing'}
               class:send-failed={message.state === 'Failed'}
-              class="room-message" data-message-id={message.messageId}>
+              class="room-message" data-message-id={message.messageId} use:contextMenu={() => messageMenu(message, true)}>
               <div class="room-message-meta">
                 {#if message.direction === 'Outgoing'}
                   <span class="room-message-self">{message.sender}</span>
@@ -895,7 +912,7 @@
             <div class:mine={message.direction === 'Outgoing'}
               class:send-failed={message.state === 'Failed'}
               class="direct-message-row" data-message-id={message.messageId}>
-              <div class="direct-message-bubble">
+              <div class="direct-message-bubble" use:contextMenu={() => messageMenu(message, false)}>
                 <div class="message-body"><LinkifiedText text={message.text}/></div>
                 <div class="direct-message-meta">
                   <time datetime={message.occurredAtUtc} title={messageDateTime.format(new Date(message.occurredAtUtc))}>{messageTime.format(new Date(message.occurredAtUtc))}</time>

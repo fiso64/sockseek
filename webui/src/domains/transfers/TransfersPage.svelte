@@ -19,8 +19,11 @@
   import ResultFilterControl from '../../components/ResultFilterControl.svelte';
   import { filterPattern } from '../../components/MatchedText.svelte';
   import { basename, isTerminalTransfer, type FolderItemFile } from '../presentation/items';
+  import { contextMenu, type MenuEntries } from '../../lib/menu.svelte';
+  import { userEntries } from '../users/user-menu';
+  import { transferFileLines, transferFolderLines, transferSubfolderLines } from './transfer-menu';
   import { transferGroupKeyId } from './history';
-  import { arrangeTransferGroups, presentTransferEntry, transferEntryActions, TransferProjection, isQueuedTransfer, type TransferTimelineEntry } from './model';
+  import { arrangeTransferGroups, presentTransferEntry, transferEntryActions, TransferProjection, isQueuedTransfer, type TransferEntryLayout, type TransferPeerLayout, type TransferTimelineEntry } from './model';
 
   interface Props {
     direction: 'download' | 'upload';
@@ -279,6 +282,64 @@
     if (isTerminalTransfer(file.transfer)) void removeIds([file.id], `Removing ${file.relativePath}…`);
   }
 
+  // Context menus. The buttons on a row stay the quick way; these add what has no button.
+  function retryMissingFiles(entry: TransferTimelineEntry, layout: TransferEntryLayout): (() => void) | undefined {
+    const retryable = direction === 'download' && layout.rows[0]?.groupKind === 'Directory' && isTerminalTransfer(entry.transfer)
+      && entry.transfer.tone !== 'complete' && Number(layout.summary?.folderRetry?.missingFiles) > 0;
+    return retryable ? () => void retryDownload(() => daemonApi.retryDirectory(entry.groupRef!, layout.rows[0]?.transfer.record?.identity.jobId ?? undefined)) : undefined;
+  }
+
+  function entryMenu(entry: TransferTimelineEntry, retryMissing: (() => void) | undefined): MenuEntries {
+    const disabled = mutation.phase === 'pending';
+    return [
+      retryMissing && { label: 'Retry missing files', disabled, onselect: retryMissing },
+      '-',
+      ...transferFolderLines(entry, { username: entry.username, userActions, peer: direction === 'download' }),
+      '-',
+      entry.transfer.cancellable ? { label: 'Cancel', danger: true, disabled, onselect: () => cancelEntry(entry) }
+        : isTerminalTransfer(entry.transfer) && { label: 'Remove', danger: true, disabled, onselect: () => removeEntry(entry) },
+    ];
+  }
+
+  function fileMenu(entry: TransferTimelineEntry, file: FolderItemFile): MenuEntries {
+    const disabled = mutation.phase === 'pending';
+    const record = file.transfer?.record;
+    return [
+      record?.status.canRetry && { label: 'Retry', disabled, onselect: () => void retryDownload(() => daemonApi.retryTransfer(record.transferId!)) },
+      '-',
+      ...transferFileLines(file, { username: entry.username, userActions, peer: direction === 'download' }),
+      '-',
+      file.transfer?.cancellable ? { label: 'Cancel', danger: true, disabled, onselect: () => cancelFile(file) }
+        : isTerminalTransfer(file.transfer) && { label: 'Remove', danger: true, disabled, onselect: () => removeFile(file) },
+    ];
+  }
+
+  async function peerCommand(username: string, label: string, verb: string, command: () => Promise<Schema<'TransferCommandReceiptDto'>>): Promise<void> {
+    if (mutation.phase === 'pending') return;
+    mutation = { phase: 'pending', label };
+    try {
+      mutation = receiptStatus(await command(), verb);
+      await onchanged();
+    } catch (cause) {
+      mutation = { phase: 'rejected', label: `Could not change ${username}'s transfers`, detail: errorMessage(cause) };
+    }
+  }
+
+  function peerMenu(group: TransferPeerLayout): MenuEntries {
+    const disabled = mutation.phase === 'pending';
+    const { username } = group;
+    return [
+      { label: collapsedPeers.has(group.key) ? 'Expand' : 'Collapse', onselect: () => togglePeer(group.key) },
+      '-',
+      ...(username ? userEntries(username, userActions) : []),
+      '-',
+      username != null && { label: 'Cancel all from this user', danger: true, disabled, onselect: () => void peerCommand(username, `Cancelling ${username}'s ${direction}s…`, 'cancelled',
+        () => daemonApi.cancelTransfers(direction === 'download' ? 'Download' : 'Upload', 'All', { username, ...shown })) },
+      username != null && { label: 'Remove finished from this user', danger: true, disabled, onselect: () => void peerCommand(username, `Removing ${username}'s finished ${direction}s…`, 'removed',
+        () => daemonApi.removeTransfers(direction, { username, ...shown })) },
+    ];
+  }
+
   function errorMessage(cause: unknown): string {
     return cause instanceof Error ? cause.message : String(cause);
   }
@@ -347,7 +408,7 @@
     <div class="transfer-peer-list" class:refreshing={filter !== appliedFilter} aria-busy={filter !== appliedFilter}>
       {#each shownGroups.shown as group (group.key)}
         <section class="result-peer-group peer-item-group" style:--cards={group.items.length} style:--rows={fileRows(group.items)}>
-          <div class="result-peer-header compact">
+          <div class="result-peer-header compact" use:contextMenu={() => peerMenu(group)}>
             <button type="button" class="peer-header-toggle" aria-label={`${collapsedPeers.has(group.key) ? 'Expand' : 'Collapse'} ${group.peer} transfers`} aria-expanded={!collapsedPeers.has(group.key)} onclick={() => togglePeer(group.key)}></button>
             <svg class:collapsed={collapsedPeers.has(group.key)} class="peer-chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 5l6 5-6 5" /></svg>
             <span class="peer-identity">{#if group.username}<UsernameLink {highlight} username={group.username} actions={userActions}/>{:else}{group.peer}{/if}</span>
@@ -359,14 +420,14 @@
                 {@const entry = presentTransferEntry(layout, projection, readTransfer)}
                 {@const expanding = entry.groupRef != null && expandingGroups.includes(transferGroupKeyId({ direction: direction === 'download' ? 'Download' : 'Upload', username: entry.username, groupRef: entry.groupRef }))}
                 <FolderItemCard {highlight} path={entry.path} sizeBytes={entry.sizeBytes} files={entry.files} totalFileCount={entry.totalsKnown ? entry.totalFileCount : null} filesComplete={entry.filesComplete} transfer={entry.transfer} onloadmorefiles={entry.groupRef && entry.totalsKnown && !entry.filesComplete ? () => onexpandgroup(entry.username, entry.groupRef!, entry.files.length) : undefined} loadingMoreFiles={expanding || summaryCoverage === null}
+                  menu={() => entryMenu(entry, retryMissingFiles(entry, layout))} fileMenu={(file) => fileMenu(entry, file)}
+                  folderMenu={(path) => transferSubfolderLines(path, { username: entry.username, userActions, peer: direction === 'download', files: entry.files })}
                   actionsDisabled={mutation.phase === 'pending'} onretryfile={(file) => void retryDownload(() => daemonApi.retryTransfer(file.transfer!.record!.transferId!))}>
                   {#snippet actions()}
-                    {#if direction === 'download' && layout.rows[0]?.groupKind === 'Directory' && isTerminalTransfer(entry.transfer) && entry.transfer.tone !== 'complete'}
-                      {#if Number(layout.summary?.folderRetry?.missingFiles) > 0}
-                        <TransferItemActionButton kind="retry-folder" missingFiles={Number(layout.summary?.folderRetry?.missingFiles)}
-                          disabled={mutation.phase === 'pending'} onclick={() => void retryDownload(() =>
-                            daemonApi.retryDirectory(entry.groupRef!, layout.rows[0]?.transfer.record?.identity.jobId ?? undefined))} />
-                      {/if}
+                    {@const retryMissing = retryMissingFiles(entry, layout)}
+                    {#if retryMissing}
+                      <TransferItemActionButton kind="retry-folder" missingFiles={Number(layout.summary?.folderRetry?.missingFiles)}
+                        disabled={mutation.phase === 'pending'} onclick={retryMissing} />
                     {/if}
                     {#if entry.transfer.cancellable}<TransferItemActionButton label={`Cancel ${basename(entry.path)}`} disabled={mutation.phase === 'pending'} onclick={() => cancelEntry(entry)} />
                     {:else if isTerminalTransfer(entry.transfer)}<TransferItemActionButton kind="remove" label={`Remove ${basename(entry.path)}`} disabled={mutation.phase === 'pending'} onclick={() => removeEntry(entry)} />{/if}

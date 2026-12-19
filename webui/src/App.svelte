@@ -6,6 +6,7 @@
   import { ViewLoader } from './app/view-loader.svelte';
   import { onMount, untrack } from 'svelte';
   import AppShell from './components/AppShell.svelte';
+  import ContextMenu from './components/ContextMenu.svelte';
   import JobsList from './domains/jobs/JobsList.svelte';
   import { canDeleteSubmission, requireDeleted } from './domains/jobs/deletion';
   import { completedExtract, showsSearchResults } from './domains/jobs/presentation';
@@ -20,12 +21,13 @@
   import { userBrowserSession, loadUserBrowserSession, saveUserBrowserUsername, type UserBrowseView } from './domains/users/session';
   import { isSoulseekLink, parseSoulseekLink, soulseekLinkPath } from './domains/users/soulseek-link';
   import { notify } from './lib/notifications.svelte';
+  import PageTabs from './components/PageTabs.svelte';
+  import { daemonRestart, followRestart, restartDaemon } from './domains/system/restart.svelte';
   import UserLookup from './domains/users/UserLookup.svelte';
   import ConfigurationDialog from './domains/system/ConfigurationDialog.svelte';
   import Notice from './components/Notice.svelte';
   import { setupStep } from './domains/system/setup';
   import type { SettingTarget } from './components/SettingLink.svelte';
-  import { DaemonHttpClient } from './api/http';
   import type { SystemTab } from './domains/system/tabs';
   import { DaemonLiveClient, type LiveConnectionStatus } from './api/live';
     import { updatedJob } from './api/state.svelte';
@@ -225,7 +227,6 @@
   const setup = $derived(setupStep(liveState.daemon));
   const showSetup = $derived(setup === 'restart' || setup === 'account' && !(activePage === 'system' && systemTab === 'settings'));
   const downloadFolderMissing = $derived(liveState.daemon?.configuration?.setupNeeded?.includes('output-dir') ?? false);
-  let setupRestarting = $state(false);
   let setupError = $state<string | null>(null);
   const accountSettingsPath = '/system/settings/soulseek-account-and-session';
   function openAccountSettings(): void {
@@ -233,12 +234,11 @@
     applyPath(accountSettingsPath);
   }
   async function restartToConnect(): Promise<void> {
-    setupRestarting = true;
     setupError = null;
-    try { await new DaemonHttpClient().post('/server/restart'); }
+    try { await restartDaemon(); }
     catch (cause) { setupError = cause instanceof Error ? cause.message : 'Request failed.'; }
-    finally { setupRestarting = false; }
   }
+  $effect(() => followRestart(liveStatus === 'connected'));
 
   function setPath(path: string, replace = false): void {
     if (routeLocation() === path) return;
@@ -775,11 +775,13 @@
 <AppShell activePage={navigationPage} markedPage={activePage === 'jobs' && jobWishlist ? 'wishlists' : navigationPage} wishlistOpen={Boolean(wishlistId)} {liveStatus} {liveState} {search} {searchBusy} onnavigate={navigate} onsearchchange={(value) => (search = value)} onsearchsubmit={(value) => { if (!searchBusy) search = { ...value }; void submit(value); }} ondownloadrequest={composeSearchDownload} onlink={continueLinkInUsers}>
   {#if showSetup}
     <div class="page setup-notice" id="setup-notice">
-      <Notice variant="degraded">
+      <Notice variant={daemonRestart.active ? 'loading' : 'degraded'}>
         <span class="notice-action">
-          <span>{setup === 'account' ? 'Enter your Soulseek username and password to connect.' : 'Restart Sockseek to connect to Soulseek.'}{#if downloadFolderMissing}{' '}Also choose a download folder: until then, downloads are saved in the folder Sockseek was started from.{/if}{#if setupError}{' '}{setupError}{/if}</span>
+          <span>{daemonRestart.active ? 'Restarting Sockseek…' : setup !== 'account' ? `Restart Sockseek to connect to Soulseek.${downloadFolderMissing ? ' Also choose a download folder.' : ''}`
+            : downloadFolderMissing ? 'Enter your Soulseek username and password, and choose a download folder.'
+            : 'Enter your Soulseek username and password to connect.'}{#if setupError}{' '}{setupError}{/if}</span>
           {#if setup === 'account'}<button class="button" type="button" onclick={openAccountSettings}>Open settings</button>
-          {:else}<button class="button" id="setup-restart" type="button" disabled={setupRestarting} onclick={() => void restartToConnect()}>Restart</button>{/if}
+          {:else}<button class="button" id="setup-restart" type="button" disabled={daemonRestart.active} onclick={() => void restartToConnect()}>Restart</button>{/if}
         </span>
       </Notice>
     </div>
@@ -824,6 +826,7 @@
           }}
           onselectall={(selected) => searchController.selectAll(selected)}
           ondownload={(options) => searchController.commit(options)}
+          ondownloadonly={(ref, parentRef, options) => searchController.commitOnly(ref, parentRef, options)}
           onlibrarymatches={(id, request, signal) => daemonApi.getSearchViewLibraryMatches(id, request, signal)}
           onresolvesettings={(options) => searchController.resolveSelectionSettings(options)}
           oncheckrevision={(id, revision, signal) => daemonApi.getSearchViewRevisionLifetime(id, revision, signal)}
@@ -956,7 +959,17 @@
       {/key}
     {:else}
       <section class="page user-browser-page">
-        <header class="page-heading user-browser-heading"><div class="page-heading-title"><h1>Users</h1>{@render lookup()}</div></header>
+        <header class="page-heading user-browser-heading">
+          <div class="page-heading-title">
+            <h1>Users</h1>
+            <!-- What a looked-up user opens in, as on the page of a user. -->
+            <div class="page-heading-tabs">
+              <PageTabs variant="segmented" id="user-view" label="User" value={userView} onchange={changeUserView}
+                items={[{ id: 'user', label: 'Profile' }, { id: 'shares', label: 'Files' }]} />
+            </div>
+            {@render lookup()}
+          </div>
+        </header>
         <EmptyState title="No user selected" detail="Search for a user by name." />
       </section>
     {/if}
@@ -988,6 +1001,7 @@
     </LazyView>
   {/if}
 </AppShell>
+<ContextMenu />
 
 <ConfigurationDialog configuration={liveState.daemon?.configuration} epoch={liveState.epoch} quietRestart={activePage === 'system' || setup !== null} />
 

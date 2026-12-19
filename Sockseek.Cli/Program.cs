@@ -1407,9 +1407,26 @@ internal static partial class Program
         ConfigFile configFile,
         DaemonSettings operatorSettings)
     {
+        using var parentGone = new CancellationTokenSource();
+        if (operatorSettings.StopOnStdinClose)
+        {
+            // Reading blocks for the life of the parent, so it has a thread of its own.
+            new Thread(() =>
+            {
+                try
+                {
+                    using var input = Console.OpenStandardInput();
+                    byte[] ignored = new byte[256];
+                    while (input.Read(ignored) > 0) { }
+                }
+                catch (IOException) { }
+                parentGone.Cancel();
+            }) { IsBackground = true, Name = "daemon-parent-watch" }.Start();
+        }
+
         // A restart requested through the API runs the daemon again in this
         // process, from the configuration as it is then.
-        while (await RunDaemonOnceAsync(invocation, configFile, operatorSettings))
+        while (await RunDaemonOnceAsync(invocation, configFile, operatorSettings, parentGone.Token) && !parentGone.IsCancellationRequested)
         {
             configFile = ConfigManager.Load(ConfigManager.GetConfigPath(invocation));
             operatorSettings = ConfigManager.BindAll(configFile, invocation).Daemon;
@@ -1420,7 +1437,8 @@ internal static partial class Program
     private static async Task<bool> RunDaemonOnceAsync(
         ParsedInvocation invocation,
         ConfigFile configFile,
-        DaemonSettings operatorSettings)
+        DaemonSettings operatorSettings,
+        CancellationToken parentGone)
     {
         // The data directory is the operator's: stored settings cannot move themselves.
         string storedPath = StoredSettings.PathFor(operatorSettings.DataDirectory);
@@ -1456,6 +1474,11 @@ internal static partial class Program
         CliLogMessages.DaemonStarting(logger, url);
         if (IsDaemonListenAddressNetworkExposed(daemonSettings))
             CliLogMessages.DaemonNetworkExposed(logger);
+        using var stopWithParent = parentGone.Register(() =>
+        {
+            logger.LogInformation("Standard input closed; stopping the daemon with its parent process");
+            app.Lifetime.StopApplication();
+        });
         try
         {
             await app.RunAsync();

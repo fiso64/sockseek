@@ -12,15 +12,14 @@
   import { onDestroy, untrack } from 'svelte';
   import type { BrowseDirectoryEntryDto, BrowseFileEntryDto, BrowseSearchPageDto, Schema } from '../../api/types';
   import { formatBytes, formatCount } from '../../app/format';
-  import Icon from '../../components/Icon.svelte';
   import RelativeTime from '../../components/RelativeTime.svelte';
   import LockedIndicator from '../../components/LockedIndicator.svelte';
   import ResultFilterControl from '../../components/ResultFilterControl.svelte';
   import SelectionToolbar from '../../components/SelectionToolbar.svelte';
   import LoadMoreButton from '../../components/LoadMoreButton.svelte';
   import { notify } from '../../lib/notifications.svelte';
-  import { anchoredMenu } from '../../lib/anchored-menu';
-  import { copySoulseekLink, formatSoulseekLink } from './soulseek-link';
+  import { contextMenu, copyEntry, showMenu, type MenuEntries } from '../../lib/menu.svelte';
+  import { copySoulseekLink, followSoulseekLink, formatSoulseekLink } from './soulseek-link';
   import { fileTypeMark as typeMark } from '../presentation/file-types';
   import { fileTypeMark } from '../../components/items/FileTypeMark.svelte';
   import { matchedFileName } from '../../components/MatchedText.svelte';
@@ -95,9 +94,8 @@
     linkedFilter = undefined;
     untrack(() => onleavelink?.());
   });
-  // One menu serves every row. Rows only carry a bare button; its row's key
-  // resolves the entry when clicked, so large trees pay no per-row state.
-  let rowMenu = $state<{ anchor: HTMLElement; key: string; path: string; folder: boolean }>();
+  // One menu serves every row, from its button or as its context menu. A row's key
+  // resolves the entry when asked, so large trees pay no per-row state.
   function rowEntry(key: string): { path: string; folder: boolean } | null {
     const id = key.slice(2), folder = key.startsWith('d:');
     if (filterQuery) {
@@ -114,18 +112,35 @@
     }
     return null;
   }
+  function rowMenu(target: Element): MenuEntries {
+    const key = target.closest<HTMLElement>('[data-keyboard-item]')?.dataset.keyboardItem;
+    const entry = key ? rowEntry(key) : null;
+    if (!key || !entry) return [];
+    const { path, folder } = entry;
+    // Without a filter the folder is already in place in the tree.
+    const filtered = folder && Boolean(filterText.trim());
+    const checked = isSelectionChecked(key);
+    return [
+      // Part of the selection, it downloads the selection; with nothing selected, itself.
+      Boolean(source.download) && selectionCount(key) > 0 && (checked || selected.size === 0)
+        && { label: checked && selected.size > 1 ? 'Download selection' : 'Download', disabled: requesting,
+          onselect: () => { if (!checked) setSelection([key], true); void downloadSelection(); } },
+      Boolean(source.download) && selectionCount(key) > 0 && { label: checked ? 'Deselect' : 'Select', onselect: () => setSelection([key], !checked) },
+      '-',
+      filtered && Boolean(source.download) && selectionCount(key) > 0 && !isSelectionChecked(key)
+        && { label: 'Select full folder', testId: 'select-full-folder', onselect: () => selectRowFolder(key) },
+      filtered && { label: 'View folder', testId: 'view-share-folder', onselect: () => viewRowFolder(path) },
+      '-',
+      { label: 'Copy link', testId: 'copy-share-link', onselect: () => void copyRowLink(path, folder) },
+      copyEntry('Copy path', path),
+    ];
+  }
   function openRowMenu(event: MouseEvent): void {
     event.preventDefault();
     event.stopPropagation();
-    const anchor = event.currentTarget as HTMLElement;
-    const key = anchor.closest<HTMLElement>('[data-keyboard-item]')?.dataset.keyboardItem;
-    const entry = key ? rowEntry(key) : null;
-    rowMenu = key && entry && rowMenu?.anchor !== anchor ? { anchor, key, ...entry } : undefined;
+    showMenu(rowMenu(event.currentTarget as Element), event.currentTarget as HTMLElement);
   }
-  async function copyRowLink(): Promise<void> {
-    if (!rowMenu) return;
-    const { path, folder } = rowMenu;
-    rowMenu = undefined;
+  async function copyRowLink(path: string, folder: boolean): Promise<void> {
     const username = source.linkUsername ? source.linkUsername() : browse.username;
     if (!username) {
       notify({ key: 'soulseek-link', tone: 'error', title: 'Could not copy the link', details: ['A random login has no name until it connects.'] });
@@ -134,21 +149,16 @@
     await copySoulseekLink(formatSoulseekLink(username, path, folder));
   }
   /** A filtered folder's checkbox only covers its matches; this takes everything in it. */
-  function selectRowFolder(): void {
-    if (!rowMenu) return;
+  function selectRowFolder(key: string): void {
     selectionRevision++;
     collectingMatches = false;
-    setSelection([rowMenu.key], true);
-    rowMenu = undefined;
+    setSelection([key], true);
   }
   /** Shows a folder as its link does: filtered to its path. Back returns to the filter it replaced. */
-  function viewRowFolder(): void {
-    if (!rowMenu) return;
-    const { path } = rowMenu;
-    rowMenu = undefined;
+  function viewRowFolder(path: string): void {
     // The entry being left keeps its filter for Back.
     history.replaceState({ ...history.state, shareFilter: { browseId: source.browseId, text: filterText } }, '');
-    if (!source.local) return; // A peer's folder opens its link; the app handles slsk:// clicks.
+    if (!source.local) { followSoulseekLink(formatSoulseekLink(browse.username, path, true)); return; }
     // The daemon's own shares have no address per folder: the entry carries the filter.
     history.pushState({ shareFilter: { browseId: source.browseId, text: path } }, '', location.href);
     filterText = filterQuery = path;
@@ -159,23 +169,6 @@
     filterText = saved.text;
     filterQuery = saved.text.trim();
   }
-  $effect(() => {
-    if (!rowMenu) return;
-    // Only the open row's button changes, imperatively, instead of every row tracking the menu.
-    const anchor = rowMenu.anchor;
-    anchor.setAttribute('aria-expanded', 'true');
-    const close = (event: Event) => {
-      if (event instanceof KeyboardEvent ? event.key === 'Escape' : !(event.target instanceof Element && event.target.closest('.share-row-menu, .share-row-more')))
-        rowMenu = undefined;
-    };
-    window.addEventListener('pointerdown', close, true);
-    window.addEventListener('keydown', close, true);
-    return () => {
-      anchor.removeAttribute('aria-expanded');
-      window.removeEventListener('pointerdown', close, true);
-      window.removeEventListener('keydown', close, true);
-    };
-  });
   let filterPage = $state.raw<BrowseSearchPageDto | null>(saved?.filterPage ?? null);
   let filterItems = $state.raw<BrowseSearchPageDto['items']>(saved?.filterItems ?? []);
   let filterLoading = $state(false);
@@ -750,7 +743,7 @@
   if (event.key === 'Escape' && optionsOpen) { event.preventDefault(); optionsOpen = false; }
 }} />
 
-<div bind:this={container} class="share-browser" class:read-only={!source.download} use:keyboardList={{
+<div bind:this={container} class="share-browser" class:read-only={!source.download} use:contextMenu={rowMenu} use:keyboardList={{
   scope: `${browse.browseId}:${filterQuery}`,
   enabled: true,
   revision: [treeRows, filteredRows, filterLoading, rendered.count],
@@ -941,22 +934,6 @@
     floatingLabel={requesting ? 'Requesting…' : retryAfterExpiry ? 'Retry download' : undefined} actionDisabled={downloadDisabled}
     optionsOpen={optionsOpen} optionsCustomized={Object.keys(downloadOptions).length > 0} onoptions={toggleOptions}
     onclear={clearSelection} onaction={() => void downloadSelection()}/>{/if}
-  {#if rowMenu}
-    <div class="popover-panel row-menu share-row-menu" role="menu" aria-label="Share item actions" use:anchoredMenu={{ anchor: rowMenu.anchor, align: 'end' }}>
-      <!-- Without a filter the folder is already in place in the tree. -->
-      {#if rowMenu.folder && filterText.trim()}
-        {#if source.download && selectionCount(rowMenu.key) > 0 && !isSelectionChecked(rowMenu.key)}
-          <button type="button" role="menuitem" class="menu-item" data-action="select-full-folder" onclick={selectRowFolder}><Icon name="check" />Select full folder</button>
-        {/if}
-        {#if source.local}
-          <button type="button" role="menuitem" class="menu-item" data-action="view-share-folder" onclick={viewRowFolder}><Icon name="folder" />View folder</button>
-        {:else}
-          <a role="menuitem" class="menu-item" data-action="view-share-folder" href={formatSoulseekLink(browse.username, rowMenu.path, true)} onclick={viewRowFolder}><Icon name="folder" />View folder</a>
-        {/if}
-      {/if}
-      <button type="button" role="menuitem" class="menu-item" data-action="copy-share-link" onclick={() => void copyRowLink()}><Icon name="share" />Copy link</button>
-    </div>
-  {/if}
 </div>
 
 <style>

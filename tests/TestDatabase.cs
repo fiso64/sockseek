@@ -61,7 +61,11 @@ internal static class TestDatabase
                 if (!result.Read() || result.GetInt32(0) != 0)
                     throw new InvalidOperationException("The fixture schema checkpoint is busy.");
             }
-            return File.ReadAllBytes(options.DatabasePath);
+            // The pooled connection still holds the file; Windows refuses a read that does not share writes.
+            using var file = new FileStream(options.DatabasePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            byte[] schema = new byte[file.Length];
+            file.ReadExactly(schema);
+            return schema;
         }
         finally
         {

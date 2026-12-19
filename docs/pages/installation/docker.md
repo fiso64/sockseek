@@ -14,7 +14,7 @@ Save [`docker-compose.yml`](https://github.com/fiso64/sockseek/blob/v4/docker-co
 
    The image defaults to UID and GID 1654. If you keep an existing music library under another account, give the container user read access to that library.
 
-2. Pull the image and choose a WebUI password. Copy the hash printed by the second command.
+2. Pull the image and choose a web interface password. Copy the hash printed by the second command.
 
    ```sh
    docker compose pull
@@ -29,9 +29,9 @@ Save [`docker-compose.yml`](https://github.com/fiso64/sockseek/blob/v4/docker-co
    web-password-hash = paste-the-hash-here
    ```
 
-   Use a separate Soulseek account if another client is already signed in with yours. The WebUI password is independent of the Soulseek password.
+   Use a separate Soulseek account if another client is already signed in with yours. The web interface password is independent of the Soulseek password.
 
-4. Start Sockseek and open [http://127.0.0.1:5030](http://127.0.0.1:5030) on the Docker host. Sign in as `admin` with the WebUI password. The [first search and download guide](../using-sockseek/daemon.md#your-first-webui-search-or-download) picks up here.
+4. Start Sockseek and open [http://127.0.0.1:5030](http://127.0.0.1:5030) on the Docker host. Sign in as `admin` with the web interface password. The [first search and download guide](../using-sockseek/daemon.md#your-first-search-or-download) picks up here.
 
    ```sh
    docker compose up -d
@@ -47,9 +47,9 @@ Save [`docker-compose.yml`](https://github.com/fiso64/sockseek/blob/v4/docker-co
 | `./instance/downloads` | `/downloads` | Default download destination |
 | `./instance/shares` | `/shares` | Optional read-only music library |
 
-Paths in `sockseek.conf` refer to the container. To share an existing library, change the host side of the `/shares` mount to its location, add `share = /shares` to the config, and rescan from the WebUI.
+Paths in `sockseek.conf` refer to the container. To share an existing library, change the host side of the `/shares` mount to its location, add `share = /shares` to the config, and rescan from the interface.
 
-The example publishes port **5030** only on the host's loopback interface. For access from other machines, see [WebUI access options](../reference/daemon-options.md#access). Port **49998/TCP** is the Soulseek peer listener. To accept incoming peer connections behind a router, forward that port to the Docker host (see [ports and connectivity](../using-sockseek/daemon.md#ports-and-connectivity)). If you change it, use the same port in `listen-port`, the Compose mapping, and the router.
+The example publishes port **5030** only on the host's loopback interface. For access from other machines, see [web interface access options](../reference/daemon-options.md#access). Port **49998/TCP** is the Soulseek peer listener. To accept incoming peer connections behind a router, forward that port to the Docker host (see [ports and connectivity](../using-sockseek/daemon.md#ports-and-connectivity)). If you change it, use the same port in `listen-port`, the Compose mapping, and the router.
 
 ## Updates and CLI use
 

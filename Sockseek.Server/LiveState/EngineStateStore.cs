@@ -1268,9 +1268,18 @@ public sealed class EngineStateStore
     /// <summary>Flush captured changes on the publisher's cadence.</summary>
     internal void FlushStateUpdates()
     {
-        using (LockJobReads()) stateUpdates.Flush();
+        bool ratesMoving;
+        using (LockJobReads())
+        {
+            // Transfer rates fall with time alone: the clock that publishes them keeps
+            // running until they have settled, at zero once nothing moves.
+            ratesMoving = transferState.RatesMoving;
+            AppendActivitySummary(DateTimeOffset.UtcNow);
+            stateUpdates.Flush();
+        }
         DrainStateBatches();
         StateUpdatesFlushed?.Invoke();
+        if (ratesMoving) StatePublicationRequested?.Invoke();
     }
 
     private void PublishStateChanges()

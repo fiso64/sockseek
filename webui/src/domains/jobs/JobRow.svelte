@@ -4,7 +4,9 @@
   import { formatCount } from '../../app/format';
   import Icon from '../../components/Icon.svelte';
   import RelativeTime from '../../components/RelativeTime.svelte';
+  import { contextMenu, copyEntry, type MenuEntries } from '../../lib/menu.svelte';
   import { canDeleteSubmission } from './deletion';
+  import { runAgainEntry } from './job-menu';
   import { jobKindLabel, jobKindMark, jobName, jobTypeLine } from './kind';
   import { automaticJobCountStats, jobRowFact, jobRowProgressPercent, searchJobStats } from './list-stats';
   import { jobOutcomeDetail, jobStatusLabel, jobStatusClass } from './status';
@@ -33,7 +35,7 @@
     open: () => void;
   }
 
-  let { job, root, transfer, resultState, deleting = false, separate = false, entry, lead, actions, remove, onopen, oncancel, ondelete }: {
+  let { job, root, transfer, resultState, deleting = false, separate = false, entry, lead, actions, remove, menu, menuEnd, onopen, oncancel, ondelete }: {
     /** Null only for an entry that has not run yet. */
     job: JobSummaryDto | null;
     /** The job's own live transfer; only single-file jobs have one. */
@@ -50,6 +52,10 @@
     actions?: Snippet;
     /** The button shown when the job is not running, in place of deleting its submission. */
     remove?: Snippet;
+    /** Further lines of the row's context menu, after Open. */
+    menu?: () => MenuEntries;
+    /** Its last lines, in place of deleting the submission. */
+    menuEnd?: () => MenuEntries;
     onopen?: (job: JobSummaryDto) => void;
     oncancel?: (job: JobSummaryDto) => void;
     ondelete?: (job: JobSummaryDto) => void;
@@ -86,6 +92,26 @@
     const value = jobRowProgressPercent(job, transfer);
     return value != null && Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : undefined;
   });
+
+  const openable = $derived(entry ? Boolean(job) || entry.openable !== false : Boolean(job && onopen));
+  function open(): void {
+    if (entry) entry.open(); else if (job) onopen?.(job);
+  }
+  function entries(): MenuEntries {
+    const live = !resultState;
+    return [
+      openable && { label: 'Open', onselect: open },
+      ...(menu?.() ?? []),
+      job && live && !entry && onopen && runAgainEntry(job, onopen),
+      '-',
+      copyEntry('Copy title', title),
+      '-',
+      job && live && oncancel && job.lifecycle.canCancel && { label: 'Cancel', danger: true, onselect: () => oncancel(job) },
+      ...(menuEnd?.() ?? []),
+      !(job && live && oncancel && job.lifecycle.canCancel) && !remove && identity && live && ondelete && canDeleteSubmission(identity)
+          && { label: 'Delete from history', danger: true, disabled: deleting, onselect: () => ondelete(identity) },
+    ];
+  }
 </script>
 
 {#snippet unseen(place: string)}
@@ -105,9 +131,9 @@
 {/snippet}
 
 <div data-testid={`${testId}-row`} data-job-kind={job?.display.kind} data-state={entry?.state} data-keyboard-item={identity?.jobId} tabindex="-1"
-  class="search-history-row" class:panel={separate} class:inset={separate} class:automatic-history-row={!search}>
+  class="search-history-row" class:panel={separate} class:inset={separate} class:automatic-history-row={!search} use:contextMenu={entries}>
   <button type="button" data-testid={`${testId}-open`} data-keyboard-focus class="search-history-open"
-    class:automatic-history-open={!search} class:unmarked={!mark} aria-disabled={!job && entry?.openable === false} onclick={() => { if (entry) entry.open(); else if (job) onopen?.(job); }}>
+    class:automatic-history-open={!search} class:unmarked={!mark} aria-disabled={!job && entry?.openable === false} onclick={open}>
     {#if mark}<span class="file-type-mark job-kind-mark" data-kind={mark.tone} role="img" aria-label={typeLabel ?? mark.word} title={typeLabel}>{mark.word}</span>{/if}
     <span class="search-history-copy">
       <span class="search-history-query">{title}</span>

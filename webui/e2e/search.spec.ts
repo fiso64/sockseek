@@ -211,7 +211,7 @@ for (const surface of ['File Search', 'peer Shares'] as const) {
       const selectFull = async () => {
         if (search) return box.click();
         await page.locator('.share-tree-row.folder').filter({ has: box }).locator('[data-action="share-row-menu"]').click();
-        await page.locator('[data-action="select-full-folder"]').click();
+        await page.locator('[data-testid="select-full-folder"]').click();
       };
       await box.click();
       await expect(box).toHaveJSProperty('indeterminate', false);

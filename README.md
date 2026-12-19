@@ -1,8 +1,8 @@
 # Sockseek
 
-Sockseek is a self-hosted Soulseek client. Run the daemon to search, download, share files and chat from the WebUI or the CLI.
+Sockseek is a self-hosted Soulseek client. Run the daemon to search, download, share files and chat from the web interface or the CLI.
 
-![The WebUI overview](docs/pages/screenshots/overview.png)
+![The overview page](docs/pages/screenshots/overview.png)
 
 ---
 

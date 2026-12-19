@@ -17,15 +17,17 @@ public sealed class SqliteInitializer(
         PersistenceFilePrivacy.PrepareDatabaseFile(databasePath);
 
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
-        await ValidateMigrationHistoryAsync(context, allowEmpty: true, cancellationToken).ConfigureAwait(false);
-        await context.Database.MigrateAsync(cancellationToken).ConfigureAwait(false);
+        string[] migrations = context.Database.GetMigrations().ToArray();
+        var applied = await ValidateMigrationHistoryAsync(context, allowEmpty: true, cancellationToken).ConfigureAwait(false);
+        // The usual start has nothing to migrate: one read of the history says so.
+        if (applied.Count != migrations.Length)
+            await context.Database.MigrateAsync(cancellationToken).ConfigureAwait(false);
         await context.Database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
 
         var connection = context.Database.GetDbConnection();
         string journalMode = ExecuteScalar(connection, "PRAGMA journal_mode=WAL;");
         string synchronousMode = ExecuteScalar(connection, "PRAGMA synchronous;");
-        string schemaVersion = (await context.Database.GetAppliedMigrationsAsync(cancellationToken).ConfigureAwait(false)).LastOrDefault()
-            ?? "none";
+        string schemaVersion = migrations.LastOrDefault() ?? "none";
 
         if (!string.Equals(journalMode, "wal", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException($"SQLite refused WAL mode and returned '{journalMode}'. Use a supported local filesystem.");
@@ -35,12 +37,13 @@ public sealed class SqliteInitializer(
         return new SqliteInitializationResult(journalMode, synchronousMode, schemaVersion);
     }
 
-    internal static async Task ValidateMigrationHistoryAsync(
+    /// Returns the applied migrations, every one of them known to this binary.
+    internal static async Task<IReadOnlyCollection<string>> ValidateMigrationHistoryAsync(
         SockseekDbContext context, bool allowEmpty, CancellationToken cancellationToken)
     {
         var knownMigrations = context.Database.GetMigrations()
             .ToHashSet(StringComparer.Ordinal);
-        var appliedMigrations = await context.Database.GetAppliedMigrationsAsync(cancellationToken).ConfigureAwait(false);
+        string[] appliedMigrations = (await context.Database.GetAppliedMigrationsAsync(cancellationToken).ConfigureAwait(false)).ToArray();
         if (!allowEmpty && !appliedMigrations.Any())
             throw new PersistenceSchemaCompatibilityException("The backup has no Sockseek migration history.");
 
@@ -55,6 +58,7 @@ public sealed class SqliteInitializer(
                 string.Join(", ", unknownApplied) +
                 ". Use a compatible binary, or explicitly choose a fresh database for this unreleased v4 baseline. The existing database has not been replaced.");
         }
+        return appliedMigrations;
     }
 
     private static string ExecuteScalar(System.Data.Common.DbConnection connection, string commandText)

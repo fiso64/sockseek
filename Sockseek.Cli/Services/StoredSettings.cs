@@ -82,7 +82,7 @@ public static partial class StoredSettings
         var (stored, ignored) = policy == SettingsPolicy.Disabled ? (new ConfigFile(FileName, []), []) : Parse(storedText);
         var merged = (policy == SettingsPolicy.PreferConfig ? stored.LayeredUnder(file) : file.LayeredUnder(stored)) with { Path = file.Path };
         var (engine, download, _, daemon, _) = ConfigManager.BindAll(merged, invocation);
-        return new(file, stored, merged, policy, engine, download, daemon) { Ignored = ignored };
+        return new(file, stored with { Text = storedText }, merged, policy, engine, download, daemon) { Ignored = ignored };
     }
 
     // Sockseek writes this file. An entry it can no longer use, after an upgrade or a hand
@@ -356,7 +356,7 @@ public static partial class StoredSettings
     // The reference pages order sections for reading one page; settings span both.
     private static readonly string[] GroupOrder =
     [
-        "Soulseek Account and Session", "WebUI", "Sharing and Uploads", "Chat", "Downloads", "Search",
+        "Soulseek Account and Session", "Interface", "Sharing and Uploads", "Chat", "Downloads", "Search",
         "Filtering & Ranking", "Album Downloads", "Group Downloads", "Skipping Existing Files", "Automatic Downloads",
         "Extractors", "History Retention", "Daemon", "Logging",
     ];

@@ -915,6 +915,21 @@ export class SearchViewController {
     }
   }
 
+  /** Downloads these rows alone, whatever else is selected, and leaves the selection as it was. */
+  async commitOnly(ref: string | readonly string[], parentRef?: string, options?: Schema<'SubmissionOptionsDto'>): ReturnType<SearchViewController['commit']> {
+    // A command whose outcome is unknown is retried as it was, before anything new.
+    if (this.state.committing || this.selection.retry(options)) return null;
+    const restore = this.selection.rangeBaseline(true);
+    if (!this.selection.rangeBaseline(false)()) return null;
+    this.selection.toggle(ref, true, parentRef, parentRef ? this.state.directoryFiles.get(parentRef)?.items : undefined);
+    // The command is captured before the first wait, so the selection can go straight back.
+    const outcome = this.commit(options);
+    restore();
+    this.state = { ...this.state };
+    this.emit();
+    return outcome;
+  }
+
   async resolveSelectionSettings(options?: Schema<'SubmissionOptionsDto'>, signal?: AbortSignal): Promise<Schema<'ResolveSearchViewSelectionSettingsResponseDto'>> {
     const summary = this.state.summary;
     if (!summary) throw new Error('Search results are not available.');

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { contextMenu, type MenuEntries } from '../../lib/menu.svelte';
   import { matchedPath } from '../MatchedText.svelte';
   import { fileTypeMark } from './FileTypeMark.svelte';
   import { fileTypeMark as typeMark } from '../../domains/presentation/file-types';
@@ -28,6 +29,8 @@
     /** A line above the file, such as the peer that shares it. */
     header?: Snippet;
     onselect?: (selected: boolean) => void;
+    /** The card's context menu. */
+    menu?: () => MenuEntries;
   }
 
   let {
@@ -45,6 +48,7 @@
     actions,
     header,
     onselect,
+    menu,
   }: Props = $props();
 
   let parentLength = $derived(parentPath(path).length);
@@ -63,6 +67,7 @@
   class:selectable={selectable && !locked}
   class:transfer-card={Boolean(transfer)}
   class:has-audio={Boolean(audio)}
+  use:contextMenu={() => menu?.() ?? []}
 >
   {#if header}<div class="item-card-header">{@render header()}</div>{/if}
   {#if transfer}

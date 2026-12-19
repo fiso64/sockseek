@@ -170,7 +170,7 @@ Filtering & Ranking
 
 Automatic Downloads
   These apply when Sockseek searches for a song, album or list and picks the files itself, from the
-  command line or an automatic download in the WebUI. They don't affect the Search page.
+  command line or an automatic download in the interface. They don't affect the Search page.
 
   Preparing Searches
 
@@ -410,7 +410,7 @@ Automatic downloads and inputs
   Sockseek can download automatically and in bulk. You give it an input, such as a search string, a
   playlist link or a CSV file, and for each item it searches, picks the best match using your
   ranking and filtering conditions, and downloads it.
-  - In the WebUI, open Searches → Automatic download.
+  - In Sockseek, open Searches → Automatic download.
   - In the CLI, every download works this way, unless you add -t/--interactive to pick album folders
     yourself.
   The rest of this page lists the input types. The CLI usually detects the type of an input; to set
@@ -489,7 +489,7 @@ Automatic downloads and inputs
     Artists
       Downloading an artist needs a Sockseek server with --index-relations on. The server reads the
       artist's releases from its index.
-      In the WebUI, use Artist. On the command line, give the artist's MusicBrainz link.
+      In Sockseek, use Artist. On the command line, give the artist's MusicBrainz link.
       - By default, Sockseek downloads the artist's official studio albums and EPs, best known
         first.
       - With --appearances, it also downloads the releases of other artists, such as compilations,
@@ -675,7 +675,7 @@ Ranking and filtering
     pref-strict-album = true
 
     # Prefer results that aren't locked. This is only relevant for
-    # interactive searches in the WebUI. Automated downloads always
+    # interactive searches in the interface. Automated downloads always
     # ignore locked items.
     pref-exclude-locked = true
 
@@ -874,7 +874,7 @@ Configuration
     Every command-line option is also a config setting: drop the leading -- and write it as name =
     value. For example --pref-format flac becomes pref-format = flac, and a flag such as
     --fast-search becomes fast-search = true. See options for everything you can set, and daemon
-    options for the daemon, WebUI and sharing settings.
+    options for the daemon, web interface and sharing settings.
     Lines starting with # will be treated as comments. Tildes in paths are expanded as the user
     directory (even on Windows). Path settings also support {bindir} for the Sockseek binary
     directory and {configdir} for the directory containing the active config file.
@@ -891,7 +891,7 @@ Configuration
     Some settings apply to the whole Sockseek process rather than to one download, for example
     user-description, user-picture, concurrent-searches and log-file. They take effect only when the
     profile is chosen at startup with --profile. A profile containing them cannot be an auto-profile
-    or be selected for a single download in the WebUI or remote CLI.
+    or be selected for a single download in the web interface or remote CLI.
 
   Auto-profiles
     Profiles can be activated automatically based on a few simple conditions. For example:
@@ -1176,13 +1176,13 @@ Troubleshooting and tips
 
     const string daemonHelp = @"
 Daemon and remote access
-  The daemon serves the WebUI and the HTTP API. It listens on 127.0.0.1:5030 by default. To listen
-  on another interface, set server-ip to its address. The Soulseek peer listener uses a separate
-  listen-port.
+  The daemon serves the web interface and the HTTP API. It listens on 127.0.0.1:5030 by default. To
+  listen on another interface, set server-ip to its address. The Soulseek peer listener uses a
+  separate listen-port.
 
   Start the daemon
     If you installed the release archive, run sockseek auth hash-password and enter the password you
-    want to use for the WebUI. Add the printed hash to your sockseek.conf:
+    want to use for the web interface. Add the printed hash to your sockseek.conf:
 
     web-password-hash = paste-the-hash-here
 
@@ -1190,9 +1190,9 @@ Daemon and remote access
 
     sockseek daemon
 
-    Open http://127.0.0.1:5030 and sign in as admin with your WebUI password.
+    Open http://127.0.0.1:5030 and sign in as admin with your web interface password.
 
-  Your first WebUI search or download
+  Your first search or download
     Use the main search bar to inspect results and choose the files or folder you want. The search
     bar has several modes, which can be chosen with the button on the left. For an album, try Artist
     - Album Title. Group modes combine same songs or albums into groups so you can view an artist's
@@ -1207,9 +1207,10 @@ Daemon and remote access
 
   Ports and connectivity
     The daemon uses two ports:
-    - 5030, the WebUI and API. It accepts connections from the same computer only. To reach it from
-      other devices, set server-ip to the address to listen on, and put it behind HTTPS. Over plain
-      HTTP, the WebUI password and API keys travel unencrypted. See WebUI and access options.
+    - 5030, the web interface and API. It accepts connections from the same computer only. To reach
+      it from other devices, set server-ip to the address to listen on, and put it behind HTTPS.
+      Over plain HTTP, the web interface password and API keys travel unencrypted. See web interface
+      and access options.
     - 49998/TCP, the Soulseek peer listener (listen-port). Other Soulseek users connect to it to
       download from you and to send you files. Sockseek works without it being reachable, but
       transfers with peers who are also unreachable will fail. If you are behind a router, forward
@@ -1250,6 +1251,8 @@ Daemon Options
   --server-port <port>            Port for the daemon HTTP API (default: 5030)
   --data-dir <path>               Directory for daemon data, including sockseek.db
   --[no-]config-watch             Reload the daemon config file when it changes (default: on)
+  --stop-on-stdin-close           Stop the daemon when its standard input closes, for a parent
+                                  process that owns its lifetime
   --index-relations               Also download which albums and tracks belong to which artist and
                                   album. Needed to download artists. Downloads the full suggestion
                                   index, also while suggestions are off. The relations add about
@@ -1257,25 +1260,25 @@ Daemon Options
   --[no-]docs                     Serve the bundled manual at /docs/ (default: on)
   --[no-]update-check             Ask GitHub daily whether a newer release exists (default: on)
 
-WebUI
+Interface
 
   Appearance
 
-    --web-theme <theme>             WebUI theme: flat (default), soft, 2009
-    --web-color-scheme <scheme>     WebUI color scheme: dark (default), light, auto (follow the browser)
+    --web-theme <theme>             Theme: flat (default), soft, 2009
+    --web-color-scheme <scheme>     Color scheme: dark (default), light, auto (follow the browser)
     --web-default-search-mode <mode>
-                                    Default search mode in the WebUI: generic, track, album
+                                    Default search mode: generic, track, album
                                     (default), song-groups, album-groups
     --web-default-sort <sort>       Default sort for search results: relevance (default), upload-speed,
                                     queue-depth. Modes without that sort use relevance.
-    --[no-]web-file-type-labels     Show file type labels beside file names in the WebUI (default: on)
-    --web-sidebar-icons             Show icons beside the pages in the WebUI sidebar
+    --[no-]web-file-type-labels     Show file type labels beside file names (default: on)
+    --web-sidebar-icons             Show icons beside the pages in the sidebar
     --[no-]web-search-completions   Suggest artists, albums and tracks while typing a music search
                                     (default: on). Turning suggestions off deletes the downloaded
                                     index.
     --web-search-completion-index <index>
                                     The suggestion index to download: standard, or full, which adds
-                                    rarely played music. Without it, the WebUI asks the first time
+                                    rarely played music. Without it, the interface asks the first time
                                     someone searches. The daemon keeps the index in
                                     <data-dir>/search-completions and updates it from GitHub daily.
     --web-search-completion-covers  Show album covers and artist pictures beside search
@@ -1286,20 +1289,20 @@ WebUI
 
   Access
 
-    --[no-]auth                     Require sign-in for the WebUI and API (default: on).
+    --[no-]auth                     Require sign-in for the web interface and API (default: on).
                                     --no-auth grants anonymous full access.
-    --web-username <name>           WebUI login name (default: admin)
-    --web-password-file <path>      WebUI password file (required unless a hash or --no-auth is set)
-    --web-password-hash <hash>      WebUI password hash generated by sockseek auth hash-password
+    --web-username <name>           Login name for the web interface (default: admin)
+    --web-password-file <path>      Web interface password file (required unless a hash or --no-auth is set)
+    --web-password-hash <hash>      Web interface password hash generated by sockseek auth hash-password
     --web-session-lifetime <time>   Fixed session duration (default: 7.00:00:00)
     --trusted-proxies <ips>         Forwarding proxy IPs, comma-separated (default: 127.0.0.1,::1).
                                     Prefix with '+ ' to append one address.
-    --web-settings-policy <policy>  prefer-ui: settings changed in the WebUI or with sockseek settings
+    --web-settings-policy <policy>  prefer-ui: settings changed in the interface or with sockseek settings
                                     replace configured ones (default). prefer-config: they apply
                                     only where the config file sets nothing. disabled: they are
                                     ignored, and settings cannot be read or changed through the
-                                    WebUI or API.
-    --web-ui-dir <path>             Serve a custom WebUI from this directory (requires restart)
+                                    interface or API.
+    --web-ui-dir <path>             Serve a custom web interface from this directory (requires restart)
 
 Sharing and Uploads
 
@@ -1357,7 +1360,7 @@ Offline database maintenance
         ["auth"] = @"
 Authentication
 
-  sockseek auth hash-password       Generate a WebUI password hash locally
+  sockseek auth hash-password       Generate a web interface password hash locally
     --web-password-file <path>      Read the password from a file (default: prompt or stdin)
 
   sockseek auth keys list           List API keys locally or on a running daemon

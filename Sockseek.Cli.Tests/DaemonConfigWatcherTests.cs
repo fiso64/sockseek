@@ -335,6 +335,8 @@ public sealed class DaemonConfigWatcherTests
         {
             var first = fixture.Log.NextReload();
             await fixture.Watcher.StartAsync(CancellationToken.None);
+            // Seen by the watch, or by the check made once watching begins.
+            fixture.Write("pref-format = ogg");
             await first.WaitAsync(TimeSpan.FromSeconds(5));
             Assert.IsTrue(fixture.Supervisor.GetStatus().Configuration!.Watching);
             var next = fixture.Log.NextReload();

@@ -186,7 +186,9 @@
 <svelte:window onkeydown={windowKeydown} onpointerdown={outsidePointerDown} />
 
 <div class:mode-menu-open={modeMenuOpen} class="global-search" bind:this={searchRoot} onfocusin={(event) => {
-  searchEngaged = true;
+  // Typing engages the search. A press on one of its buttons focuses that first, and would
+  // show the suggestions for the moment before the button's own panel opens.
+  if (event.target instanceof HTMLInputElement) searchEngaged = true;
 }} aria-label="Global Sockseek search">
   <div class="search-controls-row">
     <div class="search-entry">

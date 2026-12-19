@@ -17,6 +17,8 @@
 
 html { min-width: 320px; min-height: 100%; }
 body { margin: 0; min-width: 320px; background: var(--bg); color: var(--text); }
+/* Selected text in the theme's own paint: engines that take it from the system can leave it hard to see. */
+::selection { background: var(--accent-fill); color: white; }
 button, input, select, textarea { font: inherit; }
 button { color: inherit; }
 button, select { cursor: pointer; }
@@ -211,11 +213,14 @@ input[type="number"]::-webkit-inner-spin-button { appearance: none; -webkit-appe
   margin-inline: auto;
   padding: 30px var(--content-gutter) 48px;
 }
-.page-content.list-detail-content .page { padding-bottom: 30px; }
+.page-content.list-detail-content .page:not(.setup-notice) { padding-bottom: 30px; }
 /* A notice above every page, aligned with its content. */
 .page.setup-notice { padding-top: 16px; padding-bottom: 0; }
-/* A notice's text with the button that acts on it. */
-.notice-action { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+/* A notice's text with the button that acts on it. Long text wraps beside the button; the
+   button only moves below it where there is no room for both. */
+.notice-action { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; }
+.notice-action > span { flex: 1 1 260px; min-width: 0; }
+.notice-action > .button { flex: none; }
 /* Heading actions take the theme's heading button paint. */
 :is(.page-heading, .detail-heading-actions, .user-browser-actions).quiet-buttons .button:not(.primary, .active, [aria-pressed="true"]) {
   border-color: var(--heading-button-border); background-color: var(--heading-button-background);
@@ -246,6 +251,8 @@ input[type="number"]::-webkit-inner-spin-button { appearance: none; -webkit-appe
    content area through grid stretching, not percentage heights,
    which some browsers (Firefox for Android) leave unresolved. */
 .page-content.list-detail-content { display: grid; grid-template-rows: minmax(0, 1fr); }
+/* The notice above every page takes its own height; the page keeps the rest. */
+.page-content.list-detail-content:has(> .setup-notice) { grid-template-rows: auto minmax(0, 1fr); }
 .list-detail-page {
   min-height: 0;
   display: grid;
@@ -381,6 +388,13 @@ input[type="number"]::-webkit-inner-spin-button { appearance: none; -webkit-appe
   grid-template-rows: 56px auto minmax(0, 1fr) auto;
   overflow: hidden;
 }
+/* Each part keeps its row when the heading or the composer is absent, so the messages always fill. */
+.chat-thread-heading { grid-row: 1; }
+.chat-resource-state { grid-row: 2; }
+.chat-messages { grid-row: 3; }
+.chat-composer { grid-row: 4; }
+/* Nothing is chosen: no heading, and no room held for one. */
+.chat-thread:not(:has(> .chat-thread-heading)) { grid-template-rows: 0 auto minmax(0, 1fr) auto; }
 .chat-thread-heading {
   min-width: 0;
   display: flex;
@@ -417,23 +431,6 @@ input[type="number"]::-webkit-inner-spin-button { appearance: none; -webkit-appe
   border-radius: var(--radius-md);
 }
 .chat-options-button .app-icon { --app-icon-size: 18px; }
-.chat-options-menu {
-  position: fixed;
-  z-index: 80;
-  width: max-content;
-  min-width: 160px;
-  display: grid;
-  gap: 2px;
-  padding: 4px;
-  border-radius: var(--radius-lg);
-}
-.chat-options-menu button {
-  min-height: 32px;
-  padding: 0 8px;
-  border-radius: var(--radius-md);
-  text-align: left;
-  font-size: var(--font-sm);
-}
 .chat-messages {
   min-width: 0;
   min-height: 0;
@@ -677,7 +674,7 @@ a.linkified { padding-block: 2px; }
 /* Phones show the list or its open entry, with a way back to the list. */
 .chat-thread-heading .chat-back-button { display: none; }
 @media (max-width: 640px) {
-  .page-content.list-detail-content .page { padding: 0; }
+  .page-content.list-detail-content .page:not(.setup-notice) { padding: 0; }
   .list-detail { grid-template-columns: minmax(0, 1fr); min-height: 0; }
   .list-detail:not(.detail-open) .chat-thread, .list-detail.detail-open .list-detail-sidebar { display: none; }
   .list-detail { padding: 0; }
@@ -2114,7 +2111,7 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
 /* In the transfer details dialog the row's action is a labelled button. */
 .transfer-details-actions .transfer-item-action-button {
   width: auto; height: 32px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px;
-  border-color: var(--border); opacity: 1; pointer-events: auto;
+  border-color: var(--border); border-radius: var(--radius-md); opacity: 1; pointer-events: auto; font-size: var(--font-md);
 }
 .transfer-details-actions .transfer-item-action-button::after { content: attr(data-text); font-size: var(--font-md); }
 .transfer-details-actions .transfer-item-action-button.danger { color: var(--danger); }
@@ -2671,34 +2668,9 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
 .username-link:hover,
 .username-link:focus-visible { text-decoration-color: currentColor; }
 .username-link:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 65%, transparent); outline-offset: 2px; }
-.username-action-menu {
-  position: fixed;
-  z-index: 80;
-  width: 154px;
-  display: grid;
-  gap: 2px;
-  padding: 4px;
-  border-radius: var(--radius-lg);
-}
-.username-action-menu button {
-  min-height: 32px;
-  display: grid;
-  grid-template-columns: 22px minmax(0, 1fr);
-  align-items: center;
-  gap: 6px;
-  padding: 0 8px;
-  border-radius: var(--radius-md);
-  font-size: var(--font-sm);
-  text-align: left;
-}
-.username-action-menu button:hover,
-.username-action-menu button:focus-visible { outline: none; }
-.username-action-menu .app-icon { --app-icon-size: 16px; color: var(--muted); }
 
 /* Viewport-aware anchored menus share one clipping contract. */
-.chat-options-menu,
 .split-button-menu,
-.username-action-menu,
 .mode-icon-menu {
   margin: 0;
   inset: auto;

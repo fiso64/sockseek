@@ -1,6 +1,6 @@
 # Install on Debian and Ubuntu
 
-Add Sockseek's apt repository, then install the package. It includes the CLI, daemon, WebUI and .NET runtime, for Debian 13 and Ubuntu 24.04 or newer, on `amd64` and `arm64`.
+Add Sockseek's apt repository, then install the package. It includes the CLI, daemon, web interface and .NET runtime, for Debian 13 and Ubuntu 24.04 or newer, on `amd64` and `arm64`.
 
 ```sh
 sudo install -d -m 0755 /etc/apt/keyrings
@@ -15,9 +15,9 @@ To install without the repository, download the `.deb` for your architecture fro
 
 The CLI is ready to use. To start the server:
 
-1. Run `sockseek auth hash-password` to generate a WebUI password hash.
+1. Run `sockseek auth hash-password` to generate a web interface password hash.
 2. Run `sudoedit /etc/sockseek/sockseek.conf`. Set `username` and `password` for Soulseek and paste the hash into `web-password-hash`.
-3. Run `sudo systemctl enable --now sockseek`. Open <http://127.0.0.1:5030> on the server and sign in as `admin` with your WebUI password.
+3. Run `sudo systemctl enable --now sockseek`. Open <http://127.0.0.1:5030> on the server and sign in as `admin` with your web interface password.
 
 
 ## Logs, storage, other

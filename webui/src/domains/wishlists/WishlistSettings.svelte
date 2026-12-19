@@ -1,6 +1,6 @@
 <script lang="ts">
   import Icon from '../../components/Icon.svelte';
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import Modal from '../../components/Modal.svelte';
   import SettingsRows from '../../components/SettingsRows.svelte';
   import LoadingIndicator from '../../components/LoadingIndicator.svelte';
@@ -13,9 +13,11 @@
   import { buildDownloadOptionsPatch, downloadOptionsFromResolved, mergeSettingsPatch, type DownloadOptions } from '../jobs/download-options';
 
   type Wishlist = Schema<'WishlistDto'>;
-  let { wishlist, onclose, onsaved, ondeleted }: {
+  let { wishlist, deleting = false, onclose, onsaved, ondeleted }: {
     /** The wishlist to change; none creates one. */
     wishlist: Wishlist | null;
+    /** Opens asking whether to delete it. */
+    deleting?: boolean;
     onclose: () => void;
     onsaved: (wishlist: Wishlist) => void;
     ondeleted: (wishlistId: string) => void;
@@ -58,7 +60,7 @@
   let settingsError = $state<Error | null>(null);
   let error = $state<Error | null>(null);
   let busy = $state(false);
-  let confirmingDelete = $state(false);
+  let confirmingDelete = $state(untrack(() => deleting));
 
   onMount(() => {
     const abort = new AbortController();

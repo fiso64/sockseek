@@ -11,7 +11,7 @@ Wishlists need a running [daemon](../using-sockseek/daemon.md).
 
 ## What a wishlist takes
 
-Songs and albums. A wishlist in **Download** mode also takes playlist links, CSV files, list files and artists. A file given by its path is read on the daemon's machine; a file uploaded in the WebUI is kept as it was uploaded and does not change.
+Songs and albums. A wishlist in **Download** mode also takes playlist links, CSV files, list files and artists. A file given by its path is read on the daemon's machine; a file uploaded in the interface is kept as it was uploaded and does not change.
 
 Conditions set on one item apply on top of the wishlist's settings, to that item only.
 

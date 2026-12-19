@@ -39,3 +39,14 @@ export function activateOnKey(event: KeyboardEvent, activate: (event: KeyboardEv
   event.preventDefault();
   activate(event);
 }
+
+/**
+ * Text stays in its field. Pressing on selected text in a field and moving would
+ * otherwise drag the text away, which WebKit starts at once: the same gesture
+ * that elsewhere selects.
+ */
+export function keepFieldTextInPlace(target: EventTarget): void {
+  target.addEventListener('dragstart', (event) => {
+    if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) event.preventDefault();
+  });
+}

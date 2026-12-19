@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { contextMenu, copyEntry } from '../../lib/menu.svelte';
   import { onMount, untrack } from 'svelte';
   import type { TransferAnalyticsDto } from '../../api/types';
   import type { LiveActivitySummary } from '../../api/state.svelte';
@@ -313,7 +314,7 @@
       </div>
       {#each data?.content ?? [] as item}
         {@const nameStart = folderNameStart(item.displayPath)}
-        <div class="overview-list-row content-row">
+        <div class="overview-list-row content-row" use:contextMenu={() => [copyEntry('Copy path', item.displayPath)]}>
           <span class="overview-folder-path" title={item.displayPath}><bdi dir="ltr">{item.displayPath.slice(0, nameStart)}<span class="overview-folder-name">{item.displayPath.slice(nameStart)}</span></bdi></span>
           <small>{formatKnownCount(item.downloadCount)}</small>
           <span>{formatKnownCount(item.distinctPeerCount)}</span>

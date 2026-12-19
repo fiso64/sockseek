@@ -17,11 +17,11 @@ public sealed class AuthenticationOptions
     {
         if (!Enabled) return null;
         if (string.IsNullOrWhiteSpace(Username) || Username.Length > 200)
-            throw new ArgumentException("The WebUI username must contain between 1 and 200 characters.");
+            throw new ArgumentException("The web interface username must contain between 1 and 200 characters.");
         if (SessionLifetime <= TimeSpan.Zero || SessionLifetime > TimeSpan.FromDays(365))
-            throw new ArgumentException("The WebUI session lifetime must be positive and at most 365 days.");
+            throw new ArgumentException("The web interface session lifetime must be positive and at most 365 days.");
         if ((PasswordFile is null) == (PasswordHash is null))
-            throw new ArgumentException("Configure exactly one WebUI password file or password hash, or explicitly disable authentication.");
+            throw new ArgumentException("Configure exactly one web interface password file or password hash, or explicitly disable authentication.");
         if (PasswordFile is not null)
             return HashPassword(Utils.ReadSecretFile(PasswordFile));
         try
@@ -39,14 +39,14 @@ public sealed class AuthenticationOptions
         }
         catch (FormatException)
         {
-            throw new ArgumentException("Invalid WebUI password hash. Generate one with 'sockseek auth hash-password'.");
+            throw new ArgumentException("Invalid web interface password hash. Generate one with 'sockseek auth hash-password'.");
         }
     }
 
     public static string HashPassword(string password)
     {
         if (string.IsNullOrEmpty(password) || password.Length > 4096)
-            throw new ArgumentException("The WebUI password must contain between 1 and 4096 characters.");
+            throw new ArgumentException("The web interface password must contain between 1 and 4096 characters.");
         return new PasswordHasher<string>().HashPassword("operator", password);
     }
 

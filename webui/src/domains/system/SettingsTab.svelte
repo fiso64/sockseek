@@ -133,11 +133,13 @@
 
   const words: Record<string, string> = {
     pref: 'prefer', ip: 'IP', ui: 'UI', kib: 'KiB', dir: 'directory', tol: 'tolerance', cond: 'conditions',
-    str: 'string', ft: 'feat.', webui: 'WebUI', yt: 'yt', dlp: 'dlp',
+    str: 'string', ft: 'feat.', yt: 'yt', dlp: 'dlp',
   };
   function title(setting: Setting): string {
     // A card of preferred conditions already says what pref- would.
-    const name = setting.section === 'Preferred' ? setting.name.replace(/^pref-/, '') : setting.name;
+    // Likewise the interface's own category, whose settings all start with web-.
+    const name = setting.section === 'Preferred' ? setting.name.replace(/^pref-/, '')
+      : setting.group === 'Interface' ? setting.name.replace(/^web-/, '') : setting.name;
     const text = name === 'yt-dlp' || name.startsWith('yt-dlp-') ? name.replace('yt-dlp', 'yt‑dlp').replaceAll('-', ' ')
       : name.split('-').map(word => words[word] ?? word).join(' ');
     return text.charAt(0).toUpperCase() + text.slice(1);

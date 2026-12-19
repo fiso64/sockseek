@@ -4,7 +4,7 @@
 
 Sockseek can download automatically and in bulk. You give it an input, such as a search string, a playlist link or a CSV file, and for each item it searches, picks the best match using your [ranking and filtering](./ranking-and-filtering.md) conditions, and downloads it.
 
-- In the WebUI, open **Searches → Automatic download**.
+- In Sockseek, open **Searches → Automatic download**.
 - In the CLI, every download works this way, unless you add `-t`/`--interactive` to pick album folders yourself.
 
 The rest of this page lists the input types. The CLI usually detects the type of an input; to set it, use `--input-type`.
@@ -91,7 +91,7 @@ MusicBrainz inputs support:
 
 Downloading an artist needs a Sockseek server with `--index-relations` on. The server reads the artist's releases from its index.
 
-In the WebUI, use **Artist**. On the command line, give the artist's MusicBrainz link.
+In Sockseek, use **Artist**. On the command line, give the artist's MusicBrainz link.
 
 - By default, Sockseek downloads the artist's official studio albums and EPs, best known first.
 - With `--appearances`, it also downloads the releases of other artists, such as compilations, that have a song of the artist's found on none of the artist's own releases.
