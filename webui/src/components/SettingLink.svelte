@@ -2,8 +2,8 @@
   /** What a link shows on the Settings page: one setting, highlighted, or the section (card) holding a setting. */
   export type SettingTarget = { setting: string } | { section: string };
   export const settingPath = (target: SettingTarget): string => 'setting' in target
-    ? `/system/settings?setting=${encodeURIComponent(target.setting)}`
-    : `/system/settings?section=${encodeURIComponent(target.section)}`;
+    ? `/settings?setting=${encodeURIComponent(target.setting)}`
+    : `/settings?section=${encodeURIComponent(target.section)}`;
 </script>
 
 <script lang="ts">

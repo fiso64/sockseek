@@ -34,7 +34,7 @@ Then:
 1. Install the [release archive](./installation/release-archive.md).
 2. Run `sockseek daemon --no-auth` in a terminal and leave it open.
 3. Open [http://127.0.0.1:5030](http://127.0.0.1:5030).
-4. Enter your Soulseek username and password, and choose a download folder, under **System → Settings**. Restart when Sockseek asks you to.
+4. Enter your Soulseek username and password, and choose a download folder, under **Settings**. Restart when Sockseek asks you to.
 
 `--no-auth` turns off signing in. That's safe because Sockseek only accepts connections from your own computer unless you change it.
 

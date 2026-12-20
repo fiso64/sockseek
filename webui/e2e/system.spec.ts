@@ -121,12 +121,8 @@ test('browses the served catalog and confirms cleanup without deleting active wo
   const oldPage = await page.request.get(`/api/sharing/catalogs/${generation}/directories?limit=1`);
   expect(oldPage.ok()).toBe(true);
 
-  await page.getByRole('tab', { name: 'Management', exact: true }).click();
+  await page.getByRole('tab', { name: 'Cleanup', exact: true }).click();
   expect(requests.filter(path => path.includes('/auth/keys'))).toEqual([]);
-  await page.getByRole('tab', { name: 'Management', exact: true }).focus();
-  await page.keyboard.press('End');
-  await expect(page.getByRole('tab', { name: 'API', exact: true })).toBeFocused();
-  await expect(page.getByRole('button', { name: 'Create API key', exact: true })).toBeEnabled();
   await page.getByRole('tablist', { name: 'System sections' }).getByRole('tab', { name: 'Shares', exact: true }).click();
   await expect(page.getByRole('textbox', { name: 'Filter user shares' })).toHaveValue('Uploaded');
   const scanComplete = page.waitForResponse(response => new URL(response.url()).pathname.includes('/sharing/catalogs/')
@@ -144,20 +140,20 @@ test('browses the served catalog and confirms cleanup without deleting active wo
   await daemon.command('staged-search');
   const active = await (await page.request.post('/api/jobs', { data: jobRequest('Search', { queryText: 'Still searching' }) })).json() as Schema<'JobSummaryDto'>;
   await daemon.command('wait-search-started');
-  await page.getByRole('tab', { name: 'Management', exact: true }).click();
+  await page.getByRole('tab', { name: 'Cleanup', exact: true }).click();
   const dialog = page.getByRole('dialog');
   for (const id of ['searches', 'jobs', 'downloads', 'uploads']) {
-    await page.getByTestId(`management-${id}`).click();
+    await page.getByTestId(`cleanup-${id}`).click();
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByTestId('management-confirm')).toBeVisible();
+    await expect(dialog.getByTestId('cleanup-confirm')).toBeVisible();
     await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
   }
   expect(requests.filter(path => path === 'POST /api/transfers/remove')).toEqual([]);
   expect(requests.filter(path => path === 'POST /api/jobs/delete-completed')).toEqual([]);
-  await page.getByTestId('management-searches').click();
+  await page.getByTestId('cleanup-searches').click();
   const deleted = page.waitForResponse(response => new URL(response.url()).pathname === '/api/jobs/delete-completed');
-  await dialog.getByTestId('management-confirm').click();
+  await dialog.getByTestId('cleanup-confirm').click();
   expect(await (await deleted).json()).toMatchObject({ deletedSubmissions: 1, deletedJobs: 1 });
   expect((await page.request.get(`/api/jobs/${completed.jobId}`)).status()).toBe(404);
   expect((await page.request.get(`/api/jobs/${active.jobId}`)).status()).toBe(200);
@@ -167,10 +163,10 @@ test('browses the served catalog and confirms cleanup without deleting active wo
   await daemon.command('fail-next-upload');
   await daemon.command('request-upload');
   await expect(page.locator('.folder-item-card').filter({ hasText: 'Uploaded.txt' }).getByRole('button', { name: 'Failed', exact: true })).toBeVisible();
-  await page.goto('/system/management');
-  await page.getByTestId('management-uploads').click();
+  await page.goto('/system/cleanup');
+  await page.getByTestId('cleanup-uploads').click();
   const removed = page.waitForResponse(response => new URL(response.url()).pathname === '/api/transfers/remove');
-  await page.getByRole('dialog').getByTestId('management-confirm').click();
+  await page.getByRole('dialog').getByTestId('cleanup-confirm').click();
   const receipt = await removed;
   expect(receipt.request().postDataJSON()).toEqual({ direction: 'upload' });
   expect(await receipt.json()).toMatchObject({ succeededCount: 1, failedCount: 0 });

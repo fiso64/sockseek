@@ -82,10 +82,12 @@ async function sortWithoutCreatingView(page: Page, value: string, order: Schema<
         revision: summary.revision, directory: bare.ref, idempotencyKey: randomUUID(),
       } satisfies Schema<'RetrieveSearchViewDirectoryRequestDto'> });
       expect(retrieval.status(), await retrieval.text()).toBe(400);
-      await folder.getByRole('checkbox', { name: 'Select all files in Files without a folder', exact: true }).check();
       const settings = page.waitForResponse(response => response.request().method() === 'POST'
         && new URL(response.url()).pathname.endsWith('/selection-settings'));
-      await page.getByRole('button', { name: 'Download options', exact: true }).click();
+      // The folder must be in view already: scrolling to it would close its menu.
+      await page.setViewportSize({ width: 1280, height: 1100 });
+      await folder.getByText('Files without a folder', { exact: true }).click({ button: 'right' });
+      await page.getByTestId('download-with-options').click();
       expect((await settings).ok()).toBe(true);
       await page.getByRole('button', { name: 'Profiles', exact: true }).click();
   await page.getByRole('checkbox', { name: 'download-preset', exact: true }).check();
@@ -113,8 +115,18 @@ async function sortWithoutCreatingView(page: Page, value: string, order: Schema<
     await expect(sourceRow.getByTestId('job-stats')).toContainText('file');
     await expect(page.locator('.job-detail-meta').getByRole('button', { name: 'Open source job', exact: true })).toHaveCount(0);
     const downloadJobUrl = page.url();
+    // The job's page stays while the search loads; no list shows in between.
+    const viewRoute = '**/api/jobs/*/search-views';
+    let release = () => {};
+    const released = new Promise<void>(resolve => (release = resolve));
+    await page.route(viewRoute, async route => { await released; await route.continue(); });
+    const requested = page.waitForRequest(viewRoute);
     await sourceRow.getByTestId('job-open').click();
+    await requested;
+    await expect(page.locator('.automatic-job-detail')).toBeVisible();
+    release();
     await expect(page.locator('.search-results-heading')).toBeVisible();
+    await page.unroute(viewRoute);
     await expect(page).toHaveURL(new RegExp(`/jobs/${view.sourceJobId}`));
     await page.goBack();
     await expect(sourceRow).toBeVisible();

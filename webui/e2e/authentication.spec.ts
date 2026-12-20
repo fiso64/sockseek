@@ -2,7 +2,7 @@ import { test, expect } from './fixtures';
 
 test.use({ authenticated: false });
 
-test('signs in, manages a CLI key in System, and revokes the browser session on logout', async ({ page, daemon }) => {
+test('signs in, manages a CLI key in Settings, and revokes the browser session on logout', async ({ page, daemon }) => {
   const applicationChunk = /\/assets\/App-[^/]+\.js$/;
   let applicationRequests = 0;
   let documentRequests = 0;
@@ -41,8 +41,8 @@ test('signs in, manages a CLI key in System, and revokes the browser session on 
   expect(documentRequests).toBe(1);
   await page.unroute(applicationChunk);
   await page.getByRole('button', { name: 'Reload page' }).click();
-  await page.getByRole('navigation', { name: 'Secondary navigation' }).getByRole('button', { name: 'System' }).click();
-  await page.getByRole('tablist', { name: 'System sections' }).getByRole('tab', { name: 'API', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Secondary navigation' }).getByRole('button', { name: 'Settings' }).click();
+  await page.locator('[data-category="api-keys"]').click();
   await page.getByRole('button', { name: 'Create API key', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Name').fill('Laptop CLI');
@@ -71,7 +71,7 @@ test('signs in, manages a CLI key in System, and revokes the browser session on 
   await expect(dialog).toHaveCount(0);
   expect((await page.request.get(`${daemon.url}/api/server/info`, { headers: { 'X-API-Key': secret } })).status()).toBe(401);
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'System', exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/settings\/api-keys$/);
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page.getByRole('form', { name: 'Log in to Sockseek' })).toBeVisible();
   expect((await page.request.get(`${daemon.url}/api/server/info`)).status()).toBe(401);

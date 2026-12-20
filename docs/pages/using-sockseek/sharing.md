@@ -1,6 +1,6 @@
 # Sharing
 
-1. Add the folders you want to share under **System → Settings → Sharing and Uploads**.
+1. Add the folders you want to share under **Settings → Sharing and Uploads**.
 2. Check **System → Shares** to see what other users can browse.
 
 Sockseek scans the folders after each change to these settings. Until the scan finishes, other users see the previous list, but cannot download files that are no longer shared.

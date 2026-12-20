@@ -8,7 +8,8 @@ export const navigationItems = [
   { id: 'wishlists', label: 'Wishlists', icon: 'bookmark', placement: 'primary' },
   { id: 'users', label: 'Users', icon: 'user', placement: 'primary' },
   { id: 'chat', label: 'Chat', icon: 'chat', placement: 'primary' },
-  { id: 'system', label: 'System', icon: 'settings', placement: 'secondary' },
+  { id: 'system', label: 'System', icon: 'server', placement: 'secondary' },
+  { id: 'settings', label: 'Settings', icon: 'settings', placement: 'secondary' },
 ] as const satisfies readonly {
   id: string;
   label: string;

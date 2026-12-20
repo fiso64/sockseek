@@ -1,6 +1,6 @@
 # Settings
 
-You can change settings under **System → Settings**, or in the [config file](./configuration.md). The [settings reference](../reference/options.md) describes each one.
+You can change settings under **Settings**, or in the [config file](./configuration.md). The [settings reference](../reference/options.md) describes each one.
 
 Most changes apply right away. A few, such as your Soulseek account, need a restart, which the System page offers when needed.
 

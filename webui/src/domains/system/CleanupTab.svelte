@@ -45,18 +45,15 @@
   }
 </script>
 
-<section class="panel dim management-actions" aria-label="Management actions">
-  <header>
-    <h2>Cleanup</h2>
-  </header>
+<section class="panel dim cleanup-actions" aria-label="Cleanup">
   {#if result}<Notice ondismiss={() => result = null}>{result}</Notice>{/if}
-  <div class="management-groups">
+  <div class="cleanup-groups">
     {#each groups as group}
-      <section aria-labelledby={`management-group-${group.id}`}>
-        <h3 id={`management-group-${group.id}`}>{group.title}</h3>
-        <div class="management-action-buttons">
+      <section aria-labelledby={`cleanup-group-${group.id}`}>
+        <h2 id={`cleanup-group-${group.id}`}>{group.title}</h2>
+        <div class="cleanup-action-buttons">
           {#each group.actions as action}
-            <button class="button danger management-action" data-testid={`management-${action.id}`} onclick={() => { confirming = action; error = null; }}>
+            <button class="button danger cleanup-action" data-testid={`cleanup-${action.id}`} onclick={() => { confirming = action; error = null; }}>
               <Icon name="trash" /><span>{action.title}</span>
             </button>
           {/each}
@@ -73,25 +70,23 @@
       {#if error}<Notice variant="unavailable">{error}</Notice>{/if}
       <div class="confirmation-actions">
         <button class="button auth-button" disabled={pending} onclick={() => confirming = null}>Cancel</button>
-        <button class="button primary danger auth-button" data-testid="management-confirm" disabled={pending} onclick={() => void remove()} aria-keyshortcuts="Control+Enter">{pending ? 'Working…' : 'category' in confirming ? 'Delete' : 'Remove'}</button>
+        <button class="button primary danger auth-button" data-testid="cleanup-confirm" disabled={pending} onclick={() => void remove()} aria-keyshortcuts="Control+Enter">{pending ? 'Working…' : 'category' in confirming ? 'Delete' : 'Remove'}</button>
       </div>
     </div>
   </Modal>
 {/if}
 
 <style>
-  .management-actions { display: grid; gap: 20px; width: 100%; max-width: 42rem; padding: 20px; }
-  h2, h3 { margin: 0; font-weight: 600; }
-  h2 { font-size: var(--font-lg); }
-  h3 { margin-bottom: 12px; font-size: var(--font-md); }
-  .management-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
-  .management-groups > section { min-width: 0; }
-  .management-action-buttons { display: grid; gap: 8px; }
-  .management-action { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px 16px; text-align: left; font-size: var(--font-md); }
-  .management-action span { min-width: 0; }
-  .management-action :global(.app-icon) { --app-icon-size: 16px; flex-shrink: 0; }
+  .cleanup-actions { display: grid; gap: 20px; width: 100%; max-width: 42rem; padding: 20px; }
+  h2 { margin: 0 0 12px; font-size: var(--font-md); font-weight: 600; }
+  .cleanup-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+  .cleanup-groups > section { min-width: 0; }
+  .cleanup-action-buttons { display: grid; gap: 8px; }
+  .cleanup-action { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px 16px; text-align: left; font-size: var(--font-md); }
+  .cleanup-action span { min-width: 0; }
+  .cleanup-action :global(.app-icon) { --app-icon-size: 16px; flex-shrink: 0; }
   .confirmation { display: grid; gap: 12px; }
   .confirmation p { margin: 0; color: var(--muted); font-size: var(--font-md); line-height: 1.5; }
   .confirmation-actions { display: flex; justify-content: flex-end; gap: 8px; }
-  @media (max-width: 640px) { .management-groups { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 640px) { .cleanup-groups { grid-template-columns: minmax(0, 1fr); } }
 </style>

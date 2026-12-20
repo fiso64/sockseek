@@ -239,7 +239,7 @@ input[type="number"]::-webkit-inner-spin-button { appearance: none; -webkit-appe
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
   margin: 0; font-size: var(--font-3xl); font-weight: 700; letter-spacing: -0.02em; line-height: 1.2;
 }
-.page-heading > :last-child { margin-left: auto; }
+.page-heading > :last-child:not(:first-child) { margin-left: auto; }
 .page-heading-title { display: flex; align-items: center; gap: 16px; min-width: 0; }
 .page-heading-tabs { display: flex; flex: none; align-items: center; height: 0; max-width: 100%; }
 .page-heading .page-heading-title .page-tabs { position: static; margin-bottom: 0; }
@@ -1174,6 +1174,12 @@ a.linkified { padding-block: 2px; }
 /* Overview */
 .overview-page { padding-bottom: 48px; }
 .overview-range-control { display: flex; align-items: center; gap: 8px; }
+.page-heading-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.page-heading-actions > .button { display: inline-flex; align-items: center; gap: 6px; --app-icon-size: 16px; }
+@media (max-width: 640px) {
+  .page-heading-actions { gap: 6px; }
+  .page-heading-actions > .button { padding-inline: 6px; gap: 4px; }
+}
 .page-loading { display: flex; align-items: center; justify-content: center; flex: 0 0 14px; width: 14px; height: 14px; }
 /* An idle indicator takes no room, so left-aligned actions start flush on narrow pages. */
 .page-loading:empty { display: none; }

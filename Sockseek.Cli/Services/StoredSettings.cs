@@ -320,6 +320,7 @@ public static partial class StoredSettings
         foreach (var option in Options)
         {
             var (description, group, section, order) = OptionDocumentation.For(option);
+            group = MergedGroups.GetValueOrDefault(group, group);
             var source = SourceOf(option, sources);
             object root = Root(option.RootType, current.Engine, current.Download, current.Daemon);
             SettingValueDto? Visible(OptionValue? shown) => shown == null || option.Secret ? null : new(shown.Text, shown.Items, shown.Append);
@@ -357,9 +358,18 @@ public static partial class StoredSettings
     private static readonly string[] GroupOrder =
     [
         "Soulseek Account and Session", "Interface", "Sharing and Uploads", "Chat", "Downloads", "Search",
-        "Filtering & Ranking", "Album Downloads", "Group Downloads", "Skipping Existing Files", "Automatic Downloads",
-        "Extractors", "Integrations", "History Retention", "Daemon", "Logging",
+        "Filtering & Ranking", "Skipping Existing Files", "Automatic Downloads",
+        "Extractors", "Integrations", "History & Logging", "Daemon",
     ];
+
+    // Reference groups shown as sections of another group.
+    private static readonly Dictionary<string, string> MergedGroups = new()
+    {
+        ["Album Downloads"] = "Downloads",
+        ["Group Downloads"] = "Downloads",
+        ["History Retention"] = "History & Logging",
+        ["Logging"] = "History & Logging",
+    };
 
     // How to write a list in the configuration file, and where the CLI's help is, are not properties of the setting.
     [GeneratedRegex(@"\s*Prefix with '\+ ' to append[^.]*\.|\s*Separate names with commas\.|\s*Comma-separated, unordered\.|,?\s*comma-separated|,?\s*[Ss]ee `--help [\w-]+`\.?")]

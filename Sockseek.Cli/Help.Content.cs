@@ -1218,8 +1218,8 @@ Daemon and remote access
       as closed.
 
   Remote CLI
-    Create a named API key in System → API. Copy the secret when it is shown and save it in a file
-    on the client machine. You can now submit downloads from the CLI:
+    Create a named API key in Settings → API keys. Copy the secret when it is shown and save it in a
+    file on the client machine. You can now submit downloads from the CLI:
 
     sockseek ""Artist - Album Title"" --remote https://your-daemon --remote-api-key-file /path/to/key
 

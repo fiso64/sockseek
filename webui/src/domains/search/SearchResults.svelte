@@ -2,7 +2,7 @@
   import AddToWishlist from '../wishlists/AddToWishlist.svelte';
   import { wishlistItemFromSearch } from '../jobs/submission';
   import HelpPopover from '../../components/HelpPopover.svelte';
-  import { onMount, untrack } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { searchPanels } from '../../lib/search-panels.svelte';
   import { jobActivityClass, jobActivityLabel } from '../jobs/status';
   import { keyboardList } from '../../lib/keyboard';
@@ -723,8 +723,8 @@
       !item.locked && (item.selected
         ? { label: selectedCount > 1 ? 'Download selection' : 'Download', disabled: busy, onselect: () => void download() }
         : { label: 'Download', disabled: busy || viewState.canRetryPendingCommit, onselect: () => void download({ ref: item.ref, parentRef: item.parentRef }) }),
-      !item.locked && (item.selected || selectedCount === 0) && { label: 'Download with options…', disabled: busy,
-        onselect: () => { if (!item.selected) item.select(true); if (!downloadOptionsOpen) toggleDownloadOptions(); } },
+      !item.locked && (item.selected || selectedCount === 0) && { label: 'Download with options…', testId: 'download-with-options', disabled: busy,
+        onselect: () => void downloadWithOptions(item) },
       !item.locked && { label: item.selected ? 'Deselect' : 'Select', disabled: busy, onselect: () => item.select(!item.selected) },
       ...(item.more ?? []),
       '-',
@@ -739,6 +739,15 @@
   function fileResultMenu(file: Schema<'SearchViewFileDto'>, ref: string, parentRef?: string): MenuEntries {
     return resultMenu({ ref: parentRef ? [ref] : ref, parentRef, username: file.peer.username, path: file.remoteFilename, folder: false, locked: file.visibility === 'Locked',
       selected: isselected(ref, parentRef), select: selected => parentRef ? ontoggle([ref], selected, parentRef) : ontoggle(ref, selected) });
+  }
+
+  async function downloadWithOptions(item: { selected: boolean; select: (selected: boolean) => void }): Promise<void> {
+    if (!item.selected) {
+      item.select(true);
+      // A changed selection closes and resets the options; open them after that.
+      await tick();
+    }
+    if (!downloadOptionsOpen) toggleDownloadOptions();
   }
 
   function toggleDownloadOptions(): void {

@@ -5,34 +5,37 @@
   import type { Schema } from '../../api/types';
   import EmptyState from '../../components/EmptyState.svelte';
   import Icon from '../../components/Icon.svelte';
-  import SettingLink from '../../components/SettingLink.svelte';
+  import SettingLink, { type SettingTarget } from '../../components/SettingLink.svelte';
+  import Notice from '../../components/Notice.svelte';
+  import { browserSession } from '../../api/session.svelte';
+  import ConfigurationNotices from '../system/ConfigurationNotices.svelte';
   import { refreshPageSettings } from '../../lib/page-settings.svelte';
   import ManualLink, { type manualPages } from '../../components/ManualLink.svelte';
   import ResultFilterControl from '../../components/ResultFilterControl.svelte';
   import LoadingIndicator from '../../components/LoadingIndicator.svelte';
-  import type { SettingTarget } from '../../components/SettingLink.svelte';
+  import ApiKeys from './ApiKeys.svelte';
   import ShortcutsReference from './ShortcutsReference.svelte';
 
   type Setting = Schema<'SettingDto'>;
   type Change = { text?: string; items?: string[]; unset?: boolean };
 
-  // The daemon's revision changes whenever its configuration does, from any source.
-  // The category is part of the address; choosing one replaces it rather than adding history.
-  let { revision, restartPending = false, category: initialCategory = null, focus = null, oncategorychange }: {
-    revision: number;
-    // Whether stored changes are waiting for a restart.
-    restartPending?: boolean;
-    category?: string | null;
+  let { daemon, workActive, category, focus, oncategorychange }: {
+    daemon: Schema<'DaemonStateDto'> | null;
+    workActive: boolean;
+    // The category being browsed. It is part of the address; choosing one replaces it rather than adding history.
+    category: string | null;
     // A setting or section to show, from a link elsewhere in the app. Its category becomes the address, which clears it.
-    focus?: SettingTarget | null;
-    oncategorychange?: (slug: string) => void;
+    focus: SettingTarget | null;
+    oncategorychange: (slug: string) => void;
   } = $props();
+  // The daemon's revision changes whenever its configuration does, from any source.
+  const revision = $derived(daemon?.configuration?.revision ?? 0);
+  // Whether stored changes are waiting for a restart.
+  const restartPending = $derived(daemon?.configuration?.restartRequired ?? false);
   const http = new DaemonHttpClient();
   let settings = $state<Schema<'DaemonSettingsDto'> | null>(null);
   let query = $state('');
-  // The category being browsed, and the one picked among search results; clearing a search returns to the first.
-  // svelte-ignore state_referenced_locally
-  let category = $state<string | null>(initialCategory);
+  // The category picked among search results; clearing a search returns to the one being browsed.
   let resultCategory = $state<string | null>(null);
   let modifiedOnly = $state(false);
   let loadError = $state<string | null>(null);
@@ -73,8 +76,7 @@
     if (!target || !setting) return;
     query = '';
     modifiedOnly = false;
-    category = slug(setting.group);
-    oncategorychange?.(category);
+    oncategorychange(slug(setting.group));
     void tick().then(() => {
       const row = document.querySelector<HTMLElement>(`[data-setting="${CSS.escape(setting.name)}"]`);
       if ('section' in target) { row?.closest('section')?.scrollIntoView({ block: 'start' }); return; }
@@ -97,10 +99,7 @@
   const slug = (group: string) => group.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   function choose(group: string | null): void {
     if (filtering) resultCategory = group === null ? null : slug(group);
-    else if (group !== null) {
-      category = slug(group);
-      oncategorychange?.(category);
-    }
+    else if (group !== null) oncategorychange(slug(group));
   }
   function search(value: string): void {
     query = value;
@@ -119,13 +118,24 @@
     return result;
   });
   const filtering = $derived(query.trim() !== '' || onlyModified);
-  // Not a category of settings: the keyboard shortcuts, listed from the same registry the handlers use.
-  const SHORTCUTS = 'keyboard-shortcuts';
-  const showingShortcuts = $derived(!filtering && category === SHORTCUTS);
+  // Listed after the categories, though the daemon has no settings for them.
+  const extras = [{ id: 'api-keys', label: 'API keys' }, { id: 'keyboard-shortcuts', label: 'Keyboard shortcuts' }] as const;
+  const extra = $derived(filtering ? undefined : extras.find(entry => entry.id === category)?.id);
   const selected = $derived(filtering
     ? [...matches.keys()].find(group => slug(group) === resultCategory) ?? null
-    : showingShortcuts ? null
+    : extra ? null
     : [...matches.keys()].find(group => slug(group) === category) ?? [...matches.keys()][0] ?? null);
+  // Phones list the categories in one scrolling row; keep the open one in sight.
+  let categories = $state<HTMLElement>();
+  $effect(() => {
+    void [categories, selected, extra];
+    // A link can change the category in this same update, before the list shows it.
+    void tick().then(() => {
+      const open = categories?.querySelector<HTMLElement>('.active');
+      if (categories && open)
+        categories.scrollLeft = open.offsetLeft - categories.offsetLeft - (categories.clientWidth - open.offsetWidth) / 2;
+    });
+  });
   // One card per section of each visible category.
   const shown = $derived([...matches].filter(([group, entries]) => entries.length && (selected === null || group === selected))
     .flatMap(([, entries]) => [...new Set(entries.map(setting => setting.section))]
@@ -162,6 +172,16 @@
     'Sharing and Uploads': 'sharing', Required: 'rankingAndFiltering', Preferred: 'rankingAndFiltering',
     Spotify: 'spotifyInput', YouTube: 'youtubeKey', SoundCloud: 'soundcloudInput', Lidarr: 'lidarr',
   };
+
+  let signOutPending = $state(false);
+  let signOutError = $state<string | null>(null);
+  async function signOut(): Promise<void> {
+    signOutPending = true;
+    signOutError = null;
+    try { await browserSession.logout(); }
+    catch (cause) { signOutError = message(cause); }
+    finally { signOutPending = false; }
+  }
 
   function message(cause: unknown): string { return cause instanceof Error ? cause.message : 'Request failed.'; }
 
@@ -282,14 +302,16 @@
   }
 </script>
 
-{#if disabled}<EmptyState title="Settings are managed in the config file" detail="To change them here, set web-settings-policy in the config file." />
-{:else if loadError}<p class="setting-error" role="alert">{loadError}</p>
-{:else if !settings}<LoadingIndicator />
+<section class="page settings-page">
+<header class="page-heading"><div class="page-heading-title"><h1>Settings</h1></div></header>
+{#if signOutError}<Notice variant="unavailable" ondismiss={() => signOutError = null}>{signOutError}</Notice>{/if}
+<ConfigurationNotices {daemon} {workActive} />
+{#if !settings && !loadError}<LoadingIndicator />
 {:else}
 <div class="settings-layout">
   <div class="settings-side">
-    <ResultFilterControl bind:value={() => query, search} placeholder="Search settings…" ariaLabel="Search settings" />
-    <nav aria-label="Setting categories">
+    {#if settings}<ResultFilterControl bind:value={() => query, search} placeholder="Search settings…" ariaLabel="Search settings" />{/if}
+    <nav bind:this={categories} aria-label="Setting categories">
       {#if filtering}
         <button class="choice" class:active={selected === null} type="button" onclick={() => choose(null)}>
           <span>All results</span><small>{[...matches.values()].reduce((sum, entries) => sum + entries.length, 0)}</small>
@@ -303,20 +325,31 @@
         {/if}
       {/each}
       {#if !filtering}
-        <button class="choice settings-shortcuts-choice" class:active={showingShortcuts} type="button" data-category="keyboard-shortcuts"
-          onclick={() => { category = SHORTCUTS; oncategorychange?.(SHORTCUTS); }}><span>Keyboard shortcuts</span></button>
+        {#if matches.size}<div class="settings-separator" role="separator"></div>{/if}
+        {#each extras as { id, label } (id)}
+          <button class="choice" class:active={extra === id} type="button" data-category={id} onclick={() => oncategorychange(id)}><span>{label}</span></button>
+        {/each}
+        {#if browserSession.data?.authenticationEnabled}
+          <button class="choice settings-sign-out" type="button" onclick={() => void signOut()} disabled={signOutPending}><span>Sign out</span><Icon name="log-out" /></button>
+        {/if}
       {/if}
     </nav>
     {#if modifiedCount}
-      <button class="button settings-modified" id="settings-modified-only" type="button" aria-pressed={onlyModified}
-        onclick={() => { modifiedOnly = !onlyModified; resultCategory = null; }}>Changed here<small>{modifiedCount}</small></button>
+      <div class="settings-modified">
+        <button class="choice" class:active={onlyModified} id="settings-modified-only" type="button" aria-pressed={onlyModified}
+          onclick={() => { modifiedOnly = !onlyModified; resultCategory = null; }}><span>Changed here</span><small>{modifiedCount}</small></button>
+      </div>
     {/if}
-    {#if settings.policy === 'prefer-config'}<p class="settings-policy">The config file takes precedence over changes made here.</p>{/if}
+    {#if settings?.policy === 'prefer-config'}<p class="settings-policy">The config file takes precedence over changes made here.</p>{/if}
   </div>
 
   <div class="settings-list">
-    {#if showingShortcuts}<ShortcutsReference />{:else if !shown.length}<p class="settings-empty">No settings match.</p>{/if}
-    {#each showingShortcuts ? [] : shown as [section, entries] (`${entries[0]?.group}/${section}`)}
+    {#if extra === 'api-keys'}<ApiKeys />
+    {:else if extra}<ShortcutsReference />
+    {:else if disabled}<EmptyState title="Settings are managed in the config file" detail="To change them here, set web-settings-policy in the config file." />
+    {:else if loadError}<p class="setting-error" role="alert">{loadError}</p>
+    {:else if !shown.length}<p class="settings-empty">No settings match.</p>{/if}
+    {#each extra || loadError ? [] : shown as [section, entries] (`${entries[0]?.group}/${section}`)}
       <section class="panel dim" aria-label={section}>
         <h2>{section}{#if sectionManual[section]}<ManualLink topic={sectionManual[section]} class="help-button" label={`${section} in the manual`}><Icon name="help" /></ManualLink>{/if}</h2>
         <ul class="setting-rows">
@@ -405,6 +438,7 @@
   </div>
 </div>
 {/if}
+</section>
 
 <style>
   .settings-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 24px; align-items: start; }
@@ -414,15 +448,16 @@
   .settings-side :global(.result-filter-control input) { width: 0; }
   .settings-empty { margin: 8px 0 0; color: var(--muted); font-size: var(--font-md); }
   nav { display: grid; gap: 2px; }
-  nav button { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; padding: 4px 10px;
+  nav button, .settings-modified button { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; padding: 4px 10px;
     border-radius: var(--radius-md); font: inherit; font-size: var(--font-md); text-align: left; cursor: pointer; }
   small { color: var(--faint); font-size: var(--font-sm); font-variant-numeric: tabular-nums; }
-  .settings-modified { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; padding: 4px 10px; font-size: var(--font-md); }
-  .settings-shortcuts-choice { margin-top: 8px; }
+  .settings-modified { display: grid; padding-top: 12px; border-top: 1px solid var(--border); }
+  .settings-sign-out { --app-icon-size: 16px; }
+  .settings-separator { height: 1px; margin: 10px 0; background: var(--border); }
   .settings-policy { margin: 0; color: var(--muted); font-size: var(--font-sm); line-height: 1.5; }
 
   .settings-list { display: grid; gap: 12px; min-width: 0; max-width: 860px; }
-  section { border-radius: var(--radius-lg); padding: 4px 16px; scroll-margin-top: 12px; }
+  .settings-list > section { border-radius: var(--radius-lg); padding: 4px 16px; scroll-margin-top: 12px; }
   h2 { display: flex; align-items: center; gap: 6px; margin: 12px 0 8px; font-size: var(--font-base); font-weight: 600; }
   /* Short controls sit beside the text; text and list editors get the full width below it. */
   /* The gutter marks a changed setting. */
@@ -459,12 +494,15 @@
   .setting-items input { min-width: 0; min-height: 30px; padding: 4px 8px; border: 0; background: transparent; color: var(--text); font: inherit; outline: none; }
   .setting-items input::placeholder { color: var(--faint); }
 
+  /* Only phones show the title; without it the page starts with its content. */
+  @media (min-width: 641px) { .page-heading { margin: 0; } }
   @media (max-width: 640px) {
     .settings-layout { grid-template-columns: minmax(0, 1fr); gap: 12px; }
     .settings-side { position: static; }
     /* Categories become one scrolling row. */
     nav { display: flex; overflow-x: auto; gap: 4px; padding-bottom: 2px; }
     nav button { flex: none; white-space: nowrap; }
+    .settings-separator { display: none; }
     .setting-control .field, .setting-items input { font-size: var(--font-lg); }
     .setting-readonly { max-width: 45vw; }
   }

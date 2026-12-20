@@ -16,7 +16,7 @@ This needs a running [daemon](../using-sockseek/daemon.md) with its history on.
 
 1. In Sockseek, set `lidarr-url` to Lidarr's address and `lidarr-api-key` to the key from **Settings → General** in Lidarr.
 
-2. Create an API key for Lidarr in Sockseek, on the **API** page or with `sockseek auth keys create lidarr`.
+2. Create an API key for Lidarr in Sockseek, under **Settings → API keys** or with `sockseek auth keys create lidarr`.
 
 3. In Lidarr, add a **Newznab** indexer:
 

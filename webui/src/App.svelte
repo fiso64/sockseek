@@ -28,7 +28,7 @@
   import Notice from './components/Notice.svelte';
   import { setupStep } from './domains/system/setup';
   import type { SettingTarget } from './components/SettingLink.svelte';
-  import type { SystemTab } from './domains/system/tabs';
+  import { systemTabs, type SystemTab } from './domains/system/tabs';
   import { DaemonLiveClient, type LiveConnectionStatus } from './api/live';
     import { updatedJob } from './api/state.svelte';
   import { daemonApi, type SubmittedSearch } from './api/client';
@@ -47,6 +47,7 @@
   const chatPage = new ViewLoader(() => import('./domains/chat/ChatPage.svelte'));
   const wishlistsPage = new ViewLoader(() => import('./domains/wishlists/WishlistsPage.svelte'));
   const systemPage = new ViewLoader(() => import('./domains/system/SystemPage.svelte'));
+  const settingsPage = new ViewLoader(() => import('./domains/settings/SettingsPage.svelte'));
 
   const liveClient = new DaemonLiveClient();
   const observeJobs = liveClient.observeJobs.bind(liveClient);
@@ -124,7 +125,7 @@
   let userLookupFocus = $state(false);
   let systemTab = $state<SystemTab>('status');
   let settingsCategory = $state<string | null>(null);
-  // A setting a link asked to show; the Settings tab opens its category and scrolls to it.
+  // A setting a link asked to show; the Settings page opens its category and scrolls to it.
   let settingsFocus = $state<SettingTarget | null>(null);
   let userBrowser = $state(loadUserBrowserSession());
   let userView = $state<UserBrowseView>('user');
@@ -225,10 +226,12 @@
   // A new installation can't connect until it has a Soulseek account and has restarted with it.
   // Say so on every page; the account step not on the page that sets it.
   const setup = $derived(setupStep(liveState.daemon));
-  const showSetup = $derived(setup === 'restart' || setup === 'account' && !(activePage === 'system' && systemTab === 'settings'));
+  const showSetup = $derived(setup === 'restart' || setup === 'account' && activePage !== 'settings');
   const downloadFolderMissing = $derived(liveState.daemon?.configuration?.setupNeeded?.includes('output-dir') ?? false);
   let setupError = $state<string | null>(null);
-  const accountSettingsPath = '/system/settings/soulseek-account-and-session';
+  // A daemon restart interrupts these.
+  const workActive = $derived(liveState.activitySummary.active + liveState.activitySummary.runningJobCount > 0);
+  const accountSettingsPath = '/settings/soulseek-account-and-session';
   function openAccountSettings(): void {
     setPath(accountSettingsPath);
     applyPath(accountSettingsPath);
@@ -311,11 +314,15 @@
     }
     if (root === 'system') {
       activePage = 'system';
-      systemTab = parts[1] === 'shares' || parts[1] === 'settings' || parts[1] === 'management' || parts[1] === 'api' ? parts[1] : 'status';
-      settingsCategory = systemTab === 'settings' && parts[2] ? decodeSegment(parts[2]) : null;
+      systemTab = systemTabs.find(tab => tab === parts[1]) ?? 'status';
+      return;
+    }
+    if (root === 'settings') {
+      activePage = 'settings';
+      settingsCategory = parts[1] ? decodeSegment(parts[1]) : null;
       const linked = new URLSearchParams(window.location.search);
       const setting = linked.get('setting'), section = linked.get('section');
-      settingsFocus = systemTab !== 'settings' ? null : setting ? { setting } : section ? { section } : null;
+      settingsFocus = setting ? { setting } : section ? { section } : null;
       return;
     }
     if (root === 'downloads' || root === 'uploads' || root === 'overview') {
@@ -437,7 +444,8 @@
     }
     activePage = page;
     if (page === 'chat') initialChatUsername = null;
-    setPath(page === 'users' ? userViewPath() : page === 'wishlists' && wishlistId ? `/wishlists/${encodeURIComponent(wishlistId)}` : `/${page}`);
+    setPath(page === 'users' ? userViewPath() : page === 'wishlists' && wishlistId ? `/wishlists/${encodeURIComponent(wishlistId)}`
+      : page === 'settings' && settingsCategory ? `/settings/${encodeURIComponent(settingsCategory)}` : `/${page}`);
     if (page === 'downloads' || page === 'uploads') {
       deferCachedPage();
       void transferTimeline.load(page === 'downloads' ? 'download' : 'upload', true);
@@ -583,7 +591,6 @@
       }
       return;
     }
-    jobsTab = job.display.kind === 'Search' ? 'searches' : 'downloads';
     if (!showsSearchResults(job)) {
       openAutomaticJob(job.jobId, detail, replace);
       return;
@@ -594,10 +601,14 @@
     if (openingJobKey === openKey) {
       return;
     }
-    automaticJobId = null;
-    automaticInitialDetail = null;
     openingJobKey = openKey;
     mutationError = null;
+    // The page it was opened from stays until the results can replace it.
+    const leaveOpener = () => {
+      jobsTab = job.display.kind === 'Search' ? 'searches' : 'downloads';
+      automaticJobId = null;
+      automaticInitialDetail = null;
+    };
     try {
       const requestedMode = parseSearchResultMode(new URLSearchParams(window.location.search).get('results'))
         ?? searchModeByJob.get(job.jobId);
@@ -606,6 +617,7 @@
       await openSearch(opened);
       if (openingJobKey !== openKey || routeLocation() !== route) return;
       searchModeByJob.set(job.jobId, opened.draft.resultMode);
+      leaveOpener();
       activePage = 'jobs';
       showingSearch = true;
       pendingJobId = job.jobId;
@@ -614,7 +626,9 @@
     } catch (error) {
       if (openingJobKey !== openKey || routeLocation() !== route) return;
       mutationError = asError(error);
+      leaveOpener();
       showingSearch = false;
+      pendingJobId = null;
       setPath(jobsListPath());
     } finally {
       if (openingJobKey === openKey) openingJobKey = null;
@@ -990,20 +1004,25 @@
         <ChatPage drafts={chatDrafts} {liveClient} {liveStatus} runtime={liveState.daemon?.chat} {userActions} initialUsername={initialChatUsername} />
       {/snippet}
     </LazyView>
+  {:else if activePage === 'settings'}
+    <LazyView view={settingsPage}>
+      {#snippet children(SettingsPage)}
+        <SettingsPage daemon={liveState.daemon} {workActive} category={settingsCategory} focus={settingsFocus}
+          oncategorychange={slug => { settingsCategory = slug; settingsFocus = null; setPath(`/settings/${slug}`, true); }} />
+      {/snippet}
+    </LazyView>
   {:else}
     <LazyView view={systemPage}>
       {#snippet children(SystemPage)}
         <SystemPage daemon={liveState.daemon} {liveStatus} {liveClient} tab={systemTab}
-          workActive={liveState.activitySummary.active + liveState.activitySummary.runningJobCount > 0}
-          ontabchange={tab => { systemTab = tab; settingsCategory = null; setPath(tab === 'status' ? '/system' : `/system/${tab}`); }}
-          {settingsCategory} {settingsFocus} onsettingscategorychange={slug => { settingsFocus = null; setPath(`/system/settings/${slug}`, true); }} />
+          {workActive} ontabchange={tab => { systemTab = tab; setPath(tab === 'status' ? '/system' : `/system/${tab}`); }} />
       {/snippet}
     </LazyView>
   {/if}
 </AppShell>
 <ContextMenu />
 
-<ConfigurationDialog configuration={liveState.daemon?.configuration} epoch={liveState.epoch} quietRestart={activePage === 'system' || setup !== null} />
+<ConfigurationDialog configuration={liveState.daemon?.configuration} epoch={liveState.epoch} quietRestart={activePage === 'system' || activePage === 'settings' || setup !== null} />
 
 {#if composer}
   {#key composer}
