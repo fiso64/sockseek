@@ -53,6 +53,9 @@ public sealed class LidarrTests
             var slot = await server.FinishedAsync(id);
             Assert.AreEqual("Completed", (string)slot["status"]!, (string)slot["fail_message"]!);
             string folder = (string)slot["storage"]!;
+            string downloads = (string)(await server.SabnzbdAsync("mode=get_config"))["config"]!["misc"]!["complete_dir"]!;
+            Assert.AreEqual(Path.Combine(directory, "output"), downloads);
+            Assert.AreEqual(downloads, Path.GetDirectoryName(folder));
             Assert.HasCount(2, Directory.GetFiles(folder, "*.flac", SearchOption.AllDirectories));
 
             // A rule of Lidarr's own stands; when it only cannot tell the tracks, it is told.
@@ -104,6 +107,10 @@ public sealed class LidarrTests
         => RunAsync(async (lidarr, directory) =>
         {
             await using var server = await Server.StartAsync(directory, lidarr, failDownloads: 100);
+            Assert.IsTrue(Directory.Exists((string)(await server.SabnzbdAsync("mode=get_config"))["config"]!["misc"]!["complete_dir"]!),
+                "Lidarr checks the directory before anything is downloaded.");
+            server.Options.Lidarr = server.Options.Lidarr with { OutputDir = Path.Combine(directory, "for lidarr") };
+            Assert.AreEqual(Path.Combine(directory, "for lidarr"), (string)(await server.SabnzbdAsync("mode=get_config"))["config"]!["misc"]!["complete_dir"]!);
             var found = await server.NewznabAsync("t=music&artist=Artist&album=Found%20Album");
             var slot = await server.FinishedAsync(await server.GrabAsync((string)found.Descendants("enclosure").Single().Attribute("url")!));
             Assert.AreEqual("Failed", (string)slot["status"]!);
@@ -142,6 +149,7 @@ public sealed class LidarrTests
     private sealed class Server(WebApplication app, HttpClient http, SemaphoreSlim changed, string key, FakeLidarr lidarr) : IAsyncDisposable
     {
         public string Key => key;
+        public ServerOptions Options => app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<ServerOptions>>().Value;
 
         public static async Task<Server> StartAsync(string directory, FakeLidarr lidarr, bool slow = false, int failDownloads = 0, TimeSpan? checkInterval = null)
         {
@@ -151,8 +159,10 @@ public sealed class LidarrTests
                 Engine = new EngineSettings { MockFilesDir = Path.Combine(directory, "mock-files"), MockFilesReadTags = false, MockFilesSlow = slow,
                     MockFilesFailDownloads = failDownloads, SearchesPerTime = 10_000, LogLevel = LogLevel.None },
                 // Lidarr decides about quality, whatever other downloads must have.
-                DefaultDownload = new DownloadSettings { Output = { ParentDir = Path.Combine(directory, "output") },
-                    Search = { NecessaryCond = { Formats = ["mp3"] } } },
+                DefaultDownload = new DownloadSettings { Search = { NecessaryCond = { Formats = ["mp3"] } } },
+                // As the configuration file sets it.
+                Profiles = new ProfileCatalog { AutoProfiles = [new SettingsProfile { Name = "for-lidarr", Condition = "input-type == \"lidarr\"",
+                    Download = new SettingsPatch([new("Output.ParentDir", Path.Combine(directory, "output"))]) }] },
                 Persistence = new ServerPersistenceOptions { Enabled = true, DataDirectory = Path.Combine(directory, "data") },
                 Lidarr = new(lidarr.Url, "lidarr-key"),
             }, "http://127.0.0.1:0");

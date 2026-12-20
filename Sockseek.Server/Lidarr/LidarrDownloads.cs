@@ -1,8 +1,11 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
+using Microsoft.Extensions.Options;
 using Sockseek.Api;
 using Sockseek.Core;
 using Sockseek.Core.Services;
+using Sockseek.Core.Settings;
+using Sockseek.Core.Snapshots;
 using Sockseek.Persistence.Lidarr;
 using Sockseek.Server.Persistence;
 
@@ -18,11 +21,23 @@ public sealed record LidarrDownload(Guid Id, LidarrOffer Offer, LidarrDownloadSt
 /// and keeps its ID through a restart.
 /// </summary>
 public sealed class LidarrDownloads(LidarrConnection connection, LidarrImports imports, PersistenceCoordinator persistence,
-    JobSubmissions submissions, JobReadService jobs, EngineSupervisor supervisor, ILogger<LidarrDownloads> logger) : BackgroundService
+    JobSubmissions submissions, JobReadService jobs, EngineSupervisor supervisor, IOptions<ServerOptions> options,
+    ILogger<LidarrDownloads> logger) : BackgroundService
 {
-    /// <summary>Where every download for Lidarr gets a directory of its own.</summary>
-    public string DownloadDirectory => Path.GetFullPath(Path.Join(
-        OutputScope.OutputParentDir(submissions.DefaultDownloadSettings.Output), "lidarr"));
+    /// <summary>
+    /// Where every download for Lidarr gets a directory of its own. Created when asked for, as Lidarr reports one
+    /// that is not there as a problem.
+    /// </summary>
+    public string DownloadDirectory
+    {
+        get
+        {
+            var settings = submissions.SettingsResolver.ResolveWithOptions(submissions.DefaultDownloadSettings,
+                new JobSettingsContext(Guid.Empty, Guid.Empty, JobSnapshotKind.Album, SourceInputType: InputType.Lidarr),
+                new SubmissionOptionsDto(OutputParentDir: options.Value.Lidarr.OutputDir), JobSettingsInheritance.None);
+            return Directory.CreateDirectory(OutputScope.OutputParentDir(settings.Output)).FullName;
+        }
+    }
 
     public override async Task StartAsync(CancellationToken ct)
     {
@@ -49,8 +64,8 @@ public sealed class LidarrDownloads(LidarrConnection connection, LidarrImports i
     private async Task StartAsync(Guid id, LidarrOffer offer, CancellationToken ct)
     {
         string name = Utils.FitPathComponent(offer.Title.ReplaceInvalidChars(" ", windows: true).Trim(' ', '.'));
-        string directory = Path.Join(DownloadDirectory, name);
-        for (int copy = 2; Directory.Exists(directory); copy++) directory = Path.Join(DownloadDirectory, $"{name} ({copy})");
+        string parent = DownloadDirectory, directory = Path.Join(parent, name);
+        for (int copy = 2; Directory.Exists(directory); copy++) directory = Path.Join(parent, $"{name} ({copy})");
         Directory.CreateDirectory(directory);
         var quality = LidarrQuality.All.First(quality => quality.Name == offer.Quality);
         var job = await submissions.SubmitJobAsync(new AlbumJobDraftDto(LidarrMatching.Query(offer.Artist, offer.Album)), new SubmissionOptionsDto(
@@ -60,7 +75,7 @@ public sealed class LidarrDownloads(LidarrConnection connection, LidarrImports i
                 Output: new(ParentDir: directory, NameFormat: "", IncompleteAlbumAction: new(Kind: IncompleteAlbumActionKind.Delete)),
                 Skip: new(SkipExisting: false, SkipNotFound: false),
                 Search: new(NecessaryCond: quality.Conditions, StrictAlbumQuality: true,
-                    NecessaryFolderCond: new(MinTrackCount: offer.TrackCount, MaxTrackCount: offer.TrackCount)))), ct);
+                    NecessaryFolderCond: new(MinTrackCount: offer.TrackCount, MaxTrackCount: offer.TrackCount)))), ct, prepare: run => run.SourceInputType = InputType.Lidarr);
         await connection.Store.SaveDownloadAsync(new(id, job.JobId, JsonSerializer.Serialize(offer), directory), CancellationToken.None);
         logger.LogInformation("Lidarr download {DownloadId} of album {AlbumId} started as job {JobId}", id, offer.AlbumId, job.JobId);
     }

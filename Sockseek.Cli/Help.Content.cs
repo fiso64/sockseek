@@ -915,7 +915,7 @@ Configuration
 
     input-type        ""youtube""|""csv""|""string""|""bandcamp""|""spotify""|""list""|
                       ""musicbrainz""|""soulseek-link""|""manual-search""|
-                      ""peer-shares""|""none""
+                      ""peer-shares""|""lidarr""|""none""
     download-mode     ""song""|""song-groups""|""album""|""album-groups""|""generic""
     album             bool
     group             bool
@@ -1341,6 +1341,7 @@ Integrations
                                     http://localhost:8686. Needs --lidarr-api-key.
     --lidarr-api-key <key>          Lidarr's API key
     --lidarr-api-key-file <path>    Read Lidarr's API key from a file
+    --lidarr-output-dir <path>      Download albums for Lidarr here (default: output-dir)
 
 History Retention
 

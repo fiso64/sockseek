@@ -162,6 +162,8 @@ public sealed class JobSettingsComposerTests
             (new AlbumJob(new AlbumQuery()) { SelectionSource = JobSelectionSource.ManualSearch }, "manual-search", "album"),
             (new RemoteDirectoryJob(new RemoteDirectorySource.PeerDirectory(new PeerDirectoryIdentity("peer", "folder")))
                 { SelectionSource = JobSelectionSource.PeerShares }, "peer-shares", "generic"),
+            (new AlbumJob(new AlbumQuery()) { SourceInputType = InputType.Lidarr }, "lidarr", "album"),
+            (new SearchJob(new AlbumQuery { Album = "album" }) { SourceInputType = InputType.Lidarr }, "lidarr", "album"),
             (new ExtractJob("https://www.youtube.com/watch?v=test") { SourceInputType = InputType.List }, "youtube", "album-groups"),
         ];
         foreach (var (job, source, mode) in cases)

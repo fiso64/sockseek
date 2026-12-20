@@ -74,7 +74,7 @@ The following variables are available:
 ```
 input-type        "youtube"|"csv"|"string"|"bandcamp"|"spotify"|"list"|
                   "musicbrainz"|"soulseek-link"|"manual-search"|
-                  "peer-shares"|"none"
+                  "peer-shares"|"lidarr"|"none"
 download-mode     "song"|"song-groups"|"album"|"album-groups"|"generic"
 album             bool
 group             bool

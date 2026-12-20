@@ -50,6 +50,7 @@
   "length-tol": {"type":"int","description":"Length tolerance in seconds, -1 to disable (default: -1)"},
   "lidarr-api-key": {"type":"string","description":"Lidarr's API key","defaultOnly":true},
   "lidarr-api-key-file": {"type":"string","description":"Read Lidarr's API key from a file","defaultOnly":true},
+  "lidarr-output-dir": {"type":"string","description":"Download albums for Lidarr here (default: output-dir)","defaultOnly":true},
   "lidarr-url": {"type":"string","description":"Address of the Lidarr to find music for, such as http://localhost:8686. Needs --lidarr-api-key.","defaultOnly":true},
   "listen": {"type":"bool","description":"Accept incoming peer connections (default: on)","restartRequired":true},
   "listen-port": {"type":"int","description":"Port for incoming connections (default: 49998)","restartRequired":true},

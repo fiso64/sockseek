@@ -61,6 +61,9 @@ public class DaemonSettings
     [SettingOption("--lidarr-api-key-file", DefaultProfileOnly = true, CredentialFile = true)]
     public string? LidarrApiKey { get; set; }
 
+    [SettingOption("--lidarr-output-dir", DefaultProfileOnly = true), SettingReloadable]
+    public string? LidarrOutputDir { get; set; }
+
     [SettingOption("--docs", DefaultProfileOnly = true), SettingReloadable]
     public bool ServeDocumentation { get; set; } = Defaults.ServeDocumentation;
 
@@ -190,7 +193,7 @@ public class DaemonSettings
         options.ServeDocumentation = ServeDocumentation;
         options.CheckForUpdates = CheckForUpdates;
         options.IndexRelations = IndexRelations;
-        options.Lidarr = new(LidarrUrl, LidarrApiKey);
+        options.Lidarr = new(LidarrUrl, LidarrApiKey, LidarrOutputDir);
         options.Authentication.SessionLifetime = WebSessionLifetime;
     }
 

@@ -189,6 +189,7 @@ public sealed class LidarrSearches(LidarrConnection connection, JobSubmissions s
         {
             run.UseWishlistSearch = scheduled;
             run.Unlisted = true;
+            run.SourceInputType = InputType.Lidarr;
         });
         var found = new List<Found>();
         int folders = 0;

@@ -26,13 +26,15 @@ namespace Sockseek.Core;
         SoulseekLink,
         MusicBrainz,
         SoundCloud,
+        /// <summary>Set on the jobs Lidarr asks for; no input has this type.</summary>
+        Lidarr,
         None = -1,
     }
 
     public static class InputTypes
     {
         public static bool TryParse(string? value, out InputType type)
-            => Enum.TryParse(value?.Replace("-", ""), ignoreCase: true, out type) && Enum.IsDefined(type);
+            => Enum.TryParse(value?.Replace("-", ""), ignoreCase: true, out type) && Enum.IsDefined(type) && type != InputType.Lidarr;
 
         public static string ToInputName(this InputType type)
             => type == InputType.SoulseekLink ? "soulseek-link" : type.ToString();

@@ -18,33 +18,35 @@ This needs a running [daemon](../using-sockseek/daemon.md) with its history on.
 
 2. Create an API key for Lidarr in Sockseek, under **Settings → API keys** or with `sockseek auth keys create lidarr`.
 
-3. In Lidarr, add a **Newznab** indexer:
+3. In Lidarr, under **Settings → Indexers**, add a **Newznab** indexer:
 
    | Field | Value |
    | --- | --- |
    | URL | `http://<sockseek>:5030/api/lidarr` |
-   | API Path | `/api` |
    | API Key | The key from step 2 |
-   | Categories | 3000 |
 
-4. In Lidarr, add a **SABnzbd** download client:
+   Leave the other fields as they are.
+
+4. In Lidarr, under **Settings → Download Clients**, add a **SABnzbd** download client. Click the gear icon next to **Test** first, which shows the hidden **Url Base** field:
 
    | Field | Value |
    | --- | --- |
-   | Host, Port | Sockseek's address and port |
-   | URL Base | `api/lidarr` |
+   | Host | Sockseek's address |
+   | Port | Sockseek's port, usually 5030 |
+   | Url Base (hidden until you click the gear) | `api/lidarr` |
    | API Key | The key from step 2 |
-   | Category | `music` |
 
-5. If you use other Usenet indexers or download clients, select this download client in the settings of the Sockseek indexer.
+   Leave the other fields as they are.
+
+5. If you use other Usenet indexers or download clients, open the Newznab indexer again and select the SABnzbd client as its **Download Client**. The gear icon shows this field too.
 
 Sockseek's **Status** page shows whether the two are connected, and what is missing otherwise.
 
 ## Folders and containers
 
-Sockseek downloads for Lidarr into a `lidarr` folder in its download folder. Lidarr must be able to read and write there, under the same path. With Docker, mount the download folder at the same place in both containers, for example `./instance/downloads:/downloads`.
+Albums for Lidarr are downloaded to Sockseek's `output-dir`, each into a folder of its own. To use another place for them, set `lidarr-output-dir`. Lidarr must be able to read and write there, under the same path. With Docker, mount the download folder at the same place in both containers, for example `./instance/downloads:/downloads`.
 
-If the paths differ, add a **Remote Path Mapping** in Lidarr's download client settings. Use the host from the download client, Sockseek's path as the remote path and Lidarr's path as the local path.
+If the paths differ, add a mapping in Lidarr under **Settings → Download Clients → Remote Path Mappings**: **Host** as in the download client, **Remote Path** as Sockseek sees the folder, and **Local Path** as Lidarr sees it.
 
 ## When albums are searched for
 
@@ -57,6 +59,14 @@ When a download fails, Lidarr does not take the same album in the same quality a
 ## Sockseek's own settings
 
 Sockseek's [conditions](../downloading/ranking-and-filtering.md) also apply to what Lidarr is offered, except those on format, quality and number of tracks.
+
+To change other settings for Lidarr's searches and downloads, add a [profile](../using-sockseek/configuration.md#auto-profiles) with the condition `input-type == "lidarr"`:
+
+```ini
+[lidarr]
+profile-cond = input-type == "lidarr"
+max-stale-time = 600000
+```
 
 [On-complete actions](../downloading/on-complete.md) also run for Lidarr's albums, before Lidarr imports them. Do not move or rename the files there.
 

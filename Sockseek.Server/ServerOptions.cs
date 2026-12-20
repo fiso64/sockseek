@@ -54,8 +54,9 @@ public sealed record WebUiOptions(string Theme = "flat", string ColorScheme = "d
     bool SearchCompletionCovers = false,
     string? SearchCompletionIndex = null);
 
-/// <summary>The Lidarr whose wanted albums this server finds. Used when both are set.</summary>
-public sealed record LidarrOptions(string? Url = null, string? ApiKey = null)
+/// <summary>The Lidarr whose wanted albums this server finds. Used when its address and key are set.</summary>
+/// <param name="OutputDir">Where its albums are downloaded to, instead of where other albums are.</param>
+public sealed record LidarrOptions(string? Url = null, string? ApiKey = null, string? OutputDir = null)
 {
     public bool HasUrl => !string.IsNullOrWhiteSpace(Url);
     public bool HasApiKey => !string.IsNullOrWhiteSpace(ApiKey);
