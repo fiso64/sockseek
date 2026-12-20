@@ -23,7 +23,8 @@ public readonly record struct JobSettingsContext(
     string? QueryText = null,
     bool MusicSearchDefaults = false,
     bool GroupResults = false,
-    JobSelectionSource? SelectionSource = null)
+    JobSelectionSource? SelectionSource = null,
+    Guid? SettingsSourceId = null)
 {
     public bool IsOrdinaryRemoteTransfer(DownloadSettings settings)
         => Kind is JobSnapshotKind.RemoteFile or JobSnapshotKind.RemoteDirectory
@@ -52,6 +53,6 @@ public readonly record struct JobSettingsContext(
                     ? SearchDefaultProjectionKind.Track : SearchDefaultProjectionKind.GenericFile,
             (job as SearchJob)?.QueryText,
             job is SearchJob { DefaultTrackGroupProjection: not null } or SearchJob { DefaultAlbumGroupProjection: not null },
-            job is SearchJob { GroupResults: true }, job.SelectionSource);
+            job is SearchJob { GroupResults: true }, job.SelectionSource, job.SettingsSourceId);
     }
 }

@@ -206,17 +206,35 @@ namespace Sockseek.Core.Jobs;
         private static bool Successful(JobStateSnapshot current) => current.TerminalOutcome == JobTerminalOutcome.Succeeded
             || current is { TerminalOutcome: JobTerminalOutcome.Skipped, SkipReason: JobSkipReason.AlreadyExists };
 
-        // Extractor hints — set by extractors, consumed by JobPreparer when preparing this job's
-        // Config and JobContext. JobPreparer clears them after use so they don't linger.
+        // Conditions its source gave this job. They apply over every other settings layer.
         public FileConditionPatch?      ExtractorCond         { get; set; }
         public FileConditionPatch?      ExtractorPrefCond     { get; set; }
         public FolderConditionPatch?    ExtractorFolderCond   { get; set; }
         public FolderConditionPatch?    ExtractorPrefFolderCond { get; set; }
+
+        /// Adds the conditions of the job this one was read from; its own win.
+        internal void InheritExtractorConditions(Job source)
+        {
+            ExtractorCond = FileConditionPatch.Merge(ExtractorCond, source.ExtractorCond);
+            ExtractorPrefCond = FileConditionPatch.Merge(ExtractorPrefCond, source.ExtractorPrefCond);
+            ExtractorFolderCond = FolderConditionPatch.Merge(ExtractorFolderCond, source.ExtractorFolderCond);
+            ExtractorPrefFolderCond = FolderConditionPatch.Merge(ExtractorPrefFolderCond, source.ExtractorPrefFolderCond);
+        }
+
+        public void ApplyExtractorConditions(Settings.SearchSettings search)
+        {
+            if (ExtractorCond is { } necessary) search.NecessaryCond.AddConditions(necessary);
+            if (ExtractorPrefCond is { } preferred) search.PreferredCond.AddConditions(preferred);
+            if (ExtractorFolderCond is { } necessaryFolder) search.NecessaryFolderCond.AddConditions(necessaryFolder);
+            if (ExtractorPrefFolderCond is { } preferredFolder) search.PreferredFolderCond.AddConditions(preferredFolder);
+        }
         public bool                     EnablesIndexByDefault { get; set; }
         // Resolved source identity inherited by jobs produced by an extractor.
         // Auto-profile matching reads this instead of depending on a materialized
         // parent settings object being reused for every descendant.
         public InputType?               SourceInputType { get; set; }
+        /// <summary>The submitted source this job was read from, whose own settings apply to it too.</summary>
+        public Guid?                    SettingsSourceId { get; set; }
         public JobSelectionSource?     SelectionSource { get; set; }
         /// <summary>
         /// The user chose this exact file or folder from search results or a
@@ -469,6 +487,7 @@ namespace Sockseek.Core.Jobs;
             ItemName                  = src.ItemName;
             EnablesIndexByDefault = src.EnablesIndexByDefault;
             SourceInputType        = src.SourceInputType;
+            SettingsSourceId       = src.SettingsSourceId;
             SelectionSource        = src.SelectionSource;
             SourceInfo             = src.SourceInfo;
             SourceCollectionInputType = src.SourceCollectionInputType;

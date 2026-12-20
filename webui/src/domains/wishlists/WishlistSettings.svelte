@@ -8,8 +8,8 @@
   import DownloadOptionsPanel from '../../components/DownloadOptionsPanel.svelte';
   import { daemonApi } from '../../api/client';
   import type { Schema } from '../../api/types';
-  import { createEmptySearchConditions, type SearchConditions } from '../search/config-state';
-  import { conditionsSectionDiffers, conditionsSectionSet, mergeSearchSettings, readSearchConditions, replaceConditionsSection, searchConditionsPatchForFamily } from '../search/config-mapping';
+  import { createEmptySearchConditions } from '../search/config-state';
+  import { conditionsSectionDiffers, conditionsSectionSet, dropInheritedEdits, mergeSearchSettings, nextConditionSession, replaceConditionsSection, searchConditionsPatchForFamily, type ConditionSession } from '../search/config-mapping';
   import { buildDownloadOptionsPatch, downloadOptionsFromResolved, mergeSettingsPatch, type DownloadOptions } from '../jobs/download-options';
 
   type Wishlist = Schema<'WishlistDto'>;
@@ -29,30 +29,30 @@
   let onFound = $state(saved?.onFound ?? 'Download');
   let automatic = $state(saved?.automatic ?? true);
   let searchOnAdd = $state(saved?.searchOnAdd ?? true);
-  // What every item starts from: the daemon's settings with this wishlist's own on top.
-  let conditions = $state<{ baseline: SearchConditions; values: SearchConditions } | null>(null);
-  let download = $state<{ baseline: DownloadOptions; values: DownloadOptions } | null>(null);
+  let conditions = $state<ConditionSession | null>(null);
+  // As for the conditions: the daemon's settings, those with this wishlist's own on top, and the edited values.
+  let download = $state<{ defaults: DownloadOptions; carried: DownloadOptions; values: DownloadOptions } | null>(null);
   const capabilities = { albumFolderEnrichment: true, playlistOutput: true, nameFormat: true, libraryCheck: true };
-  // What every item starts from, below the wishlist's own settings: one row a section, as the
+  // What every item starts from: one row a section, as the
   // automatic download dialog has them. Download options mean nothing while a wishlist only searches.
   type Section = 'filtering' | 'ranking' | 'download';
   let section = $state<Section | null>(null);
   let downloadChanged = $derived.by(() => {
     if (!download) return false;
-    const patch = buildDownloadOptionsPatch(download.values, download.baseline, capabilities);
+    const patch = buildDownloadOptionsPatch(download.values, download.defaults, capabilities);
     return patch.outputParentDir != null || Object.keys(patch.downloadSettings ?? {}).length > 0;
   });
   let sections = $derived([
-    { id: 'filtering' as const, label: 'Filtering', customized: Boolean(conditions && conditionsSectionDiffers(conditions.values, conditions.baseline, 'filtering')),
+    { id: 'filtering' as const, label: 'Filtering', customized: Boolean(conditions && conditionsSectionDiffers(conditions.values, conditions.defaults, 'filtering')),
       clearable: Boolean(conditions && conditionsSectionSet(conditions.values, 'filtering')) },
-    { id: 'ranking' as const, label: 'Ranking', customized: Boolean(conditions && conditionsSectionDiffers(conditions.values, conditions.baseline, 'ranking')),
+    { id: 'ranking' as const, label: 'Ranking', customized: Boolean(conditions && conditionsSectionDiffers(conditions.values, conditions.defaults, 'ranking')),
       clearable: Boolean(conditions && conditionsSectionSet(conditions.values, 'ranking')) },
-    ...(onFound === 'Download' ? [{ id: 'download' as const, label: 'Download', plain: true,
+    ...(onFound === 'Download' ? [{ id: 'download' as const, label: 'Download',
       customized: downloadChanged }] : []),
   ]);
   function reset(which: Section): void {
-    if (which === 'download') { if (download) download.values = { ...download.baseline }; }
-    else if (conditions) conditions.values = replaceConditionsSection(conditions.values, which, conditions.baseline, true);
+    if (which === 'download') { if (download) download.values = { ...download.defaults }; }
+    else if (conditions) conditions.values = replaceConditionsSection(conditions.values, which, conditions.defaults, true);
   }
   function clear(which: Section): void {
     if (conditions && which !== 'download') conditions.values = replaceConditionsSection(conditions.values, which, createEmptySearchConditions(), true);
@@ -67,12 +67,11 @@
     void (async () => {
       try {
         const resolved = await daemonApi.resolveEffectiveSettings({ job: { kind: 'Extract', input: '', inputType: 'string' },
-          options: { profileNames: [...(saved?.profileNames ?? [])], downloadSettings: saved?.downloadSettings ?? undefined } }, abort.signal);
+          options: { profileNames: [...(saved?.profileNames ?? [])] } }, abort.signal);
         if (!resolved.settings.values.search) throw new Error('The daemon did not return resolved search settings.');
-        const baseline = readSearchConditions(resolved.settings.values.search);
-        conditions = { baseline, values: structuredClone(baseline) };
-        const options = downloadOptionsFromResolved(resolved.settings);
-        download = { baseline: options, values: { ...options } };
+        conditions = nextConditionSession(null, resolved.settings.values.search, { searchSettings: saved?.downloadSettings?.search ?? undefined });
+        const carried = downloadOptionsFromResolved({ ...resolved.settings, values: mergeSettingsPatch(resolved.settings.values, saved?.downloadSettings ?? {}) });
+        download = { defaults: downloadOptionsFromResolved(resolved.settings), carried, values: { ...carried } };
       } catch (cause) {
         if (!abort.signal.aborted) settingsError = cause instanceof Error ? cause : new Error(String(cause));
       }
@@ -88,18 +87,26 @@
     finally { busy = false; }
   }
 
-  const save = () => act(async () => {
-    const edits: Schema<'DownloadSettingsPatchDto'> = {};
+  /** What was changed from the settings the wishlist had, or from its defaults. */
+  function changesFrom(start: 'carried' | 'defaults'): Schema<'DownloadSettingsPatchDto'> {
+    const changes: Schema<'DownloadSettingsPatchDto'> = {};
     if (download) {
-      const patch = buildDownloadOptionsPatch(download.values, download.baseline, capabilities);
-      Object.assign(edits, patch.downloadSettings);
-      if (patch.outputParentDir != null) edits.output = { ...edits.output, parentDir: patch.outputParentDir };
+      // An emptied directory means the default one.
+      const values = { ...download.values, outputParentDir: download.values.outputParentDir || download.defaults.outputParentDir };
+      const patch = buildDownloadOptionsPatch(values, download[start], capabilities);
+      Object.assign(changes, patch.downloadSettings);
+      if (patch.outputParentDir != null) changes.output = { ...changes.output, parentDir: patch.outputParentDir };
     }
     if (conditions) {
-      const search = searchConditionsPatchForFamily('mixed', conditions.baseline, conditions.values);
-      if (Object.keys(search).length) edits.search = mergeSearchSettings(edits.search ?? undefined, search);
+      const search = searchConditionsPatchForFamily('mixed', conditions[start], conditions.values);
+      if (Object.keys(search).length) changes.search = mergeSearchSettings(changes.search ?? undefined, search);
     }
-    const downloadSettings = mergeSettingsPatch(saved?.downloadSettings ?? undefined, edits);
+    return changes;
+  }
+
+  const save = () => act(async () => {
+    const edits = changesFrom('carried');
+    const downloadSettings = dropInheritedEdits(mergeSettingsPatch(saved?.downloadSettings ?? undefined, edits), edits, changesFrom('defaults'));
     const settings: Schema<'WishlistSettingsDto'> = { name: name.trim(), onFound, automatic, searchOnAdd, profileNames: saved?.profileNames,
       downloadSettings: Object.keys(downloadSettings).length ? downloadSettings : null };
     onsaved(wishlist ? await daemonApi.updateWishlist(wishlist.wishlistId, settings) : await daemonApi.createWishlist(settings));
@@ -170,7 +177,7 @@
               <DownloadOptionsPanel bind:value={download!.values} {capabilities} />
             {:else}
               <SearchConfigPanel showActions={false} mode="track" configurationFamily="mixed" bind:conditions={conditions!.values}
-                loadDefaults={() => conditions!.baseline} section={shown === 'filtering' ? 'conditions' : 'ranking'} embedded automatic singleItem={false} />
+                loadDefaults={() => conditions!.defaults} section={shown === 'filtering' ? 'conditions' : 'ranking'} embedded automatic singleItem={false} />
             {/if}
           {/snippet}
         </SettingsRows>

@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Schema } from '../api/types';
   let { profiles = [] }: { profiles?: Schema<'AppliedProfileDto'>[] } = $props();
-  const labels: Record<string, string> = { default: 'Defaults', automatic: 'Automatic', startup: 'Startup', selected: 'Selected' };
+  const labels: Record<string, string> = { default: 'Defaults', automatic: 'Automatic', inherited: 'Inherited', startup: 'Startup', selected: 'Selected' };
 </script>
 
 {#if profiles.length}

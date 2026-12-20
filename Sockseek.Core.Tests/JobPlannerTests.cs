@@ -171,6 +171,86 @@ public sealed class JobPlannerTests
         finally { if (File.Exists(path)) File.Delete(path); }
     }
 
+    [TestMethod]
+    public async Task SongsReadFromASourceGetTheSettingsTheyWouldGetOnTheirOwn()
+    {
+        const string necessary = "Search.NecessaryCond.", song = "download-mode == \"song\"";
+        foreach (var (field, read, configured, chosen, expected) in new (string, Func<FileConditions, string>, object, SettingChange, string)[]
+        {
+            ("MinBitrate", c => $"{c.MinBitrate}", 200, new(necessary + "MinBitrate", 320), "320"),
+            ("StrictTitle", c => $"{c.StrictTitle}", true, new(necessary + "StrictTitle", false), "False"),
+            ("Formats", c => string.Join(",", c.Formats), new[] { "mp3" }, new(necessary + "Formats", new[] { "flac" }), "flac"),
+            ("BannedUsers", c => string.Join(",", c.BannedUsers), new[] { "a" }, new(necessary + "BannedUsers", new[] { "b" }), "b"),
+            ("BannedUsers", c => string.Join(",", c.BannedUsers), new[] { "a" }, new(necessary + "BannedUsers", new[] { "b" }, SettingOperation.Append), "a,b"),
+        })
+        {
+            var resolver = Resolver(new([new(necessary + field, configured)]), Auto("songs", song, chosen));
+            string direct = read((await PlanSongAsync(new SongJob(new SongQuery { Artist = "Artist", Title = "Track" }), resolver)).Search.NecessaryCond);
+            string fromSource = read((await PlanSongAsync(null, resolver)).Search.NecessaryCond);
+            Assert.AreEqual(expected, direct, field);
+            Assert.AreEqual(expected, fromSource, field);
+        }
+    }
+
+    [TestMethod]
+    public async Task ListLinesAndListProfilesReachTheSongsOfASourceInTheList()
+    {
+        // A line's conditions win over every other layer, in both directions.
+        var strict = Resolver(new([new("Search.NecessaryCond.StrictTitle", true), new("Search.NecessaryCond.Formats", new[] { "mp3" })]));
+        var fromLine = await PlanSongAsync(null, strict, "format=flac; strict-title=false");
+        CollectionAssert.AreEqual(new[] { "flac" }, fromLine.Search.NecessaryCond.Formats);
+        Assert.IsFalse(fromLine.Search.NecessaryCond.StrictTitle);
+
+        // Only the conditions of a profile that names the list pass to songs it does not match.
+        var fromProfile = await PlanSongAsync(null, Resolver(SettingsPatch.Empty, Auto("lists", "input-type == \"list\"",
+            new("Search.NecessaryCond.MinBitrate", 250), new("Search.PreferredCond.StrictTitle", false), new("Search.MaxStaleTime", 777))), "");
+        Assert.AreEqual(250, fromProfile.Search.NecessaryCond.MinBitrate);
+        Assert.IsFalse(fromProfile.Search.PreferredCond.StrictTitle);
+        Assert.AreNotEqual(777, fromProfile.Search.MaxStaleTime);
+        Assert.Contains(new AppliedProfile("lists", "inherited"), fromProfile.AppliedProfiles);
+    }
+
+    [TestMethod]
+    [DataRow(null)]
+    [DataRow(ExtractionMode.Album)]
+    public async Task AnAlbumProfileAppliesToTheAlbumsInAListButNotItsSongs(ExtractionMode? requested)
+    {
+        string list = Path.GetTempFileName();
+        try
+        {
+            await File.WriteAllTextAsync(list, "s:\"title=Track, artist=Artist\"\na:\"album=Album, artist=Artist\"\n");
+            var defaults = requested is null ? SettingsPatch.Empty : new SettingsPatch([new("Extraction.RequestedMode", requested)]);
+            var resolver = Resolver(defaults, Auto("albums", "download-mode == \"album\"", new SettingChange("Search.NecessaryCond.Formats", new[] { "flac" })));
+            var nodes = await CollectAsync(new JobPlanner(resolver).PlanAsync(new ExtractJob(list, InputType.List), new DownloadSettings()));
+            string[] Formats(JobSnapshotKind kind) => nodes.Single(node => node.Kind == kind).ReadSettings()!.Search.NecessaryCond.Formats;
+            CollectionAssert.AreEqual(new[] { "flac" }, Formats(JobSnapshotKind.Album));
+            CollectionAssert.AreNotEqual(new[] { "flac" }, Formats(JobSnapshotKind.Song));
+        }
+        finally { File.Delete(list); }
+    }
+
+    private static SettingsProfile Auto(string name, string condition, params SettingChange[] changes)
+        => new() { Name = name, Condition = condition, Download = new(changes) };
+
+    private static ProfileJobSettingsResolver Resolver(SettingsPatch defaults, params SettingsProfile[] autoProfiles)
+        => new(null, new ProfileCatalog { DefaultProfile = new() { Name = "default", Download = defaults }, AutoProfiles = autoProfiles }, [], null);
+
+    // The settings of the only song: given directly, in a CSV, or in a CSV on a line of a list.
+    private static async Task<DownloadSettings> PlanSongAsync(Job? root, IJobSettingsResolver resolver, string? lineConditions = null)
+    {
+        string directory = Directory.CreateTempSubdirectory("sockseek-inherit-").FullName;
+        try
+        {
+            string csv = Path.Combine(directory, "songs.csv"), list = Path.Combine(directory, "list.txt");
+            await File.WriteAllTextAsync(csv, "artist,title\nArtist,Track\n");
+            await File.WriteAllTextAsync(list, $"\"{csv}\"  \"{lineConditions}\"\n");
+            root ??= lineConditions is null ? new ExtractJob(csv, InputType.CSV) : new ExtractJob(list, InputType.List);
+            var nodes = await CollectAsync(new JobPlanner(resolver).PlanAsync(root, new DownloadSettings()));
+            return nodes.Single(node => node.Kind == JobSnapshotKind.Song).ReadSettings()!;
+        }
+        finally { Directory.Delete(directory, recursive: true); }
+    }
+
     private sealed class ChildSettingsResolver : IJobSettingsResolver
     {
         public DownloadSettings Resolve(DownloadSettings inherited, JobSettingsContext job,

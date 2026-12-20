@@ -155,6 +155,23 @@ export function rebaseSearchConditions(
   return rebase(previous, edited, baseline) as SearchConditions;
 }
 
+/**
+ * Conditions being edited. `carried` is the defaults with what the search or job brings along, such as
+ * a chosen suggestion's track counts; `values` adds the edits not yet in it. All that differs from the
+ * defaults counts as changed.
+ */
+export type ConditionSession = { defaults: SearchConditions; carried: SearchConditions; values: SearchConditions };
+/** The session after its resolved default settings or what it carries changed: edits are kept, the rest follows. */
+export function nextConditionSession(previous: ConditionSession | null, defaultSettings: Settings,
+  carries: { searchSettings?: Settings; expectedLength?: number }, defaultLength?: number): ConditionSession {
+  const carried = readSearchConditions(mergeSearchSettings(defaultSettings, carries.searchSettings ?? {}), carries.expectedLength);
+  return {
+    defaults: readSearchConditions(defaultSettings, defaultLength),
+    carried,
+    values: previous ? rebaseSearchConditions(previous.carried, previous.values, carried) : structuredClone(carried),
+  };
+}
+
 export function searchExpectedLength(value: number | null): number | undefined {
   return changedNumber(null, value, 'expected length');
 }
@@ -171,30 +188,43 @@ export function mergeSearchSettings(base: Settings | undefined, edits: Settings)
         if (Object.hasOwn(edits[key], bound)) delete (merged as Record<string, unknown>)[clear];
         if ((edits[key] as Record<string, unknown>)[clear] === true) delete (merged as Record<string, unknown>)[bound];
       }
+      for (const list of ['formats', 'allowedUsers', 'bannedUsers', 'requiredTrackTitles']) {
+        const before = (base?.[key] as Record<string, Schema<'CollectionPatchDtoOfstring'>> | undefined)?.[list];
+        const added = (edits[key] as Record<string, Schema<'CollectionPatchDtoOfstring'>>)[list];
+        if (!before || !added?.append || added.replace) continue;
+        (merged as Record<string, unknown>)[list] = before.replace
+          ? { replace: [...before.replace, ...before.append ?? [], ...added.append] }
+          : { append: [...before.append ?? [], ...added.append] };
+      }
       result[key] = merged;
     }
   }
   return result;
 }
 
-// Remove an old override when the user puts that control back to its inherited
-// value. Leave fields outside this panel (or this search mode) alone.
+/**
+ * Takes out of `merged` every edited field that `overrides`, what still differs from the defaults, does
+ * not have: putting a control back to its default removes the old override. Other fields are left alone.
+ */
+export function dropInheritedEdits<T extends object>(merged: T, edits: object, overrides: object | null | undefined): T {
+  const result = { ...merged } as Record<string, unknown>;
+  for (const [key, edit] of Object.entries(edits)) {
+    const override = (overrides as Record<string, unknown> | null | undefined)?.[key];
+    const section = edit !== null && typeof edit === 'object' && !('replace' in edit) && !('append' in edit);
+    if (section && result[key]) {
+      const left = dropInheritedEdits(result[key], edit, override as object | undefined);
+      if (Object.keys(left).length) result[key] = left;
+      else delete result[key];
+    } else if (override === undefined) delete result[key];
+  }
+  return result as T;
+}
+
 export function editedSearchSettings(mode: SearchResultMode, saved: Settings | null | undefined,
   before: SearchConditions, after: SearchConditions, inherited?: SearchConditions | null): Settings {
   const edits = searchConditionsPatch(mode, before, after);
   const merged = mergeSearchSettings(saved ?? undefined, edits);
-  if (!saved || !inherited || !Object.keys(edits).length) return merged;
-  const overrides = searchConditionsPatch(mode, inherited, after);
-  for (const key of Object.keys(edits) as (keyof Settings)[]) {
-    if (key === 'necessaryCond' || key === 'preferredCond' || key === 'necessaryFolderCond' || key === 'preferredFolderCond') {
-      const group = merged[key] as Record<string, unknown>;
-      for (const field of Object.keys(edits[key]!)) {
-        if (!Object.hasOwn(overrides[key] ?? {}, field)) delete group[field];
-      }
-      if (!Object.keys(group).length) delete merged[key];
-    } else if (!Object.hasOwn(overrides, key)) delete merged[key];
-  }
-  return merged;
+  return saved && inherited ? dropInheritedEdits(merged, edits, searchConditionsPatch(mode, inherited, after)) : merged;
 }
 
 /** The two sections conditions are edited in: what a result must be, and how results are ordered. */

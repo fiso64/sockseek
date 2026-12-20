@@ -217,23 +217,18 @@ public static class JobRequestMapper
         };
 
     public static void ApplyDraftDownloadSettings(
-        JobList jobs,
-        IReadOnlyList<JobDraftDto> drafts,
-        Action<Job, DownloadSettingsPatchDto> apply)
-    {
-        for (int index = 0; index < jobs.Jobs.Count && index < drafts.Count; index++)
-            ApplyDraftDownloadSettings(jobs.Jobs[index], drafts[index], apply);
-    }
-
-    public static void ApplyDraftDownloadSettings(
         Job job,
         JobDraftDto draft,
-        Action<Job, DownloadSettingsPatchDto> apply)
+        Action<Job, DownloadSettingsPatchDto> apply,
+        DownloadSettingsPatchDto? fromList = null)
     {
-        if (draft.DownloadSettings is { } patch)
+        var patch = DownloadSettingsPatchDtoMapper.Combine(fromList, draft.DownloadSettings);
+        if (patch != null)
             apply(job, patch);
-        if (job is JobList children && draft is JobListJobDraftDto childDraft)
-            ApplyDraftDownloadSettings(children, childDraft.Jobs, apply);
+        // A list's settings hold for its jobs, under their own.
+        if (job is JobList list && draft is JobListJobDraftDto { Jobs: var drafts })
+            for (int index = 0; index < list.Jobs.Count && index < drafts.Count; index++)
+                ApplyDraftDownloadSettings(list.Jobs[index], drafts[index], apply, patch);
     }
 
     private static RemoteDirectorySource CreateRemoteDirectorySource(RemoteDirectoryJobDraftDto draft)

@@ -377,12 +377,14 @@ public static partial class ProfileConditionEvaluator
         InputType inputType,
         ExtractionMode? requestedModeOverride = null)
     {
+        // A list file can hold songs and albums; only its lines have a mode.
+        if (inputType == InputType.List) return null;
         string? mode = (requestedModeOverride ?? settings.Extraction.RequestedMode) switch
         {
             ExtractionMode.Album => "album",
             ExtractionMode.Song => "song",
             _ when settings.Extraction.UpgradeToAlbum => "album",
-            _ when inputType is InputType.String or InputType.List => "album",
+            _ when inputType is InputType.String => "album",
             _ => null,
         };
 

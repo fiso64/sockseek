@@ -94,17 +94,21 @@ public sealed class SubmissionOptionsStore
         var (workflow, item) = GetEntries(job);
         IJobSettingsResolver? resolver = item?.Resolver ?? workflow?.Resolver;
         string? outputParentDir = GetJobOutputParentDir(job.Id);
-        if (outputParentDir != null || (workflow != null && item != null))
+        if (outputParentDir != null)
             return (SubmissionOptionsJobSettingsResolver.CreateRequestLayers(
                 Merge(workflow?.Options, item?.Options), outputParentDir), resolver);
+        if (workflow != null && item != null)
+            return (item.RequestLayersOver(workflow), resolver);
         return ((item ?? workflow)?.RequestLayers.Value, resolver);
     }
 
     private (OptionsEntry? Workflow, OptionsEntry? Item) GetEntries(JobSettingsContext job)
     {
         workflowOptions.TryGetValue(job.WorkflowId, out var workflowEntry);
-        jobOptions.TryGetValue(job.Id, out var itemOptions);
-        if (isolatedJobOptions.ContainsKey(job.Id))
+        // What a source was submitted with holds for everything read from it.
+        Guid owner = job.SettingsSourceId is { } source && !jobOptions.ContainsKey(job.Id) ? source : job.Id;
+        jobOptions.TryGetValue(owner, out var itemOptions);
+        if (isolatedJobOptions.ContainsKey(owner))
             return (null, itemOptions);
         return (workflowEntry?.Entry, itemOptions);
     }
@@ -165,6 +169,18 @@ public sealed class SubmissionOptionsStore
         public SubmissionOptionsDto Options { get; } = options;
         public Lazy<JobSettingsRequestLayers> RequestLayers { get; } = new(
             () => SubmissionOptionsJobSettingsResolver.CreateRequestLayers(options));
+
+        private Tuple<OptionsEntry, JobSettingsRequestLayers>? layersOverWorkflow;
+
+        // Every job read from a source uses the source's options over the workflow's.
+        public JobSettingsRequestLayers RequestLayersOver(OptionsEntry workflow)
+        {
+            if (layersOverWorkflow is { } cached && ReferenceEquals(cached.Item1, workflow))
+                return cached.Item2;
+            var layers = SubmissionOptionsJobSettingsResolver.CreateRequestLayers(Merge(workflow.Options, Options));
+            layersOverWorkflow = new(workflow, layers);
+            return layers;
+        }
     }
 
     private sealed record WorkflowOptionsEntry(OptionsEntry Entry, long Version);
@@ -219,15 +235,13 @@ public sealed class SubmissionOptionsJobSettingsResolver(
         }
 
         var settings = resolver.Resolve(inherited, job, inheritance);
-        if (inheritance == JobSettingsInheritance.SearchConstraints)
-            JobSettingsComposer.PreserveInheritedSearchConstraints(settings, inherited);
         request?.Download?.ApplyTo(settings);
         normalize?.Invoke(settings);
         JobSettingsComposer.ResolveModeSettings(job, settings);
         return settings;
     }
 
-    public DownloadSettings ResolveFollowUp(Job job, SubmissionOptionsDto? options)
+    public DownloadSettings ResolveFollowUp(JobSettingsContext job, SubmissionOptionsDto? options)
         => ResolveWithOptions(
             SearchSettingsBaselines.Create(SearchSettingsBaselineKind.Generic),
             job,
@@ -238,11 +252,17 @@ public sealed class SubmissionOptionsJobSettingsResolver(
     {
         if (options == null || !SubmissionOptionsStore.HasSettingsOverrides(options))
             return;
-        selected.PlannedSettings = JobSettingsSnapshot.Capture(ResolveWithOptions(
+        var settings = ResolveWithOptions(
             selected.Config,
             selected,
-            SubmissionOptionsStore.Merge(Options.GetOptions(source), options),
-            JobSettingsInheritance.SearchConstraints));
+            SubmissionOptionsStore.Merge(Options.GetOptions(source),
+                options with { DownloadSettings = options.DownloadSettings is { } asked ? asked with { Search = null } : null }),
+            JobSettingsInheritance.SearchConstraints);
+        // A group's songs are found while it runs, so its source gave the conditions to the group.
+        // What is asked for with the pick itself still wins over them.
+        source.ApplyExtractorConditions(settings.Search);
+        DownloadSettingsPatchDtoMapper.ApplyTo(settings.Search, options.DownloadSettings?.Search);
+        selected.PlannedSettings = JobSettingsSnapshot.Capture(settings);
     }
 
     public JobSettingsCompositionResult ResolveDetailed(

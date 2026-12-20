@@ -17,7 +17,7 @@
   import SettingsRows from '../../components/SettingsRows.svelte';
   import SearchField from '../../components/SearchField.svelte';
   import { searchModeFamily, type SearchDraft } from '../search/model';
-  import { conditionsSectionDiffers, conditionsSectionSet, readSearchConditions, rebaseSearchConditions, replaceConditionsSection, searchConditionsPatchForFamily, searchExpectedLength, mergeSearchSettings } from '../search/config-mapping';
+  import { conditionsSectionDiffers, conditionsSectionSet, nextConditionSession, replaceConditionsSection, searchConditionsPatchForFamily, searchExpectedLength, mergeSearchSettings, type ConditionSession } from '../search/config-mapping';
   import { buildDownloadOptionsPatch, downloadOptionsFromResolved, mergeSettingsPatch, profileSettingsSections, rebaseOptions, changedOptions, type DownloadOptions } from './download-options';
   import JobTypeNav, { jobChoiceMetadata } from './JobTypeNav.svelte';
   import JobInputs from './JobInputs.svelte';
@@ -77,12 +77,7 @@
   const initialChoice = untrack(() => draft.choice);
   // Settings the dialog was opened with belong to that kind of job. They are
   // its starting point: the panels show them, and edits are made on top.
-  // A chosen suggestion adds conditions of its own, such as an album's track counts.
-  let carriedSettings = $derived.by(() => {
-    const opened = draft.choice === initialChoice ? initial?.settings : undefined;
-    const suggested = draft.choice === 'song' || draft.choice === 'album' ? field.searchSettings : undefined;
-    return suggested ? mergeSettingsPatch(opened, { search: suggested }) : opened;
-  });
+  let carriedSettings = $derived(draft.choice === initialChoice ? initial?.settings : undefined);
   // The song or album as the search field holds it: one text, or artist and title apart.
   function searchField(from: NewJobDraft): SearchDraft {
     const subject = from.choice === 'album' ? from.album : from.title;
@@ -118,13 +113,12 @@
   let optionsTab = $state<OptionsTab | null>(null);
   let preview = $state<PreviewState>({ summary: null, loading: false, branches: new Map(), error: null });
   type ConditionFamily = 'track' | 'album' | 'mixed';
-  type ConditionSession = { baseline: SearchConditions; values: SearchConditions };
   let conditionSessions = $state<Record<ConditionFamily, ConditionSession | null>>({ track: null, album: null, mixed: null });
   const conditionFingerprints = new Map<ConditionFamily, string>();
   let family = $derived<ConditionFamily>(draft.choice === 'song' ? 'track' : draft.choice === 'album' ? 'album' : 'mixed');
   let conditionSession = $derived(conditionSessions[family]);
-  let filteringCustomized = $derived(profileSections.filtering || Boolean(conditionSession && conditionsSectionDiffers(conditionSession.values, conditionSession.baseline, 'filtering')));
-  let rankingCustomized = $derived(profileSections.ranking || Boolean(conditionSession && conditionsSectionDiffers(conditionSession.values, conditionSession.baseline, 'ranking')));
+  let filteringCustomized = $derived(profileSections.filtering || Boolean(conditionSession && conditionsSectionDiffers(conditionSession.values, conditionSession.defaults, 'filtering')));
+  let rankingCustomized = $derived(profileSections.ranking || Boolean(conditionSession && conditionsSectionDiffers(conditionSession.values, conditionSession.defaults, 'ranking')));
   // A section holds conditions at all: there is something to clear.
   let filteringSet = $derived(Boolean(conditionSession && conditionsSectionSet(conditionSession.values, 'filtering')));
   let rankingSet = $derived(Boolean(conditionSession && conditionsSectionSet(conditionSession.values, 'ranking')));
@@ -153,12 +147,12 @@
   let optionTabs = $derived([
     ...(hasImportOptions ? [{ id: 'import' as const, label: 'Import options',
       customized: profileSections.import || importOptionsCustomized(importOptions, importBaseline ?? createImportOptions())
-        || draft.choice === 'csv' && (profileSections.csv || Object.keys(changedOptions(csvMapping, csvBaseline ?? {})).length > 0), plain: true }] : []),
+        || draft.choice === 'csv' && (profileSections.csv || Object.keys(changedOptions(csvMapping, csvBaseline ?? {})).length > 0) }] : []),
     ...(draft.choice !== 'soulseek-link' ? [
       { id: 'filtering' as const, label: 'Filtering', customized: filteringCustomized, clearable: filteringSet },
       { id: 'ranking' as const, label: 'Ranking', customized: rankingCustomized, clearable: rankingSet },
     ] : []),
-    { id: 'download' as const, label: 'Download', customized: downloadCustomized, plain: true },
+    { id: 'download' as const, label: 'Download', customized: downloadCustomized },
   ]);
   let fileName = $state('');
   let uploading = $state(false);
@@ -228,6 +222,7 @@
     const requestDraft = { ...draft };
     const requestedProfiles = [...profileNames];
     const carried = carriedSettings;
+    const suggestion = requestDraft.choice === 'song' || requestDraft.choice === 'album' ? field.searchSettings : undefined;
     const requestFamily: ConditionFamily = requestDraft.choice === 'song' ? 'track' : requestDraft.choice === 'album' ? 'album' : 'mixed';
     const abort = new AbortController();
     let settled!: () => void;
@@ -257,15 +252,12 @@
           csvBaseline = nextCsv;
           const baseline = downloadOptionsFromResolved(resolved.settings);
           if (!resolved.settings.values.search) throw new Error('The daemon did not return resolved search settings.');
-          const searchBaseline = readSearchConditions(resolved.settings.values.search, requestDraft.expectedLength);
+          const resolvedSearch = resolved.settings.values.search;
+          const openedLength = requestDraft.choice !== 'song' ? requestDraft.expectedLength
+            : initialChoice === 'song' ? initial?.draft.expectedLength : undefined;
           const resolvedFamily = requestFamily;
-          const previousConditions = conditionSessions[resolvedFamily];
-          const nextConditions: ConditionSession = {
-            baseline: searchBaseline,
-            values: previousConditions
-              ? rebaseSearchConditions(previousConditions.baseline, previousConditions.values, searchBaseline)
-              : structuredClone(searchBaseline),
-          };
+          const nextConditions = nextConditionSession(conditionSessions[resolvedFamily], resolvedSearch,
+            { searchSettings: suggestion, expectedLength: requestDraft.expectedLength }, openedLength);
           conditionFingerprints.set(resolvedFamily, JSON.stringify(nextConditions.values));
           conditionSessions = { ...conditionSessions, [resolvedFamily]: nextConditions };
           downloadValues = rebaseOptions(downloadBaseline, downloadValues ?? baseline, baseline);
@@ -357,7 +349,21 @@
       invalidatePreview();
     } else if (section === 'download') {
       if (downloadBaseline) downloadValues = { ...downloadBaseline };
-    } else if (conditionSession) conditionSession.values = replaceConditionsSection(conditionSession.values, section, conditionSession.baseline, family === 'mixed');
+    } else if (conditionSession) {
+      const { defaults, carried, values } = conditionSession;
+      conditionSession.values = replaceConditionsSection(values, section, defaults, family === 'mixed');
+      // What a suggestion added goes too, so the next one chosen adds its own.
+      conditionSession.carried = replaceConditionsSection(carried, section, defaults, family === 'mixed');
+      if (family === 'mixed') return;
+      const searchSettings = { ...field.searchSettings };
+      for (const key of section === 'filtering' ? ['necessaryCond', 'necessaryFolderCond'] as const : ['preferredCond'] as const) delete searchSettings[key];
+      field = { ...field, searchSettings: Object.keys(searchSettings).length ? searchSettings : undefined };
+      if (section === 'filtering' && family === 'track') {
+        const expectedLength = defaults.track.expectedLength ?? undefined;
+        field = { ...field, expectedLength };
+        draft = { ...draft, expectedLength };
+      }
+    }
   }
   function clearSection(section: OptionsTab): void {
     if (conditionSession && (section === 'filtering' || section === 'ranking'))
@@ -426,9 +432,9 @@
   function editedSettings(): Schema<'DownloadSettingsPatchDto'> {
     const edits: Schema<'DownloadSettingsPatchDto'> = { ...downloadPatch.downloadSettings };
     if (conditionSession && draft.choice !== 'soulseek-link') {
-      const searchEdits = searchConditionsPatchForFamily(family, conditionSession.baseline, conditionSession.values);
+      const searchEdits = searchConditionsPatchForFamily(family, conditionSession.defaults, conditionSession.values);
       if (Object.keys(searchEdits).length) edits.search = mergeSearchSettings(edits.search ?? undefined, searchEdits);
-      if (family === 'mixed' && conditionSession.values.track.expectedLength !== conditionSession.baseline.track.expectedLength) {
+      if (family === 'mixed' && conditionSession.values.track.expectedLength !== conditionSession.defaults.track.expectedLength) {
         throw new Error('Expected length belongs to each extracted song; it cannot be applied to every item in a mixed source.');
       }
     }
@@ -582,7 +588,7 @@
                 </div>
               {:else if (section === 'filtering' || section === 'ranking') && conditionSession}
                 <SearchConfigPanel showActions={false} mode={family === 'album' ? 'album' : 'track'} configurationFamily={family}
-                  bind:conditions={conditionSession.values} loadDefaults={() => conditionSession!.baseline}
+                  bind:conditions={conditionSession.values} loadDefaults={() => conditionSession!.defaults}
                   section={section === 'filtering' ? 'conditions' : 'ranking'} embedded automatic singleItem={family !== 'mixed'} />
               {:else if section === 'download' && downloadValues}
                 <DownloadOptionsPanel bind:value={downloadValues} capabilities={downloadCapabilities} />

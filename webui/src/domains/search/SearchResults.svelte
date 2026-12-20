@@ -31,7 +31,8 @@
   import SearchConditionPills from '../../components/SearchConditionPills.svelte';
   import { missCounts, missedPreferences } from './applied-conditions';
   import SearchConfigPanel from '../../components/SearchConfigPanel.svelte';
-  import { anchoredPopover } from '../../lib/anchored-menu';
+  import { anchoredPopover, dockedPanel } from '../../lib/anchored-menu';
+  import { dockedPanels } from '../../app/phone.svelte';
   import { readSearchConditions, rebaseSearchConditions, editedSearchSettings, searchExpectedLength, searchConditionsPatch, mergeSearchSettings } from './config-mapping';
   import { createEmptySearchConditions, type SearchConditions } from './config-state';
   import type { DownloadOptions } from '../jobs/download-options';
@@ -207,6 +208,10 @@
   let conditionsInitialTab = $state<'conditions' | 'ranking'>('conditions');
   let conditionsAnchor = $state<HTMLButtonElement>();
   let conditionsPopover = $state<HTMLElement>();
+  function placeConditions(node: HTMLElement): () => void {
+    return dockedPanels.current ? dockedPanel(node)
+      : anchoredPopover(node, { anchor: conditionsAnchor, align: 'start', gap: 8, viewportMargin: 16, minHeight: 240 }).destroy;
+  }
   let lastRequestedFingerprint = $state<string | null>(null);
   let localRefinementError = $state<Error | null>(null);
   let configurationRequest = 0;
@@ -562,7 +567,8 @@
 
   function windowPointerDown(event: PointerEvent): void {
     if (!(event.target instanceof Node)) return;
-    if (!conditionsOpen || conditionsAnchor?.contains(event.target) || conditionsPopover?.contains(event.target)) return;
+    // Beside the results, the panel stays while they are used.
+    if (!conditionsOpen || dockedPanels.current || conditionsAnchor?.contains(event.target) || conditionsPopover?.contains(event.target)) return;
     conditionsOpen = false;
   }
   let profileNames = $state<string[]>([]);
@@ -1199,17 +1205,10 @@
         {/if}
       {/snippet}
     </div>
-    {#if conditionsOpen && viewState.draft}
-      <section data-shortcuts-blocked="true" bind:this={conditionsPopover} class="popover-panel form search-config-popover results-config-popover anchored" aria-label="This search's settings" use:anchoredPopover={{ anchor: conditionsAnchor, align: 'start', gap: 8, viewportMargin: 16, minHeight: 240 }}>
-        <SearchConfigPanel mode={viewState.draft.resultMode} bind:conditions title="This search"
-          profiles={{ value: viewProfileNames, onchange: names => viewProfileNames = names }}
-          loadDefaults={() => inheritedConditions!} initialTab={conditionsInitialTab} highlight={conditionsHighlight}
-          rankingAvailable={viewState.sortOrder === 'Relevance'} onclose={() => (conditionsOpen = false)}
-          onswitchtogeneric={() => { conditionsOpen = false; viewAs('generic'); }} />
-      </section>
-    {/if}
   </div>
 
+  <div class="search-results-body" class:docked={conditionsOpen && dockedPanels.current}>
+  <div class="search-results-main">
   {#if viewState.selectionNeedsReview && viewState.phase === 'ready'}
     <div class="resource-state-notice degraded" role="status">
       <span class="resource-state-dot"></span>
@@ -1425,6 +1424,18 @@
 
   {#if rendered.count < viewState.rows.length}<div use:rendered.reserve={(node) => node.parentElement?.querySelector('.result-tier-heading, .result-tier, .group-results-list')} aria-hidden="true"></div>{/if}
   {#if viewState.nextCursor}<div data-keyboard-page="results" data-loading={viewState.loadingMore} data-failed={Boolean(viewState.error)}><LoadMoreButton loading={viewState.loadingMore} disabled={viewState.refining} onclick={onloadmore}/></div>{/if}
+  </div>
+  {#if conditionsOpen && viewState.draft}
+    <section data-shortcuts-blocked={!dockedPanels.current} bind:this={conditionsPopover} class="popover-panel form search-config-popover"
+      class:anchored={!dockedPanels.current} class:docked={dockedPanels.current} aria-label="This search's settings" {@attach placeConditions}>
+      <SearchConfigPanel mode={viewState.draft.resultMode} bind:conditions title="This search"
+        profiles={{ value: viewProfileNames, onchange: names => viewProfileNames = names }}
+        loadDefaults={() => inheritedConditions!} initialTab={conditionsInitialTab} highlight={conditionsHighlight}
+        rankingAvailable={viewState.sortOrder === 'Relevance'} onclose={() => (conditionsOpen = false)}
+        onswitchtogeneric={() => { conditionsOpen = false; viewAs('generic'); }} />
+    </section>
+  {/if}
+  </div>
   {/if}
   <SelectionToolbar
     {selectedCount}

@@ -189,6 +189,35 @@ export function anchoredPopover(node: HTMLElement, initial: AnchoredPopoverOptio
   };
 }
 
+/**
+ * Keeps a sticky panel beside a page's content no taller than the room below its
+ * top, as `--docked-room`, so its end is in reach wherever the page is scrolled.
+ */
+export function dockedPanel(node: HTMLElement): () => void {
+  let frame = 0;
+  const place = () => {
+    const bottom = Math.min(document.documentElement.clientHeight, scrollport(node)?.bottom ?? Infinity);
+    node.style.setProperty('--docked-room', `${Math.floor(bottom - node.getBoundingClientRect().top)}px`);
+  };
+  const schedule = () => {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(place);
+  };
+  // Content above the panel, such as wrapping filter pills, moves it without a scroll.
+  const observer = new ResizeObserver(schedule);
+  for (const sibling of node.parentElement?.parentElement?.children ?? []) observer.observe(sibling);
+  window.addEventListener('resize', schedule);
+  window.addEventListener('scroll', schedule, true);
+  place();
+  return () => {
+    cancelAnimationFrame(frame);
+    observer.disconnect();
+    window.removeEventListener('resize', schedule);
+    window.removeEventListener('scroll', schedule, true);
+    node.style.removeProperty('--docked-room');
+  };
+}
+
 const menuItemsOf = (node: HTMLElement) =>
   [...node.querySelectorAll<HTMLElement>(':is([role="menuitem"], [role="menuitemradio"]):not(:disabled)')]
     .filter(item => item.closest('[role="menu"]') === node);

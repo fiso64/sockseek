@@ -52,10 +52,7 @@ public static class JobExtraction
         if (!collectionOwnsPositions || result is JobList) result.ItemNumber = source.ItemNumber;
         result.SourceMutation ??= source.SourceMutation;
         result.EnablesIndexByDefault = enablesIndex;
-        result.ExtractorCond = FileConditionPatch.Merge(result.ExtractorCond, source.ExtractorCond);
-        result.ExtractorPrefCond = FileConditionPatch.Merge(result.ExtractorPrefCond, source.ExtractorPrefCond);
-        result.ExtractorFolderCond = FolderConditionPatch.Merge(result.ExtractorFolderCond, source.ExtractorFolderCond);
-        result.ExtractorPrefFolderCond = FolderConditionPatch.Merge(result.ExtractorPrefFolderCond, source.ExtractorPrefFolderCond);
+        result.InheritExtractorConditions(source);
         Apply(result);
         SubmissionIdentity.AssignGeneratedResult(source, result);
         return result;
@@ -63,6 +60,7 @@ public static class JobExtraction
         void Apply(Job item)
         {
             item.SourceInputType = source.InputType;
+            item.SettingsSourceId = source.SettingsSourceId ?? source.Id;
             if (collectionType is not null) item.SourceCollectionInputType = collectionType;
             item.ArtifactId = source.ArtifactId;
             if (source.UploadedFilePath is not null || source.ArtifactId is not null) item.SourceMutation = null;
@@ -80,7 +78,11 @@ public static class JobExtraction
             switch (item)
             {
                 case JobList list:
-                    foreach (Job child in list.Jobs) Apply(child);
+                    foreach (Job child in list.Jobs)
+                    {
+                        child.InheritExtractorConditions(list);
+                        Apply(child);
+                    }
                     break;
                 case SongGroupsJob group:
                     foreach (SongJob child in group.Songs) Apply(child);

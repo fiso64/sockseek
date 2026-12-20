@@ -1181,6 +1181,90 @@ public class EngineSupervisorTests
     }
 
     [TestMethod]
+    public void ResolveEffectiveSettings_ShowsASourceTheMusicDefaultsItsSongsGet()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "Sockseek-source-settings-" + Guid.NewGuid());
+        Directory.CreateDirectory(Path.Combine(root, "out"));
+        try
+        {
+            var submissions = CreateSupervisor(root, Path.Combine(root, "out")).Submissions;
+            SearchSettingsPatchDto Shown(JobDraftDto draft)
+                => submissions.ResolveEffectiveSettings(new JobRequestDto(draft)).Settings.Values.Search!;
+
+            var music = Shown(new SongJobDraftDto(new("Artist", "Track")));
+            foreach (string type in new[] { "csv", "string" })
+            {
+                var shown = Shown(new ExtractJobDraftDto("", type));
+                Assert.AreEqual(music.PreferredCond!.LengthTolerance, shown.PreferredCond!.LengthTolerance);
+                Assert.AreEqual(music.PreferredCond.StrictTitle, shown.PreferredCond.StrictTitle);
+                CollectionAssert.AreEqual(music.NecessaryCond!.Formats!.Replace!.ToArray(), shown.NecessaryCond!.Formats!.Replace!.ToArray());
+            }
+            // Saved as off, it shows as off.
+            Assert.AreEqual(false, Shown(new ExtractJobDraftDto("", "string",
+                DownloadSettings: new(Search: new(PreferredCond: new(StrictTitle: false))))).PreferredCond!.StrictTitle);
+            // A link can be to any kind of file.
+            Assert.IsNull(Shown(new ExtractJobDraftDto("slsk://peer/folder/file.txt")).PreferredCond!.LengthTolerance);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [TestMethod]
+    public void OptionsForAPickedResultKeepTheSettingsOfAJobAcceptedFromASavedPlan()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "Sockseek-picked-settings-" + Guid.NewGuid());
+        Directory.CreateDirectory(Path.Combine(root, "out"));
+        try
+        {
+            var submissions = CreateSupervisor(root, Path.Combine(root, "out")).Submissions;
+            var saved = submissions.SettingsResolver.Resolve(new DownloadSettings(), new SongGroupsJob(new SongQuery { Title = "Track" }));
+            saved.Search.NecessaryCond.MinBitrate = 320;
+            saved.Search.SearchTimeout = 1234;
+            var group = new SongGroupsJob(new SongQuery { Title = "Track" }) { Config = saved };
+            var picked = new SongJob(new SongQuery { Title = "Track" }) { Config = saved };
+            submissions.ApplyManualSelectionOptions(group, picked, new(DownloadSettings: new(Output: new(NameFormat: "{title}"))));
+            var settings = picked.PlannedSettings!.ReadSettings();
+            Assert.AreEqual("{title}", settings.Output.NameFormat);
+            Assert.AreEqual(320, settings.Search.NecessaryCond.MinBitrate);
+            Assert.AreEqual(1234, settings.Search.SearchTimeout);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [TestMethod]
+    public async Task PlanDraftAsync_AppliesASourcesOwnSettingsToItsSongs()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "Sockseek-source-songs-" + Guid.NewGuid());
+        Directory.CreateDirectory(Path.Combine(root, "out"));
+        try
+        {
+            string csv = Path.Combine(root, "songs.csv");
+            await File.WriteAllTextAsync(csv, "Artist,Title,Length\nArtist,Track,100\n");
+            var submissions = CreateSupervisor(root, Path.Combine(root, "out")).Submissions;
+            // Turning a default off, and a setting that is not a search condition.
+            var own = new DownloadSettingsPatchDto(
+                Output: new(NameFormat: "{title}"),
+                Search: new(PreferredCond: new(LengthTolerance: -1, StrictTitle: false)));
+            var source = new ExtractJobDraftDto(csv, "csv");
+            foreach (JobDraftDto draft in new JobDraftDto[]
+            {
+                source with { DownloadSettings = own },
+                new JobListJobDraftDto("list", [source with { DownloadSettings = own }]),
+                new JobListJobDraftDto("list", [source], DownloadSettings: own),
+            })
+            {
+                var songs = new List<DownloadSettings>();
+                await foreach (var node in submissions.PlanDraftAsync(draft, null, null, CancellationToken.None))
+                    if (node.Kind == Sockseek.Core.Snapshots.JobSnapshotKind.Song) songs.Add(node.ReadSettings()!);
+                var settings = songs.Single();
+                Assert.AreEqual("{title}", settings.Output.NameFormat);
+                Assert.AreEqual(-1, settings.Search.PreferredCond.LengthTolerance);
+                Assert.IsFalse(settings.Search.PreferredCond.StrictTitle);
+            }
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [TestMethod]
     public void ResolveEffectiveSettings_AcceptsIncompleteIntentWithoutWeakeningSubmissionValidation()
     {
         string root = Path.Combine(Path.GetTempPath(), "Sockseek-incomplete-settings-" + Guid.NewGuid());

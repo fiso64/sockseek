@@ -153,15 +153,13 @@ public static class JobPreparer
             ? UsePlannedSettings(job, planned)
             : settingsAreFinal
                 ? ApplySemanticSettings(
-                job,
-                SettingsCloner.Clone(parentConfig),
-                consumeExtractorHints: true)
+                    job,
+                    SettingsCloner.Clone(parentConfig))
                 : ResolveSemanticSettings(
                     job,
                     parentConfig,
                     resolver,
-                    inheritance,
-                    consumeExtractorHints: true);
+                    inheritance);
         var childScope = OutputScope.ForPreparedJob(job, inheritedScope, job.Config.Output);
         ctx.OutputScope = useInheritedScopeForCurrentJob ? inheritedScope : childScope;
 
@@ -201,44 +199,19 @@ public static class JobPreparer
         Job job,
         DownloadSettings parentConfig,
         IJobSettingsResolver resolver,
-        JobSettingsInheritance inheritance,
-        bool consumeExtractorHints = false)
+        JobSettingsInheritance inheritance)
     {
         DownloadSettings settings = resolver.Resolve(parentConfig, job, inheritance);
-        return ApplySemanticSettings(job, settings, consumeExtractorHints);
+        return ApplySemanticSettings(job, settings);
     }
 
     internal static DownloadSettings ApplySemanticSettings(
         Job job,
-        DownloadSettings settings,
-        bool consumeExtractorHints)
+        DownloadSettings settings)
     {
         JobSettingsComposer.ResolveModeSettings(job, settings);
 
-        if (job.ExtractorCond != null)
-        {
-            settings.Search.NecessaryCond.AddConditions(job.ExtractorCond);
-            if (consumeExtractorHints && job is not ExtractJob)
-                job.ExtractorCond = null;
-        }
-        if (job.ExtractorPrefCond != null)
-        {
-            settings.Search.PreferredCond.AddConditions(job.ExtractorPrefCond);
-            if (consumeExtractorHints && job is not ExtractJob)
-                job.ExtractorPrefCond = null;
-        }
-        if (job.ExtractorFolderCond != null)
-        {
-            settings.Search.NecessaryFolderCond.AddConditions(job.ExtractorFolderCond);
-            if (consumeExtractorHints && job is not ExtractJob)
-                job.ExtractorFolderCond = null;
-        }
-        if (job.ExtractorPrefFolderCond != null)
-        {
-            settings.Search.PreferredFolderCond.AddConditions(job.ExtractorPrefFolderCond);
-            if (consumeExtractorHints && job is not ExtractJob)
-                job.ExtractorPrefFolderCond = null;
-        }
+        job.ApplyExtractorConditions(settings.Search);
 
         if (job is SearchJob { Definition: null } searchJob)
             searchJob.Definition = SearchDefinition.Create(searchJob, settings.Search);
@@ -251,17 +224,6 @@ public static class JobPreparer
     {
         var settings = planned.ReadSettings();
         JobSettingsComposer.ResolveModeSettings(job, settings);
-        // The planner already applied these patches to the retained settings
-        // and propagated extractor hints to a resolved Extract result. Clearing
-        // leaf hints prevents any later subtree preparation from applying them
-        // a second time.
-        if (job is not ExtractJob)
-        {
-            job.ExtractorCond = null;
-            job.ExtractorPrefCond = null;
-            job.ExtractorFolderCond = null;
-            job.ExtractorPrefFolderCond = null;
-        }
         return settings;
     }
 

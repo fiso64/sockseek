@@ -452,6 +452,15 @@ test('applies projection-only sort and live track conditions through an all-exce
   await panel.getByRole('textbox', { name: 'Comma-separated preferred formats', exact: true }).fill('flac');
   await page.clock.fastForward(350);
   await preferred;
+  // The pill of a preference that a result misses opens the closed settings on its tab, highlighted.
+  await panel.getByLabel('Min bitrate kbps').fill('99999');
+  await page.clock.fastForward(350);
+  const preference = page.locator('.search-condition-pill.ranking [data-action="edit-condition"]').first();
+  await expect(preference).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  await preference.click();
+  await expect(panel.locator('[data-tab="ranking"] .config-highlight')).not.toHaveCount(0);
   const refined = page.waitForResponse(response => response.ok()
     && response.request().method() === 'POST'
     && /\/api\/jobs\/[^/]+\/search-views$/.test(new URL(response.url()).pathname)
@@ -1286,6 +1295,24 @@ test('fills in a chosen album suggestion with its track counts', async ({ page, 
   await expect(page.locator('#global-search-artist')).toHaveValue('Radiohead');
   await expect(title).toHaveValue('OK Computer');
   await expect(customized).toHaveCount(0);
+  // Settings opened before show what a suggestion chosen later adds, and keep it through an edit.
+  const settings = page.getByTestId('search-config-toggle');
+  const panel = page.locator('.search-config-popover');
+  await settings.click();
+  await expect(panel.getByLabel('Min bitrate kbps')).toBeVisible();
+  await settings.click();
+  await title.fill('');
+  await title.fill('kid');
+  await list.getByRole('option').filter({ hasText: 'Kid A' }).first().click();
+  await expect(customized).toHaveCount(1);
+  await settings.click();
+  await expect(panel.locator('[data-config-field=minTrackCount] input')).toHaveValue('10');
+  await panel.getByLabel('Min bitrate kbps').fill('200');
+  await expect(panel.getByLabel('Min bitrate kbps')).toHaveValue('200');
+  await expect(panel.locator('[data-config-field=minTrackCount] input')).toHaveValue('10');
+  await panel.getByTestId('search-config-reset').click();
+  await expect(customized).toHaveCount(0);
+  await settings.click();
   // Ctrl+Enter on a suggestion inserts it and downloads, as it does for typed text.
   await title.fill('');
   await title.fill('ok');
@@ -1295,6 +1322,20 @@ test('fills in a chosen album suggestion with its track counts', async ({ page, 
   const dialog = page.getByRole('dialog', { name: 'Automatic download', exact: true });
   await expect(dialog.locator('#new-job-search-artist')).toHaveValue('Radiohead');
   await expect(dialog.locator('#new-job-search-title')).toHaveValue('OK Computer');
+  // One chosen in the dialog is a change to its settings, which Reset takes back.
+  const field = dialog.locator('#new-job-search-title');
+  const changed = dialog.locator('.settings-disclosure-customized');
+  const reset = dialog.getByTestId('new-job-settings-reset');
+  for (let round = 0; round < 2; round++) {
+    await expect(changed).toHaveCount(0);
+    await field.fill('');
+    await field.fill('kid');
+    await dialog.getByTestId('search-completions').getByRole('option').filter({ hasText: 'Kid A' }).first().click();
+    await expect(field).toHaveValue('Kid A');
+    await expect(changed).toHaveCount(1);
+    await reset.click();
+  }
+  await expect(changed).toHaveCount(0);
 });
 
 test('manual-search auto-profiles set per-mode search defaults and leave automatic jobs at their configured defaults', async ({ page, daemon }) => {

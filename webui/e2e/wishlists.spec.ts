@@ -77,3 +77,37 @@ test('adds an item to a wishlist, downloads it and searches again after a wrong 
   await page.getByRole('button', { name: 'All wishlists' }).click();
   await expect(page.getByTestId('wishlist-add')).toBeHidden();
 });
+
+test('a wishlist shows what it changed from the defaults and lets go of what is reset', async ({ page, daemon }) => {
+  await daemon.command('music-search');
+  // A setting the dialog does not show stays through every save.
+  const created = await page.request.post('/api/wishlists', { data: { name: 'Lossless', onFound: 'Download', automatic: false, searchOnAdd: false,
+    downloadSettings: { output: { nameFormat: '{title}' }, search: { searchTimeout: 4321, necessaryCond: { formats: { replace: ['flac'] }, minBitrate: 250 } } } } });
+  expect(created.ok()).toBe(true);
+  const settings = async () => ((await (await page.request.get('/api/wishlists')).json()) as Schema<'WishlistDto'>[])[0]!.settings.downloadSettings;
+  const save = async () => {
+    const saved = page.waitForResponse(response => response.request().method() === 'PUT' && /\/api\/wishlists\//.test(response.url()));
+    await page.getByTestId('wishlist-save').click();
+    expect((await saved).ok()).toBe(true);
+  };
+  const reset = (section: string) => page.getByTestId(`wishlist-settings-${section}-reset`);
+
+  await page.goto('/wishlists');
+  await page.getByTestId('wishlist-open').click();
+  await page.getByTestId('wishlist-settings-open').click();
+  await expect(reset('filtering')).toBeVisible();
+  await expect(reset('download')).toBeVisible();
+  await expect(reset('ranking')).toHaveCount(0);
+
+  // Saving without a change keeps everything.
+  const before = await settings();
+  await save();
+  expect(await settings()).toEqual(before);
+
+  await page.getByTestId('wishlist-settings-open').click();
+  await reset('filtering').click();
+  await expect(reset('filtering')).toHaveCount(0);
+  await reset('download').click();
+  await save();
+  expect(await settings()).toEqual({ search: { searchTimeout: 4321 } });
+});

@@ -91,6 +91,76 @@ public sealed class JobPreviewTests
     }
 
     [TestMethod]
+    public async Task ReadingASourceAgainKeepsWhatWasAskedFor()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "sockseek-read-again", Guid.NewGuid().ToString("N"));
+        var options = new ServerOptions
+        {
+            ConfigDir = directory,
+            Engine = new EngineSettings
+            {
+                MockFilesDir = Path.Combine(directory, "mock"),
+                LogLevel = Microsoft.Extensions.Logging.LogLevel.None,
+            },
+            DefaultDownload = new DownloadSettings(),
+            Persistence = new ServerPersistenceOptions { Enabled = true, DataDirectory = Path.Combine(directory, "data") },
+        };
+        Directory.CreateDirectory(options.Engine.MockFilesDir!);
+        try
+        {
+            await using var app = global::Tests.TestServerHost.Build([], options, "http://127.0.0.1:0");
+            await app.StartAsync();
+            try
+            {
+                var supervisor = app.Services.GetRequiredService<EngineSupervisor>();
+                var submissions = app.Services.GetRequiredService<Persistence.PersistenceCoordinator>().Submissions!;
+                string csv = Path.Combine(directory, "songs.csv");
+                await File.WriteAllTextAsync(csv, "artist,title\nArtist,Track\n");
+                DownloadSettingsPatchDto Asked(string format) => new(Output: new(NameFormat: format),
+                    Search: new(SearchTimeout: 1234, PreferredCond: new(StrictTitle: false)));
+                // Each source in a submission keeps its own settings.
+                var first = await supervisor.Submissions.SubmitJobAsync(new JobListJobDraftDto("sources",
+                    [new ExtractJobDraftDto(csv, "csv", DownloadSettings: Asked("{title}")), new ExtractJobDraftDto(csv, "csv", DownloadSettings: Asked("{artist}"))]),
+                    null, CancellationToken.None);
+                await File.WriteAllTextAsync(csv, "artist,title\nArtist,Changed\n");
+                var again = await supervisor.Submissions.RerunSubmissionAsync(first.Display.SubmissionId!.Value, CancellationToken.None, extractAgain: true);
+                var retained = (await submissions.GetSubmissionAsync(again!.Display.SubmissionId!.Value))!;
+                var root = (JobList)SubmissionSpecificationCodec.Deserialize(retained.SpecificationJson).MaterializeJob();
+                foreach (var (source, format) in root.Jobs.Cast<ExtractJob>().Zip(["{title}", "{artist}"]))
+                {
+                    var song = ((JobList)source.Result!).Jobs.Cast<SongJob>().Single();
+                    var settings = song.PlannedSettings!.ReadSettings();
+                    Assert.AreEqual("Changed", song.Query.Title);
+                    Assert.AreEqual(format, settings.Output.NameFormat);
+                    Assert.AreEqual(1234, settings.Search.SearchTimeout);
+                    Assert.IsFalse(settings.Search.PreferredCond.StrictTitle);
+                }
+            }
+            finally { await app.StopAsync(); }
+        }
+        finally { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }
+    }
+
+    [TestMethod]
+    public void OptionsForAPickedResultKeepTheConditionsOfItsSource()
+    {
+        var resolver = new SubmissionOptionsJobSettingsResolver(new ProfileJobSettingsResolver(null, ProfileCatalog.Empty, [], null));
+        var group = new SongGroupsJob(new SongQuery { Title = "Track" }) { ExtractorCond = new() { Formats = ["flac"] } };
+        var picked = new SongJob(new SongQuery { Title = "Track" }) { Config = new DownloadSettings() };
+        resolver.ApplyManualSelectionOptions(group, picked, new(DownloadSettings: new(Output: new(NameFormat: "{title}"))));
+        var settings = picked.PlannedSettings!.ReadSettings();
+        Assert.AreEqual("{title}", settings.Output.NameFormat);
+        CollectionAssert.AreEqual(new[] { "flac" }, settings.Search.NecessaryCond.Formats);
+
+        // What is asked for with the pick wins over the source.
+        resolver.ApplyManualSelectionOptions(group, picked, new(DownloadSettings:
+            new(Search: new(NecessaryCond: new(Formats: new(Replace: ["mp3"]), BannedUsers: new(Append: ["peer"]))))));
+        var asked = picked.PlannedSettings!.ReadSettings().Search.NecessaryCond;
+        CollectionAssert.AreEqual(new[] { "mp3" }, asked.Formats);
+        CollectionAssert.AreEqual(new[] { "peer" }, asked.BannedUsers);
+    }
+
+    [TestMethod]
     public async Task ReviewedAndRerunSearchChildrenReplayTheirOwnAcceptedSettings()
     {
         string directory = Path.Combine(Path.GetTempPath(), "sockseek-reviewed-search-replay", Guid.NewGuid().ToString("N"));

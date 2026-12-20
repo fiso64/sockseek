@@ -11,6 +11,8 @@ namespace Sockseek.Core.Settings;
 public enum JobSettingsInheritance
 {
     None,
+    /// The search conditions of auto-profiles that matched a job above this one.
+    /// Everything else a job needs is composed anew from the same layers.
     SearchConstraints,
 }
 
@@ -52,7 +54,7 @@ public static class SearchSettingsBaselines
     public static SearchSettingsBaselineKind For(JobSettingsContext job) => job switch
     {
         { Kind: JobSnapshotKind.Search, SearchProjection: SearchDefaultProjectionKind.Track or SearchDefaultProjectionKind.Album }
-            or { Kind: JobSnapshotKind.Search, MusicSearchDefaults: true }
+            or { MusicSearchDefaults: true }
             => SearchSettingsBaselineKind.Music,
         { Kind: JobSnapshotKind.Song or JobSnapshotKind.Album or JobSnapshotKind.SongGroups or JobSnapshotKind.AlbumGroups }
             => SearchSettingsBaselineKind.Music,
@@ -129,6 +131,7 @@ public sealed class JobSettingsComposer
     private readonly SettingsPatch? launchDownload;
     private readonly ProfileContext launchContext;
     private readonly Action<DownloadSettings>? finalize;
+    private readonly Dictionary<string, SettingsProfile> autoProfileConditions = new(StringComparer.OrdinalIgnoreCase);
 
     public JobSettingsComposer(
         DownloadSettings? operatorDefaults,
@@ -151,6 +154,12 @@ public sealed class JobSettingsComposer
 
         foreach (var profile in catalog.AutoProfiles.Where(p => p.HasEngineSettings))
             throw new Exception($"Input error: Auto-profile '{profile.Name}' contains engine settings, which cannot be applied per job");
+        foreach (var profile in catalog.AutoProfiles)
+        {
+            var conditions = new SettingsPatch([.. profile.Download.Operations.Where(change => IsSearchCondition(change.Path))]);
+            if (conditions.HasOperations)
+                autoProfileConditions[profile.Name] = profile with { Download = conditions };
+        }
     }
 
     public DownloadSettings Compose(
@@ -195,25 +204,30 @@ public sealed class JobSettingsComposer
         {
             // Predicates see the same precedence as execution, without their
             // own patches. Evaluate each once; retain this value if none match.
-            conditionSettings = ComposeLayers(inherited, CreateBuiltInBase(baseline, job, context), inheritance,
-                [], allNamedProfiles, request?.Download, provenance: null);
+            conditionSettings = ComposeLayers(CreateBuiltInBase(baseline, job, context),
+                [], [], allNamedProfiles, request?.Download, provenance: null);
             matchingAutoProfiles = catalog.AutoProfiles
                 .Where(p => p.Condition != null
                     && ProfileConditionEvaluator.SatisfiedForContext(p.Condition, conditionSettings, job, context))
                 .ToArray();
         }
 
+        var inheritedProfiles = inheritance == JobSettingsInheritance.SearchConstraints
+            ? InheritedProfiles(inherited, matchingAutoProfiles) : [];
+
         // Detailed callers still need field provenance from the actual layers.
         // Ordinary jobs need no second composition when auto-profiles do not
         // apply, and no predicate-only settings when no auto-profiles exist.
-        var settings = conditionSettings is not null && matchingAutoProfiles.Count == 0 && provenance is null
+        var settings = conditionSettings is not null && matchingAutoProfiles.Count == 0
+            && inheritedProfiles.Count == 0 && provenance is null
             ? conditionSettings
-            : ComposeLayers(inherited, CreateBuiltInBase(baseline, job, context), inheritance, matchingAutoProfiles,
-                allNamedProfiles, request?.Download, provenance);
+            : ComposeLayers(CreateBuiltInBase(baseline, job, context), matchingAutoProfiles,
+                inheritedProfiles, allNamedProfiles, request?.Download, provenance);
         settings.AppliedProfiles = [];
         if (catalog.DefaultProfile is { HasDownloadSettings: true } defaults)
             settings.AppliedProfiles.Add(new(defaults.Name, "default"));
         AddProfiles(matchingAutoProfiles, "automatic");
+        AddProfiles(inheritedProfiles, "inherited");
         AddProfiles(launchNamedProfiles, "startup");
         AddProfiles(requestNamedProfiles, "selected");
         void AddProfiles(IEnumerable<SettingsProfile> profiles, string source)
@@ -225,6 +239,25 @@ public sealed class JobSettingsComposer
         ResolveModeSettings(job, settings);
         return settings;
     }
+
+    // A list's auto-profile also decides which files suit the songs read from it,
+    // however deep they are, even when its condition only names the list.
+    private IReadOnlyList<SettingsProfile> InheritedProfiles(DownloadSettings parent, IReadOnlyList<SettingsProfile> matching)
+    {
+        List<SettingsProfile>? result = null;
+        foreach (var applied in parent.AppliedProfiles)
+            if (applied.Source is "automatic" or "inherited"
+                && autoProfileConditions.TryGetValue(applied.Name, out var profile)
+                && !matching.Any(own => string.Equals(own.Name, applied.Name, StringComparison.OrdinalIgnoreCase)))
+                (result ??= []).Add(profile);
+        return result ?? [];
+    }
+
+    private static bool IsSearchCondition(string path)
+        => path.StartsWith("Search.NecessaryCond", StringComparison.Ordinal)
+        || path.StartsWith("Search.PreferredCond", StringComparison.Ordinal)
+        || path.StartsWith("Search.NecessaryFolderCond", StringComparison.Ordinal)
+        || path.StartsWith("Search.PreferredFolderCond", StringComparison.Ordinal);
 
     // Run after all profile and request overrides. Prepared jobs can pass through
     // here again when restored from a saved plan or prepared directly by Core.
@@ -242,10 +275,9 @@ public sealed class JobSettingsComposer
     }
 
     private DownloadSettings ComposeLayers(
-        DownloadSettings inherited,
         DownloadSettings settings,
-        JobSettingsInheritance inheritance,
         IReadOnlyList<SettingsProfile> autoProfiles,
+        IReadOnlyList<SettingsProfile> inheritedProfiles,
         IReadOnlyList<SettingsProfile> namedProfiles,
         SettingsPatch? request,
         Dictionary<string, string>? provenance)
@@ -260,44 +292,14 @@ public sealed class JobSettingsComposer
         ApplyTracked(settings, catalog.DefaultProfile?.Download, "operator-default", provenance);
         foreach (var profile in autoProfiles)
             ApplyTracked(settings, profile.Download, "profile", provenance);
+        foreach (var profile in inheritedProfiles)
+            ApplyTracked(settings, profile.Download, "inherited", provenance);
         foreach (var profile in namedProfiles)
             ApplyTracked(settings, profile.Download, "profile", provenance);
         ApplyTracked(settings, launchDownload, "operator-default", provenance);
 
-        if (inheritance == JobSettingsInheritance.SearchConstraints)
-        {
-            if (provenance == null)
-            {
-                PreserveInheritedSearchConstraints(settings, inherited);
-            }
-            else
-            {
-                var before = SettingsFieldSnapshot.Capture(settings);
-                PreserveInheritedSearchConstraints(settings, inherited);
-                RecordChanges(
-                    before,
-                    settings,
-                    "inherited",
-                    provenance,
-                    new HashSet<string>(StringComparer.Ordinal));
-            }
-        }
         ApplyTracked(settings, request, "request", provenance);
         return settings;
-    }
-
-    public static void PreserveInheritedSearchConstraints(
-        DownloadSettings settings,
-        DownloadSettings inherited)
-    {
-        settings.Search.NecessaryCond = settings.Search.NecessaryCond.With(inherited.Search.NecessaryCond);
-        settings.Search.PreferredCond = settings.Search.PreferredCond.With(inherited.Search.PreferredCond);
-        settings.Search.NecessaryFolderCond = MergeFolderConditions(
-            settings.Search.NecessaryFolderCond,
-            inherited.Search.NecessaryFolderCond);
-        settings.Search.PreferredFolderCond = MergeFolderConditions(
-            settings.Search.PreferredFolderCond,
-            inherited.Search.PreferredFolderCond);
     }
 
     private DownloadSettings CreateBuiltInBase(SearchSettingsBaselineKind baseline, JobSettingsContext job, ProfileContext context)
@@ -357,19 +359,6 @@ public sealed class JobSettingsComposer
             result.Values[key] = value;
         foreach (var (key, value) in request.Values)
             result.Values[key] = value;
-        return result;
-    }
-
-    private static FolderConditions MergeFolderConditions(
-        FolderConditions current,
-        FolderConditions inherited)
-    {
-        var result = new FolderConditions(current)
-        {
-            MinTrackCount = inherited.MinTrackCount ?? current.MinTrackCount,
-            MaxTrackCount = inherited.MaxTrackCount ?? current.MaxTrackCount,
-        };
-        result.AddRequiredTrackTitles(inherited.RequiredTrackTitles);
         return result;
     }
 }

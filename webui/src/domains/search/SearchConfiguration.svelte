@@ -7,23 +7,25 @@
   import ProfilePicker from '../../components/ProfilePicker.svelte';
   import LoadingIndicator from '../../components/LoadingIndicator.svelte';
   import type { Schema } from '../../api/types';
-  import { draftInMode, searchJobDraft, searchSubmissionOptions, type SearchDraft } from './model';
-  import { createEmptySearchConditions, type SearchConditions } from './config-state';
-  import { readSearchConditions, editedSearchSettings, requiredFormatsSettings, searchExpectedLength } from './config-mapping';
+  import { draftInMode, searchJobDraft, type SearchDraft } from './model';
+  import type { SearchConditions } from './config-state';
+  import { nextConditionSession, editedSearchSettings, requiredFormatsSettings, searchExpectedLength, type ConditionSession } from './config-mapping';
 
-  let { draft, active, conditions = $bindable(createEmptySearchConditions()), resolved = $bindable(false), customized = $bindable(false), onchange, onvalidation, onclose }: {
+  let { draft, active, resolved = $bindable(false), customized = $bindable(false), onchange, onvalidation, onclose }: {
     draft: SearchDraft;
     active: boolean;
-    conditions?: SearchConditions;
     resolved?: boolean;
     customized?: boolean;
     onchange: (value: SearchDraft) => void;
     onvalidation: (message: string | null, pending: boolean) => void;
     onclose: () => void;
   } = $props();
-  let baseline = $state<SearchConditions | null>(null);
-  let defaults = $state<SearchConditions | null>(null);
-  let initial = $state<SearchDraft | null>(null);
+  // The settings a search gets when it sets none itself. The session holds what it sets on top.
+  let defaultSettings: Schema<'SearchSettingsPatchDto'> | null = null;
+  let session = $state<ConditionSession | null>(null);
+  const carriedBy = (from: Pick<SearchDraft, 'searchSettings' | 'expectedLength'>) => JSON.stringify([from.searchSettings, from.expectedLength]);
+  /** What the draft carried when the session last took it in or wrote to it. */
+  let carriedKey: string | null = null;
   let appliedProfiles = $state<Schema<'AppliedProfileDto'>[]>([]);
   let profiles = $derived({
     value: draft.profileNames, applied: appliedProfiles,
@@ -45,39 +47,24 @@
       onvalidation(null, false);
     }
     // Never apply edits using a different query's condition mapping.
-    if (loadedKey !== key) {
-      baseline = null;
-      initial = null;
-      resolved = false;
-    }
+    if (loadedKey !== key) resolved = false;
     if (!active) return;
     retry;
-    if (untrack(() => loadedKey === key && baseline !== null)) return;
+    if (untrack(() => loadedKey === key && resolved)) return;
     const snapshot = untrack(() => JSON.parse(JSON.stringify(draft)) as SearchDraft);
     const controller = new AbortController();
-    baseline = null;
     resolved = false;
-    initial = null;
     error = null;
     loading = true;
     untrack(() => onvalidation('Search configuration is loading.', true));
     const timer = setTimeout(() => { void (async () => {
-      const request = { job: searchJobDraft(snapshot), options: { profileNames: snapshot.profileNames } };
-      const [response, defaultResponse] = await Promise.all([
-        daemonApi.resolveEffectiveSettings({
-          ...request,
-          options: searchSubmissionOptions(snapshot),
-        }, controller.signal),
-        snapshot.searchSettings ? daemonApi.resolveEffectiveSettings(request, controller.signal).catch(() => null) : Promise.resolve(null),
-      ]);
+      const response = await daemonApi.resolveEffectiveSettings(
+        { job: searchJobDraft(snapshot), options: { profileNames: snapshot.profileNames } }, controller.signal);
       if (controller.signal.aborted) return;
-      const search = response.settings.values.search;
-      if (!search) throw new Error('The daemon did not return resolved search settings.');
-      const defaultSearch = snapshot.searchSettings ? defaultResponse?.settings.values.search : search;
-      defaults = defaultSearch ? readSearchConditions(defaultSearch) : null;
-      conditions = readSearchConditions(search, snapshot.expectedLength);
-      baseline = readSearchConditions(search, snapshot.expectedLength);
-      initial = snapshot;
+      defaultSettings = response.settings.values.search ?? null;
+      if (!defaultSettings) throw new Error('The daemon did not return resolved search settings.');
+      session = nextConditionSession(null, defaultSettings, draft);
+      carriedKey = carriedBy(draft);
       appliedProfiles = response.appliedProfiles;
       displayedMode = snapshot.resultMode;
       resolved = true;
@@ -92,23 +79,36 @@
 
   $effect(() => {
     if (draft.profileNames?.length) customized = true;
-    else if (baseline && defaults) customized = JSON.stringify(conditions) !== JSON.stringify(defaults);
+    else if (resolved && session) customized = JSON.stringify(session.values) !== JSON.stringify(session.defaults);
     // Until the settings resolve for this search, as while the panel is closed, any setting the draft carries counts.
     else customized = Boolean(draft.expectedLength || (draft.searchSettings && Object.keys(draft.searchSettings).length));
   });
 
+  // The draft changed elsewhere, as by choosing a suggestion or clearing its text.
   $effect(() => {
-    const current = JSON.stringify(conditions);
-    const original = baseline;
-    const source = initial;
-    if (!original || !source) return;
+    const incoming = carriedBy(draft);
+    if (!resolved) return;
     untrack(() => {
+      if (incoming === carriedKey) return;
+      carriedKey = incoming;
+      session = nextConditionSession(session, defaultSettings!, draft);
+    });
+  });
+
+  $effect(() => {
+    const current = JSON.stringify(session?.values);
+    if (!resolved || !session) return;
+    untrack(() => {
+      const { carried, defaults } = session!;
       try {
         const edited = JSON.parse(current) as SearchConditions;
-        const searchSettings = editedSearchSettings(source.resultMode, source.searchSettings, original, edited, defaults);
+        const searchSettings = editedSearchSettings(draft.resultMode, draft.searchSettings, carried, edited, defaults);
         const expectedLength = searchExpectedLength(edited.track.expectedLength);
         error = null;
         onvalidation(null, false);
+        if (JSON.stringify(carried) === current) return;
+        session!.carried = edited;
+        carriedKey = carriedBy({ searchSettings, expectedLength });
         onchange({ ...draft, searchSettings, expectedLength });
       } catch (cause) {
         error = cause instanceof Error ? cause.message : 'Invalid search configuration.';
@@ -124,26 +124,21 @@
 {#if error}
   <div class="resource-state-notice unavailable" role="alert">
     <span>{error}</span>
-    {#if !baseline && !loading}
+    {#if !resolved && !loading}
       {#if draft.profileNames?.length}<ProfilePicker {...profiles} quiet />{/if}
       <button class="button" type="button" onclick={() => retry++}>Retry</button>
     {/if}
   </div>
 {/if}
-{#if loading || baseline}
+{#if loading || resolved}
   <div class="configuration-content">
-    {#if displayedMode}
+    {#if displayedMode && session}
       <div class:waiting={loading} inert={loading}>
-        <SearchConfigPanel mode={displayedMode} bind:conditions {onclose}
+        <SearchConfigPanel mode={displayedMode} bind:conditions={session.values} {onclose}
           title="New search" notice={searchPanels.resultsShown > 0 ? scopeNotice : undefined} {rankingNotice}
           {profiles}
           onswitchtogeneric={formats => onchange({ ...draftInMode(draft, 'generic'), searchSettings: requiredFormatsSettings(formats) })}
-          loadDefaults={async signal => {
-            const response = await daemonApi.resolveEffectiveSettings({ job: searchJobDraft(draft), options: { profileNames: draft.profileNames } }, signal);
-            const search = response.settings.values.search;
-            if (!search) throw new Error('The daemon did not return resolved search settings.');
-            return readSearchConditions(search, draft.expectedLength);
-          }} />
+          loadDefaults={() => session!.defaults} />
       </div>
     {/if}
     {#if loading}
@@ -160,6 +155,8 @@
 
 <style>
   .configuration-content { position: relative; }
+  .configuration-content > div:only-child:not(.waiting) { min-height: 64px; }
+  .resource-state-notice { margin: 16px; }
   .waiting { visibility: hidden; }
   .overlay { position: absolute; inset: 0; display: grid; place-items: center; }
 </style>

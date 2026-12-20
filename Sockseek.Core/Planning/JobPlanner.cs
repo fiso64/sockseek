@@ -87,7 +87,7 @@ public sealed class JobPlanner(
         {
             settings = resolvedSettings is null
                 ? JobPreparer.ResolveSemanticSettings(job, inherited, settingsResolver, inheritance)
-                : JobPreparer.ApplySemanticSettings(job, SettingsCloner.Clone(resolvedSettings), consumeExtractorHints: false);
+                : JobPreparer.ApplySemanticSettings(job, SettingsCloner.Clone(resolvedSettings));
             // Extraction still uses mutable settings and can refine its input type.
             // Other nodes transfer the fresh resolved value to their frozen binding.
             if (job is ExtractJob) job.Config = settings;

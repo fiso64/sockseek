@@ -727,7 +727,8 @@ a.linkified { padding-block: 2px; }
   background: var(--well);
   box-shadow: var(--field-shadow);
 }
-.search-controls-row:focus-within { border-color: var(--accent); outline: 3px solid var(--accent-soft); }
+/* The settings popover sits inside the row; focus in it is not focus in the search. */
+.search-controls-row:focus-within:not(:has(.search-config-popover:focus-within)) { border-color: var(--accent); outline: 3px solid var(--accent-soft); }
 .search-entry { flex: 1; min-width: 0; display: flex; }
 .search-controls-row .search-bar { border: 0; background: transparent; box-shadow: none; }
 /* Only the field's last control has rounded corners; settings may follow the input. */
@@ -989,39 +990,77 @@ a.linkified { padding-block: 2px; }
   top: 62px;
   left: auto;
   right: 0;
-  width: min(760px, calc(100vw - 32px));
+  /* Just fits the default formats and Custom… on one line. */
+  width: min(556px, calc(100vw - 32px));
   max-height: calc(100dvh - 87px);
   overflow-y: auto;
-  padding: 16px;
   border-radius: var(--radius-lg);
 }
 .search-config-popover:where(.anchored) { position: fixed; z-index: 55; right: auto; overscroll-behavior: contain; }
+/* Beside the results: in the page, following the scroll, above the selection bar when there is one. */
+.search-results-body.docked { display: grid; grid-template-columns: minmax(0, 1fr) 360px; align-items: start; gap: 20px; }
+.search-config-popover.docked {
+  position: sticky; top: 16px; z-index: 5; width: auto; overscroll-behavior: contain;
+  --docked-margin: 16px;
+  max-height: calc(var(--docked-room, 100dvh) - var(--docked-margin));
+  background: var(--panel-background); box-shadow: var(--panel-shadow);
+}
+body:has(.floating-selection-actions) .search-config-popover.docked { --docked-margin: calc(clamp(20px, 2.5vw, 32px) + var(--selection-toolbar-height, 58px) + 12px); }
+
+/* The search settings, one column wherever they are shown: sections divided by lines,
+   with each label beside its field. */
+.search-config { --config-inset: 16px; }
+.search-config.embedded { --config-inset: 0px; }
 .search-config-header {
   display: flex;
   align-items: center;
-  gap: 8px;
   flex-wrap: wrap;
-  padding-bottom: 8px;
-}
-.search-config-header strong { display: block; font-size: var(--font-lg); font-weight: 600; }
-/* The header, with its close button, stays in reach while the settings scroll. */
-.search-config-popover .search-config-header {
-  position: sticky; top: -16px; z-index: 2;
-  margin: -16px -16px 8px; padding: 16px 16px 8px;
+  gap: 8px 0;
+  /* The header, with its close button, stays in reach while the settings scroll. */
+  position: sticky; top: 0; z-index: 2;
+  padding: 10px 8px 12px var(--config-inset);
+  border-bottom: 1px solid var(--border);
   border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   background: var(--panel-background);
 }
-.search-config-close {
-  margin-left: auto;
-  padding: 0 4px;
-  font-size: var(--font-2xl);
-}
-.search-config-flow { display: grid; gap: 12px; padding: 8px 0 4px; }
-.search-config-tabs { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border-radius: var(--radius-md); }
-.search-config-tabs button { min-height: 28px; padding: 0 10px; border-radius: 6px; font-size: var(--font-sm); }
-.search-config-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); align-items: stretch; gap: 12px; }
-.search-config-column { min-width: 0; display: grid; align-content: start; gap: 12px; }
-.search-config-column-secondary { display: flex; flex-direction: column; }
+.search-config-header strong { font-size: var(--font-base); font-weight: 600; }
+.search-config-close { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; --app-icon-size: 16px; }
+.search-config-header .profile-trigger .app-icon { display: none; }
+/* The tabs take the header's second line, with their help at its end. */
+.search-config-tabs { flex: 1 1 calc(100% - 60px); min-width: 0; }
+.search-config-tabs button { flex: 1; }
+.search-config-header > .help-popover { margin: 0 6px 0 4px; }
+.search-config > .search-config-notice { margin: 0; padding: 12px var(--config-inset) 0; }
+.search-config-section { padding: 14px var(--config-inset) 16px; }
+.search-config-section + .search-config-section { border-top: 1px solid var(--border); }
+.search-config.embedded .search-config-section:first-child { padding-top: 6px; }
+.search-config.embedded .search-config-section:last-child { padding-bottom: 4px; }
+.search-config-section h3 { margin: 0 0 10px; font-size: var(--font-md); font-weight: 600; }
+.search-config-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.search-config-fields.checks { gap: 4px; }
+/* Fields keep a readable width in a wide dialog. */
+.search-config-field { display: grid; grid-template-columns: 120px minmax(0, 400px); align-items: center; gap: 6px 8px; color: var(--muted); font-size: var(--font-sm); }
+.search-config-field small { font-size: inherit; }
+.search-config-field > .required-track-pills { grid-column: 2; margin-top: 0; }
+.search-config-flow .field::placeholder { color: var(--muted); }
+.search-config-field .field { width: 100%; min-width: 0; min-height: 34px; padding: 5px 10px; font-size: var(--font-md); }
+.search-config-field select.field { padding-right: 24px; }
+.search-config-fields :is(.config-check, .config-check-with-help) { min-height: 24px; margin-top: 0; }
+.search-config-fields .config-check { gap: 8px; }
+/* Two ends in one frame, a line between them. */
+.range-field { display: flex; align-items: center; }
+.range-field > div { position: relative; flex: 1 1 0; min-width: 0; }
+.range-field > div + div { border-left: 1px solid var(--border); }
+.range-field .field { min-height: 32px; border: 0; background-color: transparent; box-shadow: none; }
+.range-field .field:focus { outline: none; }
+.range-field input.field { background: none; }
+.range-field select.field { background-position: calc(100% - 12px) 50%, calc(100% - 8px) 50%; background-size: 4px 4px;
+  --chevron-stroke: transparent calc(50% - .6px), var(--muted) calc(50% - .6px), var(--muted) calc(50% + .6px), transparent calc(50% + .6px); }
+/* An unset list names its end while closed; open, it offers "Any". */
+.range-field select.unset { color: transparent; }
+.range-field select option { color: var(--text); }
+.range-field > [data-end]:has(> .unset)::before { content: attr(data-end); position: absolute; inset: 0 auto 0 10px; display: flex; align-items: center; color: var(--muted); font-size: var(--font-md); pointer-events: none; }
+.track-count-mode { flex: none; width: 30px; height: 30px; margin-right: 1px; display: grid; place-items: center; padding: 0; --app-icon-size: 17px; }
 /* Every settings form (search, download, import) is these sections of label-over-field grids and checks. */
 .config-sections { display: grid; gap: 12px; }
 .config-section > :last-child { margin-bottom: 0; }
@@ -1029,21 +1068,12 @@ a.linkified { padding-block: 2px; }
 /* Free text fields share a row only when both stay usable. */
 .config-grid.text-fields { grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); }
 .config-section h3 { display: flex; align-items: center; gap: 2px; margin: 0 0 14px; font-size: var(--font-md); font-weight: 600; }
-.peer-config-grid input::placeholder { color: light-dark(var(--faint), color-mix(in srgb, var(--faint) 76%, transparent)); font-style: italic; }
-.config-label-spaced { margin-top: 12px; }
-.config-grid.track-count-grid { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
-.config-grid.track-count-grid.split { grid-template-columns: repeat(2, minmax(0, 1fr)) auto; }
-.track-count-mode { width: 34px; height: 34px; display: grid; place-items: center; padding: 0; --app-icon-size: 17px; }
-/* Short number fields with the check that belongs to them on the same line. */
-.config-length-row { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 16px; }
-.config-length-row > .config-grid { display: flex; gap: 8px; }
-.config-length-row > .config-grid > label { flex: 0 0 124px; }
-.config-length-row > .config-check-with-help { margin: 0 0 7px; }
 /* Format choices read as plain words; the chosen ones as raised neutral chips. */
-.search-config-flow .format-buttons { gap: 2px; }
+.search-config-flow .format-control-row { flex-wrap: wrap; gap: 2px; }
+.search-config-flow .format-buttons { display: contents; }
 .search-config-flow :is(.format-buttons button, .format-view-button) {
-  min-height: 28px; padding: 2px 7px; border-color: transparent; border-radius: var(--radius-md);
-  background: transparent; background-image: none; box-shadow: none; color: var(--faint); font-size: var(--font-sm);
+  min-height: 28px; margin: 0; padding: 2px 8px; border-color: transparent; border-radius: var(--radius-md);
+  background: transparent; background-image: none; box-shadow: none; color: var(--muted); font-size: var(--font-sm);
 }
 .search-config-flow :is(.format-buttons button, .format-view-button):hover:not(:disabled) { border-color: transparent; background: var(--surface-subtle); color: var(--text); }
 .search-config-flow .format-buttons button.active,
@@ -1051,18 +1081,10 @@ a.linkified { padding-block: 2px; }
   border-color: var(--border-strong); background: var(--surface-raised); background-image: var(--control-image);
   box-shadow: var(--control-shadow); color: var(--text);
 }
-.search-config-flow .format-view-button { color: var(--muted); }
-.config-label {
-  display: block;
-  margin-bottom: 4px;
-  color: var(--muted);
-  font-size: var(--font-sm);
-}
 .format-control-row {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  margin-bottom: 12px;
 }
 .format-buttons { display: flex; flex: 1; flex-wrap: wrap; gap: 4px; }
 .format-buttons button,
@@ -1078,7 +1100,6 @@ a.linkified { padding-block: 2px; }
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 6px;
-  margin-bottom: 12px;
 }
 .custom-format-row input,
 .required-track-row input,
@@ -1147,10 +1168,10 @@ a.linkified { padding-block: 2px; }
 .config-stack { display: grid; gap: 8px; width: 100%; }
 .config-stack label { width: 100%; }
 .config-stack input { margin-left: 0; }
-.search-config-header-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; margin-inline-start: auto; }
-.search-config-actions { display: flex; gap: 6px; }
-.search-config-actions > button {
-  min-height: 32px; padding: 6px 12px;
+.search-config-header-tools { display: flex; align-items: center; justify-content: flex-end; margin-inline-start: auto; }
+.search-config-actions { display: flex; }
+.search-config-header-tools .button {
+  min-height: 32px; padding: 6px 8px;
   border-radius: var(--radius-md);
   font-size: var(--font-sm);
 }
@@ -1158,20 +1179,9 @@ a.linkified { padding-block: 2px; }
 
 @media (max-width: 640px) {
   /* A full-screen sheet above the tab bar, with its header kept in reach. */
-  .search-config-popover { position: fixed; inset: 0; z-index: 90; width: auto; max-height: none; padding: 0 12px 24px; border: 0; border-radius: 0; }
-  /* The results sheet lives in the page; lift its layer above the top bar while open. */
-  .result-refine-wrap:has(> .results-config-popover) { z-index: 25; }
-  .search-config-popover .search-config-header {
-    position: sticky; top: 0; z-index: 2; gap: 8px;
-    margin: 0 -12px 12px; padding: 12px 12px 8px;
-    border-bottom: 1px solid var(--border); border-radius: 0;
-    background: var(--surface);
-  }
-  .search-config-popover .search-config-header > strong { flex: 1 0 100%; padding: 6px 40px 6px 0; }
-  /* Tabs and actions share one row: Profiles keeps only its icon. */
-  .search-config-popover .profile-trigger-label { display: none; }
-  .search-config-popover .search-config-header-tools { gap: 0; }
-  .search-config-popover .search-config-close { position: absolute; top: 12px; right: 12px; width: 32px; height: 32px; border-radius: var(--radius-md); }
+  .search-config-popover { position: fixed; inset: 0; z-index: 90; width: auto; max-height: none; padding-bottom: 24px; border: 0; border-radius: 0; }
+  .search-config-popover .search-config { --config-inset: 12px; }
+  .search-config-popover .search-config-header { border-radius: 0; background: var(--surface); }
 }
 
 /* Overview */
@@ -2936,7 +2946,7 @@ body:has(.floating-selection-actions) .app-notifications { bottom: calc(clamp(20
 
 .search-config-notice { margin: 0 0 12px; color: var(--muted); font-size: var(--font-sm); }
 .search-config-notice .text-link { padding: 0; font-size: inherit; }
-.search-config-notice.field-notice { margin: -4px 0 12px; }
+.search-config-notice.field-notice { margin: 6px 0 0; }
 .mutation-status { display: inline-flex; align-items: baseline; gap: 6px; margin: 0 0 12px; color: var(--muted); font-size: var(--font-xs); }
 .mutation-status small { color: var(--faint); }
 .mutation-status.pending { color: var(--accent); }

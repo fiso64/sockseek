@@ -390,6 +390,9 @@ public sealed partial class JobSubmissions
             DownloadSettings = combinedPatch,
         };
         JobSettingsCompositionResult result = resolver.ResolveDetailed(job, requestOptions);
+        // A source is shown the defaults its songs and albums get, unless it names files of any kind.
+        if (job.Kind == JobSnapshotKind.Extract && !job.IsOrdinaryRemoteTransfer(result.Settings))
+            result = resolver.ResolveDetailed(job with { MusicSearchDefaults = true }, requestOptions);
         bool containsRemoteTransfer = ValidateDraftSubmissionSettings(
             job,
             request.Job,
@@ -802,22 +805,38 @@ public sealed partial class JobSubmissions
         JobDraftDto draft = JobRequestMapper.CreateEditableDraft(specification.Command)
             ?? throw new ArgumentException("This job was not entered as one source or query, so it cannot be edited.");
         DownloadSettings settings = specification.MaterializeSettings(defaultDownloadSettings);
-        JobSettingsContext context = JobRequestMapper.CreateSettingsContext(draft);
+        SubmissionOptionsDto options = OptionsFrom(settings, JobRequestMapper.CreateSettingsContext(draft));
+        return new(draft, options.ProfileNames!, options.DownloadSettings);
+    }
+
+    internal void ApplyManualSelectionOptions(Job source, Job selected, SubmissionOptionsDto? options)
+    {
+        var resolver = SettingsResolver;
+        // A job accepted from a saved plan has settings, but not the options that led to them.
+        if (options != null && SubmissionOptionsStore.HasSettingsOverrides(options)
+            && resolver.Options.GetOptions(source) == null)
+            resolver.SetIsolatedJobOptions(source.Id, OptionsFrom(source.Config, source));
+        resolver.ApplyManualSelectionOptions(source, selected, options);
+    }
+
+    // What was asked for beyond the defaults, read back from the settings it led to.
+    private SubmissionOptionsDto OptionsFrom(DownloadSettings settings, JobSettingsContext job)
+    {
         string[] profiles = settings.AppliedProfiles.Where(profile => profile.Source == "selected")
             .Select(profile => profile.Name).ToArray();
         DownloadSettings current;
         try
         {
-            current = SettingsResolver.ResolveDetailed(context, new SubmissionOptionsDto(ProfileNames: profiles)).Settings;
+            current = SettingsResolver.ResolveFollowUp(job, new SubmissionOptionsDto(ProfileNames: profiles));
         }
         catch (ArgumentException) when (profiles.Length > 0)
         {
             // A profile was removed or changed since. Its settings are then
             // part of the difference instead.
             profiles = [];
-            current = SettingsResolver.ResolveDetailed(context, new SubmissionOptionsDto()).Settings;
+            current = SettingsResolver.ResolveFollowUp(job, new SubmissionOptionsDto());
         }
-        return new(draft, profiles, DownloadSettingsPatchDtoMapper.FromDifference(current, settings));
+        return new(ProfileNames: profiles, DownloadSettings: DownloadSettingsPatchDtoMapper.FromDifference(current, settings));
     }
 
     private async Task<Guid?> FindSubmissionAsync(Guid sourceJobId, CancellationToken cancellationToken)
@@ -879,7 +898,12 @@ public sealed partial class JobSubmissions
             throw new ArgumentException("This retained submission requires Soulseek login, but the server is not configured for it.");
 
         long materializedMs = started.ElapsedMilliseconds;
-        // An exact replay keeps its saved plan; reading the source again plans anew.
+        // An exact replay keeps its saved plan; reading the source again plans anew,
+        // from what each job was asked for.
+        if (extractAgain)
+            foreach (Job item in Tree(job))
+                if ((ReferenceEquals(item, job) ? settings : item.PlannedSettings?.ReadSettings()) is { } saved)
+                    SettingsResolver.SetIsolatedJobOptions(item.Id, OptionsFrom(saved, item));
         await AcceptRootAsync(job, settings, SettingsResolver, planned: extractAgain ? null : specification,
             static (summary, _) => summary, cancellationToken, rerunOfSubmissionId: submissionId).ConfigureAwait(false);
         long durationMs = started.ElapsedMilliseconds;

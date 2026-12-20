@@ -618,7 +618,7 @@ public sealed class EngineSupervisor : IDisposable
             => owner.Submissions.SettingsResolver.ResolveFollowUp(followUp, options);
 
         public void ApplyManualSelectionOptions(Job source, Job selected, SubmissionOptionsDto? options)
-            => owner.Submissions.SettingsResolver.ApplyManualSelectionOptions(source, selected, options);
+            => owner.Submissions.ApplyManualSelectionOptions(source, selected, options);
 
         public Task AcceptAsync(Guid sourceJobId, Job? sourceJob, Job followUp, DownloadSettings settings,
             SubmissionOptionsDto? options, CancellationToken ct)

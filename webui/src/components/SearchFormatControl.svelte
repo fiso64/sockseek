@@ -3,14 +3,13 @@
 
   interface Props {
     values: string[];
-    label: string;
     ariaLabel: string;
     idPrefix: string;
     suggestions?: readonly string[];
     customPlaceholder?: string;
   }
 
-  let { values = $bindable(), label, ariaLabel, idPrefix, suggestions = SEARCH_AUDIO_FORMATS, customPlaceholder = 'flac, mp3, aac, ape…' }: Props = $props();
+  let { values = $bindable(), ariaLabel, idPrefix, suggestions = SEARCH_AUDIO_FORMATS, customPlaceholder = 'flac, mp3, aac, ape…' }: Props = $props();
   let view = $state<'buttons' | 'custom'>('buttons');
   let customFormats = $state('');
   let buttons = $derived([...new Set([...suggestions, ...values])]);
@@ -51,7 +50,6 @@
   }
 </script>
 
-{#if label}<div class="config-label">{label}</div>{/if}
 {#if view === 'buttons'}
   <div class="format-control-row">
     <div class="format-buttons">

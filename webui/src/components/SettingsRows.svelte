@@ -13,9 +13,7 @@
     testId: string;
     sections: readonly { id: T; label: string; customized?: boolean;
       /** The section holds something that can be emptied. */
-      clearable?: boolean;
-      /** Its contents are drawn without their cards. */
-      plain?: boolean }[];
+      clearable?: boolean }[];
     open?: T | null;
     disabled?: boolean;
     onreset: (section: T) => void;
@@ -42,7 +40,7 @@
         </div>
       </div>
       {#if shown}
-        <div id={`${id}-panel`} class="settings-row-panel" class:plain={section.plain} role="region" aria-labelledby={`${id}-${section.id}`}>
+        <div id={`${id}-panel`} class="settings-row-panel" role="region" aria-labelledby={`${id}-${section.id}`}>
           {@render panel(section.id)}
         </div>
       {/if}
@@ -62,9 +60,7 @@
   }
   .settings-row-toggle:hover { background: var(--surface-subtle); }
   .settings-row-toggle :global(.app-icon) { --app-icon-size: 14px; margin-left: auto; color: var(--muted); }
-  .settings-row-panel { min-width: 0; padding: 0 12px 12px; container: search-config / inline-size; }
-  .settings-row-panel :global(.search-config-flow) { padding-top: 0; }
-  .settings-row-panel :global(.config-section) { padding: 12px; }
-  /* Only the conditions keep their cards: the other sections are a few fields in the row itself. */
-  .settings-row-panel.plain :global(.config-section) { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+  .settings-row-panel { min-width: 0; padding: 0 12px 12px; }
+  /* A row's contents are fields in the row itself, without cards of their own. */
+  .settings-row-panel :global(.config-section) { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
 </style>
