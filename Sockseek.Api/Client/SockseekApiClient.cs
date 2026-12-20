@@ -638,6 +638,12 @@ public sealed class SockseekApiClient
             $"api/sharing/catalogs/{generationId}/search?query={Uri.EscapeDataString(query)}&limit={limit}"
             + QueryPart("cursor", cursor), ct);
 
+    public Task<SoulseekClientStatusDto> LogOutOfSoulseekAsync(CancellationToken ct = default)
+        => PostWithoutBodyAsync<SoulseekClientStatusDto>("api/soulseek/logout", ct);
+
+    public Task<SoulseekClientStatusDto> LogInToSoulseekAsync(CancellationToken ct = default)
+        => PostWithoutBodyAsync<SoulseekClientStatusDto>("api/soulseek/login", ct);
+
     public async Task<StartShareScanResponseDto> StartShareScanAsync(
         CancellationToken ct = default)
         => await PostWithoutBodyAsync<StartShareScanResponseDto>(

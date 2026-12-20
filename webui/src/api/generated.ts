@@ -3912,6 +3912,148 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/soulseek/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Logs the daemon out of Soulseek.
+         * @description The daemon stays logged out until a login or a restart. New searches and downloads wait for the next login; transfers already in progress continue.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SoulseekClientStatusDto"];
+                    };
+                };
+                /** @description Authentication required or credential expired/revoked. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Access denied. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorDto"];
+                    };
+                };
+                /** @description Service Unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/soulseek/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Logs the daemon back in to Soulseek after a logout.
+         * @description Returns before the login completes. Follow the daemon state for its outcome.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SoulseekClientStatusDto"];
+                    };
+                };
+                /** @description Authentication required or credential expired/revoked. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Access denied. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorDto"];
+                    };
+                };
+                /** @description Service Unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/daemon/snapshot": {
         parameters: {
             query?: never;
@@ -11274,6 +11416,10 @@ export interface components {
                     flags: string[];
                     isReady: boolean;
                     username?: null | string;
+                    /** @default false */
+                    loggedOut: boolean;
+                    /** @default false */
+                    loginFailed: boolean;
                 };
             };
         };
@@ -11350,6 +11496,10 @@ export interface components {
                 flags: string[];
                 isReady: boolean;
                 username?: null | string;
+                /** @default false */
+                loggedOut: boolean;
+                /** @default false */
+                loginFailed: boolean;
             };
         };
         ActivityPayloadDtoDiagnosticActivityDto: {
@@ -11399,6 +11549,10 @@ export interface components {
                 flags: string[];
                 isReady: boolean;
                 username?: null | string;
+                /** @default false */
+                loggedOut: boolean;
+                /** @default false */
+                loginFailed: boolean;
             };
         };
         ActivityPayloadDtoTrackBatchResolvedActivityDto: {
@@ -12560,6 +12714,10 @@ export interface components {
                         flags: string[];
                         isReady: boolean;
                         username?: null | string;
+                        /** @default false */
+                        loggedOut: boolean;
+                        /** @default false */
+                        loginFailed: boolean;
                     };
                     /** Format: int32 */
                     restartCount: number;
@@ -14486,6 +14644,10 @@ export interface components {
                 flags: string[];
                 isReady: boolean;
                 username?: null | string;
+                /** @default false */
+                loggedOut: boolean;
+                /** @default false */
+                loginFailed: boolean;
             };
         };
         SessionDto: {
@@ -14613,6 +14775,10 @@ export interface components {
             flags: string[];
             isReady: boolean;
             username?: null | string;
+            /** @default false */
+            loggedOut: boolean;
+            /** @default false */
+            loginFailed: boolean;
         };
         SoulseekConnectionDto: {
             serverAddress?: null | string;
@@ -14682,6 +14848,10 @@ export interface components {
                     flags: string[];
                     isReady: boolean;
                     username?: null | string;
+                    /** @default false */
+                    loggedOut: boolean;
+                    /** @default false */
+                    loginFailed: boolean;
                 };
                 /** Format: int32 */
                 restartCount: number;
@@ -15462,6 +15632,10 @@ export interface components {
                         flags: string[];
                         isReady: boolean;
                         username?: null | string;
+                        /** @default false */
+                        loggedOut: boolean;
+                        /** @default false */
+                        loginFailed: boolean;
                     };
                     /** Format: int32 */
                     restartCount: number;
@@ -16269,6 +16443,10 @@ export interface components {
                         flags: string[];
                         isReady: boolean;
                         username?: null | string;
+                        /** @default false */
+                        loggedOut: boolean;
+                        /** @default false */
+                        loginFailed: boolean;
                     };
                 };
             }[];

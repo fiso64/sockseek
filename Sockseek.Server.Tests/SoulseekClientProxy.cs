@@ -146,9 +146,16 @@ public class SoulseekClientProxy : DispatchProxy
             "SendRoomMessageAsync" => SendRoom(),
             "AddPrivateRoomMemberAsync" => AddMember(),
             "ConnectAsync" => Connect?.Invoke() ?? Task.CompletedTask,
+            "Disconnect" => Disconnect(),
             "Dispose" => null,
             _ => DefaultReturn(targetMethod.ReturnType),
         };
+    }
+
+    private object? Disconnect()
+    {
+        RaiseState(SoulseekClientStates.Disconnected);
+        return null;
     }
 
     private Task<UserData> WatchAsync(string username, CancellationToken ct)

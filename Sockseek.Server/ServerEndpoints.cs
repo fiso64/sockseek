@@ -1,4 +1,5 @@
 using Sockseek.Api;
+using Sockseek.Core.Services;
 using Sockseek.Server.Persistence;
 using Sockseek.Persistence.Sqlite;
 
@@ -72,6 +73,36 @@ internal static class ServerEndpoints
             .Produces<ApiErrorDto>(StatusCodes.Status403Forbidden)
             .Produces<ApiErrorDto>(StatusCodes.Status404NotFound)
             .Produces<ApiErrorDto>(StatusCodes.Status409Conflict);
+
+        static async Task<IResult> ChangeSessionAsync(EngineSupervisor supervisor, Func<SoulseekClientManager, Task> change)
+        {
+            if (supervisor.Runtime.SoulseekSession is not { } session)
+                return Results.Json(new ApiErrorDto("The Soulseek session is unavailable.", "soulseek-unavailable"), statusCode: 503);
+            try { await change(session); }
+            catch (SoulseekConnectionUnavailableException ex)
+            {
+                return Results.Json(new ApiErrorDto(ex.Message, "soulseek-login-failed"), statusCode: 409);
+            }
+            return Results.Ok(supervisor.GetStatus().SoulseekClient);
+        }
+
+        app.MapPost("/api/soulseek/logout", (EngineSupervisor supervisor) =>
+                ChangeSessionAsync(supervisor, session => session.LogOutAsync()))
+            .WithTags("Server")
+            .WithSummary("Logs the daemon out of Soulseek.")
+            .WithDescription("The daemon stays logged out until a login or a restart. New searches and downloads wait for the next login; transfers already in progress continue.")
+            .Produces<SoulseekClientStatusDto>()
+            .Produces<ApiErrorDto>(StatusCodes.Status409Conflict)
+            .Produces<ApiErrorDto>(StatusCodes.Status503ServiceUnavailable);
+
+        app.MapPost("/api/soulseek/login", (EngineSupervisor supervisor) =>
+                ChangeSessionAsync(supervisor, session => session.LogInAsync()))
+            .WithTags("Server")
+            .WithSummary("Logs the daemon back in to Soulseek after a logout.")
+            .WithDescription("Returns before the login completes. Follow the daemon state for its outcome.")
+            .Produces<SoulseekClientStatusDto>()
+            .Produces<ApiErrorDto>(StatusCodes.Status409Conflict)
+            .Produces<ApiErrorDto>(StatusCodes.Status503ServiceUnavailable);
 
         app.MapGet("/api/daemon/snapshot", (EngineStateStore stateStore, DaemonStateDetail? detail) =>
                 Results.Ok(stateStore.GetDaemonSnapshot(detail ?? DaemonStateDetail.Full)))

@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures';
+import type { WebSocketRoute } from '@playwright/test';
 
 test.use({ authenticated: false });
 
@@ -72,6 +73,7 @@ test('signs in, manages a CLI key in Settings, and revokes the browser session o
   expect((await page.request.get(`${daemon.url}/api/server/info`, { headers: { 'X-API-Key': secret } })).status()).toBe(401);
   await page.reload();
   await expect(page).toHaveURL(/\/settings\/api-keys$/);
+  await page.goto('/system');
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page.getByRole('form', { name: 'Log in to Sockseek' })).toBeVisible();
   expect((await page.request.get(`${daemon.url}/api/server/info`)).status()).toBe(401);
@@ -79,6 +81,21 @@ test('signs in, manages a CLI key in Settings, and revokes the browser session o
 
 test.describe('authenticated startup', () => {
   test.use({ authenticated: true });
+
+  test('asks for a login when the daemon comes back from a restart without the session', async ({ page }) => {
+    let socket: WebSocketRoute | undefined;
+    await page.routeWebSocket('**/api/events?**', route => { socket = route; route.connectToServer(); });
+    await page.goto('/system');
+    await expect(page.getByLabel('Connection status')).toContainText('Logged in');
+    // The first check still finds the daemon down.
+    let checks = 0;
+    await page.route('**/api/auth/session', route => ++checks === 1 ? route.abort('failed') : route.fulfill({ json: {
+      authenticationEnabled: true, authenticated: false, username: null, expiresAtUtc: null, antiforgeryToken: 'token',
+    } }));
+    await page.route('**/api/events/negotiate?**', route => route.fulfill({ status: 401, body: '' }));
+    await socket!.close({ code: 1012, reason: 'E2E restart' });
+    await expect(page.getByRole('form', { name: 'Log in to Sockseek' })).toBeVisible();
+  });
 
   test('keeps login hidden throughout a delayed session check on reload', async ({ page }) => {
     await page.goto('/system');

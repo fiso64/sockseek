@@ -1,6 +1,7 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
 import type { DaemonApiClient } from '../src/api/client';
 import type { StateSnapshotDto, StateUpdateBatchDto, UserBrowseDto } from '../src/api/types';
+import { browserSession } from '../src/api/session.svelte';
 import { DaemonLiveClient, type LiveConnectionStatus } from '../src/api/live';
 
 interface Hub {
@@ -103,9 +104,13 @@ it('keeps the foreground connection active when the old tab connection finishes 
   expect(hubs[1]!.state).toBe('Connected');
 });
 
-it('keeps global transfer details opt-in and preserves the mode after reconnect', async () => {
+it('keeps global transfer details opt-in and preserves the mode after a restart, which renews the browser session', async () => {
   const { api, client } = fixture();
   clients.push(client);
+  const events: string[] = [];
+  client.onStatus(status => events.push(status));
+  const refresh = vi.spyOn(browserSession, 'refresh').mockImplementation(async () => { events.push('session'); });
+  onTestFinished(() => refresh.mockRestore());
   await client.startDaemon();
   expect(hubs[0]!.invoke).toHaveBeenLastCalledWith('SubscribeAll', 'Overview');
   expect(api.getDaemonSnapshot).toHaveBeenLastCalledWith(undefined, 'Overview');
@@ -114,6 +119,7 @@ it('keeps global transfer details opt-in and preserves the mode after reconnect'
   hubs[0]!.reconnecting();
   await hubs[0]!.reconnected();
   expect(client.serverInfo?.version).toBe('4.1');
+  expect(events).toEqual(['connecting', 'connected', 'reconnecting', 'session', 'connected']);
   expect(client.serverInfo?.startedAtUtc).toBe('2026-10-23T00:00:00Z');
   expect(hubs[0]!.invoke).toHaveBeenLastCalledWith('SubscribeAll', 'Overview');
   expect(api.getDaemonSnapshot).toHaveBeenLastCalledWith(undefined, 'Overview');

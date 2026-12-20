@@ -4102,6 +4102,116 @@
         ]
       }
     },
+    "/api/soulseek/logout": {
+      "post": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "Logs the daemon out of Soulseek.",
+        "description": "The daemon stays logged out until a login or a restart. New searches and downloads wait for the next login; transfers already in progress continue.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SoulseekClientStatusDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked."
+          },
+          "403": {
+            "description": "Access denied."
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ]
+      }
+    },
+    "/api/soulseek/login": {
+      "post": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "Logs the daemon back in to Soulseek after a logout.",
+        "description": "Returns before the login completes. Follow the daemon state for its outcome.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SoulseekClientStatusDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked."
+          },
+          "403": {
+            "description": "Access denied."
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ]
+      }
+    },
     "/api/daemon/snapshot": {
       "get": {
         "tags": [
@@ -11564,6 +11674,14 @@
                           "null",
                           "string"
                         ]
+                      },
+                      "loggedOut": {
+                        "type": "boolean",
+                        "default": false
+                      },
+                      "loginFailed": {
+                        "type": "boolean",
+                        "default": false
                       }
                     }
                   }
@@ -11871,6 +11989,14 @@
                       "null",
                       "string"
                     ]
+                  },
+                  "loggedOut": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "loginFailed": {
+                    "type": "boolean",
+                    "default": false
                   }
                 }
               }
@@ -12074,6 +12200,14 @@
                   "null",
                   "string"
                 ]
+              },
+              "loggedOut": {
+                "type": "boolean",
+                "default": false
+              },
+              "loginFailed": {
+                "type": "boolean",
+                "default": false
               }
             }
           }
@@ -16804,6 +16938,14 @@
                           "null",
                           "string"
                         ]
+                      },
+                      "loggedOut": {
+                        "type": "boolean",
+                        "default": false
+                      },
+                      "loginFailed": {
+                        "type": "boolean",
+                        "default": false
                       }
                     }
                   },
@@ -23799,6 +23941,14 @@
                   "null",
                   "string"
                 ]
+              },
+              "loggedOut": {
+                "type": "boolean",
+                "default": false
+              },
+              "loginFailed": {
+                "type": "boolean",
+                "default": false
               }
             }
           }
@@ -24329,6 +24479,14 @@
               "null",
               "string"
             ]
+          },
+          "loggedOut": {
+            "type": "boolean",
+            "default": false
+          },
+          "loginFailed": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -24588,6 +24746,14 @@
                       "null",
                       "string"
                     ]
+                  },
+                  "loggedOut": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "loginFailed": {
+                    "type": "boolean",
+                    "default": false
                   }
                 }
               },
@@ -27364,6 +27530,14 @@
                           "null",
                           "string"
                         ]
+                      },
+                      "loggedOut": {
+                        "type": "boolean",
+                        "default": false
+                      },
+                      "loginFailed": {
+                        "type": "boolean",
+                        "default": false
                       }
                     }
                   },
@@ -30208,6 +30382,14 @@
                                 "null",
                                 "string"
                               ]
+                            },
+                            "loggedOut": {
+                              "type": "boolean",
+                              "default": false
+                            },
+                            "loginFailed": {
+                              "type": "boolean",
+                              "default": false
                             }
                           }
                         }

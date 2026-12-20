@@ -144,7 +144,8 @@ internal sealed class SoulseekSessionLines
         // Local files involve no account.
         if (client.Username is not { Length: > 0 } user)
             return null;
-        string current = client.IsReady ? "ready"
+        string current = client.LoggedOut ? "logged out"
+            : client.IsReady ? "ready"
             : client.Flags.Any(flag => flag is "Connecting" or "Connected" or "LoggingIn") ? "connecting"
             : "offline";
         if (current == phase)
@@ -153,6 +154,7 @@ internal sealed class SoulseekSessionLines
         return current switch
         {
             "ready" => $"Logged in as {user}",
+            "logged out" => "Logged out of Soulseek. Waiting for a login",
             "connecting" => $"Logging in as {user}…",
             _ => null,
         };

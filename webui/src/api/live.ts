@@ -3,6 +3,7 @@ import {
   HubConnection,
   HubConnectionBuilder,
   HubConnectionState,
+  type IRetryPolicy,
   LogLevel,
 } from '@microsoft/signalr';
 import { DaemonApiClient, daemonApi } from './client';
@@ -113,6 +114,16 @@ export class UserBrowseStateReducer {
     return 'applied';
   }
 }
+
+// A restart takes the daemon a few seconds. It also ends every login, and may turn login on, which the
+// failed attempts do not tell: ask each time, so that the login page appears as soon as the daemon is back.
+const reconnectDelays = [0, 1_000, 2_000, 4_000, 8_000, 16_000];
+const reconnectPolicy: IRetryPolicy = {
+  nextRetryDelayInMilliseconds({ previousRetryCount }) {
+    void browserSession.refresh().catch(() => { /* Still unreachable. */ });
+    return reconnectDelays[previousRetryCount] ?? null;
+  },
+};
 
 function newer(next: WireInteger, current: WireInteger): boolean {
   return wireInteger(next) > wireInteger(current);
@@ -229,7 +240,7 @@ export class DaemonLiveClient {
     if (!connection) {
       let info: Awaited<ReturnType<DaemonApiClient['getServerInfo']>>;
       try {
-        info = await this.api.getServerInfo();
+        info = await this.readServerInfo();
       } catch (error) {
         if (this.stopped || lifecycleId !== this.lifecycleId) return;
         this.emitStatus(error instanceof DaemonApiError ? 'failed' : 'offline', asError(error));
@@ -263,7 +274,7 @@ export class DaemonLiveClient {
   private createConnection(): HubConnection {
     const connection = new HubConnectionBuilder()
       .withUrl(appPath(`/api/events?liveProtocol=${expectedLiveProtocolVersion}`))
-      .withAutomaticReconnect()
+      .withAutomaticReconnect(reconnectPolicy)
       .configureLogging(import.meta.env.DEV ? LogLevel.Warning : LogLevel.Error)
       .build();
     connection.on(stateUpdateBatchMessage, (batch: StateUpdateBatchDto) => {
@@ -272,7 +283,6 @@ export class DaemonLiveClient {
     connection.onreconnecting((error) => {
       if (this.connection !== connection) return;
       if (this.stopped) { void this.stop(); return; }
-      if (browserSession.data?.authenticationEnabled) void browserSession.refresh().catch(() => {});
       this.resetRecovery();
       this.emitStatus('reconnecting', error ?? null);
     });
@@ -281,7 +291,7 @@ export class DaemonLiveClient {
       try {
         // A reconnect may reach a restarted or upgraded daemon. Refresh the
         // identity before publishing connected state to consumers.
-        const current = await this.api.getServerInfo();
+        const current = await this.readServerInfo();
         if (this.stopped || this.connection !== connection) return;
         this.setServerInfo(current);
         await this.subscribeDaemon(connection, this.lifecycleId);
@@ -294,7 +304,6 @@ export class DaemonLiveClient {
     });
     connection.onclose((error) => {
       if (this.connection !== connection) return;
-      if (!this.stopped && browserSession.data?.authenticationEnabled) void browserSession.refresh().catch(() => {});
       this.resetRecovery();
       this.connection = null;
       if (!this.stopped) {
@@ -340,6 +349,13 @@ export class DaemonLiveClient {
     this.emitStatus('offline');
     // Disconnect releases this connection's subscriptions on the daemon.
     await connection?.stop();
+  }
+
+  private async readServerInfo(): Promise<Schema<'ServerInfoDto'>> {
+    const info = await this.api.getServerInfo();
+    // A restart can turn login on or off. The security token is bound to the account, so get one for the new one.
+    if (this.identity && this.identity.startedAtUtc !== info.startedAtUtc) await browserSession.refresh();
+    return info;
   }
 
   private setServerInfo(info: Schema<'ServerInfoDto'>): void {

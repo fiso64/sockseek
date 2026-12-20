@@ -14,6 +14,7 @@ public sealed class HelpReferenceTests
     [DataRow("notifications", "sockseek notifications [--unread]")]
     [DataRow("notification", "sockseek notification read")]
     [DataRow("share", "sockseek share scan")]
+    [DataRow("soulseek", "sockseek soulseek logout")]
     [DataRow("transfers", "sockseek transfers cancel")]
     [DataRow("transfer", "sockseek transfer cancel")]
     public async Task CommandHelp_SelectsItsTopic(string command, string usage)

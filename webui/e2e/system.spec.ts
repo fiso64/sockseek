@@ -91,6 +91,15 @@ test('browses the served catalog and confirms cleanup without deleting active wo
   expect(requests.filter(path => path === 'GET /api/server/info')).toHaveLength(1);
   expect(requests.filter(path => path.includes('/sharing/catalogs/'))).toHaveLength(0);
 
+  // Logging out of Soulseek holds until logging in again; the daemon stays reachable.
+  const session = async () => (await (await page.request.get('/api/server/status')).json() as Schema<'ServerStatusDto'>).soulseekClient;
+  await page.locator('#soulseek-session').click();
+  await expect(page.locator('.status-dot')).toHaveClass(/warning/);
+  expect(await session()).toMatchObject({ isReady: false, loggedOut: true });
+  await page.locator('#soulseek-session').click();
+  await expect(page.locator('.status-dot')).not.toHaveClass(/warning/);
+  expect(await session()).toMatchObject({ isReady: true, loggedOut: false });
+
   await page.getByRole('tablist', { name: 'System sections' }).getByRole('tab', { name: 'Shares', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Expand Album', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Expand Album', exact: true }).click();

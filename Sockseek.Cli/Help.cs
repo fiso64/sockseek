@@ -44,7 +44,7 @@ public static partial class Help
 
         Console.WriteLine(text.TrimStart('\r', '\n'));
         if (option?.ToLowerInvariant() is "auth" or "chat" or "room" or "notifications" or "notification"
-            or "share" or "transfers" or "transfer" or "settings" or "wishlist")
+            or "share" or "transfers" or "transfer" or "settings" or "soulseek" or "wishlist")
             Console.WriteLine("\nSee sockseek --help remote for shared remote CLI options.");
     }
 

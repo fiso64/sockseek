@@ -20,7 +20,9 @@ namespace Sockseek.Core.Services
 
         public override int MinorVersion => SockseekSoulseekClientIdentity.MinorVersion;
 
-        public override SoulseekClientStates State => SoulseekClientStates.Connected | SoulseekClientStates.LoggedIn;
+        private SoulseekClientStates state = SoulseekClientStates.Connected | SoulseekClientStates.LoggedIn;
+        public override SoulseekClientStates State => state;
+        public override event EventHandler<SoulseekClientStateChangedEventArgs>? StateChanged;
 
         public override SoulseekClientOptions Options { get; } = new(enableListener: false);
 
@@ -151,7 +153,18 @@ namespace Sockseek.Core.Services
 
         public override Task ConnectAsync(string address, int port, string username, string password, CancellationToken? cancellationToken = null)
         {
+            ChangeState(SoulseekClientStates.Connected | SoulseekClientStates.LoggedIn);
             return Task.CompletedTask;
+        }
+
+        public override void Disconnect(string? message = null, Exception? exception = null)
+            => ChangeState(SoulseekClientStates.Disconnected, message, exception);
+
+        private void ChangeState(SoulseekClientStates next, string? message = null, Exception? exception = null)
+        {
+            SoulseekClientStates previous = state;
+            state = next;
+            StateChanged?.Invoke(this, new SoulseekClientStateChangedEventArgs(previous, next, message, exception));
         }
 
         public override Task SetSharedCountsAsync(int directories, int files, CancellationToken? cancellationToken = null)

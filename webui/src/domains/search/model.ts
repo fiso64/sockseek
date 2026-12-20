@@ -141,6 +141,17 @@ export function editableSearchDraft(draft: SearchDraft): SearchDraft {
   return editable;
 }
 
+/** Each word with its first letter as a wildcard: "Sunny (Live)" becomes "*unny *ive)". Finds files whose
+ * names the server or peers hold back. One-letter words stay, as a bare "*" means nothing. */
+export function wildcardWords(text: string): string {
+  return text.replace(/(^|\s)[^\p{L}\p{N}\s*]*[\p{L}\p{N}](?=\S*[\p{L}\p{N}])/gu, '$1*');
+}
+
+/** Whether a word is left without a wildcard. Many clients do not answer a search that has none. */
+export function hasPlainWord(text: string): boolean {
+  return text.split(/\s+/).some(word => /^[^*]*[\p{L}\p{N}]/u.test(word));
+}
+
 export function networkQuery(draft: SearchDraft): string {
   return draft.mode === 'split'
     ? [draft.artist.trim(), draft.title.trim()].filter(Boolean).join(' ')

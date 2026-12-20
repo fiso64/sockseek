@@ -6,11 +6,9 @@
   import EmptyState from '../../components/EmptyState.svelte';
   import Icon from '../../components/Icon.svelte';
   import SettingLink, { type SettingTarget } from '../../components/SettingLink.svelte';
-  import Notice from '../../components/Notice.svelte';
-  import { browserSession } from '../../api/session.svelte';
   import ConfigurationNotices from '../system/ConfigurationNotices.svelte';
   import { refreshPageSettings } from '../../lib/page-settings.svelte';
-  import ManualLink, { type manualPages } from '../../components/ManualLink.svelte';
+  import ManualLink, { manualUrl, type manualPages } from '../../components/ManualLink.svelte';
   import ResultFilterControl from '../../components/ResultFilterControl.svelte';
   import LoadingIndicator from '../../components/LoadingIndicator.svelte';
   import ApiKeys from './ApiKeys.svelte';
@@ -173,16 +171,6 @@
     Spotify: 'spotifyInput', YouTube: 'youtubeKey', SoundCloud: 'soundcloudInput', Lidarr: 'lidarr',
   };
 
-  let signOutPending = $state(false);
-  let signOutError = $state<string | null>(null);
-  async function signOut(): Promise<void> {
-    signOutPending = true;
-    signOutError = null;
-    try { await browserSession.logout(); }
-    catch (cause) { signOutError = message(cause); }
-    finally { signOutPending = false; }
-  }
-
   function message(cause: unknown): string { return cause instanceof Error ? cause.message : 'Request failed.'; }
 
   // Changes that delete what the old value kept. The row asks before storing one.
@@ -310,7 +298,6 @@
 
 <section class="page settings-page">
 <header class="page-heading"><div class="page-heading-title"><h1>Settings</h1></div></header>
-{#if signOutError}<Notice variant="unavailable" ondismiss={() => signOutError = null}>{signOutError}</Notice>{/if}
 <ConfigurationNotices {daemon} {workActive} />
 {#if !settings && !loadError}<LoadingIndicator />
 {:else}
@@ -330,22 +317,19 @@
           </button>
         {/if}
       {/each}
+      {#if modifiedCount}
+        <button class="choice" class:active={onlyModified} id="settings-modified-only" type="button" aria-pressed={onlyModified}
+          onclick={() => { modifiedOnly = !onlyModified; resultCategory = null; }}><span>Changed here</span><small>{modifiedCount}</small></button>
+      {/if}
       {#if !filtering}
         {#if matches.size}<div class="settings-separator" role="separator"></div>{/if}
         {#each extras as { id, label } (id)}
           <button class="choice" class:active={extra === id} type="button" data-category={id} onclick={() => oncategorychange(id)}><span>{label}</span></button>
         {/each}
-        {#if browserSession.data?.authenticationEnabled}
-          <button class="choice settings-sign-out" type="button" onclick={() => void signOut()} disabled={signOutPending}><span>Sign out</span><Icon name="log-out" /></button>
-        {/if}
+        <div class="settings-separator" role="separator"></div>
+        <a class="choice" href={manualUrl()} target="_blank" rel="noopener"><span>Documentation</span><Icon name="book" /></a>
       {/if}
     </nav>
-    {#if modifiedCount}
-      <div class="settings-modified">
-        <button class="choice" class:active={onlyModified} id="settings-modified-only" type="button" aria-pressed={onlyModified}
-          onclick={() => { modifiedOnly = !onlyModified; resultCategory = null; }}><span>Changed here</span><small>{modifiedCount}</small></button>
-      </div>
-    {/if}
     {#if settings?.policy === 'prefer-config'}<p class="settings-policy">The config file takes precedence over changes made here.</p>{/if}
   </div>
 
@@ -448,17 +432,16 @@
 
 <style>
   .settings-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 24px; align-items: start; }
-  .settings-side { position: sticky; top: 12px; display: grid; gap: 12px; min-width: 0; }
+  /* Sticks where the page puts it, so scrolling never moves it. */
+  .settings-side { position: sticky; top: var(--page-padding-top); display: grid; gap: 12px; min-width: 0; }
   /* The field keeps the sidebar's width; its input gives way to the clear button. */
   .settings-side :global(.result-filter-control) { width: 100%; min-width: 0; box-sizing: border-box; }
   .settings-side :global(.result-filter-control input) { width: 0; }
   .settings-empty { margin: 8px 0 0; color: var(--muted); font-size: var(--font-md); }
   nav { display: grid; gap: 2px; }
-  nav button, .settings-modified button { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; padding: 4px 10px;
-    border-radius: var(--radius-md); font: inherit; font-size: var(--font-md); text-align: left; cursor: pointer; }
+  nav :is(button, a) { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; padding: 4px 10px;
+    border-radius: var(--radius-md); font: inherit; font-size: var(--font-md); text-align: left; text-decoration: none; cursor: pointer; --app-icon-size: 16px; }
   small { color: var(--faint); font-size: var(--font-sm); font-variant-numeric: tabular-nums; }
-  .settings-modified { display: grid; padding-top: 12px; border-top: 1px solid var(--border); }
-  .settings-sign-out { --app-icon-size: 16px; }
   .settings-separator { height: 1px; margin: 10px 0; background: var(--border); }
   .settings-policy { margin: 0; color: var(--muted); font-size: var(--font-sm); line-height: 1.5; }
 
@@ -507,7 +490,7 @@
     .settings-side { position: static; }
     /* Categories become one scrolling row. */
     nav { display: flex; overflow-x: auto; gap: 4px; padding-bottom: 2px; }
-    nav button { flex: none; white-space: nowrap; }
+    nav :is(button, a) { flex: none; white-space: nowrap; }
     .settings-separator { display: none; }
     .setting-control .field, .setting-items input { font-size: var(--font-lg); }
     .setting-readonly { max-width: 45vw; }

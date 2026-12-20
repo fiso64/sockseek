@@ -142,11 +142,15 @@ public sealed record PersistenceStatusDto(
 /// <param name="Flags">Individual Soulseek.NET state flag names.</param>
 /// <param name="IsReady">True when the client is both connected and logged in.</param>
 /// <param name="Username">The account others find this daemon under: the configured name, logged in or not, or the current random login. Null for a random login that hasn't connected.</param>
+/// <param name="LoggedOut">True after the operator logged out: the daemon stays disconnected until a login or a restart.</param>
+/// <param name="LoginFailed">True after a login failure that retrying cannot fix, such as rejected credentials: it takes a restart.</param>
 public sealed record SoulseekClientStatusDto(
     string State,
     IReadOnlyList<string> Flags,
     bool IsReady,
-    string? Username = null);
+    string? Username = null,
+    bool LoggedOut = false,
+    bool LoginFailed = false);
 
 /// <summary>
 /// User-visible summary of a configured profile.

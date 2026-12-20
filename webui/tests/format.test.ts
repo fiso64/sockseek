@@ -1,3 +1,4 @@
+import { setupStep } from '../src/domains/system/setup';
 import { expect, it } from 'vitest';
 import { formatCount, formatCountWithNoun, formatSpeed } from '../src/app/format';
 
@@ -20,4 +21,13 @@ it('formats observed transfer speed with the prototype precision', () => {
   expect(formatSpeed(400)).toBe('400 B/s');
   expect(formatSpeed(0)).toBeNull();
   expect(formatSpeed(null)).toBeNull();
+});
+
+it('keeps a deliberate logout apart from a setup that needs a restart', () => {
+  const daemon = (loggedOut: boolean) => ({
+    configuration: { restartRequired: true, canRestart: true, setupNeeded: [] },
+    soulseekClient: { state: 'Disconnected', flags: [], isReady: false, loggedOut },
+  }) as unknown as Parameters<typeof setupStep>[0];
+  expect(setupStep(daemon(false))).toBe('restart');
+  expect(setupStep(daemon(true))).toBeNull();
 });

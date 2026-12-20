@@ -1,9 +1,9 @@
 <script lang="ts">
-  import DocumentationLink from '../../components/DocumentationLink.svelte';
   import EmptyState from '../../components/EmptyState.svelte';
   import type { Schema } from '../../api/types';
   import type { DaemonLiveClient, LiveConnectionStatus } from '../../api/live';
   import { DaemonHttpClient } from '../../api/http';
+  import { browserSession } from '../../api/session.svelte';
   import { formatCountWithNoun } from '../../app/format';
   import Icon from '../../components/Icon.svelte';
   import Notice from '../../components/Notice.svelte';
@@ -49,6 +49,16 @@
     finally { scanPending = false; }
   }
 
+  let signOutPending = $state(false);
+  let signOutError = $state<string | null>(null);
+  async function signOut(): Promise<void> {
+    signOutPending = true;
+    signOutError = null;
+    try { await browserSession.logout(); }
+    catch (cause) { signOutError = message(cause); }
+    finally { signOutPending = false; }
+  }
+
   function message(cause: unknown): string { return cause instanceof Error ? cause.message : 'Request failed.'; }
 </script>
 
@@ -67,10 +77,13 @@
         title={sharing?.state === 'Disabled' ? 'Add shared folders under Settings first.' : undefined}>
         <Icon name="refresh" spin={scanning} />{scanning ? 'Scanning…' : 'Rescan shares'}
       </button>
-      <DocumentationLink />
+      {#if browserSession.data?.authenticationEnabled}
+        <button class="button auth-button" type="button" onclick={() => void signOut()} disabled={signOutPending}><Icon name="log-out" />Sign out</button>
+      {/if}
     </div>
   </header>
   <div role="tabpanel" id="system-tab-panel" aria-labelledby={`system-tab-${tab}`}>
+  {#if signOutError}<Notice variant="unavailable" ondismiss={() => signOutError = null}>{signOutError}</Notice>{/if}
   <ConfigurationNotices {daemon} {workActive} />
   {#if scanError}
     <Notice variant="unavailable" ondismiss={() => scanError = null}>{scanError}</Notice>

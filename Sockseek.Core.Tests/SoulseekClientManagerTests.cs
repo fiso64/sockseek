@@ -262,6 +262,48 @@ public class SoulseekClientManagerTests
     }
 
     [TestMethod]
+    public async Task LogOutHoldsReconnectsAndWaitersUntilLogIn()
+    {
+        var settings = new EngineSettings { Username = "user", Password = "pass" };
+        var client = new MockSoulseekClient([]);
+        await using var manager = new SoulseekClientManager(settings, client, null, (_, _) => Task.CompletedTask);
+        bool? observed = null;
+        var last = SoulseekClientStates.None;
+        manager.StateChanged += state => (observed, last) = (manager.LoggedOut, state);
+
+        await manager.LogOutAsync();
+        Assert.AreEqual(SoulseekClientStates.Disconnected, client.State);
+        Assert.IsTrue(observed);
+        Task ready = manager.WaitUntilReadyAsync();
+        await Assert.ThrowsExactlyAsync<SoulseekConnectionUnavailableException>(
+            () => manager.EnsureConnectedAndLoggedInAsync(settings));
+        Assert.IsFalse(ready.IsCompleted);
+        Assert.IsFalse(manager.HasFatalError);
+        Assert.AreEqual(0, client.ConnectCallCount);
+
+        await manager.LogInAsync();
+        await ready.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.IsTrue(manager.IsConnectedAndLoggedIn);
+        Assert.IsFalse(observed);
+        Assert.AreEqual(client.State, last, "A state from before the login must not arrive after it.");
+    }
+
+    [TestMethod]
+    public async Task LogOutEndsAReconnectDelay()
+    {
+        var settings = new EngineSettings { Username = "user", Password = "pass" };
+        var client = new MockSoulseekClient([], initialState: SoulseekClientStates.None);
+        var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var manager = new SoulseekClientManager(settings, client, null, (_, ct) =>
+            waiting.TrySetResult() ? Task.Delay(Timeout.InfiniteTimeSpan, ct) : Task.CompletedTask);
+        await waiting.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        await manager.LogOutAsync();
+        await manager.LogInAsync();
+        await manager.WaitUntilReadyAsync().WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    [TestMethod]
     public async Task ShortLivedLoginsBackOffAndWaitersOnlyResumeAfterSessionSetup()
     {
         var settings = new EngineSettings { Username = "user", Password = "pass" };
@@ -482,9 +524,12 @@ public class SoulseekClientManagerTests
 
         try
         {
+            bool published = false;
+            manager.StateChanged += _ => published = manager.HasFatalError;
             mockClient.RaiseKickedFromServer(disconnect: false);
 
             Assert.IsTrue(manager.HasFatalError);
+            Assert.IsTrue(published, "Observers learn that the session will not come back.");
             await Assert.ThrowsExactlyAsync<SoulseekConnectionUnavailableException>(
                 () => manager.WaitUntilReadyAsync());
         }

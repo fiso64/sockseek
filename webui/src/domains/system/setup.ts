@@ -9,6 +9,8 @@ export function setupStep(daemon: Schema<'DaemonStateDto'> | null | undefined): 
   const configuration = daemon?.configuration;
   const needed = configuration?.setupNeeded ?? [];
   if (needed.includes('username') || needed.includes('password')) return 'account';
-  if (configuration?.restartRequired && configuration.canRestart && daemon && !daemon.soulseekClient.isReady) return 'restart';
+  // Someone who logged out has been through setup.
+  if (configuration?.restartRequired && configuration.canRestart && daemon
+    && !daemon.soulseekClient.isReady && !daemon.soulseekClient.loggedOut) return 'restart';
   return null;
 }

@@ -38,12 +38,6 @@ public sealed class DaemonRuntime
     /// The account others find this daemon under: the configured name, logged in
     /// or not, or the current random login. A random login has none before it connects.
     /// </summary>
-    public string? AccountName => AccountNameFor(SoulseekSession, engineSettings);
-
-    public static string? AccountNameFor(SoulseekClientManager? session, EngineSettings settings)
-        => session?.LoggedInUsername
-            ?? (settings.UseRandomLogin || string.IsNullOrWhiteSpace(settings.Username) ? null : settings.Username);
-
     internal DaemonRuntime(ServerOptions options, EngineSettings engineSettings,
         EngineStateStore stateStore, PersistenceCoordinator? persistence,
         ILoggerFactory loggerFactory, Func<int> restartCount)
@@ -101,7 +95,7 @@ public sealed class DaemonRuntime
         void OnClientStateChanged(SoulseekClientStates state)
         {
             StateStore.UpdateDaemonRuntime(
-                ToSoulseekClientStatusDto(state, AccountName),
+                ToSoulseekClientStatusDto(state, SoulseekSession, engineSettings),
                 restartCount());
             userProfiles?.OnSoulseekStateChanged(state);
             userPresence?.OnSoulseekStateChanged(state);
@@ -318,7 +312,8 @@ public sealed class DaemonRuntime
     /// </summary>
     public event Action<ServerOptions, ServerOptions>? HostOptionsReloaded;
 
-    public static SoulseekClientStatusDto ToSoulseekClientStatusDto(SoulseekClientStates state, string? username)
+    public static SoulseekClientStatusDto ToSoulseekClientStatusDto(
+        SoulseekClientStates state, SoulseekClientManager? session, EngineSettings settings)
     {
         var flags = Enum.GetValues<SoulseekClientStates>()
             .Where(flag => flag != SoulseekClientStates.None && state.HasFlag(flag))
@@ -332,7 +327,10 @@ public sealed class DaemonRuntime
             state.ToString(),
             flags,
             isConnected && isLoggedIn,
-            username);
+            session?.LoggedInUsername
+                ?? (settings.UseRandomLogin || string.IsNullOrWhiteSpace(settings.Username) ? null : settings.Username),
+            session?.LoggedOut == true,
+            session?.HasFatalError == true);
     }
 
 }

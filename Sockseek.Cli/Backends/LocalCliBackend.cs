@@ -51,7 +51,7 @@ internal sealed class LocalCliBackend
         {
             this.session = session;
             publishSession = state => stateStore.UpdateDaemonRuntime(
-                DaemonRuntime.ToSoulseekClientStatusDto(state, DaemonRuntime.AccountNameFor(session, sessionSettings)), 0);
+                DaemonRuntime.ToSoulseekClientStatusDto(state, session, sessionSettings), 0);
             session.StateChanged += publishSession;
         }
         settingsResolver = submissionOptionsResolver ?? new SubmissionOptionsJobSettingsResolver(

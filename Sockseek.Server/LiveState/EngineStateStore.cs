@@ -614,7 +614,9 @@ public sealed class EngineStateStore
         lock (gate)
         {
             bool sessionChanged = daemonState.SoulseekClient.State != soulseekClient.State
-                || daemonState.SoulseekClient.Username != soulseekClient.Username;
+                || daemonState.SoulseekClient.Username != soulseekClient.Username
+                || daemonState.SoulseekClient.LoggedOut != soulseekClient.LoggedOut
+                || daemonState.SoulseekClient.LoginFailed != soulseekClient.LoginFailed;
             SetDaemonStateLocked(daemonState with { SoulseekClient = soulseekClient, RestartCount = restartCount });
             if (sessionChanged)
                 AppendSessionActivity(soulseekClient, DateTimeOffset.UtcNow);

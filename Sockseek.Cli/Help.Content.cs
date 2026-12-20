@@ -383,6 +383,7 @@ Daemon and remote CLI
   sockseek notifications --help   List notifications
   sockseek notification --help    Mark notifications as read
   sockseek share --help           Inspect and scan shared files
+  sockseek soulseek --help        Log the daemon in to or out of Soulseek
   sockseek settings --help        Show and change daemon settings
   sockseek transfers --help       List transfers and manage them in bulk
   sockseek transfer --help        Cancel or remove an individual transfer
@@ -1421,6 +1422,15 @@ Shares
 
   sockseek share status               Show the state of the share catalog
   sockseek share scan [--cancel]      Start or cancel a scan",
+        ["soulseek"] = @"
+Soulseek session
+
+  sockseek soulseek status            Show whether the daemon is logged in to Soulseek
+  sockseek soulseek logout            Log out and stay logged out
+  sockseek soulseek login             Log back in
+
+  While logged out, new searches and downloads wait. Transfers already in progress continue. The
+  daemon logs in again when it restarts.",
         ["settings"] = @"
 Settings
 

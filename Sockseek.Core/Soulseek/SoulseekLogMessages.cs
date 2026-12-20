@@ -58,6 +58,9 @@ internal static partial class SoulseekLogMessages
     [LoggerMessage(2013, LogLevel.Information, "Soulseek login completed at {Endpoint} after {Attempts} attempt(s), {ElapsedMs} ms since connection loss or startup attempt")]
     internal static partial void LoginCompleted(ILogger logger, IPEndPoint? endpoint, int attempts, long elapsedMs);
 
+    [LoggerMessage(2030, LogLevel.Information, "Logged out of Soulseek by the operator")]
+    internal static partial void LoggedOut(ILogger logger);
+
     [LoggerMessage(2014, LogLevel.Warning, "Soulseek client-created observer failed")]
     internal static partial void ClientCreatedObserverFailed(ILogger logger, Exception exception);
 

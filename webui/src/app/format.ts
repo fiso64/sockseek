@@ -23,6 +23,8 @@ export function soulseekStatusLabel(
   if (connection === 'connecting' || connection === 'reconnecting') return humanizeStateValue(connection);
   if (connection !== 'connected') return 'Unavailable';
   if (!status) return 'Connecting';
+  if (status.loggedOut) return 'Logged out';
+  if (status.loginFailed) return 'Login failed';
   const flags = new Set(status.flags.length ? status.flags : status.state.split(',').map((part) => part.trim()));
   // The client's state is a set of flags; the furthest step along names it.
   const step = soulseekSteps.find(([flag]) => flags.has(flag));

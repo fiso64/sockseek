@@ -67,6 +67,8 @@ public class SoulseekClientManager : IDisposable, IAsyncDisposable
     private volatile SoulseekClientStates loginPhase;
     private SoulseekConnectionUnavailableException? lastTransientFailure;
     private int loginAttempts; // Serialized by the initialization semaphore.
+    // Cancelled while logged out, which also ends a login in progress or a reconnect delay.
+    private volatile CancellationTokenSource loginAllowed = new();
 
     public event Action<SoulseekClientStates>? StateChanged;
     public event Action<ISoulseekClient>? ClientCreated;
@@ -94,6 +96,9 @@ public class SoulseekClientManager : IDisposable, IAsyncDisposable
 
     public bool IsConnectedAndLoggedIn =>
         State.HasFlag(SoulseekClientStates.Connected | SoulseekClientStates.LoggedIn);
+
+    /// <summary>Whether the operator logged out. The session then stays down until <see cref="LogInAsync"/>.</summary>
+    public bool LoggedOut => loginAllowed.IsCancellationRequested;
 
     public bool HasFatalError
     {
@@ -208,21 +213,32 @@ public class SoulseekClientManager : IDisposable, IAsyncDisposable
                 if (_fatalException is null && _readyTcs.Task.IsCompletedSuccessfully)
                     _readyTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
             }
-            SoulseekLogMessages.Disconnected(logger, e.Exception, _client?.IPEndPoint,
-                BoundedReason(e.Message ?? e.Exception?.Message ?? "No reason supplied"));
-            try
-            {
-                connectionStateChanged.Release();
-            }
-            catch (SemaphoreFullException)
-            {
-            }
-            catch (ObjectDisposedException)
-            {
-                // Disposal can race an in-flight library event callback.
-            }
+            if (!LoggedOut)
+                SoulseekLogMessages.Disconnected(logger, e.Exception, _client?.IPEndPoint,
+                    BoundedReason(e.Message ?? e.Exception?.Message ?? "No reason supplied"));
+            WakeMonitor();
         }
 
+        PublishState();
+    }
+
+    private void WakeMonitor()
+    {
+        try
+        {
+            connectionStateChanged.Release();
+        }
+        catch (SemaphoreFullException)
+        {
+        }
+        catch (ObjectDisposedException)
+        {
+            // Disposal can race an in-flight library event callback.
+        }
+    }
+
+    private void PublishState()
+    {
         Action<SoulseekClientStates>? handlers = StateChanged;
         if (handlers is null)
             return;
@@ -278,6 +294,8 @@ public class SoulseekClientManager : IDisposable, IAsyncDisposable
         }
 
         _monitorCts?.Cancel();
+        if (Volatile.Read(ref _disposeState) == 0)
+            PublishState();
     }
 
     /// <summary>
@@ -290,6 +308,56 @@ public class SoulseekClientManager : IDisposable, IAsyncDisposable
     /// <exception cref="OperationCanceledException">Thrown if cancelled.</exception>
     public Task EnsureConnectedAndLoggedInAsync(EngineSettings loginSettings, CancellationToken cancellationToken = default)
         => ConnectAsync(loginSettings, retry: false, cancellationToken);
+
+    /// <summary>
+    /// Leaves the Soulseek server until <see cref="LogInAsync"/>. Work that needs the session waits, as in an outage.
+    /// </summary>
+    public async Task LogOutAsync()
+    {
+        lock (stateLock)
+        {
+            if (_fatalException is not null) throw _fatalException;
+        }
+        if (LoggedOut) return;
+        loginAllowed.Cancel();
+        await _initializationSemaphore.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (!LoggedOut) return;
+            if (_client is { State: not (SoulseekClientStates.None or SoulseekClientStates.Disconnected) })
+                _client.Disconnect("Logged out by the operator");
+            StartMonitoring();
+            SoulseekLogMessages.LoggedOut(logger);
+            // Before the next login can start, whose states must come after this one.
+            PublishState();
+        }
+        finally { _initializationSemaphore.Release(); }
+    }
+
+    /// <summary>Ends a logout. The monitor logs in, and retries if that fails.</summary>
+    public async Task LogInAsync()
+    {
+        await _initializationSemaphore.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            lock (stateLock)
+            {
+                if (_fatalException is not null) throw _fatalException;
+                if (!LoggedOut) return;
+                loginAllowed = new();
+                unavailableSince = 0;
+            }
+            lastTransientFailure = null;
+            loginAttempts = 0;
+            PublishState();
+        }
+        finally { _initializationSemaphore.Release(); }
+        WakeMonitor();
+    }
+
+    // Transient, like an outage: callers then wait for the session instead of failing for good.
+    private static SoulseekConnectionUnavailableException LoggedOutFailure()
+        => new("Logged out of Soulseek.", new OperationCanceledException());
 
     private async Task ConnectAsync(EngineSettings loginSettings, bool retry, CancellationToken cancellationToken)
     {
@@ -305,10 +373,17 @@ public class SoulseekClientManager : IDisposable, IAsyncDisposable
                 CaptureExistingLogin(loginSettings);
                 return;
             }
+            var allowed = loginAllowed.Token;
+            if (allowed.IsCancellationRequested) throw LoggedOutFailure();
             // Chat, sharing and downloads can start together. Once an attempt
             // fails, the monitor owns retries and all callers see the same failure.
             if (!retry && lastTransientFailure is not null) throw lastTransientFailure;
-            await StartSessionAsync(loginSettings, cancellationToken);
+            using var login = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, allowed);
+            try { await StartSessionAsync(loginSettings, login.Token); }
+            catch (OperationCanceledException) when (allowed.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+            {
+                throw LoggedOutFailure();
+            }
         }
         finally { _initializationSemaphore.Release(); }
     }
@@ -482,8 +557,16 @@ public class SoulseekClientManager : IDisposable, IAsyncDisposable
         int retryDelay = 1;
         while (!ct.IsCancellationRequested)
         {
+            var allowed = loginAllowed.Token;
             try
             {
+                if (allowed.IsCancellationRequested)
+                {
+                    await connectionStateChanged.WaitAsync(ct);
+                    retryDelay = 0; // The operator is waiting for the next login.
+                    continue;
+                }
+
                 if (IsConnectedAndLoggedIn)
                 {
                     // StateChanged is the normal wake-up path. The timeout is a
@@ -499,7 +582,8 @@ public class SoulseekClientManager : IDisposable, IAsyncDisposable
 
                 var delay = TimeSpan.FromMilliseconds(retryDelay * 1000 + Random.Shared.Next(1000));
                 SoulseekLogMessages.ReconnectScheduled(logger, delay);
-                await monitorDelay(delay, ct);
+                using (var wait = CancellationTokenSource.CreateLinkedTokenSource(ct, allowed))
+                    await monitorDelay(delay, wait.Token);
                 await ConnectAsync(_initialSettings, retry: true, ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
@@ -511,7 +595,7 @@ public class SoulseekClientManager : IDisposable, IAsyncDisposable
                     break;
                 }
             }
-            retryDelay = Math.Min(retryDelay * 2, 300);
+            retryDelay = allowed.IsCancellationRequested ? 0 : Math.Clamp(retryDelay * 2, 1, 300);
         }
     }
 

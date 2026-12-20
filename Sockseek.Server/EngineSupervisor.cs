@@ -415,7 +415,7 @@ public sealed class EngineSupervisor : IDisposable
         var persistenceStatus = GetPersistenceStatus();
         var profile = Runtime.SoulseekRuntime?.LocalProfile;
         return new ServerStatusDto(
-            DaemonRuntime.ToSoulseekClientStatusDto(clientState, Runtime.AccountName),
+            DaemonRuntime.ToSoulseekClientStatusDto(clientState, Runtime.SoulseekSession, engineSettings),
             stats.TotalJobCount,
             stats.ActiveJobCount,
             stats.TotalWorkflowCount,
@@ -667,7 +667,7 @@ public sealed class EngineSupervisor : IDisposable
             acceptedRootsAwaitingRegistration.TryRemove(change.Job.Id, out _);
         lock (engineGate)
             currentEngine = engine;
-        StateStore.UpdateDaemonRuntime(DaemonRuntime.ToSoulseekClientStatusDto(clientManager.State, Runtime.AccountName), restartCount);
+        StateStore.UpdateDaemonRuntime(DaemonRuntime.ToSoulseekClientStatusDto(clientManager.State, clientManager, engineSettings), restartCount);
         EngineCreated?.Invoke(engine);
         return engine;
     }

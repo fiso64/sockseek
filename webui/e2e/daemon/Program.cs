@@ -86,6 +86,11 @@ static async Task RunScenarioAsync(string distribution, ScenarioOptions scenario
             await File.WriteAllBytesAsync(Path.Combine(albumDirectory, "Queued.txt"), new byte[128]);
         }
         var peer = SoulseekClientProxy.Create();
+        peer.Connect = () =>
+        {
+            peer.RaiseState(Soulseek.SoulseekClientStates.Connected | Soulseek.SoulseekClientStates.LoggedIn);
+            return Task.CompletedTask;
+        };
         bool showcase = false; // Documentation screenshots; see Showcase.cs.
         byte[] profilePicture = Convert.FromBase64String(
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=");

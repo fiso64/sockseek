@@ -211,7 +211,8 @@ input[type="number"]::-webkit-inner-spin-button { appearance: none; -webkit-appe
   max-width: var(--content-max-width);
   min-width: 0;
   margin-inline: auto;
-  padding: 30px var(--content-gutter) 48px;
+  --page-padding-top: 30px;
+  padding: var(--page-padding-top) var(--content-gutter) 48px;
 }
 .page-content.list-detail-content .page:not(.setup-notice) { padding-bottom: 30px; }
 /* A notice above every page, aligned with its content. */
@@ -576,7 +577,7 @@ a.linkified { padding-block: 2px; }
   .topbar { height: 60px; }
   .topbar-inner { padding-inline: 12px; }
   :root { --content-gutter: 12px; }
-  .page { padding-top: 12px; padding-bottom: 24px; }
+  .page { --page-padding-top: 12px; padding-bottom: 24px; }
   .page-heading, .detail-heading { min-height: 0; padding-top: 4px; margin-bottom: 16px; }
   .page-summary { display: none; }
   .page-heading h1 { position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal; font-size: var(--font-2xl); }
