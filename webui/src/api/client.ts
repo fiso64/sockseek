@@ -245,6 +245,10 @@ export class DaemonApiClient {
     return this.http.put(`/wishlists/${encodeURIComponent(wishlistId)}`, settings);
   }
 
+  updateWishlistNotes(wishlistId: string, notes: string): Promise<Schema<'WishlistDto'>> {
+    return this.http.put(`/wishlists/${encodeURIComponent(wishlistId)}/notes`, { notes });
+  }
+
   deleteWishlist(wishlistId: string): Promise<void> {
     return this.http.delete(`/wishlists/${encodeURIComponent(wishlistId)}`);
   }

@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Threading.Channels;
 using Microsoft.Extensions.Options;
 using Sockseek.Api;
+using Sockseek.Core;
 using Sockseek.Core.Jobs;
 using Sockseek.Core.Planning;
 using Sockseek.Core.Services;
@@ -43,6 +44,7 @@ public sealed class WishlistService : BackgroundService
     private bool othersTurn;
     private readonly ILogger<WishlistService> logger;
     private readonly string indexDirectory;
+    private readonly WishlistExports exports;
     private readonly Channel<JobSummaryDto> finished = Channel.CreateUnbounded<JobSummaryDto>(
         new UnboundedChannelOptions { SingleReader = true });
     private readonly Checks checks = new();
@@ -121,6 +123,7 @@ public sealed class WishlistService : BackgroundService
         this.runtime = runtime;
         this.inputArtifacts = inputArtifacts;
         this.logger = logger;
+        exports = new(new PathVariableContext(options.Value.ConfigDir), logger);
         indexDirectory = Path.Combine(
             SockseekDataPaths.ResolveDataDirectory(options.Value.Persistence.DataDirectory), "wishlists");
     }
@@ -141,6 +144,7 @@ public sealed class WishlistService : BackgroundService
     public async Task<WishlistDto> CreateAsync(WishlistSettingsDto settings, CancellationToken ct)
     {
         var wishlist = ToStored(Guid.NewGuid(), DateTimeOffset.UtcNow, Validate(settings));
+        await exports.StartAsync(Store, wishlist, ct);
         await Store.AddWishlistAsync(wishlist, ct);
         await ChangedAsync();
         return ToDto(wishlist);
@@ -153,10 +157,20 @@ public sealed class WishlistService : BackgroundService
         if (settings.OnFound == WishlistFoundAction.SearchOnly
             && (await Store.ReadItemsAsync(wishlistId, ct)).Any(item => item.IsSource))
             throw new ArgumentException("This wishlist holds playlists or files, which can only be downloaded.");
+        var changed = ToStored(wishlistId, current.CreatedAt, settings) with { Notes = current.Notes };
+        if (changed.ExportPath != current.ExportPath) await exports.StartAsync(Store, changed, ct);
         // Deleted meanwhile: it is not brought back.
-        if (!await Store.UpdateWishlistAsync(ToStored(wishlistId, current.CreatedAt, settings), ct)) return null;
+        if (!await Store.UpdateWishlistAsync(changed, ct)) return null;
         await ChangedAsync();
         return ToDto((await Store.ReadWishlistAsync(wishlistId, ct))!);
+    }
+
+    public async Task<WishlistDto?> UpdateNotesAsync(Guid wishlistId, string notes, CancellationToken ct)
+    {
+        if (notes is null) throw new ArgumentException("The notes are missing.");
+        if (!await Store.UpdateNotesAsync(wishlistId, notes.Trim(), ct)) return null;
+        await ChangedAsync();
+        return await GetAsync(wishlistId, ct);
     }
 
     public async Task<bool> DeleteAsync(Guid wishlistId, CancellationToken ct)
@@ -896,7 +910,7 @@ public sealed class WishlistService : BackgroundService
                 if (!item.IsSource) shownRuns[item.JobId!.Value] = item.Id;
             state.JobUpserted += OnJobUpserted;
             await ChangedAsync();
-            await Task.WhenAll(FinishRunsAsync(ct), ScheduleAsync(ct));
+            await Task.WhenAll(FinishRunsAsync(ct), ScheduleAsync(ct), exports.RunAsync(store, AnnounceAsync, ct));
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
         finally { state.JobUpserted -= OnJobUpserted; }
@@ -919,6 +933,7 @@ public sealed class WishlistService : BackgroundService
         while (true)
         {
             await Task.Delay(Interval(), ct);
+            exports.RetryFailed();
             try { await CheckNextAsync(ct); }
             catch (Exception exception) when (!ct.IsCancellationRequested)
             {
@@ -966,7 +981,13 @@ public sealed class WishlistService : BackgroundService
         }
     }
 
-    private async Task ChangedAsync()
+    private Task ChangedAsync()
+    {
+        exports.Request();
+        return AnnounceAsync();
+    }
+
+    private async Task AnnounceAsync()
     {
         if (persistence.Wishlists is not { } store) return;
         state.UpdateWishlists(new(Interlocked.Increment(ref revision), await store.CountNewsAsync(CancellationToken.None)));
@@ -981,7 +1002,7 @@ public sealed class WishlistService : BackgroundService
         string name = settings.Name?.Trim() ?? "";
         if (name.Length is 0 or > 200) throw new ArgumentException("A wishlist name must contain between 1 and 200 characters.");
         if (!Enum.IsDefined(settings.OnFound)) throw new ArgumentException("Unknown wishlist action.");
-        return settings with { Name = name };
+        return settings with { Name = name, ExportPath = string.IsNullOrWhiteSpace(settings.ExportPath) ? null : settings.ExportPath.Trim() };
     }
 
     private async Task<WishlistItemRequestDto> ValidateAsync(StoredWishlist wishlist, WishlistItemRequestDto request, CancellationToken ct)
@@ -992,6 +1013,7 @@ public sealed class WishlistService : BackgroundService
         {
             if (SearchesOnly(wishlist))
                 throw new ArgumentException("A search-only wishlist takes songs and albums only.");
+            await exports.CheckSourceAsync(Store, source, ct);
             // An upload is kept as its text: the item reads it again on every check.
             if (source.ArtifactId is { } artifactId)
             {
@@ -1018,20 +1040,24 @@ public sealed class WishlistService : BackgroundService
     private static StoredWishlist ToStored(Guid id, DateTimeOffset created, WishlistSettingsDto settings)
         => new(id, settings.Name, settings.OnFound.ToString(), settings.Automatic,
             JsonSerializer.Serialize(new SubmissionOptionsDto(ProfileNames: settings.ProfileNames,
-                DownloadSettings: settings.DownloadSettings), Json), created, SearchOnAdd: settings.SearchOnAdd);
+                DownloadSettings: settings.DownloadSettings), Json), created, SearchOnAdd: settings.SearchOnAdd,
+            ExportPath: settings.ExportPath);
 
     private static SubmissionOptionsDto ReadOptions(StoredWishlist wishlist)
         => JsonSerializer.Deserialize<SubmissionOptionsDto>(wishlist.OptionsJson, Json)!;
 
-    private static WishlistItemRequestDto ReadRequest(StoredWishlistItem item)
-        => JsonSerializer.Deserialize<WishlistItemRequestDto>(item.RequestJson, Json)!;
+    private static WishlistItemRequestDto ReadRequest(StoredWishlistItem item) => ReadRequest(item.RequestJson);
 
-    private static WishlistDto ToDto(StoredWishlist wishlist)
+    internal static WishlistItemRequestDto ReadRequest(string requestJson)
+        => JsonSerializer.Deserialize<WishlistItemRequestDto>(requestJson, Json)!;
+
+    private WishlistDto ToDto(StoredWishlist wishlist)
     {
         var options = ReadOptions(wishlist);
         return new(wishlist.Id, new WishlistSettingsDto(wishlist.Name, Enum.Parse<WishlistFoundAction>(wishlist.OnFound),
-            wishlist.Automatic, wishlist.SearchOnAdd, options.ProfileNames, options.DownloadSettings), wishlist.CreatedAt,
-            wishlist.ItemCount, wishlist.WaitingCount, wishlist.NewCount);
+            wishlist.Automatic, wishlist.SearchOnAdd, options.ProfileNames, options.DownloadSettings, wishlist.ExportPath), wishlist.CreatedAt,
+            wishlist.ItemCount, wishlist.WaitingCount, wishlist.NewCount, wishlist.Notes,
+            exports.ErrorOf(wishlist.Id));
     }
 
     private async Task<WishlistItemDto?> ReadDtoAsync(Guid itemId, CancellationToken ct)

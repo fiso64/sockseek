@@ -2,7 +2,7 @@
   import { onMount, tick, type Snippet } from 'svelte';
   import Icon from './Icon.svelte';
 
-  let { title, heading: headingContent, label = title, closeLabel = 'Close dialog', wide = false, compact = false, flush = false, top = false, locked = false, onclose, children }: {
+  let { title, heading: headingContent, label = title, closeLabel = 'Close dialog', wide = false, compact = false, flush = false, top = false, locked = false, focusField = true, onclose, children }: {
     title: string;
     /** Shown in place of the title, when the heading holds more than text. */
     heading?: Snippet;
@@ -15,6 +15,8 @@
     /** The dialog hangs from near the top of the window: as its content grows, only its lower edge moves. */
     top?: boolean;
     locked?: boolean;
+    /** Opens in its first field. Off for a dialog that is not there to be typed into. */
+    focusField?: boolean;
     onclose: () => void;
     children: Snippet;
   } = $props();
@@ -37,11 +39,11 @@
     void tick().then(() => {
       // Respect explicit content focus; prefer a visible field over dialog chrome.
       if (!dialog.isConnected || dialog.contains(document.activeElement) && document.activeElement !== closeButton && document.activeElement !== heading) return;
-      const field = [...dialog.querySelectorAll<HTMLElement>(
+      const field = focusField && [...dialog.querySelectorAll<HTMLElement>(
         '.modal-body :is(input:not([type="hidden"], [type="checkbox"], [type="radio"]), textarea, select)',
       )].find(element => !element.matches(':disabled') && !element.closest('[inert]')
         && element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }));
-      (field ?? heading).focus({ preventScroll: true });
+      (field || heading).focus({ preventScroll: true });
     });
     return () => openModals.splice(openModals.indexOf(dialog), 1);
   });

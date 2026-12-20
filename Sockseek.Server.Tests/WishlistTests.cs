@@ -46,6 +46,10 @@ public sealed class WishlistTests
             var skipped = ((SongJobPayloadDto)(await client.GetJobDetailAsync(same.Job!.JobId))!.Payload!).File;
             Assert.AreEqual((ServerExistingFileSource.DownloadRecord, downloaded), (skipped.ExistingFileSource, skipped.DownloadPath));
             Assert.IsNotNull(skipped.RecordedAt);
+            // Notes and settings are saved apart: neither save touches the other.
+            await client.UpdateWishlistNotesAsync(second.WishlistId, "that mix\nfrom the radio\n");
+            second = await client.UpdateWishlistAsync(second.WishlistId, second.Settings with { Automatic = false });
+            Assert.AreEqual(("that mix\nfrom the radio", false), (second.Notes, second.Settings.Automatic));
             await client.DeleteWishlistAsync(second.WishlistId);
 
             // Nothing shares it: the item waits, keeps no run, and is checked again on the interval.
@@ -121,7 +125,7 @@ public sealed class WishlistTests
 
     [TestMethod]
     public Task ASourceIsReadForItsSongs_WhichAreCheckedAndExcludedOneByOne()
-        => RunAsync(null, async (client, changed, _) =>
+        => RunAsync(null, async (client, changed, output) =>
         {
             // A source is read for its songs, which are items of their own under it.
             var sourced = await client.CreateWishlistAsync(new WishlistSettingsDto("Sourced", Automatic: false));
@@ -152,6 +156,27 @@ public sealed class WishlistTests
             // The wishlist holds one item, and what remains is counted through the source.
             Assert.AreEqual((1, 1), ((await client.GetWishlistsAsync()).Single(row => row.WishlistId == sourced.WishlistId) is var counted
                 ? (counted.ItemCount, counted.WaitingCount) : default));
+
+            // An export holds what is still wanted, follows changes, and leaves files alone that are not its own.
+            string export = Path.Combine(output, "export.txt"), own = Path.Combine(output, "own.txt");
+            Directory.CreateDirectory(output);
+            await File.WriteAllTextAsync(own, "Artist - Album\n");
+            foreach (string refused in new[] { own, "relative.txt" })
+                await Assert.ThrowsExactlyAsync<SockseekApiRequestException>(() => client.UpdateWishlistAsync(sourced.WishlistId, sourced.Settings with { ExportPath = refused }));
+            Assert.AreEqual("Artist - Album\n", await File.ReadAllTextAsync(own));
+            sourced = await client.UpdateWishlistAsync(sourced.WishlistId, sourced.Settings with { ExportPath = export });
+            CollectionAssert.AreEqual(new[] { "s:Nobody - Absent Track" }, Lines().Where(line => !line.StartsWith('#')).ToArray());
+            await Assert.ThrowsExactlyAsync<SockseekApiRequestException>(() => client.AddWishlistItemAsync(sourced.WishlistId,
+                new WishlistItemRequestDto(new ExtractJobDraftDto(export, "List"))));
+            using (var watcher = new FileSystemWatcher(output) { NotifyFilter = NotifyFilters.FileName })
+            {
+                var written = new TaskCompletionSource();
+                watcher.Renamed += (_, _) => { if (Lines().Contains("# a note")) written.TrySetResult(); };
+                watcher.EnableRaisingEvents = true;
+                await client.UpdateWishlistNotesAsync(sourced.WishlistId, "a note");
+                await written.Task.WaitAsync(TimeSpan.FromSeconds(20));
+            }
+            string[] Lines() => [.. File.ReadAllLines(export).Where(line => line.Length > 0)];
 
             // Checking the missing one alone reads the source again and searches for nothing else.
             var unshared = songs[1];

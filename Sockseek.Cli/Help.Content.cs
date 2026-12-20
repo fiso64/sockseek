@@ -1479,6 +1479,8 @@ Settings
     --search-only                     Keep the results for you to choose from
     --manual                          Run only on request
     --no-search-on-add                Leave a new item for the next run
+    --export <path>                   Keep a list file on the daemon's machine up to date with
+                                      its notes and the items still wanted
     --profile <names>                 Use these profiles for its items
     <download options>                Use these download options for its items
   sockseek wishlist set <wishlist>    Change a wishlist
@@ -1487,11 +1489,16 @@ Settings
     --automatic | --manual            Run by itself, or only on request
     --search-on-add | --no-search-on-add
                                       Search for a new item at once, or leave it for the next run
+    --export <path> | --no-export     Export it to a file, or stop doing so
     --profile <names>                 Replace the profiles used for its items
     <download options>                Add to the download options used for its items
   sockseek wishlist show <wishlist> [<item-id>]
                                       List a wishlist's items with their IDs and jobs, or the
-                                      songs and albums of a playlist, file or artist in it
+                                      songs and albums of a playlist, file or artist in it.
+                                      The wishlist's notes go to stderr
+  sockseek wishlist notes <wishlist>  Print a wishlist's notes
+    --add <text>                      Add a line to them
+    --set <text>                      Replace them
   sockseek wishlist add <wishlist> <input>
                                       Add a playlist or artist link, or a list file. Any other
                                       text is searched for as typed and kept as a source

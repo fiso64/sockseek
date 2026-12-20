@@ -12,6 +12,7 @@
   import RelativeTime from '../../components/RelativeTime.svelte';
   import SplitButton from '../../components/SplitButton.svelte';
   import WishlistAddBar from './WishlistAddBar.svelte';
+  import WishlistNotes from './WishlistNotes.svelte';
   import WishlistSettings from './WishlistSettings.svelte';
   import SearchesHeading from '../jobs/SearchesHeading.svelte';
   import WrongDownloadDialog from '../jobs/WrongDownloadDialog.svelte';
@@ -343,6 +344,17 @@
     ];
   }
 
+  let editingNotes = $state(false);
+  let notesEditor = $state<WishlistNotes>();
+  async function saveNotes(wishlistId: string, notes: string): Promise<boolean> {
+    actionError = null;
+    try {
+      const saved = await daemonApi.updateWishlistNotes(wishlistId, notes);
+      wishlists = (wishlists ?? []).map(wishlist => wishlist.wishlistId === wishlistId ? saved : wishlist);
+      return true;
+    } catch (cause) { actionError = failed(cause); return false; }
+  }
+
   async function runNow(id = selectedId!): Promise<void> {
     running = id;
     await act(() => daemonApi.runWishlist(id));
@@ -415,11 +427,19 @@
           {/if}
           <div class="wishlist-heading-actions quiet-buttons">
             <button type="button" class="button action-button wishlist-run-button" data-testid="wishlist-run" disabled={!connected || running === selectedId || !selected.itemCount} onclick={() => void runNow()}>Run now</button>
+            <!-- Pressing it leaves the focus in the field, which would otherwise close before the click and be opened again. -->
+            <button type="button" class="button action-button wishlist-settings-button" data-testid="wishlist-notes-edit" aria-label={selected.notes ? 'Edit notes' : 'Add notes'}
+              title={selected.notes ? 'Edit notes' : 'Add notes'} aria-pressed={editingNotes} disabled={!connected && !editingNotes}
+              onmousedown={(event) => event.preventDefault()} onclick={() => notesEditor?.toggle()}><Icon name="pencil" /></button>
             <button type="button" class="button action-button wishlist-settings-button" data-testid="wishlist-settings-open" aria-label="Wishlist settings" title="Wishlist settings"
               disabled={!connected} onclick={() => (settings = { wishlist: selected })}><Icon name="settings" /></button>
           </div>
         </header>
         {#if actionError}<div class="resource-state-notice unavailable" role="alert"><strong>Wishlist action failed</strong><span>{actionError.message}</span></div>{/if}
+        {#key selected.wishlistId}
+          {@const id = selected.wishlistId}
+          <WishlistNotes bind:this={notesEditor} notes={selected.notes ?? ''} disabled={!connected} bind:editing={editingNotes} onsave={(notes) => saveNotes(id, notes)} />
+        {/key}
         {#if !rows && itemsError}
           <div class="resource-state-notice unavailable blocking" role="alert"><span class="resource-state-dot"></span><span class="resource-state-copy"><strong>Items unavailable</strong><small>{itemsError.message}</small></span></div>
         {:else if !rows}

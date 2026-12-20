@@ -35,6 +35,13 @@ internal static class WishlistEndpoints
             .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest)
             .Produces(StatusCodes.Status404NotFound);
 
+        wishlists.MapPut("{wishlistId:guid}/notes", async (Guid wishlistId, WishlistNotesRequestDto request, WishlistService service,
+            CancellationToken ct) => OkOrNotFound(await service.UpdateNotesAsync(wishlistId, request.Notes, ct)))
+            .WithSummary("Replaces a wishlist's notes.")
+            .Produces<WishlistDto>()
+            .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status404NotFound);
+
         wishlists.MapDelete("{wishlistId:guid}", async (Guid wishlistId, WishlistService service, CancellationToken ct) =>
             await service.DeleteAsync(wishlistId, ct) ? Results.NoContent() : Results.NotFound())
             .WithSummary("Deletes a wishlist and its items.")

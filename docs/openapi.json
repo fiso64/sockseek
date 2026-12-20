@@ -10270,6 +10270,74 @@
         ]
       }
     },
+    "/api/wishlists/{wishlistId}/notes": {
+      "put": {
+        "tags": [
+          "Wishlists"
+        ],
+        "summary": "Replaces a wishlist's notes.",
+        "parameters": [
+          {
+            "name": "wishlistId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WishlistNotesRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WishlistDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked."
+          },
+          "403": {
+            "description": "Access denied."
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ]
+      }
+    },
     "/api/wishlists/{wishlistId}/run": {
       "post": {
         "tags": [
@@ -32439,6 +32507,16 @@
           "newCount": {
             "type": "integer",
             "format": "int32"
+          },
+          "notes": {
+            "type": "string",
+            "default": ""
+          },
+          "exportError": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -32570,6 +32648,17 @@
           "Fulfilled"
         ]
       },
+      "WishlistNotesRequestDto": {
+        "required": [
+          "notes"
+        ],
+        "type": "object",
+        "properties": {
+          "notes": {
+            "type": "string"
+          }
+        }
+      },
       "WishlistReviewDto": {
         "required": [
           "previewId",
@@ -32637,6 +32726,12 @@
               {
                 "$ref": "#/components/schemas/DownloadSettingsPatchDto"
               }
+            ]
+          },
+          "exportPath": {
+            "type": [
+              "null",
+              "string"
             ]
           }
         }

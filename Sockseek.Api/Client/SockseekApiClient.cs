@@ -1071,6 +1071,9 @@ public sealed class SockseekApiClient
     public Task<WishlistDto> UpdateWishlistAsync(Guid wishlistId, WishlistSettingsDto settings, CancellationToken ct = default)
         => PutRequiredAsync<WishlistDto, WishlistSettingsDto>($"api/wishlists/{wishlistId}", settings, ct);
 
+    public Task<WishlistDto> UpdateWishlistNotesAsync(Guid wishlistId, string notes, CancellationToken ct = default)
+        => PutRequiredAsync<WishlistDto, WishlistNotesRequestDto>($"api/wishlists/{wishlistId}/notes", new(notes), ct);
+
     public Task DeleteWishlistAsync(Guid wishlistId, CancellationToken ct = default)
         => DeleteRequiredAsync($"api/wishlists/{wishlistId}", ct);
 

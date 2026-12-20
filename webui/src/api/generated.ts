@@ -10219,6 +10219,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/wishlists/{wishlistId}/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Replaces a wishlist's notes. */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    wishlistId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["WishlistNotesRequestDto"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WishlistDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiErrorDto"];
+                    };
+                };
+                /** @description Authentication required or credential expired/revoked. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Access denied. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/wishlists/{wishlistId}/run": {
         parameters: {
             query?: never;
@@ -17020,6 +17092,9 @@ export interface components {
             waitingCount: number;
             /** Format: int32 */
             newCount: number;
+            /** @default  */
+            notes: string;
+            exportError?: null | string;
         };
         /**
          * @default Download
@@ -17069,6 +17144,9 @@ export interface components {
         };
         /** @enum {unknown} */
         WishlistItemState: "Waiting" | "Found" | "Fulfilled";
+        WishlistNotesRequestDto: {
+            notes: string;
+        };
         WishlistReviewDto: {
             /** Format: uuid */
             previewId: string;
@@ -17086,6 +17164,7 @@ export interface components {
             searchOnAdd: boolean;
             profileNames?: null | string[];
             downloadSettings?: null | components["schemas"]["DownloadSettingsPatchDto"];
+            exportPath?: null | string;
         };
         WishlistsStateDto: {
             /** Format: int64 */

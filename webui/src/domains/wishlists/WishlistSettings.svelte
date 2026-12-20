@@ -29,6 +29,7 @@
   let onFound = $state(saved?.onFound ?? 'Download');
   let automatic = $state(saved?.automatic ?? true);
   let searchOnAdd = $state(saved?.searchOnAdd ?? true);
+  let exportPath = $state(saved?.exportPath ?? '');
   let conditions = $state<ConditionSession | null>(null);
   // As for the conditions: the daemon's settings, those with this wishlist's own on top, and the edited values.
   let download = $state<{ defaults: DownloadOptions; carried: DownloadOptions; values: DownloadOptions } | null>(null);
@@ -107,7 +108,7 @@
   const save = () => act(async () => {
     const edits = changesFrom('carried');
     const downloadSettings = dropInheritedEdits(mergeSettingsPatch(saved?.downloadSettings ?? undefined, edits), edits, changesFrom('defaults'));
-    const settings: Schema<'WishlistSettingsDto'> = { name: name.trim(), onFound, automatic, searchOnAdd, profileNames: saved?.profileNames,
+    const settings: Schema<'WishlistSettingsDto'> = { name: name.trim(), onFound, automatic, searchOnAdd, exportPath: exportPath.trim() || null, profileNames: saved?.profileNames,
       downloadSettings: Object.keys(downloadSettings).length ? downloadSettings : null };
     onsaved(wishlist ? await daemonApi.updateWishlist(wishlist.wishlistId, settings) : await daemonApi.createWishlist(settings));
   });
@@ -144,7 +145,7 @@
   });
 </script>
 
-<Modal title={saved ? name.trim() || saved.name : 'New wishlist'} heading={saved ? title : undefined} top flush locked={busy} {onclose}>
+<Modal title={saved ? name.trim() || saved.name : 'New wishlist'} heading={saved ? title : undefined} top flush focusField={!saved} locked={busy} {onclose}>
   <div class="wishlist-settings" class:new={!saved} data-testid="wishlist-settings">
     {#if !saved}
       <label class="wishlist-settings-name"><span>Name</span><input class="field" type="text" data-testid="wishlist-name" bind:value={name} use:focusOnMount /></label>
@@ -166,6 +167,14 @@
           automatic, () => (automatic = !automatic))}
         {@render toggle('wishlist-search-on-add', 'Search on add', 'Runs a search as soon as an item is added. When off, a new item waits for the next run.',
           searchOnAdd, () => (searchOnAdd = !searchOnAdd))}
+        <li class="wishlist-export">
+          <div>
+            <div class="setting-title"><label for="wishlist-export">Export to file</label></div>
+            <p>Keeps a list file up to date with the items still wanted. Notes are included as comments.</p>
+            {#if wishlist?.exportError && exportPath.trim() === saved?.exportPath}<p class="wishlist-export-error" role="alert">{wishlist.exportError}</p>{/if}
+          </div>
+          <input id="wishlist-export" data-testid="wishlist-export" class="field" type="text" autocomplete="off" spellcheck="false" placeholder="Full path on the daemon's machine" bind:value={exportPath} />
+        </li>
       </ul>
       <h3 class="wishlist-settings-heading">Settings</h3>
       {#if settingsError}<p role="alert">{settingsError.message}</p>
@@ -182,8 +191,9 @@
           {/snippet}
         </SettingsRows>
       {/if}
-      {#if error}<p class="mutation-status rejected" role="alert">{error.message}</p>{/if}
     </div>
+    <!-- Outside what scrolls, so that a refused save always says why. -->
+    {#if error}<p class="mutation-status rejected wishlist-settings-error" role="alert">{error.message}</p>{/if}
     <footer class="wishlist-settings-footer">
       {#if wishlist && confirmingDelete}
         <span class="wishlist-settings-confirm">Delete this wishlist and its items?</span>

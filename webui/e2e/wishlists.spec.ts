@@ -111,3 +111,45 @@ test('a wishlist shows what it changed from the defaults and lets go of what is 
   await save();
   expect(await settings()).toEqual({ search: { searchTimeout: 4321 } });
 });
+
+test('notes are edited in place, and text that could not be saved is kept', async ({ page, daemon: _daemon }) => {
+  const created = await page.request.post('/api/wishlists', { data: { name: 'Noted', automatic: false } });
+  const { wishlistId } = await created.json() as Schema<'WishlistDto'>;
+  await page.goto(`/wishlists/${wishlistId}`);
+  const notes = page.getByTestId('wishlist-notes'), field = page.getByTestId('wishlist-notes-field');
+  await expect(notes).toHaveCount(0);
+  await page.getByTestId('wishlist-notes-edit').click();
+  await field.fill('that mix\nfrom the radio');
+  // The button that opened the field saves and closes it.
+  await page.getByTestId('wishlist-notes-edit').click();
+  await expect(field).toHaveCount(0);
+  await expect(notes).toHaveText('that mix\nfrom the radio');
+
+  await notes.click();
+  await field.fill('that mix');
+  await field.blur();
+  await expect(notes).toHaveText('that mix');
+
+  await notes.click();
+  await field.fill('discarded');
+  await field.press('Escape');
+  await expect(notes).toHaveText('that mix');
+
+  await page.route('**/api/wishlists/*/notes', route => route.abort(), { times: 1 });
+  await notes.click();
+  await field.fill('kept');
+  await field.press('Control+Enter');
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(field).toHaveValue('kept');
+  await field.press('Control+Enter');
+  await expect(notes).toHaveText('kept');
+  // A field that was only opened does not put back what was changed elsewhere meanwhile.
+  await notes.click();
+  const read = page.waitForResponse(response => new URL(response.url()).pathname === '/api/wishlists');
+  await page.request.put(`/api/wishlists/${wishlistId}/notes`, { data: { notes: 'changed elsewhere' } });
+  await read;
+  await field.blur();
+  await expect(notes).toHaveText('changed elsewhere');
+  await page.reload();
+  await expect(notes).toHaveText('changed elsewhere');
+});

@@ -29,23 +29,34 @@ public enum WishlistItemState
 /// </summary>
 /// <param name="Automatic">Check items on the Soulseek server's wishlist interval. Off checks only on request.</param>
 /// <param name="SearchOnAdd">Search for an item as soon as it is added. Off leaves it for the next check.</param>
+/// <param name="ExportPath">
+/// A file on the daemon's machine kept up to date with the notes and everything still wanted, as a
+/// list file. An existing file that is not such an export is refused, never overwritten.
+/// </param>
 public sealed record WishlistSettingsDto(
     string Name,
     WishlistFoundAction OnFound = WishlistFoundAction.Download,
     bool Automatic = true,
     bool SearchOnAdd = true,
     IReadOnlyList<string>? ProfileNames = null,
-    DownloadSettingsPatchDto? DownloadSettings = null);
+    DownloadSettingsPatchDto? DownloadSettings = null,
+    string? ExportPath = null);
 
 /// <param name="ItemCount">The items added to the wishlist: songs, albums and sources, not what a source lists.</param>
 /// <param name="WaitingCount">Songs and albums still wanted and not found or downloaded yet. A source counts as those it lists that are not excluded, and as one until it is read.</param>
+/// <param name="Notes">Free text kept with the wishlist. Nothing in it is searched for.</param>
+/// <param name="ExportError">Why the export could not be written the last time. Null while it is up to date.</param>
 public sealed record WishlistDto(
     Guid WishlistId,
     WishlistSettingsDto Settings,
     DateTimeOffset CreatedAtUtc,
     int ItemCount,
     int WaitingCount,
-    int NewCount);
+    int NewCount,
+    string Notes = "",
+    string? ExportError = null);
+
+public sealed record WishlistNotesRequestDto([property: JsonRequired] string Notes);
 
 /// <summary>
 /// What an item asks for: a job draft and its own profiles. The draft is a song, an album, or a

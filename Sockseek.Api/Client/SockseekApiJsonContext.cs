@@ -16,6 +16,7 @@ namespace Sockseek.Api;
 [JsonSerializable(typeof(WishlistDto))]
 [JsonSerializable(typeof(IReadOnlyList<WishlistDto>))]
 [JsonSerializable(typeof(WishlistSettingsDto))]
+[JsonSerializable(typeof(WishlistNotesRequestDto))]
 [JsonSerializable(typeof(WishlistItemDto))]
 [JsonSerializable(typeof(IReadOnlyList<WishlistItemDto>))]
 [JsonSerializable(typeof(WishlistItemRequestDto))]

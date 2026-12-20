@@ -10,9 +10,10 @@ namespace Sockseek.Cli;
 /// <summary>Scriptable remote wishlist commands. A wishlist is named by its name or ID.</summary>
 internal static class WishlistCommands
 {
-    private static readonly string[] ValueOptions = ["--artist", "--title", "--album", "--name"];
+    private static readonly string[] ValueOptions = ["--artist", "--title", "--album", "--name", "--add", "--set", "--export"];
     private static readonly string[] SettingOptions =
-        ["--search-only", "--download", "--manual", "--automatic", "--no-search-on-add", "--search-on-add"];
+        ["--search-only", "--download", "--manual", "--automatic", "--no-search-on-add", "--search-on-add",
+            "--export", "--no-export"];
     private static readonly string[] None = [];
     /// <summary>Each action's own options, and whether download options may follow them.</summary>
     private static readonly Dictionary<string, (string[] Own, bool DownloadOptions)> Actions = new(StringComparer.Ordinal)
@@ -21,6 +22,7 @@ internal static class WishlistCommands
         ["create"] = (SettingOptions, true),
         ["set"] = ([.. SettingOptions, "--name"], true),
         ["show"] = (None, false),
+        ["notes"] = (["--add", "--set"], false),
         ["add"] = (["--artist", "--title", "--album", "--new-only"], true),
         ["move"] = (None, false),
         ["remove"] = (None, false),
@@ -74,6 +76,8 @@ internal static class WishlistCommands
             {
                 var items = words.Count <= 3 ? await api.GetWishlistItemsAsync(target.WishlistId, ct)
                     : await api.GetWishlistItemMembersAsync(await ItemAsync(api, target, words, ct), ct);
+                // Beside the list, so that piped output stays one item per line.
+                if (!Json(args) && words.Count <= 3 && target.Notes.Length > 0) Console.Error.WriteLine($"{target.Notes}\n");
                 if (Json(args)) WriteJson(items);
                 else foreach (var item in items)
                     Console.WriteLine($"{item.ItemId}\t{(item.Excluded ? "Excluded" : item.Checking ? "Searching" : item.State.ToString())}\t{Describe(item)}"
@@ -81,6 +85,16 @@ internal static class WishlistCommands
                         + (item.Job is { } shown ? $"\tjob {shown.Display.DisplayId} ({shown.JobId})" : ""));
                 // Shown is seen, as opening the wishlist in the WebUI.
                 if (words.Count <= 3 && target.NewCount > 0) await api.MarkWishlistSeenAsync(target.WishlistId, ct);
+                return Program.CliExitCode.Success;
+            }
+            case "notes":
+            {
+                string? line = Option(args, "--add"), text = Option(args, "--set");
+                if (line != null && text != null) throw new ArgumentException("Give --add or --set, not both.");
+                if (line != null) text = $"{target.Notes}\n{line}";
+                var noted = text == null ? target : await api.UpdateWishlistNotesAsync(target.WishlistId, text, ct);
+                if (Json(args)) WriteJson(noted);
+                else if (noted.Notes.Length > 0) Console.WriteLine(noted.Notes);
                 return Program.CliExitCode.Success;
             }
             case "add":
@@ -222,6 +236,7 @@ internal static class WishlistCommands
             : Flag(args, "--download") ? WishlistFoundAction.Download : settings.OnFound,
         Automatic = Flag(args, "--manual") ? false : Flag(args, "--automatic") ? true : settings.Automatic,
         SearchOnAdd = Flag(args, "--no-search-on-add") ? false : Flag(args, "--search-on-add") ? true : settings.SearchOnAdd,
+        ExportPath = Flag(args, "--no-export") ? null : Option(args, "--export") ?? settings.ExportPath,
         ProfileNames = profiles ?? settings.ProfileNames,
         DownloadSettings = DownloadSettingsPatchDtoMapper.Combine(settings.DownloadSettings, downloadSettings),
     };

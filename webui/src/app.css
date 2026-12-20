@@ -629,6 +629,7 @@ a.linkified { padding-block: 2px; }
 .wishlist-item-menu .submenu-panel .menu-item { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The settings scroll; the footer stays under them. */
 .wishlist-settings { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.wishlist-settings-error { flex: none; padding: 10px 16px 0; font-size: var(--font-sm); margin: 0; overflow-wrap: anywhere; }
 .wishlist-settings-name { flex: none; display: grid; gap: 6px; padding: 16px 16px 0; color: var(--muted); font-size: var(--font-sm); }
 .wishlist-settings-name .field { width: 100%; min-height: 36px; padding: 6px 12px; font-size: var(--font-md); }
 .wishlist-settings-panel { min-height: 0; overflow-y: auto; overscroll-behavior: contain; flex: 1; display: grid; grid-auto-rows: max-content; align-content: start; gap: 12px; padding: 16px; }
@@ -640,6 +641,9 @@ a.linkified { padding-block: 2px; }
 .wishlist-settings-title .field { width: min(320px, 60vw); min-height: 34px; margin: -3px 0; padding: 4px 10px; font: inherit; }
 .wishlist-settings .setting-rows > li { padding-inline: 14px; }
 /* Outweighs the tabs' own bottom margin: the dialog's gap spaces them. */
+.wishlist-settings .setting-rows > .wishlist-export { grid-template-columns: minmax(0, 1fr); }
+.wishlist-export .field { width: 100%; min-height: 34px; padding: 4px 10px; }
+.setting-rows .wishlist-export-error { color: var(--danger); }
 .wishlist-settings-footer { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--panel-border); }
 .wishlist-settings-footer > .danger:first-child { margin-right: auto; }
 .wishlist-settings-confirm { margin-right: auto; color: var(--muted); font-size: var(--font-sm); }
@@ -661,8 +665,8 @@ a.linkified { padding-block: 2px; }
   .sidebar-nav [data-page="wishlists"] { display: none; }
   .wishlist-heading { flex-wrap: wrap; gap: 4px; }
   .wishlist-heading-title, .wishlist-heading-actions { display: contents; }
-  /* The name fills the first row beside its two icon buttons. */
-  .wishlist-heading h2 { flex: 1 1 calc(100% - 84px); max-width: none; }
+  /* The name fills the first row beside its three icon buttons. */
+  .wishlist-heading h2 { flex: 1 1 calc(100% - 124px); max-width: none; }
   .wishlist-heading .wishlist-settings-button { order: 1; }
   .wishlist-heading .page-summary { display: block; order: 3; flex: 1 1 80px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* A row's wider control goes under its text. */
