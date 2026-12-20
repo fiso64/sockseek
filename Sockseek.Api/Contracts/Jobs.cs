@@ -209,6 +209,8 @@ public enum JobActivityPhase
     SearchingFallback = 12,
     DownloadingFallback = 13,
     ProcessingFallback = 14,
+    /// <summary>Nobody answered; searching again with wildcards, to get past phrases the server blocks.</summary>
+    SearchingWildcards = 15,
 }
 
 /// <summary>Terminal result for completed jobs.</summary>

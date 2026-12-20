@@ -12490,7 +12490,7 @@ export interface components {
             problem?: null | string;
         };
         /** @enum {unknown} */
-        JobActivityPhase: "None" | "WaitingForSearchConcurrency" | "SearchRateLimited" | "Searching" | "ProcessingSearchResults" | "Extracting" | "Downloading" | "RetrievingFolder" | "RunningChildren" | "Organizing" | "RunningOnComplete" | "RunningFallback" | "SearchingFallback" | "DownloadingFallback" | "ProcessingFallback";
+        JobActivityPhase: "None" | "WaitingForSearchConcurrency" | "SearchRateLimited" | "Searching" | "ProcessingSearchResults" | "Extracting" | "Downloading" | "RetrievingFolder" | "RunningChildren" | "Organizing" | "RunningOnComplete" | "RunningFallback" | "SearchingFallback" | "DownloadingFallback" | "ProcessingFallback" | "SearchingWildcards";
         /** @enum {unknown} */
         JobCancellationSource: "None" | "UserRequestedJob" | "ParentJob" | "UserRequestedWorkflow" | "UserRequestedAllJobs" | "InternalEngine";
         JobDeltaDto: {
@@ -12962,7 +12962,7 @@ export interface components {
                             /** @enum {unknown} */
                             lifecycleState: "Pending" | "Running" | "AwaitingSelection" | "Terminal";
                             /** @enum {unknown} */
-                            activityPhase: "None" | "WaitingForSearchConcurrency" | "SearchRateLimited" | "Searching" | "ProcessingSearchResults" | "Extracting" | "Downloading" | "RetrievingFolder" | "RunningChildren" | "Organizing" | "RunningOnComplete" | "RunningFallback" | "SearchingFallback" | "DownloadingFallback" | "ProcessingFallback";
+                            activityPhase: "None" | "WaitingForSearchConcurrency" | "SearchRateLimited" | "Searching" | "ProcessingSearchResults" | "Extracting" | "Downloading" | "RetrievingFolder" | "RunningChildren" | "Organizing" | "RunningOnComplete" | "RunningFallback" | "SearchingFallback" | "DownloadingFallback" | "ProcessingFallback" | "SearchingWildcards";
                             /** Format: date-time */
                             activityUntilUtc?: null | string;
                             /** @enum {unknown} */
@@ -13055,7 +13055,7 @@ export interface components {
                         /** @enum {unknown} */
                         lifecycleState: "Pending" | "Running" | "AwaitingSelection" | "Terminal";
                         /** @enum {unknown} */
-                        activityPhase: "None" | "WaitingForSearchConcurrency" | "SearchRateLimited" | "Searching" | "ProcessingSearchResults" | "Extracting" | "Downloading" | "RetrievingFolder" | "RunningChildren" | "Organizing" | "RunningOnComplete" | "RunningFallback" | "SearchingFallback" | "DownloadingFallback" | "ProcessingFallback";
+                        activityPhase: "None" | "WaitingForSearchConcurrency" | "SearchRateLimited" | "Searching" | "ProcessingSearchResults" | "Extracting" | "Downloading" | "RetrievingFolder" | "RunningChildren" | "Organizing" | "RunningOnComplete" | "RunningFallback" | "SearchingFallback" | "DownloadingFallback" | "ProcessingFallback" | "SearchingWildcards";
                         /** Format: date-time */
                         activityUntilUtc?: null | string;
                         /** @enum {unknown} */
@@ -15096,7 +15096,7 @@ export interface components {
                         /** @enum {unknown} */
                         lifecycleState: "Pending" | "Running" | "AwaitingSelection" | "Terminal";
                         /** @enum {unknown} */
-                        activityPhase: "None" | "WaitingForSearchConcurrency" | "SearchRateLimited" | "Searching" | "ProcessingSearchResults" | "Extracting" | "Downloading" | "RetrievingFolder" | "RunningChildren" | "Organizing" | "RunningOnComplete" | "RunningFallback" | "SearchingFallback" | "DownloadingFallback" | "ProcessingFallback";
+                        activityPhase: "None" | "WaitingForSearchConcurrency" | "SearchRateLimited" | "Searching" | "ProcessingSearchResults" | "Extracting" | "Downloading" | "RetrievingFolder" | "RunningChildren" | "Organizing" | "RunningOnComplete" | "RunningFallback" | "SearchingFallback" | "DownloadingFallback" | "ProcessingFallback" | "SearchingWildcards";
                         /** Format: date-time */
                         activityUntilUtc?: null | string;
                         /** @enum {unknown} */
@@ -15189,7 +15189,7 @@ export interface components {
                     /** @enum {unknown} */
                     lifecycleState: "Pending" | "Running" | "AwaitingSelection" | "Terminal";
                     /** @enum {unknown} */
-                    activityPhase: "None" | "WaitingForSearchConcurrency" | "SearchRateLimited" | "Searching" | "ProcessingSearchResults" | "Extracting" | "Downloading" | "RetrievingFolder" | "RunningChildren" | "Organizing" | "RunningOnComplete" | "RunningFallback" | "SearchingFallback" | "DownloadingFallback" | "ProcessingFallback";
+                    activityPhase: "None" | "WaitingForSearchConcurrency" | "SearchRateLimited" | "Searching" | "ProcessingSearchResults" | "Extracting" | "Downloading" | "RetrievingFolder" | "RunningChildren" | "Organizing" | "RunningOnComplete" | "RunningFallback" | "SearchingFallback" | "DownloadingFallback" | "ProcessingFallback" | "SearchingWildcards";
                     /** Format: date-time */
                     activityUntilUtc?: null | string;
                     /** @enum {unknown} */
@@ -15880,7 +15880,7 @@ export interface components {
                             /** @enum {unknown} */
                             lifecycleState: "Pending" | "Running" | "AwaitingSelection" | "Terminal";
                             /** @enum {unknown} */
-                            activityPhase: "None" | "WaitingForSearchConcurrency" | "SearchRateLimited" | "Searching" | "ProcessingSearchResults" | "Extracting" | "Downloading" | "RetrievingFolder" | "RunningChildren" | "Organizing" | "RunningOnComplete" | "RunningFallback" | "SearchingFallback" | "DownloadingFallback" | "ProcessingFallback";
+                            activityPhase: "None" | "WaitingForSearchConcurrency" | "SearchRateLimited" | "Searching" | "ProcessingSearchResults" | "Extracting" | "Downloading" | "RetrievingFolder" | "RunningChildren" | "Organizing" | "RunningOnComplete" | "RunningFallback" | "SearchingFallback" | "DownloadingFallback" | "ProcessingFallback" | "SearchingWildcards";
                             /** Format: date-time */
                             activityUntilUtc?: null | string;
                             /** @enum {unknown} */
@@ -15973,7 +15973,7 @@ export interface components {
                         /** @enum {unknown} */
                         lifecycleState: "Pending" | "Running" | "AwaitingSelection" | "Terminal";
                         /** @enum {unknown} */
-                        activityPhase: "None" | "WaitingForSearchConcurrency" | "SearchRateLimited" | "Searching" | "ProcessingSearchResults" | "Extracting" | "Downloading" | "RetrievingFolder" | "RunningChildren" | "Organizing" | "RunningOnComplete" | "RunningFallback" | "SearchingFallback" | "DownloadingFallback" | "ProcessingFallback";
+                        activityPhase: "None" | "WaitingForSearchConcurrency" | "SearchRateLimited" | "Searching" | "ProcessingSearchResults" | "Extracting" | "Downloading" | "RetrievingFolder" | "RunningChildren" | "Organizing" | "RunningOnComplete" | "RunningFallback" | "SearchingFallback" | "DownloadingFallback" | "ProcessingFallback" | "SearchingWildcards";
                         /** Format: date-time */
                         activityUntilUtc?: null | string;
                         /** @enum {unknown} */

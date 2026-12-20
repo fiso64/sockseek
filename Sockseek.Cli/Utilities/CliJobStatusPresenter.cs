@@ -47,6 +47,7 @@ internal static class CliJobStatusPresenter
             JobActivityPhase.WaitingForSearchConcurrency => Active("waiting search", ConsoleColor.DarkGray),
             JobActivityPhase.SearchRateLimited => Active("rate limited", ConsoleColor.DarkGray),
             JobActivityPhase.Searching => Active("searching"),
+            JobActivityPhase.SearchingWildcards => Active("searching wildcards"),
             JobActivityPhase.ProcessingSearchResults => Active("processing results"),
             JobActivityPhase.Extracting => Active("extracting"),
             JobActivityPhase.Downloading => Active("downloading"),

@@ -99,7 +99,8 @@ Search
   These apply to the searches Sockseek sends to the Soulseek network.
 
   --search-timeout <ms>           Stop a search attempt after this long without an accepted
-                                  response (default: 15000; 5000 for automatic downloads)
+                                  response (default: 15000; 5000 for automatic downloads).
+                                  Fallback searches stop after at most 5000.
   --response-limit <num>          Max accepted peer responses per search attempt (default: 250)
   --concurrent-searches <num>     Max concurrent Soulseek searches (default: 2)
   --searches-per-time <num>       Max searches per time interval. Higher values may cause
@@ -109,6 +110,18 @@ Search
                                   See `--help notes`. (default: 220)
   --[no-]remove-special-chars     Remove special characters from Soulseek search terms
                                   (default: on)
+
+  --fallback-level <0-4>          Try other searches when no results are found. Applies to
+                                  manual searches and automatic downloads.
+                                  0: normal searches only
+                                  1: retry with the first artist, without feat./ft. credits
+                                  2: also try each remaining artist
+                                  3: also search with wildcards, to get past phrases the
+                                  server blocks (default)
+                                  4: also try broader searches for artist/album/title only and
+                                  relax length requirements.
+  --max-fallback-attempts <num>   Maximum fallback searches when no results are found (default: 8)
+  -d, --desperate                 Equivalent to --fallback-level 4
 
 Filtering & Ranking
   Required conditions filter search results; preferred conditions rank the files that remain.
@@ -206,18 +219,7 @@ Automatic Downloads
     --fast-search-delay <ms>        Delay before accepting fast-search candidates (default: 300)
     --fast-search-min-up-speed <n>  Minimum upload speed for fast-search candidates (default: 1)
 
-  Fallbacks
-
-    --fallback-level <0-4>          Try other searches when no results are found.
-                                    0: normal searches only
-                                    1: retry with the first artist, without feat./ft. credits
-                                    2: also try each remaining artist
-                                    3: also search with wildcards, to get past phrases the
-                                    server blocks (default; 0 for search-bar searches)
-                                    4: also try broader searches for artist/album/title only and
-                                    relax length requirements.
-    --max-fallback-attempts <num>   Maximum fallback searches when no results are found (default: 8)
-    -d, --desperate                 Equivalent to --fallback-level 4
+  yt-dlp Fallback
 
     --yt-dlp-fallback               Use yt-dlp to download songs that weren't found on
                                     Soulseek. yt-dlp must be available from the command line.
@@ -1134,7 +1136,7 @@ Troubleshooting and tips
       Some things to try:
       - Clean up your inputs when they contain uncommon names or artist spellings, for example, with
         options like --regex and --remove-ft. See also the next section.
-      - Set --fallback-level 3. This will make Sockseek launch additional searches (e.g. without the
+      - Set --fallback-level 4. This will make Sockseek launch broader searches (e.g. without the
         artist name) whenever it receives no results. Note that this can make searches slower and
         sometimes results in more incorrect files getting downloaded.
       Use --print results-full to inspect what Soulseek returned without downloading anything.

@@ -41,7 +41,7 @@
   import { contextMenu, copyEntry, type MenuEntries } from '../../lib/menu.svelte';
   import { copySoulseekLink, formatSoulseekLink } from '../users/soulseek-link';
   import { inUserFilesEntry, peerFolderLines, userSubmenu } from '../users/user-menu';
-  import { alternativeViewModes, directoryTotals, editableSearchDraft, hasPlainWord, isGroupSearchMode, searchModeFamily, searchModeLabel, wildcardWords, type SearchDraft, type SearchResultMode } from './model';
+  import { alternativeViewModes, directoryTotals, editableSearchDraft, isGroupSearchMode, searchModeFamily, searchModeLabel, type SearchDraft, type SearchResultMode } from './model';
   import { progressiveCount } from '../../lib/progressive.svelte';
   import { notify } from '../../lib/notifications.svelte';
   import { activateOnKey } from '../../lib/text-selection';
@@ -151,7 +151,7 @@
 
   let status = $derived(liveJob?.lifecycle ?? viewState.job?.lifecycle);
   let searching = $derived(status?.lifecycleState !== 'Terminal'
-    && status?.activityPhase === 'Searching');
+    && (status?.activityPhase === 'Searching' || status?.activityPhase === 'SearchingWildcards'));
   let filterText = $state('');
   let highlight = $derived(filterPattern(viewState.summary?.filterText));
   let optionFilter = $state('');
@@ -330,31 +330,22 @@
     return `${formatCountWithNoun(count, 'file')} received, but none match the current ${filterText.trim() ? 'text filter or ' : ''}${groupMode ? 'conditions and grouping requirements' : 'result conditions'}.`;
   }
 
-  // Either field can be loosened only while the other still has a word that peers answer.
-  let looserSearches = $derived.by(() => {
-    const draft = viewState.draft;
-    if (draft?.mode !== 'split' || !draft.artist.trim() || !draft.title.trim()) return [];
-    const title = wildcardWords(draft.title);
-    return [
-      ...hasPlainWord(draft.title) ? [{ id: 'search-without-artist', label: 'searching without the artist', change: { artist: '' } }] : [],
-      ...hasPlainWord(draft.artist) && title !== draft.title
-        ? [{ id: 'search-wildcard-title', label: 'a wildcard search', change: { title } }] : [],
-    ];
-  });
+  let canSearchWithoutArtist = $derived(viewState.draft?.mode === 'split'
+    && Boolean(viewState.draft.artist.trim() && viewState.draft.title.trim()));
 
   // The new search keeps this view's conditions, edits included.
-  function searchLoosely(change: Partial<SearchDraft>): void {
+  function searchWithoutArtist(): void {
     const draft = viewState.draft!;
     let searchSettings = draft.searchSettings;
     try {
       if (baseline && baselineConditions) searchSettings = mergeSearchSettings(baseline.effectiveSearchSettings,
         searchConditionsPatch(draft.resultMode, baselineConditions, conditions));
     } catch (error) {
-      notify({ key: 'looser-search', tone: 'error', title: 'Search failed', details: [error instanceof Error ? error.message : String(error)] });
+      notify({ key: 'search-without-artist', tone: 'error', title: 'Search failed', details: [error instanceof Error ? error.message : String(error)] });
       return;
     }
     onsearch({
-      ...editableSearchDraft(draft), ...change, searchSettings,
+      ...editableSearchDraft(draft), artist: '', searchSettings,
       profileNames: viewProfileNames.length ? [...viewProfileNames] : draft.profileNames,
     });
   }
@@ -1277,13 +1268,9 @@
       {@const filtered = receivedFileCount() > 0}
       <EmptyState class="search-results-empty" title={emptyResultsHeading()}>
         {#if retentionNotice || searching || settled}{emptyResultsDetail()}{/if}
-        <!-- "a or b", "a, b, or c" -->
-        {@const separator = (index: number) => !index && !filtered ? '' : index < looserSearches.length - 1 ? ', '
-          : index && filtered ? ', or ' : ' or '}
-        {#if settled && (filtered || looserSearches.length)}
+        {#if settled && (filtered || canSearchWithoutArtist)}
           <span class="search-empty-hint" data-testid="search-empty-hint">
-            Try {#if filtered}removing a filter{/if}{#each looserSearches as { id, label, change }, index (id)}{separator(index)}<button type="button" class="text-link" data-testid={id}
-              onclick={() => searchLoosely(change)}>{label}</button>{/each}.
+            Try {#if filtered}removing a filter{#if canSearchWithoutArtist}{', or '}{/if}{/if}{#if canSearchWithoutArtist}<button type="button" class="text-link" data-testid="search-without-artist" onclick={searchWithoutArtist}>{filtered ? 'search' : 'searching'} without the artist</button>{/if}.
           </span>
         {/if}
       </EmptyState>

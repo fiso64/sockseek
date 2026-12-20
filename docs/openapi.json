@@ -15789,7 +15789,8 @@
           "RunningFallback",
           "SearchingFallback",
           "DownloadingFallback",
-          "ProcessingFallback"
+          "ProcessingFallback",
+          "SearchingWildcards"
         ]
       },
       "JobCancellationSource": {
@@ -17802,7 +17803,8 @@
                                 "RunningFallback",
                                 "SearchingFallback",
                                 "DownloadingFallback",
-                                "ProcessingFallback"
+                                "ProcessingFallback",
+                                "SearchingWildcards"
                               ]
                             },
                             "activityUntilUtc": {
@@ -18176,7 +18178,8 @@
                             "RunningFallback",
                             "SearchingFallback",
                             "DownloadingFallback",
-                            "ProcessingFallback"
+                            "ProcessingFallback",
+                            "SearchingWildcards"
                           ]
                         },
                         "activityUntilUtc": {
@@ -25610,7 +25613,8 @@
                             "RunningFallback",
                             "SearchingFallback",
                             "DownloadingFallback",
-                            "ProcessingFallback"
+                            "ProcessingFallback",
+                            "SearchingWildcards"
                           ]
                         },
                         "activityUntilUtc": {
@@ -25984,7 +25988,8 @@
                         "RunningFallback",
                         "SearchingFallback",
                         "DownloadingFallback",
-                        "ProcessingFallback"
+                        "ProcessingFallback",
+                        "SearchingWildcards"
                       ]
                     },
                     "activityUntilUtc": {
@@ -28394,7 +28399,8 @@
                                 "RunningFallback",
                                 "SearchingFallback",
                                 "DownloadingFallback",
-                                "ProcessingFallback"
+                                "ProcessingFallback",
+                                "SearchingWildcards"
                               ]
                             },
                             "activityUntilUtc": {
@@ -28768,7 +28774,8 @@
                             "RunningFallback",
                             "SearchingFallback",
                             "DownloadingFallback",
-                            "ProcessingFallback"
+                            "ProcessingFallback",
+                            "SearchingWildcards"
                           ]
                         },
                         "activityUntilUtc": {

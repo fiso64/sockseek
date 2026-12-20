@@ -9,7 +9,7 @@ export function automaticJobCountStats(job: JobSummaryDto): string[] {
   const values: string[] = [];
   const terminal = job.lifecycle.lifecycleState === 'Terminal';
   const discovering = job.lifecycle.lifecycleState === 'AwaitingSelection' || job.lifecycle.lifecycleState === 'Running'
-    && ['WaitingForSearchConcurrency', 'SearchRateLimited', 'Searching', 'ProcessingSearchResults'].includes(job.lifecycle.activityPhase ?? '');
+    && ['WaitingForSearchConcurrency', 'SearchRateLimited', 'Searching', 'SearchingWildcards', 'ProcessingSearchResults'].includes(job.lifecycle.activityPhase ?? '');
   const directory = job.display.kind === 'Album' || job.display.kind === 'RemoteDirectory';
   const noun = directory ? 'file' : job.display.kind === 'SongGroups' ? 'song'
     : job.display.kind === 'AlbumGroups' ? 'album' : job.display.kind === 'JobList' ? 'job' : null;
@@ -78,7 +78,7 @@ export function jobRowFact(job: JobSummaryDto): string {
   const total = Number(stats.memberCount ?? (directory ? stats.fileCount : NaN));
   // Zero before discovery finishes is not an empty download plan; the status says what it is doing.
   if (!noun || !Number.isFinite(total) || total <= 0 && kind !== 'JobList'
-    || state === 'Running' && ['WaitingForSearchConcurrency', 'SearchRateLimited', 'Searching', 'ProcessingSearchResults'].includes(job.lifecycle.activityPhase ?? '')) return '';
+    || state === 'Running' && ['WaitingForSearchConcurrency', 'SearchRateLimited', 'Searching', 'SearchingWildcards', 'ProcessingSearchResults'].includes(job.lifecycle.activityPhase ?? '')) return '';
   if (state !== 'Terminal') return state === 'Running'
     ? `${formatCount(Number(stats.completedMemberCount ?? 0))} / ${formatCount(total)}` : formatCountWithNoun(total, noun);
   if (outcome === 'Succeeded') return directory && Number(stats.knownBytes) > 0 ? formatBytes(Number(stats.knownBytes)) : formatCountWithNoun(total, noun);

@@ -2,7 +2,7 @@ import { jobSummary } from './job-fixture';
 import { expect, it, vi } from 'vitest';
 import { DaemonApiClient } from '../src/api/client';
 import { DaemonHttpClient } from '../src/api/http';
-import { albumQuery, defaultSortOrder, mergedSearchQuery, editableSearchDraft, emptySearchDraft, hasPlainWord, parseSearchResultMode, searchJobDraft, searchJobPath, songQuery, wildcardWords, type SearchResultMode } from '../src/domains/search/model';
+import { albumQuery, defaultSortOrder, mergedSearchQuery, editableSearchDraft, emptySearchDraft, parseSearchResultMode, searchJobDraft, searchJobPath, songQuery, type SearchResultMode } from '../src/domains/search/model';
 import { showsSearchResults } from '../src/domains/jobs/presentation';
 
 it.each([
@@ -178,15 +178,3 @@ it.each<SearchResultMode>(['generic', 'track', 'album', 'song-groups', 'album-gr
     for (const [, body] of post.mock.calls) expect(body).not.toHaveProperty('includeFullResults');
   },
 );
-
-it.each([
-  ['Sunny Side', '*unny *ide', false],
-  ['Part of a (Live)', '*art *f a *ive)', true],
-  ['*unny Élan 99', '*unny *lan *9', false],
-  ['Don\'t', '*on\'t', false],
-])('wildcards the first letter of each word of %s', (text, expected, plain) => {
-  expect(wildcardWords(text)).toBe(expected);
-  expect(wildcardWords(expected)).toBe(expected);
-  expect(hasPlainWord(text)).toBe(true);
-  expect(hasPlainWord(expected)).toBe(plain);
-});

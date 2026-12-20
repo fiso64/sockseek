@@ -1671,6 +1671,7 @@ internal static partial class Program
             JobActivityPhase.RetrievingFolder => JobActivityPhase.RetrievingFolder,
             JobActivityPhase.RunningChildren => JobActivityPhase.RunningChildren,
             JobActivityPhase.Searching => JobActivityPhase.Searching,
+            JobActivityPhase.SearchingWildcards => JobActivityPhase.SearchingWildcards,
             JobActivityPhase.WaitingForSearchConcurrency => JobActivityPhase.WaitingForSearchConcurrency,
             JobActivityPhase.SearchRateLimited => JobActivityPhase.SearchRateLimited,
             JobActivityPhase.ProcessingSearchResults => JobActivityPhase.ProcessingSearchResults,

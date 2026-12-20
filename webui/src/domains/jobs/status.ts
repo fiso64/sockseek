@@ -45,6 +45,7 @@ export function jobActivityLabel(lifecycle: JobLifecycle, kind: JobSummaryDto['d
       ? `Search resumes at ${resumeTimeFormat.format(new Date(lifecycle.activityUntilUtc))}`
       : 'Search rate limited';
     case 'Searching': return 'Searching';
+    case 'SearchingWildcards': return 'Trying wildcards';
     case 'ProcessingSearchResults': return kind === 'Search' ? 'Preparing results' : 'Choosing results';
     case 'Extracting': return 'Importing';
     case 'Downloading': return transfer && !transfer.status.isTerminal

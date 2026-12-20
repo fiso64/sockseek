@@ -144,6 +144,10 @@ public partial class Searcher : IDisposable
                 => CreateSearchOptions(search, timeout, requireDownloadablePeer: false,
                     responseFilter: _ => true,
                     fileFilter: _ => true);
+            SearchOptions OptionsForAttempt(SearchAttempt attempt)
+                => attempt.WildcardMatch is { } match
+                    ? TrackSearchOptions(search, attempt.Timeout, match, job.NetworkQuery, readOnly: true, activityJob.Discovery!.Rejections)
+                    : Options(attempt.Timeout);
 
             // A search the user started does not queue behind a list's searches.
             // The server's rate limit, in RunSearchAttempt, still applies to it.
@@ -159,7 +163,7 @@ public partial class Searcher : IDisposable
                     await RunSearchAttempt(SearchQuery.FromText(job.QueryText), Options(search.SearchTimeout),
                         session.AddResponse, ct, activityJob, onSearch);
                 else
-                    await RunSearchAttempts(job.NetworkQuery, session, attempt => Options(attempt.Timeout),
+                    await RunSearchAttempts(job.NetworkQuery, session, OptionsForAttempt,
                         session.AddResponse, search, ct, activityJob, onSearch);
             }
             finally { if (queued) concurrencySemaphore.Release(); }
@@ -723,12 +727,13 @@ public partial class Searcher : IDisposable
             await Task.WhenAll(batches[i].Select(attempt => RunSearchAttempt(
                 attempt.Query,
                 getSearchOptions(attempt),
-                responseHandler, ct, ownerJob, onSearch)));
+                responseHandler, ct, ownerJob, onSearch,
+                attempt.WildcardMatch == null ? JobActivityPhase.Searching : JobActivityPhase.SearchingWildcards)));
         }
     }
 
     private async Task RunSearchAttempt(SearchQuery query, SearchOptions options, Action<SearchResponse> responseHandler,
-        CancellationToken ct, Job ownerJob, Action? onSearch = null)
+        CancellationToken ct, Job ownerJob, Action? onSearch = null, JobActivityPhase phase = JobActivityPhase.Searching)
     {
         while (true)
         {
@@ -747,11 +752,11 @@ public partial class Searcher : IDisposable
                 () =>
                 {
                     if (ownerJob.ActivityPhase == JobActivityPhase.SearchRateLimited)
-                        ownerJob.UpdateActivity(JobActivityPhase.Searching);
+                        ownerJob.UpdateActivity(phase);
                     searchEvents.RaiseSearchResumed();
                 },
                 ct);
-            ownerJob.UpdateActivity(JobActivityPhase.Searching);
+            ownerJob.UpdateActivity(phase);
             onSearch?.Invoke();
             try
             {

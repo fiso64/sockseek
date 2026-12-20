@@ -39,7 +39,7 @@ public class JsonStreamProgressReporter
         {
             if (change.Job.Payload is SongJobSnapshotPayload song)
             {
-                if (EnteredSearch(change.Job.Id, change.ActivityPhase == JobActivityPhase.Searching))
+                if (EnteredSearch(change.Job.Id, change.ActivityPhase is JobActivityPhase.Searching or JobActivityPhase.SearchingWildcards))
                     ReportSearchStart(song.Query);
                 else if (change.IsTerminal)
                     ReportStateChanged(change.Job, song);
@@ -65,7 +65,7 @@ public class JsonStreamProgressReporter
 
             foreach (var job in update.ChangedJobs.Where(job => job.Display.Kind == ServerJobKind.Song))
             {
-                if (EnteredSearch(job.JobId, job.Lifecycle.ActivityPhase == JobActivityPhase.Searching))
+                if (EnteredSearch(job.JobId, job.Lifecycle.ActivityPhase is JobActivityPhase.Searching or JobActivityPhase.SearchingWildcards))
                     ReportSearchStart(job);
                 if (job.Lifecycle.LifecycleState == JobLifecycleState.Terminal)
                     ReportStateChanged(job);

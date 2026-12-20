@@ -66,15 +66,15 @@ public sealed class JobSettingsComposerTests
         Assert.AreEqual(5_000, picked.SearchTimeout);
         Assert.IsFalse(manual.Settings.Search.PreferCommonTrackCount);
         Assert.AreEqual(15_000, manual.Settings.Search.SearchTimeout);
-        Assert.AreEqual(0, manual.Settings.Search.FallbackLevel);
+        Assert.AreEqual(3, manual.Settings.Search.FallbackLevel);
         Assert.AreEqual("built-in", manual.Provenance["Search.SearchTimeout"]);
 
         var configured = new JobSettingsComposer(null, ProfileCatalog.Empty,
-            operatorDefault: new SettingsPatch([new("Search.PreferCommonTrackCount", true), new("Search.SearchTimeout", 30_000), new("Search.FallbackLevel", 3)]));
+            operatorDefault: new SettingsPatch([new("Search.PreferCommonTrackCount", true), new("Search.SearchTimeout", 30_000), new("Search.FallbackLevel", 0)]));
         SearchSettings overridden = configured.Compose(new DownloadSettings(), manualSearch).Search;
         Assert.IsTrue(overridden.PreferCommonTrackCount);
         Assert.AreEqual(30_000, overridden.SearchTimeout);
-        Assert.AreEqual(3, overridden.FallbackLevel);
+        Assert.AreEqual(0, overridden.FallbackLevel);
     }
 
     [TestMethod]

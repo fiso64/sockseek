@@ -322,13 +322,39 @@ public class SearchFallbackTests
     public void Planner_LevelThreeWildcardsOneFieldAtATimeForUnansweredSearches()
     {
         var attempts = SearchAttemptPlanner.Create(new SongQuery { Artist = "Some Artist,Guest", Title = "A Good Tune" },
-            new SearchSettings { FallbackLevel = 3 }).SelectMany(x => x).Where(x => x.OnlyWhenUnanswered).ToArray();
+            new SearchSettings { FallbackLevel = 3 }).Single(batch => batch.Any(x => x.OnlyWhenUnanswered));
 
         CollectionAssert.AreEqual(new[] { "*ome *rtist a good tune", "some artist a *ood *une" },
             attempts.Select(x => x.Query.SearchText).ToArray());
         Assert.IsTrue(attempts[0].Conditions.StrictArtist && attempts[1].Conditions.StrictTitle);
+        Assert.IsTrue(attempts.All(x => x.Timeout == 5_000));
         Assert.IsFalse(SearchAttemptPlanner.Create(new SongQuery { Title = "A Good Tune" }, new SearchSettings { FallbackLevel = 3 })
             .SelectMany(x => x).Any(x => x.OnlyWhenUnanswered));
+    }
+
+    [TestMethod]
+    public async Task ManualSearch_BlockedArtist_KeepsOnlyWildcardResultsByThatArtist()
+    {
+        var client = new MockSoulseekClient([]);
+        var queries = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        client.SearchHandler = (query, receive, options, _) =>
+        {
+            queries.Enqueue(query.SearchText);
+            if (query.SearchText == "*arbor adventure")
+                foreach (var response in new[] { Response("Harbor", "Adventure", user: "Match"), Response("Barbor", "Adventure", user: "Other") })
+                {
+                    var files = response.Files.Where(file => options.FileFilter!(file)).ToList();
+                    receive(new SearchResponse(response.Username, 1, true, 1000, 0, files));
+                }
+            return Task.FromResult<Search>(null!);
+        };
+        using var searcher = CreateSearcher(client);
+        var job = new SearchJob(new SongQuery { Artist = "Harbor", Title = "Adventure" });
+
+        await searcher.Search(job, new SearchSettings(), CancellationToken.None);
+
+        CollectionAssert.AreEquivalent(new[] { "harbor adventure", "*arbor adventure", "harbor *dventure" }, queries);
+        Assert.AreEqual("Match", job.RawSnapshot().Single().Username);
     }
 
     [TestMethod]

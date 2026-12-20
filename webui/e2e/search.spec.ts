@@ -1131,19 +1131,6 @@ test('distinguishes waiting for peers from a completed search with no returned f
   }
   await expect(loading).toHaveCount(0);
   await expect(page.locator('.search-results-empty')).toHaveText('No resultsNo files were returned by peers.');
-
-  // With an artist and a title, either can be loosened. Not both: peers ignore a search of wildcards alone.
-  await page.unrouteAll();
-  await chooseSearchMode(page, 'Album Search');
-  await page.locator('#global-search-simple').fill('Some Band - Sunny Side');
-  await page.keyboard.press('Enter');
-  await expect(page.getByTestId('search-without-artist')).toBeVisible();
-  const submitted = page.waitForRequest(request => request.method() === 'POST' && new URL(request.url()).pathname === '/api/jobs');
-  await page.getByTestId('search-wildcard-title').click();
-  expect((await submitted).postData()).toContain('*unny *ide');
-  await expect(page.locator('.search-results-empty')).toBeVisible();
-  await expect(page.getByTestId('search-empty-hint')).toHaveCount(0);
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('*unny *ide');
 });
 
 test('asks which suggestion index to download before downloading one', async ({ page, daemon }) => {
