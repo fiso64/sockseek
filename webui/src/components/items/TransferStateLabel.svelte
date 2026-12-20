@@ -24,11 +24,14 @@
   const localPath = $derived(transferLocalPath(transfer));
   let message = $derived(transfer.detail ?? transfer.job?.lifecycle.failureMessage);
   let expanded = $state(false);
-  let technicalDetails = $derived(open && expanded && transfer.job?.lifecycle.hasFailureDetail && transfer.job.jobId
-    ? daemonApi.getJobFailureDetail(transfer.job.jobId) : undefined);
+  // Read once a dialog: a live job hands this label a new transfer with every update, so each
+  // read follows only the job it is about.
+  let failureJobId = $derived(open && expanded && transfer.job?.lifecycle.hasFailureDetail ? transfer.job.jobId : null);
+  let technicalDetails = $derived(failureJobId ? daemonApi.getJobFailureDetail(failureJobId) : undefined);
   // The tally lives on the job's detail, read only when this dialog opens.
-  let rejections = $derived(open && transfer.job?.lifecycle.failureReason === 'NoMatchingResults' && transfer.job.jobId
-    ? daemonApi.getJob(transfer.job.jobId).then(detail => rejectionLines(detail.payload), () => []) : undefined);
+  let rejectedJobId = $derived(open && transfer.job?.lifecycle.failureReason === 'NoMatchingResults' ? transfer.job.jobId : null);
+  let rejections = $derived(rejectedJobId
+    ? daemonApi.getJob(rejectedJobId).then(detail => rejectionLines(detail.payload), () => []) : undefined);
   // A long queue is still one short badge.
   let queuePosition = $derived(transfer.queuePosition ? transfer.queuePosition > 999 ? '999+' : String(transfer.queuePosition) : '');
   let classes = $derived(`status-label transfer-state ${percent ? 'percent' : ''} ${transfer.tone ?? ''} ${isBusyTransfer(transfer) ? 'busy' : ''} ${queuePosition ? 'with-count' : ''} transfer-${transfer.direction ?? 'download'} ${extraClass}`);

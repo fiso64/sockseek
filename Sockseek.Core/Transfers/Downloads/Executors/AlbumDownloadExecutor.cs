@@ -315,7 +315,7 @@ internal sealed class AlbumDownloadExecutor
                 state.RetrievedFolders.Add(chosenFolder.FolderPath);
             else
             {
-                Info(job, "album track count verification was cancelled; skipping folder");
+                Info(job, $"album track count verification was {(retrieval.RetrievalCancelled ? "cancelled" : "not possible: the folder could not be retrieved")}; skipping folder");
                 if (selection.WasPreselected)
                     return new(false, ReturnSelectedFolderToManualPicker(job, ctx, organizer, state, chosenFolder, JobOutcome.Failed(JobFailureReason.NoMatchingResults)));
 
@@ -381,7 +381,7 @@ internal sealed class AlbumDownloadExecutor
                 state.RetrievedFolders.Add(chosenFolder.FolderPath);
             else
             {
-                Info(job, "strict album quality verification was cancelled; skipping folder");
+                Info(job, $"strict album quality verification was {(retrieval.RetrievalCancelled ? "cancelled" : "not possible: the folder could not be retrieved")}; skipping folder");
                 if (selection.WasPreselected)
                     return new(false, ReturnSelectedFolderToManualPicker(job, ctx, organizer, state, chosenFolder, JobOutcome.Failed(JobFailureReason.NoMatchingResults)));
 

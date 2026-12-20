@@ -682,3 +682,31 @@ test('retries a failed automatic album track from its original peer and folder',
   const { readFile } = await import('node:fs/promises');
   expect(await readFile(path)).toHaveLength(128);
 });
+
+test('keeps the technical details of a failed file while the rest of its folder downloads', async ({ page, daemon }, testInfo) => {
+  const lookups: string[] = [];
+  page.on('request', request => { if (new URL(request.url()).pathname.endsWith('/failure-detail')) lookups.push(request.url()); });
+  await daemon.command('reject-next-download');
+  await daemon.command('hold-download');
+  await daemon.command('hold-art-download');
+  const entry = (name: string) => ({ target: { username: 'fixture-peer', filename: `Fixture\\${name}`, size: 128, extension: name.slice(name.lastIndexOf('.')) }, relativeDirectoryComponents: [] });
+  const response = await page.request.post('/api/jobs', { data: jobRequest('JobList', {
+    name: 'Failure details', options: { outputParentDir: testInfo.outputPath('g'), downloadSettings: { skip: { skipExisting: false } } },
+    jobs: [{ kind: 'RemoteDirectory', plan: { displayRoot: 'Fixture', totalKnownBytes: 384, entries: [entry('a.txt'), entry('b.txt'), entry('c.jpg')] } }],
+  }) });
+  const root = await response.json();
+  await page.goto(`/jobs/${root.jobId}`);
+  await page.locator('[data-testid="job-open"]').filter({ hasText: 'Fixture' }).click();
+  const failed = page.locator('.folder-file-row').getByRole('button', { name: 'Failed', exact: true });
+  await expect(failed).toBeVisible();
+  await failed.click();
+  const details = page.getByRole('dialog', { name: 'Transfer details' }).locator('details');
+  await details.locator('summary').click();
+  await expect(details.locator('p')).toContainText('TransferRejectedException');
+  // A live job hands the dialog a new transfer with each update; the details are read once.
+  await daemon.command('release-download');
+  // Whichever file started first was refused; the others go on.
+  await expect(page.locator('.folder-file-row').getByRole('button', { name: 'Complete', exact: true }).first()).toBeAttached();
+  await expect(details.locator('p')).toContainText('TransferRejectedException');
+  expect(lookups).toHaveLength(1);
+});
