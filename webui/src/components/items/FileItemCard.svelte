@@ -22,6 +22,8 @@
     preferred?: boolean;
     selectable?: boolean;
     keyboardKey?: string;
+    /** One of a long list: not laid out while outside the viewport. */
+    skipOffscreen?: boolean;
     transfer?: TransferPresentation;
     /** Shown left of the transfer state label. */
     retry?: Snippet;
@@ -43,6 +45,7 @@
     preferred = false,
     selectable = false,
     keyboardKey,
+    skipOffscreen = false,
     transfer,
     retry,
     actions,
@@ -58,6 +61,7 @@
 
 <article
   class="surface-card item-card result-card file-item-card"
+  class:skip-offscreen={skipOffscreen}
   class:locked
   class:selected={selected && !locked}
   class:preferred

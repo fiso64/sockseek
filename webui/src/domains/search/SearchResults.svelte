@@ -980,7 +980,7 @@
 {#snippet groupGroupCard(row: Extract<SearchRow, { kind: 'track-group' | 'album-group' }>)}
   {#if row.kind === 'track-group'}
     {@const representative = trackRepresentative(row.ref, row.value.representative)}
-    <section class:selected={isselected(row.ref)} class="panel group-result-group" data-keyboard-item={row.ref} data-range-disabled={representative.visibility === 'Locked' || undefined} tabindex="-1"
+    <section class:selected={isselected(row.ref)} class="panel group-result-group skip-offscreen" data-keyboard-item={row.ref} data-range-disabled={representative.visibility === 'Locked' || undefined} tabindex="-1"
       use:contextMenu={() => resultMenu({ ref: row.ref, username: representative.peer.username, path: representative.remoteFilename, folder: false,
         locked: representative.visibility === 'Locked', selected: isselected(row.ref), select: selected => ontoggle(row.ref, selected),
         more: [Number(row.value.optionCount) > 1 && { label: 'Choose another option…', onselect: () => onopenoptions(row.ref) }] })}>
@@ -1010,7 +1010,7 @@
     {@const files = children ? children.items.map((child) => folderFile(child.file, child.relativePath)) : [folderFile(directory.bestChild)]}
     {@const totals = directoryTotals(directory)}
     {@const retrieval = viewState.retrievals.get(directory.ref.ref)}
-    <section class:selected={albumFull(row.ref)} class:partial={albumPartial(row.ref)} class="panel group-result-group" data-keyboard-item={row.ref} data-range-disabled={directory.visibility === 'Locked' || undefined} tabindex="-1"
+    <section class:selected={albumFull(row.ref)} class:partial={albumPartial(row.ref)} class="panel group-result-group skip-offscreen" style:--files={files.length} data-keyboard-item={row.ref} data-range-disabled={directory.visibility === 'Locked' || undefined} tabindex="-1"
       use:contextMenu={() => resultMenu({ ref: row.ref, username: directory.peer.username, path: directory.ref.folderPath, folder: true,
         locked: directory.visibility === 'Locked', selected: albumFull(row.ref), select: selected => ontoggle(row.ref, selected),
         more: [Number(row.value.optionCount) > 1 && { label: 'Choose another option…', onselect: () => onopenoptions(row.ref) }] })}>
@@ -1314,7 +1314,7 @@
               {#each group.rows as row (row.ref)}
                 {#if row.kind === 'file'}
                   <FileItemCard {highlight}
-                    keyboardKey={row.ref}
+                    keyboardKey={row.ref} skipOffscreen
                     path={row.value.remoteFilename}
                     sizeBytes={Number(row.value.file.size)}
                     audio={audio(row.value.file)}
@@ -1348,7 +1348,7 @@
                 {#each group.rows as row (row.ref)}
                   {#if row.kind === 'file'}
                     <FileItemCard {highlight}
-                      keyboardKey={row.ref}
+                      keyboardKey={row.ref} skipOffscreen
                       path={row.value.remoteFilename}
                       sizeBytes={Number(row.value.file.size)}
                       audio={audio(row.value.file)}
@@ -1371,7 +1371,7 @@
                     {@const totals = directoryTotals(row.value)}
                     {@const retrieval = viewState.retrievals.get(row.ref)}
                     <FolderItemCard {highlight}
-                      keyboardKey={row.ref}
+                      keyboardKey={row.ref} skipOffscreen
                       contentsState={!row.value.ref.folderPath ? undefined : retrieval?.loading ? 'retrieving' : retrieval?.error ? 'failed' : row.value.retrievalState === 'Complete' ? 'complete' : 'partial'}
                       onloadfullcontents={() => onretrievedirectory(row.ref)}
                       path={row.value.ref.folderPath || 'Files without a folder'}

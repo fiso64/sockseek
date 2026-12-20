@@ -997,8 +997,10 @@ a.linkified { padding-block: 2px; }
   border-radius: var(--radius-lg);
 }
 .search-config-popover:where(.anchored) { position: fixed; z-index: 55; right: auto; overscroll-behavior: contain; }
+/* A grid with or without the panel: changing the display type rebuilds every result card. */
+.search-results-body { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; }
+.search-results-body.docked { grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; }
 /* Beside the results: in the page, following the scroll, above the selection bar when there is one. */
-.search-results-body.docked { display: grid; grid-template-columns: minmax(0, 1fr) 360px; align-items: start; gap: 20px; }
 .search-config-popover.docked {
   position: sticky; top: 16px; z-index: 5; width: auto; overscroll-behavior: contain;
   --docked-margin: 16px;
@@ -1746,6 +1748,9 @@ body:has(.floating-selection-actions) .search-config-popover.docked { --docked-m
   border-radius: var(--radius-lg);
   transition: border-color 120ms ease, background-color 120ms ease;
 }
+/* Near enough for cards not shown yet: a heading and a row for each file. */
+.result-card { --offscreen-size: auto calc(51px + var(--files, 1) * 40px); }
+.group-result-group { --offscreen-size: auto calc(81px + var(--files, 1) * 40px); }
 .result-card.preferred { border-color: var(--border-strong); }
 .result-card.selected { border-color: var(--accent); background-color: color-mix(in srgb, var(--accent-soft) 34%, var(--surface)); }
 .result-card.partial { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
@@ -2174,8 +2179,7 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
    estimated from its cards and file rows, so the scrollbar stays put. */
 :is(.downloads-page, .uploads-page) { --transfer-group-height: 34px; --transfer-card-height: 71px; --transfer-row-height: 48px; }
 .transfer-peer-list > .peer-item-group {
-  content-visibility: auto;
-  contain-intrinsic-block-size: auto calc(var(--transfer-group-height) + var(--cards) * var(--transfer-card-height) + var(--rows) * var(--transfer-row-height));
+  --offscreen-size: auto calc(var(--transfer-group-height) + var(--cards) * var(--transfer-card-height) + var(--rows) * var(--transfer-row-height));
 }
 .transfer-list-reserve {
   height: calc(var(--groups) * (var(--transfer-group-height) + 12px) + var(--cards) * var(--transfer-card-height) + var(--rows) * var(--transfer-row-height));
@@ -2442,8 +2446,7 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
 }
 .share-tree-row:hover { background-color: color-mix(in srgb, var(--surface-raised) 45%, transparent); }
 .share-tree-row.file {
-  content-visibility: auto;
-  contain-intrinsic-block-size: 0px;
+  --offscreen-size: 0px;
   display: grid;
   grid-template-columns: 15px 24px 20px minmax(120px, 1fr) auto 82px 30px;
   grid-template-areas: 'check toggle icon name visibility size more';

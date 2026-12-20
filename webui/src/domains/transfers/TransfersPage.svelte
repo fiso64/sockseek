@@ -407,7 +407,7 @@
   {:else if groups.length}
     <div class="transfer-peer-list" class:refreshing={filter !== appliedFilter} aria-busy={filter !== appliedFilter}>
       {#each shownGroups.shown as group (group.key)}
-        <section class="result-peer-group peer-item-group" style:--cards={group.items.length} style:--rows={fileRows(group.items)}>
+        <section class="result-peer-group peer-item-group skip-offscreen" style:--cards={group.items.length} style:--rows={fileRows(group.items)}>
           <div class="result-peer-header compact" use:contextMenu={() => peerMenu(group)}>
             <button type="button" class="peer-header-toggle" aria-label={`${collapsedPeers.has(group.key) ? 'Expand' : 'Collapse'} ${group.peer} transfers`} aria-expanded={!collapsedPeers.has(group.key)} onclick={() => togglePeer(group.key)}></button>
             <svg class:collapsed={collapsedPeers.has(group.key)} class="peer-chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 5l6 5-6 5" /></svg>

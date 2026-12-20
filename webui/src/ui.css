@@ -410,3 +410,9 @@ mark.filter-match {
 .setting-rows p { margin: 2px 0 0; color: var(--muted); line-height: 1.5; overflow-wrap: anywhere; }
 .setting-switch { display: grid; place-items: center; min-height: 34px; padding: 0 4px; border-radius: var(--radius-md); cursor: pointer; }
 .setting-switch:disabled { cursor: default; opacity: 0.5; }
+
+/* For the heavy items of a long list: one outside the viewport is not laid out or painted, so a change
+   costs the same however long the list is. `--offscreen-size` is the height it takes until it is first
+   shown; with `auto`, its real height is remembered from then on. Whatever sticks out of the item is
+   clipped, and it cannot be a subgrid. */
+.skip-offscreen { content-visibility: auto; contain-intrinsic-block-size: var(--offscreen-size); }

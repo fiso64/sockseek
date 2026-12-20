@@ -35,6 +35,8 @@
     preferred?: boolean;
     selectable?: boolean;
     keyboardKey?: string;
+    /** One of a long list: not laid out while outside the viewport. */
+    skipOffscreen?: boolean;
     keyboardChildren?: boolean;
     transfer?: TransferPresentation;
     selectedFileIds?: Set<string>;
@@ -82,6 +84,7 @@
     preferred = false,
     selectable = false,
     keyboardKey,
+    skipOffscreen = false,
     keyboardChildren = Boolean(keyboardKey),
     transfer,
     selectedFileIds = new Set<string>(),
@@ -265,6 +268,8 @@
 
 <article
   class="surface-card item-card result-card folder-result-block folder-item-card"
+  class:skip-offscreen={skipOffscreen}
+  style:--files={skipOffscreen ? files.length : undefined}
   class:locked
   class:selected={selected && !locked}
   class:partial={partial && !locked}

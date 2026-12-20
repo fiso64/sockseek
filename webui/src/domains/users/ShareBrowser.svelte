@@ -847,7 +847,7 @@
                     <button type="button" class="share-row-more" tabindex="-1" aria-label="More actions" aria-haspopup="menu" data-action="share-row-menu" onclick={openRowMenu}></button>
                   </div>
                 {:else}
-                  <label data-keyboard-item={key} data-range-toggle data-range-disabled={selectionCount(key) === 0 || undefined} tabindex="-1" class="share-tree-row file" class:invalid-name={item.invalidName} style={`--share-depth:${depth}`} title={isInheritedSelection(key) && isSelectionChecked(key) ? 'Included by a selected parent folder' : undefined}>
+                  <label data-keyboard-item={key} data-range-toggle data-range-disabled={selectionCount(key) === 0 || undefined} tabindex="-1" class="share-tree-row file skip-offscreen" class:invalid-name={item.invalidName} style={`--share-depth:${depth}`} title={isInheritedSelection(key) && isSelectionChecked(key) ? 'Included by a selected parent folder' : undefined}>
                     {#if item.visibility === 'Locked'}<LockedIndicator />{:else if item.invalidName}<LockedIndicator reason={INVALID_NAME} />{:else if source.download}<input type="checkbox" checked={isSelectionChecked(key)}  onchange={(event) => setSelection([key], (event.currentTarget as HTMLInputElement).checked)}/>{/if}
                     <span class="share-tree-toggle-spacer"></span>
                     <span class="share-tree-icon">{@render fileTypeMark(typeMark({ extension: item.extension, filename: item.name }))}</span>
@@ -907,7 +907,7 @@
                 </div>
               {:else}
                 {@const key = `f:${row.entry.fileId}`}
-                <label data-keyboard-item={key} data-range-toggle data-range-disabled={selectionCount(key) === 0 || undefined} tabindex="-1" class="share-tree-row file" class:invalid-name={row.entry.invalidName} style={`--share-depth:${row.depth}`}
+                <label data-keyboard-item={key} data-range-toggle data-range-disabled={selectionCount(key) === 0 || undefined} tabindex="-1" class="share-tree-row file skip-offscreen" class:invalid-name={row.entry.invalidName} style={`--share-depth:${row.depth}`}
                   title={isInheritedSelection(key) && isSelectionChecked(key) ? 'Included by a selected parent folder' : undefined}>
                   {#if row.entry.visibility === 'Locked'}<LockedIndicator />{:else if row.entry.invalidName}<LockedIndicator reason={INVALID_NAME} />{:else if source.download}<input type="checkbox" checked={isSelectionChecked(key)}
                     onchange={(event) => setSelection([key], (event.currentTarget as HTMLInputElement).checked)}/>{/if}
