@@ -195,10 +195,10 @@
       return old === 'true' && next !== 'true' && current('web-search-completion-index') && current('index-relations') !== 'true'
         ? { message: 'This deletes the downloaded suggestion index.', action: 'Turn off and delete' } : null;
     if (setting.name === 'web-search-completion-index') {
-      if (current('web-search-completions') !== 'true' || !old || next === old) return null;
-      if (!next) return { message: 'This deletes the downloaded suggestion index.', action: 'Reset and delete' };
       // The relations keep the full index whatever is chosen here.
-      return old === 'full' && current('index-relations') !== 'true'
+      if (current('web-search-completions') !== 'true' || current('index-relations') === 'true' || !old || next === old) return null;
+      if (!next) return { message: 'This deletes the downloaded suggestion index.', action: 'Reset and delete' };
+      return old === 'full'
         ? { message: 'This deletes the rarely played music from the downloaded suggestion index.', action: 'Change and delete' } : null;
     }
     if (setting.name === 'index-relations') {
@@ -294,13 +294,19 @@
   };
   // Why a setting is locked is on its lock; only a change that has no effect earns a line.
   function note(setting: Setting): string | null {
-    return setting.locked && setting.stored ? `The value changed here is not in effect. ${lockReasons[setting.locked]}` : null;
+    if (setting.locked && setting.stored) return `The value changed here is not in effect. ${lockReasons[setting.locked]}`;
+    if (setting.name === 'web-search-completion-index' && text(setting) !== 'full'
+      && current('index-relations') === 'true' && current('web-search-completions') === 'true')
+      return 'Suggestions use the full index while --index-relations is on.';
+    return null;
   }
   function configured(setting: Setting): string | null {
     if (setting.secret || !setting.configured) return null;
     return (setting.configured.items?.join(', ') ?? setting.configured.text) || 'empty';
   }
 </script>
+
+{#snippet described(text: string)}{#each describe(text) as part, index (index)}{#if part.setting}<SettingLink setting={part.setting}><code>{part.text}</code></SettingLink>{:else}{part.text}{/if}{/each}{/snippet}
 
 <section class="page settings-page">
 <header class="page-heading"><div class="page-heading-title"><h1>Settings</h1></div></header>
@@ -382,8 +388,8 @@
                     <button class="text-link" type="button" data-action="reset" disabled={busy} onclick={() => void store(setting, { unset: true })}>Reset</button>
                   {/if}
                 </div>
-                <p>{#each describe(setting.description) as part, index (index)}{#if part.setting}<SettingLink setting={part.setting}><code>{part.text}</code></SettingLink>{:else}{part.text}{/if}{/each}</p>
-                {#if note(setting)}<p class="setting-note">{note(setting)}</p>{/if}
+                <p>{@render described(setting.description)}</p>
+                {#if note(setting)}<p class="setting-note">{@render described(note(setting)!)}</p>{/if}
                 {#if errors[setting.name]}<p class="setting-error" role="alert">{errors[setting.name]}</p>{/if}
               </div>
               <div class="setting-control">
@@ -456,7 +462,7 @@
   .settings-separator { height: 1px; margin: 10px 0; background: var(--border); }
   .settings-policy { margin: 0; color: var(--muted); font-size: var(--font-sm); line-height: 1.5; }
 
-  .settings-list { display: grid; gap: 12px; min-width: 0; max-width: 860px; }
+  .settings-list { display: grid; gap: 24px; min-width: 0; max-width: 860px; }
   .settings-list > section { border-radius: var(--radius-lg); padding: 4px 16px; scroll-margin-top: 12px; }
   h2 { display: flex; align-items: center; gap: 6px; margin: 12px 0 8px; font-size: var(--font-base); font-weight: 600; }
   /* Short controls sit beside the text; text and list editors get the full width below it. */

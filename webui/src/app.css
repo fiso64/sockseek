@@ -931,6 +931,8 @@ a.linkified { padding-block: 2px; }
 .search-index-choice small { color: var(--muted); font-size: var(--font-sm); }
 .search-index-title { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; }
 .search-index-title small { font-variant-numeric: tabular-nums; }
+.search-index .config-check { margin-top: 0; }
+.search-index .config-check + p { margin: 2px 0 0 21px; }
 .search-index .button { justify-self: start; padding: 6px 12px; }
 .search-index-progress { height: 6px; }
 @media (max-width: 640px) {

@@ -1267,13 +1267,16 @@ Interface
 
     --web-theme <theme>             Theme: flat (default), soft, 2009
     --web-color-scheme <scheme>     Color scheme: dark (default), light, auto (follow the browser)
+    --[no-]web-file-type-labels     Show file type labels beside file names (default: on)
+    --web-sidebar-icons             Show icons beside the pages in the sidebar
+
+  Behavior
+
     --web-default-search-mode <mode>
                                     Default search mode: generic, track, album
                                     (default), song-groups, album-groups
     --web-default-sort <sort>       Default sort for search results: relevance (default), upload-speed,
                                     queue-depth. Modes without that sort use relevance.
-    --[no-]web-file-type-labels     Show file type labels beside file names (default: on)
-    --web-sidebar-icons             Show icons beside the pages in the sidebar
     --[no-]web-search-completions   Suggest artists, albums and tracks while typing a music search
                                     (default: on). Turning suggestions off deletes the downloaded
                                     index.

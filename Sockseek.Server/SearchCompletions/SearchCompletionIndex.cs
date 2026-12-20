@@ -67,13 +67,14 @@ public sealed class SearchCompletionIndex(
 
     /// <summary>
     /// Follows a settings change: one that chooses another index, or turns suggestions or relations on or off, stops the
-    /// running check and starts over; one of covers only updates the published state.
+    /// running check and starts over; one that leaves the files as they are, such as of covers, or of suggestions
+    /// while relations keep the index, only updates the published state.
     /// </summary>
     public void OptionsChanged(ServerOptions previous, ServerOptions current)
     {
         if (Choice(previous) == Choice(current))
         {
-            if (previous.WebUi.SearchCompletionCovers != current.WebUi.SearchCompletionCovers)
+            if (previous.WebUi != current.WebUi)
                 Publish();
             return;
         }
@@ -190,13 +191,20 @@ public sealed class SearchCompletionIndex(
         List<ManifestFile> missing = wanted
             .Where(file => installed.Files.GetValueOrDefault(file.Name) != file.Sha256 || !File.Exists(Path.Combine(directory, file.Name)))
             .ToList();
-        if (missing.Count == 0)
-        {
-            download = null;
-            Publish();
-            return;
-        }
+        // Installed relations must match the index they were built with, so everything is replaced together. With none
+        // installed, the index comes first: suggestions neither wait for the relations nor fail with them.
+        IEnumerable<List<ManifestFile>> sets = IsInstalled(["relations.db"]) ? [missing]
+            : [missing.Where(file => file.Index != "relations").ToList(), missing.Where(file => file.Index == "relations").ToList()];
+        foreach (List<ManifestFile> set in sets.Where(set => set.Count > 0))
+            if (!await InstallAsync(set, manifest, installed, cancellationToken).ConfigureAwait(false))
+                return;
+        download = null;
+        Publish();
+    }
 
+    /// <summary>Downloads files and puts them in place as one set. False when that failed, which is then published.</summary>
+    private async Task<bool> InstallAsync(List<ManifestFile> missing, Manifest manifest, Installed installed, CancellationToken cancellationToken)
+    {
         long total = missing.Sum(file => file.DownloadBytes);
         long started = TimeProvider.System.GetTimestamp();
         logger.LogInformation("Downloading search index {Version}: {Files}, {Bytes} bytes",
@@ -218,7 +226,7 @@ public sealed class SearchCompletionIndex(
             catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
             {
                 Fail(exception, $"Could not download search index {manifest.Version}");
-                return;
+                return false;
             }
             try
             {
@@ -246,7 +254,7 @@ public sealed class SearchCompletionIndex(
             {
                 Fail(exception, $"Could not install search index {manifest.Version}");
                 retrySoon = true;
-                return;
+                return false;
             }
         }
         finally
@@ -254,10 +262,9 @@ public sealed class SearchCompletionIndex(
             foreach (ManifestFile file in missing)
                 File.Delete(Path.Combine(directory, file.Name) + ".part");
         }
-        download = null;
-        Publish();
-        logger.LogInformation("Installed search index {Version} in {Duration}", manifest.Version,
-            TimeProvider.System.GetElapsedTime(started));
+        logger.LogInformation("Installed search index {Version} in {Duration}: {Files}", manifest.Version,
+            TimeProvider.System.GetElapsedTime(started), string.Join(", ", missing.Select(file => file.Name)));
+        return true;
     }
 
     /// <summary>Downloads a file and checks it, leaving it beside its place as its .part.</summary>

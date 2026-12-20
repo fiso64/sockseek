@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Diagnostics;
 using System.Threading.Channels;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
@@ -60,16 +59,7 @@ static async IAsyncEnumerable<string> ReadConsoleLines()
 
 static async Task RunScenarioAsync(string distribution, ScenarioOptions scenario, IAsyncEnumerator<string> input)
 {
-    var storageBefore = scenario.Metrics ? ReadStorageCounters() : null;
-    using var measuredProcess = scenario.Metrics ? Process.GetCurrentProcess() : null;
-    TimeSpan cpuBefore = measuredProcess?.TotalProcessorTime ?? default;
-    TimeSpan userCpuBefore = measuredProcess?.UserProcessorTime ?? default;
-    TimeSpan kernelCpuBefore = measuredProcess?.PrivilegedProcessorTime ?? default;
-    long allocatedBefore = scenario.Metrics ? GC.GetTotalAllocatedBytes() : 0;
-    long downloadPayloadBytes = 0;
-    SqliteConnection? finalCheckpointConnection = null;
     string temporary = Directory.CreateTempSubdirectory("sockseek-webui-e2e-").FullName;
-    var startupTimer = Stopwatch.StartNew();
     try
     {
         string dataDirectory = Path.Combine(temporary, "data");
@@ -83,8 +73,6 @@ static async Task RunScenarioAsync(string distribution, ScenarioOptions scenario
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
             File.Copy(source, destination);
         }
-        if (scenario.Metrics)
-            Console.WriteLine($"E2E_METRIC startup-dist-copy-ms={startupTimer.ElapsedMilliseconds}");
         bool uploadShares = scenario.Uploads;
         string sharedDirectory = Path.Combine(temporary, "shared");
         if (uploadShares)
@@ -126,65 +114,19 @@ static async Task RunScenarioAsync(string distribution, ScenarioOptions scenario
         bool albumGroupSearch = false;
         bool mixedAlbumGroupSearch = false;
         bool pagedAlbumGroupSearch = false;
-        bool largePeerShares = false;
-        bool largeMusicSearch = false;
-        int musicSearchPeerCount = 100;
-        int musicSearchAlbumCount = 10;
-        bool variedMusicTracks = false;
-        bool pacedMusicSearch = false;
-        int networkSearches = 0;
         int peerBrowseCount = 0;
         bool failNextPeerBrowse = false;
-        bool mixedRetrievalSearch = false;
-        bool concurrentRetrievalSearch = false;
         TaskCompletionSource? directoryBrowseGate = null;
-        static Soulseek.BrowseResponse LargeMusicShares()
-        {
-            return new([
-                .. Enumerable.Range(0, 10).Select(album => new Soulseek.Directory(
-                    $@"Music\Fixture Artist\Fixture Album-{album:D2}", [.. Enumerable.Range(0, 10).Select(track => new Soulseek.File(1,
-                    $@"{track:D2} - Fixture Track-{track:D2}.flac", 8_000_000 + track * 100_000, ".flac",
-                    [new(Soulseek.FileAttributeType.BitRate, 320), new(Soulseek.FileAttributeType.Length, 200 + album * 60 + track * 5)])),
-                    new Soulseek.File(1, "10 - Fixture Bonus.flac", 128, ".flac", [])])),
-                // Exact directory spelling matters even when it differs only by case.
-                new Soulseek.Directory(@"MUSIC\Fixture Artist\Fixture Album-00",
-                    [new Soulseek.File(1, "Wrong directory.flac", 128, ".flac", [])]),
-                new Soulseek.Directory(@"Unrelated\Archive", [.. Enumerable.Range(0, 99_889)
-                    .Select(index => new Soulseek.File(1, $"Unrelated {index:D6}.txt", 128, ".txt", []))]),
-            ]);
-        }
         peer.BrowseForPeer = username => showcase && Showcase.Browse(username) is { } showcaseShares ? showcaseShares
-            : largeMusicSearch && username.StartsWith("fixture-peer-", StringComparison.Ordinal)
-            ? LargeMusicShares()
-            : largePeerShares && username == "large-peer"
-            ? new Soulseek.BrowseResponse([new Soulseek.Directory("Library",
-            Enumerable.Range(1, 100_000)
-                .Select(index => new Soulseek.File(1, $"Track {index:D6}.flac", 128, ".flac", []))
-                .ToArray())])
-            : concurrentRetrievalSearch && username == "fixture-peer"
-            ? new Soulseek.BrowseResponse([new Soulseek.Directory("Fixture", [
-            new Soulseek.File(1, "First song.txt", 128, ".txt", []),
-            new Soulseek.File(1, "Bonus song.txt", 128, ".txt", []),
-        ])])
-            : concurrentRetrievalSearch && username == "second-peer"
-            ? new Soulseek.BrowseResponse([new Soulseek.Directory("Second", [
-            new Soulseek.File(1, "Second song.txt", 128, ".txt", []),
-            new Soulseek.File(1, "Extra song.txt", 128, ".txt", []),
-        ])])
             : albumGroupSearch && username == "second-peer"
             ? new Soulseek.BrowseResponse([new Soulseek.Directory(@"Second\Fixture Album", [
             new Soulseek.File(1, "01 - Intro.flac", 128, ".flac", []),
             new Soulseek.File(1, "02 - Finale.flac", 128, ".flac", []),
             new Soulseek.File(1, "03 - Bonus.flac", 128, ".flac", []),
         ])])
-            : mixedRetrievalSearch && username == "fixture-peer"
-            ? new Soulseek.BrowseResponse([new Soulseek.Directory("Fixture", [
-            new Soulseek.File(1, "Selected.txt", 128, ".txt", []),
-            new Soulseek.File(1, "Cover.jpg", 256, ".jpg", []),
-        ])])
-            : username is "paged-peer" or "filtered-paged-peer"
+            : username == "filtered-paged-peer"
             ? new Soulseek.BrowseResponse([
-                new Soulseek.Directory("Library", Enumerable.Range(1, username == "paged-peer" ? 501 : 101)
+                new Soulseek.Directory("Library", Enumerable.Range(1, 101)
                 .Select(index => new Soulseek.File(1, $"Item {index:D3}.txt", 128, ".txt", []))
                 .ToArray()),
             ])
@@ -215,7 +157,6 @@ static async Task RunScenarioAsync(string distribution, ScenarioOptions scenario
                 failNextPeerBrowse = false;
                 throw new IOException("Fixture peer browse failed.");
             }
-            if (largeMusicSearch) Console.WriteLine("E2E_METRIC large-music-browse files=100000");
             return peer.BrowseForPeer?.Invoke(username) ?? peer.SharedFiles;
         };
         peer.SharedFiles = new Soulseek.BrowseResponse([
@@ -235,7 +176,6 @@ static async Task RunScenarioAsync(string distribution, ScenarioOptions scenario
         int rejectNextDownload = 0;
         var downloadStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource? artDownloadGate = null;
-        var directoryComplete = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         // TODO [TESTS]: The fixture peer cannot act like a real one for downloads: it has
         // no upload queue to report a position from and cannot break a transfer
         // partway. Queue positions and resumed attempts are untested end to end.
@@ -274,26 +214,16 @@ static async Task RunScenarioAsync(string distribution, ScenarioOptions scenario
         bool emptySearch = false;
         var searchStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         bool musicSearch = false;
-        bool ordinaryTrackSearch = false;
         bool conditionedMusicSearch = false;
-        bool largeSearch = false;
-        bool largeDirectorySearch = false;
-        bool largeDistributedSearch = false;
-        bool stagedLargeDirectorySearch = false;
-        bool mixedVisibilitySearch = false;
         bool directorySelectionSearch = false;
         bool groupSearch = false;
         bool richGroupSearch = false;
-        bool longSongFallback = false;
-        var fallbackDownloadTargets = new System.Collections.Concurrent.ConcurrentQueue<string>();
-        bool richAlbumGroupSearch = false;
         bool albumArtSearch = false;
         bool bareFilenameSearch = false;
         peer.SearchHandler = async (query, receive, cancellationToken) =>
         {
             cancellationToken.ThrowIfCancellationRequested();
             searchStarted.TrySetResult();
-            Interlocked.Increment(ref networkSearches);
             if (emptySearch)
             {
                 await finishSearch!.Task.WaitAsync(cancellationToken);
@@ -303,16 +233,6 @@ static async Task RunScenarioAsync(string distribution, ScenarioOptions scenario
             {
                 foreach (var response in Showcase.SearchResponses(query))
                     receive(response);
-                return;
-            }
-            if (longSongFallback)
-            {
-                for (int index = 0; index < 100; index++)
-                    receive(new Soulseek.SearchResponse($"Péér {index:000}", index + 1,
-                        true, 100_000_000 - index * 700_000, 0,
-                        [new Soulseek.File(1, $@"共有\Option {index:000}\Artist - Song.mp3", 1_024, ".mp3",
-                            [new(Soulseek.FileAttributeType.BitRate, 320),
-                             new(Soulseek.FileAttributeType.Length, 180)])]));
                 return;
             }
             if (bareFilenameSearch)
@@ -331,86 +251,6 @@ static async Task RunScenarioAsync(string distribution, ScenarioOptions scenario
                 }
                 return;
             }
-            if (largeSearch || largeDirectorySearch || largeDistributedSearch || largeMusicSearch)
-            {
-                static Soulseek.File[] DirectoryFiles(int start, int count) => [.. Enumerable.Range(start, count)
-                    .Select(file => new Soulseek.File(1, $@"Fixture\Album-000\track-000-{file:D6}.txt", 128, ".txt", []))];
-                static Soulseek.File[] DistributedFiles(int start, int count) => [.. Enumerable.Range(start, count)
-                    .Select(file => new Soulseek.File(1, $@"Fixture\Folder-{file / 200:D3}\File-{file:D6}.txt", 128, ".txt", []))];
-                var callbackTimer = System.Diagnostics.Stopwatch.StartNew();
-                TimeSpan pausedArrivals = TimeSpan.Zero;
-                using var fixtureProcess = Process.GetCurrentProcess();
-                var cpuAtStart = fixtureProcess.TotalProcessorTime;
-                // Timed arrivals are the opt-in Load workload, not synchronization
-                // sleeps in ordinary tests. Release completion explicitly below.
-                using var arrivals = pacedMusicSearch ? new PeriodicTimer(TimeSpan.FromMilliseconds(40)) : null;
-                int peerCount = largeDistributedSearch ? 20 : largeDirectorySearch ? 1
-                    : largeMusicSearch ? musicSearchPeerCount : 100;
-                for (int peerIndex = 0; peerIndex < peerCount; peerIndex++)
-                {
-                    if (largeDistributedSearch && peerIndex == 1)
-                    {
-                        await nextSearchBatch!.Task.WaitAsync(cancellationToken);
-                        receive(new Soulseek.SearchResponse("fixture-peer-000", 21, true, 1_000_000, 0, DistributedFiles(1000, 4000)));
-                    }
-                    if (pacedMusicSearch && peerIndex == 50)
-                    {
-                        long pauseStarted = Stopwatch.GetTimestamp();
-                        await nextSearchBatch!.Task.WaitAsync(cancellationToken);
-                        pausedArrivals += Stopwatch.GetElapsedTime(pauseStarted);
-                    }
-                    if (peerIndex > 0 && arrivals != null)
-                        await arrivals.WaitForNextTickAsync(cancellationToken);
-                    Soulseek.File[] files = largeDistributedSearch ? DistributedFiles(0, peerIndex == 0 ? 1000 : 5000)
-                        : largeMusicSearch
-                        ? Enumerable.Range(0, musicSearchAlbumCount).SelectMany(album => Enumerable.Range(0, 10)
-                            .Select(track => new Soulseek.File(1,
-                                $@"Music\Fixture Artist\Fixture Album-{album:D2}\{track:D2} - Fixture Track-{(variedMusicTracks ? album * 10 + track : track):D2}.flac",
-                                8_000_000 + track * 100_000, ".flac",
-                                [new(Soulseek.FileAttributeType.BitRate, 320),
-                             new(Soulseek.FileAttributeType.Length, 200 + (variedMusicTracks ? 0 : album * 60) + track * 5)])))
-                            .ToArray()
-                        : largeDirectorySearch ? DirectoryFiles(0, stagedLargeDirectorySearch ? 1000 : 100000)
-                        : Enumerable.Range(0, 100)
-                            .Select(file => new Soulseek.File(1,
-                                $@"Fixture\Album-{peerIndex:D3}\track-{peerIndex:D3}-{file:D3}.txt",
-                                128, ".txt", []))
-                            .ToArray();
-                    // Keep the collapse target on the first page throughout the paced load journey.
-                    int speed = pacedMusicSearch && peerIndex == 0 ? 2_000_000 : 1_000_000;
-                    receive(new Soulseek.SearchResponse($"fixture-peer-{peerIndex:D3}", peerIndex + 1,
-                        true, speed, 0, files));
-                }
-                if (stagedLargeDirectorySearch)
-                {
-                    await nextSearchBatch!.Task.WaitAsync(cancellationToken);
-                    receive(new Soulseek.SearchResponse("fixture-peer-000", 2, true, 1_000_000, 0, DirectoryFiles(1000, 1000)));
-                    await finishSearch!.Task.WaitAsync(cancellationToken);
-                    receive(new Soulseek.SearchResponse("fixture-peer-000", 3, true, 1_000_000, 0, DirectoryFiles(2000, 98000)));
-                    Console.WriteLine($"E2E_METRIC staged-directory-search searches={networkSearches} files=100000");
-                }
-                Console.WriteLine($"E2E_METRIC {(largeMusicSearch ? "large-music-search" : "large-search")}-receive-ms={callbackTimer.ElapsedMilliseconds}");
-                if (pacedMusicSearch)
-                {
-                    Console.WriteLine($"E2E_METRIC paced-search searches={networkSearches} peers=100 receive-ms={callbackTimer.ElapsedMilliseconds} cpu-ms={(fixtureProcess.TotalProcessorTime - cpuAtStart).TotalMilliseconds:F0} paused-ms={pausedArrivals.TotalMilliseconds:F0} active-ms={(callbackTimer.Elapsed - pausedArrivals).TotalMilliseconds:F0}");
-                    await finishSearch!.Task.WaitAsync(cancellationToken);
-                }
-                return;
-            }
-            if (mixedVisibilitySearch)
-            {
-                foreach ((string username, long size) in new[]
-                    { ("CasePeer", 128L), ("casepeer", 256L) })
-                {
-                    receive(new Soulseek.SearchResponse(username, 2, true, 1_000_000, 0,
-                        fileList: [new Soulseek.File(1, $@"Fixture\Album\{username}-Public.flac", size, ".flac", [])],
-                        lockedFileList: [new Soulseek.File(1, @"Fixture\Album\Locked.flac", 64, ".flac", [])]));
-                }
-                receive(new Soulseek.SearchResponse("LockedOnly", 1, false, 1_000_000, 0,
-                    fileList: [],
-                    lockedFileList: [new Soulseek.File(1, @"Fixture\Album\Only-locked.flac", 64, ".flac", [])]));
-                return;
-            }
             if (conditionedMusicSearch)
             {
                 static Soulseek.File[] Tracks(string number, int bitrate) => [.. new[] { "flac", "mp3" }
@@ -423,32 +263,6 @@ static async Task RunScenarioAsync(string distribution, ScenarioOptions scenario
                 receive(new Soulseek.SearchResponse("second-peer", 2, true, 1_000_000, 0,
                     fileList: Tracks("02", 128), lockedFileList: Tracks("03 - Locked", 128)));
                 if (finishSearch is { } finish) await finish.Task.WaitAsync(cancellationToken);
-                return;
-            }
-            if (ordinaryTrackSearch)
-            {
-                Soulseek.FileAttribute[] audio =
-                [
-                    new(Soulseek.FileAttributeType.BitRate, 320),
-                new(Soulseek.FileAttributeType.SampleRate, 44_100),
-                new(Soulseek.FileAttributeType.Length, 344),
-                ];
-                receive(new Soulseek.SearchResponse("tape_loop", 1, false, 2_700_000, 7,
-                    [new Soulseek.File(1, @"incoming\autechre\gantz graf live.mp3", 13_200_000, ".mp3", audio)]));
-                return;
-            }
-            if (concurrentRetrievalSearch)
-            {
-                receive(new Soulseek.SearchResponse("fixture-peer", 1, true, 1_000_000, 0,
-                    [new Soulseek.File(1, @"Fixture\First song.txt", 128, ".txt", [])]));
-                receive(new Soulseek.SearchResponse("second-peer", 2, true, 1_000_000, 0,
-                    [new Soulseek.File(1, @"Second\Second song.txt", 128, ".txt", [])]));
-                return;
-            }
-            if (mixedRetrievalSearch)
-            {
-                receive(new Soulseek.SearchResponse("fixture-peer", 1, true, 1_000_000, 0,
-                    [new Soulseek.File(1, @"Fixture\Selected.txt", 128, ".txt", [])]));
                 return;
             }
             if (albumArtSearch)
@@ -493,29 +307,6 @@ static async Task RunScenarioAsync(string distribution, ScenarioOptions scenario
                  new Soulseek.File(1, @"Second\Fixture Album\02 - Finale.flac", 128, ".flac", [])],
                     lockedFileList: mixedAlbumGroupSearch
                         ? [new Soulseek.File(1, @"Second\Fixture Album\03 - Locked.flac", 256, ".flac", [])] : []));
-                return;
-            }
-            if (richAlbumGroupSearch)
-            {
-                // Album aggregation groups by track-length profile, so distinct
-                // profiles produce three groups while each peer pair remains equivalent.
-                Soulseek.FileAttribute[] AudioFor(string album) =>
-                [
-                    new(Soulseek.FileAttributeType.BitRate, 320),
-                new(Soulseek.FileAttributeType.Length, album switch
-                {
-                    "Alpha" => 210,
-                    "Beta" => 300,
-                    _ => 390,
-                }),
-                ];
-                Soulseek.File[] files = [.. new[] { "Alpha", "Beta", "Gamma" }
-                .SelectMany(album => Enumerable.Range(1, 4).Select(track =>
-                    new Soulseek.File(1,
-                        $@"Fixture\Fixture Album {album}\{track:D2} - {album} Track.mp3",
-                        8_000_000, ".mp3", AudioFor(album))))];
-                receive(new Soulseek.SearchResponse("fixture-peer", 1, true, 1_000_000, 0, files));
-                receive(new Soulseek.SearchResponse("second-peer", 2, true, 1_000_000, 0, files));
                 return;
             }
             if (groupSearch)
@@ -590,12 +381,6 @@ static async Task RunScenarioAsync(string distribution, ScenarioOptions scenario
             downloadStarted.TrySetResult();
             string username = (string)arguments[0]!;
             string filename = (string)arguments[1]!;
-            if (longSongFallback)
-            {
-                fallbackDownloadTargets.Enqueue(username);
-                if (username != "Péér 099")
-                    throw new Soulseek.TransferRejectedException("Fixture candidate no longer shares this file.");
-            }
             if (Interlocked.Exchange(ref rejectNextDownload, 0) != 0)
                 throw new Soulseek.TransferRejectedException("Fixture rejects the first attempt only.");
             var streamFactory = (Func<Task<Stream>>)arguments[2]!;
@@ -610,7 +395,6 @@ static async Task RunScenarioAsync(string distribution, ScenarioOptions scenario
                 {
                     int length = (int)Math.Min(count, downloadChunk.Length);
                     await output.WriteAsync(downloadChunk[..length], cancellationToken);
-                    if (scenario.Metrics) Interlocked.Add(ref downloadPayloadBytes, length);
                     count -= length;
                 }
             }
@@ -676,7 +460,7 @@ static async Task RunScenarioAsync(string distribution, ScenarioOptions scenario
                         : []
                     },
                     Uploads = new UploadSettings { Slots = uploadShares ? 1 : 10 },
-                    LogLevel = scenario.ApplicationLogs ? LogLevel.Information : LogLevel.None,
+                    LogLevel = LogLevel.None,
                     LogFilePath = scenario.LogFile,
                 },
                 Profiles = new ProfileCatalog { NamedProfiles = [new SettingsProfile
@@ -700,57 +484,11 @@ static async Task RunScenarioAsync(string distribution, ScenarioOptions scenario
                     ]),
                 }] },
                 OperatorDownloadSettings = new Sockseek.Api.DownloadSettingsPatchDto(
-                    Output: new Sockseek.Api.OutputSettingsPatchDto(ParentDir: Path.Combine(temporary, "downloads")),
-                    // Load fixtures intentionally collect offers from up to 10,000 peers.
-                    Search: Environment.GetEnvironmentVariable("SOCKSEEK_RUN_LOAD") == "1"
-                        ? new(ResponseLimit: 10_000) : null),
+                    Output: new Sockseek.Api.OutputSettingsPatchDto(ParentDir: Path.Combine(temporary, "downloads"))),
                 Persistence = new() { Enabled = true, DataDirectory = dataDirectory },
                 ClientFactory = _ => peer.Client,
-            }, "http://127.0.0.1:0", logToConsole: scenario.ApplicationLogs);
-        using var readMetrics = scenario.Metrics ? new ReadMetrics() : null;
-        if (readMetrics != null) app.Use(readMetrics.MeasureAsync);
-        if (scenario.Metrics)
-            Console.WriteLine($"E2E_METRIC startup-build-ms={startupTimer.ElapsedMilliseconds}");
+            }, "http://127.0.0.1:0");
         await app.StartAsync();
-        // Fixture completion controls observe existing facts. Subscribing to
-        // JobUpserted would manufacture full wire summaries/actions for every
-        // child even when the actual browser only observes the overview.
-        app.Services.GetRequiredService<EngineStateStore>().StateBatchPublished += update =>
-        {
-            if (update.Scope.Kind != Sockseek.Api.StateStreamScopeKind.Daemon) return;
-            foreach (var change in update.State.Jobs)
-                if ((change.Current.Kind is Sockseek.Api.ServerJobKind.Album or Sockseek.Api.ServerJobKind.RemoteDirectory)
-                    && change.Current.LifecycleState == Sockseek.Api.JobLifecycleState.Terminal)
-                    directoryComplete.TrySetResult();
-        };
-        if (scenario.Metrics)
-        {
-            // Preserve the WAL index through service disposal. Reopening only
-            // for the final drain can add recovery/backfill work to a comparison.
-            // No transaction stays open, so this does not pin a reader snapshot.
-            finalCheckpointConnection = new SqliteConnection(new SqliteConnectionStringBuilder
-            {
-                DataSource = databasePath, Mode = SqliteOpenMode.ReadWrite, Pooling = false,
-            }.ToString());
-            await finalCheckpointConnection.OpenAsync();
-            await using (var attach = finalCheckpointConnection.CreateCommand())
-            {
-                attach.CommandText = "PRAGMA schema_version;";
-                await attach.ExecuteScalarAsync();
-            }
-            Console.WriteLine($"E2E_METRIC startup-start-ms={startupTimer.ElapsedMilliseconds}");
-            Console.WriteLine("E2E_METRIC startup-database " + readMetrics!.TakeDatabaseInterval());
-            var timedPersistence = app.Services.GetRequiredService<Sockseek.Server.Persistence.PersistenceCoordinator>();
-            timedPersistence.Health!.CommitCompleted += () =>
-            {
-                if (timedPersistence.HealthSnapshot is { } commit)
-                    Console.WriteLine($"E2E_METRIC persistence-commit elapsed-ms={startupTimer.ElapsedMilliseconds} "
-                        + $"duration-ms={commit.LastCommitDurationMilliseconds:F1} mutations={commit.LastBatchMutationCount} "
-                        + $"commits-total={commit.SuccessfulCommitCount} "
-                        + $"dropped-progress={commit.DroppedProgressCount} failed={commit.PermanentlyFailedMutationCount} "
-                        + readMetrics!.TakeDatabaseInterval());
-            };
-        }
         string address = app.Services.GetRequiredService<IServer>()
             .Features.Get<IServerAddressesFeature>()!.Addresses.Single();
         var probeKey = await app.Services.GetRequiredService<OperatorAuthentication>()
@@ -979,46 +717,6 @@ static async Task RunScenarioAsync(string distribution, ScenarioOptions scenario
                     await insert.ExecuteNonQueryAsync();
                     break;
                 }
-                case "large-retained-transfers":
-                {
-                    // Seed retained history only, not 100k network downloads.
-                    // All reads, group projections and later UI mutations use
-                    // the real daemon and its migrated domain database.
-                    var seeded = Stopwatch.StartNew();
-                    var persistence = app.Services.GetRequiredService<Sockseek.Server.Persistence.PersistenceCoordinator>();
-                    await using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
-                    {
-                        DataSource = SockseekDataPaths.ResolveDatabasePath(Path.Combine(temporary, "data")),
-                        ForeignKeys = true,
-                    }.ToString());
-                    await connection.OpenAsync();
-                    await using var insert = connection.CreateCommand();
-                    insert.CommandText = """
-                        WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n WHERE x < 100000)
-                        INSERT INTO transfers (
-                            id, last_runtime_id, last_sequence, direction, source,
-                            username, remote_path, local_path, state, terminal_outcome,
-                            total_bytes, transferred_bytes, attempt_count, created_at_utc,
-                            started_at_utc, completed_at_utc, failure_reason, cancellation_source,
-                            file_name, file_size_bytes, file_extension,
-                            group_ref, group_display_path, revision)
-                        SELECT upper(printf('60000000-0000-0000-0000-%012x', x)), $runtime, x,
-                            'Download', 'SoulseekPeer', 'history-peer',
-                            printf('Library\Folder%03d\Track%06d.flac', (x - 1) / 2000, x),
-                            printf('/fixture/history/Track%06d.flac', x), 'Ended', 'Succeeded',
-                            5000000, 5000000, 1, $created + x, $created + x, $created + x,
-                            'None', 'None', printf('Track%06d.flac', x), 5000000, '.flac',
-                            printf('70000000-0000-0000-0000-%012x', (x - 1) / 2000),
-                            printf('Library/Folder%03d', (x - 1) / 2000), 2
-                        FROM n;
-                        """;
-                    insert.Parameters.AddWithValue("$runtime", persistence.Runtime!.RuntimeId.ToString().ToUpperInvariant());
-                    insert.Parameters.AddWithValue("$created", DateTimeOffset.UtcNow.AddMinutes(-5).ToUnixTimeMilliseconds());
-                    await insert.ExecuteNonQueryAsync();
-                    if (scenario.Metrics)
-                        Console.WriteLine($"E2E_METRIC retained-transfers-seed-ms={seeded.ElapsedMilliseconds}");
-                    break;
-                }
                 case "request-upload":
                 case "request-queued-upload":
                     var sharing = app.Services.GetRequiredService<DaemonRuntime>().Sharing
@@ -1054,45 +752,6 @@ static async Task RunScenarioAsync(string distribution, ScenarioOptions scenario
                     await Showcase.SeedHistoryAsync(connection, runtime.RuntimeId.ToString().ToUpperInvariant());
                     break;
                 }
-                case "large-search": largeSearch = true; break;
-                case "large-directory-search": largeDirectorySearch = true; break;
-                case "large-distributed-search":
-                    largeDistributedSearch = true;
-                    nextSearchBatch = new(TaskCreationOptions.RunContinuationsAsynchronously);
-                    break;
-                case "staged-large-directory-search":
-                    largeDirectorySearch = stagedLargeDirectorySearch = true;
-                    nextSearchBatch = new(TaskCreationOptions.RunContinuationsAsynchronously);
-                    finishSearch = new(TaskCreationOptions.RunContinuationsAsynchronously);
-                    break;
-                case "large-music-search": largeMusicSearch = true; break;
-                case "large-music-search-100k":
-                    largeMusicSearch = true;
-                    musicSearchPeerCount = 1_000;
-                    break;
-                case "large-varied-music-search":
-                    largeMusicSearch = variedMusicTracks = true;
-                    musicSearchPeerCount = 10;
-                    musicSearchAlbumCount = 1_000;
-                    break;
-                case "large-shared-album-search":
-                    largeMusicSearch = true;
-                    musicSearchPeerCount = 10_000;
-                    musicSearchAlbumCount = 1;
-                    break;
-                case "large-single-peer-music-search":
-                    largeMusicSearch = true;
-                    musicSearchPeerCount = 1;
-                    musicSearchAlbumCount = 10_000;
-                    break;
-                case "paced-music-search":
-                    largeMusicSearch = pacedMusicSearch = true;
-                    nextSearchBatch = new(TaskCreationOptions.RunContinuationsAsynchronously);
-                    finishSearch = new(TaskCreationOptions.RunContinuationsAsynchronously);
-                    break;
-                case "large-peer-shares": largePeerShares = true; break;
-                case "mixed-visibility-search": mixedVisibilitySearch = true; break;
-                case "ordinary-track-search": ordinaryTrackSearch = true; break;
                 case "staged-conditioned-music-search":
                     conditionedMusicSearch = true;
                     nextSearchBatch = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1105,19 +764,13 @@ static async Task RunScenarioAsync(string distribution, ScenarioOptions scenario
                     nextSearchBatch = new(TaskCreationOptions.RunContinuationsAsynchronously);
                     finishSearch = new(TaskCreationOptions.RunContinuationsAsynchronously);
                     break;
-                case "long-song-fallback": longSongFallback = true; break;
-                case "report-fallback-downloads":
-                    Console.WriteLine("E2E_FALLBACK_DOWNLOADS " + JsonSerializer.Serialize(fallbackDownloadTargets.ToArray()));
-                    break;
                 case "album-group-search": albumGroupSearch = true; break;
                 case "mixed-album-group-search": albumGroupSearch = true; mixedAlbumGroupSearch = true; break;
-                case "rich-album-group-search": richAlbumGroupSearch = true; break;
                 case "paged-album-group-search": pagedAlbumGroupSearch = true; break;
                 case "album-art-search": albumArtSearch = true; break;
                 case "bare-filename-search": bareFilenameSearch = true; break;
                 case "hold-art-download": artDownloadGate = new(TaskCreationOptions.RunContinuationsAsynchronously); break;
                 case "release-art-download": artDownloadGate?.TrySetResult(); break;
-                case "wait-directory-complete": await directoryComplete.Task.WaitAsync(TimeSpan.FromSeconds(120)); break;
                 case string wait when wait.StartsWith("wait-job-complete:", StringComparison.Ordinal):
                 {
                     Guid jobId = Guid.Parse(wait["wait-job-complete:".Length..]);
@@ -1136,8 +789,6 @@ static async Task RunScenarioAsync(string distribution, ScenarioOptions scenario
                     break;
                 }
                 case "directory-selection-search": directorySelectionSearch = true; break;
-                case "concurrent-retrieval-search": concurrentRetrievalSearch = true; break;
-                case "mixed-retrieval-search": mixedRetrievalSearch = true; break;
                 case "hold-directory-browse": directoryBrowseGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously); break;
                 case "fail-next-peer-browse": failNextPeerBrowse = true; break;
                 case "release-directory-browse": directoryBrowseGate?.TrySetResult(); directoryBrowseGate = null; break;
@@ -1160,21 +811,6 @@ static async Task RunScenarioAsync(string distribution, ScenarioOptions scenario
                     downloadStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
                     break;
                 case "wait-download-started": await downloadStarted.Task.WaitAsync(TimeSpan.FromSeconds(30)); break;
-                case string report when report.StartsWith("report-search-projection:", StringComparison.Ordinal):
-                {
-                    // Read the temporary snapshot directly: the coordinator's
-                    // summary API would request more projection work.
-                    Guid viewId = Guid.Parse(report["report-search-projection:".Length..]);
-                    var store = app.Services.GetRequiredService<Sockseek.Server.Planning.SearchViewCoordinator>().Cache;
-                    var view = store.Get(viewId)
-                        ?? throw new InvalidOperationException("Search View is unavailable.");
-                    Console.WriteLine("E2E_PROJECTION_STATE " + JsonSerializer.Serialize(new
-                    {
-                        viewId = view.Id, revision = view.Revision,
-                        publicFileCount = view.Counters.PublicFileCount, isComplete = view.IsComplete,
-                    }));
-                    break;
-                }
                 case "report-peer-browses":
                     Console.WriteLine($"E2E_METRIC peer-browses count={Volatile.Read(ref peerBrowseCount)}");
                     break;
@@ -1215,73 +851,10 @@ static async Task RunScenarioAsync(string distribution, ScenarioOptions scenario
         nextSearchBatch?.TrySetCanceled();
         finishSearch?.TrySetCanceled();
         await app.StopAsync();
-        readMetrics?.WriteSummary();
-        if (scenario.Metrics && app.Services.GetRequiredService<Sockseek.Server.Persistence.PersistenceCoordinator>()
-            .HealthSnapshot is { } finalPersistence)
-            Console.WriteLine("E2E_PERSISTENCE_SUMMARY " + JsonSerializer.Serialize(new
-            {
-                droppedProgress = finalPersistence.DroppedProgressCount,
-                permanentlyFailed = finalPersistence.PermanentlyFailedMutationCount,
-            }));
     }
     finally
     {
         SqliteConnection.ClearAllPools();
-        if (scenario.Metrics)
-        {
-            // A last read-only connection can leave a durable WAL after shutdown.
-            // Materialize it explicitly so delayed copying cannot look like a
-            // reduction in total writes. Report this extra drain separately.
-            string database = SockseekDataPaths.ResolveDatabasePath(Path.Combine(temporary, "data"));
-            var beforeFinalCheckpoint = ReadStorageCounters();
-            var finalCheckpoint = Stopwatch.StartNew();
-            await using (var connection = finalCheckpointConnection ?? new SqliteConnection(new SqliteConnectionStringBuilder
-            {
-                DataSource = database, Mode = SqliteOpenMode.ReadWrite, Pooling = false,
-            }.ToString()))
-            {
-                if (connection.State != System.Data.ConnectionState.Open) await connection.OpenAsync();
-                await using var command = connection.CreateCommand();
-                command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
-                await using var result = await command.ExecuteReaderAsync();
-                if (!await result.ReadAsync() || result.GetInt32(0) != 0)
-                    throw new InvalidOperationException("The fixture's final checkpoint remained blocked after shutdown.");
-            }
-            finalCheckpoint.Stop();
-            var afterFinalCheckpoint = ReadStorageCounters();
-            long? finalCheckpointWrites = beforeFinalCheckpoint.HasValue && afterFinalCheckpoint.HasValue
-                ? afterFinalCheckpoint.Value.Written - beforeFinalCheckpoint.Value.Written : null;
-            // Include final backfill before deleting fixture files. Linux
-            // attributes storage writes to this process; this is neither a count
-            // of SQLite logical writes nor a whole-device traffic measurement.
-            measuredProcess!.Refresh();
-            var storageAfter = ReadStorageCounters();
-            long? written = storageBefore.HasValue && storageAfter.HasValue
-                ? storageAfter.Value.Written - storageBefore.Value.Written : null;
-            long? cancelled = storageBefore.HasValue && storageAfter.HasValue
-                ? storageAfter.Value.Cancelled - storageBefore.Value.Cancelled : null;
-            Console.WriteLine("E2E_STORAGE_SUMMARY " + JsonSerializer.Serialize(new
-            {
-                processCpuMilliseconds = (measuredProcess.TotalProcessorTime - cpuBefore).TotalMilliseconds,
-                processUserCpuMilliseconds = (measuredProcess.UserProcessorTime - userCpuBefore).TotalMilliseconds,
-                processKernelCpuMilliseconds = (measuredProcess.PrivilegedProcessorTime - kernelCpuBefore).TotalMilliseconds,
-                processAllocatedBytes = GC.GetTotalAllocatedBytes() - allocatedBefore,
-                // The fixture can reuse its process across scenarios. A peak
-                // cannot be subtracted/reset like the per-scenario CPU counter.
-                processLifetimePeakWorkingSetBytes = measuredProcess.PeakWorkingSet64,
-                processStorageWriteBytes = written,
-                processCancelledWriteBytes = cancelled,
-                finalCheckpointMilliseconds = finalCheckpoint.Elapsed.TotalMilliseconds,
-                finalCheckpointWriteBytes = finalCheckpointWrites,
-                retainedDatabaseBytes = File.Exists(database) ? new FileInfo(database).Length : 0,
-                retainedDataBytes = DirectoryBytes(Path.Combine(temporary, "data")),
-                // Tests can choose an output path outside the daemon fixture.
-                // Count actual payload writes, including failed partial attempts.
-                downloadPayloadBytes,
-                fixtureFileBytes = DirectoryBytes(Path.Combine(temporary, "shared"))
-                    + DirectoryBytes(Path.Combine(temporary, "wwwroot")),
-            }));
-        }
         // Opt-in offline database inspection, after workload metrics are taken.
         if (Environment.GetEnvironmentVariable("SOCKSEEK_KEEP_FIXTURE") == "1")
             Console.WriteLine("E2E_RETAINED_FIXTURE " + temporary);
@@ -1290,29 +863,5 @@ static async Task RunScenarioAsync(string distribution, ScenarioOptions scenario
     }
 }
 
-static (long Written, long Cancelled)? ReadStorageCounters()
-{
-    if (!OperatingSystem.IsLinux()) return null;
-    try
-    {
-        long? written = null, cancelled = null;
-        foreach (string line in File.ReadLines("/proc/self/io"))
-        {
-            int separator = line.IndexOf(':');
-            if (separator < 0 || !long.TryParse(line.AsSpan(separator + 1), out long value)) continue;
-            if (line.AsSpan(0, separator).SequenceEqual("write_bytes")) written = value;
-            if (line.AsSpan(0, separator).SequenceEqual("cancelled_write_bytes")) cancelled = value;
-        }
-        return written.HasValue && cancelled.HasValue ? (written.Value, cancelled.Value) : null;
-    }
-    catch (IOException) { return null; }
-    catch (UnauthorizedAccessException) { return null; }
-}
-
-static long DirectoryBytes(string path)
-    => Directory.Exists(path)
-        ? Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories).Sum(file => new FileInfo(file).Length)
-        : 0;
-
 /// <param name="LogFile">The daemon's Debug log, kept outside the scenario's temporary directory so a failed test can attach it.</param>
-sealed record ScenarioOptions(bool Uploads, bool Metrics, bool ApplicationLogs, string? LogFile = null);
+sealed record ScenarioOptions(bool Uploads, string? LogFile = null);

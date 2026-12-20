@@ -219,10 +219,14 @@
       const fresh = next.filter(item => item.hasNews && !(kept.wishlistId === id && kept.ids.has(item.itemId))).map(item => item.itemId);
       if (kept.wishlistId !== id || fresh.length) keptNew = { wishlistId: id, ids: new Set([...(kept.wishlistId === id ? kept.ids : []), ...fresh]) };
       itemsError = null;
-      // Opening a wishlist clears its count; each item stays marked until it is opened itself.
-      if (untrack(() => selected?.newCount)) void daemonApi.markWishlistSeen(id).catch(() => {});
     }, cause => { if (!abort.signal.aborted) itemsError = failed(cause); });
     return () => abort.abort();
+  });
+  // Looking at a wishlist clears its count; each item stays marked until it is opened itself.
+  // The count and the items are read separately, and either can arrive first.
+  $effect(() => {
+    if (connected && selected?.newCount && items?.wishlistId === selected.wishlistId)
+      void daemonApi.markWishlistSeen(selected.wishlistId).catch(() => {});
   });
 
   // Runs still in progress report their own progress; the list provides their first value.

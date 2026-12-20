@@ -2,13 +2,6 @@ name: CI
 
 on:
   workflow_dispatch:
-    inputs:
-      full_load:
-        description: Run the full scale/performance qualification suites
-        type: boolean
-        default: false
-  schedule:
-    - cron: '17 3 * * *'
   pull_request:
     branches: [master]
     paths:
@@ -47,7 +40,7 @@ on:
 jobs:
   backend:
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ (github.event_name == 'schedule' || inputs.full_load) && 15 || 7 }}
+    timeout-minutes: 7
     steps:
     - uses: actions/checkout@v7
     - uses: actions/setup-dotnet@v6
@@ -65,14 +58,14 @@ jobs:
     - name: Restore and build
       run: |
         dotnet restore --locked-mode
-        dotnet build --no-restore --configuration Release --nologo -m:1 -p:OpenApiGenerateDocuments=false
+        dotnet build --no-restore --configuration Release --nologo -p:OpenApiGenerateDocuments=false
     - name: Check generated files are current
       run: |
         git add -- Sockseek.Cli/Help.Content.cs nix/settings.json
         git diff --cached --exit-code
     - name: Publish and serve the embedded WebUI
       run: |
-        dotnet publish Sockseek.Cli -c Release --use-current-runtime --no-self-contained -p:PublishSingleFile=true -p:OpenApiGenerateDocuments=false -o artifacts/ci-publish -m:1
+        dotnet publish Sockseek.Cli -c Release --use-current-runtime --no-self-contained -p:PublishSingleFile=true -p:OpenApiGenerateDocuments=false -o artifacts/ci-publish
         test ! -e artifacts/ci-publish/wwwroot && test ! -e artifacts/ci-publish/manual
         mkdir -p "$RUNNER_TEMP/mock-files"
         artifacts/ci-publish/sockseek daemon --no-config --no-auth --mock-files-dir "$RUNNER_TEMP/mock-files" --data-dir "$RUNNER_TEMP/sockseek-data" &
@@ -89,32 +82,27 @@ jobs:
       run: |
         npm run check
         npm test
-    - name: C# tests and PR bulk regressions
+    - name: C# tests
       # Assemblies already parallelize internally. Keep test hosts sequential;
       # concurrent hosts oversubscribe hosted runners and starve continuations.
-      # Select PR bulk cases in the same invocation instead of starting every
-      # test assembly twice (including CLI, which has no selected bulk cases).
+      # The filter matches every test: without one, Load tests are left out.
+      # Test databases live in memory; syncing them to disk takes most of the time otherwise.
       env:
-        TEST_FILTER: ${{ (github.event_name == 'schedule' || inputs.full_load) && 'TestCategory!=Load' || 'TestCategory!=Load|TestCategory=CI' }}
-      run: dotnet test --no-build --no-restore --configuration Release --filter "$TEST_FILTER" --maxcpucount:1 --logger trx --results-directory artifacts/tests
-    - name: Full Load qualification
-      if: github.event_name == 'schedule' || inputs.full_load
-      run: dotnet test --no-build --no-restore --configuration Release --filter 'TestCategory=Load' --maxcpucount:1 --logger trx --results-directory artifacts/load
+        TMPDIR: /dev/shm
+      run: dotnet test --no-build --no-restore --configuration Release --filter 'TestCategory=Load|TestCategory!=Load' --maxcpucount:1 --logger trx --results-directory artifacts/tests
     - name: Upload failed test results
       if: failure()
       uses: actions/upload-artifact@v7
       with:
         name: backend-test-results
-        path: |
-          artifacts/tests/
-          artifacts/load/
+        path: artifacts/tests/
         if-no-files-found: ignore
         retention-days: 7
 
   webui:
     # Match an OS supported by the pinned Playwright browser/dependency bundle.
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ (github.event_name == 'schedule' || inputs.full_load) && 15 || 7 }}
+    timeout-minutes: 7
     steps:
     - uses: actions/checkout@v7
     - uses: actions/setup-dotnet@v6
@@ -127,31 +115,20 @@ jobs:
         node-version: '24'
         cache: npm
         cache-dependency-path: webui/package-lock.json
-    - name: Build browser UI
-      working-directory: webui
+    - name: Restore
       run: |
-        npm ci
-        npm run build
-    - name: Build browser test daemon
-      run: |
+        npm ci --prefix webui
         dotnet restore webui/e2e/daemon/Sockseek.WebUi.TestHost.csproj --locked-mode
-        dotnet build webui/e2e/daemon/Sockseek.WebUi.TestHost.csproj --no-restore --configuration Release --nologo -m:1 -p:OpenApiGenerateDocuments=false
     - name: Install headless Chromium
       working-directory: webui
       # The Ubuntu runner supplies the shared libraries. Fetch Playwright's pinned browser directly.
       run: npx playwright install --only-shell chromium
     - name: Browser journeys
       working-directory: webui
-      # Its global setup rebuilds the SPA and test daemon too; the steps above keep restore locked
-      # and build failures in their own step.
-      run: npx playwright test --grep-invert '@Performance'
-    - name: Full browser Load qualification
-      if: github.event_name == 'schedule' || inputs.full_load
-      working-directory: webui
+      # The global setup builds the SPA and the test daemon first.
       env:
-        SOCKSEEK_RUN_LOAD: '1'
-      # @Performance marks manual timing qualifications, separate from CI bulk checks.
-      run: npx playwright test --grep '@Load' --grep-invert '@Performance'
+        TMPDIR: /dev/shm
+      run: npx playwright test
     - name: Upload browser failure artifacts
       if: failure()
       uses: actions/upload-artifact@v7

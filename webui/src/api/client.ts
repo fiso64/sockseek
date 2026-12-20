@@ -366,8 +366,8 @@ export class DaemonApiClient {
   }
 
   /** Stores one daemon setting, as the Settings page does. */
-  changeSetting(name: string, text: string): Promise<Schema<'DaemonSettingsDto'>> {
-    return this.http.patch('/settings', { changes: [{ name, text }] });
+  changeSettings(changes: { name: string; text: string }[]): Promise<Schema<'DaemonSettingsDto'>> {
+    return this.http.patch('/settings', { changes });
   }
 
   /** Album, track or artist suggestions for search text from the daemon's index, when web-search-completions is on.

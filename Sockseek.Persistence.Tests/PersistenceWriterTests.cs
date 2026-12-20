@@ -1691,7 +1691,6 @@ public sealed class PersistenceWriterTests
 
     [TestMethod]
     [TestCategory("Load")]
-    [TestCategory("CI")]
     [DoNotParallelize]
     [DataRow(10, false)]
     [DataRow(100, false)]
@@ -3629,7 +3628,6 @@ public sealed class PersistenceWriterTests
 
     [TestMethod]
     [TestCategory("Load")]
-    [TestCategory("CI")]
     [DoNotParallelize]
     public async Task TenThousandEntryManifestPreservesPagedTargetsAndMaterializedChildren()
     {
@@ -3691,7 +3689,6 @@ public sealed class PersistenceWriterTests
 
     [TestMethod]
     [TestCategory("Load")]
-    [TestCategory("CI")]
     [DoNotParallelize]
     public async Task AccountingBurstPreservesCounterResetsAndReplayWithoutDoubleCounting()
     {

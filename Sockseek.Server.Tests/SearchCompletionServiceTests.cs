@@ -260,11 +260,20 @@ public sealed class SearchCompletionServiceTests
             Assert.AreEqual(2, github.Requests - requests, "Only the manifest and the new file are downloaded.");
             Assert.AreEqual(("standard", "2027-02"), (index.GetStatus()!.Index, index.GetStatus()!.RecentRelease));
 
-            // Relations bring the full index with them, also while suggestions are off.
+            // Relations bring the full index with them. Suggestions have it before the relations arrive, and do not fail with them.
+            github.Publish("2027-02", ("index.db", "standard", "standard v2"u8.ToArray()), ("long-tail.db", "full", "tail v1"u8.ToArray()),
+                ("relations.db", "relations", "relations v1"u8.ToArray()));
+            github.Damage("2027-02/relations.db.br");
+            options.Value.IndexRelations = true;
+            await index.SyncAsync(CancellationToken.None);
+            Assert.AreEqual("full", index.GetStatus()!.Index);
+            Assert.AreEqual(new SearchCompletionsStateDto(false, "full", true), Current());
+            Assert.IsNotNull(state.GetDaemonSnapshot().Daemon!.IndexRelations!.Download?.Error);
+
+            // They are kept also while suggestions are off.
             github.Publish("2027-02", ("index.db", "standard", "standard v2"u8.ToArray()), ("long-tail.db", "full", "tail v1"u8.ToArray()),
                 ("relations.db", "relations", "relations v1"u8.ToArray()));
             options.Value.WebUi = options.Value.WebUi with { SearchCompletions = false };
-            options.Value.IndexRelations = true;
             await index.SyncAsync(CancellationToken.None);
             Assert.IsTrue(File.Exists(Path.Combine(directory, "long-tail.db")) && File.Exists(Path.Combine(directory, "relations.db")));
             Assert.IsFalse(File.Exists(Path.Combine(directory, "recent.db")), "A file the release no longer has is removed.");
@@ -289,6 +298,13 @@ public sealed class SearchCompletionServiceTests
             Assert.AreEqual("standard v3", File.ReadAllText(Path.Combine(directory, "index.db")));
             Assert.AreEqual("relations v2", File.ReadAllText(Path.Combine(directory, "relations.db")));
             Assert.IsTrue(state.GetDaemonSnapshot().Daemon!.IndexRelations!.Ready);
+
+            // Suggestions turned on while relations keep the index show at once: there are no files to wait for.
+            var previous = new ServerOptions { WebUi = options.Value.WebUi, IndexRelations = true };
+            options.Value.WebUi = options.Value.WebUi with { SearchCompletions = true };
+            index.OptionsChanged(previous, options.Value);
+            Assert.AreEqual(new SearchCompletionsStateDto(false, "full", true), Current());
+            options.Value.WebUi = previous.WebUi;
 
             options.Value.IndexRelations = false;
             await index.SyncAsync(CancellationToken.None);

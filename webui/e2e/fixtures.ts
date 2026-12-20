@@ -22,29 +22,6 @@ export function jobRequest<K extends NonNullable<JobDraft['kind']>>(
   return { job: { kind, ...draft } as JobDraft, options };
 }
 
-export function fixtureApiHeaders(target: URL, init?: HeadersInit): Headers {
-  const headers = new Headers(init);
-  const key = probeKeys.get(target.origin);
-  if (key) headers.set('X-API-Key', key);
-  if (!headers.has('Accept-Encoding')) headers.set('Accept-Encoding', 'gzip, deflate, br');
-  return headers;
-}
-
-/** Backend probes bypass Playwright's dispatcher; UI timings use browser DOM marks. */
-export async function measureApi(baseUrl: string, path: string, init?: RequestInit) {
-  const target = new URL(path, baseUrl);
-  const headers = fixtureApiHeaders(target, init?.headers);
-  const started = performance.now();
-  const issuedAt = Date.now();
-  const response = await fetch(target, { ...init, headers,
-    signal: init?.signal ?? AbortSignal.timeout(30_000) });
-  const body = await response.text();
-  const elapsedMs = performance.now() - started;
-  // Return the consumed body explicitly so callers cannot try to read it twice.
-  return { ok: response.ok, status: response.status, headers: response.headers,
-    body, bodyBytes: Buffer.byteLength(body), elapsedMs, issuedAt };
-}
-
 const assembly = fileURLToPath(new URL('./daemon/bin/Release/Sockseek.WebUi.TestHost.dll', import.meta.url));
 const webRoot = fileURLToPath(new URL('../dist/', import.meta.url));
 
@@ -110,12 +87,12 @@ export async function deferInitialDaemonSnapshot(page: Page): Promise<() => void
   return release;
 }
 
-type FixtureCommand = `configuration:${boolean}:${boolean}:${boolean}` | `webui-settings:${'flat' | 'soft' | '2009'}:${'dark' | 'light' | 'auto'}:${'generic' | 'track' | 'album' | 'song-groups' | 'album-groups'}:${'relevance' | 'upload-speed' | 'queue-depth'}${'' | `:${boolean}:${boolean}`}` | `prune-search-results:${string}` | `wait-job-complete:${string}` | 'hold-download' | 'wait-download-started' | 'wait-search-started' | 'release-download' | 'reject-next-download' | 'report-peer-browses' | 'music-search' | 'ordinary-track-search'
-  | 'large-search' | 'large-directory-search' | 'large-distributed-search' | 'staged-large-directory-search' | 'large-music-search' | 'large-music-search-100k' | 'large-single-peer-music-search' | 'large-varied-music-search' | 'large-shared-album-search' | 'paced-music-search' | 'large-peer-shares' | 'large-retained-transfers' | 'retained-imports' | 'expire-search-views' | 'expire-job-previews' | 'forget-job-previews' | 'mixed-visibility-search' | 'staged-rich-group-search' | 'local-group-library' | 'search-completions' | 'search-completions:covers' | 'search-completions-unchosen'
-  | 'empty-search' | 'staged-search' | 'next-search-batch' | 'finish-search' | 'incoming-chat' | 'directory-selection-search' | 'concurrent-retrieval-search' | 'mixed-retrieval-search' | 'hold-directory-browse' | 'release-directory-browse' | 'group-search' | 'rich-group-search' | 'album-group-search' | 'rich-album-group-search' | 'paged-album-group-search'
+type FixtureCommand = `configuration:${boolean}:${boolean}:${boolean}` | `webui-settings:${'flat' | 'soft' | '2009'}:${'dark' | 'light' | 'auto'}:${'generic' | 'track' | 'album' | 'song-groups' | 'album-groups'}:${'relevance' | 'upload-speed' | 'queue-depth'}${'' | `:${boolean}:${boolean}`}` | `prune-search-results:${string}` | `wait-job-complete:${string}` | 'hold-download' | 'wait-download-started' | 'wait-search-started' | 'release-download' | 'reject-next-download' | 'report-peer-browses' | 'music-search'
+  | 'retained-imports' | 'expire-search-views' | 'expire-job-previews' | 'forget-job-previews' | 'staged-rich-group-search' | 'local-group-library' | 'search-completions' | 'search-completions:covers' | 'search-completions-unchosen'
+  | 'empty-search' | 'staged-search' | 'next-search-batch' | 'finish-search' | 'incoming-chat' | 'directory-selection-search' | 'hold-directory-browse' | 'release-directory-browse' | 'group-search' | 'rich-group-search' | 'album-group-search' | 'paged-album-group-search'
   | 'fail-next-upload' | 'fail-next-peer-browse' | 'request-upload' | 'request-queued-upload' | 'release-upload' | 'incoming-room-chat' | 'seed-chat-history' | 'seed-chat-outage'
-  | 'album-art-search' | 'bare-filename-search' | 'hold-art-download' | 'release-art-download' | 'wait-directory-complete' | 'staged-conditioned-music-search' | 'mixed-album-group-search'
-  | 'long-song-fallback' | 'report-fallback-downloads' | `report-search-projection:${string}` | 'terminal-transfer-committed' | 'presence-away' | 'profile-peer-online' | 'manual-search-profiles'
+  | 'album-art-search' | 'bare-filename-search' | 'hold-art-download' | 'release-art-download' | 'staged-conditioned-music-search' | 'mixed-album-group-search'
+  | 'terminal-transfer-committed' | 'presence-away' | 'profile-peer-online' | 'manual-search-profiles'
   | 'showcase';
 
 function startDaemonWorker() {
@@ -168,15 +145,15 @@ function startDaemonWorker() {
 
   return {
     logs: () => [...logs],
-    async start(uploads: boolean, metrics: boolean, applicationLogs: boolean, logFile: string): Promise<string> {
+    async start(uploads: boolean, logFile: string): Promise<string> {
       logs.length = 0;
-      const ready = await request(JSON.stringify({ Uploads: uploads, Metrics: metrics, ApplicationLogs: applicationLogs, LogFile: logFile }), 'E2E_READY ', 30_000);
+      const ready = await request(JSON.stringify({ Uploads: uploads, LogFile: logFile }), 'E2E_READY ', 30_000);
       const { url, apiKey } = JSON.parse(ready.slice('E2E_READY '.length)) as { url: string; apiKey: string };
       probeKeys.set(new URL(url).origin, apiKey);
       return url;
     },
     async command(command: FixtureCommand): Promise<void> {
-      await request(command, `E2E_ACK ${command}`, command === 'large-retained-transfers' ? 60_000 : command === 'wait-directory-complete' || command.startsWith('wait-job-complete:') ? 125_000 : command === 'wait-download-started' ? 35_000 : 5_000);
+      await request(command, `E2E_ACK ${command}`, command.startsWith('wait-job-complete:') ? 125_000 : command === 'wait-download-started' ? 35_000 : 5_000);
     },
     async stop(): Promise<{ workingSetBytes: number; managedBytes: number }> {
       const stopped = await request('stop', 'E2E_STOPPED ', 15_000);
@@ -199,9 +176,6 @@ type DaemonWorker = ReturnType<typeof startDaemonWorker>;
 export const test = base.extend<{
   authenticated: boolean;
   uploadShares: boolean;
-  daemonLogMetrics: boolean;
-  daemonAssertFastReads: boolean;
-  daemonApplicationLogs: boolean;
   daemon: { url: string; command: (command: FixtureCommand) => Promise<void>; logs: () => string[] };
   daemonUrl: string;
 }, { daemonWorker: DaemonWorker }>({
@@ -243,13 +217,7 @@ export const test = base.extend<{
   }, { scope: 'worker' }],
   authenticated: [true, { option: true }],
   uploadShares: [false, { option: true }],
-  daemonLogMetrics: [false, { option: true }],
-  // For flows whose measured reads are bounded daemon queries. Peer requests
-  // and streamed exports need separate latency expectations.
-  daemonAssertFastReads: [false, { option: true }],
-  daemonApplicationLogs: [false, { option: true }],
-  daemon: async ({ daemonWorker, uploadShares, daemonLogMetrics, daemonAssertFastReads, daemonApplicationLogs }, use, testInfo) => {
-    const collectMetrics = daemonLogMetrics || daemonAssertFastReads;
+  daemon: async ({ daemonWorker, uploadShares }, use, testInfo) => {
     const fixtureStarted = performance.now();
     let runningUrl: string | null = null;
     let fixtureFailed = false;
@@ -257,11 +225,9 @@ export const test = base.extend<{
     // The daemon's own Debug log, attached when the test fails.
     const logFile = testInfo.outputPath('daemon-debug.log');
     try {
-      const url = await daemonWorker.start(uploadShares, collectMetrics, daemonApplicationLogs, logFile);
+      const url = await daemonWorker.start(uploadShares, logFile);
       runningUrl = url;
       startupMs = Math.round(performance.now() - fixtureStarted);
-      if (testInfo.title.includes('@Load'))
-        console.log(`E2E_FIXTURE startup-ms=${startupMs}`);
       await use({ url, logs: daemonWorker.logs, command: daemonWorker.command });
     } catch (error) {
       fixtureFailed = true;
@@ -286,39 +252,11 @@ export const test = base.extend<{
       let memory: { workingSetBytes: number; managedBytes: number } | undefined;
       try { memory = await daemonWorker.stop(); } catch (error) { stopError = error; }
       if (runningUrl) probeKeys.delete(new URL(runningUrl).origin);
-      if (collectMetrics && !stopError) {
-        const summary = daemonWorker.logs().reverse().find(line => line.startsWith('E2E_READ_SUMMARY '))?.slice('E2E_READ_SUMMARY '.length);
-        if (summary) {
-          await testInfo.attach('daemon-read-metrics', { body: summary, contentType: 'application/json' });
-          const counts = JSON.parse(summary) as {
-            started: number; completed: number; successful: number; under300: number;
-          };
-          if (counts.started !== counts.completed)
-            stopError = new Error(`Read diagnostics missed completed requests: ${counts.completed}/${counts.started}.`);
-          // Include intermediate/background pages, not just the final requests
-          // a test explicitly measures, without making extra HTTP requests.
-          if (daemonAssertFastReads && counts.under300 !== counts.successful)
-            stopError ??= new Error(`${counts.successful - counts.under300} successful daemon read(s) exceeded 300 ms; see daemon-read-metrics.`);
-        } else stopError = new Error('The metrics-enabled daemon omitted its final read summary.');
-        const storage = daemonWorker.logs().reverse().find(line => line.startsWith('E2E_STORAGE_SUMMARY '))?.slice('E2E_STORAGE_SUMMARY '.length);
-        if (storage) {
-          await testInfo.attach('daemon-storage-metrics', { body: storage, contentType: 'application/json' });
-        } else stopError ??= new Error('The metrics-enabled daemon omitted its final storage summary.');
-        const persistence = daemonWorker.logs().reverse()
-          .find(line => line.startsWith('E2E_PERSISTENCE_SUMMARY '))?.slice('E2E_PERSISTENCE_SUMMARY '.length);
-        if (persistence) {
-          await testInfo.attach('daemon-persistence-summary', { body: persistence, contentType: 'application/json' });
-          const losses = JSON.parse(persistence) as Record<string, number>;
-          if (Object.values(losses).some(count => count !== 0))
-            stopError ??= new Error(`Persistence lost work during the scenario: ${persistence}`);
-        } else stopError ??= new Error('The metrics-enabled daemon omitted its final persistence summary.');
-      }
       const teardownMs = Math.round(performance.now() - teardownStarted);
-      if (testInfo.title.includes('@Load')) console.log(`E2E_FIXTURE teardown-ms=${teardownMs}`);
       await testInfo.attach('daemon-fixture-timings', {
         body: JSON.stringify({ startupMs, teardownMs, ...memory }), contentType: 'application/json',
       });
-      if (collectMetrics || fixtureFailed || testInfo.status !== testInfo.expectedStatus || stopError)
+      if (fixtureFailed || testInfo.status !== testInfo.expectedStatus || stopError)
         await testInfo.attach('daemon.log', { body: daemonWorker.logs().join('\n'), contentType: 'text/plain' });
       if (fixtureFailed || testInfo.status !== testInfo.expectedStatus || stopError) {
         if (existsSync(logFile)) await testInfo.attach('daemon-debug.log', { path: logFile, contentType: 'text/plain' });

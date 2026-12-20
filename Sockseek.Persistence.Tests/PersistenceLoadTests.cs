@@ -349,7 +349,7 @@ public sealed class PersistenceLoadTests
         // These retained predecessors are all older than its newest 500 rows.
         await ExecuteAsync(database, """
             UPDATE transfers SET file_name = 'File.flac', file_size_bytes = 100,
-                file_attributes_json = '[{"Type":"BitRate","Value":1000},{"Type":"SampleRate","Value":44100}]'
+                file_bit_rate = 1000, file_sample_rate = 44100
             WHERE created_at_utc <= 10000;
             """);
         var overlapQuery = new TransferQuery(Limit: 500,

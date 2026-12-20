@@ -289,14 +289,11 @@ test('blocks stale settings after a failed refresh and retries the shared resolv
   const held = new Promise<void>(resolve => { release = resolve; });
   let requested!: () => void;
   const pending = new Promise<void>(resolve => { requested = resolve; });
-  // Every refresh fails until Retry: a draft change may restart the held one.
+  // Every refresh waits for the release, then fails until Retry: a draft change starts another one.
   let failing = true;
-  let attempts = 0;
   await page.route('**/api/jobs/effective-settings', async route => {
-    if (++attempts === 1) {
-      requested();
-      await held;
-    }
+    requested();
+    await held;
     if (failing) await route.abort();
     else await route.continue();
   });

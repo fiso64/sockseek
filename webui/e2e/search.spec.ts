@@ -3,34 +3,28 @@ import type { Page, Request } from '@playwright/test';
 import { readFile, stat } from 'node:fs/promises';
 import { basename, dirname, join, win32 } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { performance } from 'node:perf_hooks';
 import type { Schema } from '../src/api/types';
 
-for (const mode of [
-  { label: 'Song Groups', field: 'songQuery', title: 'title' },
-  { label: 'Album Groups', field: 'albumQuery', title: 'album' },
-] as const) {
-  test(`${mode.label} keeps the artist meaning when switching input layouts`, async ({ page }) => {
-    await page.goto('/overview');
-    await chooseSearchMode(page, mode.label);
-    const input = page.locator('#global-search-simple');
-    await input.fill('Casiopea');
-    await page.getByRole('button', { name: 'split', exact: true }).click();
-    await expect(page.locator('#global-search-artist')).toHaveValue('Casiopea');
-    await page.locator('#global-search-artist').fill('');
-    await page.locator('#global-search-title').fill('Take Me');
-    await expect(page.getByRole('button', { name: 'merge', exact: true })).toBeDisabled();
-    await page.locator('#global-search-artist').press('Backspace');
-    await expect(page.locator('#global-search-title')).toHaveValue('Take Me');
-    await page.locator('#global-search-artist').fill('Casiopea');
-    await page.locator('#global-search-title').fill('');
-    await page.getByRole('button', { name: 'merge', exact: true }).click();
-    await expect(input).toHaveValue('Casiopea');
-    const request = page.waitForRequest(req => new URL(req.url()).pathname === '/api/jobs' && req.method() === 'POST');
-    await input.press('Enter');
-    expect((await request).postDataJSON().job[mode.field]).toMatchObject({ artist: 'Casiopea', [mode.title]: null });
-  });
-}
+test('Album Groups keeps the artist meaning when switching input layouts', async ({ page }) => {
+  await page.goto('/overview');
+  await chooseSearchMode(page, 'Album Groups');
+  const input = page.locator('#global-search-simple');
+  await input.fill('Casiopea');
+  await page.getByRole('button', { name: 'split', exact: true }).click();
+  await expect(page.locator('#global-search-artist')).toHaveValue('Casiopea');
+  await page.locator('#global-search-artist').fill('');
+  await page.locator('#global-search-title').fill('Take Me');
+  await expect(page.getByRole('button', { name: 'merge', exact: true })).toBeDisabled();
+  await page.locator('#global-search-artist').press('Backspace');
+  await expect(page.locator('#global-search-title')).toHaveValue('Take Me');
+  await page.locator('#global-search-artist').fill('Casiopea');
+  await page.locator('#global-search-title').fill('');
+  await page.getByRole('button', { name: 'merge', exact: true }).click();
+  await expect(input).toHaveValue('Casiopea');
+  const request = page.waitForRequest(req => new URL(req.url()).pathname === '/api/jobs' && req.method() === 'POST');
+  await input.press('Enter');
+  expect((await request).postDataJSON().job.albumQuery).toMatchObject({ artist: 'Casiopea', album: null });
+});
 
 async function chooseFileSearch(page: Page): Promise<void> {
   await chooseSearchMode(page, 'File Search');
@@ -1167,8 +1161,12 @@ test('asks which suggestion index to download before downloading one', async ({ 
   await expect(prompt).toHaveCount(0);
   await picker.click();
   await expect(prompt).toBeVisible();
+  await prompt.getByTestId('search-index-covers').check();
   await prompt.locator('[data-action="search-index-standard"]').click();
-  expect(stored).toEqual([{ changes: [{ name: 'web-search-completion-index', text: 'standard' }] }]);
+  expect(stored).toEqual([{ changes: [
+    { name: 'web-search-completion-index', text: 'standard' },
+    { name: 'web-search-completion-covers', text: 'true' },
+  ] }]);
   // File Search has no suggestions to offer.
   await chooseSearchMode(page, 'File Search');
   await page.locator('#global-search-simple').focus();
@@ -1297,39 +1295,6 @@ test('fills in a chosen album suggestion with its track counts', async ({ page, 
   const dialog = page.getByRole('dialog', { name: 'Automatic download', exact: true });
   await expect(dialog.locator('#new-job-search-artist')).toHaveValue('Radiohead');
   await expect(dialog.locator('#new-job-search-title')).toHaveValue('OK Computer');
-});
-
-test('cycles search modes from focused inputs', async ({ page }) => {
-  await page.goto('/jobs');
-  await chooseFileSearch(page);
-  const simple = page.locator('#global-search-simple');
-  const mode = page.getByRole('button', { name: /Search result mode:.*Choose mode/ });
-  await simple.blur();
-  await mode.click();
-  await expect(simple).toBeFocused();
-  await expect(page.getByLabel('Search bar shortcuts')).toBeVisible();
-  await page.keyboard.press('ArrowUp');
-  await expect(mode).toHaveAttribute('aria-label', /Album Groups/);
-  const group = page.getByRole('menuitemcheckbox', { name: 'Group copies', exact: true });
-  await expect(group).toBeChecked();
-  await group.click();
-  await expect(mode).toHaveAttribute('aria-label', /Album Search/);
-  await expect(simple).toBeFocused();
-  await mode.click();
-  for (const next of [/Song Groups/, /Album Groups/, /File Search/, /Track Search/]) {
-    await simple.press('ArrowDown');
-    await expect(mode).toHaveAttribute('aria-label', next);
-  }
-  await simple.fill('Artist - Title');
-  const title = page.locator('#global-search-title');
-  await expect(title).toBeFocused();
-  await mode.click();
-  await expect(title).toBeFocused();
-  await mode.click();
-  await title.press('ArrowUp');
-  await expect(mode).toHaveAttribute('aria-label', /File Search/);
-  await expect(simple).toBeFocused();
-  await expect(simple).toHaveValue('Artist Title');
 });
 
 test('manual-search auto-profiles set per-mode search defaults and leave automatic jobs at their configured defaults', async ({ page, daemon }) => {
@@ -1975,65 +1940,6 @@ test('downloads a File Search subfolder with a path rule that follows live arriv
   for (const transfer of transfers) expect((await stat(transfer.status.localPath!)).size).toBe(128);
 });
 
-test('paints the Jobs tab before remounting cached search results and cancels on navigation', async ({ page, daemon }) => {
-  await daemon.command('directory-selection-search');
-  const download = await page.request.post('/api/jobs', { data: jobRequest('JobList', {
-    name: 'Previous download', jobs: [{ kind: 'RemoteFile', target: {
-      username: 'fixture-peer', filename: 'Fixture\\Selected.txt', size: 128, extension: '.txt',
-    } }],
-  }) });
-  expect(download.status()).toBe(202);
-  const job = await download.json() as Schema<'JobSummaryDto'>;
-  await page.goto(`/jobs/${job.jobId}`);
-  await expect(page.locator('.automatic-job-detail h1')).toHaveText('Previous download');
-  await chooseFileSearch(page);
-  await page.locator('#global-search-simple').fill('Fixture');
-  await page.locator('#global-search-simple').press('Enter');
-  await expect(page.locator('.folder-item-card')).toHaveCount(1);
-  const navigation = page.getByRole('navigation', { name: 'Primary navigation' });
-  await navigation.getByRole('button', { name: 'Overview', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible();
-
-  await page.evaluate(() => {
-    const originalRequest = window.requestAnimationFrame;
-    const originalCancel = window.cancelAnimationFrame;
-    const callbacks = new Map<number, FrameRequestCallback>();
-    let next = 0;
-    window.requestAnimationFrame = callback => { callbacks.set(++next, callback); return next; };
-    window.cancelAnimationFrame = id => { callbacks.delete(id); };
-    Object.assign(window, {
-      advanceSearchFrame: () => {
-        const queued = [...callbacks.values()];
-        callbacks.clear();
-        for (const callback of queued) callback(performance.now());
-      },
-      restoreSearchFrames: () => { window.requestAnimationFrame = originalRequest; window.cancelAnimationFrame = originalCancel; },
-    });
-  });
-  const clickNav = (label: string) => page.evaluate(name => {
-    document.querySelector<HTMLButtonElement>(`nav[aria-label="Primary navigation"] button[aria-label="${name}"]`)!.click();
-  }, label);
-  const advance = () => page.evaluate(() => (window as unknown as { advanceSearchFrame: () => void }).advanceSearchFrame());
-  try {
-    await clickNav('Searches');
-    await expect(navigation.getByRole('button', { name: 'Searches', exact: true })).toHaveAttribute('aria-current', 'page');
-    await expect(page.locator('.folder-item-card')).toHaveCount(0);
-    await advance();
-    await expect(page.locator('.folder-item-card')).toHaveCount(0);
-    await clickNav('Overview');
-    await advance();
-    await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible();
-    await expect(page.locator('.folder-item-card')).toHaveCount(0);
-    await clickNav('Searches');
-    await advance();
-    await expect(page.locator('.folder-item-card')).toHaveCount(0);
-    await advance();
-    await expect(page.locator('.folder-item-card')).toHaveCount(1);
-  } finally {
-    await page.evaluate(() => (window as unknown as { restoreSearchFrames: () => void }).restoreSearchFrames());
-  }
-});
-
 test('navigates result pages by keyboard without stealing editing or modal controls', async ({ page, daemon }) => {
   await daemon.command('rich-group-search');
   // Exercise real server cursors with a small fixture, rather than creating a
@@ -2177,33 +2083,4 @@ test('retrieves selected folders with R and downloads only with Ctrl+Enter', asy
   expect((await accepted).ok()).toBe(true);
   await expect(page.getByTestId('open-download-job')).toBeVisible();
   expect(commits).toBe(1);
-});
-
-test('highlights a pill\'s setting on its own tab once, not on later reopens', async ({ page, daemon }) => {
-  await daemon.command('staged-conditioned-music-search');
-  await page.goto('/jobs');
-  await chooseSearchMode(page, 'Track Search');
-  await page.locator('#global-search-simple').fill('Track');
-  await page.locator('#global-search-simple').press('Enter');
-  await expect(page.locator('.file-item-card')).toHaveCount(2);
-  const filtering = page.getByRole('button', { name: 'Filtering', exact: true });
-  const panel = page.getByRole('region', { name: "This search's settings" });
-  const highlighted = panel.locator('.config-highlight');
-  await filtering.click();
-  await panel.getByRole('button', { name: 'Ranking', exact: true }).click();
-  await panel.getByRole('button', { name: 'FLAC', exact: true }).click();
-  const rankingPill = page.locator('.result-condition-pills .ranking [data-action="edit-condition"]');
-  await expect(rankingPill).toHaveCount(1);
-  await page.keyboard.press('Escape');
-  await panel.getByRole('button', { name: 'Filtering', exact: true }).waitFor({ state: 'detached' });
-
-  // The panel opens on Filtering and switches to Ranking; the field highlighted is Ranking's.
-  await rankingPill.click();
-  await expect(highlighted).toHaveAttribute('data-config-field', 'formats');
-  await expect(panel.locator('[data-tab="ranking"] .config-highlight')).toHaveCount(1);
-
-  await page.keyboard.press('Escape');
-  await filtering.click();
-  await expect(panel).toBeVisible();
-  await expect(highlighted).toHaveCount(0);
 });

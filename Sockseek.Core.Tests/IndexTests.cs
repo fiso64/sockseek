@@ -204,7 +204,6 @@ namespace Tests.Index
 
         [TestMethod]
         [TestCategory("Load")]
-        [TestCategory("CI")]
         public void TenThousandIncrementalMusicCompletionsHaveBoundedAllocation()
         {
             var songs = Enumerable.Range(0, 10_000).Select(i => new SongJob(

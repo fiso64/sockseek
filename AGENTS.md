@@ -65,10 +65,10 @@ configured storage, and ordinary local administration are trusted.
   behavioral tests to button text. Avoid polling and fixed waits, optimize setup, mark stress
   tests as `Load`, and remove low-value or obsolete tests while preserving meaningful
   behavioral coverage. Tests should suppress application logging unless they assert it.
-  Keep the test suite execution time in check, do not let it bloat. Budget normal
-  TypeScript tests below 30 seconds, C# below 2 minutes (below 3 with PR-selected
-  Load checks), browser journeys below 3 minutes, and the PR pipeline at 5–7 minutes
-  including setup/builds. Run full Load qualification nightly/manually, not on every PR.
+  Keep the test suite execution time in check, do not let it bloat. Budget each
+  CI job below 3 minutes on a 4-core machine including setup/builds: TypeScript tests
+  below 30 seconds, C# tests below 90 seconds with the `Load` tests, browser journeys
+  below 2 minutes. Everything runs on every PR; there is no nightly run.
 * Do not add scattered legacy support junk code. DB migrations are good, but for any
   internal logic, just change it cleanly. For the API, prefer a breaking change and
   document it in BREAKING.md at repo root.

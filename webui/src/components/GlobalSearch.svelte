@@ -52,16 +52,22 @@
   let indexSizesAsked = false;
   let indexError = $state<string | null>(null);
   let indexPending = $state(false);
-  async function changeIndexSetting(name: string, text: string, choice: 'standard' | 'full' | 'off'): Promise<void> {
+  // Asked along with the index and stored with it; until ticked or cleared, it shows the setting in effect.
+  let coversChoice = $state<boolean | null>(null);
+  let covers = $derived(coversChoice ?? searchCompletions?.covers ?? false);
+  async function chooseIndex(choice: 'standard' | 'full' | 'off'): Promise<void> {
+    const changes = choice === 'off' ? [{ name: 'web-search-completions', text: 'false' }]
+      : [{ name: 'web-search-completion-index', text: choice }];
+    if (choice !== 'off' && covers !== searchCompletions?.covers) changes.push({ name: 'web-search-completion-covers', text: String(covers) });
     indexPending = true;
     indexError = null;
     chosenIndex = choice;
     try {
-      await daemonApi.changeSetting(name, text);
+      await daemonApi.changeSettings(changes);
     } catch (cause) {
       chosenIndex = null;
       indexError = cause instanceof DaemonApiError && cause.code === 'settings-disabled'
-        ? `Settings can only be changed in the config file: set ${name} = ${text} there.`
+        ? `Settings can only be changed in the config file: set ${changes.map(({ name, text }) => `${name} = ${text}`).join(' and ')} there.`
         : cause instanceof Error ? cause.message : 'The setting could not be saved.';
     } finally {
       indexPending = false;
@@ -212,7 +218,7 @@
             { index: 'full' as const, title: 'Full', text: 'Adds rarely played music', size: indexSizes?.full },
           ] as choice (choice.index)}
             <button type="button" class="surface-card selectable search-index-choice" data-action={`search-index-${choice.index}`} disabled={indexPending}
-              onpointerdown={(event) => event.preventDefault()} onclick={() => changeIndexSetting('web-search-completion-index', choice.index, choice.index)}>
+              onpointerdown={(event) => event.preventDefault()} onclick={() => chooseIndex(choice.index)}>
               <Icon name="download" />
               <span>
                 <span class="search-index-title">
@@ -224,8 +230,13 @@
             </button>
           {/each}
         </div>
+        <div>
+          <label class="config-check"><input type="checkbox" data-testid="search-index-covers" checked={covers} disabled={indexPending}
+            onchange={(event) => coversChoice = event.currentTarget.checked} /> Show album covers and artist pictures</label>
+          <p>Sends album and artist names or IDs to Deezer, the Cover Art Archive or fanart.tv.</p>
+        </div>
         <button type="button" class="button quiet" data-action="search-index-off" disabled={indexPending}
-          onpointerdown={(event) => event.preventDefault()} onclick={() => changeIndexSetting('web-search-completions', 'false', 'off')}>
+          onpointerdown={(event) => event.preventDefault()} onclick={() => chooseIndex('off')}>
           Turn off suggestions
         </button>
       {:else if indexDownload}

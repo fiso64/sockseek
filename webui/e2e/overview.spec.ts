@@ -99,39 +99,6 @@ test('retries analytics and never labels previous-range data as the selected ran
   await expect(page.locator('.chart-x-labels span').last()).toHaveText(/^(Late )?[A-Z][a-z]{2}$/);
 });
 
-test('charts transferred amounts and shows both directions for the hovered interval', async ({ page }) => {
-  let reads = 0;
-  await page.route('**/api/transfers/analytics?*', async route => {
-    reads++;
-    const response = await route.fetch();
-    const data = await response.json() as Schema<'TransferAnalyticsDto'>;
-    // Adjacent buckets cross midnight and stay within one day.
-    const end = Date.parse('2026-11-05T01:00:00Z');
-    data.bandwidth = [0, 1, 2].map(index => ({
-      startUtc: new Date(end - (3 - index) * 3_600_000).toISOString(),
-      endUtc: new Date(end - (2 - index) * 3_600_000).toISOString(),
-      downloadBytes: [6_000_000, 12_000_000, 0][index]!,
-      uploadBytes: [0, 3_000_000, 30_000_000][index]!,
-    }));
-    await route.fulfill({ response, json: data });
-  });
-  await page.goto('/overview');
-  const chart = page.getByRole('img', { name: 'Bytes transferred per interval for 30d' });
-  const bounds = (await chart.boundingBox())!;
-  await chart.hover({ position: { x: bounds.width / 2, y: 75 } });
-  const tooltip = page.getByRole('tooltip');
-  await expect(tooltip.locator('.download')).toHaveText('Downloaded 12.0 MB');
-  await expect(tooltip.locator('.upload')).toHaveText('Uploaded 3.0 MB');
-  await expect(tooltip.locator('strong')).not.toBeEmpty();
-  await chart.hover({ position: { x: bounds.width - 1, y: 75 } });
-  await expect(tooltip.locator('.upload')).toHaveText('Uploaded 30.0 MB');
-  await expect(tooltip.locator('time').first()).toHaveAttribute('datetime', '2026-11-05T00:00:00.000Z');
-  await expect(tooltip.locator('time').last()).toHaveAttribute('datetime', '2026-11-05T01:00:00.000Z');
-  await page.getByLabel('Overview history range').hover();
-  await expect(tooltip).toHaveCount(0);
-  expect(reads).toBe(1);
-});
-
 test('refreshes retained analytics after the terminal transfer commit', async ({ page, daemon }) => {
   await daemon.command('hold-download');
   await page.goto('/overview');

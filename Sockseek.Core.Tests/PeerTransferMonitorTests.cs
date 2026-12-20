@@ -342,7 +342,6 @@ public class PeerTransferMonitorTests
 
     [TestMethod]
     [TestCategory("Load")]
-    [TestCategory("CI")]
     [DoNotParallelize] // Process-wide allocation counts must exclude other test classes.
     public async Task CompletedPeerHistoryDoesNotAmplifyActiveDeadlineChecks()
     {
