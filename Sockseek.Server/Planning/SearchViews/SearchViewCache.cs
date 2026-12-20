@@ -137,11 +137,15 @@ public sealed record SearchViewDirectoryFilePage(
     string FolderPath,
     IReadOnlyList<SearchViewDirectoryFile> Items,
     SearchViewDirectoryFilePosition? NextPosition,
-    SearchViewDirectory DirectorySummary);
+    SearchViewDirectory DirectorySummary,
+    IReadOnlyList<SearchViewSubfolderTotals> PartialSubfolders);
+
+public sealed record SearchViewSubfolderTotals(string RelativePath, long FileCount, long SizeBytes);
 
 public sealed record SearchViewDirectoryFilePreview(
     IReadOnlyList<SearchViewDirectoryFile> Items,
-    SearchViewDirectoryFilePosition? NextPosition);
+    SearchViewDirectoryFilePosition? NextPosition,
+    IReadOnlyList<SearchViewSubfolderTotals> PartialSubfolders);
 
 public sealed record SearchViewDirectoryPublishResult(
     SearchViewInfo View,

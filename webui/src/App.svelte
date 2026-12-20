@@ -840,7 +840,7 @@
           }}
           onselectall={(selected) => searchController.selectAll(selected)}
           ondownload={(options) => searchController.commit(options)}
-          ondownloadonly={(ref, parentRef, options) => searchController.commitOnly(ref, parentRef, options)}
+          ondownloadonly={(target, options) => searchController.commitOnly(target, options)}
           onlibrarymatches={(id, request, signal) => daemonApi.getSearchViewLibraryMatches(id, request, signal)}
           onresolvesettings={(options) => searchController.resolveSelectionSettings(options)}
           oncheckrevision={(id, revision, signal) => daemonApi.getSearchViewRevisionLifetime(id, revision, signal)}

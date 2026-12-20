@@ -4,7 +4,6 @@
   import type { Snippet } from 'svelte';
   import Icon from '../Icon.svelte';
   import LockedIndicator from '../LockedIndicator.svelte';
-  import LoadMoreButton from '../LoadMoreButton.svelte';
   import TransferStateLabel from './TransferStateLabel.svelte';
   import TransferRate from './TransferRate.svelte';
   import TransferItemActionButton from './TransferItemActionButton.svelte';
@@ -17,6 +16,14 @@
   import { buildFolderTreeRows, type FolderTreeNode } from '../../domains/presentation/folder-tree';
   import { fileTypeMark as typeMark } from '../../domains/presentation/file-types';
 
+  /** A folder inside the card. Its files are the loaded ones that can be selected. */
+  interface CardSubfolder {
+    relativePath: string;
+    fileIds: string[];
+    selected: boolean;
+    select: (selected: boolean) => void;
+  }
+
   interface Props {
     highlight?: RegExp;
     path: string;
@@ -26,6 +33,8 @@
     /** Audio files among the counted files, where the folder is shown as an album. Replaces the file count; the rest show as other. */
     trackCount?: number | null;
     filesComplete?: boolean;
+    /** Totals of the subfolders the loaded files end inside. Given these, every other subfolder is complete. */
+    partialSubfolders?: readonly { relativePath: string; fileCount: number | string; sizeBytes: number | string }[] | null;
     fileLayout?: 'sections' | 'tree';
     dataStateLabel?: string;
     contentsState?: 'partial' | 'retrieving' | 'complete' | 'failed';
@@ -50,8 +59,8 @@
     /** The card's context menu, and that of each file in it. */
     menu?: () => MenuEntries;
     fileMenu?: (file: FolderItemFile) => MenuEntries;
-    /** That of a folder inside the card, by its path on the peer where the files tell it. Selecting is the card's own line. */
-    folderMenu?: (remotePath: string | undefined) => MenuEntries;
+    /** That of a folder inside the card, by its path on the peer where the files tell it. */
+    folderMenu?: (remotePath: string | undefined, folder: CardSubfolder) => MenuEntries;
     onselectall?: (selected: boolean) => void;
     onselectfiles?: (files: FolderItemFile[], selected: boolean) => void;
     onselectfolder?: (relativePath: string, selected: boolean) => void;
@@ -65,6 +74,7 @@
     onloadfullcontents?: () => void;
     onloadmorefiles?: () => void;
     loadingMoreFiles?: boolean;
+    loadMoreLabel?: string;
   }
 
   let {
@@ -75,6 +85,7 @@
     totalFileCount = files.length,
     trackCount = null,
     filesComplete = true,
+    partialSubfolders,
     fileLayout = 'sections',
     dataStateLabel,
     contentsState,
@@ -104,6 +115,7 @@
     onloadfullcontents,
     onloadmorefiles,
     loadingMoreFiles = false,
+    loadMoreLabel = 'Load more',
   }: Props = $props();
 
   function includesFilteredOut(relativePath: string, checked: boolean): boolean {
@@ -170,7 +182,6 @@
     return [value.attempt ? `attempt ${value.attempt}` : '', kept ? fileTransferProgressText(value) : ''].filter(Boolean).join(' · ');
   }
 
-  // Without path-level selection, a subfolder selects its loaded files at once.
   /** A folder's path on the peer: that of a file in it, less what lies below the folder. */
   function subfolderRemotePath(node: FolderTreeNode): string | undefined {
     let holder = node;
@@ -189,15 +200,26 @@
     return end > 0 ? remote.slice(0, end) : undefined;
   }
 
-  function subfolderFiles(node: FolderTreeNode, selected: boolean, into: FolderItemFile[] = []): FolderItemFile[] {
-    for (const { file } of node.files)
-      if (!file.locked && selectedFileIds.has(file.id) !== selected) into.push(file);
-    for (const child of node.folders.values()) subfolderFiles(child, selected, into);
+  function subfolderFiles(node: FolderTreeNode, into: FolderItemFile[] = []): FolderItemFile[] {
+    for (const { file } of node.files) if (!file.locked) into.push(file);
+    for (const child of node.folders.values()) subfolderFiles(child, into);
     return into;
   }
 
+  // Without path-level selection, a subfolder selects its loaded files at once.
+  function selectSubfolder(node: FolderTreeNode, checked: boolean): void {
+    if (onselectfolder) onselectfolder(node.relativePath, checked);
+    else onselectfiles?.(subfolderFiles(node).filter(file => selectedFileIds.has(file.id) !== checked), checked);
+  }
+
+  let subfoldersKnown = $derived(filesComplete || partialSubfolders != null);
+  function subfolderTotals(node: FolderTreeNode): { fileCount: number; sizeBytes: number } {
+    const total = filesComplete ? undefined : partialSubfolders?.find(folder => folder.relativePath === node.relativePath);
+    return total ? { fileCount: Number(total.fileCount), sizeBytes: Number(total.sizeBytes) } : node;
+  }
+
   function subfolderSizeTitle(node: FolderTreeNode): string | undefined {
-    if (!filesComplete) return node.unknownSizeCount > 0
+    if (!subfoldersKnown) return node.unknownSizeCount > 0
       ? 'Known size of loaded files; some sizes are unreported and more files may exist.'
       : 'Known size of loaded files; more files may exist.';
     return node.unknownSizeCount > 0 ? 'Total known file size; unreported sizes are excluded.' : undefined;
@@ -329,15 +351,13 @@
     style:--transfer-audio-ch={transferColumns?.audio} style:--transfer-length-ch={transferColumns?.length} style:--transfer-size-ch={transferColumns?.size}>
     {#each buildFolderTreeRows(files, selectedFileIds, fileLayout) as row (row.key)}
       {#if row.kind === 'folder'}
+        {@const totals = subfolderTotals(row.node)}
         {@const rowSelected = isfolderselected
           ? isfolderselected(row.relativePath) && row.node.selectedCount === row.node.selectableFileCount
           : row.node.selectableFileCount > 0 && row.node.selectedCount === row.node.selectableFileCount}
         {@const rowPartial = row.node.selectedCount > 0 && (row.node.selectedCount < row.node.selectableFileCount || !rowSelected)}
         {@const selectableFolder = selectable && Boolean(onselectfolder || onselectfiles) && row.node.selectableFileCount > 0}
-        {@const toggle = () => toggleFolder(row.relativePath, rowSelected, (checked) => {
-          if (onselectfolder) onselectfolder(row.relativePath, checked);
-          else onselectfiles?.(subfolderFiles(row.node, checked), checked);
-        })}
+        {@const toggle = () => toggleFolder(row.relativePath, rowSelected, (checked) => selectSubfolder(row.node, checked))}
         <svelte:element
           this={selectableFolder ? 'label' : 'div'}
           data-keyboard-item={keyboardChildren && fileLayout === 'tree' ? row.relativePath : undefined}
@@ -348,10 +368,15 @@
           title={selectableFolder ? folderTitle(row.relativePath, rowSelected) : undefined}
           class="folder-subfolder-row"
           class:clickable={selectableFolder}
-          use:contextMenu={() => [
+          use:contextMenu={() => folderMenu?.(subfolderRemotePath(row.node), {
+            relativePath: row.relativePath,
+            fileIds: subfolderFiles(row.node).map(file => file.id),
+            selected: rowSelected,
+            select: (checked) => selectSubfolder(row.node, checked),
+          }) ?? [
             selectableFolder && { label: rowSelected ? 'Deselect' : 'Select', onselect: toggle },
             '-',
-            ...(folderMenu?.(subfolderRemotePath(row.node)) ?? [copyEntry('Copy path', row.relativePath)]),
+            copyEntry('Copy path', row.relativePath),
           ]}
         >
           {#if row.node.selectableFileCount === 0}
@@ -376,8 +401,8 @@
             {#if selectableFolder || row.node.selectableFileCount === 0}{@render rowIcon('folder')}{/if}
             <span>{#if highlight}{@render matchedText(row.relativePath, highlight, row.relativePath.length - row.name.length)}{:else}{row.name}{/if}</span>
           </strong>
-          <span class="folder-subfolder-count">{row.node.fileCount} {row.node.fileCount === 1 ? 'file' : 'files'}{filesComplete ? '' : ' loaded'}</span>
-          <span class="folder-subfolder-size" title={subfolderSizeTitle(row.node)}>{row.node.sizeBytes === 0 && row.node.unknownSizeCount > 0 ? '—' : formatBytes(row.node.sizeBytes)}</span>
+          <span class="folder-subfolder-count" title={subfoldersKnown ? undefined : 'Not all files in this folder are loaded.'}>{totals.fileCount}{subfoldersKnown ? '' : '+'} {subfoldersKnown && totals.fileCount === 1 ? 'file' : 'files'}</span>
+          <span class="folder-subfolder-size" title={subfolderSizeTitle(row.node)}>{totals.sizeBytes === 0 && row.node.unknownSizeCount > 0 ? '—' : formatBytes(totals.sizeBytes)}</span>
         </svelte:element>
       {:else}
         {@const file = row.file}
@@ -456,8 +481,8 @@
         </svelte:element>
       {/if}
     {/each}
+    {#if onloadmorefiles && !filesComplete}
+      <button type="button" class="folder-load-more-row" disabled={loadingMoreFiles} onclick={onloadmorefiles}>{loadingMoreFiles ? 'Loading…' : loadMoreLabel}</button>
+    {/if}
   </div>
-  {#if onloadmorefiles && !filesComplete}
-    <LoadMoreButton label="Load more" loading={loadingMoreFiles} onclick={onloadmorefiles} />
-  {/if}
 </article>

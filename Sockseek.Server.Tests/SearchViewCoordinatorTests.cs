@@ -2497,6 +2497,11 @@ public sealed class SearchViewCoordinatorTests
             SearchViewSummaryDto after = (views.Get(view.ViewId, CancellationToken.None))!;
             SearchViewDirectoryFilePageDto firstChildPage = (views.GetDirectoryFiles(view.ViewId, root.Ref.Ref, after.Revision, null, 1, CancellationToken.None))!;
             Assert.IsNotNull(firstChildPage.NextCursor, "The client need not load later child pages.");
+            // The page holds only Nested\Deep\Three.txt: Deep is complete, Nested goes on.
+            SearchViewSubfolderTotalsDto cutOff = firstChildPage.PartialSubfolders!.Single();
+            Assert.AreEqual("Nested", cutOff.RelativePath);
+            Assert.AreEqual(3L, cutOff.FileCount);
+            Assert.AreEqual(3 * firstChildPage.Items.Single().File.File.Size, cutOff.SizeBytes);
 
             var nested = new SearchViewDirectoryPathRuleDto(root.Ref.Ref, "Nested", true);
             var nestedSelection = new RefSelectionExpressionDto(RefSelectionMode.Only, []);
@@ -2540,6 +2545,7 @@ public sealed class SearchViewCoordinatorTests
                 nestedPlan.Entries.Select(entry => entry.Target.Filename).ToArray());
 
             SearchViewDirectoryFilePageDto allChildren = (views.GetDirectoryFiles(view.ViewId, root.Ref.Ref, after.Revision, null, 10, CancellationToken.None))!;
+            Assert.AreEqual(0, allChildren.PartialSubfolders!.Count);
             string deepRef = allChildren.Items.Single(item => item.RelativePath.EndsWith("Three.txt",
                 StringComparison.Ordinal)).File.Ref;
             CountSearchViewSelectionResponseDto exceptionCount = (views.Selections.CountSelection(view.ViewId, new CountSearchViewSelectionRequestDto(after.Revision, nestedSelection,

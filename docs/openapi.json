@@ -23203,6 +23203,15 @@
           },
           "directorySummary": {
             "$ref": "#/components/schemas/SearchViewDirectoryDto"
+          },
+          "partialSubfolders": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/SearchViewSubfolderTotalsDto"
+            }
           }
         }
       },
@@ -23223,6 +23232,15 @@
               "null",
               "string"
             ]
+          },
+          "partialSubfolders": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/SearchViewSubfolderTotalsDto"
+            }
           }
         }
       },
@@ -23536,6 +23554,27 @@
           "DirectoryNameDescending"
         ],
         "default": "Relevance"
+      },
+      "SearchViewSubfolderTotalsDto": {
+        "required": [
+          "relativePath",
+          "fileCount",
+          "sizeBytes"
+        ],
+        "type": "object",
+        "properties": {
+          "relativePath": {
+            "type": "string"
+          },
+          "fileCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
       },
       "SearchViewSummaryDto": {
         "required": [

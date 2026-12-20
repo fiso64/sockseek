@@ -312,11 +312,42 @@ public sealed partial class SearchViewSnapshot
         if (limit <= 0) return previews;
         foreach (string key in refs.Distinct(StringComparer.Ordinal))
         {
-            var page = Page(snapshot.Directories[key].Children, null, limit);
-            previews.Add(key, new(page.Items.Select(position => DirectoryFile(snapshot, position)).ToArray(), page.Next));
+            var children = snapshot.Directories[key].Children;
+            var page = Page(children, null, limit);
+            previews.Add(key, new(page.Items.Select(position => DirectoryFile(snapshot, position)).ToArray(), page.Next,
+                PartialSubfolders(snapshot, children, page.Next)));
         }
         return previews;
     }
+    // A subfolder's files are adjacent in path order. Only those holding both the page's
+    // last file and the one after it are cut off, so nothing else needs a total.
+    private static IReadOnlyList<SearchViewSubfolderTotals> PartialSubfolders(SearchViewSnapshot snapshot,
+        ImmutableSortedSet<SearchViewDirectoryFilePosition> children, SearchViewDirectoryFilePosition? last)
+    {
+        if (last == null) return [];
+        string path = last.RelativePath;
+        int lastIndex = children.IndexOf(last);
+        string next = children[lastIndex + 1].RelativePath;
+        List<SearchViewSubfolderTotals> totals = [];
+        int start = lastIndex, end = lastIndex;
+        long size = 0;
+        for (int separator = path.LastIndexOfAny(['\\', '/']); separator > 0; separator = path.LastIndexOfAny(['\\', '/'], separator - 1))
+        {
+            if (string.CompareOrdinal(path, 0, next, 0, separator + 1) != 0) continue;
+            string folder = path[..separator];
+            int folderStart = PageStart(children, new(folder + path[separator], ""));
+            int folderEnd = PageStart(children, new(folder + (char)(path[separator] + 1), ""));
+            // Each folder encloses the one before it: add only the files around that one.
+            for (int i = folderStart; i < start; i++) size += Size(i);
+            for (int i = end; i < folderEnd; i++) size += Size(i);
+            (start, end) = (folderStart, folderEnd);
+            totals.Add(new(folder.Replace('\\', '/'), end - start, size));
+        }
+        return totals;
+
+        long Size(int index) => Math.Max(0, snapshot.Files[children[index].Ref].Value.Input.Size);
+    }
+
     internal static SearchViewDirectoryFile DirectoryFile(SearchViewSnapshot snapshot, SearchViewDirectoryFilePosition position)
         => new(position.Ref, position.RelativePath, snapshot.Files[position.Ref].Value);
 
@@ -328,7 +359,8 @@ public sealed partial class SearchViewSnapshot
         var page = Page(directory.Children, after, limit);
         return new(Revision, directoryRef,
             directory.Value.Username, directory.Value.FolderPath,
-            page.Items.Select(position => DirectoryFile(this, position)).ToArray(), page.Next, directory.Value);
+            page.Items.Select(position => DirectoryFile(this, position)).ToArray(), page.Next, directory.Value,
+            PartialSubfolders(this, directory.Children, page.Next));
     }
 
     public SearchViewTrackGroupPage GetTrackGroups(SearchViewTrackGroupPosition? after, int limit, CancellationToken cancellationToken = default)

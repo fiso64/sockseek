@@ -157,16 +157,28 @@ public sealed record SearchViewDirectoryFileDto(
     SearchViewFileDto File,
     string? DeepestFilteredFolder = null);
 
+/// <summary>Totals over every file below a subfolder, loaded or not.</summary>
+public sealed record SearchViewSubfolderTotalsDto(
+    string RelativePath,
+    long FileCount,
+    long SizeBytes);
+
+/// <summary>
+/// Files come in path order, so only the subfolders a page ends inside continue on the next one.
+/// PartialSubfolders gives their totals; every other subfolder seen so far is complete.
+/// </summary>
 public sealed record SearchViewDirectoryFilePreviewDto(
     IReadOnlyList<SearchViewDirectoryFileDto> Items,
-    string? NextCursor);
+    string? NextCursor,
+    IReadOnlyList<SearchViewSubfolderTotalsDto>? PartialSubfolders = null);
 
 public sealed record SearchViewDirectoryFilePageDto(
     SearchViewRevisionDto Revision,
     PeerDirectoryRefDto Directory,
     IReadOnlyList<SearchViewDirectoryFileDto> Items,
     string? NextCursor,
-    SearchViewDirectoryDto DirectorySummary) : ISearchViewPage;
+    SearchViewDirectoryDto DirectorySummary,
+    IReadOnlyList<SearchViewSubfolderTotalsDto>? PartialSubfolders = null) : ISearchViewPage;
 
 public sealed record RetrieveSearchViewDirectoryRequestDto(
     long Revision,

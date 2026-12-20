@@ -34,6 +34,16 @@ export interface SearchRangeItem {
   folder?: boolean;
 }
 
+/** What a row downloads alone. A folder inside a result is its path within `parentRef`. */
+export interface SearchDownloadTarget {
+  ref: string | readonly string[];
+  parentRef?: string;
+  folder?: boolean;
+}
+
+/** A file count no folder reaches, within the API's 32-bit limit. */
+const allFiles = 2 ** 31 - 1;
+
 export interface GroupOptionsPanel {
   groupRef: string;
   kind: 'track' | 'album';
@@ -53,6 +63,8 @@ export interface GroupOptionsPanel {
 interface DirectoryFilesPage {
   items: Schema<'SearchViewDirectoryFileDto'>[];
   directorySummary?: Schema<'SearchViewDirectoryDto'>;
+  /** Totals of the subfolders the loaded files end inside; the others are complete. */
+  partialSubfolders?: Schema<'SearchViewSubfolderTotalsDto'>[] | null;
   nextCursor: string | null;
   loading: boolean;
   refreshing?: boolean;
@@ -732,6 +744,9 @@ export class SearchViewController {
       idempotencyKey: randomUUID(),
     };
     this.retrievalRequests.set(ref, request);
+    // The full contents are every page: those already known now, the rest when the peer answers.
+    this.directoryFileCounts.set(ref, allFiles);
+    if (this.state.directoryFiles.get(ref)?.nextCursor) void this.loadDirectoryFiles(ref);
     const inFlight = Symbol();
     this.retrievalInFlight.set(ref, inFlight);
     this.state = { ...this.state, retrievals: new Map(this.state.retrievals).set(ref, { loading: true, error: null }) };
@@ -766,7 +781,7 @@ export class SearchViewController {
     if (!summary || this.stopped || previous?.loading || (previous && !previous.error && !previous.nextCursor)) return;
     const requestedCount = previous?.error
       ? this.directoryFileCounts.get(ref) ?? previous.items.length + nestedPageSize
-      : Math.max(this.directoryFileCounts.get(ref) ?? 0, previous?.items.length ?? 0) + nestedPageSize;
+      : Math.min(allFiles, Math.max(this.directoryFileCounts.get(ref) ?? 0, previous?.items.length ?? 0) + nestedPageSize);
     this.directoryFileCounts.set(ref, requestedCount);
     const pending = { ...previous, items: previous?.items ?? [],
       nextCursor: previous?.nextCursor ?? null, loading: true, error: null };
@@ -781,7 +796,7 @@ export class SearchViewController {
       }
       this.selection.rememberFiles(page.items);
       this.state = { ...this.state, directoryFiles: new Map(this.state.directoryFiles).set(ref, {
-        items: [...pending.items, ...page.items], directorySummary: page.directorySummary,
+        items: [...pending.items, ...page.items], directorySummary: page.directorySummary, partialSubfolders: page.partialSubfolders,
         nextCursor: page.nextCursor ?? null, loading: false, error: null,
       }) };
     } catch (error) {
@@ -916,12 +931,13 @@ export class SearchViewController {
   }
 
   /** Downloads these rows alone, whatever else is selected, and leaves the selection as it was. */
-  async commitOnly(ref: string | readonly string[], parentRef?: string, options?: Schema<'SubmissionOptionsDto'>): ReturnType<SearchViewController['commit']> {
+  async commitOnly({ ref, parentRef, folder }: SearchDownloadTarget, options?: Schema<'SubmissionOptionsDto'>): ReturnType<SearchViewController['commit']> {
     // A command whose outcome is unknown is retried as it was, before anything new.
     if (this.state.committing || this.selection.retry(options)) return null;
     const restore = this.selection.rangeBaseline(true);
     if (!this.selection.rangeBaseline(false)()) return null;
-    this.selection.toggle(ref, true, parentRef, parentRef ? this.state.directoryFiles.get(parentRef)?.items : undefined);
+    if (folder && parentRef && typeof ref === 'string') this.selection.toggleDirectoryPath(parentRef, ref, true);
+    else this.selection.toggle(ref, true, parentRef, parentRef ? this.state.directoryFiles.get(parentRef)?.items : undefined);
     // The command is captured before the first wait, so the selection can go straight back.
     const outcome = this.commit(options);
     restore();
@@ -1167,7 +1183,7 @@ export class SearchViewController {
       const requestedCount = Math.max(preview?.items.length ?? 0,
         this.directoryFileCounts.get(ref) ?? 0);
       const initial: DirectoryFilesPage = { items: [...(preview?.items ?? [])],
-        directorySummary: directory, nextCursor: preview?.nextCursor ?? null, loading: false, error: null };
+        directorySummary: directory, partialSubfolders: preview?.partialSubfolders, nextCursor: preview?.nextCursor ?? null, loading: false, error: null };
       result.set(ref, initial);
       // Only continued folders need another read. Never reuse a cursor or
       // append children from the previous revision: new arrivals can reorder.
@@ -1182,7 +1198,7 @@ export class SearchViewController {
         if (!sameWireInteger(page.revision.revision, summary.revision) || page.directory.ref !== ref)
           throw new Error('Directory file page does not match the requested directory and revision.');
         result.set(ref, { items: [...initial.items, ...page.items],
-          directorySummary: page.directorySummary ?? directory,
+          directorySummary: page.directorySummary ?? directory, partialSubfolders: page.partialSubfolders,
           nextCursor: page.nextCursor ?? null, loading: false, error: null });
       } catch (error) {
         result.set(ref, { ...initial, error: asError(error) });
@@ -1203,7 +1219,7 @@ export class SearchViewController {
     const previous = target.get(ref);
     if (previous && !previous.error) return;
     this.selection.rememberFiles(preview.items);
-    target.set(ref, { items: [...preview.items], directorySummary: directory,
+    target.set(ref, { items: [...preview.items], directorySummary: directory, partialSubfolders: preview.partialSubfolders,
       nextCursor: preview.nextCursor ?? null, loading: false, error: null });
   }
 

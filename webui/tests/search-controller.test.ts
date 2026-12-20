@@ -141,6 +141,9 @@ describe('Search View request isolation', () => {
   it('downloads one row alone and keeps the selection', async () => {
     const commits: Schema<'CommitSearchViewSelectionRequestDto'>[] = [];
     class Api extends DaemonApiClient {
+      override async getSearchViewDirectories(id: string) {
+        return { revision: { ...summary(id), kind: 'GenericDirectories' as const }, items: [directorySummary('folder')], nextCursor: null };
+      }
       override async getSearchViewFiles(id: string) { return page(id); }
       override async countSearchViewSelection(_id: string, request: Schema<'CountSearchViewSelectionRequestDto'>) {
         return { revision: request.revision, publicFileCount: 1, lockedFileCount: 0, selectedItemCount: 1 };
@@ -154,12 +157,20 @@ describe('Search View request isolation', () => {
     try {
       await open(controller, 'search');
       controller.toggle('kept', true);
-      expect(await controller.commitOnly('alone')).toHaveProperty('receipt');
+      expect(await controller.commitOnly({ ref: 'alone' })).toHaveProperty('receipt');
       expect(commits[0]).toMatchObject({ selection: { mode: 'Only', refs: ['alone'] } });
       expect(controller.isSelected('kept')).toBe(true);
       expect(controller.isSelected('alone')).toBe(false);
       await controller.commit();
       expect(commits[1]).toMatchObject({ selection: { mode: 'Only', refs: ['kept'] } });
+
+      await controller.open({ job: jobSummary({ jobId: 'folders' }), view: { ...summary('folders'), kind: 'GenericDirectories' },
+        draft: { ...emptySearchDraft, resultMode: 'generic' } });
+      controller.toggleDirectoryPath('folder', 'kept', true);
+      expect(await controller.commitOnly({ ref: 'alone', parentRef: 'folder', folder: true })).toHaveProperty('receipt');
+      expect(commits[2]).toMatchObject({ selection: { mode: 'Only', refs: [] },
+        directoryPathRules: [{ directoryRef: 'folder', relativePath: 'alone', selected: true, includeFilteredFiles: false }] });
+      expect(controller.current().directoryPathRules.map(rule => rule.relativePath)).toEqual(['kept']);
     } finally { controller.stop(); }
   });
 
@@ -1687,6 +1698,7 @@ describe('Search View request isolation', () => {
         remoteFilename: `${ref}/file`, peer: { username: 'peer' },
         file: { name: 'file', size: 1, extension: null, bitRate: null, bitDepth: null, sampleRate: null, length: null } },
     }));
+    directories[1]!.initialFiles = { items: [], nextCursor: 'more' };
     let failFirst = true;
     class Api extends DaemonApiClient {
       override async getSearchViewDirectories(id: string) { return { revision: summary(id), items: directories, nextCursor: null }; }
@@ -1696,9 +1708,9 @@ describe('Search View request isolation', () => {
         return { summary: jobSummary({ jobId: id, lifecycle: { lifecycleState: 'Terminal', terminalOutcome: 'Succeeded' } }), payload: null, childCount: 0, sourceJobAvailable: false };
       }
       override async getSearchViewUpdate(id: string) { return { summary: summary(id), hasNewRevision: false }; }
-      override async getSearchViewDirectoryFiles(id: string, ref: string) {
+      override async getSearchViewDirectoryFiles(id: string, ref: string, _revision: number, _cursor?: string | null, limit = 0) {
         return { revision: summary(id), directory: { ref, username: 'peer', folderPath: ref },
-          items: [], nextCursor: null, directorySummary: directories.find(item => item.ref.ref === ref)! };
+          items: [], nextCursor: limit < 10_000 ? 'more' : null, directorySummary: directories.find(item => item.ref.ref === ref)! };
       }
     }
     const controller = new SearchViewController(new Api(), 60_000);
@@ -1708,7 +1720,7 @@ describe('Search View request isolation', () => {
       await controller.retrieveDirectory('second');
       expect(controller.current().retrievals.get('first')?.error?.message).toBe('First status unavailable');
       expect(controller.current().retrievals.get('second')).toEqual({ loading: false, error: null });
-      expect(controller.current().directoryFiles.has('second')).toBe(true);
+      expect(controller.current().directoryFiles.get('second')?.nextCursor).toBeNull();
       expect(controller.current().error).toBeNull();
       failFirst = false;
       await controller.refresh();

@@ -1902,7 +1902,9 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
 .folder-file-row:last-child { border-bottom: 0; }
 .folder-file-row:hover { background: var(--surface-subtle); }
 .folder-file-row.locked { color: var(--warning); }
+/* A folder's name runs through the audio column, and its file count sets its own width. */
 .folder-subfolder-row {
+  grid-template-columns: var(--folder-lead-width, 24px) minmax(0, 1fr) 0 max-content 76px;
   min-height: 40px;
   gap: 8px;
   align-items: center;
@@ -1928,7 +1930,26 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
 }
 .folder-subfolder-path > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .folder-subfolder-path > .folder-row-icon { flex: 0 0 auto; }
-.folder-subfolder-size { white-space: nowrap; }
+.folder-subfolder-count, .folder-subfolder-size { white-space: nowrap; }
+/* Above the picker that covers a group option's card. */
+.folder-load-more-row {
+  position: relative;
+  z-index: 4;
+  display: block;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 0;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: var(--font-sm);
+  font-weight: 500;
+  text-align: center;
+  cursor: pointer;
+}
+.folder-load-more-row:hover:not(:disabled) { background: var(--surface-subtle); color: var(--text); }
+.folder-load-more-row:focus-visible { outline-offset: -2px; }
+.folder-load-more-row:disabled { color: var(--faint); cursor: default; }
 /* Generic directory trees keep folder rows as compact as their file rows. */
 .folder-item-card.tree-layout > .folder-result-summary { padding: 8px 12px; }
 .folder-item-card.tree-layout .folder-subfolder-row {
@@ -3232,7 +3253,6 @@ body:has(.floating-selection-actions) .app-notifications { bottom: calc(clamp(20
   background: color-mix(in srgb, var(--surface-subtle) 45%, var(--surface));
 }
 /* The card picker must not cover an alternative's paged child-file control. */
-.group-option-card-wrap > .load-more-row { position: relative; z-index: 3; }
 /* Non-selectable group options still use the full content width; no phantom checkbox column. */
 .group-option .file-result-row { grid-template-columns: minmax(280px, 1fr) minmax(190px, auto) 68px 92px; grid-template-areas: "path audio length size"; }
 .group-option .file-item-card.locked .file-result-row { grid-template-columns: 24px minmax(280px, 1fr) minmax(190px, auto) 68px 92px; grid-template-areas: "lock path audio length size"; }

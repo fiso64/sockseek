@@ -14461,10 +14461,12 @@ export interface components {
             items: components["schemas"]["SearchViewDirectoryFileDto"][];
             nextCursor?: null | string;
             directorySummary: components["schemas"]["SearchViewDirectoryDto"];
+            partialSubfolders?: null | components["schemas"]["SearchViewSubfolderTotalsDto"][];
         };
         SearchViewDirectoryFilePreviewDto: {
             items: components["schemas"]["SearchViewDirectoryFileDto"][];
             nextCursor?: null | string;
+            partialSubfolders?: null | components["schemas"]["SearchViewSubfolderTotalsDto"][];
         };
         SearchViewDirectoryPathRuleDto: {
             directoryRef: string;
@@ -14543,6 +14545,13 @@ export interface components {
          * @enum {unknown}
          */
         SearchViewSortOrder: "Relevance" | "UploadSpeed" | "QueueDepth" | "ItemSizeAscending" | "ItemSizeDescending" | "DirectorySizeAscending" | "DirectorySizeDescending" | "FileCountAscending" | "FileCountDescending" | "DirectoryNameAscending" | "DirectoryNameDescending";
+        SearchViewSubfolderTotalsDto: {
+            relativePath: string;
+            /** Format: int64 */
+            fileCount: number;
+            /** Format: int64 */
+            sizeBytes: number;
+        };
         SearchViewSummaryDto: {
             /** Format: uuid */
             viewId: string;

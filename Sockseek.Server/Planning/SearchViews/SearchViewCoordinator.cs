@@ -368,7 +368,8 @@ public sealed class SearchViewCoordinator : IHostedService, IAsyncDisposable
                 item.RelativePath,
                 ToDto(item.File), snapshot.DeepestFilteredFolder(page.DirectorySummary, item.File.Input.Filename))).ToArray(),
             paging.Encode(page.NextPosition),
-            ToDto(page.DirectorySummary) with { HasFilteredFiles = snapshot.HasFilteredFiles(page.DirectorySummary) });
+            ToDto(page.DirectorySummary) with { HasFilteredFiles = snapshot.HasFilteredFiles(page.DirectorySummary) },
+            ToDto(page.PartialSubfolders));
     }
 
     public SearchViewPageDto<SearchViewTrackGroupDto>? GetTrackGroups(Guid viewId, long revision, string? cursor, int limit, CancellationToken cancellationToken)
@@ -1306,6 +1307,9 @@ public sealed class SearchViewCoordinator : IHostedService, IAsyncDisposable
             best);
     }
 
+    private static SearchViewSubfolderTotalsDto[] ToDto(IReadOnlyList<SearchViewSubfolderTotals> folders)
+        => folders.Select(folder => new SearchViewSubfolderTotalsDto(folder.RelativePath, folder.FileCount, folder.SizeBytes)).ToArray();
+
     private SearchViewDirectoryDto ToDtoWithInitialFiles(
         Guid viewId,
         long revision,
@@ -1320,7 +1324,8 @@ public sealed class SearchViewCoordinator : IHostedService, IAsyncDisposable
             InitialFiles = new SearchViewDirectoryFilePreviewDto(
                 preview.Items.Select(item => new SearchViewDirectoryFileDto(
                     item.Ref, item.RelativePath, ToDto(item.File), snapshot?.DeepestFilteredFolder(row, item.File.Input.Filename))).ToArray(),
-                cursors.DirectoryFiles(viewId, revision, row.Ref).Encode(preview.NextPosition)),
+                cursors.DirectoryFiles(viewId, revision, row.Ref).Encode(preview.NextPosition),
+                ToDto(preview.PartialSubfolders)),
         };
     }
 
