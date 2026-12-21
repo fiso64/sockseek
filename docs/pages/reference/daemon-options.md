@@ -14,6 +14,8 @@ sockseek soulseek --help        Log the daemon in to or out of Soulseek
 sockseek settings --help        Show and change daemon settings
 sockseek transfers --help       List transfers and manage them in bulk
 sockseek transfer --help        Cancel or remove an individual transfer
+sockseek user --help            Show a peer's profile
+sockseek wishlist --help        Manage wishlists that search for music in the background
 ```
 
 <!-- sockseek-help-topic:start(remote) -->

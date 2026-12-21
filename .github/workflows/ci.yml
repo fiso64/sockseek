@@ -48,6 +48,18 @@ jobs:
     - uses: actions/checkout@v7.0.1
       with:
         persist-credentials: false
+    # Docs feed the generated help and the embedded manual, which the build checks,
+    # but no test reads them. Tests run whenever the base cannot be compared.
+    - name: Find whether tests are affected
+      id: scope
+      env:
+        BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+      run: |
+        if [ -n "$BASE" ] && git fetch --depth=1 --quiet origin "$BASE" && ! git diff --name-only "$BASE" HEAD | grep -qv '^docs/'; then
+          echo "tests=false" >> "$GITHUB_OUTPUT"
+        else
+          echo "tests=true" >> "$GITHUB_OUTPUT"
+        fi
     - uses: actions/setup-dotnet@v6.1.0
       with:
         global-json-file: global.json
@@ -82,12 +94,14 @@ jobs:
         curl -fsS "http://127.0.0.1:5030/assets/$asset" | cmp - "webui/dist/assets/$asset"
         curl -fsS http://127.0.0.1:5030/docs/installation/nixos.html -o /dev/null
     - name: Check WebUI types and unit tests
+      if: steps.scope.outputs.tests == 'true'
       working-directory: webui
       # Publish installed dependencies, checked the schema and built the SPA.
       run: |
         npm run check
         npm test
     - name: C# tests
+      if: steps.scope.outputs.tests == 'true'
       # Assemblies already parallelize internally. Keep test hosts sequential;
       # concurrent hosts oversubscribe hosted runners and starve continuations.
       # The filter matches every test: without one, Load tests are left out.
@@ -101,48 +115,5 @@ jobs:
       with:
         name: backend-test-results
         path: artifacts/tests/
-        if-no-files-found: ignore
-        retention-days: 7
-
-  webui:
-    # Match an OS supported by the pinned Playwright browser/dependency bundle.
-    runs-on: ubuntu-24.04
-    timeout-minutes: 7
-    steps:
-    - uses: actions/checkout@v7.0.1
-      with:
-        persist-credentials: false
-    - uses: actions/setup-dotnet@v6.1.0
-      with:
-        global-json-file: global.json
-        cache: true
-        cache-dependency-path: '**/packages.lock.json'
-    - uses: actions/setup-node@v7.2.0
-      with:
-        node-version: '24'
-        cache: npm
-        cache-dependency-path: webui/package-lock.json
-    - name: Restore
-      run: |
-        npm ci --prefix webui
-        dotnet restore webui/e2e/daemon/Sockseek.WebUi.TestHost.csproj --locked-mode
-    - name: Install headless Chromium
-      working-directory: webui
-      # The Ubuntu runner supplies the shared libraries. Fetch Playwright's pinned browser directly.
-      run: npx playwright install --only-shell chromium
-    - name: Browser journeys
-      working-directory: webui
-      # The global setup builds the SPA and the test daemon first.
-      env:
-        TMPDIR: /dev/shm
-      run: npx playwright test
-    - name: Upload browser failure artifacts
-      if: failure()
-      uses: actions/upload-artifact@v7.0.2
-      with:
-        name: webui-playwright-failure
-        path: |
-          webui/playwright-report/
-          webui/test-results/
         if-no-files-found: ignore
         retention-days: 7

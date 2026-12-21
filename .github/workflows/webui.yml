@@ -1,0 +1,80 @@
+name: WebUI
+
+# Browser journeys build the SPA and the test daemon; the manual is not part of them.
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [master]
+    paths:
+      - '**.cs'
+      - '**.csproj'
+      - '**.sln'
+      - '**.props'
+      - '**.targets'
+      - '**/packages.lock.json'
+      - '.editorconfig'
+      - '**/global.json'
+      - '**/nuget.config'
+      - 'webui/**'
+      - '.github/workflows/webui.yml'
+  push:
+    branches: [master]
+    paths:
+      - '**.cs'
+      - '**.csproj'
+      - '**.sln'
+      - '**.props'
+      - '**.targets'
+      - '**/packages.lock.json'
+      - '.editorconfig'
+      - '**/global.json'
+      - '**/nuget.config'
+      - 'webui/**'
+      - '.github/workflows/webui.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  webui:
+    # Match an OS supported by the pinned Playwright browser/dependency bundle.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+    - uses: actions/checkout@v7.0.1
+      with:
+        persist-credentials: false
+    - uses: actions/setup-dotnet@v6.1.0
+      with:
+        global-json-file: global.json
+        cache: true
+        cache-dependency-path: '**/packages.lock.json'
+    - uses: actions/setup-node@v7.2.0
+      with:
+        node-version: '24'
+        cache: npm
+        cache-dependency-path: webui/package-lock.json
+    - name: Restore
+      run: |
+        npm ci --prefix webui
+        dotnet restore webui/e2e/daemon/Sockseek.WebUi.TestHost.csproj --locked-mode
+    - name: Install headless Chromium
+      working-directory: webui
+      # The Ubuntu runner supplies the shared libraries. Fetch Playwright's pinned browser directly.
+      run: npx playwright install --only-shell chromium
+    - name: Browser journeys
+      working-directory: webui
+      # The global setup builds the SPA and the test daemon first.
+      env:
+        TMPDIR: /dev/shm
+      run: npx playwright test
+    - name: Upload browser failure artifacts
+      if: failure()
+      uses: actions/upload-artifact@v7.0.2
+      with:
+        name: webui-playwright-failure
+        path: |
+          webui/playwright-report/
+          webui/test-results/
+        if-no-files-found: ignore
+        retention-days: 7
