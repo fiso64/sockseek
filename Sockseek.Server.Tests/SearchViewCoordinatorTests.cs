@@ -435,7 +435,7 @@ public sealed class SearchViewCoordinatorTests
             DateTimeOffset.UnixEpoch, 0, SearchResultVisibility.Public)).ToArray();
         var source = new SnapshotHistoryReader(current, rows);
 
-        var batch = await SearchViewCoordinator.ReadHistoryBatchAsync(source, original, 0, 1000, CancellationToken.None);
+        var batch = await SearchViewCoordinator.ReadHistoryBatchAsync(source, original.JobId, 0, 1000, CancellationToken.None);
 
         Assert.IsTrue(batch.IsComplete, "No further retained rows remain to project.");
         Assert.AreEqual(retainedPrefix, batch.Items.Count, "Keep the retained prefix when the rest of the source is unavailable.");

@@ -33,13 +33,11 @@ public sealed class SearchViewKernelTests
         var filtered = new SearchViewKernel(definition, settings).Apply(inputs, 2, true);
         Assert.AreEqual(1L, filtered.Counters.PublicFileCount);
         Assert.AreEqual(1L, filtered.Counters.LockedFileCount);
-        Assert.AreEqual(1L, filtered.Counters.ProjectedFileCount);
-        Assert.AreEqual(0L, filtered.Counters.ProjectedLockedFileCount);
         Assert.AreEqual("Public", filtered.ChangedFiles.Single().Input.Username);
 
         settings.NecessaryCond.ExcludeLocked = false;
         var unfiltered = new SearchViewKernel(definition, settings).Apply(inputs, 2, true);
-        Assert.AreEqual(2L, unfiltered.Counters.ProjectedFileCount);
+        Assert.AreEqual(2, unfiltered.ChangedFiles.Count);
         Assert.AreEqual(SearchPreferenceTier.Other,
             unfiltered.ChangedFiles.Single(file => file.Input.Username == "Locked").ConditionFacts.PreferenceTier);
     }
@@ -80,9 +78,12 @@ public sealed class SearchViewKernelTests
             AlbumQuery: new AlbumQuery { SearchHint = "Track" }), settings);
         var first = Input(1, "Peer", @"Share\Album\01 Track.flac", 900, SearchResultVisibility.Public);
         var second = Input(2, "Peer", @"Share\Album\02 Track.flac", 900, SearchResultVisibility.Public);
-        Assert.AreEqual(0L, kernel.Apply([first], 1, false).Counters.ProjectedFileCount);
-        Assert.AreEqual(2L, kernel.Apply([second], 2, false).Counters.ProjectedFileCount);
-        Assert.AreEqual(2L, kernel.Apply([], 3, true).Counters.ProjectedFileCount);
+        kernel.Apply([first], 1, false);
+        Assert.AreEqual(0L, Listed(kernel.Snapshot()).Files);
+        kernel.Apply([second], 2, false);
+        Assert.AreEqual(2L, Listed(kernel.Snapshot()).Files);
+        kernel.Apply([], 3, true);
+        Assert.AreEqual(2L, Listed(kernel.Snapshot()).Files);
     }
 
     [TestMethod]
@@ -105,9 +106,9 @@ public sealed class SearchViewKernelTests
                 with { ResponseFileCount = int.MaxValue, Length = 300 },
         };
         var update = kernel.Apply(inputs, 2, true);
-        Assert.AreEqual(2L, update.Counters.ProjectedFileCount);
-        Assert.AreEqual(1L, update.Counters.ProjectedPublicFileCount);
-        Assert.AreEqual(1L, update.Counters.ProjectedLockedFileCount);
+        var listed = Listed(kernel.Snapshot());
+        Assert.AreEqual(2L, listed.Files);
+        Assert.AreEqual(1L, listed.Locked);
         Assert.IsTrue(update.ChangedFiles.All(file => file.Input.ResponseFileCount == int.MaxValue));
     }
 
@@ -138,8 +139,8 @@ public sealed class SearchViewKernelTests
         Assert.AreEqual(2L, snapshot.Counters.PublicFileCount);
         Assert.AreEqual(1L, snapshot.Counters.LockedFileCount);
         bool album = kind == SearchViewProjectionKind.AlbumDirectories;
-        Assert.AreEqual(album ? 1L : 3L, snapshot.Counters.ProjectedFileCount);
-        Assert.AreEqual(album ? 1L : 2L, snapshot.Counters.TopLevelItemCount);
+        Assert.AreEqual(album ? 1L : 3L, Listed(snapshot).Files);
+        Assert.AreEqual(album ? 1L : 2L, Listed(snapshot).Items);
         if (!album)
         {
             var bare = snapshot.Directories!.Single(item => item.Directory.FolderPath.Length == 0);
@@ -181,7 +182,6 @@ public sealed class SearchViewKernelTests
             settings);
         files.Apply(inputs, 2, false);
         Assert.AreEqual(2L, files.Snapshot().Counters.PublicFileCount);
-        Assert.AreEqual(1L, files.Snapshot().Counters.ProjectedFileCount);
         Assert.AreEqual(inputs[1].Filename, files.Snapshot().Files.Single().Input.Filename);
 
         var directories = new SearchViewKernel(
@@ -193,7 +193,7 @@ public sealed class SearchViewKernelTests
             settings);
         directories.Apply(inputs, 2, false);
         Assert.AreEqual(2L, directories.Snapshot().Counters.PublicFileCount);
-        Assert.AreEqual(1L, directories.Snapshot().Counters.ProjectedFileCount);
+        Assert.AreEqual(1L, Listed(directories.Snapshot()).Files);
         Assert.AreEqual(@"Share\Twó", directories.Snapshot().Directories!.Single().Directory.FolderPath);
 
         var checkedFiles = new SearchViewKernel(new SearchViewProjectionDefinition(
@@ -228,14 +228,12 @@ public sealed class SearchViewKernelTests
             2, "Peer", @"ELO\Time\02. Target.flac", 900, SearchResultVisibility.Public);
         SearchViewKernelUpdate hidden = kernel.Apply([first], 1, false);
         Assert.AreEqual(0, hidden.ChangedDirectories!.Count);
-        Assert.AreEqual(0L, hidden.Counters.ProjectedFileCount);
         Assert.AreEqual(0, hidden.ChangedFiles.Count);
         SearchViewKernelUpdate visible = kernel.Apply([second], 2, false);
         SearchViewProjectedDirectory folder = visible.ChangedDirectories!.Single();
         Assert.AreEqual(2L, folder.PublicMatchingFileCount);
         Assert.AreEqual(2, folder.NewChildren.Count);
         CollectionAssert.AreEquivalent(new[] { first, second }, visible.ChangedFiles.Select(file => file.Input).ToArray());
-        Assert.AreEqual(2L, visible.Counters.ProjectedFileCount);
 
         var rebuilt = new SearchViewKernel(projection, settings);
         rebuilt.Apply([first, second], 2, false);
@@ -262,23 +260,21 @@ public sealed class SearchViewKernelTests
         tracks.Apply(
             [Input(1, "Peer-A", @"ELO - Track.flac", 900, SearchResultVisibility.Public)],
             1, false);
-        Assert.AreEqual(0L, tracks.Snapshot().Counters.TopLevelItemCount);
+        Assert.AreEqual(0, tracks.Snapshot().TrackGroups!.Count);
         SearchViewKernelUpdate revealed = tracks.Apply(
             [Input(2, "Peer-B", @"Rare\ELO - Track.flac", 900, SearchResultVisibility.Public)],
             2, false);
         Assert.AreEqual(1, revealed.ChangedTrackGroups!.Count);
         Assert.AreEqual(2, revealed.ChangedTrackGroups[0].NewOptions.Count);
-        Assert.AreEqual(2L, revealed.Counters.ProjectedFileCount);
-        Assert.AreEqual(2L, revealed.Counters.SelectableOptionCount);
+        Assert.AreEqual(2L, revealed.ChangedTrackGroups[0].SelectableOptionCount);
 
         SearchViewKernelUpdate appended = tracks.Apply(
             [Input(3, "Peer-C", @"ELO - Track.mp3", 192, SearchResultVisibility.Locked)],
             3, false);
         Assert.AreEqual(1, appended.ChangedTrackGroups!.Count);
         Assert.AreEqual(1, appended.ChangedTrackGroups[0].NewOptions.Count);
-        Assert.AreEqual(3L, appended.Counters.ProjectedFileCount);
-        Assert.AreEqual(2L, appended.Counters.SelectableOptionCount);
-        Assert.AreEqual(1L, appended.Counters.TopLevelItemCount);
+        Assert.AreEqual(2L, appended.ChangedTrackGroups[0].SelectableOptionCount);
+        Assert.AreEqual((1L, 3L, 1L), Listed(tracks.Snapshot()));
 
         var rebuilt = new SearchViewKernel(
             new SearchViewProjectionDefinition(
@@ -293,7 +289,7 @@ public sealed class SearchViewKernelTests
                 Input(3, "Peer-C", @"ELO - Track.mp3", 192, SearchResultVisibility.Locked),
             ],
             3, false);
-        Assert.AreEqual(rebuilt.Snapshot().Counters, tracks.Snapshot().Counters);
+        Assert.AreEqual(Listed(rebuilt.Snapshot()), Listed(tracks.Snapshot()));
     }
 
     [TestMethod]
@@ -318,15 +314,14 @@ public sealed class SearchViewKernelTests
             [Input(1, "Peer-A", @"ELO\Time\01. Track.flac", 900, SearchResultVisibility.Public),
              Input(2, "Peer-A", @"ELO\Time\02. Other.flac", 900, SearchResultVisibility.Public)],
             2, false);
-        Assert.AreEqual(0L, kernel.Snapshot().Counters.TopLevelItemCount);
+        Assert.AreEqual(0, kernel.Snapshot().AlbumGroups!.Count);
         SearchViewKernelUpdate revealed = kernel.Apply(
             [Input(3, peer, $@"{folder}\01. Track.flac", 900, SearchResultVisibility.Public),
              Input(4, peer, $@"{folder}\{secondTrack}", 900, SearchResultVisibility.Public)],
             4, false);
         SearchViewProjectedAlbumGroup group = revealed.ChangedAlbumGroups!.Single();
         Assert.AreEqual(2, group.Options.Count);
-        Assert.AreEqual(4L, revealed.Counters.ProjectedFileCount);
-        Assert.AreEqual(1L, revealed.Counters.TopLevelItemCount);
+        Assert.AreEqual((1L, 4L, 0L), Listed(kernel.Snapshot()));
     }
 
     [TestMethod]
@@ -344,15 +339,13 @@ public sealed class SearchViewKernelTests
         var kernel = new SearchViewKernel(new SearchViewProjectionDefinition(
             SearchViewProjectionKind.TrackGroups, new SongQuery { Artist = "Fixture Artist" },
             FilterText: "Track-9999"), new SearchSettings(), retainProjectedRows: false,
-            trackPeerIdentities: false);
+            deduplicateInputs: false);
         SearchViewKernelUpdate? final = null;
         foreach (var batch in inputs.Chunk(titles))
             final = kernel.Apply(batch, 1, batch[^1].Sequence == count);
         var snapshot = kernel.Snapshot();
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
         Assert.AreEqual((long)count, final!.Counters.PublicFileCount);
-        Assert.AreEqual(10L, final.Counters.ProjectedFileCount);
-        Assert.AreEqual(1L, final.Counters.TopLevelItemCount);
         var group = snapshot.TrackGroups!.Single();
         Assert.AreEqual(10, group.ShareCount);
         Assert.AreEqual(10, group.NewOptions.Count);
@@ -468,15 +461,13 @@ public sealed class SearchViewKernelTests
         var rebuilt = new SearchViewKernel(definition, settings);
         rebuilt.Apply(inputs, 2, false);
         AssertEquivalent(rebuilt.Snapshot(), incremental.Snapshot());
-        Assert.AreEqual(2L, incremental.Snapshot().Counters.TopLevelItemCount);
-        Assert.AreEqual(2L, incremental.Snapshot().Counters.ProjectedFileCount);
+        Assert.AreEqual((2L, 2L, 0L), Listed(incremental.Snapshot()));
         CollectionAssert.AreEquivalent(new[] { "first", "second" }, incremental.Snapshot().TrackGroups!
             .SelectMany(group => group.NewOptions).Select(file => file.Input.Username).ToArray());
         CollectionAssert.AreEquivalent(new[] { firstLength, secondLength }, incremental.Snapshot().TrackGroups!
             .SelectMany(group => group.NewOptions).Select(file => file.Input.Length!.Value).ToArray());
         incremental.Apply([], 3, true);
-        Assert.AreEqual(2L, incremental.Snapshot().Counters.TopLevelItemCount);
-        Assert.AreEqual(2L, incremental.Snapshot().Counters.ProjectedFileCount);
+        Assert.AreEqual((2L, 2L, 0L), Listed(incremental.Snapshot()));
     }
 
     [TestMethod]
@@ -508,8 +499,7 @@ public sealed class SearchViewKernelTests
         var rebuilt = new SearchViewKernel(projection, settings);
         rebuilt.Apply(inputs, 4, false);
         AssertEquivalent(rebuilt.Snapshot(), incremental.Snapshot());
-        Assert.AreEqual((long)expectedGroups, incremental.Snapshot().Counters.TopLevelItemCount);
-        Assert.AreEqual(4L, incremental.Snapshot().Counters.ProjectedFileCount);
+        Assert.AreEqual(((long)expectedGroups, 4L, 0L), Listed(incremental.Snapshot()));
         CollectionAssert.AreEquivalent(new[] { "left", "right" }, incremental.Snapshot().AlbumGroups!
             .SelectMany(group => group.Options).Select(folder => folder.Username).ToArray());
         AlbumFolder[] folders = incremental.Snapshot().AlbumGroups!
@@ -520,9 +510,9 @@ public sealed class SearchViewKernelTests
         Assert.AreEqual(expectedGroups == 1, Searcher.AlbumsAreSimilar(left, right, tolerance: tolerance));
         int[] cachedLengths = new[] { leftFirst ?? -1, leftSecond ?? -1 }.Order().ToArray();
         Assert.AreEqual(expectedGroups == 1, Searcher.AlbumsAreSimilar(left, right, cachedLengths, tolerance));
-        SearchViewCounters before = incremental.Snapshot().Counters;
+        var before = (incremental.Snapshot().Counters, Listed(incremental.Snapshot()));
         incremental.Apply([], 5, true);
-        Assert.AreEqual(before, incremental.Snapshot().Counters);
+        Assert.AreEqual(before, (incremental.Snapshot().Counters, Listed(incremental.Snapshot())));
     }
 
     [TestMethod]
@@ -626,12 +616,6 @@ public sealed class SearchViewKernelTests
         Assert.AreEqual(SearchPreferenceTier.Other, wrongArtist.ConditionFacts.PreferenceTier);
         CollectionAssert.AreEquivalent(new[] { SearchPreferenceCondition.Artist },
             wrongArtist.ConditionFacts.UnsatisfiedPreferredConditions.ToArray());
-        Assert.AreEqual(1L, snapshot.Counters.PreferredFileCount);
-        Assert.AreEqual(2L, snapshot.Counters.OtherFileCount);
-        // Each listed Other row counts once per condition it misses; only Track and Album searches list tiers.
-        var expectedMisses = kind is not (SearchViewProjectionKind.Files or SearchViewProjectionKind.AlbumDirectories)
-            ? [] : new[] { (SearchPreferenceCondition.Bitrate, 1L), (SearchPreferenceCondition.Artist, 1L) };
-        CollectionAssert.AreEquivalent(expectedMisses, snapshot.Counters.OtherMisses.Missed.ToArray());
 
         var withoutConditions = new SearchViewKernel(projection, new SearchSettings
         {
@@ -694,7 +678,7 @@ public sealed class SearchViewKernelTests
         };
         CollectionAssert.AreEqual(new[] { "healthy-peer", "failed-peer" }, peers.ToArray());
         Assert.AreEqual(3L, snapshot.Counters.PublicFileCount);
-        Assert.AreEqual(2L, snapshot.Counters.ProjectedPublicFileCount);
+        Assert.AreEqual(2L, Listed(snapshot).Files);
     }
 
     [TestMethod]
@@ -764,8 +748,7 @@ public sealed class SearchViewKernelTests
         Assert.AreEqual(1L, exact.PublicMatchingFileCount);
         Assert.AreEqual(1L, exact.LockedMatchingFileCount);
         Assert.AreEqual(SearchResultVisibility.Locked, exact.BestChild.Input.Visibility);
-        Assert.AreEqual(3L, incremental.Snapshot().Counters.TopLevelItemCount);
-        Assert.AreEqual(3L, incremental.Snapshot().Counters.SelectableOptionCount);
+        Assert.AreEqual(3, incremental.Snapshot().Directories!.Count);
     }
 
     [TestMethod]
@@ -798,14 +781,14 @@ public sealed class SearchViewKernelTests
             Assert.AreEqual(rebuilt.Snapshot().Counters, incremental.Snapshot().Counters);
             if (count == 3)
             {
-                Assert.AreEqual(2L, update.Counters.TopLevelItemCount);
+                Assert.AreEqual(2, incremental.Snapshot().Directories!.Count);
                 CollectionAssert.AreEqual(
                     new[] { new PeerDirectoryIdentity("Peer", @"A\B") },
                     update.ChangedDirectories!.Select(directory => directory.Directory).ToArray());
             }
             if (count == 4)
             {
-                Assert.AreEqual(1L, update.Counters.TopLevelItemCount);
+                Assert.AreEqual(1, incremental.Snapshot().Directories!.Count);
                 CollectionAssert.AreEquivalent(
                     new[]
                     {
@@ -844,8 +827,7 @@ public sealed class SearchViewKernelTests
                 Input(3, "Peer", @"A\C\Track two.flac", 900, SearchResultVisibility.Public),
             ], 1, false);
 
-        Assert.AreEqual(1L, update.Counters.TopLevelItemCount);
-        Assert.AreEqual(@"A", update.ChangedDirectories!.Single().Directory.FolderPath);
+        Assert.AreEqual(@"A", kernel.Snapshot().Directories!.Single().Directory.FolderPath);
         Assert.AreEqual(3, update.ChangedDirectories!.Single().NewChildren.Count);
         Assert.AreEqual(0, update.ChangedDirectories!.Single().AbsorbedDirectories!.Count);
         Assert.AreEqual(0, update.RemovedDirectories!.Count);
@@ -879,8 +861,7 @@ public sealed class SearchViewKernelTests
         SearchViewKernelUpdate second = incremental.Apply([inputs[1]], 2, false);
         Assert.AreEqual(0, second.ChangedDirectories!.Count);
         Assert.AreEqual(1, second.RemovedDirectories!.Count);
-        Assert.AreEqual(0L, second.Counters.TopLevelItemCount);
-        Assert.AreEqual(0L, second.Counters.ProjectedFileCount);
+        Assert.AreEqual(0, incremental.Snapshot().Directories!.Count);
         Assert.AreEqual(inputs[0], folder.BestChild.Input,
             "A later folder removal must not alter the previously published best child.");
         Assert.AreEqual(SearchPreferenceTier.Preferred, folder.BestChild.ConditionFacts.PreferenceTier);
@@ -980,7 +961,6 @@ public sealed class SearchViewKernelTests
                 count,
                 false);
             Assert.IsNotNull(update.ChangedAlbumGroups);
-            AssertVisibleAlbumFileCounts(incremental.Snapshot());
             if (count == 3)
             {
                 Assert.AreEqual(0, update.ChangedAlbumGroups!.Count);
@@ -1007,8 +987,8 @@ public sealed class SearchViewKernelTests
         Assert.AreEqual(2, time.ShareCount);
         Assert.AreEqual(2L, time.SelectableOptionCount);
         Assert.AreEqual(2, time.Options.Count);
-        Assert.AreEqual(3L, incremental.Snapshot().Counters.ProjectedFileCount);
-        Assert.AreEqual(1L, incremental.Snapshot().Counters.ProjectedLockedFileCount);
+        Assert.AreEqual(3L, Listed(incremental.Snapshot()).Files);
+        Assert.AreEqual(1L, Listed(incremental.Snapshot()).Locked);
         var locked = observedDirectories.Values.Single(folder => folder.Directory.Username == "Peer-A");
         Assert.AreEqual(1L, locked.LockedMatchingFileCount);
     }
@@ -1050,7 +1030,6 @@ public sealed class SearchViewKernelTests
                 observedGroups.Remove(removed);
             foreach (SearchViewProjectedAlbumGroup changed in update.ChangedAlbumGroups!)
                 observedGroups[changed.StableIdentity] = changed;
-            AssertVisibleAlbumFileCounts(incremental.Snapshot());
             ApplyDirectoryChanges(observedDirectories, update);
             CollectionAssert.AreEquivalent(
                 incremental.Snapshot().AlbumGroups!.SelectMany(group => group.Options)
@@ -1092,19 +1071,16 @@ public sealed class SearchViewKernelTests
         }
     }
 
-    private static void AssertVisibleAlbumFileCounts(SearchViewKernelSnapshot snapshot)
+    // What a kernel snapshot lists: its top-level items and their files.
+    private static (long Items, long Files, long Locked) Listed(SearchViewKernelSnapshot snapshot)
     {
-        var files = snapshot.AlbumGroups!.SelectMany(group => group.Options)
-            .SelectMany(folder => folder.Files)
-            .DistinctBy(file => (new PeerPathKey(file.Candidate.Username, file.Filename), file.Candidate.Visibility))
-            .ToArray();
-        long publicFiles = files.LongCount(file => file.Candidate.Visibility == SearchResultVisibility.Public);
-        long preferred = files.LongCount(file => file.Candidate.ProjectionFacts?.PreferenceTier == SearchPreferenceTier.Preferred);
-        Assert.AreEqual((long)files.Length, snapshot.Counters.ProjectedFileCount);
-        Assert.AreEqual(publicFiles, snapshot.Counters.ProjectedPublicFileCount);
-        Assert.AreEqual(files.Length - publicFiles, snapshot.Counters.ProjectedLockedFileCount);
-        Assert.AreEqual(preferred, snapshot.Counters.PreferredFileCount);
-        Assert.AreEqual(files.Length - preferred, snapshot.Counters.OtherFileCount);
+        if (snapshot.Directories is { } directories)
+            return (directories.Count, directories.Sum(folder => folder.PublicMatchingFileCount + folder.LockedMatchingFileCount),
+                directories.Sum(folder => folder.LockedMatchingFileCount));
+        long items = snapshot.AlbumGroups?.Count ?? snapshot.TrackGroups?.Count ?? snapshot.Files.Count;
+        var files = snapshot.AlbumGroups?.SelectMany(group => group.Options).SelectMany(folder => folder.ProjectionFiles!)
+            ?? snapshot.TrackGroups?.SelectMany(group => group.NewOptions) ?? snapshot.Files;
+        return (items, files.LongCount(), files.LongCount(file => file.Input.Visibility == SearchResultVisibility.Locked));
     }
 
     private static void AssertEquivalent(
@@ -1134,7 +1110,7 @@ public sealed class SearchViewKernelTests
             .OrderBy(item => item.Directory.Username, StringComparer.Ordinal)
             .ThenBy(item => item.Directory.FolderPath, StringComparer.Ordinal)
             .Select(item => $"{item.Directory.Username}\0{item.Directory.FolderPath}\0" +
-                $"{item.PublicMatchingFileCount}\0{item.LockedMatchingFileCount}\0" +
+                $"{item.PublicMatchingFileCount}\0{item.LockedMatchingFileCount}\0{item.PreferredMatchingFileCount}\0" +
                 $"{item.PublicMatchingBytes}\0{item.LockedMatchingBytes}\0" +
                 JsonSerializer.Serialize(item.BestChild))
             .ToArray();
@@ -1142,7 +1118,7 @@ public sealed class SearchViewKernelTests
             .OrderBy(item => item.Directory.Username, StringComparer.Ordinal)
             .ThenBy(item => item.Directory.FolderPath, StringComparer.Ordinal)
             .Select(item => $"{item.Directory.Username}\0{item.Directory.FolderPath}\0" +
-                $"{item.PublicMatchingFileCount}\0{item.LockedMatchingFileCount}\0" +
+                $"{item.PublicMatchingFileCount}\0{item.LockedMatchingFileCount}\0{item.PreferredMatchingFileCount}\0" +
                 $"{item.PublicMatchingBytes}\0{item.LockedMatchingBytes}\0" +
                 JsonSerializer.Serialize(item.BestChild))
             .ToArray();

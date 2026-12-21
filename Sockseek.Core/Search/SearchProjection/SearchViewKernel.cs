@@ -6,60 +6,12 @@ using Sockseek.Core.Settings;
 
 namespace Sockseek.Core.Services;
 
-public sealed record SearchViewCounters(
+/// <summary>What a kernel has consumed from its source, before projection.</summary>
+public sealed record SearchSourceCounters(
     long PublicFileCount,
     long LockedFileCount,
     long PublicBytes,
-    long LockedBytes,
-    int ObservedPeerCount,
-    long ProjectedFileCount,
-    long ProjectedPublicFileCount,
-    long ProjectedLockedFileCount,
-    long PreferredFileCount,
-    long OtherFileCount,
-    long TopLevelItemCount = 0,
-    long SelectableOptionCount = 0,
-    SearchPreferenceMisses OtherMisses = default);
-
-/// <summary>
-/// For each preferred condition, how many listed results outside the preferred
-/// tier miss it: files in Track searches, folders in Album searches. Other views report none.
-/// </summary>
-public readonly struct SearchPreferenceMisses : IEquatable<SearchPreferenceMisses>
-{
-    internal static readonly int ConditionCount = Enum.GetValues<SearchPreferenceCondition>().Length;
-    private readonly long[]? counts;
-
-    internal SearchPreferenceMisses(long[] counts) => this.counts = counts;
-
-    public long this[SearchPreferenceCondition condition] => counts?[(int)condition] ?? 0;
-
-    public IEnumerable<(SearchPreferenceCondition Condition, long Count)> Missed
-    {
-        get
-        {
-            for (int index = 0; index < ConditionCount; index++)
-                if (this[(SearchPreferenceCondition)index] is > 0 and var count)
-                    yield return ((SearchPreferenceCondition)index, count);
-        }
-    }
-
-    public bool Equals(SearchPreferenceMisses other)
-    {
-        for (int index = 0; index < ConditionCount; index++)
-            if (this[(SearchPreferenceCondition)index] != other[(SearchPreferenceCondition)index]) return false;
-        return true;
-    }
-
-    public override bool Equals(object? obj) => obj is SearchPreferenceMisses other && Equals(other);
-
-    public override int GetHashCode()
-    {
-        var hash = new HashCode();
-        for (int index = 0; index < ConditionCount; index++) hash.Add(this[(SearchPreferenceCondition)index]);
-        return hash.ToHashCode();
-    }
-}
+    long LockedBytes);
 
 public sealed record SearchViewProjectionDefinition(
     SearchViewProjectionKind Kind,
@@ -129,6 +81,7 @@ public sealed record SearchViewProjectedDirectory(
     long LockedMatchingFileCount,
     long PublicMatchingBytes,
     long LockedMatchingBytes,
+    long PreferredMatchingFileCount,
     ProjectedFileCandidate BestChild,
     IReadOnlyList<ProjectedFileCandidate> NewChildren,
     bool IsFullyRetrieved = false,
@@ -140,7 +93,7 @@ public sealed record SearchViewKernelUpdate(
     int SourceRevision,
     long ConsumedSequence,
     bool IsComplete,
-    SearchViewCounters Counters,
+    SearchSourceCounters Counters,
     IReadOnlyList<ProjectedFileCandidate> ChangedFiles,
     // Peer totals include filtered inputs, without carrying their file graphs
     // through publication or retaining them between counter-only updates.
@@ -161,17 +114,11 @@ public sealed record SearchViewKernelUpdate(
         || (RemovedAlbumGroups?.Count ?? 0) > 0;
 }
 
-public sealed record SearchViewKernelSeed(
-    int SourceRevision,
-    long ConsumedSequence,
-    bool IsComplete,
-    SearchViewCounters Counters);
-
 public sealed record SearchViewKernelSnapshot(
     int SourceRevision,
     long ConsumedSequence,
     bool IsComplete,
-    SearchViewCounters Counters,
+    SearchSourceCounters Counters,
     IReadOnlyList<ProjectedFileCandidate> Files,
     IReadOnlyList<SearchViewProjectedDirectory>? Directories = null,
     IReadOnlyList<SearchViewProjectedTrackGroup>? TrackGroups = null,
@@ -196,7 +143,6 @@ public sealed class SearchViewKernel
     private readonly Dictionary<string, SortedSet<string>> directoryPathsByPeer =
         new(StringComparer.Ordinal);
     private readonly Dictionary<PeerPathKey, SearchViewProjectedDirectory> albumDirectories = [];
-    private readonly Dictionary<PeerPathKey, AlbumProjectionFileCounts> albumDirectoryCounts = [];
     private readonly Dictionary<PeerPathKey, HashSet<(
         PeerPathKey Path,
         SearchResultVisibility Visibility)>> albumDirectoryChildren = [];
@@ -207,25 +153,11 @@ public sealed class SearchViewKernel
     private readonly Dictionary<int, SearchViewProjectedAlbumGroup> visibleAlbumGroups = [];
     private readonly Dictionary<PeerDirectoryIdentity, int> visibleAlbumGroupIdentities = [];
     private readonly HashSet<int> visibleTrackGroupIndexes = [];
-    private readonly Dictionary<int, long> trackGroupSelectableCounts = [];
-    private readonly bool trackPeerIdentities;
-    private readonly HashSet<string> observedPeers = new(StringComparer.Ordinal);
     private long publicFileCount;
     private long lockedFileCount;
     private long publicBytes;
     private long lockedBytes;
     private long consumedSequence;
-    private long projectedFileCount;
-    private long projectedPublicFileCount;
-    private long projectedLockedFileCount;
-    private long preferredFileCount;
-    private long otherFileCount;
-    private long topLevelItemCount;
-    private long selectableOptionCount;
-    // Only Track and Album searches list results in tiers. An album folder's
-    // misses are its best file's, read from the stored folder when it changes.
-    private readonly long[] otherMisses = new long[SearchPreferenceMisses.ConditionCount];
-    private int observedPeerCount;
     private int sourceRevision;
     private bool isComplete;
 
@@ -236,8 +168,7 @@ public sealed class SearchViewKernel
         SearchSettings settings,
         IReadOnlyDictionary<string, int>? peerFailureSnapshot = null,
         bool retainProjectedRows = true,
-        SearchViewKernelSeed? seed = null,
-        bool trackPeerIdentities = true)
+        bool deduplicateInputs = true)
         : this(
             new SearchViewProjectionDefinition(
                 SearchViewProjectionKind.Files,
@@ -246,8 +177,7 @@ public sealed class SearchViewKernel
             settings,
             peerFailureSnapshot,
             retainProjectedRows,
-            seed,
-            trackPeerIdentities)
+            deduplicateInputs)
     {
         ArgumentNullException.ThrowIfNull(projection);
     }
@@ -257,17 +187,11 @@ public sealed class SearchViewKernel
         SearchSettings settings,
         IReadOnlyDictionary<string, int>? peerFailureSnapshot = null,
         bool retainProjectedRows = true,
-        SearchViewKernelSeed? seed = null,
-        bool trackPeerIdentities = true)
+        bool deduplicateInputs = true)
     {
         ArgumentNullException.ThrowIfNull(projection);
         projection.Validate();
         ArgumentNullException.ThrowIfNull(settings);
-        if (seed != null && trackPeerIdentities && seed.Counters.ObservedPeerCount != 0)
-            throw new ArgumentException(
-                "A seeded kernel must use disk-backed peer identity tracking.",
-                nameof(trackPeerIdentities));
-        this.trackPeerIdentities = trackPeerIdentities;
         projectionKind = projection.Kind;
         fileFilter = projection.CreateFileFilter();
         filterText = string.IsNullOrWhiteSpace(projection.FilterText)
@@ -321,27 +245,7 @@ public sealed class SearchViewKernel
                     && retainProjectedRows,
                 // Durable raw admission already owns exact duplicate rejection.
                 // Avoid retaining another result-sized identity set in daemon views.
-                deduplicateInputs: trackPeerIdentities);
-        }
-        if (seed != null)
-        {
-            sourceRevision = seed.SourceRevision;
-            consumedSequence = seed.ConsumedSequence;
-            isComplete = seed.IsComplete;
-            publicFileCount = seed.Counters.PublicFileCount;
-            lockedFileCount = seed.Counters.LockedFileCount;
-            publicBytes = seed.Counters.PublicBytes;
-            lockedBytes = seed.Counters.LockedBytes;
-            observedPeerCount = seed.Counters.ObservedPeerCount;
-            projectedFileCount = seed.Counters.ProjectedFileCount;
-            projectedPublicFileCount = seed.Counters.ProjectedPublicFileCount;
-            projectedLockedFileCount = seed.Counters.ProjectedLockedFileCount;
-            preferredFileCount = seed.Counters.PreferredFileCount;
-            otherFileCount = seed.Counters.OtherFileCount;
-            topLevelItemCount = seed.Counters.TopLevelItemCount;
-            selectableOptionCount = seed.Counters.SelectableOptionCount;
-            foreach (var (condition, count) in seed.Counters.OtherMisses.Missed)
-                otherMisses[(int)condition] = count;
+                deduplicateInputs: deduplicateInputs);
         }
     }
 
@@ -374,8 +278,6 @@ public sealed class SearchViewKernel
             }
             foreach (SearchProjectionInput input in fresh)
             {
-                if (trackPeerIdentities && observedPeers.Add(input.Username))
-                    observedPeerCount = observedPeers.Count;
                 long bytes = Math.Max(0, input.Size);
                 if (input.Visibility == SearchResultVisibility.Locked)
                 {
@@ -426,20 +328,8 @@ public sealed class SearchViewKernel
                     SearchViewProjectedTrackGroup group = alreadyVisible
                         ? change
                         : trackGroupProjector.SnapshotGroupForSearchView(change.Index);
-                    if (!alreadyVisible)
-                    {
-                        visibleTrackGroupIndexes.Add(group.Index);
-                        topLevelItemCount++;
-                    }
-                    trackGroupSelectableCounts.TryGetValue(group.Index, out long priorSelectable);
-                    selectableOptionCount = checked(selectableOptionCount
-                        + group.SelectableOptionCount - priorSelectable);
-                    trackGroupSelectableCounts[group.Index] = group.SelectableOptionCount;
-                    foreach (ProjectedFileCandidate file in group.NewOptions)
-                    {
-                        CountProjectedFile(file);
-                        changedFiles.Add(file);
-                    }
+                    if (!alreadyVisible) visibleTrackGroupIndexes.Add(group.Index);
+                    changedFiles.AddRange(group.NewOptions);
                     changedVisible.Add(group);
                 }
                 // A newly visible group supplies its complete retained options;
@@ -456,8 +346,6 @@ public sealed class SearchViewKernel
                     albumChanges.Added.Concat(albumChanges.Updated),
                     albumChanges.Removed.Select(folder => folder.DirectoryIdentity));
                 changed = NewAlbumFiles(changedDirectories);
-                topLevelItemCount = albumDirectories.Count;
-                selectableOptionCount = projectedPublicFileCount;
             }
             else
             {
@@ -470,23 +358,8 @@ public sealed class SearchViewKernel
                     return false;
                 }
                 changed = sorter!.AddRangeAndGetProjected(fresh.Where(Visible));
-                foreach (ProjectedFileCandidate file in changed)
-                {
-                    CountProjectedFile(file);
-                    if (projectionKind == SearchViewProjectionKind.Files)
-                        CountMisses(file.ConditionFacts, 1);
-                }
                 if (projectionKind == SearchViewProjectionKind.GenericDirectories)
-                {
                     (changedDirectories, removedDirectories) = ApplyDirectories(changed);
-                    topLevelItemCount = directories.Count;
-                    selectableOptionCount = projectedPublicFileCount;
-                }
-                else
-                {
-                    topLevelItemCount = projectedFileCount;
-                    selectableOptionCount = projectedPublicFileCount;
-                }
             }
             this.sourceRevision = sourceRevision;
             this.isComplete = isComplete;
@@ -536,36 +409,8 @@ public sealed class SearchViewKernel
         }
     }
 
-    private SearchViewCounters Counters()
-        => new(
-            publicFileCount,
-            lockedFileCount,
-            publicBytes,
-            lockedBytes,
-            observedPeerCount,
-            projectedFileCount,
-            projectedPublicFileCount,
-            projectedLockedFileCount,
-            preferredFileCount,
-            otherFileCount,
-            topLevelItemCount,
-            selectableOptionCount,
-            new SearchPreferenceMisses((long[])otherMisses.Clone()));
-
-    /// <summary>Adds or removes what one listed Other result contributes to the misses.</summary>
-    private void CountMisses(SearchConditionFacts facts, int direction)
-    {
-        if (facts.PreferenceTier != SearchPreferenceTier.Other || facts.ConfiguredPreferredConditions is not { } configured)
-            return;
-        IReadOnlyList<SearchPreferenceCondition> satisfied = facts.SatisfiedPreferredConditions ?? [];
-        foreach (SearchPreferenceCondition condition in configured)
-        {
-            bool missed = true;
-            foreach (SearchPreferenceCondition met in satisfied)
-                if (met == condition) { missed = false; break; }
-            if (missed) otherMisses[(int)condition] += direction;
-        }
-    }
+    private SearchSourceCounters Counters()
+        => new(publicFileCount, lockedFileCount, publicBytes, lockedBytes);
 
     private bool ContainsFilter(string? value)
         => filterText != null
@@ -761,6 +606,7 @@ public sealed class SearchViewKernel
                 lockedCount,
                 publicSize,
                 lockedSize,
+                preferred,
                 best,
                 newChildren,
                 folder.IsFullyRetrieved,
@@ -768,18 +614,6 @@ public sealed class SearchViewKernel
                 folder.IsFullyRetrieved
                     ? currentFiles.Sum(file => Math.Max(0, file.Input.Size))
                     : null);
-            if (projectionKind == SearchViewProjectionKind.AlbumDirectories)
-            {
-                if (albumDirectoryCounts.TryGetValue(directoryKey, out var before))
-                    ChangeAlbumProjectionFileCounts(before, -1);
-                var counts = new AlbumProjectionFileCounts(currentFiles.Count, publicCount, lockedCount,
-                    preferred, currentFiles.Count - preferred);
-                albumDirectoryCounts[directoryKey] = counts;
-                ChangeAlbumProjectionFileCounts(counts, 1);
-                if (albumDirectories.TryGetValue(directoryKey, out var prior))
-                    CountMisses(prior.BestChild.ConditionFacts, -1);
-                CountMisses(best.ConditionFacts, 1);
-            }
             albumDirectories[directoryKey] = projectedDirectory;
             albumDirectoryChildren[directoryKey] = currentKeys;
             changed.Add(projectedDirectory);
@@ -791,12 +625,8 @@ public sealed class SearchViewKernel
     private void RemoveAlbumDirectory(PeerDirectoryIdentity directory, List<PeerDirectoryIdentity> removed)
     {
         var key = new PeerPathKey(directory.Username, directory.FolderPath);
-        if (!albumDirectories.Remove(key, out var prior)) return;
+        if (!albumDirectories.Remove(key)) return;
         albumDirectoryChildren.Remove(key);
-        if (albumDirectoryCounts.Remove(key, out var counts))
-            ChangeAlbumProjectionFileCounts(counts, -1);
-        if (projectionKind == SearchViewProjectionKind.AlbumDirectories)
-            CountMisses(prior.BestChild.ConditionFacts, -1);
         removed.Add(directory);
     }
 
@@ -836,19 +666,6 @@ public sealed class SearchViewKernel
         return files;
     }
 
-    private void CountProjectedFile(ProjectedFileCandidate file)
-    {
-        projectedFileCount++;
-        if (file.Input.Visibility == SearchResultVisibility.Locked)
-            projectedLockedFileCount++;
-        else
-            projectedPublicFileCount++;
-        if (file.ConditionFacts.PreferenceTier == SearchPreferenceTier.Preferred)
-            preferredFileCount++;
-        else
-            otherFileCount++;
-    }
-
     private (
         IReadOnlyList<SearchViewProjectedAlbumGroup> Changed,
         IReadOnlyList<PeerDirectoryIdentity> Removed) ApplyAlbumGroups(
@@ -868,9 +685,6 @@ public sealed class SearchViewKernel
             {
                 foreach (AlbumFolder folder in previous.Options)
                     affectedFolders.Add(new(folder.Username, folder.FolderPath));
-                topLevelItemCount--;
-                selectableOptionCount -= previous.SelectableOptionCount;
-                ChangeAlbumProjectionFileCounts(previous.FileCounts, -1);
                 visibleAlbumGroups.Remove(index);
                 int priorIdentityCount = visibleAlbumGroupIdentities[previous.StableIdentity];
                 if (priorIdentityCount == 1)
@@ -887,10 +701,6 @@ public sealed class SearchViewKernel
 
             foreach (AlbumFolder folder in group.Options)
                 affectedFolders.Add(new(folder.Username, folder.FolderPath));
-            AlbumProjectionFileCounts counts = group.FileCounts;
-            topLevelItemCount++;
-            selectableOptionCount = checked(selectableOptionCount + group.SelectableOptionCount);
-            ChangeAlbumProjectionFileCounts(counts, 1);
             // Retain the immutable publication itself: its old membership is
             // needed when a later change hides or regroups untouched options.
             visibleAlbumGroups[index] = group;
@@ -934,15 +744,6 @@ public sealed class SearchViewKernel
         return true;
     }
 
-    private void ChangeAlbumProjectionFileCounts(AlbumProjectionFileCounts counts, int direction)
-    {
-        projectedFileCount += direction * counts.Total;
-        projectedPublicFileCount += direction * counts.Public;
-        projectedLockedFileCount += direction * counts.Locked;
-        preferredFileCount += direction * counts.Preferred;
-        otherFileCount += direction * counts.Other;
-    }
-
     private static string RemoteContainingDirectory(string filename)
     {
         int separator = Math.Max(
@@ -958,9 +759,11 @@ public sealed class SearchViewKernel
         private long lockedCount;
         private long publicBytes;
         private long lockedBytes;
+        private long preferredCount;
 
         public void Add(ProjectedFileCandidate file)
         {
+            if (file.ConditionFacts.PreferenceTier == SearchPreferenceTier.Preferred) preferredCount++;
             if (file.Input.Visibility == SearchResultVisibility.Locked)
             {
                 lockedCount++;
@@ -982,6 +785,7 @@ public sealed class SearchViewKernel
             lockedCount = checked(lockedCount + child.lockedCount);
             publicBytes = checked(publicBytes + child.publicBytes);
             lockedBytes = checked(lockedBytes + child.lockedBytes);
+            preferredCount = checked(preferredCount + child.preferredCount);
             if (child.best != null
                 && (best == null || SearchRelevanceOrder.CompareFiles(
                     child.best.SortKey, child.best.Input.Sequence, best.SortKey, best.Input.Sequence) < 0))
@@ -997,6 +801,7 @@ public sealed class SearchViewKernel
                 lockedCount,
                 publicBytes,
                 lockedBytes,
+                preferredCount,
                 (lockedCount > 0 ? best?.ForLockedFolder() : best)
                     ?? throw new InvalidOperationException("A projected directory has no best child."),
                 newChildren,

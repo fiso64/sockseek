@@ -36,6 +36,7 @@ public sealed class SearchViewCacheTests
             Input(3, "Fast", @"Artist\Album\cover.jpg", 0) with { Visibility = SearchResultVisibility.Locked },
         };
         view = store.Publish(view.Id, kernel.Apply(inputs[..2], 2, false), "Live");
+        var firstCounters = view.Counters;
         var original = store.GetSnapshot(view.Id, view.Revision, default)!;
         Assert.AreEqual("Fast", original.GetDirectories(null, 100).Items[0].Username);
         string? group = kind == SearchViewProjectionKind.AlbumGroups ? original.GetAlbumGroups(null, 100).Items.Single().Ref : null;
@@ -53,8 +54,12 @@ public sealed class SearchViewCacheTests
             Assert.AreEqual("Slow", current.GetAlbumGroupOptions(group, null, 100)!.Items[0].Username);
             Assert.AreEqual("Fast", original.GetAlbumGroupOptions(group, null, 100)!.Items[0].Username);
         }
+        // Counters moved item by item equal those of a view published at once.
+        SearchViewCounters Rebuilt(int count) => store.Publish(store.Create(Guid.NewGuid(), Definition(kind)).Id,
+            new SearchViewKernel(definition, settings).Apply(inputs[..count], count, true), "Complete").Counters;
+        Assert.AreEqual(Rebuilt(2), firstCounters);
+        Assert.AreEqual(Rebuilt(3), view.Counters);
         var rebuilt = new SearchViewKernel(definition, settings).Apply(inputs, 3, true);
-        Assert.AreEqual(view.Counters, rebuilt.Counters);
         Assert.AreEqual(SearchPreferenceTier.Other, rebuilt.ChangedDirectories!.Single(folder => folder.Directory.Username == "Fast").BestChild.ConditionFacts.PreferenceTier);
     }
 
@@ -559,7 +564,7 @@ public sealed class SearchViewCacheTests
                 PreferredCond = new FileConditions(),
             },
             retainProjectedRows: false,
-            trackPeerIdentities: false);
+            deduplicateInputs: false);
         SearchViewKernelUpdate first = kernel.Apply(
         [
             Input(1, "Peer-A", @"Share\A\Track.flac", 900) with
@@ -666,7 +671,7 @@ public sealed class SearchViewCacheTests
                 NecessaryFolderCond = new FolderConditions(),
             },
             retainProjectedRows: false,
-            trackPeerIdentities: false);
+            deduplicateInputs: false);
 
         var first = Input(1, "Peer", @"ELO\Time\01. Twilight.flac", 900);
         var locked = first with { Sequence = 2, Visibility = SearchResultVisibility.Locked };
@@ -984,7 +989,7 @@ public sealed class SearchViewCacheTests
                 PreferredCond = new FileConditions { MinBitrate = 256 },
             },
             retainProjectedRows: false,
-            trackPeerIdentities: false);
+            deduplicateInputs: false);
 
         view = store.Publish(view.Id, kernel.Apply(
             [Input(1, "Peer", @"Share\One\Track.flac", 192)], 1, false), "Live");
@@ -1094,7 +1099,7 @@ public sealed class SearchViewCacheTests
                 PreferredCond = new FileConditions(),
             },
             retainProjectedRows: false,
-            trackPeerIdentities: false);
+            deduplicateInputs: false);
 
         view = store.Publish(view.Id, kernel.Apply(
             [Input(1, "Peer", @"A\B\Track one.flac", 900),
@@ -1236,7 +1241,7 @@ public sealed class SearchViewCacheTests
                 PreferredCond = new FileConditions(),
             },
             retainProjectedRows: false,
-            trackPeerIdentities: false);
+            deduplicateInputs: false);
         view = store.Publish(view.Id, kernel.Apply(
                 [Input(1, "Peer", @"Share\Album\Track.mp3", 192)],
                 1,
@@ -1330,7 +1335,7 @@ public sealed class SearchViewCacheTests
                 PreferredCond = new FileConditions(),
             },
             retainProjectedRows: false,
-            trackPeerIdentities: false);
+            deduplicateInputs: false);
         SearchViewInfo sibling = store.Create(view.SourceJobId, Definition(SearchViewProjectionKind.GenericDirectories), retention: TimeSpan.FromDays(45));
         sibling = store.Publish(sibling.Id, siblingKernel.Apply([peerObservation], 1, false), "Live");
         var pending = new List<SearchDirectoryObservationTarget>();
@@ -1452,7 +1457,7 @@ public sealed class SearchViewCacheTests
                 PreferredCond = new FileConditions(),
                 NecessaryFolderCond = new FolderConditions { MaxTrackCount = 1 },
             },
-            trackPeerIdentities: false);
+            deduplicateInputs: false);
         view = store.Publish(view.Id, kernel.Apply(
                 [Input(1, "Peer", @"ELO\Time\01. Track.flac", 900)],
                 1,
@@ -1554,7 +1559,7 @@ public sealed class SearchViewCacheTests
                 MinGroupShares = 1,
                 Relax = true,
             },
-            trackPeerIdentities: false);
+            deduplicateInputs: false);
         view = store.Publish(view.Id, kernel.Apply(
                 [Input(1, "Peer-A", @"ELO - Track.flac", 900)],
                 1,
@@ -1737,7 +1742,7 @@ public sealed class SearchViewCacheTests
                 NecessaryFolderCond = new FolderConditions(),
                 MinGroupShares = 1,
             },
-            trackPeerIdentities: false);
+            deduplicateInputs: false);
         view = store.Publish(view.Id, kernel.Apply(
                 [Input(1, "Peer-A", @"ELO\Time\01. Track.flac", 900)],
                 1,
@@ -1868,7 +1873,6 @@ public sealed class SearchViewCacheTests
         {
             view = store.Publish(view.Id, secondUpdate with
             {
-                Counters = secondUpdate.Counters with { TopLevelItemCount = total },
                 SourceRevision = sourceRevision,
                 ConsumedSequence = sourceRevision,
                 ChangedFiles = [],
@@ -1876,6 +1880,7 @@ public sealed class SearchViewCacheTests
                 ChangedAlbumGroups = changed,
                 RemovedAlbumGroups = removedGroups,
             }, "Live");
+            Assert.AreEqual((long)total, view.Counters.TopLevelItemCount);
         }
         PublishGroups(5, [group with
         {
@@ -1911,7 +1916,7 @@ public sealed class SearchViewCacheTests
                 PreferredCond = new FileConditions(),
                 NecessaryFolderCond = new FolderConditions(),
             },
-            trackPeerIdentities: false);
+            deduplicateInputs: false);
         // The partial folder holds the single best file and arrives first.
         view = store.Publish(view.Id, kernel.Apply(
             [
@@ -1941,7 +1946,7 @@ public sealed class SearchViewCacheTests
                 NecessaryFolderCond = new FolderConditions(),
                 MinGroupShares = 1,
             },
-            trackPeerIdentities: false);
+            deduplicateInputs: false);
         // One folder meets the format throughout. The other has the single best
         // file, which must not put it ahead in the group's option order.
         view = store.Publish(view.Id, kernel.Apply(
@@ -1986,7 +1991,7 @@ public sealed class SearchViewCacheTests
                 PreferredCond = new FileConditions(),
             },
             retainProjectedRows: false,
-            trackPeerIdentities: false);
+            deduplicateInputs: false);
         const int pageSize = 500;
         const int childCount = pageSize + 5;
         SearchProjectionInput[] inputs = Enumerable.Range(1, childCount)
@@ -2045,7 +2050,7 @@ public sealed class SearchViewCacheTests
             {
                 NecessaryCond = new FileConditions(), PreferredCond = new FileConditions(),
                 NecessaryFolderCond = new FolderConditions(), MinGroupShares = 1,
-            }, retainProjectedRows: false, trackPeerIdentities: false);
+            }, retainProjectedRows: false, deduplicateInputs: false);
         var inputs = Enumerable.Range(0, 100).SelectMany(peer =>
             Enumerable.Range(0, 10).SelectMany(album => Enumerable.Range(0, 10)
                 .Select(track => Input(peer * 100 + album * 10 + track + 1,
@@ -2141,6 +2146,38 @@ public sealed class SearchViewCacheTests
         Assert.AreEqual(view.Counters.TopLevelItemCount - 1, remaining);
 
 
+    }
+
+    [TestMethod]
+    [DataRow(SearchViewProjectionKind.Files)]
+    [DataRow(SearchViewProjectionKind.GenericDirectories)]
+    [DataRow(SearchViewProjectionKind.AlbumDirectories)]
+    [DataRow(SearchViewProjectionKind.TrackGroups)]
+    [DataRow(SearchViewProjectionKind.AlbumGroups)]
+    public void CountersCountListedPreferenceTiersAndMisses(SearchViewProjectionKind kind)
+    {
+        var store = new SearchViewCache();
+        var view = store.Create(Guid.NewGuid(), Definition(kind));
+        var kernel = new SearchViewKernel(new SearchViewProjectionDefinition(kind,
+            new SongQuery { Artist = "Artist", Title = "Track" },
+            new AlbumQuery { Artist = "Artist", Album = "Album" }, IncludeFullResults: true), new SearchSettings
+        {
+            NecessaryCond = new FileConditions(), NecessaryFolderCond = new FolderConditions(), MinGroupShares = 1,
+            PreferredCond = new FileConditions { StrictArtist = true, MinBitrate = 256 },
+        });
+        view = store.Publish(view.Id, kernel.Apply(
+        [
+            Input(1, "preferred", @"Music\Artist\Album\Track.flac", 900),
+            Input(2, "low-bitrate", @"Music\Artist\Album\Track.mp3", 192),
+            Input(3, "wrong-artist", @"Music\Elsewhere\Album\Track.flac", 900),
+        ], 3, false), "Live");
+
+        Assert.AreEqual(1L, view.Counters.PreferredFileCount);
+        Assert.AreEqual(2L, view.Counters.OtherFileCount);
+        // Each listed Other row counts once per condition it misses; only Track and Album searches list tiers.
+        var expectedMisses = kind is not (SearchViewProjectionKind.Files or SearchViewProjectionKind.AlbumDirectories)
+            ? [] : new[] { (SearchPreferenceCondition.Bitrate, 1L), (SearchPreferenceCondition.Artist, 1L) };
+        CollectionAssert.AreEquivalent(expectedMisses, view.Counters.OtherMisses.Missed.ToArray());
     }
 
     private static SearchViewDefinition Definition(SearchViewProjectionKind kind,
@@ -2258,7 +2295,7 @@ public sealed class SearchViewCacheTests
         var kernel = new SearchViewKernel(
             new SearchViewProjectionDefinition(SearchViewProjectionKind.GenericDirectories, new SongQuery { Title = "Track" }),
             new SearchSettings { NecessaryCond = new FileConditions(), PreferredCond = new FileConditions() },
-            retainProjectedRows: false, trackPeerIdentities: false);
+            retainProjectedRows: false, deduplicateInputs: false);
         SearchProjectionInput Input(int index, bool late) => new(
             index, late ? 2 : 1, "peer", late ? 99000 : 1000,
             (bare ? "" : @"Share\Large\") + $"Track-{(late ? "A" : "Z")}-{index:D6}.txt", 128,

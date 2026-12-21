@@ -4,6 +4,7 @@ using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using Sockseek.Api;
@@ -59,6 +60,66 @@ public sealed record SearchViewInfo(
     public SearchViewSortOrder SortOrder => Definition.Projection.SortOrder;
 }
 
+/// <summary>What a view's source holds, and what its listed items add up to.</summary>
+public sealed record SearchViewCounters(
+    long PublicFileCount,
+    long LockedFileCount,
+    long PublicBytes,
+    long LockedBytes,
+    int ObservedPeerCount,
+    long ProjectedFileCount,
+    long ProjectedPublicFileCount,
+    long ProjectedLockedFileCount,
+    long PreferredFileCount,
+    long OtherFileCount,
+    long TopLevelItemCount,
+    long SelectableOptionCount,
+    SearchPreferenceMisses OtherMisses)
+{
+    public SearchSourceCounters Source => new(PublicFileCount, LockedFileCount, PublicBytes, LockedBytes);
+}
+
+/// <summary>
+/// For each preferred condition, how many listed results outside the preferred
+/// tier miss it: files in Track searches, folders in Album searches. Other views report none.
+/// </summary>
+public readonly struct SearchPreferenceMisses : IEquatable<SearchPreferenceMisses>
+{
+    internal static readonly int ConditionCount = Enum.GetValues<SearchPreferenceCondition>().Length;
+    private readonly long[]? counts;
+
+    internal SearchPreferenceMisses(long[] counts) => this.counts = counts;
+
+    public long this[SearchPreferenceCondition condition] => counts?[(int)condition] ?? 0;
+
+    public IEnumerable<(SearchPreferenceCondition Condition, long Count)> Missed
+    {
+        get
+        {
+            for (int index = 0; index < ConditionCount; index++)
+                if (this[(SearchPreferenceCondition)index] is > 0 and var count)
+                    yield return ((SearchPreferenceCondition)index, count);
+        }
+    }
+
+    public bool Equals(SearchPreferenceMisses other)
+    {
+        for (int index = 0; index < ConditionCount; index++)
+            if (this[(SearchPreferenceCondition)index] != other[(SearchPreferenceCondition)index]) return false;
+        return true;
+    }
+
+    public override bool Equals(object? obj) => obj is SearchPreferenceMisses other && Equals(other);
+
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        for (int index = 0; index < ConditionCount; index++) hash.Add(this[(SearchPreferenceCondition)index]);
+        return hash.ToHashCode();
+    }
+}
+
+
 public sealed record SearchViewRevision(
     Guid ViewId,
     long Revision,
@@ -96,6 +157,7 @@ public sealed record SearchViewDirectory(
     string FolderPath,
     long PublicMatchingFileCount,
     long LockedMatchingFileCount,
+    long PreferredMatchingFileCount,
     long PublicMatchingBytes,
     long LockedMatchingBytes,
     bool IsFullyRetrieved,
@@ -262,7 +324,11 @@ public sealed partial class SearchViewCache(TimeProvider? timeProvider = null)
     private readonly TimeProvider clock = timeProvider ?? TimeProvider.System;
     private readonly ConcurrentDictionary<Guid, View> views = new();
     private readonly ConcurrentDictionary<(Guid Source, PeerDirectoryIdentity Directory), SearchDirectoryObservation> observations = new();
-    internal static readonly SearchViewCounters EmptyCounters = new(0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+    // A file ref is a digest, and each refinement of a search, such as each change of its
+    // text filter, publishes the same files again. Once a search has a second view, digest
+    // each of its files once, for as long as it has views. A single view does without.
+    private readonly ConcurrentDictionary<Guid, Dictionary<(string Username, string Filename, SearchResultVisibility Visibility), string>> fileRefs = new();
+    internal static readonly SearchViewCounters EmptyCounters = new SearchViewTotals().Counters(new(0, 0, 0, 0), 0);
     internal static readonly ActivitySource Activities = new("Sockseek.Server.SearchViewCache");
 
     private sealed class View(SearchViewInfo summary, TimeSpan retention)
@@ -285,11 +351,12 @@ public sealed partial class SearchViewCache(TimeProvider? timeProvider = null)
         Guid? ObservationId = null, ImmutableDictionary<string, long?>? RetrievedSizes = null, long AudioCount = 0);
     internal sealed class TrackRow(string reference, int index, SongQuery query, int shareCount,
         long selectableOptionCount, SearchViewFile representative,
-        ImmutableSortedSet<SearchViewFilePosition> options)
+        ImmutableSortedSet<SearchViewFilePosition> options, FileTally optionFiles)
     {
         public SearchViewTrackGroup Value { get; } = new(reference, index, query, shareCount,
             selectableOptionCount, options.Count, representative);
         public ImmutableSortedSet<SearchViewFilePosition> Options { get; } = options;
+        public FileTally OptionFiles { get; } = optionFiles;
     }
     internal sealed record AlbumRow(string Ref, int Index, AlbumQuery Query, int ShareCount,
         long SelectableOptionCount, string Representative, AlbumOptions Options);
@@ -337,6 +404,7 @@ public sealed partial class SearchViewCache(TimeProvider? timeProvider = null)
         if (projectionKind is SearchViewProjectionKind.GenericDirectories or SearchViewProjectionKind.AlbumDirectories)
             snapshot.DirectoryIndexes.Add(summary.SortOrder, DirectorySet(summary.SortOrder));
         view.Revisions.Add(0, snapshot);
+        if (views.Values.Any(other => other.Summary.SourceJobId == sourceJobId)) fileRefs.TryAdd(sourceJobId, []);
         views.TryAdd(summary.Id, view);
         return summary;
     }
@@ -460,6 +528,9 @@ public sealed partial class SearchViewCache(TimeProvider? timeProvider = null)
                 foreach (var revision in view.Revisions.Where(pair => pair.Key != view.Summary.Revision && pair.Value.Expires <= now)
                     .Select(pair => pair.Key).ToArray()) view.Revisions.Remove(revision);
             }
+        var searches = views.Values.Select(view => view.Summary.SourceJobId).ToHashSet();
+        foreach (Guid source in fileRefs.Keys)
+            if (!searches.Contains(source)) fileRefs.TryRemove(source, out _);
         foreach (var pair in observations)
             if (pair.Value.ExpiresAtUtc <= now)
                 ((ICollection<KeyValuePair<(Guid Source, PeerDirectoryIdentity Directory), SearchDirectoryObservation>>)observations).Remove(pair);
@@ -481,13 +552,12 @@ public sealed partial class SearchViewCache(TimeProvider? timeProvider = null)
             if (update.SourceRevision < current.SourceRevision || update.ConsumedSequence < current.ConsumedSequence)
                 throw new InvalidOperationException("A search view publication cannot regress.");
             var peers = before.Peers.Union(update.ObservedUsernames ?? []);
-            var counters = update.Counters with { ObservedPeerCount = peers.Count };
             if (!update.HasProjectionChanges && update.SourceRevision == current.SourceRevision
                 && update.ConsumedSequence == current.ConsumedSequence && update.IsComplete == current.IsComplete
-                && counters == current.Counters && retentionState == current.RetentionState) return current;
+                && update.Counters == current.Counters.Source && peers.Count == current.Counters.ObservedPeerCount
+                && retentionState == current.RetentionState) return current;
             var summary = current with { Revision = checked(current.Revision + 1), SourceRevision = update.SourceRevision,
-                ConsumedSequence = update.ConsumedSequence, IsComplete = update.IsComplete, RetentionState = retentionState,
-                Counters = counters };
+                ConsumedSequence = update.ConsumedSequence, IsComplete = update.IsComplete, RetentionState = retentionState };
             var next = Copy(before, summary);
             next.Peers = peers;
             if (update.FilteredFiles is { Count: > 0 } hidden) next.AddFilteredFiles(hidden, cancellationToken);
@@ -508,7 +578,7 @@ public sealed partial class SearchViewCache(TimeProvider? timeProvider = null)
                 var bestFile = RequireFile(next, summary, directory.BestChild.Input).Value;
                 var best = ProjectedFile(bestFile.Ref, bestFile.AdmittedRevision, directory.BestChild);
                 var row = old ?? new DirectoryRow(new(key, directory.Directory.Username, directory.Directory.FolderPath,
-                    0, 0, 0, 0, false, null, null, best), directory.BestChild.SortKey, ChildSet(), 0, 0, 0, 0);
+                    0, 0, 0, 0, 0, false, null, null, best), directory.BestChild.SortKey, ChildSet(), 0, 0, 0, 0);
                 foreach (var absorbed in directory.AbsorbedDirectories ?? [])
                     if (before.Directories.TryGetValue(DirectoryRef(summary.SourceJobId, absorbed), out var absorbedRow))
                         foreach (var child in absorbedRow.Children)
@@ -516,7 +586,7 @@ public sealed partial class SearchViewCache(TimeProvider? timeProvider = null)
                 foreach (var child in directory.NewChildren)
                     row = AddChild(next, row, RequireFile(next, summary, child.Input).Value);
                 var visible = new SearchViewDirectory(key, directory.Directory.Username, directory.Directory.FolderPath,
-                    directory.PublicMatchingFileCount, directory.LockedMatchingFileCount,
+                    directory.PublicMatchingFileCount, directory.LockedMatchingFileCount, directory.PreferredMatchingFileCount,
                     directory.PublicMatchingBytes, directory.LockedMatchingBytes,
                     directory.IsFullyRetrieved, directory.RetrievedFileCount, directory.RetrievedBytes,
                     best, row.AudioCount);
@@ -549,15 +619,19 @@ public sealed partial class SearchViewCache(TimeProvider? timeProvider = null)
                     identity.Album, identity.URI, identity.Length.ToString(CultureInfo.InvariantCulture), identity.ArtistMaybeWrong.ToString());
                 next.Tracks.TryGetValue(key, out var old);
                 var options = old?.Options ?? FileSet(SearchViewSortOrder.Relevance);
+                var optionFiles = old?.OptionFiles ?? default;
                 foreach (var option in group.NewOptions)
                 {
                     var file = RequireFile(next, summary, option.Input);
-                    options = options.Add(Position(file.Value, file.Key));
+                    var added = options.Add(Position(file.Value, file.Key));
+                    if (ReferenceEquals(added, options)) continue;
+                    options = added;
+                    optionFiles += FileTally.Of(file.Value);
                     AddParent(next, file.Value.Ref, key);
                 }
                 next.Tracks = next.Tracks.SetItem(key, new(key, group.Index,
                     old?.Value.Query ?? group.Query, group.ShareCount,
-                    group.SelectableOptionCount, RequireFile(next, summary, group.Representative.Input).Value, options));
+                    group.SelectableOptionCount, RequireFile(next, summary, group.Representative.Input).Value, options, optionFiles));
                 changedTracks.Add(key);
             }
             foreach (var group in update.ChangedAlbumGroups ?? [])
@@ -580,8 +654,7 @@ public sealed partial class SearchViewCache(TimeProvider? timeProvider = null)
                 next.Albums = next.Albums.Remove(key);
                 changedAlbums.Add(key);
             }
-            FinishPublication(view, before, next, summary, changedFiles, changedDirectories, changedTracks, changedAlbums);
-            return summary;
+            return FinishPublication(view, before, next, summary, update.Counters, changedFiles, changedDirectories, changedTracks, changedAlbums);
         }
     }
 
@@ -589,12 +662,12 @@ public sealed partial class SearchViewCache(TimeProvider? timeProvider = null)
     {
         Files = before.Files, Directories = before.Directories, Tracks = before.Tracks, Albums = before.Albums,
         FilteredFiles = before.FilteredFiles, FilteredFolders = before.FilteredFolders,
-        Parents = before.Parents, Peers = before.Peers, Counts = before.Counts,
+        Parents = before.Parents, Peers = before.Peers,
         HiddenDirectories = before.HiddenDirectories, HiddenAlbums = before.HiddenAlbums,
         TrackIndex = before.TrackIndex, AlbumIndex = before.AlbumIndex,
     };
 
-    internal static void AddFiles(SearchViewSnapshot next, SearchViewInfo summary,
+    internal void AddFiles(SearchViewSnapshot next, SearchViewInfo summary,
         IReadOnlyList<ProjectedFileCandidate> files, HashSet<string> changed, CancellationToken cancellationToken)
     {
         // A builder changes only this publication's tree nodes. Freezing once
@@ -603,7 +676,7 @@ public sealed partial class SearchViewCache(TimeProvider? timeProvider = null)
         foreach (var file in files)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            string key = FileRef(summary.SourceJobId, file.Input);
+            string key = KnownFileRef(summary.SourceJobId, file.Input);
             if (rows.ContainsKey(key)) continue;
             var row = ProjectedFile(key, summary.Revision, file);
             rows.Add(key, new(row, file.SortKey));
@@ -619,8 +692,8 @@ public sealed partial class SearchViewCache(TimeProvider? timeProvider = null)
             facts.NecessaryRejection, facts.SatisfiedPreferredConditions ?? [], facts.ConfiguredPreferredConditions ?? []);
     }
 
-    internal static FileRow RequireFile(SearchViewSnapshot snapshot, SearchViewInfo summary, SearchProjectionInput input)
-        => snapshot.Files.GetValueOrDefault(FileRef(summary.SourceJobId, input))
+    internal FileRow RequireFile(SearchViewSnapshot snapshot, SearchViewInfo summary, SearchProjectionInput input)
+        => snapshot.Files.GetValueOrDefault(KnownFileRef(summary.SourceJobId, input))
             ?? throw new InvalidDataException("A projected membership references an unpublished file.");
 
     internal static DirectoryRow AddChild(SearchViewSnapshot snapshot, DirectoryRow directory, SearchViewFile file)
@@ -649,7 +722,8 @@ public sealed partial class SearchViewCache(TimeProvider? timeProvider = null)
         => snapshot.Parents = snapshot.Parents.SetItem(child,
             (snapshot.Parents.GetValueOrDefault(child) ?? ImmutableHashSet<string>.Empty).Add(parent));
 
-    private static void FinishPublication(View view, SearchViewSnapshot before, SearchViewSnapshot next, SearchViewInfo summary,
+    private static SearchViewInfo FinishPublication(View view, SearchViewSnapshot before, SearchViewSnapshot next,
+        SearchViewInfo summary, SearchSourceCounters source,
         IReadOnlySet<string> files, IReadOnlySet<string> directories, IReadOnlySet<string> tracks, HashSet<string> albums)
     {
         // Existing sort indexes advance by changed keys. An alternative ordering is
@@ -696,22 +770,33 @@ public sealed partial class SearchViewCache(TimeProvider? timeProvider = null)
             SearchViewProjectionKind.Files => files, SearchViewProjectionKind.GenericDirectories or SearchViewProjectionKind.AlbumDirectories => directories,
             SearchViewProjectionKind.TrackGroups => tracks, SearchViewProjectionKind.AlbumGroups => albums, _ => [],
         };
-        foreach (string key in changedTop)
-        {
-            var old = ItemCounts(TopItem(before, summary.ProjectionKind, key), before);
-            var current = ItemCounts(TopItem(next, summary.ProjectionKind, key), next);
-            next.Counts = new(checked(next.Counts.PublicFileCount + current.PublicFileCount - old.PublicFileCount),
-                checked(next.Counts.LockedFileCount + current.LockedFileCount - old.LockedFileCount),
-                checked(next.Counts.SelectedItemCount + current.SelectedItemCount - old.SelectedItemCount));
-        }
+        var totals = before.Totals.Copy();
+        foreach (string key in changedTop) totals.Move(before, next, summary.ProjectionKind, key);
+        // An album group lists its option folders' files. A folder can grow
+        // without its group changing, so these move per folder.
+        if (summary.ProjectionKind == SearchViewProjectionKind.AlbumGroups)
+            foreach (string key in directories) totals.MoveFolderFiles(before, next, key);
+        summary = summary with { Counters = totals.Counters(source, next.Peers.Count) };
+        next.Seal(summary, totals);
         view.Revisions.Add(summary.Revision, next);
         view.Summary = summary;
+        return summary;
     }
 
     internal static SearchViewRevision Revision(SearchViewInfo view)
         => new(view.Id, view.Revision, view.SourceRevision, view.ConsumedSequence, view.IsComplete, view.RetentionState, view.Counters);
     internal static string FileRef(Guid source, SearchProjectionInput input)
         => StableRef(source, "file", input.Username, input.Filename, input.Visibility.ToString());
+
+    private string KnownFileRef(Guid source, SearchProjectionInput input)
+    {
+        if (!fileRefs.TryGetValue(source, out var refs)) return FileRef(source, input);
+        lock (refs)
+        {
+            ref string? key = ref CollectionsMarshal.GetValueRefOrAddDefault(refs, (input.Username, input.Filename, input.Visibility), out _);
+            return key ??= FileRef(source, input);
+        }
+    }
     internal static string DirectoryRef(Guid source, PeerDirectoryIdentity identity)
         => StableRef(source, "directory", identity.Username, identity.FolderPath);
     internal static string AlbumRef(Guid source, PeerDirectoryIdentity identity)
@@ -721,6 +806,7 @@ public sealed partial class SearchViewCache(TimeProvider? timeProvider = null)
     public void Clear()
     {
         views.Clear();
+        fileRefs.Clear();
         observations.Clear();
     }
     internal static string StableRef(Guid sourceJobId, string kind, params ReadOnlySpan<string> parts)

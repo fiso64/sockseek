@@ -171,6 +171,10 @@ export class DaemonApiClient {
     );
   }
 
+  releaseSearchView(viewId: string): Promise<void> {
+    return this.http.delete(`/search-views/${encodeURIComponent(viewId)}`);
+  }
+
   getSearchViewDefinition(viewId: string, signal?: AbortSignal): Promise<Schema<'SearchViewDefinitionDto'>> {
     return this.http.get(`/search-views/${encodeURIComponent(viewId)}/definition`, signal);
   }

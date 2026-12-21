@@ -26,6 +26,16 @@ internal static class SearchViewEndpoints
             .Produces<ApiErrorDto>(StatusCodes.Status404NotFound)
             .Produces<ApiErrorDto>(StatusCodes.Status503ServiceUnavailable);
 
+        app.MapDelete("/api/search-views/{viewId:guid}", (Guid viewId, SearchViewCoordinator coordinator) =>
+            {
+                coordinator.Release(viewId);
+                return Results.NoContent();
+            })
+            .WithTags("Search Views")
+            .WithSummary("Releases a view its client no longer reads, such as one a refinement replaced.")
+            .WithDescription("Views otherwise stay available until they expire. Releasing an unknown or expired view succeeds.")
+            .Produces(StatusCodes.Status204NoContent);
+
         app.MapGet("/api/search-views/{viewId:guid}/revisions/{revision:long}/lifetime",
             (Guid viewId, long revision, SearchViewCoordinator coordinator, HttpResponse response) =>
             {

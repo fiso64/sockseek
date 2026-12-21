@@ -177,9 +177,11 @@ describe('Search View request isolation', () => {
   it('requires an explicit reload after expiry, preserving filters but clearing the old selection', async () => {
     const request: SearchViewRequest = { kind: 'Files', filterText: 'flac' };
     const creates: SearchViewRequest[] = [];
+    const releases: string[] = [];
     let polls = 0;
     let failPage = true;
     class Api extends DaemonApiClient {
+      override async releaseSearchView(id: string) { releases.push(id); }
       override async getSearchViewFiles(id: string) {
         if (id === 'replacement' && failPage) throw new Error('Temporary page failure');
         return page(id);
@@ -207,8 +209,10 @@ describe('Search View request isolation', () => {
       expect(await controller.refine(request)).toBe(false);
       expect(await controller.refine(request, true)).toBe(false);
       expect(controller.current().selectionRefs).toEqual(new Set(['old-choice']));
+      expect(releases).toEqual(['replacement']);
       failPage = false;
       expect(await controller.refine(request, true)).toBe(true);
+      expect(releases).toEqual(['replacement', 'source']);
       expect(creates).toEqual([request, request]);
       expect(controller.current().summary?.viewId).toBe('replacement');
       expect(controller.current().selectionRefs.size).toBe(0);

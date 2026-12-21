@@ -346,11 +346,15 @@ export class SearchViewController {
     this.refinementRequest = controller;
     this.state = { ...this.state, refining: true, refinementError: null };
     this.emit();
+    const previous = this.state.summary?.viewId;
+    let created: string | null = null;
+    let shown = false;
     try {
       const checked = !resetSelection && request.filterText?.trim() && this.state.summary?.kind === 'GenericDirectories'
         ? this.selection.checkedFileIdentities() : [];
       let view = await this.api.createSearchView(jobId, { ...request,
         keepVisibleFiles: checked.length ? checked : undefined }, controller.signal);
+      created = view.viewId;
       if (this.stopped || version !== this.refinementGeneration || controller.signal.aborted) return false;
       // A view is a replaceable projection of the same search. Selections and
       // group choices stay browser-owned; the daemon resolves their stable
@@ -369,6 +373,7 @@ export class SearchViewController {
       }
       // Publish rows/counts/selection together, avoiding a destructive empty frame.
       if (!await this.reloadVisiblePages(view, 1, { request: controller, replaceProjection: true, resetSelection, sortOrder: view.sortOrder ?? 'Relevance' })) return false;
+      shown = true;
       if (this.stopped || version !== this.refinementGeneration) return false;
       this.startObservation();
       this.schedulePoll();
@@ -381,6 +386,13 @@ export class SearchViewController {
       return false;
     } finally {
       if (this.refinementRequest === controller) this.refinementRequest = null;
+      // Each refinement, as each change of the text filter, is a new view of every
+      // result. Release the one it replaced, or itself when it was never shown,
+      // unless a download or folder retrieval under way may still name that view.
+      const unused = shown ? previous : created;
+      if (unused && unused !== this.state.summary?.viewId && !this.state.committing
+        && this.retrievalJobs.size === 0 && this.retrievalInFlight.size === 0)
+        void this.api.releaseSearchView(unused).catch(() => {});
       void this.applyObservedSummary();
     }
   }
