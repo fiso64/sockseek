@@ -32,17 +32,18 @@ jobs:
     outputs:
       artifact_id: ${{ steps.upload.outputs.artifact_id }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
+          persist-credentials: false
           # Page "last updated" times come from history.
           fetch-depth: 0
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v6.5.0
         with:
           node-version: '24'
           cache: npm
           cache-dependency-path: docs/package-lock.json
       - id: pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v5.0.0
       - run: npm ci
         working-directory: docs
       - run: npm run build
@@ -87,7 +88,7 @@ jobs:
           gpg --batch --yes -abs -o dists/stable/Release.gpg dists/stable/Release
           gpg --armor --export > sockseek.asc
       - id: upload
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v3.0.1
         with:
           path: docs/.vitepress/dist
 

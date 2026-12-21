@@ -37,18 +37,23 @@ on:
       - 'webui/**'
       - '.github/workflows/**.yml'
 
+permissions:
+  contents: read
+
 jobs:
   backend:
     runs-on: ubuntu-latest
     timeout-minutes: 7
     steps:
-    - uses: actions/checkout@v7
-    - uses: actions/setup-dotnet@v6
+    - uses: actions/checkout@v7.0.1
+      with:
+        persist-credentials: false
+    - uses: actions/setup-dotnet@v6.1.0
       with:
         global-json-file: global.json
         cache: true
         cache-dependency-path: '**/packages.lock.json'
-    - uses: actions/setup-node@v6
+    - uses: actions/setup-node@v6.5.0
       with:
         node-version: '24'
         cache: npm
@@ -92,7 +97,7 @@ jobs:
       run: dotnet test --no-build --no-restore --configuration Release --filter 'TestCategory=Load|TestCategory!=Load' --maxcpucount:1 --logger trx --results-directory artifacts/tests
     - name: Upload failed test results
       if: failure()
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@v7.0.2
       with:
         name: backend-test-results
         path: artifacts/tests/
@@ -104,13 +109,15 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 7
     steps:
-    - uses: actions/checkout@v7
-    - uses: actions/setup-dotnet@v6
+    - uses: actions/checkout@v7.0.1
+      with:
+        persist-credentials: false
+    - uses: actions/setup-dotnet@v6.1.0
       with:
         global-json-file: global.json
         cache: true
         cache-dependency-path: '**/packages.lock.json'
-    - uses: actions/setup-node@v6
+    - uses: actions/setup-node@v6.5.0
       with:
         node-version: '24'
         cache: npm
@@ -131,7 +138,7 @@ jobs:
       run: npx playwright test
     - name: Upload browser failure artifacts
       if: failure()
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@v7.0.2
       with:
         name: webui-playwright-failure
         path: |
