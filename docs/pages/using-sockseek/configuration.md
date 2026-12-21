@@ -11,6 +11,8 @@ Sockseek will look for a file named `sockseek.conf` in the following locations:
 - `$XDG_CONFIG_HOME/sockseek/sockseek.conf`
 - `{sockseek executable dir}/sockseek.conf`
 
+The [installation guides](../index.md#on-a-server) give the location for Docker, Debian and NixOS.
+
 Use `--config <path>` to choose a config file, `--config none` or `--no-config` to skip config loading.
 
 The daemon automatically reloads config changes; share changes start a rescan, and some settings still require a restart. Changes made on the Settings page are kept separately: see [settings](./settings.md).
@@ -41,20 +43,20 @@ Sockseek supports configuration profiles:
 pref-format = flac,wav
 ```
 
-To activate the above profile, use `--profile lossless`. This will apply all of its options. Your manual CLI options still take precedence.
+To use the above profile, choose it in the profile menu when you search or download, or pass `--profile lossless` on the command line. This applies all of its options. Options given on the command line still take precedence.
 
-To list all configured profiles, run `--profile help`.
+To list all configured profiles on the command line, run `--profile help`.
 
-Some settings apply to the whole Sockseek process rather than to one download, for example `user-description`, `user-picture`, `concurrent-searches` and `log-file`. They take effect only when the profile is chosen at startup with `--profile`. A profile containing them cannot be an auto-profile or be selected for a single download in the web interface or remote CLI.
+Some settings apply to the whole Sockseek process rather than to one download, for example `user-description`, `user-picture`, `concurrent-searches` and `log-file`. They take effect only when the profile is chosen at startup, as in `sockseek daemon --profile name`. A profile containing them cannot be an auto-profile or be selected for a single download in the interface or remote CLI.
 
 ## Auto-profiles
 
 Profiles can be activated automatically based on a few simple conditions. For example:
 
 ```ini
-# never automatically cancel album downloads in interactive mode
+# never automatically cancel album downloads picked from the search bar
 [no-stale]
-profile-cond = interactive && download-mode == "album"
+profile-cond = input-type == "manual-search" && download-mode == "album"
 max-stale-time = 9999999
 
 # download to another location for YouTube
@@ -82,6 +84,8 @@ interactive       bool
 progress-json     bool
 no-progress       bool
 ```
+
+`interactive`, `progress-json` and `no-progress` describe a command-line run and are always false in the daemon. Searches you start in the interface have the input type `manual-search`.
 
 ### Search defaults
 

@@ -2,9 +2,9 @@
 
 # On-Complete Actions
 
-The `--on-complete` option allows executing commands when a file or folder download finishes. Multiple actions can be chained using the `+ ` prefix (note the space after +).
+The `on-complete` setting runs commands when a file or folder download finishes. Multiple actions can be chained using the `+ ` prefix (note the space after +).
 
-**Syntax:** `--on-complete "[options] -- command"`
+**Syntax:** `on-complete = [options] -- command`
 
 Hint: You can use `--mock-files-dir` to test your commands (see [Testing Options](./troubleshoot.md#testing-options)).
 

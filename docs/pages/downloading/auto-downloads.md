@@ -4,16 +4,16 @@
 
 Sockseek can download automatically and in bulk. You give it an input, such as a search string, a playlist link or a CSV file, and for each item it searches, picks the best match using your [ranking and filtering](./ranking-and-filtering.md) conditions, and downloads it.
 
-- In Sockseek, open **Searches → Automatic download**.
-- In the CLI, every download works this way, unless you add `-t`/`--interactive` to pick album folders yourself.
+- In the interface, open **Searches → Automatic download**.
+- On the command line, every download works this way, unless you add `-t`/`--interactive` to pick album folders yourself.
 
-The rest of this page lists the input types. The CLI usually detects the type of an input; to set it, use `--input-type`.
+The rest of this page lists the input types. The command line usually detects the type of an input; to set it, use `--input-type`.
 
 ## CSV file
 
-A path to a local CSV file listing songs or albums.
+A CSV file listing songs or albums.
 
-In the CSV file, rows with a track title are song downloads, and rows without a title are treated as album downloads. Only a title or album column is required in the CSV file (extra info may improve search results). If the columns have common names (like 'Artist', 'Title', 'Album', 'Length', etc) then it's not required to manually specify them, otherwise you must provide at least `--title-col` or `--album-col`.
+In the CSV file, rows with a track title are song downloads, and rows without a title are treated as album downloads. Only a title or album column is required in the CSV file (extra info may improve search results). If the columns have common names (like 'Artist', 'Title', 'Album', 'Length', etc) they are found automatically. Otherwise, name at least the title or album column, under **Column mapping** in the interface or with `--title-col` or `--album-col` on the command line.
 
 See [CSV options](../reference/options.md#csv-files) for all options.
 
@@ -21,7 +21,7 @@ See [CSV options](../reference/options.md#csv-files) for all options.
 
 A YouTube playlist URL.
 
-The default method to retrieve playlists might not reliably return all videos. If you're having issues, use the official API by providing a key with `--youtube-key`.
+The default method to retrieve playlists might not reliably return all videos. If you're having issues, use the official API by setting `youtube-key`.
 
 ### Getting a YouTube API key
 
@@ -42,8 +42,8 @@ Spotify inputs support:
 
 - Album URLs
 - Your own playlists, and playlists you collaborate on
-- Liked songs, with `sockseek spotify-likes`
-- Liked albums, with `sockseek spotify-albums`
+- Liked songs (`sockseek spotify-likes` on the command line)
+- Liked albums (`sockseek spotify-albums` on the command line)
 
 Spotify only shows a playlist's tracks to its owner and collaborators. To download someone else's playlist, export it to a CSV file with a Spotify-to-CSV converter and download that instead.
 
@@ -74,7 +74,7 @@ Bandcamp inputs support:
 - Artist URLs, to download all albums by the artist.
 - Wishlist URLs, to download all albums on the wishlist.
 
-Extraction might fail due to Cloudflare; download the HTML to a local file and point Sockseek to it using `--from-html` in case of issues.
+Extraction might fail due to Cloudflare; on the command line, download the HTML to a local file and point Sockseek to it using `--from-html` in case of issues.
 
 <!-- Uncomment if it gains more than one option: See [Bandcamp options](../reference/options.md#bandcamp) for all options. -->
 
@@ -89,19 +89,19 @@ MusicBrainz inputs support:
 
 ### Artists
 
-Downloading an artist needs a Sockseek server with `--index-relations` on. The server reads the artist's releases from its index.
+Downloading an artist needs a Sockseek server with `index-relations` on. The server reads the artist's releases from its index.
 
-In Sockseek, use **Artist**. On the command line, give the artist's MusicBrainz link.
+In the interface, use **Artist**. On the command line, give the artist's MusicBrainz link.
 
-- By default, Sockseek downloads the artist's official studio albums and EPs, best known first.
-- With `--appearances`, it also downloads the releases of other artists, such as compilations, that have a song of the artist's found on none of the artist's own releases.
-- With `-s`, it downloads the artist's songs, each once, wherever they were released. Remixes by others are left out.
+- **Albums**, the default, downloads the artist's official studio albums and EPs, best known first.
+- **Albums and appearances** (`--appearances`) also downloads the releases of other artists, such as compilations, that have a song of the artist's found on none of the artist's own releases.
+- **Songs** (`-s`) downloads the artist's songs, each once, wherever they were released. Remixes by others are left out.
 
 ```bash
 sockseek "https://musicbrainz.org/artist/a74b1b7f-71a5-4011-9441-d0b5e4122711" --appearances
 ```
 
-Use `-n` to download only the best known releases.
+Set an item limit (`-n`) to download only the best known releases.
 
 ## SoundCloud
 
@@ -110,7 +110,7 @@ SoundCloud inputs support:
 - Track URLs
 - Public and private playlist URLs
 
-Requires a SoundCloud OAuth token, passed with `--soundcloud-token`, also for public items.
+Requires a SoundCloud OAuth token in `soundcloud-token`, also for public items.
 
 When a track has no publisher artist, the artist is taken from titles like "Artist - Title", falling back to the uploader's name.
 
@@ -125,9 +125,9 @@ When a track has no publisher artist, the artist is taken from titles like "Arti
 2. Open the developer tools (F12) and go to the Storage tab (Application in Chrome).
 3. Under Cookies > https://soundcloud.com, copy the value of `oauth_token`.
 
-Pass it with `--soundcloud-token`, or put it in your config file:
+Set `soundcloud-token` to it, in Settings or in the config file:
 
-```
+```ini
 soundcloud-token = <your-token>
 ```
 
@@ -136,29 +136,31 @@ soundcloud-token = <your-token>
 ## Soulseek Link
 
 A direct path starting with `slsk://`. By default, a path ending in `/` is an ordinary
-folder download and a path without it is an ordinary exact-file download. Use `--song`
+folder download and a path without it is an ordinary exact-file download. On the command line, use `--song`
 or `--album` to request music-specific handling. `--song` rejects directory links;
 `--album` treats the supplied remote path as the selected album directory, whether or
 not it has a trailing slash.
 
 ## Search string
 
-A string input is a name of the track, album, or artist to search for. They come in these forms:
+A string input is a name of the track, album, or artist to search for, given on the command line or as a line of a [list file](#list-file). In the interface, an automatic download asks for the artist and title in separate fields, and the search bar splits `Artist - Title` as in the second form below. Strings come in these forms:
 
 1.
-   Arbitrary search queries (like what you would type in the Soulseek search bar), e.g. `sockseek "blah blah"`.
+   Arbitrary search queries (like what you would type in the Soulseek search bar), e.g. `blah blah`.
 
-   _This is equivalent to `sockseek "album=blah blah"` by default, and to `sockseek "title=blah blah"` when using `-s`/`--song` mode._
+   _This is equivalent to `album=blah blah` by default, and to `title=blah blah` in song mode (`-s`/`--song`)._
 
 2.
    An artist-album or artist-song combination, separated by a hyphen with spaces ` - `:
 
-   - `sockseek "Artist - Album"` downloads an album
-   - `sockseek "Artist - Song" -s` downloads a song
+   - `Artist - Album` downloads an album
+   - `Artist - Song` downloads a song in song mode
 
    It's always better to split the artist from song/album like this when you want to provide an artist due to [ranking and filtering](./ranking-and-filtering.md).
 
-   _This is equivalent to `sockseek "artist=Artist, album=Album"` in the first case, and to `sockseek "artist=Artist, title=Song"` in the second case._
+   _This is equivalent to `artist=Artist, album=Album` in the first case, and to `artist=Artist, title=Song` in the second case._
+
+   On the command line, quote the whole string: `sockseek "Artist - Album"`.
 
 3.
    A comma-separated list of properties, like `title=Song Name, artist=Artist Name, length=215`.
@@ -173,11 +175,11 @@ Accepted fields are:
 
 Notes:
 - You can combine the second and third form, e.g. `Artist - Song, length=123` is the same as `artist=Artist, title=Song, length=123` in `--song` mode.
-- You can use `"artist=Artist, title=Song" --album` if you want `title=` to act as an album search hint, i.e. you want to search for an album by the name of one of its tracks.
+- You can use `sockseek "artist=Artist, title=Song" --album` if you want `title=` to act as an album search hint, i.e. you want to search for an album by the name of one of its tracks.
 
 ## List file
 
-A path to a local text file listing items of any supported input type. List inputs **must be manually activated** with `--input-type=list`.
+A text file listing items of any supported input type. On the command line, list inputs **must be manually activated** with `--input-type=list`.
 
 Each line has an input followed by optional required and preferred conditions. Separate the fields with at least two spaces or a tab.
 

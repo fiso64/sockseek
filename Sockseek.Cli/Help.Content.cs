@@ -413,25 +413,25 @@ Automatic downloads and inputs
   Sockseek can download automatically and in bulk. You give it an input, such as a search string, a
   playlist link or a CSV file, and for each item it searches, picks the best match using your
   ranking and filtering conditions, and downloads it.
-  - In Sockseek, open Searches → Automatic download.
-  - In the CLI, every download works this way, unless you add -t/--interactive to pick album folders
-    yourself.
-  The rest of this page lists the input types. The CLI usually detects the type of an input; to set
-  it, use --input-type.
+  - In the interface, open Searches → Automatic download.
+  - On the command line, every download works this way, unless you add -t/--interactive to pick
+    album folders yourself.
+  The rest of this page lists the input types. The command line usually detects the type of an
+  input; to set it, use --input-type.
 
   CSV file
-    A path to a local CSV file listing songs or albums.
+    A CSV file listing songs or albums.
     In the CSV file, rows with a track title are song downloads, and rows without a title are
     treated as album downloads. Only a title or album column is required in the CSV file (extra info
     may improve search results). If the columns have common names (like 'Artist', 'Title', 'Album',
-    'Length', etc) then it's not required to manually specify them, otherwise you must provide at
-    least --title-col or --album-col.
+    'Length', etc) they are found automatically. Otherwise, name at least the title or album column,
+    under Column mapping in the interface or with --title-col or --album-col on the command line.
     See CSV options for all options.
 
   YouTube
     A YouTube playlist URL.
     The default method to retrieve playlists might not reliably return all videos. If you're having
-    issues, use the official API by providing a key with --youtube-key.
+    issues, use the official API by setting youtube-key.
 
     Getting a YouTube API key
       YouTube playlists download without a key. Set one up only if the default method stops working
@@ -449,8 +449,8 @@ Automatic downloads and inputs
     Spotify inputs support:
     - Album URLs
     - Your own playlists, and playlists you collaborate on
-    - Liked songs, with sockseek spotify-likes
-    - Liked albums, with sockseek spotify-albums
+    - Liked songs (sockseek spotify-likes on the command line)
+    - Liked albums (sockseek spotify-albums on the command line)
     Spotify only shows a playlist's tracks to its owner and collaborators. To download someone
     else's playlist, export it to a CSV file with a Spotify-to-CSV converter and download that
     instead.
@@ -479,8 +479,8 @@ Automatic downloads and inputs
     - Album URLs
     - Artist URLs, to download all albums by the artist.
     - Wishlist URLs, to download all albums on the wishlist.
-    Extraction might fail due to Cloudflare; download the HTML to a local file and point Sockseek to
-    it using --from-html in case of issues.
+    Extraction might fail due to Cloudflare; on the command line, download the HTML to a local file
+    and point Sockseek to it using --from-html in case of issues.
 
   MusicBrainz
     MusicBrainz inputs support:
@@ -490,25 +490,25 @@ Automatic downloads and inputs
     - /artist/... URLs, to download an artist's releases.
 
     Artists
-      Downloading an artist needs a Sockseek server with --index-relations on. The server reads the
+      Downloading an artist needs a Sockseek server with index-relations on. The server reads the
       artist's releases from its index.
-      In Sockseek, use Artist. On the command line, give the artist's MusicBrainz link.
-      - By default, Sockseek downloads the artist's official studio albums and EPs, best known
+      In the interface, use Artist. On the command line, give the artist's MusicBrainz link.
+      - Albums, the default, downloads the artist's official studio albums and EPs, best known
         first.
-      - With --appearances, it also downloads the releases of other artists, such as compilations,
-        that have a song of the artist's found on none of the artist's own releases.
-      - With -s, it downloads the artist's songs, each once, wherever they were released. Remixes by
+      - Albums and appearances (--appearances) also downloads the releases of other artists, such as
+        compilations, that have a song of the artist's found on none of the artist's own releases.
+      - Songs (-s) downloads the artist's songs, each once, wherever they were released. Remixes by
         others are left out.
 
       sockseek ""https://musicbrainz.org/artist/a74b1b7f-71a5-4011-9441-d0b5e4122711"" --appearances
 
-      Use -n to download only the best known releases.
+      Set an item limit (-n) to download only the best known releases.
 
   SoundCloud
     SoundCloud inputs support:
     - Track URLs
     - Public and private playlist URLs
-    Requires a SoundCloud OAuth token, passed with --soundcloud-token, also for public items.
+    Requires a SoundCloud OAuth token in soundcloud-token, also for public items.
     When a track has no publisher artist, the artist is taken from titles like ""Artist - Title"",
     falling back to the uploader's name.
 
@@ -516,29 +516,34 @@ Automatic downloads and inputs
       1. Log in to https://soundcloud.com in your browser.
       2. Open the developer tools (F12) and go to the Storage tab (Application in Chrome).
       3. Under Cookies > https://soundcloud.com, copy the value of oauth_token.
-      Pass it with --soundcloud-token, or put it in your config file:
+      Set soundcloud-token to it, in Settings or in the config file:
 
       soundcloud-token = <your-token>
 
   Soulseek Link
     A direct path starting with slsk://. By default, a path ending in / is an ordinary folder
-    download and a path without it is an ordinary exact-file download. Use --song or --album to
-    request music-specific handling. --song rejects directory links; --album treats the supplied
-    remote path as the selected album directory, whether or not it has a trailing slash.
+    download and a path without it is an ordinary exact-file download. On the command line, use
+    --song or --album to request music-specific handling. --song rejects directory links; --album
+    treats the supplied remote path as the selected album directory, whether or not it has a
+    trailing slash.
 
   Search string
-    A string input is a name of the track, album, or artist to search for. They come in these forms:
-    1. Arbitrary search queries (like what you would type in the Soulseek search bar), e.g. sockseek
-       ""blah blah"".
-    This is equivalent to sockseek ""album=blah blah"" by default, and to sockseek ""title=blah
-    blah"" when using -s/--song mode.
+    A string input is a name of the track, album, or artist to search for, given on the command line
+    or as a line of a list file. In the interface, an automatic download asks for the artist and
+    title in separate fields, and the search bar splits Artist - Title as in the second form below.
+    Strings come in these forms:
+    1. Arbitrary search queries (like what you would type in the Soulseek search bar), e.g. blah
+       blah.
+    This is equivalent to album=blah blah by default, and to title=blah blah in song mode
+    (-s/--song).
     2. An artist-album or artist-song combination, separated by a hyphen with spaces -:
-    - sockseek ""Artist - Album"" downloads an album
-    - sockseek ""Artist - Song"" -s downloads a song
+    - Artist - Album downloads an album
+    - Artist - Song downloads a song in song mode
     It's always better to split the artist from song/album like this when you want to provide an
     artist due to ranking and filtering.
-    This is equivalent to sockseek ""artist=Artist, album=Album"" in the first case, and to sockseek
-    ""artist=Artist, title=Song"" in the second case.
+    This is equivalent to artist=Artist, album=Album in the first case, and to artist=Artist,
+    title=Song in the second case.
+    On the command line, quote the whole string: sockseek ""Artist - Album"".
     3. A comma-separated list of properties, like title=Song Name, artist=Artist Name, length=215.
        With an album field (and no title) it's treated as an album download. With a title field it's
        treated as a song download (even if it includes an album field).
@@ -550,11 +555,11 @@ Automatic downloads and inputs
     Notes:
     - You can combine the second and third form, e.g. Artist - Song, length=123 is the same as
       artist=Artist, title=Song, length=123 in --song mode.
-    - You can use ""artist=Artist, title=Song"" --album if you want title= to act as an album search
-      hint, i.e. you want to search for an album by the name of one of its tracks.
+    - You can use sockseek ""artist=Artist, title=Song"" --album if you want title= to act as an
+      album search hint, i.e. you want to search for an album by the name of one of its tracks.
 
   List file
-    A path to a local text file listing items of any supported input type. List inputs must be
+    A text file listing items of any supported input type. On the command line, list inputs must be
     manually activated with --input-type=list.
     Each line has an input followed by optional required and preferred conditions. Separate the
     fields with at least two spaces or a tab.
@@ -580,89 +585,85 @@ Automatic downloads and inputs
 
     const string downloadModesHelp = @"
 Download modes
-  There are five download modes: Song, Album, Song Groups, Album Groups, and Generic. In the GUI,
-  you can select which mode to use for the next search using the button in the search bar, and set
-  the default using the web-default-search-mode option in the config. For automated downloads,
-  sources usually decide for themselves whether they contain songs or albums. In the CLI, string
-  inputs are treated as albums by default.
+  There are five download modes: Track Search, Album Search, Song Groups, Album Groups, and File
+  Search. In the interface, choose the mode for the next search in the search bar, and set the
+  default with the web-default-search-mode setting. For automatic downloads, sources usually decide
+  for themselves whether they contain songs or albums. On the command line, string inputs are
+  treated as albums by default.
 
-  Song
-    Song mode is the default for playlists from streaming platforms and CSV song lists, and
-    downloads one file per item. In the CLI, use -s/--song for string/list input that should be
-    treated as a song search. A list of songs can be upgraded to album downloads using
-    --upgrade-to-album (albums will be deduplicated).
-    CLI Example (string input):
+  Track Search
+    Downloads one file per item. It is the default for playlists from streaming platforms and CSV
+    song lists. A list of songs can be downloaded as albums instead with Upgrade song items to
+    albums (upgrade-to-album); albums are deduplicated.
+    On the command line, use -s/--song for a string or list input that should be treated as a song
+    search:
 
     sockseek ""Artist - Song Name"" -s
 
-  Album
-    In Album mode, Sockseek downloads whole folders. It is the default for CLI string inputs and
-    album sources such as Spotify/Bandcamp album links and CSV album rows. In the CLI, -t to pick
-    interactively.
-    CLI Example (string input):
+  Album Search
+    Downloads whole folders. It is the default for album sources such as Spotify and Bandcamp album
+    links and CSV album rows, and for string inputs on the command line.
+    On the command line, add -t to pick the folder yourself:
 
     sockseek ""Artist - Album Name"" -t
 
     See Album options for album-specific options.
 
   Album Groups
-    Album Groups mode is activated when -g/--group is enabled for album inputs. In this mode,
-    Sockseek will attempt to group folders returned by Soulseek and download one of each distinct
-    album, starting with the one shared by the most peers.
-    Folders are grouped by their track count and track lengths, each within --group-length-tol (3
-    seconds by default). When lengths can't tell albums apart, as with a single track, titles must
-    match too. Within a group, the versions are ranked by your other preferences.
-    Note that --min-group-shares is set to 2 by default, meaning that albums shared by only one user
-    will be ignored. Album Groups mode can be used to determine the most common version of a
-    particular album, or download the most popular (or all) albums by an artist. It's recommended to
-    pair it with -t/--interactive in the CLI, which allows you to pick the particular version of the
-    album in each group and skip groups you don't want.
-    CLI Example:
+    Sockseek groups the folders returned by Soulseek and downloads one of each distinct album,
+    starting with the one shared by the most peers.
+    Folders are grouped by their track count and track lengths, each within the Grouping tolerance
+    (group-length-tol, 3 seconds by default). When lengths can't tell albums apart, as with a single
+    track, titles must match too. Within a group, the versions are ranked by your other preferences.
+    Minimum sharers (min-group-shares) is 2 by default, meaning that albums shared by only one user
+    are ignored. Album Groups can be used to find the most common version of a particular album, or
+    to download the most popular (or all) albums by an artist.
+    On the command line, Album Groups is -g/--group. Pair it with -t/--interactive to pick the
+    version of the album in each group and skip groups you don't want:
 
     sockseek ""artist=Artist Name"" -gt
 
     See Grouping options for group options.
 
   Song Groups
-    Song Groups mode is enabled with --group --song (or -gs for short). Sockseek will attempt to
-    group files returned by Soulseek and download one of each distinct song, starting with the one
-    shared by the most peers.
-    Files are grouped by the artist and title read from each file name, with lengths within
-    --group-length-tol (3 seconds by default).
-    As in Album Groups mode, --min-group-shares is set to 2 by default, meaning that songs shared by
-    only one user will be ignored. This mode is useful for downloading all songs by an artist
+    Sockseek groups the files returned by Soulseek and downloads one of each distinct song, starting
+    with the one shared by the most peers.
+    Files are grouped by the artist and title read from each file name, with lengths within the
+    Grouping tolerance (group-length-tol, 3 seconds by default).
+    As in Album Groups, Minimum sharers (min-group-shares) is 2 by default, meaning that songs
+    shared by only one user are ignored. This mode is useful for downloading all songs by an artist
     available on Soulseek.
-    CLI Example:
+    On the command line, Song Groups is --group --song, or -gs for short:
 
     sockseek ""artist=Artist Name"" -gs
 
     See Grouping options for group options.
 
-  Generic Files
-    This mode is only available in the GUI and behaves much like the usual search in clients like
-    SoulseekQt and Nicotine+. Unlike album and song modes, it does not set any default filters for
-    music, and does no special ranking of search results beyond the usual sorting mode (like by
-    speed or by file size) that you chose. This mode is useful when you're looking for non-music
-    downloads, like PDFs or videos.";
+  File Search
+    This mode is only available in the interface and behaves much like the usual search in clients
+    like SoulseekQt and Nicotine+. Unlike the music modes, it sets no default filters for music, and
+    does no special ranking of search results beyond the sorting you chose (like by speed or by file
+    size). This mode is useful when you're looking for non-music downloads, like PDFs or videos.";
 
     const string rankingAndFilteringHelp = @"
 Ranking and filtering
   Sockseek supports filter as well as ranking configuration.
-  A required condition filters files from search results. For example, --format flac will reject
-  non-flac files entirely.
+  A required condition filters files from search results. For example, format = flac rejects
+  everything but FLAC files. In the interface, conditions are set under Filtering and Ranking when
+  you search or start an automatic download, and their defaults under Settings.
   Ranking (or ""preferred"") conditions start with the pref- prefix and change how results are
   ranked; they never filter anything out. Ranking affects how results are sorted when using
-  ""Relevance"" sorting in the GUI, and how results are chosen in automated downloads. For example,
-  in an automated download,--pref-format flac means Sockseek will prefer flac when available, but
-  will still download mp3 if no flacs are found.
+  ""Relevance"" sorting in the interface, and how results are chosen in automatic downloads. For
+  example, in an automatic download, pref-format = flac means Sockseek will prefer FLAC when
+  available, but will still download MP3 if no FLAC files are found.
 
   Filtering
     The only default required conditions are for the files to be audio:
 
     format = mp3,flac,ogg,m4a,opus,wav,aac,alac
 
-    This only applies for music-oriented search modes (song mode, album mode, etc); generic file
-    searches in the GUI start with no filters at all.
+    This only applies to the music search modes (Track Search, Album Search and the group modes);
+    File Search starts with no filters at all.
 
   Ranking
     The preferred conditions determine ranking. The defaults are:
@@ -692,35 +693,38 @@ Ranking and filtering
     For example, with pref-strict-title enabled and pref-format=flac, an MP3 file that contains the
     song name still ranks above a FLAC file that doesn't.
     WARNING
-    The order of formats in a list has no effect. Both --pref-format mp3,flac and --pref-format
+    The order of formats in a list has no effect. Both pref-format = mp3,flac and pref-format =
     flac,mp3 give MP3 and FLAC equal preference.
-    For debugging, you can run a song search with --print results-full to reveal the sorting logic.
+    To see why results rank as they do, search in the interface: Other matches shows which
+    preferences the other results miss. On the command line, run a song search with --print
+    results-full.
 
   Albums
     For album downloads, conditions like format, bitrate and sample rate operate based on coverage:
     A folder with 9 FLAC files and 1 MP3 is preferred over a mostly-MP3 folder, and the selected
-    folder is still downloaded as a whole. Use --strict-album-quality to require every audio file in
-    the folder to satisfy the conditions.
+    folder is still downloaded as a whole. To require every audio file in the folder to satisfy the
+    conditions, turn on Every track must meet quality conditions (strict-album-quality).
 
   Setting conditions
     See the options reference for all filtering and ranking options.
-    Conditions can also be supplied as a semicolon-delimited string with --cond and --pref, e.g.:
+    On the command line and in list files, conditions can also be written as a semicolon-delimited
+    string with --cond and --pref, e.g.:
 
     --cond ""br>=320; format=mp3,ogg; sr<96000; album-track-count>=8""
 
-    File Search in the UI starts with no file conditions. To set defaults for a particular search
-    mode, use an auto-profile with an input-type or a download-mode condition. See search defaults.
+    File Search starts with no file conditions. To set defaults for a particular search mode, use an
+    auto-profile with an input-type or a download-mode condition. See search defaults.
 
   Unknown metadata
     Some info may be unavailable depending on the client used by the peer (like the bitrate). This
-    is why if you set a --min-bitrate, Sockseek will still accept any file with unknown bitrate as a
+    is why if you set a min-bitrate, Sockseek will still accept any file with unknown bitrate as a
     precaution.
-    To reject all files where one or more of the checked properties is null (unknown), use
-    --strict-conditions.
+    To reject all files where one or more of the checked properties is unknown, turn on Reject
+    unknown metadata (strict-conditions).
     This flag should be used with care: It's easy to accidentally exclude all files from users with
     certain clients. For example, because the SoulseekQt client does not broadcast the bitrate,
-    enabling --strict-conditions and setting a --min-bitrate will effectively exclude all files
-    shared by users with the standard client(!).
+    enabling strict-conditions and setting a min-bitrate will effectively exclude all files shared
+    by users with the standard client(!).
 
   Strict-artist, strict-album, strict-title
     These check that the result filepaths contain what you searched for, as a whole name rather than
@@ -756,21 +760,21 @@ Ranking and filtering
     worth mentioning. The notable ones:
     - Incomplete albums. Peers sometimes share only some tracks of an album. Sockseek takes the
       track count that most matching folders share as the reference, and ranks folders with fewer
-      tracks below complete ones, after matching but before audio quality. This is
-      pref-common-track-count, off by default except in automatic downloads without --interactive.
+      tracks below complete ones, after matching but before audio quality. This is Prefer the most
+      common track count (pref-common-track-count), off by default except in automatic downloads.
     - Unrequested versions. For songs, a file marked as a different version in brackets, such as
       (Live), (Remix) or [Instrumental], ranks below the original unless your search includes that
       word.
     - Near matches. Results that contain your search terms loosely rank between strict matches and
       results that don't contain them.
-    - Unreliable peers in automated downloads. A peer with 2 failed downloads in a run ranks lower;
+    - Unreliable peers in automatic downloads. A peer with 2 failed downloads in a run ranks lower;
       after 3, it's ignored.
     - Availability. Among otherwise equal results, a free upload slot and a faster upload speed come
       first.";
 
     const string nameFormatHelp = @"
 Name format
-  Use --name-format to choose how Sockseek names downloaded files and arranges them in folders.
+  The name-format setting chooses how Sockseek names downloaded files and arranges them in folders.
   The default format is {list-folder}/{downloaded-folder}/{filename}: each file keeps its name, and
   a downloaded album or folder keeps its folder and whole tree, inside any list or playlist folder.
   A single song lands directly in the list folder.
@@ -860,6 +864,7 @@ Configuration
     - %APPDATA%\sockseek\sockseek.conf (Windows only)
     - $XDG_CONFIG_HOME/sockseek/sockseek.conf
     - {sockseek executable dir}/sockseek.conf
+    The installation guides give the location for Docker, Debian and NixOS.
     Use --config <path> to choose a config file, --config none or --no-config to skip config
     loading.
     The daemon automatically reloads config changes; share changes start a rescan, and some settings
@@ -887,20 +892,21 @@ Configuration
     [lossless]
     pref-format = flac,wav
 
-    To activate the above profile, use --profile lossless. This will apply all of its options. Your
-    manual CLI options still take precedence.
-    To list all configured profiles, run --profile help.
+    To use the above profile, choose it in the profile menu when you search or download, or pass
+    --profile lossless on the command line. This applies all of its options. Options given on the
+    command line still take precedence.
+    To list all configured profiles on the command line, run --profile help.
     Some settings apply to the whole Sockseek process rather than to one download, for example
     user-description, user-picture, concurrent-searches and log-file. They take effect only when the
-    profile is chosen at startup with --profile. A profile containing them cannot be an auto-profile
-    or be selected for a single download in the web interface or remote CLI.
+    profile is chosen at startup, as in sockseek daemon --profile name. A profile containing them
+    cannot be an auto-profile or be selected for a single download in the interface or remote CLI.
 
   Auto-profiles
     Profiles can be activated automatically based on a few simple conditions. For example:
 
-    # never automatically cancel album downloads in interactive mode
+    # never automatically cancel album downloads picked from the search bar
     [no-stale]
-    profile-cond = interactive && download-mode == ""album""
+    profile-cond = input-type == ""manual-search"" && download-mode == ""album""
     max-stale-time = 9999999
 
     # download to another location for YouTube
@@ -925,6 +931,9 @@ Configuration
     interactive       bool
     progress-json     bool
     no-progress       bool
+
+    interactive, progress-json and no-progress describe a command-line run and are always false in
+    the daemon. Searches you start in the interface have the input type manual-search.
 
     Search defaults
       Use input-type == ""manual-search"" in an auto-profile to set defaults for the search bar. Add
@@ -970,9 +979,9 @@ Configuration
 
     const string onCompleteHelp = @"
 On-Complete Actions
-  The --on-complete option allows executing commands when a file or folder download finishes.
-  Multiple actions can be chained using the + prefix (note the space after +).
-  Syntax: --on-complete ""[options] -- command""
+  The on-complete setting runs commands when a file or folder download finishes. Multiple actions
+  can be chained using the + prefix (note the space after +).
+  Syntax: on-complete = [options] -- command
   Hint: You can use --mock-files-dir to test your commands (see Testing Options).
   Every on-complete command must include the -- delimiter. Sockseek options go before it; everything
   after it is the command passed to the OS.
@@ -1096,8 +1105,8 @@ Troubleshooting and tips
 
   Rate limits
     The Soulseek server bans users for 30 minutes if too many searches are performed within a short
-    timespan. Sockseek has a search limiter which can be adjusted with --searches-per-time and
-    --searches-renew-time (when the limit is reached, the status of the downloads will be
+    timespan. Sockseek has a search limiter which can be adjusted with the searches-per-time and
+    searches-renew-time settings (when the limit is reached, the status of the downloads will be
     'Waiting'). By default it is configured to allow up to 34 searches every 220 seconds.
 
   Why are some of my automated downloads wrong or missing?
@@ -1108,25 +1117,28 @@ Troubleshooting and tips
       result exists among the things returned by the network, it will usually be chosen. But if
       Soulseek doesn't have it, Sockseek might download something incorrect. If you're bothered by
       this, you can make matching more strict as shown below, at the cost of increased chance of
-      missing correct items in other cases.
+      missing correct items in other cases. In the interface, these conditions are under Filtering
+      when you start an automatic download.
       For song downloads, you can:
-      - Set the length tolerance --length-tol to something like 3, in order to ignore all files
+      - Set the length Tolerance (length-tol) to something like 3, in order to ignore all files
         whose length differs from the supplied length by more than 3 seconds. This is useful only
         when your source actually provides length metadata, such as in the case of playlists from
         streaming services or a CSV file with a track duration column. Note that lengths from
         streaming services can differ from the actual files on Soulseek (like from a CD rip).
-      - Add filters for the title and artist:
+      - Turn on Require exact track title in filename (strict-title) and Require exact artist name
+        in path (strict-artist). On the command line:
 
         sockseek ""https://spotify.com/playlist/blah"" --strict-title --strict-artist
 
         These require that the file path contains the song title and artist name (case-insensitive).
         Be careful with spelling differences and weird names.
-      For album downloads, the cleanest filter is usually the expected track count:
+      For album downloads, the cleanest filter is usually the expected Track count
+      (album-track-count). On the command line:
 
       sockseek ""Artist - Album"" --album-track-count 10
 
-      Use an inequality like 10+ when an expanded edition is acceptable. You can also add
-      --strict-album to require the album name in the folder path, or --strict-artist as in the song
+      Use an inequality like 10+ when an expanded edition is acceptable. You can also turn on
+      Require exact album name in folder path (strict-album), or require the artist as in the song
       case.
 
     It says no results for a song or album!
@@ -1135,35 +1147,35 @@ Troubleshooting and tips
       means that no results almost always implies that your input itself has no matches on Soulseek.
       Some things to try:
       - Clean up your inputs when they contain uncommon names or artist spellings, for example, with
-        options like --regex and --remove-ft. See also the next section.
-      - Set --fallback-level 4. This will make Sockseek launch broader searches (e.g. without the
+        the regex and remove-ft settings. See also the next section.
+      - Set fallback-level to 4. This will make Sockseek launch broader searches (e.g. without the
         artist name) whenever it receives no results. Note that this can make searches slower and
         sometimes results in more incorrect files getting downloaded.
-      Use --print results-full to inspect what Soulseek returned without downloading anything.
+      To see what Soulseek returns without downloading anything, search for it in the interface, or
+      use --print results-full on the command line.
 
   Why does it rank MP3 above FLAC when I prefer FLAC?
     Preferences have an order: matching what you searched for comes before audio quality. With the
     default pref-strict-album, an MP3 album folder named after the album ranks above a FLAC folder
     that isn't. The same applies to song titles with pref-strict-title. See strict matching for what
     counts as a match.
-    In the GUI, the info icon next to Other matches shows which preferences the other results miss.
-    The ranking pills above the results show the preferences in their order.
-    To get only FLAC, filter instead of ranking: use format = flac (--format flac), or select FLAC
-    under Filtering in the GUI.
+    In the interface, the info next to Other matches shows which preferences the other results miss.
+    The ranking pills show the preferences in their order.
+    To get only FLAC, filter instead of ranking: select FLAC under Filtering, or set format = flac.
 
-  CLI Searching
+  Search tips
     - It's always best to provide the least input necessary to uniquely identify an album or song.
-      - Sometimes including the artist can be undesirable (e.g. ""Various Artists""). For spotify or
-        bandcamp inputs, you can remove the artist name with --regex A:.*.
-      - Use --remove-ft to remove ""feat."" or ""ft."" artists
-    - You can download an entire album based on the name of one of its songs by searching for that
-      name in album mode: ""artist=ARTIST, title=SONG TITLE"" --album.
-    - When searching for a single song with a string input, you can provide the album name in
-      addition. The album name will not be included in the query, but search results containing it
-      will be preferred (due to pref-strict-album).
+      - Sometimes including the artist can be undesirable (e.g. ""Various Artists""). For Spotify or
+        Bandcamp inputs, you can remove the artist name with regex = A:.*.
+      - Use remove-ft to remove ""feat."" or ""ft."" artists
+    - On the command line, you can download an entire album based on the name of one of its songs by
+      searching for that name in album mode: ""artist=ARTIST, title=SONG TITLE"" --album.
+    - When searching for a single song, you can provide the album name in addition. The album name
+      will not be included in the query, but search results containing it will be preferred (due to
+      pref-strict-album).
     - When dealing with YouTube playlists you may want to remove any text in parentheses (like
-      (Video)), as well as ""Official"" and ""Lyrics"" with --regex
-      ""[\[\(].*?[\]\)]|(?i:lyrics)|(?i:official)""
+      (Video)), as well as ""Official"" and ""Lyrics"" with regex =
+      [\[\(].*?[\]\)]|(?i:lyrics)|(?i:official)
 
   Testing Options
     You can test almost any aspect of the search and downloading logic with --mock-files-dir and

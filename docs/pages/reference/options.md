@@ -2,6 +2,8 @@
 
 These are general options and options for one-shot downloads. Daemon, interface and remote CLI settings are in [Daemon and remote CLI](daemon-options.md).
 
+Each option is also a setting: drop the leading `--` to find it under **Settings** or to write it in the [config file](../using-sockseek/configuration.md#syntax).
+
 <!-- sockseek-help:start(main) -->
 
 ## Soulseek Account and Session

@@ -4,9 +4,9 @@
 
 Sockseek supports filter as well as ranking configuration. 
 
-A required condition filters files from search results. For example, `--format flac` will reject non-flac files entirely.
+A required condition filters files from search results. For example, `format = flac` rejects everything but FLAC files. In the interface, conditions are set under **Filtering** and **Ranking** when you search or start an automatic download, and their defaults under **Settings**.
 
-Ranking (or "preferred") conditions start with the `pref-` prefix and change how results are **ranked**; they never filter anything out. Ranking affects how results are sorted when using "Relevance" sorting in the GUI, and how results are chosen in [automated downloads](./auto-downloads.md). For example, in an automated download,`--pref-format flac` means Sockseek will prefer flac when available, but will still download mp3 if no flacs are found.
+Ranking (or "preferred") conditions start with the `pref-` prefix and change how results are **ranked**; they never filter anything out. Ranking affects how results are sorted when using "Relevance" sorting in the interface, and how results are chosen in [automatic downloads](./auto-downloads.md). For example, in an automatic download, `pref-format = flac` means Sockseek will prefer FLAC when available, but will still download MP3 if no FLAC files are found.
 
 ## Filtering
 
@@ -16,7 +16,7 @@ The only default required conditions are for the files to be audio:
 format = mp3,flac,ogg,m4a,opus,wav,aac,alac
 ```
 
-This only applies for music-oriented search modes (song mode, album mode, etc); generic file searches in the GUI start with no filters at all.
+This only applies to the music search modes (Track Search, Album Search and the group modes); File Search starts with no filters at all.
 
 ## Ranking
 
@@ -51,35 +51,35 @@ When results differ in several preferences, they're ranked in this order:
 For example, with `pref-strict-title` enabled and `pref-format=flac`, an MP3 file that contains the song name still ranks above a FLAC file that doesn't.
 
 > [!WARNING]
-> The order of formats in a list has no effect. Both `--pref-format mp3,flac` and `--pref-format flac,mp3` give MP3 and FLAC equal preference.
+> The order of formats in a list has no effect. Both `pref-format = mp3,flac` and `pref-format = flac,mp3` give MP3 and FLAC equal preference.
 
-For debugging, you can run a song search with `--print results-full` to reveal the sorting logic.
+To see why results rank as they do, search in the interface: **Other matches** shows which preferences the other results miss. On the command line, run a song search with `--print results-full`.
 
 ## Albums
 
-For album downloads, conditions like format, bitrate and sample rate operate based on coverage: A folder with 9 FLAC files and 1 MP3 is preferred over a mostly-MP3 folder, and the selected folder is still downloaded as a whole. Use `--strict-album-quality` to require every audio file in the folder to satisfy the conditions.
+For album downloads, conditions like format, bitrate and sample rate operate based on coverage: A folder with 9 FLAC files and 1 MP3 is preferred over a mostly-MP3 folder, and the selected folder is still downloaded as a whole. To require every audio file in the folder to satisfy the conditions, turn on **Every track must meet quality conditions** (`strict-album-quality`).
 
 ## Setting conditions
 
 See [the options reference](../reference/options.md#filtering-ranking) for all filtering and ranking options.
 
-Conditions can also be supplied as a semicolon-delimited string with `--cond` and `--pref`, e.g.:
+On the command line and in [list files](./auto-downloads.md#list-file), conditions can also be written as a semicolon-delimited string with `--cond` and `--pref`, e.g.:
 
 ```bash
 --cond "br>=320; format=mp3,ogg; sr<96000; album-track-count>=8"
 ```
 
-File Search in the UI starts with no file conditions. To set defaults for a particular search mode, use an auto-profile with an `input-type` or a `download-mode` condition. See [search defaults](../using-sockseek/configuration.md#search-defaults).
+File Search starts with no file conditions. To set defaults for a particular search mode, use an auto-profile with an `input-type` or a `download-mode` condition. See [search defaults](../using-sockseek/configuration.md#search-defaults).
 
 ## Unknown metadata
 
-Some info may be unavailable depending on the client used by the peer (like the bitrate). This is why if you set a `--min-bitrate`, Sockseek will still accept any file with **unknown** bitrate as a precaution.
+Some info may be unavailable depending on the client used by the peer (like the bitrate). This is why if you set a `min-bitrate`, Sockseek will still accept any file with **unknown** bitrate as a precaution.
 
-To reject all files where one or more of the checked properties is null (unknown), use `--strict-conditions`.
+To reject all files where one or more of the checked properties is unknown, turn on **Reject unknown metadata** (`strict-conditions`).
 
 This flag should be used with care: It's easy to accidentally exclude all files from users with
 certain clients. For example, because the SoulseekQt client does not broadcast the bitrate,
-enabling `--strict-conditions` and setting a `--min-bitrate` will effectively exclude all files shared by users with the standard client(!). 
+enabling `strict-conditions` and setting a `min-bitrate` will effectively exclude all files shared by users with the standard client(!). 
 
 ## Strict-artist, strict-album, strict-title
 
@@ -107,10 +107,10 @@ Some cases are handled specially:
 
 Sockseek uses other heuristics in addition to the `pref-strict-*` checks, most of which are not worth mentioning. The notable ones:
 
-- **Incomplete albums.** Peers sometimes share only some tracks of an album. Sockseek takes the track count that most matching folders share as the reference, and ranks folders with fewer tracks below complete ones, after matching but before audio quality. This is `pref-common-track-count`, off by default except in automatic downloads without `--interactive`.
+- **Incomplete albums.** Peers sometimes share only some tracks of an album. Sockseek takes the track count that most matching folders share as the reference, and ranks folders with fewer tracks below complete ones, after matching but before audio quality. This is **Prefer the most common track count** (`pref-common-track-count`), off by default except in automatic downloads.
 - **Unrequested versions.** For songs, a file marked as a different version in brackets, such as `(Live)`, `(Remix)` or `[Instrumental]`, ranks below the original unless your search includes that word.
 - **Near matches.** Results that contain your search terms loosely rank between strict matches and results that don't contain them.
-- **Unreliable peers in automated downloads.** A peer with 2 failed downloads in a run ranks lower; after 3, it's ignored.
+- **Unreliable peers in automatic downloads.** A peer with 2 failed downloads in a run ranks lower; after 3, it's ignored.
 - **Availability.** Among otherwise equal results, a free upload slot and a faster upload speed come first.
 
 <!-- sockseek-help:end -->

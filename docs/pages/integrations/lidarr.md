@@ -10,7 +10,7 @@ Sockseek can find and download the albums [Lidarr](https://lidarr.audio) wants. 
 - **Keeps looking.** Sockseek searches again and again for albums Lidarr is missing or has below its quality cutoff, and hands them to Lidarr when they turn up.
 - **Helps with imports.** When Lidarr cannot tell which tracks the downloaded files are, Sockseek compares their names, numbers and lengths. If every file is a track of the album, it tells Lidarr. Otherwise the download stays in Lidarr's queue.
 
-This needs a running [daemon](../using-sockseek/daemon.md) with its history on.
+This needs Sockseek running as a [server](../using-sockseek/daemon.md).
 
 ## Set up
 
@@ -40,7 +40,7 @@ This needs a running [daemon](../using-sockseek/daemon.md) with its history on.
 
 5. If you use other Usenet indexers or download clients, open the Newznab indexer again and select the SABnzbd client as its **Download Client**. The gear icon shows this field too.
 
-Sockseek's **Status** page shows whether the two are connected, and what is missing otherwise.
+**System → Status** shows whether the two are connected, and what is missing otherwise.
 
 ## Folders and containers
 

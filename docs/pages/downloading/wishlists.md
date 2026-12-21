@@ -7,7 +7,7 @@ A wishlist is a list of music Sockseek keeps working on in the background:
 - **Keeps a playlist in sync.** Add a playlist link or a CSV file and every song in it is downloaded, including songs added to the playlist later.
 - **Follows an artist.** Add an [artist](auto-downloads.md#artists) and the artist's albums are downloaded, including those released later, once the server's index knows them.
 
-Wishlists need a running [daemon](../using-sockseek/daemon.md).
+Wishlists work in the background, so they need Sockseek running as a [server](../using-sockseek/daemon.md), not a one-shot command.
 
 ## What a wishlist takes
 

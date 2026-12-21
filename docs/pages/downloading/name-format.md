@@ -2,7 +2,7 @@
 
 # Name format
 
-Use `--name-format` to choose how Sockseek names downloaded files and arranges them in folders.
+The `name-format` setting chooses how Sockseek names downloaded files and arranges them in folders.
 
 The default format is `{list-folder}/{downloaded-folder}/{filename}`: each file keeps its name, and a downloaded album or folder keeps its folder and whole tree, inside any list or playlist folder. A single song lands directly in the list folder.
 

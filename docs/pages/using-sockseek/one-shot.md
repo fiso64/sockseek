@@ -94,7 +94,7 @@ Album downloads are of course deduplicated; you won't get many copies of an albu
 
 ### Use yt-dlp as fallback
 
-Sockseek can fall back to downloading song playlists from YouTube using yt-dlp (must be installed separately) when no items are found on Soulseek. It runs a YouTube search first, unless your input is a YouTube playlist, in which case it just downloads directly by ID. Use `--yt-dlp` (and `--yt-dlp-argument` if needed):
+Sockseek can fall back to downloading song playlists from YouTube using yt-dlp (must be installed separately) when no items are found on Soulseek. It runs a YouTube search first, unless your input is a YouTube playlist, in which case it just downloads directly by ID. Use `--yt-dlp-fallback` (and `--yt-dlp-argument` if needed):
 
 ```bash
 sockseek "your-song-playlist" --yt-dlp-fallback
@@ -122,7 +122,7 @@ Remove the `--print results` part to download those songs.
 
 ### Create an automatic wishlist downloader
 
-You can easily build a wishlist downloader. Create a file named `wishlist.txt`, and add some items with [list file](../downloading/auto-downloads.md#list-file) syntax:
+If Sockseek runs as a server, use its [wishlists](../downloading/wishlists.md) instead. For one-shot downloads, you can build a wishlist downloader yourself. Create a file named `wishlist.txt`, and add some items with [list file](../downloading/auto-downloads.md#list-file) syntax:
 
 ```
 "Artist - Some Album"

@@ -2,6 +2,8 @@
 
 You can change settings under **Settings**, or in the [config file](./configuration.md). The [settings reference](../reference/options.md) describes each one.
 
+Each setting has a name, such as `pref-format`, which this manual uses. Search for it under **Settings**, write `pref-format = flac` in the config file, or pass `--pref-format flac` on the command line.
+
 Most changes apply right away. A few, such as your Soulseek account, need a restart, which the System page offers when needed.
 
 ## Settings page or config file
