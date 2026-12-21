@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Text.Json;
 
 namespace Sockseek.Api;
@@ -13,6 +14,41 @@ internal sealed class ServerOriginHandler(Uri origin, HttpMessageHandler inner) 
             || target.IdnHost != origin.IdnHost || target.Port != origin.Port || target.UserInfo.Length != 0)
             throw new InvalidOperationException("The daemon client cannot send credentials to another origin.");
         return base.SendAsync(request, ct);
+    }
+}
+
+/// <summary>
+/// Before the first request, asks the daemon which protocol it speaks. A daemon of
+/// another version fails every command with one clear error, rather than with
+/// responses this client cannot read.
+/// </summary>
+internal sealed class ProtocolCheckHandler(Uri origin, HttpMessageHandler inner) : DelegatingHandler(inner)
+{
+    private readonly Uri infoUri = new(origin, "api/server/info");
+    private volatile bool compatible;
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        if (!compatible && request.RequestUri?.GetLeftPart(UriPartial.Path) != infoUri.AbsoluteUri)
+            await CheckAsync(request, ct).ConfigureAwait(false);
+        return await base.SendAsync(request, ct).ConfigureAwait(false);
+    }
+
+    private async Task CheckAsync(HttpRequestMessage original, CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, infoUri);
+        foreach (var header in original.Headers)
+            request.Headers.TryAddWithoutValidation(header.Key, header.Value);
+        using var response = await base.SendAsync(request, ct).ConfigureAwait(false);
+        // The request itself reports an unreachable daemon or refused credentials.
+        if (!response.IsSuccessStatusCode)
+            return;
+        var info = await response.Content.ReadFromJsonAsync(SockseekApiJsonContext.Default.ServerInfoDto, ct).ConfigureAwait(false);
+        if (info?.LiveProtocolVersion != LiveProtocol.Version)
+            throw new InvalidOperationException(
+                $"The daemon at {origin} runs Sockseek {info?.Version ?? "of an unknown version"}, which speaks protocol "
+                + $"{info?.LiveProtocolVersion}; this client speaks {LiveProtocol.Version}. Use the same Sockseek version for both.");
+        compatible = true;
     }
 }
 
@@ -121,7 +157,8 @@ public sealed class SockseekApiClient
     {
         // Never forward a credential to a redirect target. The operator supplies the canonical URL.
         var origin = NormalizeServerUrl(serverUrl);
-        var http = new HttpClient(new ServerOriginHandler(origin, new HttpClientHandler { AllowAutoRedirect = false }))
+        var http = new HttpClient(new ServerOriginHandler(origin,
+                new ProtocolCheckHandler(origin, new HttpClientHandler { AllowAutoRedirect = false })))
             { BaseAddress = origin };
         if (apiKey is not null)
         {

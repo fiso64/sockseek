@@ -21001,7 +21001,7 @@
       },
       "LiveProtocolContractVersion": {
         "enum": [
-          26
+          27
         ],
         "type": "integer"
       },

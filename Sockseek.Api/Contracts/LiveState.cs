@@ -5,7 +5,12 @@ namespace Sockseek.Api;
 /// <summary>The live replication protocol implemented by this API.</summary>
 public static class LiveProtocol
 {
-    public const int Version = 26;
+    /// <summary>
+    /// The version of the whole API contract, live and HTTP. Clients require the daemon's
+    /// version to match: raise it whenever a response could no longer be read by an older
+    /// client, including a new enum value.
+    /// </summary>
+    public const int Version = 27;
     public const string HubPath = "api/events";
     public const string StateUpdateBatchMethod = "stateUpdateBatch";
     public const string SubscribeAllMethod = nameof(LiveClientInvocation.SubscribeAll);

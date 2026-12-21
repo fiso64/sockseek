@@ -305,20 +305,39 @@ public sealed class UserCommandsTests
 
     private static async Task<string> RespondOnceAsync(TcpListener listener, string body, bool includePresence = false)
     {
-        using TcpClient client = await listener.AcceptTcpClientAsync();
-        await using NetworkStream stream = client.GetStream();
-        byte[] buffer = new byte[8192];
-        int read = await stream.ReadAsync(buffer);
-        string request = Encoding.ASCII.GetString(buffer, 0, read);
+        // Like a daemon, answer the client's protocol check; the request under test follows.
+        while (true)
+        {
+            using TcpClient client = await listener.AcceptTcpClientAsync();
+            await using NetworkStream stream = client.GetStream();
+            byte[] buffer = new byte[8192];
+            int read = await stream.ReadAsync(buffer);
+            string request = Encoding.ASCII.GetString(buffer, 0, read);
+            if (request.Contains("/api/server/info "))
+            {
+                await WriteResponseAsync(stream, $$"""{"name":"Fixture","version":"test","startedAtUtc":"2026-01-01T00:00:00Z","liveProtocolVersion":{{LiveProtocol.Version}}}""");
+                continue;
+            }
+            return await RespondAsync(stream, request, body, includePresence);
+        }
+    }
+
+    private static async Task<string> RespondAsync(NetworkStream stream, string request, string body, bool includePresence)
+    {
         if (includePresence && request.Contains("/api/users/Peer/presence "))
             body = """{"username":"Peer","state":"online"}""";
+        await WriteResponseAsync(stream, body);
+        return request;
+    }
+
+    private static async Task WriteResponseAsync(NetworkStream stream, string body)
+    {
         byte[] payload = Encoding.UTF8.GetBytes(body);
         byte[] response = Encoding.ASCII.GetBytes(
             "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
             + $"Content-Length: {payload.Length}\r\nConnection: close\r\n\r\n");
         await stream.WriteAsync(response);
         await stream.WriteAsync(payload);
-        return request;
     }
 
     private static string ProfileJson()

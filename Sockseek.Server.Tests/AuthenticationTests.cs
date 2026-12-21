@@ -311,6 +311,41 @@ public sealed class AuthenticationTests
     }
 
     [TestMethod]
+    [DataRow(0)]
+    [DataRow(1)]
+    public async Task RemoteClient_RefusesADaemonOfAnotherProtocolVersion(int versionOffset)
+    {
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.Logging.ClearProviders();
+        await using var app = builder.Build();
+        app.Urls.Add("http://127.0.0.1:0");
+        int infoRequests = 0, settingsRequests = 0;
+        app.MapGet("/api/server/info", (HttpContext context) =>
+        {
+            infoRequests++;
+            Assert.AreEqual("fixture-key", context.Request.Headers["X-API-Key"].ToString());
+            return new ServerInfoDto("Fixture", "9.9.9", DateTimeOffset.UtcNow, LiveProtocol.Version + versionOffset);
+        });
+        app.MapGet("/api/settings/raw", () => { settingsRequests++; return "{}"; });
+        await app.StartAsync();
+        try
+        {
+            using var http = SockseekApiClient.CreateHttpClient(app.Urls.Single(), "fixture-key");
+            if (versionOffset == 0)
+            {
+                await http.GetStringAsync("api/settings/raw");
+                await http.GetStringAsync("api/settings/raw");
+                Assert.AreEqual(1, infoRequests, "One check serves every later request.");
+                Assert.AreEqual(2, settingsRequests);
+                return;
+            }
+            await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => http.GetStringAsync("api/settings/raw"));
+            Assert.AreEqual(0, settingsRequests, "A request for another protocol is never sent.");
+        }
+        finally { await app.StopAsync(); }
+    }
+
+    [TestMethod]
     public async Task MissingCredentialsFailStartup_AndMalformedHashesDoNotLeakIntoErrors()
     {
         var peer = SoulseekClientProxy.Create();

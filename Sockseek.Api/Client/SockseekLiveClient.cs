@@ -29,7 +29,6 @@ public sealed class SockseekLiveClient : IAsyncDisposable
     private readonly ConcurrentDictionary<StateStreamScopeDto, ScopeSession> sessions = [];
     private readonly SemaphoreSlim lifecycleGate = new(1, 1);
     private readonly CancellationTokenSource lifetime = new();
-    private bool protocolChecked;
     private bool disposed;
 
     public DaemonClientStore Store { get; } = new();
@@ -358,18 +357,7 @@ public sealed class SockseekLiveClient : IAsyncDisposable
 
     private async Task EnsureConnectedAsync(CancellationToken ct)
     {
-        if (!protocolChecked)
-        {
-            var info = await api.GetServerInfoAsync(ct);
-            if (info.LiveProtocolVersion != LiveProtocol.Version)
-            {
-                throw new InvalidOperationException(
-                    $"Incompatible live protocol: client requires {LiveProtocol.Version}, "
-                    + $"server exposes {info.LiveProtocolVersion}.");
-            }
-            protocolChecked = true;
-        }
-
+        // The HTTP client checked the daemon's protocol; the hub refuses another version too.
         if (connection.State == HubConnectionState.Disconnected)
             await connection.StartAsync(ct);
     }

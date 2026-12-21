@@ -71,7 +71,9 @@ configured storage, and ordinary local administration are trusted.
   below 2 minutes. Everything runs on every PR; there is no nightly run.
 * Do not add scattered legacy support junk code. DB migrations are good, but for any
   internal logic, just change it cleanly. For the API, prefer a breaking change and
-  document it in BREAKING.md at repo root.
+  document it in BREAKING.md at repo root. Clients and daemon must run the same
+  version: raise `LiveProtocol.Version` whenever an older client could no longer read
+  a response, including a new enum value.
   Normalize old database representations once in a migration. While persistence is
   not yet deployed, database-breaking changes are also acceptable.
 
