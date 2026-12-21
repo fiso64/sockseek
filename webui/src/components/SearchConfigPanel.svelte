@@ -36,6 +36,8 @@
     embedded?: boolean;
     showActions?: boolean;
     onclose?: () => void;
+    /** Offers to pin the panel beside the results, or to let it float again. */
+    pin?: { pinned: boolean; onchange: (pinned: boolean) => void };
     configurationFamily?: SearchModeFamily | 'mixed';
     singleItem?: boolean;
     automatic?: boolean;
@@ -62,6 +64,7 @@
     embedded = false,
     showActions = true,
     onclose,
+    pin,
     configurationFamily,
     singleItem = true,
     automatic = false,
@@ -304,6 +307,11 @@
           </div>
         {/if}
       </div>
+    {/if}
+    {#if pin}
+      <button type="button" class="button quiet search-config-close" data-testid="search-config-pin" aria-pressed={pin.pinned}
+        aria-label={pin.pinned ? 'Unpin from the side' : 'Pin to the side'} title={pin.pinned ? 'Unpin from the side' : 'Pin to the side'}
+        onclick={() => pin.onchange(!pin.pinned)}><Icon name="pin" /></button>
     {/if}
     {#if onclose}
       <button type="button" class="button quiet search-config-close" aria-label="Close search configuration" onclick={onclose}><Icon name="x" /></button>

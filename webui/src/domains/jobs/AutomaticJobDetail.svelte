@@ -510,9 +510,7 @@
         <span>{requested ? jobKindLabel(job.display.kind) : jobTypeLine(job)}</span>
         <div class="detail-heading-facts job-detail-heading-summary">
           {#each requestFacts as fact}<span>{fact}</span>{/each}
-          {#if requested && job.display.sourceDetail}<span>{job.display.sourceDetail}</span>{/if}
           {#if job.display.createdAtUtc}<span class="job-detail-age"><RelativeTime timestamp={job.display.createdAtUtc} /></span>{/if}
-          {#if !info && !hasContent}<TransferStateLabel transfer={detailTransfer} class={`search-status-badge ${jobStatusClass(job)}`}>{jobStatusLabel(job)}</TransferStateLabel>{/if}
         </div>
       </div>
     {/if}
@@ -544,6 +542,36 @@
         {/if}
       </div>
     {/if}
+    {#if info && job}
+      <!-- The job's outcome under its title: the status opens its details, and a collection's counts are its progress's legend. -->
+      <section class="job-outcome" data-testid="job-info-card" aria-label="Job information">
+        <div class="job-outcome-line">
+          <TransferStateLabel transfer={detailTransfer} class={`search-status-badge ${jobStatusClass(job)}`}>{jobStatusLabel(job)}<Icon name="info" /></TransferStateLabel>
+          {#if info.message}<span class="job-outcome-message">{info.message}</span>{/if}
+        </div>
+        {#if info.progress}
+          <div class="progress-track segmented job-outcome-progress" role="progressbar" aria-label="Jobs finished" aria-valuemin={0} aria-valuemax={info.progress.total} aria-valuenow={info.progress.completed}>
+            {#each info.progress.segments as segment}<i class={segment.tone} style:width={`${segment.percent}%`}></i>{/each}
+          </div>
+        {/if}
+        {#if info.counts.length}
+          <div class="job-outcome-counts">{#each info.counts as count}<span data-testid="job-count">{#if count.tone}<i class={`job-outcome-swatch ${count.tone}`}></i>{/if}{count.text}</span>{/each}</div>
+        {/if}
+        {#if info.facts.length}
+          <dl class="job-outcome-facts">{#each info.facts as fact}<div data-testid="job-fact"><dt>{fact.label}</dt><dd>{#if fact.peer}<UsernameLink username={fact.value} actions={userActions} />{:else}{fact.value}{/if}</dd></div>{/each}</dl>
+        {/if}
+        {#if info.rejections.length}<ul class="rejection-list" data-testid="job-rejections">{#each info.rejections as line}<li>{line}</li>{/each}</ul>{/if}
+        {#if canSearchAgain}
+          <div class="job-outcome-actions">
+            <button type="button" class="button action-button" data-testid="job-search-again" disabled={!connected || searchAgainBusy} onclick={searchAgain}
+              title="Run this job's search with its conditions, and remove conditions there to see what they rejected">
+              <Icon name="search" /><span>Search for this</span>
+            </button>
+          </div>
+        {/if}
+        {#if info.note}<p class="job-outcome-note">{info.note}</p>{/if}
+      </section>
+    {/if}
   </header>
   {#if !detail && !error}<LoadingIndicator label="Loading job" blocking />{/if}
   {#if error}<div class="resource-state-notice unavailable" role="alert">{error.message}</div>{/if}
@@ -553,39 +581,6 @@
   {#if manifestError}<div class="resource-state-notice unavailable" role="alert"><span>Directory files unavailable: {manifestError.message}</span><button class="button" type="button" disabled={manifestLoading} onclick={() => void loadManifest(true)}>Retry</button></div>{/if}
   {#if actionError}<div class="resource-state-notice unavailable" role="alert">{actionError.message}</div>{/if}
   {#if deleteError}<div class="resource-state-notice unavailable" role="alert"><strong>Job action failed</strong><span>{deleteError.message}</span></div>{/if}
-  {#if info && job}
-    <section class="panel job-info-card" class:warning={job.lifecycle.terminalOutcome === 'PartialSuccess'} class:failed={job.lifecycle.terminalOutcome === 'Failed'} data-testid="job-info-card" aria-label="Job information">
-      {#if info.message || info.counts.length || !hasContent}
-        <div class="job-info-heading">
-          {#if info.message || info.counts.length}
-            <div class="job-info-copy">
-              {#if info.message}<strong>{info.message}</strong>{/if}
-              {#if info.counts.length}<div class="job-info-counts">{#each info.counts as count}<span>{count}</span>{/each}</div>{/if}
-            </div>
-          {/if}
-          {#if !hasContent}<TransferStateLabel transfer={detailTransfer} class={`search-status-badge ${jobStatusClass(job)}`}>{jobStatusLabel(job)}</TransferStateLabel>{/if}
-        </div>
-      {/if}
-      {#if info.progress}
-        <div class="progress-track job-info-progress" role="progressbar" aria-label="Jobs finished" aria-valuemin={0} aria-valuemax={info.progress.total} aria-valuenow={info.progress.completed}>
-          <i style={`width:${info.progress.percent}%`}></i>
-        </div>
-      {/if}
-      {#if info.facts.length}
-        <dl class="job-info-facts">{#each info.facts as fact}<div><dt>{fact.label}</dt><dd>{#if fact.peer}<UsernameLink username={fact.value} actions={userActions} />{:else}{fact.value}{/if}</dd></div>{/each}</dl>
-      {/if}
-      {#if info.rejections.length}<ul class="rejection-list" data-testid="job-rejections">{#each info.rejections as line}<li>{line}</li>{/each}</ul>{/if}
-      {#if canSearchAgain}
-        <div class="job-info-actions">
-          <button type="button" class="button action-button" data-testid="job-search-again" disabled={!connected || searchAgainBusy} onclick={searchAgain}
-            title="Run this job's search with its conditions, and remove conditions there to see what they rejected">
-            <Icon name="search" /><span>Search for this</span>
-          </button>
-        </div>
-      {/if}
-      {#if info.note}<p class="job-info-note">{info.note}</p>{/if}
-    </section>
-  {/if}
   {#if payload?.kind === 'Extract' && payload.resultJobId && !showRelatedChildren}
     {@const resultId = payload.resultJobId}
     <button type="button" class="button job-child-load-more" onclick={() => onopenjob(resultId)}>Open extracted job</button>

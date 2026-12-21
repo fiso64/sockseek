@@ -567,6 +567,27 @@
     return Math.ceil(context.measureText(input.value).width);
   }
 
+  /** Focuses the field, unless focus is already in it; `select` selects all its text, in both split fields. */
+  export function focus(select = false): void {
+    if (document.activeElement instanceof HTMLInputElement && bar?.contains(document.activeElement)) return;
+    const input = inputOf(value.mode === 'split' ? 'title' : 'simple');
+    input?.focus();
+    if (!select || !input) return;
+    input.select();
+    const other = value.mode === 'split' ? inputOf('artist') : null;
+    if (!other?.value) return;
+    bothFieldsSelected = true;
+    other.style.setProperty('--selected-text-width', `${textWidth(other)}px`);
+  }
+
+  /** Copying or cutting both selected fields takes the whole query, as merging would write it. */
+  function copyBothFields(event: ClipboardEvent): void {
+    if (!bothFieldsSelected || !event.clipboardData) return;
+    event.preventDefault();
+    event.clipboardData.setData('text/plain', mergedSearchQuery(value.artist, value.title, splitDelimiter));
+    if (event.type === 'cut') { bothFieldsSelected = false; clear(); }
+  }
+
   function splitKeydown(event: KeyboardEvent, field: 'artist' | 'title'): void {
     if (event.isComposing) return;
     const input = event.currentTarget as HTMLInputElement;
@@ -578,11 +599,22 @@
       other?.style.setProperty('--selected-text-width', `${textWidth(other)}px`);
       return;
     }
-    if (bothFieldsSelected && !['Control', 'Meta', 'Shift', 'Alt'].includes(event.key)) {
+    // Copying keeps the selection, and its own event needs to see it.
+    const copying = (event.ctrlKey || event.metaKey) && !event.altKey && ['c', 'x'].includes(event.key.toLowerCase());
+    if (bothFieldsSelected && !copying && !['Control', 'Meta', 'Shift', 'Alt'].includes(event.key)) {
       bothFieldsSelected = false;
       if (event.key === 'Backspace' || event.key === 'Delete') {
         event.preventDefault();
         clear();
+        return;
+      }
+      // The arrows collapse the selection to the start of the artist or the end of the title.
+      if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        event.preventDefault();
+        const target = inputOf(event.key === 'ArrowLeft' ? 'artist' : 'title');
+        const at = event.key === 'ArrowLeft' ? 0 : target?.value.length ?? 0;
+        target?.focus();
+        target?.setSelectionRange(at, at);
         return;
       }
       // Typing replaces both, as it replaces a selection.
@@ -620,9 +652,9 @@
           {/if}
           {#if value.resultMode !== 'generic' && !artistOnly}<button type="button" class="search-mode-button" aria-label="split" title="Split search fields (Alt+S)" onclick={() => splitQuery(value.query, undefined, true)}><Icon name="search-split" /></button>{/if}
         {:else}
-          <label class="search-field"><span>artist</span><input id={`${id}-artist`} value={value.artist} placeholder="artist…" autocomplete="off" spellcheck="false" oninput={(event) => { const text = (event.currentTarget as HTMLInputElement).value; if (!onintercept?.(text, value.artist, artist => setSplit(artist, value.title))) setSplit(text, value.title); }} onkeydown={(event) => splitKeydown(event, 'artist')} onpointerdown={() => bothFieldsSelected = false} /></label>
+          <label class="search-field"><span>artist</span><input id={`${id}-artist`} value={value.artist} placeholder="artist…" autocomplete="off" spellcheck="false" oninput={(event) => { const text = (event.currentTarget as HTMLInputElement).value; if (!onintercept?.(text, value.artist, artist => setSplit(artist, value.title))) setSplit(text, value.title); }} onkeydown={(event) => splitKeydown(event, 'artist')} oncopy={copyBothFields} oncut={copyBothFields} onpointerdown={() => bothFieldsSelected = false} /></label>
           <span class="search-divider" aria-hidden="true"></span>
-          <label class="search-field"><span>{family(value.resultMode) === 'album' ? 'album' : 'track'}</span><input id={`${id}-title`} value={value.title} placeholder={family(value.resultMode) === 'album' ? 'album…' : 'track…'} autocomplete="off" spellcheck="false" oninput={(event) => { const text = (event.currentTarget as HTMLInputElement).value; if (!onintercept?.(text, value.title, title => setSplit(value.artist, title))) setSplit(value.artist, text); }} onkeydown={(event) => splitKeydown(event, 'title')} onpointerdown={() => bothFieldsSelected = false} /></label>
+          <label class="search-field"><span>{family(value.resultMode) === 'album' ? 'album' : 'track'}</span><input id={`${id}-title`} value={value.title} placeholder={family(value.resultMode) === 'album' ? 'album…' : 'track…'} autocomplete="off" spellcheck="false" oninput={(event) => { const text = (event.currentTarget as HTMLInputElement).value; if (!onintercept?.(text, value.title, title => setSplit(value.artist, title))) setSplit(value.artist, text); }} onkeydown={(event) => splitKeydown(event, 'title')} oncopy={copyBothFields} oncut={copyBothFields} onpointerdown={() => bothFieldsSelected = false} /></label>
           <!-- Always laid out, so the fields keep their width when it appears. -->
           <button type="button" class="search-clear-button" aria-label={oncancel ? 'Cancel' : 'Clear search'} title={oncancel ? 'Cancel' : 'Clear search'} disabled={!oncancel && !value.artist && !value.title} onmousedown={keepFocus} onclick={oncancel ?? clear}><Icon name="x" /></button>
           <button type="button" class="search-mode-button" aria-label="merge"

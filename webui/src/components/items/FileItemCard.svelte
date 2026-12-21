@@ -4,7 +4,7 @@
   import { fileTypeMark } from './FileTypeMark.svelte';
   import { fileTypeMark as typeMark } from '../../domains/presentation/file-types';
   import type { Snippet } from 'svelte';
-  import TransferStateLabel from './TransferStateLabel.svelte';
+  import TransferStateLabel, { openTransferDetails } from './TransferStateLabel.svelte';
   import TransferRate from './TransferRate.svelte';
   import RelativeTime from '../RelativeTime.svelte';
   import Icon from '../Icon.svelte';
@@ -59,7 +59,11 @@
 
 </script>
 
+<!-- A tap on a transfer's card opens its details, as its status label does; the label stays the keyboard path. -->
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <article
+  onclick={transfer ? openTransferDetails : undefined}
+  class:opens-details={Boolean(transfer)}
   class="surface-card item-card result-card file-item-card"
   class:skip-offscreen={skipOffscreen}
   class:locked

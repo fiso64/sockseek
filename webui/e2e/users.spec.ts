@@ -447,6 +447,11 @@ test('filters Unicode share names without changing the selected download identit
   await applyFilter('აbc');
   await expect(page.locator('.shares-filter-count:visible')).toHaveText('2 files');
   await expect(page.locator('.share-tree-row.file .share-tree-name')).toHaveText(['აbc.txt', 'Აbc.txt']);
+  // Down from the filter enters the tree; Up from its first row returns to the filter.
+  await filter.press('ArrowDown');
+  await expect(page.locator('.share-tree-row.keyboard-current')).toHaveCount(1);
+  await page.keyboard.press('ArrowUp');
+  await expect(filter).toBeFocused();
   const matches = page.locator('.share-tree-row.file');
   await matches.first().locator('.share-tree-name').click();
   await matches.last().locator('.share-tree-name').click();

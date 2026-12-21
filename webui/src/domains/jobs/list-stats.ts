@@ -3,10 +3,20 @@ import { liveTransferPresentation } from '../transfers/model';
 import { formatCount, formatCountWithNoun } from '../../app/format';
 import { formatBytes } from '../presentation/items';
 
+/** One count of a job's stage. */
+export interface JobCount {
+  text: string;
+  /** The outcome it counts, coloured as that outcome's share of a progress bar. */
+  tone?: 'complete' | 'skipped' | 'failed' | 'cancelled';
+}
+
 /** Summarize the current stage using only authoritative, bounded job facts. */
-export function automaticJobCountStats(job: JobSummaryDto): string[] {
+export function automaticJobCountStats(job: JobSummaryDto): JobCount[] {
   const stats = job.stats;
-  const values: string[] = [];
+  const values: JobCount[] = [];
+  const counted = (count: number | string, noun: string) => {
+    values.push({ text: formatCountWithNoun(Number(count), noun) });
+  };
   const terminal = job.lifecycle.lifecycleState === 'Terminal';
   const discovering = job.lifecycle.lifecycleState === 'AwaitingSelection' || job.lifecycle.lifecycleState === 'Running'
     && ['WaitingForSearchConcurrency', 'SearchRateLimited', 'Searching', 'SearchingWildcards', 'ProcessingSearchResults'].includes(job.lifecycle.activityPhase ?? '');
@@ -16,24 +26,27 @@ export function automaticJobCountStats(job: JobSummaryDto): string[] {
 
   if (discovering && (job.display.kind === 'Song' || job.display.kind === 'Album')) {
     const count = job.display.kind === 'Song' ? stats?.candidateCount : stats?.folderCount;
-    if (count != null && Number(count) > 0)
-      values.push(formatCountWithNoun(count, job.display.kind === 'Song' ? 'candidate' : 'candidate folder'));
+    if (count != null && Number(count) > 0) counted(count, job.display.kind === 'Song' ? 'candidate' : 'candidate folder');
   } else if (noun && stats) {
     const total = stats.memberCount ?? (directory ? stats.fileCount : null);
     const finished = stats.completedMemberCount;
     // Zero before discovery finishes is not an empty download plan.
     if (total != null && (Number(total) > 0 || job.display.kind === 'JobList'
       || terminal && job.lifecycle.terminalOutcome === 'Succeeded')) {
-      const extent = formatCountWithNoun(total, noun);
       const showProgress = finished != null && Number(total) > 0
         && (terminal ? Number(finished) < Number(total) : job.lifecycle.lifecycleState !== 'Pending');
-      values.push(showProgress ? `${formatCount(finished)} / ${extent} finished` : extent);
+      if (showProgress) {
+        values.push({ text: `${formatCount(finished)} / ${formatCountWithNoun(total, noun)} finished` });
+      } else counted(total, noun);
     }
     if (job.lifecycle.lifecycleState !== 'Pending') {
       // A success count equal to the finished count restates it; show the
       // breakdown only when finished members differ in outcome.
+      const outcome = (count: number, label: string, tone?: JobCount['tone']) => {
+        if (count > 0) values.push({ text: `${formatCount(count)} ${label}`, tone });
+      };
       const success = (count: number, label: string) => {
-        if (count > 0 && count !== Number(finished)) values.push(`${formatCount(count)} ${label}`);
+        if (count !== Number(finished)) outcome(count, label, 'complete');
       };
       if (directory) {
         success(Number(stats.downloadedMemberCount), 'downloaded');
@@ -43,15 +56,15 @@ export function automaticJobCountStats(job: JobSummaryDto): string[] {
         // not imply every nested job performed a file transfer.
         success(Number(finished) - Number(stats.failedMemberCount) - Number(stats.skippedMemberCount), 'succeeded');
       }
-      if (Number(stats.skippedMemberCount) > 0) values.push(`${formatCount(stats.skippedMemberCount)} skipped`);
+      outcome(Number(stats.skippedMemberCount), 'skipped', 'skipped');
       // The server's failure aggregate includes cancellations and partial outcomes.
-      if (Number(stats.failedMemberCount) > 0) values.push(`${formatCount(stats.failedMemberCount)} unsuccessful`);
+      outcome(Number(stats.failedMemberCount), 'unsuccessful', 'failed');
     }
   } else if ((job.display.kind === 'RemoteFile' || job.display.kind === 'Song') && stats?.knownBytes != null) {
-    values.push(formatBytes(Number(stats.knownBytes)));
+    values.push({ text: formatBytes(Number(stats.knownBytes)) });
   } else if (job.display.kind === 'RetrieveFolder' && stats?.newFilesFoundCount != null
     && (terminal || Number(stats.newFilesFoundCount) > 0)) {
-    values.push(formatCountWithNoun(stats.newFilesFoundCount, 'new file'));
+    counted(stats.newFilesFoundCount, 'new file');
   }
 
   return values;

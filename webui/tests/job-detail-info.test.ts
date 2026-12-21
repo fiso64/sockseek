@@ -31,15 +31,16 @@ it('shares prototype lifecycle labels without presenting skipped jobs as failed'
   expect(jobTransferTone(jobSummary({ lifecycle: { lifecycleState: 'Running' } }))).toBe('active');
 });
 
-it('only adds information to successful results when context is missing', () => {
-  for (const kind of ['Song', 'Album', 'RemoteFile', 'RemoteDirectory', 'JobList', 'SongGroups', 'AlbumGroups'] as const) {
-    expect(jobDetailInfo(jobSummary({ stats: { memberCount: 10, completedMemberCount: 10, failedMemberCount: 0, skippedMemberCount: 0 }, display: { kind }, lifecycle: { lifecycleState: 'Terminal', terminalOutcome: 'Succeeded' } }), null, true)).toBeNull();
-  }
-  expect(jobDetailInfo(jobSummary({ display: { kind: 'Song' }, lifecycle: { lifecycleState: 'Terminal', terminalOutcome: 'Skipped' } }), null, true)).toBeNull();
-  expect(jobDetailInfo(jobSummary({ display: { kind: 'Song' }, lifecycle: { lifecycleState: 'Terminal', terminalOutcome: 'Failed', hasFailureDetail: true } }), null, true)).toBeNull();
+it('leaves a successful download to its content card, but explains one without content', () => {
   const song = { kind: 'Song', query: { artistMaybeWrong: false }, candidateCount: 0,
-    file: { reused: false, bytesTransferred: 0 } } satisfies Schema<'JobPayloadDto'>;
-  expect(jobDetailInfo(jobSummary({ display: { kind: 'Song' }, lifecycle: { lifecycleState: 'Terminal', terminalOutcome: 'Succeeded' } }), song, false)).not.toBeNull();
+    file: { reused: false, bytesTransferred: 10, downloadPath: '/music/song.flac' } } satisfies Schema<'JobPayloadDto'>;
+  for (const kind of ['Song', 'Album', 'RemoteFile', 'RemoteDirectory'] as const)
+    expect(jobDetailInfo(jobSummary({ display: { kind }, lifecycle: { lifecycleState: 'Terminal', terminalOutcome: 'Succeeded' } }), null, true)).toBeNull();
+  expect(jobDetailInfo(jobSummary({ display: { kind: 'Song' }, lifecycle: { lifecycleState: 'Terminal', terminalOutcome: 'Succeeded' } }), { ...song, file: { reused: false, bytesTransferred: 0 } }, false)!.message).toBeTruthy();
+  // Unsuccessful downloads keep the ledger, without the counts their content card shows.
+  const failed = jobDetailInfo(jobSummary({ display: { kind: 'Song' }, stats: { knownBytes: 10 }, lifecycle: { lifecycleState: 'Terminal', terminalOutcome: 'Failed' } }), song, true)!;
+  expect(failed.counts).toEqual([]);
+  expect(failed.facts).toEqual([]);
 });
 
 it('explains a job that matched nothing with the recorded reason and what each condition rejected', () => {
@@ -55,32 +56,39 @@ it('explains a job that matched nothing with the recorded reason and what each c
   expect(jobDetailInfo(failed, { ...song, rejections: null }, false)!.rejections).toEqual([]);
 });
 
-it('does not turn skipped children or missing totals into a warning for a successful collection', () => {
+it('shows a successful collection\'s skipped members without turning them or missing totals into a warning', () => {
   for (const kind of ['JobList', 'SongGroups', 'AlbumGroups'] as const) {
-    for (const stats of [undefined, { memberCount: 6, completedMemberCount: 6, failedMemberCount: 0, skippedMemberCount: 1 }]) {
-      expect(jobDetailInfo(jobSummary({ stats, display: { kind }, lifecycle: { lifecycleState: 'Terminal', terminalOutcome: 'Succeeded' } }), null, false)).toBeNull();
-    }
+    const unknown = jobDetailInfo(jobSummary({ display: { kind }, lifecycle: { lifecycleState: 'Terminal', terminalOutcome: 'Succeeded' } }), null, false)!;
+    expect(unknown.message).toBe('');
+    expect(unknown.note).toBeUndefined();
+    const skipped = jobDetailInfo(jobSummary({ stats: { memberCount: 6, completedMemberCount: 6, failedMemberCount: 0, skippedMemberCount: 1 }, display: { kind }, lifecycle: { lifecycleState: 'Terminal', terminalOutcome: 'Succeeded' } }), null, false)!;
+    expect(skipped.message).toBe('');
+    expect(skipped.counts.map(count => count.text)).toContain('1 skipped');
+    expect(skipped.progress?.segments.map(segment => segment.tone)).toEqual(['complete', 'skipped']);
   }
 });
 
-it('uses authoritative collection totals for progress and stops showing a bar after termination', () => {
+it('splits authoritative collection progress by outcome, and keeps the split after termination', () => {
   for (const kind of ['JobList', 'SongGroups', 'AlbumGroups'] as const) {
     const job: JobSummaryDto = jobSummary({ stats: { memberCount: 100, completedMemberCount: 90, failedMemberCount: 5, skippedMemberCount: 2 }, display: { kind }, lifecycle: { lifecycleState: 'Running', activityPhase: 'RunningChildren' } });
-    const active = jobDetailInfo(job, null, false)!;
-    expect(active.progress).toEqual({ total: 100, completed: 90, percent: 90 });
+    const split = { total: 100, completed: 90, segments: [{ tone: 'complete', percent: 83 }, { tone: 'skipped', percent: 2 }, { tone: 'failed', percent: 5 }] };
+    expect(jobDetailInfo(job, null, false)!.progress).toEqual(split);
     const stopped = jobDetailInfo(jobSummary({ lifecycle: { lifecycleState: 'Terminal', terminalOutcome: 'PartialSuccess', failureReason: 'ChildJobsFailed', failureMessage: 'Some entries did not finish successfully.' } }, job), null, false)!;
-    expect(stopped.progress).toBeUndefined();
+    expect(stopped.progress).toEqual(split);
     expect(stopped.message).toBe(''); // Authoritative outcome counts already explain this.
-    expect(stopped.counts).toContain('83 succeeded');
-    expect(stopped.counts).toContain('5 unsuccessful');
+    expect(stopped.counts).toContainEqual({ text: '83 succeeded', tone: 'complete' });
+    expect(stopped.counts).toContainEqual({ text: '5 unsuccessful', tone: 'failed' });
   }
+  // Without outcome totals a running collection shows only how many finished.
+  const running = jobSummary({ stats: { memberCount: 4, completedMemberCount: 1 }, display: { kind: 'JobList' }, lifecycle: { lifecycleState: 'Running', activityPhase: 'RunningChildren' } });
+  expect(jobDetailInfo(running, null, false)!.progress).toEqual({ total: 4, completed: 1, segments: [{ tone: 'active', percent: 25 }] });
 });
 
 it('does not infer missing outcomes or progress from absent totals', () => {
   const info = jobDetailInfo(jobSummary({ stats: { memberCount: 100 }, display: { kind: 'JobList' }, lifecycle: { lifecycleState: 'Terminal', terminalOutcome: 'PartialSuccess' } }), null, false)!;
   expect(info.progress).toBeUndefined();
   expect(info.note).toBeTruthy();
-  expect(info.counts).toEqual(['100 jobs']);
+  expect(info.counts.map(count => count.text)).toEqual(['100 jobs']);
 });
 
 it('keeps skip provenance and the existing path together', () => {
@@ -99,11 +107,4 @@ it('preserves the import failure and input without adding generic failure explan
   expect(info.message).toBe('Invalid row 4');
   expect(info.facts).toEqual([{ label: 'Input', value: '/lists/input.csv' }]);
   expect(info.counts).toEqual([]);
-});
-
-it('leaves active transfer progress to the content card, but shows discovery without a selected target', () => {
-  const job: JobSummaryDto = jobSummary({ display: { kind: 'Song' }, lifecycle: { lifecycleState: 'Running', activityPhase: 'Downloading' } });
-  expect(jobDetailInfo(job, null, true)).toBeNull();
-  expect(jobDetailInfo(jobSummary({ lifecycle: { activityPhase: 'Searching' } }, job), null, false)).not.toBeNull();
-  expect(jobDetailInfo(jobSummary({ lifecycle: { lifecycleState: 'Pending' } }, job), null, false)).not.toBeNull();
 });

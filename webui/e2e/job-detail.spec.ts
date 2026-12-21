@@ -84,7 +84,7 @@ for (const mode of ['song', 'album'] as const) {
       expect(output!.existingFileSource).toBe('DownloadRecord');
       expect(output!.downloadPath).toBe(firstPath);
       await page.goto(`/jobs/${job.jobId}`);
-      const existingPath = page.getByTestId('job-info-card').locator('dd');
+      const existingPath = page.getByTestId('job-info-card').getByTestId('job-fact').locator('dd');
       await expect(existingPath).toHaveText(firstPath!);
       await page.reload();
       await expect(existingPath).toHaveText(firstPath!);
@@ -264,7 +264,7 @@ test('retains a child-page failure through active and terminal detail and recove
   await expect(alert).toBeVisible();
   await expect(page.locator('.automatic-job-detail h1')).toHaveText('Retry fixture');
   await daemon.command('release-download');
-  await expect(page.locator('.job-detail-heading-summary > .search-status-badge.complete')).toBeVisible();
+  await expect(page.getByTestId('job-info-card').locator('.search-status-badge.complete')).toBeVisible();
   await expect(alert).toBeVisible();
   interrupted = false;
   await alert.getByRole('button', { name: 'Retry', exact: true }).click();
@@ -352,7 +352,7 @@ test('reconciles an open job when a recovery snapshot misses its entire live wor
     expect(snapshots).toBe(2);
   } finally { release(); }
   await page.clock.runFor(100); // Paint, without advancing the fallback second.
-  await expect(page.locator('.job-detail-heading-summary > .search-status-badge.complete')).toBeVisible();
+  await expect(page.getByTestId('job-info-card').locator('.search-status-badge.complete')).toBeVisible();
   await expect(page.locator('[data-testid="job-row"] .search-status-badge')).toHaveText('Complete');
   expect(reads, 'Recovery must reconcile once even when both live maps omit the target.').toBe(2);
   await daemon.command('release-download');

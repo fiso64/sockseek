@@ -76,7 +76,7 @@
   // full breakdown being the hover text and the detail view.
   const searchStats = $derived(search && job ? searchJobStats(job) : []);
   const fact = $derived(search || resultState || !job ? '' : jobRowFact(job));
-  const factDetail = $derived(search || resultState || !job ? undefined : automaticJobCountStats(job).join(' · ') || undefined);
+  const factDetail = $derived(search || resultState || !job ? undefined : automaticJobCountStats(job).map(count => count.text).join(' · ') || undefined);
   // Why it did not fully succeed leads the line under the title, coloured like the status.
   const reason = $derived(resultState || !job || entry?.hideOutcome ? '' : resultsRemoved ? 'Results removed' : jobOutcomeDetail(job));
   // Songs, albums and folder refreshes name the peer they come from; other kinds describe their source.

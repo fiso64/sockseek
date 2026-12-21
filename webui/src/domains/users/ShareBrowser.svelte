@@ -35,6 +35,8 @@
   interface TreeRowPage { kind: 'page'; parentKey: string; page: PageState; depth: number; }
   type TreeRow = TreeRowDirectory | TreeRowFile | TreeRowPage;
 
+  // Several browsers can be mounted at once: each filter needs an id of its own.
+  const filterFieldId = `share-filter-${randomUUID()}`;
   let { source: input, session = {}, position, connected = true, configurationRevision, fetchedAt, onopenjob, onleavelink }: {
     /** When reused shares were fetched; shown so stored shares are not taken for current ones. */
     fetchedAt?: string | null;
@@ -747,6 +749,7 @@
   scope: `${browse.browseId}:${filterQuery}`,
   enabled: true,
   revision: [treeRows, filteredRows, filterLoading, rendered.count],
+  field: filterFieldId,
   beginRange: source.download && !requesting ? beginRange : undefined,
   loadPage: key => {
     if (filterQuery) {
@@ -781,7 +784,7 @@
           {/snippet}
           <div class="shares-filter">
             {@render matchCount('beside')}
-            <ResultFilterControl bind:value={filterText} placeholder="Filter shared files…" ariaLabel="Filter user shares">
+            <ResultFilterControl id={filterFieldId} bind:value={filterText} placeholder="Filter shared files…" ariaLabel="Filter user shares">
               {@render matchCount('inside')}
             </ResultFilterControl>
           </div>
