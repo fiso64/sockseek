@@ -38,6 +38,10 @@ public class SoulseekClientManager : IDisposable, IAsyncDisposable
     // How long a transfer connection may take to arrive, including a firewalled
     // peer connecting back through the server (Nicotine+ waits 20 seconds).
     internal const int TransferConnectTimeoutMilliseconds = 20_000;
+    // The library moves file data in chunks of this size, with a progress event
+    // per chunk. Its 16 KiB default costs CPU on fast links; much larger chunks
+    // make slow uploads report progress too rarely for the stall timeout.
+    internal const int TransferBufferBytes = 64 * 1024;
     // Every connection we open also asks the peer to connect back, so an open
     // port is used soon after login. Nothing for this long means it is closed.
     internal static readonly TimeSpan IncomingConnectionGrace = TimeSpan.FromMinutes(15);
@@ -709,6 +713,8 @@ public class SoulseekClientManager : IDisposable, IAsyncDisposable
             inactivityTimeout: TransferResponseTimeoutMilliseconds);
 
         var transferConnectionOptions = new ConnectionOptions(
+            readBufferSize: TransferBufferBytes,
+            writeBufferSize: TransferBufferBytes,
             connectTimeout: TransferConnectTimeoutMilliseconds,
             inactivityTimeout: PeerConnectionInactivityTimeoutMilliseconds,
             configureSocket: (socket) =>
