@@ -6,41 +6,6 @@ using Sockseek.Core.Settings;
 
 namespace Sockseek.Core.Services;
 
-// Folder admission owns exact peer/path/visibility deduplication. Counting its
-// current members reuses recorded condition facts and never evaluates policy.
-internal readonly record struct AlbumProjectionFileCounts(
-    long Total, long Public, long Locked, long Preferred, long Other)
-{
-    public static AlbumProjectionFileCounts FromFolder(AlbumFolder folder)
-    {
-        long publicFiles = 0, lockedFiles = 0, preferred = 0;
-        if (folder.ProjectionFiles is { } projected)
-        {
-            foreach (ProjectedFileCandidate file in projected)
-            {
-                if (file.Input.Visibility == SearchResultVisibility.Locked) lockedFiles++;
-                else publicFiles++;
-                if (file.ConditionFacts.PreferenceTier == SearchPreferenceTier.Preferred) preferred++;
-            }
-            return new(projected.Count, publicFiles, lockedFiles, preferred, projected.Count - preferred);
-        }
-        // Explicitly constructed/browsed folders already own candidate files.
-        foreach (AlbumFile file in folder.Files)
-        {
-            if (file.Candidate.Visibility == SearchResultVisibility.Locked) lockedFiles++;
-            else publicFiles++;
-            if (file.Candidate.ProjectionFacts?.PreferenceTier == SearchPreferenceTier.Preferred) preferred++;
-        }
-        long total = publicFiles + lockedFiles;
-        return new(total, publicFiles, lockedFiles, preferred, total - preferred);
-    }
-
-    public static AlbumProjectionFileCounts operator +(AlbumProjectionFileCounts a, AlbumProjectionFileCounts b)
-        => new(a.Total + b.Total, a.Public + b.Public, a.Locked + b.Locked, a.Preferred + b.Preferred, a.Other + b.Other);
-    public static AlbumProjectionFileCounts operator -(AlbumProjectionFileCounts a, AlbumProjectionFileCounts b)
-        => new(a.Total - b.Total, a.Public - b.Public, a.Locked - b.Locked, a.Preferred - b.Preferred, a.Other - b.Other);
-}
-
 public sealed record SearchViewProjectedAlbumGroup(
     int Index,
     PeerDirectoryIdentity StableIdentity,
@@ -48,10 +13,7 @@ public sealed record SearchViewProjectedAlbumGroup(
     int ShareCount,
     long SelectableOptionCount,
     AlbumFolder Representative,
-    IReadOnlyList<AlbumFolder> Options)
-{
-    internal AlbumProjectionFileCounts FileCounts { get; init; }
-}
+    IReadOnlyList<AlbumFolder> Options);
 
 public sealed record AlbumGroupsSearchViewChanges(
     IReadOnlyList<int> AffectedGroupIndexes);
@@ -248,7 +210,6 @@ public sealed class IncrementalAlbumGroupProjector
 
     private SearchViewProjectedAlbumGroup ProjectGroup(AlbumGroupsBucket bucket)
     {
-        AlbumProjectionFileCounts counts = bucket.FileCounts;
         IReadOnlyList<AlbumFolder> options = bucket.Versions.ToArray();
         AlbumFolder representative = options[0];
         string? itemName = string.IsNullOrWhiteSpace(representative.FolderPath)
@@ -264,7 +225,7 @@ public sealed class IncrementalAlbumGroupProjector
             bucket.UserCount,
             bucket.SelectableOptionCount,
             representative,
-            options) { FileCounts = counts };
+            options);
     }
 
     private int? Add(AlbumFolder folder)
@@ -437,31 +398,16 @@ public sealed class IncrementalAlbumGroupProjector
         public AlbumFolder RepresentativeFolder { get; }
         private readonly Dictionary<string, int> userCounts = new(StringComparer.Ordinal);
         public int UserCount => userCounts.Count;
-        private AlbumProjectionFileCounts? fileCounts;
-        public long SelectableOptionCount { get; private set; }
-        public AlbumProjectionFileCounts FileCounts
-        {
-            get
-            {
-                // Automatic execution can keep candidate files lazy. Start this
-                // summary only when a result view requests it, then maintain it
-                // alongside bucket membership instead of rescanning old options.
-                if (fileCounts is null)
-                {
-                    var counts = default(AlbumProjectionFileCounts);
-                    SelectableOptionCount = 0;
-                    foreach (AlbumFolder folder in Versions)
-                    {
-                        var contribution = AlbumProjectionFileCounts.FromFolder(folder);
-                        counts += contribution;
-                        if (contribution.Public > 0) SelectableOptionCount++;
-                    }
-                    fileCounts = counts;
-                }
-                return fileCounts.Value;
-            }
-        }
+        private long? selectableOptionCount;
+        // Automatic execution can keep candidate files lazy. Count only when a
+        // result view asks, then maintain the count alongside membership.
+        public long SelectableOptionCount => selectableOptionCount ??= Versions.LongCount(HasPublicFile);
 
+        private static bool HasPublicFile(AlbumFolder folder)
+            => folder.ProjectionFiles is { } projected
+                ? projected.Any(file => file.Input.Visibility != SearchResultVisibility.Locked)
+                // Explicitly constructed/browsed folders already own candidate files.
+                : folder.Files.Any(file => file.Candidate.Visibility != SearchResultVisibility.Locked);
 
         private static readonly Comparer<AlbumFolder> FolderOrder = Comparer<AlbumFolder>.Create(SearchRelevanceOrder.CompareFolders);
 
@@ -480,12 +426,7 @@ public sealed class IncrementalAlbumGroupProjector
             if (index < 0)
                 index = ~index;
             Versions.Insert(index, folder);
-            if (fileCounts is { } counts)
-            {
-                var contribution = AlbumProjectionFileCounts.FromFolder(folder);
-                fileCounts = counts + contribution;
-                if (contribution.Public > 0) SelectableOptionCount++;
-            }
+            if (selectableOptionCount != null && HasPublicFile(folder)) selectableOptionCount++;
             userCounts[folder.Username] = userCounts.TryGetValue(
                 folder.Username,
                 out int count)
@@ -500,12 +441,7 @@ public sealed class IncrementalAlbumGroupProjector
                 return null;
             AlbumFolder removed = Versions[index];
             Versions.RemoveAt(index);
-            if (fileCounts is { } counts)
-            {
-                var contribution = AlbumProjectionFileCounts.FromFolder(removed);
-                fileCounts = counts - contribution;
-                if (contribution.Public > 0) SelectableOptionCount--;
-            }
+            if (selectableOptionCount != null && HasPublicFile(removed)) selectableOptionCount--;
             int count = userCounts[removed.Username] - 1;
             if (count == 0)
                 userCounts.Remove(removed.Username);

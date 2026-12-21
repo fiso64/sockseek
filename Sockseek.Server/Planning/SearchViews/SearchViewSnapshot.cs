@@ -16,14 +16,23 @@ namespace Sockseek.Server.Planning;
 /// </summary>
 public sealed partial class SearchViewSnapshot
 {
-    public SearchViewInfo View { get; }
-    public SearchViewRevision Revision { get; }
+    public SearchViewInfo View { get; private set; }
+    public SearchViewRevision Revision { get; private set; }
 
     internal SearchViewSnapshot(SearchViewInfo view)
     {
         View = view;
         Revision = SearchViewCache.Revision(view);
         Expires = view.ExpiresAtUtc;
+    }
+
+    // Publication fills a new revision's rows, then gives it the summary and
+    // totals derived from them, before storing it where requests can read it.
+    internal void Seal(SearchViewInfo view, SearchViewTotals totals)
+    {
+        View = view;
+        Revision = SearchViewCache.Revision(view);
+        Totals = totals;
     }
     internal DateTimeOffset Expires;
     internal ImmutableDictionary<string, FileRow> Files = ImmutableDictionary<string, FileRow>.Empty;
@@ -100,7 +109,7 @@ public sealed partial class SearchViewSnapshot
             }
     }
 
-    internal SearchViewSelectionCounts Counts = new(0, 0, 0);
+    internal SearchViewTotals Totals { get; private set; } = new();
     internal readonly Lock IndexGate = new();
     internal readonly Dictionary<SearchViewSortOrder, ImmutableSortedSet<SearchViewFilePosition>> FileIndexes = [];
     private readonly Dictionary<SearchViewSortOrder, SearchViewFilePosition[]> completedFileOrders = [];

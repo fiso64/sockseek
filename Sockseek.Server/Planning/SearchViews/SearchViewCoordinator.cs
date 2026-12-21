@@ -70,6 +70,7 @@ public sealed class SearchViewCoordinator : IHostedService, IAsyncDisposable
         this.logger = logger;
         clock = timeProvider ?? TimeProvider.System;
         Cache = new(clock);
+        recentResults = new(clock);
         Selections = new(supervisor.Submissions, Cache, commits, logger);
     }
 
@@ -90,6 +91,7 @@ public sealed class SearchViewCoordinator : IHostedService, IAsyncDisposable
         new UnboundedChannelOptions { SingleReader = true, SingleWriter = false });
     private readonly CancellationTokenSource lifetime = new();
     internal SearchViewCache Cache { get; }
+    private readonly RecentSearchResults recentResults;
     private Task? worker;
     private int disposed;
 
@@ -254,7 +256,7 @@ public sealed class SearchViewCoordinator : IHostedService, IAsyncDisposable
             definition = observation.Definition;
             projection = ResolveProjection(definition, request);
             settings = SettingsCloner.Clone(observation.Settings);
-            source = new ObservedSource(sourceJobId, supervisor, persistence);
+            source = new ObservedSource(sourceJobId, supervisor, persistence, recentResults);
             // Freeze workflow failure feedback for this View; later transfers must
             // not silently change the ranking of an already reviewed snapshot.
             workflowPeerFailureCounts = observation.PeerFailureCounts;
@@ -282,7 +284,7 @@ public sealed class SearchViewCoordinator : IHostedService, IAsyncDisposable
         var runtime = new RuntimeView(
             stored, source, projection, settings, workflowPeerFailureCounts, clock.GetUtcNow(),
             new SearchViewKernel(projection, settings, workflowPeerFailureCounts,
-                retainProjectedRows: false, trackPeerIdentities: false));
+                retainProjectedRows: false, deduplicateInputs: false));
         if (!runtimes.TryAdd(stored.Id, runtime))
             throw new InvalidOperationException("The search view already exists in runtime state.");
         Schedule(stored.Id);
@@ -708,7 +710,13 @@ public sealed class SearchViewCoordinator : IHostedService, IAsyncDisposable
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
                 catch (Exception exception)
                 {
-                    if (runtime != null) Fail(runtime, exception, cancellationToken);
+                    // Its client released or let go of the view while it was being projected.
+                    if (runtime != null && Cache.Peek(viewId, cancellationToken) == null)
+                    {
+                        runtimes.TryRemove(viewId, out _);
+                        runtime.PublicationTimer?.Dispose();
+                    }
+                    else if (runtime != null) Fail(runtime, exception, cancellationToken);
                     else
                     {
                         ServerLogMessages.SearchViewRestoreFailed(logger, exception, viewId);
@@ -761,6 +769,7 @@ public sealed class SearchViewCoordinator : IHostedService, IAsyncDisposable
     private void ReleaseIdleKernels()
     {
         Cache.PruneExpired();
+        recentResults.ReleaseIdle(IdleKernelRetention);
         DateTimeOffset now = clock.GetUtcNow();
         // Only the projection worker uses these working kernels. Keep published
         // immutable snapshots in the temporary store and lightweight definitions here, not idle result graphs.
@@ -854,7 +863,7 @@ public sealed class SearchViewCoordinator : IHostedService, IAsyncDisposable
         runtime.CatchingUp = batch.Items.Count == batchSize;
         // Filtered arrivals and not-yet-eligible groups change only counters.
         // Keep consuming them, but publish counters at the display cadence.
-        // The kernel owns cumulative counters; retain only peer names until the
+        // The kernel owns cumulative source counters; retain only peer names until the
         // next publication. First rows, completion and explicit reads bypass it.
         TimeSpan publicationDelay = runtime.LastPublicationTimestamp is { } lastPublication
             ? PublicationInterval - clock.GetElapsedTime(lastPublication) : TimeSpan.Zero;
@@ -921,7 +930,7 @@ public sealed class SearchViewCoordinator : IHostedService, IAsyncDisposable
             SearchViewInfo current = Cache.Peek(runtime.ViewId, cancellationToken)
                 ?? throw new KeyNotFoundException("The search view was not found.");
             var terminal = new SearchViewKernelUpdate(
-                current.SourceRevision, current.ConsumedSequence, true, current.Counters, []);
+                current.SourceRevision, current.ConsumedSequence, true, current.Counters.Source, []);
             SearchViewInfo published = Cache.Publish(runtime.ViewId, terminal, "Incomplete", cancellationToken);
             NotifyPublished(published);
         }
@@ -991,7 +1000,7 @@ public sealed class SearchViewCoordinator : IHostedService, IAsyncDisposable
                 stored.SourceRevision,
                 stored.ConsumedSequence,
                 true,
-                stored.Counters,
+                stored.Counters.Source,
                 []);
             SearchViewInfo published = repository.Publish(stored.Id, terminal, "Incomplete", cancellationToken);
             NotifyPublished(published);
@@ -1016,7 +1025,7 @@ public sealed class SearchViewCoordinator : IHostedService, IAsyncDisposable
         CancellationToken cancellationToken)
     {
         if (ObservationSession(sourceJobId, supervisor, persistence) != null)
-            return new ObservedSource(sourceJobId, supervisor, persistence);
+            return new ObservedSource(sourceJobId, supervisor, persistence, recentResults);
         if (persistence.SearchHistory == null)
             return null;
         await persistence.WaitForJobHandoffAsync(sourceJobId, cancellationToken)
@@ -1030,7 +1039,8 @@ public sealed class SearchViewCoordinator : IHostedService, IAsyncDisposable
                 persistence.SearchHistory,
                 metadata,
                 definition,
-                projection);
+                projection,
+                recentResults);
     }
 
     private async Task<SearchViewKernel> RebuildKernelAsync(
@@ -1046,7 +1056,7 @@ public sealed class SearchViewCoordinator : IHostedService, IAsyncDisposable
             settings,
             peerFailures,
             retainProjectedRows: false,
-            trackPeerIdentities: false);
+            deduplicateInputs: false);
         while (kernel.ConsumedSequence < stored.ConsumedSequence)
         {
             SourceBatch batch = await source.ReadAsync(
@@ -1096,7 +1106,8 @@ public sealed class SearchViewCoordinator : IHostedService, IAsyncDisposable
             persistence.SearchHistory,
             metadata,
             definition,
-            projection);
+            projection,
+            recentResults);
     }
 
     private static SearchViewProjectionDefinition ResolveProjection(
@@ -1415,7 +1426,8 @@ public sealed class SearchViewCoordinator : IHostedService, IAsyncDisposable
     // Active catch-up may reuse the original immutable inputs after Core retires.
     // Demand owns this reference, not the idle kernel: last-reader disposal and
     // one-shot worker completion release it without retaining another input copy.
-    private sealed class ObservedSource(Guid jobId, EngineSupervisor supervisor, PersistenceCoordinator persistence) : RuntimeSource
+    private sealed class ObservedSource(Guid jobId, EngineSupervisor supervisor, PersistenceCoordinator persistence,
+        RecentSearchResults recent) : RuntimeSource
     {
         private SearchSession? liveInputs;
         public override bool CanReceiveInputs => ObservationSession(jobId, supervisor, persistence)?.IsComplete == false;
@@ -1440,9 +1452,7 @@ public sealed class SearchViewCoordinator : IHostedService, IAsyncDisposable
             }
             var reader = persistence.SearchHistory
                 ?? throw new KeyNotFoundException("The search observation source is unavailable.");
-            var retained = await reader.GetRawResultsAsync(jobId, afterSequence, limit, cancellationToken).ConfigureAwait(false)
-                ?? throw new KeyNotFoundException("The retained search source was not found.");
-            return ToSourceBatch(retained, canReceiveInputs: false);
+            return await ReadHistoryBatchAsync(reader, jobId, afterSequence, limit, cancellationToken, recent).ConfigureAwait(false);
         }
     }
 
@@ -1450,25 +1460,98 @@ public sealed class SearchViewCoordinator : IHostedService, IAsyncDisposable
         ISearchHistoryReader reader,
         PersistedSearchMetadata metadata,
         SearchDefinition definition,
-        SearchViewProjectionDefinition projection) : RuntimeSource
+        SearchViewProjectionDefinition projection,
+        RecentSearchResults recent) : RuntimeSource
     {
         public SearchDefinition Definition { get; } = definition;
         public SearchViewProjectionDefinition Projection { get; } = projection;
 
         public override Task<SourceBatch> ReadAsync(long afterSequence, int limit, CancellationToken cancellationToken)
-            => ReadHistoryBatchAsync(reader, metadata, afterSequence, limit, cancellationToken);
+            => ReadHistoryBatchAsync(reader, metadata.JobId, afterSequence, limit, cancellationToken, recent, metadata);
     }
 
     internal static async Task<SourceBatch> ReadHistoryBatchAsync(
-        ISearchHistoryReader reader, PersistedSearchMetadata metadata,
-        long afterSequence, int limit, CancellationToken cancellationToken)
+        ISearchHistoryReader reader, Guid jobId,
+        long afterSequence, int limit, CancellationToken cancellationToken, RecentSearchResults? recent = null,
+        PersistedSearchMetadata? current = null)
     {
+        if (recent?.Read(jobId, current, afterSequence, limit) is { } kept) return kept;
         // One bounded read owns metadata and rows from the same SQL snapshot.
         // Retained sources use durable facts; active readers use the Core session.
         PersistedSearchResultPage page = await reader.GetRawResultsAsync(
-            metadata.JobId, afterSequence, limit, cancellationToken).ConfigureAwait(false)
+            jobId, afterSequence, limit, cancellationToken).ConfigureAwait(false)
             ?? throw new KeyNotFoundException("The retained search source was not found.");
+        recent?.Keep(jobId, afterSequence, page);
         return ToSourceBatch(page, canReceiveInputs: false);
+    }
+
+    /// <summary>
+    /// The rows of finished searches that views read lately. Each refinement, such as
+    /// each change of the text filter, builds a new view from all of a search's rows;
+    /// it reuses the ones the previous view read instead of reading them again. Only the
+    /// projection worker reads sources, so only it uses this.
+    /// </summary>
+    internal sealed class RecentSearchResults(TimeProvider clock)
+    {
+        private readonly Dictionary<Guid, Entry> entries = [];
+
+        private sealed class Entry(PersistedSearchMetadata metadata)
+        {
+            public PersistedSearchMetadata Metadata { get; } = metadata;
+            public List<SearchProjectionInput> Rows { get; } = [];
+            public bool Complete { get; set; }
+            public DateTimeOffset LastUsedAt { get; set; }
+        }
+
+        /// <summary>Kept rows, unless <paramref name="current"/> shows the source changed since, such as by pruning.</summary>
+        public SourceBatch? Read(Guid jobId, PersistedSearchMetadata? current, long afterSequence, int limit)
+        {
+            if (!entries.TryGetValue(jobId, out Entry? entry) || !entry.Complete) return null;
+            if (current != null && current != entry.Metadata)
+            {
+                entries.Remove(jobId);
+                return null;
+            }
+            entry.LastUsedAt = clock.GetUtcNow();
+            List<SearchProjectionInput> rows = entry.Rows;
+            int low = 0, high = rows.Count;
+            while (low < high)
+            {
+                int middle = (low + high) / 2;
+                if (rows[middle].Sequence <= afterSequence) low = middle + 1; else high = middle;
+            }
+            int count = Math.Min(limit, rows.Count - low);
+            return ToSourceBatch(entry.Metadata, rows.GetRange(low, count),
+                low + count < rows.Count ? rows[low + count - 1].Sequence : null, canReceiveInputs: false);
+        }
+
+        /// <summary>Keeps a page read in order from the start of a source whose rows no longer change.</summary>
+        public void Keep(Guid jobId, long afterSequence, PersistedSearchResultPage page)
+        {
+            Entry? entry;
+            if (!IsTerminalSource(page.Metadata) || page.Metadata.ResultPersistenceState == "Pruned") entry = null;
+            else if (afterSequence == 0) entry = new(page.Metadata);
+            else if (entries.TryGetValue(jobId, out entry) && (entry.Complete || entry.Metadata != page.Metadata
+                || entry.Rows.Count == 0 || entry.Rows[^1].Sequence != afterSequence)) entry = null;
+            if (entry == null)
+            {
+                entries.Remove(jobId);
+                return;
+            }
+            entry.Rows.AddRange(page.Items);
+            entry.Complete = page.NextSequence == null;
+            entry.LastUsedAt = clock.GetUtcNow();
+            entries[jobId] = entry;
+        }
+
+        public void ReleaseIdle(TimeSpan idle)
+        {
+            DateTimeOffset now = clock.GetUtcNow();
+            foreach (var (jobId, entry) in entries)
+                if (now - entry.LastUsedAt >= idle) entries.Remove(jobId);
+        }
+
+        public void Clear() => entries.Clear();
     }
 
     private static SourceBatch ToSourceBatch(PersistedSearchResultPage page, bool canReceiveInputs)
@@ -1500,6 +1583,7 @@ public sealed class SearchViewCoordinator : IHostedService, IAsyncDisposable
         replayFailureLogged.Clear();
         pending.Clear();
         requested.Clear();
+        recentResults.Clear();
         Cache.Clear();
     }
 }

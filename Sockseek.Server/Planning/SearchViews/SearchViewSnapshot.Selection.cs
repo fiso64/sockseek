@@ -1,6 +1,7 @@
 using Sockseek.Api;
 using static Sockseek.Server.Planning.SearchViewCache;
 using Sockseek.Core.Models;
+using Sockseek.Core.Services;
 
 namespace Sockseek.Server.Planning;
 
@@ -27,13 +28,99 @@ public sealed partial class SearchViewSnapshot
         _ => throw new ArgumentException("Unknown Search View projection.", nameof(projection)),
     };
 
-    internal static SearchViewSelectionCounts ItemCounts(SearchViewCommitItem? item, SearchViewSnapshot snapshot)
+    /// <summary>
+    /// What a revision's listed items add up to: the view's counters and the
+    /// selection of every item. Publication moves each changed item from its old
+    /// to its new contribution, then seals the result with the revision.
+    /// </summary>
+    internal sealed class SearchViewTotals
     {
-        if (item == null) return new(0, 0, 0);
-        var file = item.File ?? item.TrackGroup?.Representative;
-        if (file != null) return file.Input.Visibility == SearchResultVisibility.Public ? new(1, 0, 1) : new(0, 1, 1);
-        var directory = snapshot.Directories[(item.Directory ?? item.AlbumGroup!.Representative).Ref];
-        return new(directory.PublicCount, directory.LockedCount, 1);
+        private long items, selectedPublic, selectedLocked, selectable;
+        private FileTally files;
+        private readonly long[] misses = new long[SearchPreferenceMisses.ConditionCount];
+
+        public SearchViewSelectionCounts Selection => new(selectedPublic, selectedLocked, items);
+
+        public SearchViewTotals Copy()
+        {
+            var copy = new SearchViewTotals { items = items, selectedPublic = selectedPublic, selectedLocked = selectedLocked,
+                selectable = selectable, files = files };
+            misses.CopyTo(copy.misses, 0);
+            return copy;
+        }
+
+        public SearchViewCounters Counters(SearchSourceCounters source, int observedPeers) => new(
+            source.PublicFileCount, source.LockedFileCount, source.PublicBytes, source.LockedBytes, observedPeers,
+            ProjectedFileCount: files.Public + files.Locked,
+            ProjectedPublicFileCount: files.Public,
+            ProjectedLockedFileCount: files.Locked,
+            PreferredFileCount: files.Preferred,
+            OtherFileCount: files.Public + files.Locked - files.Preferred,
+            TopLevelItemCount: items,
+            SelectableOptionCount: selectable,
+            OtherMisses: new((long[])misses.Clone()));
+
+        public void Move(SearchViewSnapshot before, SearchViewSnapshot next, SearchViewProjectionKind kind, string key)
+        {
+            Add(ItemContribution.Of(before, kind, key), -1);
+            Add(ItemContribution.Of(next, kind, key), 1);
+        }
+
+        public void MoveFolderFiles(SearchViewSnapshot before, SearchViewSnapshot next, string key)
+        {
+            if (before.Directories.TryGetValue(key, out var old)) files -= FileTally.Matching(old);
+            if (next.Directories.TryGetValue(key, out var current)) files += FileTally.Matching(current);
+        }
+
+        private void Add(ItemContribution? contribution, long sign)
+        {
+            if (contribution is not { } item) return;
+            items += sign;
+            selectedPublic += sign * item.Selection.PublicFileCount;
+            selectedLocked += sign * item.Selection.LockedFileCount;
+            selectable += sign * item.Selectable;
+            files = sign > 0 ? files + item.Files : files - item.Files;
+            // Each listed Other result counts once per configured condition it misses.
+            if (item.TierFile is { PreferenceTier: SearchPreferenceTier.Other } file)
+                foreach (SearchPreferenceCondition condition in file.ConfiguredPreferredConditions)
+                    if (!file.SatisfiedPreferredConditions.Contains(condition)) misses[(int)condition] += sign;
+        }
+    }
+
+    /// <summary>
+    /// What one listed item adds to its revision: the selection of the item, the
+    /// files it lists, its selectable options and, where results are listed in
+    /// preference tiers, the file that places it.
+    /// </summary>
+    internal readonly record struct ItemContribution(
+        SearchViewSelectionCounts Selection, FileTally Files, long Selectable, SearchViewFile? TierFile)
+    {
+        public static ItemContribution? Of(SearchViewSnapshot snapshot, SearchViewProjectionKind kind, string key)
+        {
+            switch (kind)
+            {
+                case SearchViewProjectionKind.Files when snapshot.Files.TryGetValue(key, out var row):
+                    var file = FileTally.Of(row.Value);
+                    return new(Selected(row.Value), file, file.Public, row.Value);
+                case SearchViewProjectionKind.TrackGroups when snapshot.Tracks.TryGetValue(key, out var track):
+                    return new(Selected(track.Value.Representative), track.OptionFiles, track.Value.SelectableOptionCount, null);
+                case SearchViewProjectionKind.AlbumGroups when snapshot.Albums.TryGetValue(key, out var album):
+                    // Option folders' files move per folder; see SearchViewTotals.MoveFolderFiles.
+                    return new(Selected(snapshot.Directories[album.Representative]), default, album.SelectableOptionCount, null);
+                case SearchViewProjectionKind.GenericDirectories or SearchViewProjectionKind.AlbumDirectories
+                    when snapshot.Directories.TryGetValue(key, out var directory):
+                    var matching = FileTally.Matching(directory);
+                    // Album searches list folders in tiers by their best file.
+                    return new(Selected(directory), matching, matching.Public,
+                        kind == SearchViewProjectionKind.AlbumDirectories ? directory.Value.BestChild : null);
+                default:
+                    return null;
+            }
+        }
+
+        private static SearchViewSelectionCounts Selected(SearchViewFile file)
+            => file.Input.Visibility == SearchResultVisibility.Public ? new(1, 0, 1) : new(0, 1, 1);
+        private static SearchViewSelectionCounts Selected(DirectoryRow directory) => new(directory.PublicCount, directory.LockedCount, 1);
     }
 
     public SearchViewSelectionCounts CountTopLevelSelection(RefSelectionMode mode, IReadOnlySet<string> refs, CancellationToken cancellationToken = default)
@@ -41,11 +128,11 @@ public sealed partial class SearchViewSnapshot
         cancellationToken.ThrowIfCancellationRequested();
         ValidateSelectionMode(mode);
         var projectionKind = View.ProjectionKind;
-        var counts = mode == RefSelectionMode.Only ? new SearchViewSelectionCounts(0, 0) : Counts;
+        var counts = mode == RefSelectionMode.Only ? new SearchViewSelectionCounts(0, 0) : Totals.Selection;
         foreach (string key in refs)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var item = ItemCounts(TopItem(this, projectionKind, key), this);
+            var item = ItemContribution.Of(this, projectionKind, key)?.Selection ?? new(0, 0, 0);
             int sign = mode == RefSelectionMode.Only ? 1 : -1;
             counts = new(counts.PublicFileCount + sign * item.PublicFileCount,
                 counts.LockedFileCount + sign * item.LockedFileCount, counts.SelectedItemCount + sign * item.SelectedItemCount);
@@ -184,4 +271,17 @@ public sealed partial class SearchViewSnapshot
             yield return new(position.Ref, position.RelativePath, Files[position.Ref].Value.Input.Visibility);
         }
     }
+}
+
+/// <summary>A set of listed files by visibility and preference tier.</summary>
+internal readonly record struct FileTally(long Public, long Locked, long Preferred)
+{
+    public static FileTally Of(SearchViewFile file) => new(
+        file.Input.Visibility == SearchResultVisibility.Locked ? 0 : 1,
+        file.Input.Visibility == SearchResultVisibility.Locked ? 1 : 0,
+        file.PreferenceTier == SearchPreferenceTier.Preferred ? 1 : 0);
+    public static FileTally Matching(SearchViewCache.DirectoryRow directory) => new(directory.Value.PublicMatchingFileCount,
+        directory.Value.LockedMatchingFileCount, directory.Value.PreferredMatchingFileCount);
+    public static FileTally operator +(FileTally a, FileTally b) => new(a.Public + b.Public, a.Locked + b.Locked, a.Preferred + b.Preferred);
+    public static FileTally operator -(FileTally a, FileTally b) => new(a.Public - b.Public, a.Locked - b.Locked, a.Preferred - b.Preferred);
 }

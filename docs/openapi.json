@@ -2319,6 +2319,43 @@
             "Browser": [ ]
           }
         ]
+      },
+      "delete": {
+        "tags": [
+          "Search Views"
+        ],
+        "summary": "Releases a view its client no longer reads, such as one a refinement replaced.",
+        "description": "Views otherwise stay available until they expire. Releasing an unknown or expired view succeeds.",
+        "parameters": [
+          {
+            "name": "viewId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked."
+          },
+          "403": {
+            "description": "Access denied."
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ]
       }
     },
     "/api/search-views/{viewId}/revisions/{revision}/lifetime": {

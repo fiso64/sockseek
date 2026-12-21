@@ -84,7 +84,8 @@ public sealed partial class SearchViewCache
                 Value = directory.Value with { IsFullyRetrieved = snapshot.IsComplete, AudioFileCount = directory.AudioCount,
                     RetrievedFileCount = directory.PublicCount + directory.LockedCount, RetrievedBytes = unknown == 0 ? bytes : null } };
             next.Directories = next.Directories.SetItem(directoryRef, directory);
-            FinishPublication(view, before, next, summary, changed, new HashSet<string> { directoryRef }, new HashSet<string>(), []);
+            summary = FinishPublication(view, before, next, summary, current.Counters.Source,
+                changed, new HashSet<string> { directoryRef }, new HashSet<string>(), []);
             return new SearchViewDirectoryPublishResult(summary, changed.Count);
         }
     }
