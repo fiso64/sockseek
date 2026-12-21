@@ -223,7 +223,7 @@ internal sealed class SongDownloadExecutor
                 ex,
                 "song-download",
                 song.Id);
-            return DownloadOutcomes.ExceptionFailure(JobFailureReason.AllDownloadsFailed, ex);
+            return DownloadOutcomes.ExceptionFailure(JobFailureReason.Other, ex);
         }
     }
 
@@ -409,7 +409,9 @@ internal sealed class SongDownloadExecutor
         }
 
         // Preserve fixed targets, including tracks inside an already selected album.
-        var attempts = song.ResolvedTarget != null || song.ExactTarget != null
+        bool fixedTarget = song.ResolvedTarget != null || song.ExactTarget != null;
+        // Lazy: a peer's failures here reorder or drop its later files.
+        var attempts = fixedTarget
             ? candidates
             : context.PeerFailures.ForAutomaticSelection(song.WorkflowId, candidates,
                 candidate => candidate.Username, config.Search);
@@ -417,8 +419,11 @@ internal sealed class SongDownloadExecutor
         // Try candidates in order until one succeeds.
         int failedSources = 0;
         string? lastPeer = null;
-        foreach (var candidate in attempts)
+        bool sourcesLeft = false;
+        using var remaining = attempts.GetEnumerator();
+        while (remaining.MoveNext())
         {
+            var candidate = remaining.Current;
             ExactFileTransferOutcome download;
             try
             {
@@ -449,7 +454,10 @@ internal sealed class SongDownloadExecutor
                     "candidate download failed",
                     failedSources);
                 if (failedSources >= config.Transfer.MaxDownloadRetries)
+                {
+                    sourcesLeft = remaining.MoveNext();
                     break;
+                }
 
                 continue;
             }
@@ -495,7 +503,10 @@ internal sealed class SongDownloadExecutor
             var summary = DownloadOutcomes.FailureMessage(lastDownloadException);
             if (failedSources > 1 && lastPeer != null)
                 summary += $" Tried {failedSources} file sources. The last was from '{lastPeer}'.";
-            return JobOutcome.Failed(JobFailureReason.AllDownloadsFailed, summary, ExceptionText.Detail(lastDownloadException));
+            var reason = fixedTarget ? JobFailureReason.DownloadFailed
+                : sourcesLeft ? JobFailureReason.OutOfDownloadRetries
+                : JobFailureReason.AllDownloadsFailed;
+            return JobOutcome.Failed(reason, summary, ExceptionText.Detail(lastDownloadException));
         }
 
         return DownloadOutcomes.NoMatchingCandidates();

@@ -120,7 +120,7 @@ internal sealed class DownloadExecutorCoordinator
             DownloadLogMessages.ComponentFailed(logger, exception, "file download", job.Id);
         return JobOutcome.Failed(
             job is FileDownloadJob or DirectoryDownloadJob
-                ? JobFailureReason.AllDownloadsFailed
+                ? JobFailureReason.DownloadFailed
                 : JobFailureReason.Other,
             DownloadOutcomes.FailureMessage(exception),
             ExceptionText.Detail(exception));

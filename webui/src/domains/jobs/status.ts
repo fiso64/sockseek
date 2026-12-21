@@ -105,13 +105,14 @@ export function jobOutcomeDetail(job: JobSummaryDto): string {
     case 'NoSearchResults': return 'No search results';
     case 'NoMatchingResults': return 'No matching results';
     case 'InvalidSearchString': return 'Invalid search query';
-    case 'OutOfDownloadRetries': return 'Download retries exhausted';
     case 'Interrupted': return 'Interrupted';
     case 'ChildJobsFailed':
       if (Number(job.stats?.failedMemberCount) > 0) return '';
       break;
   }
   return job.lifecycle.failureMessage?.trim() || (job.lifecycle.failureReason === 'AllDownloadsFailed' ? 'All downloads failed'
+    : job.lifecycle.failureReason === 'DownloadFailed' ? 'Download failed'
+    : job.lifecycle.failureReason === 'OutOfDownloadRetries' ? 'Download retries exhausted'
     : job.lifecycle.failureReason === 'ExtractionFailed' ? 'Import failed' : '');
 }
 

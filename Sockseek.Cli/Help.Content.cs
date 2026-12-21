@@ -1029,8 +1029,9 @@ On-Complete Actions
     skip-reason         AlreadyExists, NotFoundLastTime, Manual, or Filtered;
                         None when the outcome is not a skip or has no specific reason
     failure-reason      None, InvalidSearchString, OutOfDownloadRetries,
-                        AllDownloadsFailed, Other, ExtractionFailed, Cancelled,
-                        ChildJobsFailed, NoSearchResults, or NoMatchingResults
+                        AllDownloadsFailed, DownloadFailed, Other, ExtractionFailed,
+                        Cancelled, ChildJobsFailed, NoSearchResults,
+                        NoMatchingResults, or Interrupted
 
     exitcode            Previous command's exit code
     stdout              Previous command's stdout

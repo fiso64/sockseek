@@ -65,7 +65,7 @@ public sealed class LeafDownloadFailureTests
             await engine.RunAsync(CancellationToken.None);
 
             Assert.AreEqual(JobTerminalOutcome.Failed, failed.TerminalOutcome);
-            Assert.AreEqual(JobFailureReason.AllDownloadsFailed, failed.FailureReason);
+            Assert.AreEqual(JobFailureReason.DownloadFailed, failed.FailureReason);
             Assert.AreEqual(JobTerminalOutcome.Succeeded, completed.TerminalOutcome);
             Assert.IsTrue(File.Exists(completed.DownloadPath));
             Assert.AreEqual(16, completed.FileSize, "Negotiated size must reach the job even when the target size was unknown.");

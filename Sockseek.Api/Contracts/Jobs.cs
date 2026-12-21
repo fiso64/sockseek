@@ -124,6 +124,7 @@ public static class ServerFailureReasonDisplay
             JobFailureReason.InvalidSearchString => "Invalid search string",
             JobFailureReason.OutOfDownloadRetries => "Out of download retries",
             JobFailureReason.AllDownloadsFailed => "All downloads failed",
+            JobFailureReason.DownloadFailed => "Download failed",
             JobFailureReason.ExtractionFailed => "Extraction failed",
             JobFailureReason.Cancelled => "Cancelled",
             JobFailureReason.ChildJobsFailed => "Child jobs failed",
@@ -284,9 +285,9 @@ public enum JobFailureReason
     None = 0,
     /// <summary>The job could not form a valid search string.</summary>
     InvalidSearchString = 1,
-    /// <summary>The job exhausted download retry attempts.</summary>
+    /// <summary>Automatic source selection reached its retry limit with sources left untried.</summary>
     OutOfDownloadRetries = 2,
-    /// <summary>All attempted downloads failed.</summary>
+    /// <summary>Automatic source selection tried every source, and each failed.</summary>
     AllDownloadsFailed = 4,
     /// <summary>Failure did not match a more specific reason.</summary>
     Other = 5,
@@ -302,6 +303,8 @@ public enum JobFailureReason
     NoMatchingResults = 10,
     /// <summary>The daemon stopped before the job finished.</summary>
     Interrupted = 11,
+    /// <summary>The download of a fixed file or folder failed.</summary>
+    DownloadFailed = 12,
 }
 
 /// <summary>How many jobs a cancel request reached.</summary>

@@ -91,7 +91,7 @@ internal sealed class DirectoryTransferRunner
         catch (Exception ex)
         {
             JobOutcomeCommitter.Commit(child, JobOutcome.Failed(
-                JobFailureReason.AllDownloadsFailed,
+                JobFailureReason.DownloadFailed,
                 ex.Message,
                 Diagnostics.ExceptionText.Detail(ex)));
         }

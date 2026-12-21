@@ -183,6 +183,38 @@ namespace Tests.Core
         }
 
         [TestMethod]
+        [DataRow(2, JobFailureReason.OutOfDownloadRetries)]
+        [DataRow(3, JobFailureReason.AllDownloadsFailed)]
+        public async Task SongFailureSaysWhetherSourcesWereLeftUntried(int maxDownloadRetries, JobFailureReason expected)
+        {
+            var root = Directory.CreateTempSubdirectory();
+            try
+            {
+                var responses = Enumerable.Range(0, 3).Select(i => new SearchResponse(
+                    $"peer{i}", 1, true, 100, 0, [TestHelpers.CreateSlFile(@"Music\Artist - Track.mp3", size: 128)])).ToList();
+                var client = new ClientTests.MockSoulseekClient(responses, failingUsers: responses.Select(peer => peer.Username));
+                var settings = new DownloadSettings();
+                settings.Output.ParentDir = root.FullName;
+                settings.Transfer.MaxDownloadRetries = maxDownloadRetries;
+                settings.Transfer.UnknownErrorRetries = 0;
+                var login = new EngineSettings { Username = "u", Password = "p" };
+                await using var engine = new DownloadEngine(login, TestHelpers.CreateMockClientManager(client, login));
+                var song = new SongJob(new SongQuery { Artist = "Artist", Title = "Track" })
+                {
+                    Candidates = responses.Select(peer => SoulseekSearchAdapter.ToFileCandidate(peer, peer.Files.Single())).ToList(),
+                };
+                engine.Enqueue(song, settings);
+                engine.CompleteEnqueue();
+                await engine.RunAsync(CancellationToken.None);
+
+                Assert.AreEqual(JobTerminalOutcome.Failed, song.TerminalOutcome);
+                Assert.AreEqual(expected, song.FailureReason);
+                Assert.AreEqual(maxDownloadRetries, client.DownloadCallCount);
+            }
+            finally { root.Delete(recursive: true); }
+        }
+
+        [TestMethod]
         public async Task SongJob_FallsBackToNextCandidate_OnDownloadFailure()
         {
             var outputDir = Path.Combine(Path.GetTempPath(), "Sockseek-fallback-song-" + Guid.NewGuid());

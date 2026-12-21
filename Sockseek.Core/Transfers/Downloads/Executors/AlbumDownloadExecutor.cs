@@ -242,8 +242,10 @@ internal sealed class AlbumDownloadExecutor
                 return new(true, null, job.EnsureFolderJobs(selection.Folder), state.LastChosenFolder);
 
             organizer.SetremoteBaseDir(null);
-            if (state.Tried >= config.Transfer.MaxDownloadRetries || job.Results.Count == 1)
-                return new(false, state.LastDownloadFailure, null, state.LastChosenFolder);
+            if (job.Results.Count == 1)
+                return new(false, OutOfSources(state.LastDownloadFailure, JobFailureReason.AllDownloadsFailed), null, state.LastChosenFolder);
+            if (state.Tried >= config.Transfer.MaxDownloadRetries)
+                return new(false, OutOfSources(state.LastDownloadFailure, JobFailureReason.OutOfDownloadRetries), null, state.LastChosenFolder);
 
             job.ResolvedTarget = null;
             // Completed files from the discarded candidate still own transfer
@@ -256,8 +258,14 @@ internal sealed class AlbumDownloadExecutor
             job.ResetToPending();
         }
 
-        return new(false, state.LastDownloadFailure, null, state.LastChosenFolder);
+        return new(false, OutOfSources(state.LastDownloadFailure, JobFailureReason.AllDownloadsFailed), null, state.LastChosenFolder);
     }
+
+    // A track failed with its one source; the album has run out of candidate folders.
+    static JobOutcome? OutOfSources(JobOutcome? lastFailure, JobFailureReason reason)
+        => lastFailure is { FailureReason: JobFailureReason.DownloadFailed } failure
+            ? JobOutcome.Failed(reason, failure.FailureMessage, failure.FailureDetail)
+            : lastFailure;
 
     AlbumCandidateSelection? SelectAlbumCandidate(AlbumJob job, AlbumAudioDownloadState state)
     {
@@ -530,7 +538,7 @@ internal sealed class AlbumDownloadExecutor
         catch (Exception ex)
         {
             // A file the album could not even start is that file's failure alone.
-            JobOutcomeCommitter.Commit(file, JobOutcome.Failed(JobFailureReason.AllDownloadsFailed,
+            JobOutcomeCommitter.Commit(file, JobOutcome.Failed(JobFailureReason.DownloadFailed,
                 ex.Message, Diagnostics.ExceptionText.Detail(ex)));
         }
         finally

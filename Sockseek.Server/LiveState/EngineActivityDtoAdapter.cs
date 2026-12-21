@@ -111,7 +111,8 @@ public sealed class EngineActivityDtoAdapter
         }
 
         if (change.Job.TerminalOutcome != JobTerminalOutcome.Failed
-            || change.Job.FailureReason == JobFailureReason.AllDownloadsFailed
+            || change.Job.FailureReason is JobFailureReason.AllDownloadsFailed or JobFailureReason.DownloadFailed
+                or JobFailureReason.OutOfDownloadRetries
             || string.IsNullOrWhiteSpace(change.Job.FailureDetail))
         {
             return;

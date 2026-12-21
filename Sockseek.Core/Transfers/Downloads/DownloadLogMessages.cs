@@ -69,6 +69,7 @@ internal static partial class DownloadLogMessages
             {
                 JobFailureReason.ChildJobsFailed => "one or more child jobs failed",
                 JobFailureReason.AllDownloadsFailed => "all downloads failed",
+                JobFailureReason.DownloadFailed => "download failed",
                 JobFailureReason.NoSearchResults => "no search results",
                 JobFailureReason.NoMatchingResults => "no matching results",
                 JobFailureReason.OutOfDownloadRetries => "download retries exhausted",

@@ -47,7 +47,7 @@ internal sealed class RemoteDirectoryDownloadExecutor
         catch (Exception ex)
         {
             return JobOutcome.Failed(
-                JobFailureReason.AllDownloadsFailed,
+                JobFailureReason.DownloadFailed,
                 ex.Message,
                 Diagnostics.ExceptionText.Detail(ex));
         }

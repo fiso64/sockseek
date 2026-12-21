@@ -12772,7 +12772,7 @@ export interface components {
             groupResults: boolean;
         };
         /** @enum {unknown} */
-        JobFailureReason: "None" | "InvalidSearchString" | "OutOfDownloadRetries" | "AllDownloadsFailed" | "Other" | "ExtractionFailed" | "Cancelled" | "ChildJobsFailed" | "NoSearchResults" | "NoMatchingResults" | "Interrupted" | null;
+        JobFailureReason: "None" | "InvalidSearchString" | "OutOfDownloadRetries" | "AllDownloadsFailed" | "Other" | "ExtractionFailed" | "Cancelled" | "ChildJobsFailed" | "NoSearchResults" | "NoMatchingResults" | "Interrupted" | "DownloadFailed" | null;
         JobLifecycleFieldsDto: {
             lifecycleState: components["schemas"]["JobLifecycleState"];
             activityPhase: components["schemas"]["JobActivityPhase"];
@@ -13079,7 +13079,7 @@ export interface components {
                             /** @enum {unknown} */
                             skipReason: "None" | "AlreadyExists" | "NotFoundLastTime" | "Manual" | "Filtered";
                             /** @enum {unknown} */
-                            failureReason?: "None" | "InvalidSearchString" | "OutOfDownloadRetries" | "AllDownloadsFailed" | "Other" | "ExtractionFailed" | "Cancelled" | "ChildJobsFailed" | "NoSearchResults" | "NoMatchingResults" | "Interrupted" | null;
+                            failureReason?: "None" | "InvalidSearchString" | "OutOfDownloadRetries" | "AllDownloadsFailed" | "Other" | "ExtractionFailed" | "Cancelled" | "ChildJobsFailed" | "NoSearchResults" | "NoMatchingResults" | "Interrupted" | "DownloadFailed" | null;
                             failureMessage?: null | string;
                             hasFailureDetail: boolean;
                             /** @enum {unknown} */
@@ -13172,7 +13172,7 @@ export interface components {
                         /** @enum {unknown} */
                         skipReason: "None" | "AlreadyExists" | "NotFoundLastTime" | "Manual" | "Filtered";
                         /** @enum {unknown} */
-                        failureReason?: "None" | "InvalidSearchString" | "OutOfDownloadRetries" | "AllDownloadsFailed" | "Other" | "ExtractionFailed" | "Cancelled" | "ChildJobsFailed" | "NoSearchResults" | "NoMatchingResults" | "Interrupted" | null;
+                        failureReason?: "None" | "InvalidSearchString" | "OutOfDownloadRetries" | "AllDownloadsFailed" | "Other" | "ExtractionFailed" | "Cancelled" | "ChildJobsFailed" | "NoSearchResults" | "NoMatchingResults" | "Interrupted" | "DownloadFailed" | null;
                         failureMessage?: null | string;
                         hasFailureDetail: boolean;
                         /** @enum {unknown} */
@@ -15227,7 +15227,7 @@ export interface components {
                         /** @enum {unknown} */
                         skipReason: "None" | "AlreadyExists" | "NotFoundLastTime" | "Manual" | "Filtered";
                         /** @enum {unknown} */
-                        failureReason?: "None" | "InvalidSearchString" | "OutOfDownloadRetries" | "AllDownloadsFailed" | "Other" | "ExtractionFailed" | "Cancelled" | "ChildJobsFailed" | "NoSearchResults" | "NoMatchingResults" | "Interrupted" | null;
+                        failureReason?: "None" | "InvalidSearchString" | "OutOfDownloadRetries" | "AllDownloadsFailed" | "Other" | "ExtractionFailed" | "Cancelled" | "ChildJobsFailed" | "NoSearchResults" | "NoMatchingResults" | "Interrupted" | "DownloadFailed" | null;
                         failureMessage?: null | string;
                         hasFailureDetail: boolean;
                         /** @enum {unknown} */
@@ -15320,7 +15320,7 @@ export interface components {
                     /** @enum {unknown} */
                     skipReason: "None" | "AlreadyExists" | "NotFoundLastTime" | "Manual" | "Filtered";
                     /** @enum {unknown} */
-                    failureReason?: "None" | "InvalidSearchString" | "OutOfDownloadRetries" | "AllDownloadsFailed" | "Other" | "ExtractionFailed" | "Cancelled" | "ChildJobsFailed" | "NoSearchResults" | "NoMatchingResults" | "Interrupted" | null;
+                    failureReason?: "None" | "InvalidSearchString" | "OutOfDownloadRetries" | "AllDownloadsFailed" | "Other" | "ExtractionFailed" | "Cancelled" | "ChildJobsFailed" | "NoSearchResults" | "NoMatchingResults" | "Interrupted" | "DownloadFailed" | null;
                     failureMessage?: null | string;
                     hasFailureDetail: boolean;
                     /** @enum {unknown} */
@@ -16011,7 +16011,7 @@ export interface components {
                             /** @enum {unknown} */
                             skipReason: "None" | "AlreadyExists" | "NotFoundLastTime" | "Manual" | "Filtered";
                             /** @enum {unknown} */
-                            failureReason?: "None" | "InvalidSearchString" | "OutOfDownloadRetries" | "AllDownloadsFailed" | "Other" | "ExtractionFailed" | "Cancelled" | "ChildJobsFailed" | "NoSearchResults" | "NoMatchingResults" | "Interrupted" | null;
+                            failureReason?: "None" | "InvalidSearchString" | "OutOfDownloadRetries" | "AllDownloadsFailed" | "Other" | "ExtractionFailed" | "Cancelled" | "ChildJobsFailed" | "NoSearchResults" | "NoMatchingResults" | "Interrupted" | "DownloadFailed" | null;
                             failureMessage?: null | string;
                             hasFailureDetail: boolean;
                             /** @enum {unknown} */
@@ -16104,7 +16104,7 @@ export interface components {
                         /** @enum {unknown} */
                         skipReason: "None" | "AlreadyExists" | "NotFoundLastTime" | "Manual" | "Filtered";
                         /** @enum {unknown} */
-                        failureReason?: "None" | "InvalidSearchString" | "OutOfDownloadRetries" | "AllDownloadsFailed" | "Other" | "ExtractionFailed" | "Cancelled" | "ChildJobsFailed" | "NoSearchResults" | "NoMatchingResults" | "Interrupted" | null;
+                        failureReason?: "None" | "InvalidSearchString" | "OutOfDownloadRetries" | "AllDownloadsFailed" | "Other" | "ExtractionFailed" | "Cancelled" | "ChildJobsFailed" | "NoSearchResults" | "NoMatchingResults" | "Interrupted" | "DownloadFailed" | null;
                         failureMessage?: null | string;
                         hasFailureDetail: boolean;
                         /** @enum {unknown} */

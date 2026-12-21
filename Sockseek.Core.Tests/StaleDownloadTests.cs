@@ -54,7 +54,7 @@ public class StaleDownloadTests
             Assert.AreEqual(1, engine.RunPeerTransferChecksForTesting());
 
             await runTask.WaitAsync(SignalTimeout);
-            AssertFailed(song, JobFailureReason.AllDownloadsFailed);
+            AssertFailed(song, JobFailureReason.DownloadFailed);
             Assert.AreEqual(JobCancellationSource.None, song.CancellationSource);
             StringAssert.Contains(song.FailureMessage, "Download attempt became stale");
             Assert.AreEqual(nameof(StaleDownloadException), attemptExceptionType);
@@ -138,7 +138,7 @@ public class StaleDownloadTests
             }
 
             await runTask.WaitAsync(SignalTimeout);
-            AssertFailed(song, JobFailureReason.AllDownloadsFailed);
+            AssertFailed(song, JobFailureReason.DownloadFailed);
             Assert.AreEqual(JobCancellationSource.None, song.CancellationSource);
             StringAssert.Contains(song.FailureMessage, "Download attempt became stale");
             Assert.AreEqual(nameof(StaleDownloadException), attemptExceptionType);
@@ -361,11 +361,12 @@ public class StaleDownloadTests
             Assert.AreEqual(1, engine.RunPeerTransferChecksForTesting());
 
             await runTask.WaitAsync(SignalTimeout);
-            AssertFailed(album, JobFailureReason.AllDownloadsFailed);
+            // The one folder the user chose failed; no other source was tried.
+            AssertFailed(album, JobFailureReason.DownloadFailed);
             Assert.AreEqual(JobCancellationSource.None, album.CancellationSource);
             Assert.IsTrue(album.FolderJobs.Any(song =>
                 song.TerminalOutcome == JobTerminalOutcome.Failed
-                && song.FailureReason == JobFailureReason.AllDownloadsFailed
+                && song.FailureReason == JobFailureReason.DownloadFailed
                 && StaleDownloadException.IsStaleFailureMessage(song.FailureMessage)));
             Assert.IsTrue(warnings.Any(message =>
                 message.Contains("album candidate became stale", StringComparison.Ordinal)
@@ -517,9 +518,10 @@ public class StaleDownloadTests
             Assert.AreEqual(1, engine.RunPeerTransferChecksForTesting());
 
             await runTask.WaitAsync(SignalTimeout);
+            // The album ran out of candidate folders; its track had one source.
             AssertFailed(group, JobFailureReason.AllDownloadsFailed);
             Assert.IsTrue(group.Albums.SelectMany(album => album.FolderJobs).Any(song =>
-                song.FailureReason == JobFailureReason.AllDownloadsFailed
+                song.FailureReason == JobFailureReason.DownloadFailed
                 && StaleDownloadException.IsStaleFailureMessage(song.FailureMessage)));
         }
         finally

@@ -16810,6 +16810,7 @@
           "NoSearchResults",
           "NoMatchingResults",
           "Interrupted",
+          "DownloadFailed",
           null
         ]
       },
@@ -17951,6 +17952,7 @@
                                 "NoSearchResults",
                                 "NoMatchingResults",
                                 "Interrupted",
+                                "DownloadFailed",
                                 null
                               ]
                             },
@@ -18326,6 +18328,7 @@
                             "NoSearchResults",
                             "NoMatchingResults",
                             "Interrupted",
+                            "DownloadFailed",
                             null
                           ]
                         },
@@ -25809,6 +25812,7 @@
                             "NoSearchResults",
                             "NoMatchingResults",
                             "Interrupted",
+                            "DownloadFailed",
                             null
                           ]
                         },
@@ -26184,6 +26188,7 @@
                         "NoSearchResults",
                         "NoMatchingResults",
                         "Interrupted",
+                        "DownloadFailed",
                         null
                       ]
                     },
@@ -28595,6 +28600,7 @@
                                 "NoSearchResults",
                                 "NoMatchingResults",
                                 "Interrupted",
+                                "DownloadFailed",
                                 null
                               ]
                             },
@@ -28970,6 +28976,7 @@
                             "NoSearchResults",
                             "NoMatchingResults",
                             "Interrupted",
+                            "DownloadFailed",
                             null
                           ]
                         },
