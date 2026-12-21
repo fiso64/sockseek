@@ -41,6 +41,11 @@ public class SoulseekClientProxy : DispatchProxy
         if (handlers.GetValueOrDefault(nameof(ISoulseekClient.UserStatusChanged)) is EventHandler<UserStatus> handler)
             handler(Client, new UserStatus(username, presence, false));
     }
+    public void RaiseUserStatistics(UserStatistics statistics)
+    {
+        if (handlers.GetValueOrDefault(nameof(ISoulseekClient.UserStatisticsChanged)) is EventHandler<UserStatistics> handler)
+            handler(Client, statistics);
+    }
     public UserInfo ProfileInfo { get; set; } = new("", 0, 0, false);
     public UserStatus ProfileStatus { get; set; } = new("peer", UserPresence.Online, false);
     public UserStatistics ProfileStatistics { get; set; } = new("peer", 0, 0, 0, 0);

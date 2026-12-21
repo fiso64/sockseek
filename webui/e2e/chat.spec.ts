@@ -43,8 +43,6 @@ test('keeps private-chat presence live without loading the full profile', async 
     }));
     expect(dimensions.height).toBeGreaterThan(38);
     expect(dimensions.contentWidth).toBeLessThanOrEqual(dimensions.width);
-    await composer.press('Enter');
-    await expect(composer).toHaveValue(longText);
     await composer.clear();
     expect(await composer.evaluate(node => node.getBoundingClientRect().height)).toBe(38);
   }
@@ -89,8 +87,9 @@ test('shows an unread room message while another chat is open and clears it on s
   await daemon.command('incoming-room-chat');
   const roomRow = page.locator('.chat-destination.room');
   await expect(roomRow.locator('.count-badge')).toHaveText('1');
+  // A room message that does not mention you counts only in its room.
   await expect(page.getByRole('navigation', { name: 'Primary navigation' })
-    .getByRole('button', { name: /Chat/ }).locator('.nav-count')).toHaveText('1');
+    .getByRole('button', { name: /Chat/ }).locator('.nav-count')).toHaveCount(0);
   await expect(page.locator('.chat-thread-identity')).toContainText('Other Peer');
   expect(roomListReads).toBeLessThanOrEqual(2); // Initial page plus one coalesced unread refresh.
   await roomRow.click();
@@ -100,6 +99,67 @@ test('shows an unread room message while another chat is open and clears it on s
   await expect(message).toBeVisible();
   await expect(message.locator('.room-message-meta')).toContainText('neonrain');
   await expect(message.locator('.message-body')).toHaveText('anyone heard the new Broadcast archival release?');
+  // The members stand beside the room and follow the status the server pushes.
+  const member = page.getByTestId('room-members').locator('[data-username="neonrain"]');
+  await expect(member.locator('.presence-dot')).toHaveClass(/online/);
+  await daemon.command('room-member-away');
+  await expect(member.locator('.presence-dot')).toHaveClass(/away/);
+  await page.getByRole('textbox', { name: 'Filter members' }).focus();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByTestId('room-members').locator('[data-username="quietfox"] .username-link')).toBeFocused();
+  // "@" completes the room's members' names.
+  const composer = page.getByRole('textbox', { name: 'Message', exact: true });
+  await composer.type('thanks @QUI');
+  const completions = page.getByTestId('mention-completions');
+  await expect(completions.getByRole('option')).toHaveCount(1);
+  await expect(completions.getByRole('option')).toHaveAttribute('data-username', 'quietfox');
+  await composer.press('Tab');
+  await expect(composer).toHaveValue('thanks @quietfox ');
+  await expect(completions).toHaveCount(0);
+  await composer.press('Escape');
+  await expect(composer).not.toBeFocused();
+  await expect(composer).toHaveValue('thanks @quietfox ');
+  // The filter narrows rooms and users alike.
+  const filter = page.getByRole('textbox', { name: 'Filter chats', exact: true });
+  await filter.fill('PEER');
+  await expect(roomRow).toHaveCount(0);
+  await expect(page.locator('.chat-destination.user')).toHaveCount(1);
+  await filter.fill('roo');
+  await expect(roomRow).toHaveCount(1);
+  await expect(page.locator('.chat-destination.user')).toHaveCount(0);
+  // Escape leaves the filter, and F returns to it.
+  await filter.press('Escape');
+  await expect(filter).not.toBeFocused();
+  await page.keyboard.press('f');
+  await expect(filter).toBeFocused();
+  await filter.fill('');
+  await expect(page.locator('.chat-destination.user')).toHaveCount(1);
+  // Arrow keys move from the filter through the rooms and users, and back up to it.
+  await filter.press('ArrowDown');
+  await expect(roomRow).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('button', { name: 'Open conversation with Other Peer' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.chat-thread-identity')).toContainText('Other Peer');
+  await filter.focus();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowUp');
+  await expect(filter).toBeFocused();
+});
+
+test('joins a typed room from the room list even when the list is unavailable', async ({ page }) => {
+  await page.route('**/api/chat/rooms/available*', route => route.fulfill({ status: 503, body: '' }));
+  await page.goto('/chat');
+  await page.locator('[data-action="browse-rooms"]').click();
+  const browser = page.getByTestId('room-browser');
+  await expect(browser.locator('[role="alert"]')).toBeVisible();
+  await browser.getByRole('textbox', { name: 'Filter rooms' }).fill('room');
+  await expect(browser.locator('[data-action="join-typed-room"]')).toHaveClass(/result-current/);
+  await page.keyboard.press('Enter');
+  await expect(browser).toHaveCount(0);
+  await expect(page.locator('.chat-destination.room')).toHaveCount(1);
+  await expect(page.locator('.chat-thread-identity')).toContainText('#room');
 });
 
 test('recovers a silently missed chat batch without a connection transition', async ({ page }) => {
@@ -357,50 +417,57 @@ test('opens an exact peer conversation outside the loaded sidebar page', async (
   } finally { releaseList(); releaseSnapshot(); }
 });
 
-test('ignores Enter, pastes line breaks as spaces and sends with Ctrl+Enter', async ({ page }) => {
+test('sends each line as its own message, at most four, and shows them in one bubble', async ({ page }) => {
   const username = ' Peer ';
-  const text = '  before first second after  ';
-  let sends = 0;
+  const sends: string[] = [];
   page.on('request', request => {
-    if (new URL(request.url()).pathname === '/api/chat/private-messages' && request.method() === 'POST') sends++;
+    if (new URL(request.url()).pathname === '/api/chat/private-messages' && request.method() === 'POST')
+      sends.push((request.postDataJSON() as { text: string }).text);
   });
   await page.goto('/chat');
   await page.getByRole('button', { name: 'Message user', exact: true }).click();
-  await page.getByRole('textbox', { name: 'Username', exact: true }).fill(username);
+  const recipient = page.getByRole('textbox', { name: 'User to message', exact: true });
+  await expect(recipient).toBeFocused();
+  await recipient.fill(username);
   await page.getByRole('button', { name: 'Open', exact: true }).click();
   const composer = page.getByRole('textbox', { name: 'Message', exact: true });
   await expect(composer).toHaveAttribute('wrap', 'soft');
-  await composer.fill(text);
+  await composer.fill('  first  ');
   await composer.press('Enter');
-  await expect(composer).toHaveValue(text);
+  await expect(composer).toHaveValue('  first  \n');
+  // A blank line is never sent, so the box holds none.
   await composer.press('Shift+Enter');
-  await expect(composer).toHaveValue(text);
-  for (const newline of ['\n', '\r', '\r\n', '\v', '\f', '\u0085', '\u2028', '\u2029']) {
-    await composer.fill('  before replace after  ');
-    await composer.evaluate((node, newline) => {
-      const input = node as HTMLTextAreaElement;
-      input.setSelectionRange(9, 16);
-      const clipboardData = new DataTransfer();
-      clipboardData.setData('text/plain', `first${newline}second`);
-      input.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
-    }, newline);
-    await expect(composer).toHaveValue(text);
-    expect(await composer.evaluate(node => (node as HTMLTextAreaElement).selectionStart)).toBe(21);
-  }
-  expect(sends).toBe(0);
-  const sent = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/chat/private-messages' && response.request().method() === 'POST');
+  await expect(composer).toHaveValue('  first  \n');
+  await composer.fill('');
+  await composer.evaluate(node => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/plain', 'x\r\n\n\ny');
+    node.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+  });
+  await expect(composer).toHaveValue('x\ny');
+  // Four lines are as many as one send takes: Enter opens no fifth.
+  await composer.fill('a\nb\nc\nd');
+  await composer.press('Enter');
+  await expect(composer).toHaveValue('a\nb\nc\nd');
+  await expect(page.getByTestId('composer-split')).toHaveClass(/over/);
+  await composer.fill('1\n2\n3\n4\n5');
   await composer.press('Control+Enter');
-  const response = await sent;
-  expect(response.ok()).toBeTruthy();
-  expect(response.request().postDataJSON()).toMatchObject({ username, text });
-  const message = await response.json() as Schema<'ChatMessageDto'>;
-  expect(message.text).toBe(text);
-  expect(sends).toBe(1);
+  await expect(composer).toHaveValue('1\n2\n3\n4\n5');
+  expect(sends).toEqual([]);
+  // Blank lines are skipped; every other line keeps its spacing.
+  await composer.fill('  first  \n\nsecond\r\nthird');
+  await expect(page.getByTestId('composer-split')).toBeVisible();
+  const third = page.waitForResponse(response => new URL(response.url()).pathname === '/api/chat/private-messages'
+    && (response.request().postDataJSON() as { text: string }).text === 'third');
+  await composer.press('Control+Enter');
+  expect((await third).ok()).toBeTruthy();
+  expect(sends).toEqual(['  first  ', 'second', 'third']);
+  const bubbles = page.locator('.direct-message-row.mine');
+  await expect(bubbles).toHaveCount(1);
+  await expect(bubbles.locator('[data-message-id]')).toHaveCount(3);
   await page.reload();
-  await expect(page.locator('.chat-messages')).toContainText('before first second after');
-  const retained = await page.request.get(`/api/chat/conversations/${message.targetId}/messages`);
-  expect(retained.ok()).toBeTruthy();
-  expect((await retained.json()).items).toEqual(expect.arrayContaining([expect.objectContaining({ text })]));
+  await expect(bubbles).toHaveCount(1);
+  await expect(bubbles.locator('[data-message-id]')).toHaveCount(3);
 });
 
 test('keeps a delayed send response in its original conversation', async ({ page }) => {

@@ -50,7 +50,8 @@
   let daemonReachable = $derived(liveStatus === 'connected');
   let downloadCount = $derived(liveState.activitySummary.downloads);
   let uploadCount = $derived(liveState.activitySummary.uploads);
-  let unreadChats = $derived(Number(liveState.daemon?.chat.unreadPrivateMessageCount ?? 0) + Number(liveState.daemon?.chat.unreadRoomMessageCount ?? 0));
+  // Private messages and mentions of you in rooms, as the daemon notifies; other room messages count only in their room.
+  let unreadChats = $derived(Number(liveState.daemon?.notifications.unreadCount ?? 0));
   let newWishlistItems = $derived(Number(liveState.daemon?.wishlists?.newCount ?? 0));
   // Phones have no Wishlists tab; it is a view of Searches there, shown with the search bar.
   let shownPage = $derived<PageId>(phoneLayout.current && markedPage === 'wishlists' ? 'searches' : markedPage);
@@ -68,9 +69,17 @@
 
   function navigateByKey(event: KeyboardEvent): void {
     // The key test first: the blocked check searches the whole page.
-    if (event.repeat || !pressed(event, 'openPage') || keyboardShortcutsBlocked(event)) return;
-    const item = navigationItems[Number(event.key) - 1];
-    if (item) { event.preventDefault(); onnavigate(item.id); }
+    if (event.repeat) return;
+    if (pressed(event, 'openPage') && !keyboardShortcutsBlocked(event)) {
+      const item = navigationItems[Number(event.key) - 1];
+      if (item) { event.preventDefault(); onnavigate(item.id); }
+    } else if (pressed(event, 'focusFilter') && !keyboardShortcutsBlocked(event)) {
+      // The page's first shown filter; a filter kept behind a button opens.
+      const filter = [...document.querySelectorAll<HTMLElement>('[data-filter-shortcut]')].find(node => node.getClientRects().length);
+      if (!filter) return;
+      event.preventDefault();
+      if (filter instanceof HTMLInputElement) { filter.focus(); filter.select(); } else filter.click();
+    }
   }
 </script>
 

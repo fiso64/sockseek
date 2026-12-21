@@ -90,7 +90,7 @@ export async function deferInitialDaemonSnapshot(page: Page): Promise<() => void
 type FixtureCommand = `configuration:${boolean}:${boolean}:${boolean}` | `webui-settings:${'flat' | 'soft' | '2009'}:${'dark' | 'light' | 'auto'}:${'generic' | 'track' | 'album' | 'song-groups' | 'album-groups'}:${'relevance' | 'upload-speed' | 'queue-depth'}${'' | `:${boolean}:${boolean}`}` | `prune-search-results:${string}` | `wait-job-complete:${string}` | 'hold-download' | 'wait-download-started' | 'wait-search-started' | 'release-download' | 'reject-next-download' | 'report-peer-browses' | 'music-search'
   | 'retained-imports' | 'expire-search-views' | 'expire-job-previews' | 'forget-job-previews' | 'staged-rich-group-search' | 'local-group-library' | 'search-completions' | 'search-completions:covers' | 'search-completions-unchosen'
   | 'empty-search' | 'staged-search' | 'next-search-batch' | 'finish-search' | 'incoming-chat' | 'directory-selection-search' | 'hold-directory-browse' | 'release-directory-browse' | 'group-search' | 'rich-group-search' | 'album-group-search' | 'paged-album-group-search'
-  | 'fail-next-upload' | 'fail-next-peer-browse' | 'request-upload' | 'request-queued-upload' | 'release-upload' | 'incoming-room-chat' | 'seed-chat-history' | 'seed-chat-outage'
+  | 'fail-next-upload' | 'fail-next-peer-browse' | 'request-upload' | 'request-queued-upload' | 'release-upload' | 'incoming-room-chat' | 'room-member-away' | 'seed-chat-history' | 'seed-chat-outage'
   | 'album-art-search' | 'bare-filename-search' | 'hold-art-download' | 'release-art-download' | 'staged-conditioned-music-search' | 'mixed-album-group-search'
   | 'terminal-transfer-committed' | 'presence-away' | 'profile-peer-online' | 'manual-search-profiles'
   | 'showcase';

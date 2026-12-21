@@ -242,6 +242,15 @@ public sealed class ChatRuntimeTests
             joined.RoomId, null, 100, null, CancellationToken.None);
         Assert.AreEqual("Alice", members.Items.Single().Username);
         Assert.IsTrue(members.Complete);
+        // The server pushes status and share changes for room members unasked; a name no
+        // roster can hold is ignored rather than failing chat.
+        fake.RaiseUserStatus("bad\u0001name", UserPresence.Away);
+        fake.RaiseUserStatus("Alice", UserPresence.Away);
+        fake.RaiseUserStatistics(new UserStatistics("Alice", 2_000, 0, 30, 4));
+        await WaitUntilAsync(async () => (await chat.Rooms.GetRoomMembersAsync(
+            joined.RoomId, null, 100, null, CancellationToken.None)).Items.Single()
+            is { Presence: "Away", AverageSpeed: 2_000, FileCount: 30, DirectoryCount: 4 });
+        Assert.AreEqual(DaemonFeatureState.Ready, chat.GetState().State);
         fake.RaiseRoomJoined(
             "secret",
             new UserData("local", UserPresence.Online, 0, 0, 0, 0, "CH"));
@@ -272,6 +281,10 @@ public sealed class ChatRuntimeTests
             change.TargetId == joined.RoomId
             && change.Room?.Phase == ChatRoomJoinPhase.Disconnected
             && change.Room.MemberCount == 0));
+
+        // Leaving reads the room, so its mention does not wait in a list it has left.
+        await chat.LeaveRoomAsync(joined.RoomId, CancellationToken.None);
+        Assert.AreEqual(0, (await database.Host.Chat!.GetSummaryAsync("local")).UnreadNotifications);
     }
 
     [TestMethod]
@@ -430,6 +443,10 @@ public sealed class ChatRuntimeTests
             "joined", null, 1, CancellationToken.None);
 
         Assert.AreEqual(joined.RoomId, page.Items.Single().RoomId);
+        // Rooms known only from their history are not current.
+        PageDto<ChatRoomSummaryDto> current = await chat.Rooms.GetRoomSummariesAsync(
+            "current", null, 10, CancellationToken.None);
+        Assert.AreEqual(joined.RoomId, current.Items.Single().RoomId);
         await Assert.ThrowsExactlyAsync<ArgumentException>(() => chat.Rooms.GetAvailableRoomsAsync(
             null, "_w", 10, false, CancellationToken.None));
     }

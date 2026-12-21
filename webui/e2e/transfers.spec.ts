@@ -277,7 +277,9 @@ test('groups independent downloads by submission and keeps group actions isolate
 
   // The filter narrows the files, and what a folder's action covers, to what it shows.
   const cards = page.locator('.folder-item-card');
-  await page.getByTestId('transfers-filter-open').click();
+  // F opens the filter kept behind its button.
+  await page.keyboard.press('f');
+  await expect(page.locator('#downloads-filter')).toBeFocused();
   await page.locator('#downloads-filter').fill('two.TXT');
   await expect(cards.locator('.folder-file-row')).toHaveCount(1);
   await expect(cards.locator('mark.filter-match')).toHaveText('Two.txt');

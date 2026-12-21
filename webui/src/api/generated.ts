@@ -14282,9 +14282,14 @@ export interface components {
         RoomMemberDto: {
             username: string;
             presence: string;
-            countryCode?: null | string;
             isOwner: boolean;
             isOperator: boolean;
+            /** Format: int32 */
+            averageSpeed: number;
+            /** Format: int32 */
+            fileCount: number;
+            /** Format: int32 */
+            directoryCount: number;
         };
         RoomMemberPageDto: {
             items: components["schemas"]["RoomMemberDto"][];

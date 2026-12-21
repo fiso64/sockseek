@@ -443,8 +443,19 @@ export class DaemonApiClient {
     return this.http.get(`/chat/conversations${queryString({ cursor, limit })}`, signal);
   }
 
-  getChatRooms(cursor?: string | null, limit = defaultPageSize, signal?: AbortSignal): Promise<Schema<'PageDtoOfChatRoomSummaryDto'>> {
-    return this.http.get(`/chat/rooms${queryString({ cursor, limit })}`, signal);
+  getAvailableRooms(refresh = false, signal?: AbortSignal): Promise<Schema<'AvailableRoomPageDto'>> {
+    // The daemon keeps the whole server room list; one page holds all of it.
+    return this.http.get(`/chat/rooms/available${queryString({ limit: 20_000, refresh })}`, signal);
+  }
+
+  /** Everyone in a joined room: the daemon keeps the whole roster, and one page holds it. */
+  getRoomMembers(roomId: string, signal?: AbortSignal): Promise<Schema<'RoomMemberPageDto'>> {
+    return this.http.get(`/chat/rooms/${encodeURIComponent(roomId)}/members${queryString({ limit: 20_000 })}`, signal);
+  }
+
+  /** The rooms kept or occupied now, not those left. */
+  getCurrentChatRooms(cursor?: string | null, limit = defaultPageSize, signal?: AbortSignal): Promise<Schema<'PageDtoOfChatRoomSummaryDto'>> {
+    return this.http.get(`/chat/rooms${queryString({ state: 'current', cursor, limit })}`, signal);
   }
 
   getConversationSnapshot(conversationId: string, signal?: AbortSignal): Promise<StateSnapshotDto> {

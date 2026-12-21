@@ -22302,7 +22302,10 @@
           "username",
           "presence",
           "isOwner",
-          "isOperator"
+          "isOperator",
+          "averageSpeed",
+          "fileCount",
+          "directoryCount"
         ],
         "type": "object",
         "properties": {
@@ -22312,17 +22315,23 @@
           "presence": {
             "type": "string"
           },
-          "countryCode": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
           "isOwner": {
             "type": "boolean"
           },
           "isOperator": {
             "type": "boolean"
+          },
+          "averageSpeed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "fileCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "directoryCount": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

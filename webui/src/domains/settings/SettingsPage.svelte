@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { keyboardList } from '../../lib/keyboard';
   import { onDestroy, tick, untrack } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
   import { DaemonApiError, DaemonHttpClient } from '../../api/http';
@@ -303,31 +304,32 @@
 {:else}
 <div class="settings-layout">
   <div class="settings-side">
-    {#if settings}<ResultFilterControl bind:value={() => query, search} placeholder="Search settings…" ariaLabel="Search settings" />{/if}
-    <nav bind:this={categories} aria-label="Setting categories">
+    {#if settings}<ResultFilterControl id="settings-search" bind:value={() => query, search} placeholder="Search settings…" ariaLabel="Search settings" />{/if}
+    <nav bind:this={categories} aria-label="Setting categories"
+      use:keyboardList={{ scope: 'settings', revision: [matches, filtering, modifiedCount], field: 'settings-search', contained: true }}>
       {#if filtering}
-        <button class="choice" class:active={selected === null} type="button" onclick={() => choose(null)}>
+        <button class="choice" class:active={selected === null} type="button" data-keyboard-item="all" onclick={() => choose(null)}>
           <span>All results</span><small>{[...matches.values()].reduce((sum, entries) => sum + entries.length, 0)}</small>
         </button>
       {/if}
       {#each matches as [group, entries] (group)}
         {#if entries.length || !filtering}
-          <button class="choice" class:active={selected === group} type="button" data-category={group} onclick={() => choose(group)}>
+          <button class="choice" class:active={selected === group} type="button" data-category={group} data-keyboard-item={group} onclick={() => choose(group)}>
             <span>{group}</span>{#if filtering}<small>{entries.length}</small>{/if}
           </button>
         {/if}
       {/each}
       {#if modifiedCount}
-        <button class="choice" class:active={onlyModified} id="settings-modified-only" type="button" aria-pressed={onlyModified}
+        <button class="choice" class:active={onlyModified} id="settings-modified-only" type="button" data-keyboard-item="modified" aria-pressed={onlyModified}
           onclick={() => { modifiedOnly = !onlyModified; resultCategory = null; }}><span>Changed here</span><small>{modifiedCount}</small></button>
       {/if}
       {#if !filtering}
         {#if matches.size}<div class="settings-separator" role="separator"></div>{/if}
         {#each extras as { id, label } (id)}
-          <button class="choice" class:active={extra === id} type="button" data-category={id} onclick={() => oncategorychange(id)}><span>{label}</span></button>
+          <button class="choice" class:active={extra === id} type="button" data-category={id} data-keyboard-item={id} onclick={() => oncategorychange(id)}><span>{label}</span></button>
         {/each}
         <div class="settings-separator" role="separator"></div>
-        <a class="choice" href={manualUrl()} target="_blank" rel="noopener"><span>Documentation</span><Icon name="book" /></a>
+        <a class="choice" href={manualUrl()} target="_blank" rel="noopener" data-keyboard-item="documentation"><span>Documentation</span><Icon name="book" /></a>
       {/if}
     </nav>
     {#if settings?.policy === 'prefer-config'}<p class="settings-policy">The config file takes precedence over changes made here.</p>{/if}

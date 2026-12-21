@@ -40,6 +40,10 @@ interface KeyboardListOptions {
   retrieve?: () => void;
   horizontal?: (direction: -1 | 1) => void;
   loadPage?: (key: string) => void;
+  /** The id of a field above the list, such as its filter: Down enters the list, Up from its first row returns. */
+  field?: string;
+  /** Takes keys only while focus is in the list or its field, for a list that shares its page. */
+  contained?: boolean;
 }
 
 /** Navigate rendered rows in display order, including branch-local page boundaries.
@@ -59,22 +63,27 @@ export function keyboardList(root: HTMLElement, initial: KeyboardListOptions) {
     && performance.now() - released.at < 500 && target instanceof Element
     && target.closest('[data-keyboard-item]') === released.item);
   let disposed = false;
+  // A row may already be marked current, such as the open page; the cursor leaves that mark alone.
+  let ownsAriaCurrent = false;
 
   function mark(item: HTMLElement | null, highlight = true): void {
     if (current !== item) {
       current?.classList.remove('keyboard-current');
-      current?.removeAttribute('aria-current');
+      if (ownsAriaCurrent) current?.removeAttribute('aria-current');
       current = item;
+      ownsAriaCurrent = Boolean(item && !item.hasAttribute('aria-current'));
+      if (ownsAriaCurrent) item!.setAttribute('aria-current', 'true');
     }
     current?.classList.toggle('keyboard-current', highlight);
-    current?.setAttribute('aria-current', 'true');
   }
 
   function focus(item: HTMLElement, first = false): void {
     mark(item);
-    const target = item.querySelector<HTMLElement>('[data-keyboard-focus]') ?? item;
+    // A row that is no control of its own takes focus at its first one, such as a username.
+    const target = item.querySelector<HTMLElement>('[data-keyboard-focus]')
+      ?? (item.matches('[tabindex], button, a[href]') ? item : item.querySelector<HTMLElement>('button, a[href], [tabindex="0"]')) ?? item;
     target.focus({ preventScroll: true });
-    if (first) root.closest('.page-content')?.scrollTo({ top: 0 });
+    if (first && !options.contained) root.closest('.page-content')?.scrollTo({ top: 0 });
     else item.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
@@ -215,22 +224,52 @@ export function keyboardList(root: HTMLElement, initial: KeyboardListOptions) {
     released = item ? { item, at: performance.now() } : null;
   }
 
+  const fieldElement = () => options.field ? document.getElementById(options.field) : null;
+  const firstRow = () => entries().find(row => row.dataset.keyboardItem !== undefined);
+  const lastRow = () => entries().reverse().find(row => row.dataset.keyboardItem !== undefined);
+
   function keydown(event: KeyboardEvent): void {
     released = null;
+    if (options.enabled === false || event.defaultPrevented || event.isComposing) return;
+    const field = fieldElement();
+    if (field && event.target === field) {
+      const row = event.key === 'ArrowDown' && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey ? firstRow() : null;
+      if (row) { event.preventDefault(); pending = null; startAt(row); focus(row, true); }
+      return;
+    }
+    if (options.contained && (!(event.target instanceof Node && root.contains(event.target)) || keyboardTargetIsEditing(event.target))) return;
     const arrow = event.key === 'ArrowDown' || event.key === 'ArrowUp';
     const extend = Boolean(options.beginRange && event.shiftKey && arrow);
     // The key test first: the blocked check searches the whole page.
     const retrieve = pressed(event, 'retrieveFolders');
-    if (!arrow && !retrieve && !['Escape', 'ArrowLeft', 'ArrowRight', 'Enter', 'Tab', ' '].includes(event.key)) return;
-    if (options.enabled === false || keyboardShortcutsBlocked(event, extend, extend)) return;
-    if (event.key === 'Escape' && current && !document.querySelector('[role="menu"]')) {
+    if (!arrow && !retrieve && !['Escape', 'ArrowLeft', 'ArrowRight', 'Enter', 'Tab', ' ', 'Home', 'End'].includes(event.key)) return;
+    // A contained list takes its keys even in a dialog, since focus is in it.
+    if (options.contained ? (event.ctrlKey && !extend) || (event.metaKey && !extend) || event.altKey
+      : keyboardShortcutsBlocked(event, extend, extend)) return;
+    // In a dialog, Escape is the dialog's to close it.
+    if (event.key === 'Escape' && current && !document.querySelector('[role="menu"]') && !root.closest('[role="dialog"]')) {
       event.preventDefault();
       pending = null;
       startAt(null);
       if (document.activeElement instanceof HTMLElement && current.contains(document.activeElement)) document.activeElement.blur();
       mark(null);
+    } else if ((event.key === 'Home' || event.key === 'End') && current && !event.shiftKey) {
+      const row = event.key === 'Home' ? firstRow() : lastRow();
+      if (!row) return;
+      event.preventDefault();
+      pending = null;
+      startAt(row);
+      focus(row, event.key === 'Home');
     } else if (arrow) {
       const found = neighbour(event.key === 'ArrowDown' ? 1 : -1);
+      if (!found && event.key === 'ArrowUp' && current && !extend && field) {
+        event.preventDefault();
+        pending = null;
+        startAt(null);
+        mark(null);
+        field.focus();
+        return;
+      }
       if (!found) return;
       const next = found.row;
       event.preventDefault();
@@ -316,6 +355,79 @@ export function keyboardList(root: HTMLElement, initial: KeyboardListOptions) {
       window.removeEventListener('pointerdown', pointerdown);
       window.removeEventListener('pointerup', pointerup);
       window.removeEventListener('pointercancel', pointerup);
+    },
+  };
+}
+
+interface ResultListOptions {
+  /** The id of the field whose text the list shows results for. */
+  field: string;
+  /** The shown results: the cursor returns to the first when they change with the field's text. */
+  revision: unknown;
+}
+
+/**
+ * The results a filter field lists below it, as a suggestion list: while the field has focus,
+ * the first shown result is current, the arrows move through them and Enter opens the current
+ * one. Results are the root's `[data-result]` elements; Enter clicks a result's
+ * `[data-keyboard-focus]`, its first control, or the result itself.
+ */
+export function resultList(root: HTMLElement, initial: ResultListOptions) {
+  let options = initial;
+  let current: HTMLElement | null = null;
+  let text: string | null = null;
+  let disposed = false;
+  const field = () => document.getElementById(options.field) as HTMLInputElement | null;
+  const results = () => [...root.querySelectorAll<HTMLElement>('[data-result]')].filter(item => item.getClientRects().length > 0);
+
+  function show(item: HTMLElement | null): void {
+    current?.classList.remove('result-current');
+    current = item;
+    current?.classList.add('result-current');
+    current?.scrollIntoView({ block: 'nearest' });
+  }
+  /** Keeps the current result while it is shown and the text is unchanged; otherwise the first. */
+  function reconcile(): void {
+    const input = field();
+    if (!input || document.activeElement !== input) { show(null); text = null; return; }
+    const shown = results();
+    if (input.value !== text || !current || !shown.includes(current)) show(shown[0] ?? null);
+    else current.classList.add('result-current');
+    text = input.value;
+  }
+  function keydown(event: KeyboardEvent): void {
+    if (event.target !== field() || event.defaultPrevented || event.isComposing
+      || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const shown = results();
+    if (!shown.length) return;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      const index = current ? shown.indexOf(current) : -1;
+      show(shown[(index + (event.key === 'ArrowDown' ? 1 : shown.length - 1) + (index < 0 && event.key === 'ArrowUp' ? 1 : 0)) % shown.length]!);
+    } else if (event.key === 'Enter' && current && shown.includes(current)) {
+      event.preventDefault();
+      const target = current.querySelector<HTMLElement>('[data-keyboard-focus]')
+        ?? (current.matches('button, a[href]') ? current : current.querySelector<HTMLElement>('button, a[href], [role="button"]')) ?? current;
+      target.click();
+      // Chosen: the field lets go, unless choosing moved focus on, as into a menu.
+      if (document.activeElement === event.target) (event.target as HTMLElement).blur();
+    }
+  }
+  const focusChange = () => queueMicrotask(() => { if (!disposed) reconcile(); });
+  document.addEventListener('keydown', keydown, true);
+  document.addEventListener('focusin', focusChange);
+  document.addEventListener('focusout', focusChange);
+  return {
+    update(next: ResultListOptions) {
+      options = next;
+      void tick().then(() => { if (!disposed) reconcile(); });
+    },
+    destroy() {
+      disposed = true;
+      show(null);
+      document.removeEventListener('keydown', keydown, true);
+      document.removeEventListener('focusin', focusChange);
+      document.removeEventListener('focusout', focusChange);
     },
   };
 }

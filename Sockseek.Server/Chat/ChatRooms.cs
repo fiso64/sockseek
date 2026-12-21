@@ -504,16 +504,34 @@ public sealed class ChatRooms : IDisposable
         }
     }
 
-    internal async Task RosterJoinedAsync(string roomName, RoomMemberDto member, CancellationToken cancellationToken)
-    {
-        UpdateRoster(roomName, member.Username, member);
-        await PublishRoomByNameAsync(roomName, cancellationToken).ConfigureAwait(false);
-    }
+    // Roster changes are published with the next drained ingress batch, once per room.
+    internal void RosterJoined(string roomName, RoomMemberDto member)
+        => UpdateRoster(roomName, member.Username, member);
 
-    internal async Task RosterLeftAsync(string roomName, string username, CancellationToken cancellationToken)
+    internal void RosterLeft(string roomName, string username)
+        => UpdateRoster(roomName, username, member: null);
+
+    /// <summary>
+    /// Applies a status or statistics change the server pushes for a user in our rooms
+    /// to every room roster that lists them.
+    /// </summary>
+    internal void MemberChanged(string username, Func<RoomMemberDto, RoomMemberDto> change)
     {
-        UpdateRoster(roomName, username, member: null);
-        await PublishRoomByNameAsync(roomName, cancellationToken).ConfigureAwait(false);
+        string memberKey = ChatIdentity.ValidateUsername(username);
+        lock (stateGate)
+        {
+            foreach (var (roomKey, session) in roomSessions)
+            {
+                if (!session.Members.TryGetValue(memberKey, out RoomMemberDto? member))
+                    continue;
+                RoomMemberDto changed = change(member);
+                if (changed == member)
+                    continue;
+                session.Members = session.Members.SetItem(memberKey, changed);
+                session.MemberRevision++;
+                dirtyRoomKeys.Add(roomKey);
+            }
+        }
     }
 
     private void UpdateRoster(string roomName, string username, RoomMemberDto? member)
@@ -544,6 +562,7 @@ public sealed class ChatRooms : IDisposable
             }
             ApplyRosterMutationLocked(session, mutation);
             session.MemberRevision++;
+            dirtyRoomKeys.Add(roomKey);
         }
     }
 
@@ -790,11 +809,13 @@ public sealed class ChatRooms : IDisposable
         => new(
             user.Username,
             user.Status.ToString(),
-            user.CountryCode,
             owner is not null
                 && ChatIdentity.ValidateUsername(owner) == ChatIdentity.ValidateUsername(user.Username),
             operators.Any(item =>
-                ChatIdentity.ValidateUsername(item) == ChatIdentity.ValidateUsername(user.Username)));
+                ChatIdentity.ValidateUsername(item) == ChatIdentity.ValidateUsername(user.Username)),
+            user.AverageSpeed,
+            user.FileCount,
+            user.DirectoryCount);
 
     private static RosterSnapshot BuildRosterSnapshot(RoomData joined)
     {
@@ -885,6 +906,9 @@ public sealed class ChatRooms : IDisposable
         {
             null or "" => static _ => true,
             "desired" => static room => room.Desired,
+            // Rooms kept or occupied now, or whose join or leave failed; a left room stays known for its history.
+            "current" => static room => room.Desired || room.Phase is ChatRoomJoinPhase.Joined
+                or ChatRoomJoinPhase.Joining or ChatRoomJoinPhase.Leaving or ChatRoomJoinPhase.Failed,
             "joined" => static room => room.Phase == ChatRoomJoinPhase.Joined,
             "failed" => static room => room.Phase == ChatRoomJoinPhase.Failed,
             "disconnected" => static room => room.Phase == ChatRoomJoinPhase.Disconnected,

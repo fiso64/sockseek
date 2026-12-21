@@ -64,9 +64,11 @@ public sealed record ChatRoomSummaryDto(
 public sealed record RoomMemberDto(
     string Username,
     string Presence,
-    string? CountryCode,
     bool IsOwner,
-    bool IsOperator);
+    bool IsOperator,
+    int AverageSpeed,
+    int FileCount,
+    int DirectoryCount);
 
 public sealed record RoomMemberPageDto(
     IReadOnlyList<RoomMemberDto> Items,

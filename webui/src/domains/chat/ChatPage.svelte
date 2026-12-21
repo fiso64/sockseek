@@ -4,6 +4,7 @@
   import EmptyState from '../../components/EmptyState.svelte';
   import LoadingIndicator from '../../components/LoadingIndicator.svelte';
   import { randomUUID } from '../../app/uuid';
+  import { appPath, routePathname } from '../../app/paths';
   import { onMount, tick, untrack } from 'svelte';
   import type { ChatMessageDto, ChatRoomSummaryDto, ChatTargetSnapshotDto, ConversationSummaryDto, Schema } from '../../api/types';
   import { wireInteger } from '../../api/types';
@@ -15,12 +16,19 @@
   import Icon from '../../components/Icon.svelte';
   import LinkifiedText from '../../components/LinkifiedText.svelte';
   import UsernameLink from '../../components/UsernameLink.svelte';
+  import { filterPattern, matchedText } from '../../components/MatchedText.svelte';
   import LoadMoreButton from '../../components/LoadMoreButton.svelte';
+  import RoomBrowser from './RoomBrowser.svelte';
+  import RoomMembers from './RoomMembers.svelte';
+  import { RoomRoster, type RoomMember } from './room-roster.svelte';
   import MutationStatus, { type MutationState } from '../../components/MutationStatus.svelte';
   import MenuButton from '../../components/MenuButton.svelte';
   import { contextMenu, copyEntry, type MenuEntries } from '../../lib/menu.svelte';
+  import { keyboardList } from '../../lib/keyboard';
+  import ResultFilterControl from '../../components/ResultFilterControl.svelte';
   import { userSubmenu } from '../users/user-menu';
-  import { type ChatTarget as Target, type createChatDrafts, mergeMessages, snapshotNeedsHistory, startsNewDay, chatDayLabel } from './messages';
+  import { type ChatTarget as Target, type createChatDrafts, mergeMessages, snapshotNeedsHistory, startsNewDay, chatDayLabel,
+    continuesFrom, burstWindowMs, roomGroupWindowMs, maximumSendLines, sendLines } from './messages';
   type ChatList = 'rooms' | 'conversations';
   const chatLists: ChatList[] = ['conversations', 'rooms'];
 
@@ -57,6 +65,10 @@
   let messagesLoading = $state(false);
   let targetError = $state<Error | null>(null);
   let draft = $derived(target ? drafts.text.get(draftKey(target)) ?? '' : '');
+  let draftLineCount = $derived(sendLines(draft).length);
+  // Enter was pressed with the box full: the note says why no line was added, until the next edit.
+  let lineLimitHit = $state(false);
+  let draftOverLimit = $derived(lineLimitHit || draftLineCount > maximumSendLines);
   function setDraft(text: string): void {
     if (!target) return;
     const key = draftKey(target);
@@ -64,8 +76,44 @@
     else drafts.text.delete(key);
   }
   let composerTextarea = $state<HTMLTextAreaElement | null>(null);
-  let adding = $state<'room' | 'user' | null>(null);
+  // A room's name being typed after "@": where the "@" is, and what follows it up to the caret.
+  let mention = $state<{ start: number; end: number; query: string } | null>(null);
+  let mentionIndex = $state(0);
+  const roster = new RoomRoster();
+  let adding = $state<'user' | null>(null);
   let addDraft = $state('');
+  let browsingRooms = $state(false);
+  // Narrows the rooms and conversations listed; the loaded ones, which is all but the oldest of many.
+  let destinationFilter = $state('');
+  let destinationHighlight = $derived(filterPattern(destinationFilter));
+  let destinationNeedle = $derived(destinationFilter.trim().toLocaleLowerCase());
+  let destinations = $state<HTMLElement>();
+  /** Enter in the filter opens the first room or user it lists. */
+  function openFirstDestination(event: KeyboardEvent): void {
+    if (event.key !== 'Enter' || event.isComposing || !destinationNeedle) return;
+    const row = destinations?.querySelector<HTMLElement>('[data-keyboard-item]');
+    if (!row) return;
+    event.preventDefault();
+    (row.querySelector<HTMLElement>('[data-keyboard-focus]') ?? row).click();
+  }
+  const listed = (name: string) => !destinationNeedle || name.toLocaleLowerCase().includes(destinationNeedle);
+  // A wide thread keeps a room's members beside it unless put away; a narrow one, and phones,
+  // open them over the messages when asked.
+  const membersHiddenKey = 'sockseek.chat.membersHidden';
+  let membersHidden = $state((() => { try { return localStorage.getItem(membersHiddenKey) === 'true'; } catch { return false; } })());
+  let membersSheet = $state(false);
+  let threadWidth = $state(0);
+  let membersOver = $derived(phoneLayout.current || threadWidth < 720);
+  let membersShown = $derived(membersOver ? membersSheet : !membersHidden);
+  function showMembers(show: boolean): void {
+    if (membersOver) { membersSheet = show; return; }
+    membersHidden = !show;
+    try {
+      if (show) localStorage.removeItem(membersHiddenKey);
+      else localStorage.setItem(membersHiddenKey, 'true');
+    } catch { /* Storage unavailable: the choice lasts until reload. */ }
+  }
+  let joinedRoomNames = $derived(new Set(rooms.filter(room => room.desired).map(room => room.name)));
   let messagesElement = $state<HTMLDivElement | null>(null);
   let mutation = $state<MutationState>({ phase: 'idle' });
   let activeSubscription: (() => Promise<void>) | null = null;
@@ -86,10 +134,27 @@
 
   let activeConversation = $derived.by(() => { const current = target; return current?.kind === 'conversation' ? conversations.find((item) => item.conversationId === current.id) ?? targetSnapshot?.conversation ?? null : null; });
   let activeRoom = $derived.by(() => { const current = target; return current?.kind === 'room' ? rooms.find((item) => item.roomId === current.id) ?? targetSnapshot?.room ?? null : null; });
+  let mentionMatches = $derived(activeRoom && mention ? roster.match(mention.query, 8) : []);
+  // The roster follows the room while its members or a completion show; otherwise it is left as last read.
+  $effect(() => {
+    if (activeRoom) roster.update(activeRoom.roomId, Number(activeRoom.memberRevision), membersShown || mention !== null);
+  });
+  onMount(() => () => roster.dispose());
   let activeUsername = $derived(target && target.kind !== 'room' ? target.username : null);
   let activeUserBlocked = $derived(activeConversation?.privateMessagesBlocked ?? false);
   const presence = userPresence(() => activeUsername, () => liveClient, () => liveStatus);
   let activeMessages = $derived(mergeMessages(historicalMessages, targetSnapshot?.messages ?? []));
+  // A private chat's messages sent together, each run starting at its index in the thread. The
+  // window counts from a run's first message, so a steady stream does not become one bubble.
+  let bursts = $derived.by(() => {
+    const runs: { start: number; messages: ChatMessageDto[] }[] = [];
+    activeMessages.forEach((message, index) => {
+      const run = runs.at(-1);
+      if (run && continuesFrom(run.messages[0], message, burstWindowMs)) run.messages.push(message);
+      else runs.push({ start: index, messages: [message] });
+    });
+    return runs;
+  });
   // Chat that has never been connected has no lists to load. That is a state to wait in, not a
   // failure to report: the lists are asked for again as the daemon's state changes.
   let awaitingChat = $derived(!!listsError && !targetError && liveStatus === 'connected' && !!runtime && runtime.state !== 'Ready');
@@ -174,7 +239,7 @@
         const loadedCount = kind === 'rooms' ? rooms.length : conversations.length;
         const limit = reset ? Math.max(defaultPageSize, loadedCount) : defaultPageSize;
         const result = kind === 'rooms'
-          ? await daemonApi.getChatRooms(reset ? null : roomCursor, limit)
+          ? await daemonApi.getCurrentChatRooms(reset ? null : roomCursor, limit)
           : await daemonApi.getConversations(reset ? null : conversationCursor, limit);
         if (disposed || request !== listRevisions[kind]) return;
         if (kind === 'conversations') {
@@ -188,11 +253,9 @@
           conversationCursor = page.nextCursor ?? null;
         } else {
           const page = result as Schema<'PageDtoOfChatRoomSummaryDto'>;
-          const selected = activeRoom;
-          rooms = reset
-            ? mergeFirstPage(page.items, selected ? [selected] : [], item => item.roomId)
-            : mergeBy(rooms, page.items, item => item.roomId);
+          rooms = reset ? keepNewerRooms(page.items) : mergeBy(rooms, page.items, item => item.roomId);
           roomCursor = page.nextCursor ?? null;
+          leaveUnlistedRoom();
         }
         loadedLists.add(kind);
       } catch (cause) {
@@ -246,7 +309,7 @@
     try {
       const results = await Promise.allSettled(kinds.map(async (kind) => ({
         kind,
-        page: kind === 'rooms' ? await daemonApi.getChatRooms(null) : await daemonApi.getConversations(null),
+        page: kind === 'rooms' ? await daemonApi.getCurrentChatRooms(null) : await daemonApi.getConversations(null),
       })));
       if (disposed) return;
       for (let index = 0; index < results.length; index++) {
@@ -260,8 +323,9 @@
           listErrors = { ...listErrors, [kind]: asError(result.reason) };
         } else if (result.value.kind === 'rooms') {
           const page = result.value.page as Schema<'PageDtoOfChatRoomSummaryDto'>;
-          rooms = mergeFirstPage(page.items, rooms, (item) => item.roomId);
+          rooms = keepNewerRooms(page.items);
           if (!loadedLists.has(kind)) roomCursor = page.nextCursor ?? null;
+          leaveUnlistedRoom();
         } else {
           const page = result.value.page as Schema<'PageDtoOfConversationSummaryDto'>;
           conversations = mergeFirstPage(page.items, conversations, (item) => item.conversationId);
@@ -409,6 +473,9 @@
   // the conversation row replaces it.
   let newChats = $derived([...drafts.newChats].filter(username =>
     !conversations.some(item => item.username === username)));
+  let shownRooms = $derived(destinationNeedle ? rooms.filter(room => listed(room.name)) : rooms);
+  let shownNewChats = $derived(destinationNeedle ? newChats.filter(listed) : newChats);
+  let shownConversations = $derived(destinationNeedle ? conversations.filter(conversation => listed(conversation.username)) : conversations);
   $effect(() => {
     for (const username of drafts.newChats)
       if (conversations.some(item => item.username === username)) untrack(() => drafts.newChats.delete(username));
@@ -426,6 +493,12 @@
     activeSubscription = null;
     target = next;
     drafts.selected = next;
+    lineLimitHit = false;
+    mention = null;
+    // A user's chat link stays only while that chat is open, so a reload reopens what was chosen last.
+    const routed = /^\/chat\/users\/([^/]+)/.exec(routePathname())?.[1];
+    if (routed && !(next && next.kind !== 'room' && encodeURIComponent(next.username) === routed))
+      history.replaceState(history.state, '', appPath('/chat'));
     targetSnapshot = null;
     historicalMessages = [];
     historyBoundary = undefined;
@@ -475,9 +548,12 @@
       historicalMessages = mergeMessages(page.items, historicalMessages);
       messageCursor = page.nextCursor ?? null;
       await tick();
+      // Found again by its message: older messages can join its bubble, which then renders anew.
+      const anchorId = anchor?.dataset.messageId;
+      const moved = anchorId ? container?.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(anchorId)}"]`) : null;
       if (revision === selectionRevision && request === activation && container === messagesElement
-          && container && anchor?.isConnected && anchorTop !== undefined) {
-        container.scrollTop += anchor.getBoundingClientRect().top - anchorTop;
+          && container && moved && anchorTop !== undefined) {
+        container.scrollTop += moved.getBoundingClientRect().top - anchorTop;
       }
     } catch (cause) { if (revision === selectionRevision && request === activation) targetError = asError(cause); }
     finally { if (revision === selectionRevision && request === activation) messagesLoading = false; }
@@ -497,59 +573,93 @@
   async function sendMessage(): Promise<void> {
     const text = draft;
     if (!text.trim() || !target || composerDisabled || mutation.phase === 'pending') return;
-    if (!acceptComposerText(text)) return;
+    // Soulseek messages cannot hold line breaks: each line goes out as its own message, in order.
+    const lines = sendLines(text);
+    if (lines.length > maximumSendLines) {
+      mutation = { phase: 'rejected', label: `Up to ${maximumSendLines} lines can be sent at once.` };
+      return;
+    }
     const selected = target;
     const revision = selectionRevision;
     const key = draftKey(selected);
+    // A retry of an unconfirmed send reuses its identity, so the daemon sends it once.
     const retry = drafts.unconfirmed.get(key);
-    const messageId = retry?.text === text ? retry.id : randomUUID();
-    drafts.unconfirmed.set(key, { text, id: messageId });
+    let messageId = retry?.text === lines.join('\n') ? retry.id : randomUUID();
     mutation = { phase: 'pending', label: 'Sending…' };
     setDraft('');
-    try {
-      const message = selected.kind === 'draft'
-        ? await daemonApi.sendPrivateMessage(selected.username, text, messageId)
-        : selected.kind === 'conversation'
-          ? await daemonApi.sendConversationMessage(selected.id, text, messageId)
-          : await daemonApi.sendRoomMessage(selected.id, text, messageId);
-      if (drafts.unconfirmed.get(key)?.id === messageId) drafts.unconfirmed.delete(key);
-      if (revision !== selectionRevision) return;
-      historicalMessages = mergeMessages(historicalMessages, [message]);
-      mutation = { phase: message.state === 'Failed' ? 'rejected' : 'succeeded', label: message.state === 'Failed' ? 'Message failed' : 'Message sent', detail: message.failureReason ?? undefined };
-      if (selected.kind === 'draft') {
-        const username = selected.username;
-        await loadLists(true, ['conversations']);
-        if (revision !== selectionRevision) return;
-        const created = conversations.find((item) => item.conversationId === message.targetId || item.username === username);
-        if (created) selectTarget(conversationTarget(created));
+    let failed: ChatMessageDto | undefined;
+    let last: ChatMessageDto | undefined;
+    for (let index = 0; index < lines.length; index++) {
+      const line = lines[index]!;
+      // Until confirmed, this line and those after it are what a retry sends.
+      const unsent = lines.slice(index).join('\n');
+      drafts.unconfirmed.set(key, { text: unsent, id: messageId });
+      try {
+        last = selected.kind === 'room'
+          ? await daemonApi.sendRoomMessage(selected.id, line, messageId)
+          : selected.kind === 'conversation'
+            ? await daemonApi.sendConversationMessage(selected.id, line, messageId)
+            : await daemonApi.sendPrivateMessage(selected.username, line, messageId);
+      } catch (cause) {
+        if (drafts.unconfirmed.get(key)?.id !== messageId) return;
+        if (!drafts.text.has(key)) drafts.text.set(key, unsent);
+        if (revision === selectionRevision)
+          mutation = { phase: 'rejected', label: 'Send unconfirmed', detail: asError(cause).message };
+        return;
       }
-      scheduleScrollToBottom();
-    } catch (cause) {
-      if (drafts.unconfirmed.get(key)?.id !== messageId) return;
-      if (!drafts.text.has(key)) drafts.text.set(key, text);
-      if (revision !== selectionRevision) return;
-      mutation = { phase: 'rejected', label: 'Send unconfirmed', detail: asError(cause).message };
+      if (drafts.unconfirmed.get(key)?.id === messageId) drafts.unconfirmed.delete(key);
+      if (last.state === 'Failed') failed ??= last;
+      if (revision === selectionRevision) historicalMessages = mergeMessages(historicalMessages, [last]);
+      messageId = randomUUID();
     }
+    if (revision !== selectionRevision || !last) return;
+    const plural = lines.length > 1;
+    mutation = failed
+      ? { phase: 'rejected', label: plural ? 'A message failed' : 'Message failed', detail: failed.failureReason ?? undefined }
+      : { phase: 'succeeded', label: plural ? 'Messages sent' : 'Message sent' };
+    if (selected.kind === 'draft') {
+      const username = selected.username;
+      const targetId = last.targetId;
+      await loadLists(true, ['conversations']);
+      if (revision !== selectionRevision) return;
+      const created = conversations.find((item) => item.conversationId === targetId || item.username === username);
+      if (created) selectTarget(conversationTarget(created));
+    }
+    scheduleScrollToBottom();
   }
 
-  async function joinRoom(): Promise<void> {
-    const name = addDraft.trim();
-    if (!name) return;
+  /** Joins the room, or opens it when already joined. Resolves to why it could not. */
+  async function joinRoom(name: string): Promise<Error | null> {
+    name = name.trim();
+    if (!name) return null;
+    // A left room stays listed for its history; choosing it joins again.
+    const existing = rooms.find(room => room.name === name && room.desired);
+    if (existing) {
+      browsingRooms = false;
+      selectTarget({ kind: 'room', id: existing.roomId });
+      showThread();
+      return null;
+    }
     mutation = { phase: 'pending', label: 'Joining room…' };
     try {
       const room = await daemonApi.joinRoom(name);
       rooms = mergeBy([], [room, ...rooms], (item) => item.roomId);
-      adding = null;
-      addDraft = '';
+      // Supersedes a list read from before the join, which would close the room again.
+      void loadLists(true, ['rooms']);
+      browsingRooms = false;
       selectTarget({ kind: 'room', id: room.roomId });
       showThread();
       mutation = { phase: 'succeeded', label: 'Room joined' };
-    } catch (cause) { mutation = { phase: 'rejected', label: 'Join failed', detail: asError(cause).message }; }
+      return null;
+    } catch (cause) {
+      const error = asError(cause);
+      mutation = { phase: 'rejected', label: 'Join failed', detail: error.message };
+      return error;
+    }
   }
 
   function submitAdd(): void {
-    if (adding === 'room') void joinRoom();
-    else if (adding === 'user') { openOrCreateConversation(addDraft); addDraft = ''; adding = null; showThread(); }
+    if (adding === 'user') { openOrCreateConversation(addDraft); addDraft = ''; adding = null; showThread(); }
   }
 
   function showThread(open = true): void {
@@ -605,7 +715,24 @@
 
   function updateTargetSummary(value: ChatTargetSnapshotDto | null): void {
     if (value?.conversation) conversations = mergeBy(conversations, [value.conversation], (item) => item.conversationId);
-    if (value?.room) rooms = mergeBy(rooms, [value.room], (item) => item.roomId);
+    // Only the room list adds rooms: a snapshot of a room left elsewhere must not bring it back.
+    const room = value?.room;
+    if (room) rooms = rooms.map(item => item.roomId === room.roomId ? room : item);
+  }
+
+  // The current rooms are few enough for one page, so a fresh page is the whole list.
+  function keepNewerRooms(fresh: ChatRoomSummaryDto[]): ChatRoomSummaryDto[] {
+    const loaded = new Map(rooms.map(item => [item.roomId, item]));
+    return fresh.map(item => {
+      const previous = loaded.get(item.roomId);
+      return previous && wireInteger(previous.revision) > wireInteger(item.revision) ? previous : item;
+    });
+  }
+
+  // A room left from another client closes here too.
+  function leaveUnlistedRoom(): void {
+    const current = target;
+    if (current?.kind === 'room' && !roomCursor && !rooms.some(item => item.roomId === current.id)) selectTarget(null);
   }
 
   function atLatestMessage(): boolean {
@@ -617,7 +744,9 @@
     // A list-only phone layout hides the thread; nothing in it has been seen.
     if (!value || !atLatestMessage() || document.visibilityState !== 'visible' || !messagesElement?.checkVisibility()) return;
     const last = value.messages.at(-1);
-    if (!last || messagesElement?.lastElementChild?.getAttribute('data-message-id') !== last.messageId) return;
+    const shown = messagesElement?.lastElementChild;
+    const lastShown = shown?.hasAttribute('data-message-id') ? shown : [...shown?.querySelectorAll('[data-message-id]') ?? []].at(-1);
+    if (!last || lastShown?.getAttribute('data-message-id') !== last.messageId) return;
     if (markedRead.get(value.targetId) === last.messageId) return;
     if (value.conversation && Number(value.conversation.unreadCount) > 0) {
       markedRead.set(value.targetId, last.messageId);
@@ -671,24 +800,63 @@
     node.style.height = 'auto';
     node.style.height = `${node.scrollHeight + node.offsetHeight - node.clientHeight}px`;
     node.style.overflowY = node.scrollHeight > node.clientHeight ? 'auto' : 'hidden';
+    // Send stays left of the scrollbar, which runs along the field's edge.
+    node.parentElement?.style.setProperty('--composer-scrollbar', `${node.offsetWidth - node.clientWidth}px`);
+  }
+  // A blank line is never sent, so the box holds none: every line in it is one message.
+  // Enter is refused where it would leave a blank line (on an empty line, or at the start of
+  // one), and where it would open more lines than one send takes; the line it opens counts.
+  function newlineRefusal(input: HTMLTextAreaElement): 'blank' | 'limit' | null {
+    const before = input.value.slice(0, input.selectionStart);
+    const rest = input.value.slice(input.selectionEnd);
+    if (!before.slice(before.lastIndexOf('\n') + 1).trim()) return 'blank';
+    const opened = rest.split('\n', 1)[0]!.trim() ? 0 : 1;
+    return sendLines(before + '\n' + rest).length + opened > maximumSendLines ? 'limit' : null;
   }
   function pasteComposerText(event: ClipboardEvent & { currentTarget: HTMLTextAreaElement }): void {
     const pasted = event.clipboardData?.getData('text/plain');
-    if (pasted === undefined) return;
-    const singleLine = pasted.replace(/\r\n|[\r\n\v\f\u0085\u2028\u2029]/g, ' ');
-    if (singleLine === pasted) return;
+    // Text without line breaks, spaces included, goes in as it is.
+    if (pasted === undefined || !/[\r\n\v\f\u0085\u2028\u2029]/.test(pasted)) return;
+    const lines = sendLines(pasted).join('\n');
+    if (lines === pasted) return;
     event.preventDefault();
     const input = event.currentTarget;
-    input.setRangeText(singleLine, input.selectionStart ?? input.value.length, input.selectionEnd ?? input.value.length, 'end');
+    input.setRangeText(lines, input.selectionStart, input.selectionEnd, 'end');
     setDraft(input.value);
   }
-  function acceptComposerText(text: string): boolean {
-    if (!/[\r\n]/.test(text)) return true;
-    mutation = { phase: 'rejected', label: 'Soulseek messages cannot contain line breaks.' };
-    return false;
+  function updateMention(input: HTMLTextAreaElement): void {
+    const caret = input.selectionStart;
+    const word = activeRoom && caret === input.selectionEnd ? /(?:^|\s)@(\S*)$/u.exec(input.value.slice(0, caret)) : null;
+    const next = word ? { start: caret - word[1]!.length - 1, end: caret, query: word[1]! } : null;
+    if (next?.query !== mention?.query || next?.start !== mention?.start) mentionIndex = 0;
+    mention = next;
+  }
+  function completeMention(member: RoomMember): void {
+    const input = composerTextarea;
+    if (!input || !mention) return;
+    input.setRangeText(`@${member.username} `, mention.start, mention.end, 'end');
+    setDraft(input.value);
+    mention = null;
+    input.focus();
+  }
+  /** Moves through or takes the completion shown; true when the key was used for it. */
+  function mentionKey(event: KeyboardEvent): boolean {
+    if (!mentionMatches.length || event.isComposing) return false;
+    const count = mentionMatches.length;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') mentionIndex = (mentionIndex + (event.key === 'ArrowDown' ? 1 : count - 1)) % count;
+    else if ((event.key === 'Enter' || event.key === 'Tab') && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey)
+      completeMention(mentionMatches[Math.min(mentionIndex, count - 1)]!);
+    else if (event.key === 'Escape') mention = null;
+    else return false;
+    event.preventDefault();
+    return true;
   }
   function asError(cause: unknown): Error { return cause instanceof Error ? cause : new Error(String(cause)); }
 </script>
+
+{#snippet sendState(message: ChatMessageDto)}
+  <span class={`message-send-state ${message.state.toLowerCase()}`} title={message.state === 'Sent' ? 'Sent to the Soulseek server; recipient delivery is not confirmed.' : undefined}>{message.state}{message.failureReason ? ` · ${message.failureReason}` : ''}</span>
+{/snippet}
 
 {#snippet daySeparator(index: number)}
   {@const message = activeMessages[index]!}
@@ -706,30 +874,28 @@
   }}
 />
 
+{#if browsingRooms}
+  <RoomBrowser joined={joinedRoomNames} onjoin={joinRoom} onclose={() => (browsingRooms = false)}/>
+{/if}
+
 <section class="page list-detail-page">
   <div class="list-detail" class:detail-open={threadOpen}>
-    <aside class="list-detail-sidebar" aria-label="Chat destinations">
+    <aside class="list-detail-sidebar" aria-label="Chat destinations" bind:this={destinations}
+      use:keyboardList={{ scope: 'chat', revision: [shownRooms, shownNewChats, shownConversations], field: 'chat-filter', contained: true }}>
+      <div class="chat-filter">
+        <ResultFilterControl id="chat-filter" bind:value={destinationFilter} placeholder="Filter rooms and users…"
+          ariaLabel="Filter chats" onkeydown={openFirstDestination}/>
+      </div>
       <section class="list-detail-section">
         <header class="list-detail-heading">
           <span>Rooms</span>
-          <button type="button" class="button quiet chat-add-button" aria-label="Join room" title="Join room"
-            onclick={() => { adding = adding === 'room' ? null : 'room'; addDraft = ''; }}>+</button>
+          <button type="button" class="button quiet chat-add-button" data-action="browse-rooms" aria-label="Join room" title="Join room"
+            onclick={() => { adding = null; browsingRooms = true; }}>+</button>
         </header>
-        {#if adding === 'room'}
-          <div class="chat-add-row">
-            <input class="field" aria-label="Room name" placeholder="Room name…" bind:value={addDraft}
-              onkeydown={(event) => {
-                if (event.isComposing) return;
-                if (event.key === 'Enter') submitAdd();
-                else if (event.key === 'Escape') adding = null;
-              }}/>
-            <button class="button" type="button" disabled={!addDraft.trim()} onclick={submitAdd}>Join</button>
-          </div>
-        {/if}
-        {#if !rooms.length && adding !== 'room'}<p class="chat-sidebar-empty">No rooms joined</p>{/if}
+        {#if !shownRooms.length}<p class="chat-sidebar-empty">{rooms.length ? 'No rooms match' : 'No rooms joined'}</p>{/if}
         <div class="list-detail-rows">
-          {#each rooms as room (room.roomId)}
-            <button type="button" class:active={target?.kind === 'room' && target.id === room.roomId}
+          {#each shownRooms as room (room.roomId)}
+            <button type="button" class:active={target?.kind === 'room' && target.id === room.roomId} data-keyboard-item={room.roomId}
               class="choice list-detail-row chat-destination room"
               aria-current={target?.kind === 'room' && target.id === room.roomId ? 'page' : undefined}
               use:contextMenu={() => [
@@ -740,7 +906,7 @@
               ]}
               onclick={() => { selectTarget({ kind: 'room', id: room.roomId }); showThread(); }}>
               <span class="list-detail-row-copy">
-                <strong><span class="room-mark" aria-hidden="true">#</span>{room.name}</strong>
+                <strong><span class="room-mark" aria-hidden="true">#</span>{@render matchedText(room.name, destinationHighlight)}</strong>
                 <small>{room.phase !== 'Joined' ? room.phase : preview(room.lastMessage)}</small>
               </span>
               {#if Number(room.unreadCount) > 0}<span class="count-badge">{room.unreadCount}</span>{/if}
@@ -756,7 +922,10 @@
         </header>
         {#if adding === 'user'}
           <div class="chat-add-row">
-            <input class="field" aria-label="Username" placeholder="Username…" bind:value={addDraft}
+            <!-- A Soulseek user to message, not a login: password managers are told to leave it alone. -->
+            <input class="field" aria-label="User to message" placeholder="Soulseek user…" bind:value={addDraft}
+              autocomplete="off" autocapitalize="none" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other"
+              {@attach (node) => node.focus()}
               onkeydown={(event) => {
                 if (event.isComposing) return;
                 if (event.key === 'Enter') submitAdd();
@@ -765,16 +934,18 @@
             <button class="button" type="button" disabled={!addDraft.trim()} onclick={submitAdd}>Open</button>
           </div>
         {/if}
-        {#if !conversations.length && !newChats.length && adding !== 'user'}<p class="chat-sidebar-empty">No conversations yet</p>{/if}
+        {#if !shownConversations.length && !shownNewChats.length && adding !== 'user'}
+          <p class="chat-sidebar-empty">{conversations.length || newChats.length ? 'No users match' : 'No conversations yet'}</p>
+        {/if}
         <div class="list-detail-rows">
-          {#each newChats as username (username)}
+          {#each shownNewChats as username (username)}
             {@const active = target?.kind === 'draft' && target.username === username}
-            <div class:active class="choice list-detail-row chat-destination user draft-target">
-              <button type="button" class="chat-destination-open"
+            <div class:active class="choice list-detail-row chat-destination user draft-target" data-keyboard-item={`new:${username}`}>
+              <button type="button" class="chat-destination-open" data-keyboard-focus
                 aria-label={`Open new chat with ${username}`} aria-current={active ? 'page' : undefined}
                 onclick={() => { if (!active) openOrCreateConversation(username); showThread(); }}></button>
               <span class="list-detail-row-copy">
-                <strong>{username}</strong>
+                <strong>{@render matchedText(username, destinationHighlight)}</strong>
                 <small>{active && targetError ? 'History unavailable' : 'New chat'}</small>
               </span>
               <button type="button" class="button quiet chat-destination-remove" data-action="remove-new-chat"
@@ -782,9 +953,9 @@
                 onclick={() => removeNewChat(username)}><Icon name="x"/></button>
             </div>
           {/each}
-          {#each conversations as conversation (conversation.conversationId)}
+          {#each shownConversations as conversation (conversation.conversationId)}
             <div class:active={target?.kind === 'conversation' && target.id === conversation.conversationId}
-              class="choice list-detail-row chat-destination user"
+              class="choice list-detail-row chat-destination user" data-keyboard-item={conversation.conversationId}
               use:contextMenu={() => [
                 { label: 'Open', onselect: () => { selectTarget(conversationTarget(conversation)); showThread(); } },
                 '-',
@@ -794,12 +965,12 @@
                 '-',
                 { label: 'Delete chat', danger: true, onselect: () => void deleteConversation(conversation.conversationId) },
               ]}>
-              <button type="button" class="chat-destination-open"
+              <button type="button" class="chat-destination-open" data-keyboard-focus
                 aria-label={`Open conversation with ${conversation.username}`}
                 aria-current={target?.kind === 'conversation' && target.id === conversation.conversationId ? 'page' : undefined}
                 onclick={() => { selectTarget(conversationTarget(conversation)); showThread(); }}></button>
               <span class="list-detail-row-copy">
-                <strong>{conversation.username}</strong>
+                <strong>{@render matchedText(conversation.username, destinationHighlight)}</strong>
                 <small>{preview(conversation.lastMessage)}</small>
               </span>
               {#if Number(conversation.unreadCount) > 0}
@@ -814,7 +985,8 @@
       </section>
     </aside>
 
-    <div class="panel chat-thread">
+    <div class="panel chat-thread" class:with-members={activeRoom && membersShown && !membersOver}
+      class:members-over={activeRoom && membersShown && membersOver} bind:clientWidth={threadWidth}>
       {#if target}
       <header class="chat-thread-heading">
         <button type="button" class="button quiet icon-button back-button chat-back-button" aria-label="Back to chats"
@@ -835,6 +1007,11 @@
           </div>
         {/if}
         <div class="chat-thread-options">
+          {#if activeRoom}
+            <button type="button" class="button quiet chat-options-button" data-action="toggle-members"
+              aria-label="Members" title="Members" aria-pressed={membersShown}
+              onclick={() => showMembers(!membersShown)}><Icon name="user"/></button>
+          {/if}
           {#if activeConversation || activeRoom}
             <MenuButton label="Chat options" icon="more" class="button quiet chat-options-button">
               {#snippet children(close)}
@@ -889,42 +1066,52 @@
         {:else if activeRoom}
           {#each activeMessages as message, index (message.messageId)}
             {@render daySeparator(index)}
+            <!-- A sender's messages close together share one name and time, as in most chat apps. -->
+            {@const continued = continuesFrom(activeMessages[index - 1], message, roomGroupWindowMs)}
             <div class:mine={message.direction === 'Outgoing'}
-              class:send-failed={message.state === 'Failed'}
-              class="room-message" data-message-id={message.messageId} use:contextMenu={() => messageMenu(message, true)}>
-              <div class="room-message-meta">
-                {#if message.direction === 'Outgoing'}
-                  <span class="room-message-self">{message.sender}</span>
-                {:else}
-                  <UsernameLink username={message.sender} actions={userActions}/>
-                {/if}
-                <time datetime={message.occurredAtUtc} title={messageDateTime.format(new Date(message.occurredAtUtc))}>{messageTime.format(new Date(message.occurredAtUtc))}</time>
-                {#if message.direction === 'Outgoing'}
-                  <span class={`message-send-state ${message.state.toLowerCase()}`} title={message.state === 'Sent' ? 'Sent to the Soulseek server; recipient delivery is not confirmed.' : undefined}>{message.state}{message.failureReason ? ` · ${message.failureReason}` : ''}</span>
-                {/if}
-              </div>
-              <div class="message-body"><LinkifiedText text={message.text}/></div>
+              class:send-failed={message.state === 'Failed'} class:continued
+              class="room-message" data-message-id={message.messageId} use:contextMenu={() => messageMenu(message, true)}
+              title={continued ? messageDateTime.format(new Date(message.occurredAtUtc)) : undefined}>
+              {#if !continued}
+                <div class="room-message-meta">
+                  {#if message.direction === 'Outgoing'}
+                    <span class="room-message-self">{message.sender}</span>
+                  {:else}
+                    <UsernameLink username={message.sender} actions={userActions}/>
+                  {/if}
+                  <time datetime={message.occurredAtUtc} title={messageDateTime.format(new Date(message.occurredAtUtc))}>{messageTime.format(new Date(message.occurredAtUtc))}</time>
+                  {#if message.direction === 'Outgoing'}{@render sendState(message)}{/if}
+                </div>
+              {/if}
+              <div class="message-body"><LinkifiedText text={message.text}/>{#if continued && message.direction === 'Outgoing' && message.state !== 'Sent'} {@render sendState(message)}{/if}</div>
             </div>
           {/each}
         {:else}
-          {#each activeMessages as message, index (message.messageId)}
-            {@render daySeparator(index)}
-            <div class:mine={message.direction === 'Outgoing'}
-              class:send-failed={message.state === 'Failed'}
-              class="direct-message-row" data-message-id={message.messageId}>
-              <div class="direct-message-bubble" use:contextMenu={() => messageMenu(message, false)}>
-                <div class="message-body"><LinkifiedText text={message.text}/></div>
+          {#each bursts as burst (burst.messages[0]!.messageId)}
+            {@render daySeparator(burst.start)}
+            {@const last = burst.messages.at(-1)!}
+            <!-- Lines sent together, as a paste split into messages, read as one bubble. -->
+            <div class:mine={last.direction === 'Outgoing'}
+              class:send-failed={burst.messages.some(message => message.state === 'Failed')}
+              class="direct-message-row">
+              <div class="direct-message-bubble">
+                {#each burst.messages as message (message.messageId)}
+                  <div class="message-body" data-message-id={message.messageId} use:contextMenu={() => messageMenu(message, false)}
+                    title={burst.messages.length > 1 ? messageDateTime.format(new Date(message.occurredAtUtc)) : undefined}><LinkifiedText text={message.text}/>{#if message !== last && message.direction === 'Outgoing' && message.state !== 'Sent'} {@render sendState(message)}{/if}</div>
+                {/each}
                 <div class="direct-message-meta">
-                  <time datetime={message.occurredAtUtc} title={messageDateTime.format(new Date(message.occurredAtUtc))}>{messageTime.format(new Date(message.occurredAtUtc))}</time>
-                  {#if message.direction === 'Outgoing'}
-                    <span class={`message-send-state ${message.state.toLowerCase()}`} title={message.state === 'Sent' ? 'Sent to the Soulseek server; recipient delivery is not confirmed.' : undefined}>{message.state}{message.failureReason ? ` · ${message.failureReason}` : ''}</span>
-                  {/if}
+                  <time datetime={last.occurredAtUtc} title={messageDateTime.format(new Date(last.occurredAtUtc))}>{messageTime.format(new Date(last.occurredAtUtc))}</time>
+                  {#if last.direction === 'Outgoing'}{@render sendState(last)}{/if}
                 </div>
               </div>
             </div>
           {/each}
         {/if}
       </div>
+      {#if activeRoom && membersShown}
+        <RoomMembers {roster} over={membersOver} {userActions}
+          onclose={() => showMembers(false)}/>
+      {/if}
       {#if target}
       <div class="chat-composer">
         {#if liveStatus === 'offline'}
@@ -934,19 +1121,47 @@
         {:else if runtime?.state !== 'Ready'}
           <span class="composer-state">Chat {(runtime?.state ?? 'Unavailable').toLowerCase()}{runtime?.reason ? ` · ${runtime.reason}` : ''}</span>
         {/if}
+        {#if draftLineCount > 1 || draftOverLimit}
+          <small class="composer-split" class:over={draftOverLimit} data-testid="composer-split"
+            style:visibility={mentionMatches.length ? 'hidden' : null}
+            title="Soulseek messages cannot contain line breaks.">
+            {draftOverLimit ? `Up to ${maximumSendLines} lines can be sent at once` : `Each line is sent as its own message (${draftLineCount})`}</small>
+        {/if}
         <div class="chat-composer-row field-group">
+          {#if mentionMatches.length}
+            <div class="popover-panel mention-completions" id="mention-completions" role="listbox" aria-label="Room members"
+              data-testid="mention-completions">
+              {#each mentionMatches as member, index (member.username)}
+                <button type="button" class="menu-item" role="option" id={`mention-${index}`} tabindex="-1"
+                  aria-selected={index === mentionIndex} class:active={index === mentionIndex} data-username={member.username}
+                  onpointerdown={(event) => event.preventDefault()} onclick={() => completeMention(member)}>
+                  <bdi>{member.username}</bdi>
+                </button>
+              {/each}
+            </div>
+          {/if}
           <textarea rows="1" wrap="soft" aria-label="Message"
+            aria-autocomplete={activeRoom ? 'list' : undefined} aria-controls={mentionMatches.length ? 'mention-completions' : undefined}
+            aria-activedescendant={mentionMatches.length ? `mention-${mentionIndex}` : undefined}
             placeholder={activeRoom ? `Message #${activeRoom.name}…` : activeUsername ? `Message ${activeUsername}…` : 'Message…'}
             bind:value={() => draft, setDraft} bind:this={composerTextarea} disabled={composerDisabled}
-            onpaste={pasteComposerText}
-            ondrop={(event) => { if (!acceptComposerText(event.dataTransfer?.getData('text/plain') ?? '')) event.preventDefault(); }}
+            oninput={(event) => { lineLimitHit = false; updateMention(event.currentTarget); }} onpaste={pasteComposerText}
+            onclick={(event) => updateMention(event.currentTarget)} onblur={() => (mention = null)}
+            onkeyup={(event) => { if (event.key.startsWith('Arrow') && !mentionMatches.length || event.key === 'Home' || event.key === 'End') updateMention(event.currentTarget); }}
             onkeydown={(event) => {
-              if (event.key === 'Enter' && !event.isComposing) {
-                event.preventDefault();
-                if (event.ctrlKey || event.metaKey) void sendMessage();
+              if (mentionKey(event)) return;
+              // Escape closes a completion first, then leaves the box; the draft stays.
+              if (event.key === 'Escape' && !event.isComposing) { event.currentTarget.blur(); return; }
+              // Enter starts a new line, which is sent as a message of its own. Ctrl+Enter sends.
+              if (event.key !== 'Enter' || event.isComposing) return;
+              if (event.ctrlKey || event.metaKey) { event.preventDefault(); void sendMessage(); }
+              else {
+                const refusal = newlineRefusal(event.currentTarget);
+                if (refusal) event.preventDefault();
+                if (refusal === 'limit') lineLimitHit = true;
               }
             }}></textarea>
-          <button class="button quiet" type="button" title="Send (Ctrl+Enter)" disabled={composerDisabled || !draft.trim()}
+          <button class="button quiet" type="button" title="Send (Ctrl+Enter)" disabled={composerDisabled || !draft.trim() || draftLineCount > maximumSendLines}
             onclick={() => void sendMessage()}>Send</button>
         </div>
       </div>

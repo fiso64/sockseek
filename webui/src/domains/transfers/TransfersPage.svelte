@@ -369,7 +369,7 @@
         <ResultFilterControl bind:this={filterControl} bind:value={filterText} id={`${direction}s-filter`} placeholder={`Filter ${direction}s…`} ariaLabel={`Filter ${direction}s`} onkeydown={filterKey} onclose={() => (filterOpen = false)} />
       </span>
     {:else}
-      <button type="button" class="button action-button" data-testid="transfers-filter-open" aria-label={`Filter ${direction}s`} onclick={() => void openFilter()}>
+      <button type="button" class="button action-button" data-testid="transfers-filter-open" data-filter-shortcut aria-label={`Filter ${direction}s`} onclick={() => void openFilter()}>
         <Icon name="search" />
         <span>Filter</span>
       </button>

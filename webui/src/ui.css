@@ -170,6 +170,7 @@ button.menu-item.submenu-trigger { display: flex; align-items: center; justify-c
 .choice { border: 0; background-color: transparent; color: var(--muted); }
 .choice:hover { background-color: var(--surface-subtle); color: var(--text); }
 .choice.active,
+.result-current,
 .menu-item:is(.active, [aria-checked="true"], :has(input:checked)),
 .surface-card[aria-pressed="true"] {
   position: relative;

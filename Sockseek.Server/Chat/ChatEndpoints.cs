@@ -287,7 +287,7 @@ internal static class ChatEndpoints
         {
             return await WithChatAsync(runtime, async chat =>
             {
-                return Results.Ok(await chat.Rooms.LeaveRoomAsync(roomId, cancellationToken));
+                return Results.Ok(await chat.LeaveRoomAsync(roomId, cancellationToken));
             });
         })
             .WithTags("Chat Rooms")

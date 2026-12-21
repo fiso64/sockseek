@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Threading.Channels;
 using Microsoft.Extensions.Logging.Abstractions;
 using Sockseek.Api;
@@ -19,6 +20,7 @@ namespace Sockseek.Server;
 public sealed class ChatRuntime : IAsyncDisposable
 {
     internal const int IngressCapacity = 4_096;
+    private static readonly TimeSpan RoomPublishInterval = TimeSpan.FromSeconds(1);
     // Amortize SQLite commits while bounding transaction and private-message
     // acknowledgement latency on modest homeserver storage.
     private const int MaximumIngressPersistenceBatchSize = 64;
@@ -237,6 +239,19 @@ public sealed class ChatRuntime : IAsyncDisposable
     public Task MarkRoomReadAsync(Guid id, Guid throughMessageId, CancellationToken cancellationToken)
         => MarkTargetReadAsync(ChatTargetKind.Room, id, throughMessageId, cancellationToken);
 
+    /// <summary>
+    /// Leaves a room and reads it: a left room is no longer listed, so its unread
+    /// messages and mentions would otherwise wait where nothing can clear them.
+    /// </summary>
+    public async Task<ChatRoomSummaryDto> LeaveRoomAsync(Guid id, CancellationToken cancellationToken)
+    {
+        ChatRoomSummaryDto left = await Rooms.LeaveRoomAsync(id, cancellationToken).ConfigureAwait(false);
+        if (left.UnreadCount == 0 || left.LastMessage is not { } last)
+            return left;
+        await MarkTargetReadAsync(ChatTargetKind.Room, id, last.MessageId, CancellationToken.None).ConfigureAwait(false);
+        return left with { UnreadCount = 0, LastReadSequence = last.Sequence };
+    }
+
     public Task DeleteRoomHistoryAsync(Guid id, CancellationToken cancellationToken)
         => DeleteChatAsync(ChatTargetKind.Room, id, cancellationToken);
 
@@ -405,6 +420,8 @@ public sealed class ChatRuntime : IAsyncDisposable
         client.RoomMessageReceived += OnRoomMessageReceived;
         client.RoomJoined += OnRoomJoined;
         client.RoomLeft += OnRoomLeft;
+        client.UserStatusChanged += OnUserStatusChanged;
+        client.UserStatisticsChanged += OnUserStatisticsChanged;
         client.PrivateRoomMembershipAdded += OnPrivateRoomChanged;
         client.PrivateRoomMembershipRemoved += OnPrivateRoomChanged;
         client.PrivateRoomModerationAdded += OnPrivateRoomModerationAdded;
@@ -419,6 +436,8 @@ public sealed class ChatRuntime : IAsyncDisposable
         client.RoomMessageReceived -= OnRoomMessageReceived;
         client.RoomJoined -= OnRoomJoined;
         client.RoomLeft -= OnRoomLeft;
+        client.UserStatusChanged -= OnUserStatusChanged;
+        client.UserStatisticsChanged -= OnUserStatisticsChanged;
         client.PrivateRoomMembershipAdded -= OnPrivateRoomChanged;
         client.PrivateRoomMembershipRemoved -= OnPrivateRoomChanged;
         client.PrivateRoomModerationAdded -= OnPrivateRoomModerationAdded;
@@ -522,6 +541,30 @@ public sealed class ChatRuntime : IAsyncDisposable
         {
             Rooms.MarkRosterIncomplete(e.RoomName, "InvalidRosterEvent");
             ChatLogMessages.CallbackFailed(logger, ex, "room-leave");
+        }
+    }
+
+    // The server pushes these for everyone in the rooms we are in, without a request.
+    private void OnUserStatusChanged(object? sender, UserStatus e)
+        => TryEnqueueMemberChange(e.Username, new MemberStatusChanged(e.Username, e.Presence.ToString()));
+
+    private void OnUserStatisticsChanged(object? sender, UserStatistics e)
+        => TryEnqueueMemberChange(e.Username, new MemberStatisticsChanged(e.Username, e.AverageSpeed, e.FileCount, e.DirectoryCount));
+
+    private void TryEnqueueMemberChange(string username, IngressItem item)
+    {
+        try
+        {
+            // A name no roster can hold is no member's; it must not fail the ingress loop.
+            ChatIdentity.ValidateUsername(username);
+            // A missed change leaves one member's details stale until their next one.
+            if (!TryWriteIngress(item))
+                ChatTelemetry.RecordDropped("room", "member_capacity");
+        }
+        catch (ArgumentException) { }
+        catch (Exception ex)
+        {
+            ChatLogMessages.CallbackFailed(logger, ex, "room-member");
         }
     }
 
@@ -648,6 +691,7 @@ public sealed class ChatRuntime : IAsyncDisposable
         try
         {
             var messageBatch = new List<IngressItem>(MaximumIngressPersistenceBatchSize);
+            long lastRoomPublish = Stopwatch.GetTimestamp();
             while (await ingress.Reader.WaitToReadAsync(cancellationToken).ConfigureAwait(false))
             {
                 if (!ingress.Reader.TryRead(out IngressItem? item))
@@ -685,6 +729,12 @@ public sealed class ChatRuntime : IAsyncDisposable
                     ChatLogMessages.OperationFailed(logger, ex, "ingress-item");
                 }
                 messageBatch.Clear();
+                // Roster and member changes arrive in bursts: publish each changed room once
+                // the burst is drained, and at least every second while it lasts.
+                if (ingress.Reader.TryPeek(out _)
+                    && Stopwatch.GetElapsedTime(lastRoomPublish) < RoomPublishInterval)
+                    continue;
+                lastRoomPublish = Stopwatch.GetTimestamp();
                 try
                 {
                     await Rooms.PublishDirtyRoomsAsync(cancellationToken).ConfigureAwait(false);
@@ -712,10 +762,21 @@ public sealed class ChatRuntime : IAsyncDisposable
                 await ProcessMessageBatchAsync([item], cancellationToken).ConfigureAwait(false);
                 break;
             case RosterJoined joined:
-                await Rooms.RosterJoinedAsync(joined.RoomName, joined.Member, cancellationToken).ConfigureAwait(false);
+                Rooms.RosterJoined(joined.RoomName, joined.Member);
                 break;
             case RosterLeft left:
-                await Rooms.RosterLeftAsync(left.RoomName, left.Username, cancellationToken).ConfigureAwait(false);
+                Rooms.RosterLeft(left.RoomName, left.Username);
+                break;
+            case MemberStatusChanged status:
+                Rooms.MemberChanged(status.Username, member => member with { Presence = status.Presence });
+                break;
+            case MemberStatisticsChanged stats:
+                Rooms.MemberChanged(stats.Username, member => member with
+                {
+                    AverageSpeed = stats.AverageSpeed,
+                    FileCount = stats.FileCount,
+                    DirectoryCount = stats.DirectoryCount,
+                });
                 break;
             case InvalidateRooms:
                 Rooms.InvalidateAvailableRooms();
@@ -1223,6 +1284,12 @@ public sealed class ChatRuntime : IAsyncDisposable
         string Text) : RoomNamed(RoomName);
     private sealed record RosterJoined(string RoomName, RoomMemberDto Member) : RoomNamed(RoomName);
     private sealed record RosterLeft(string RoomName, string Username) : RoomNamed(RoomName);
+    private sealed record MemberStatusChanged(string Username, string Presence) : IngressItem;
+    private sealed record MemberStatisticsChanged(
+        string Username,
+        int AverageSpeed,
+        int FileCount,
+        int DirectoryCount) : IngressItem;
     private sealed record InvalidateRooms(string RoomName) : RoomNamed(RoomName);
     private sealed record CurrentAccountModerationChanged(
         string RoomName,

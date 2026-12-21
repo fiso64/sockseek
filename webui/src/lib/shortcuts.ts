@@ -31,6 +31,7 @@ const digits = Array.from({ length: 9 }, (_, index) => ({ key: String(index + 1)
 export const shortcuts = {
   openPage: { keys: ['1–9'], description: 'Open a page, numbered as in the sidebar', match: digits },
   focusSearch: { keys: ['/', 'D'], description: 'Focus the search bar', match: [{ key: '/' }, { key: 'd' }] },
+  focusFilter: { keys: ['F'], description: 'Focus the page’s filter, or on Users the user bar', match: [{ key: 'f' }] },
 
   changeSearchMode: { keys: ['↑', '↓', 'Shift+↑', 'Shift+↓'], description: 'Change the search mode, or the user bar’s mode. While suggestions show, hold Shift' },
   splitFields: { keys: ['Alt+S'], description: 'Split the search into artist and title fields, or merge them',
@@ -56,7 +57,7 @@ export const shortcuts = {
 export type ShortcutId = keyof typeof shortcuts;
 
 export const shortcutGroups: { title: string; ids: ShortcutId[] }[] = [
-  { title: 'Anywhere', ids: ['focusSearch', 'openPage'] },
+  { title: 'Anywhere', ids: ['focusSearch', 'focusFilter', 'openPage'] },
   { title: 'Search bar', ids: ['changeSearchMode', 'automaticDownload', 'splitFields', 'selectBothFields', 'mergeFields',
     'suggestionInsert', 'suggestionArtist'] },
   { title: 'Results and lists', ids: ['listMove', 'listExpand', 'listSelect', 'listRange', 'retrieveFolders'] },

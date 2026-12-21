@@ -274,6 +274,7 @@ input[type="number"]::-webkit-inner-spin-button { appearance: none; -webkit-appe
   overflow-y: auto;
 }
 .list-detail-section + .list-detail-section { margin-top: 20px; }
+.chat-filter { margin-bottom: 12px; }
 .list-detail-heading {
   min-height: 28px;
   display: flex;
@@ -342,6 +343,7 @@ input[type="number"]::-webkit-inner-spin-button { appearance: none; -webkit-appe
   cursor: pointer;
 }
 .chat-destination-open:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.chat-destination.keyboard-current .chat-destination-open:focus-visible { outline: none; }
 .chat-destination.user > :not(.chat-destination-open) { position: relative; z-index: 1; pointer-events: none; }
 .chat-destination.user > .chat-destination-remove { pointer-events: auto; width: 24px; height: 24px; padding: 0; display: grid; place-items: center; }
 .chat-destination-remove svg { width: 15px; height: 15px; }
@@ -422,7 +424,17 @@ input[type="number"]::-webkit-inner-spin-button { appearance: none; -webkit-appe
 }
 .chat-thread-identity small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--font-xs); }
 .chat-thread-identity small.blocked { color: var(--danger); }
-.chat-thread-options { position: relative; flex: 0 0 auto; }
+.chat-thread-options { position: relative; flex: 0 0 auto; display: flex; gap: 2px; }
+.chat-options-button[aria-pressed="true"] { color: var(--accent); }
+/* A room's members stand beside its messages, below the heading. */
+.chat-thread.with-members { grid-template-columns: minmax(0, 1fr) 260px; }
+.chat-thread.with-members > .chat-thread-heading { grid-column: 1 / -1; }
+.chat-thread.with-members > :is(.chat-resource-state, .chat-messages, .chat-composer) { grid-column: 1; }
+.chat-thread.with-members > .room-members { grid-column: 2; grid-row: 2 / 5; }
+/* A narrow thread opens them as a drawer over its messages. */
+.chat-thread.members-over { position: relative; }
+.chat-thread.members-over > .room-members { position: absolute; top: 56px; right: 0; bottom: 0; z-index: 5; width: min(280px, 100%);
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
 .chat-options-button {
   width: 36px;
   height: 36px;
@@ -471,6 +483,8 @@ input[type="number"]::-webkit-inner-spin-button { appearance: none; -webkit-appe
   box-shadow: var(--surface-shadow);
 }
 .direct-message-row.mine .direct-message-bubble { border-color: var(--border-strong); border-radius: var(--radius-lg) var(--radius-lg) var(--radius-sm) var(--radius-lg); background-color: var(--surface-raised); }
+/* A burst's messages read as paragraphs: whether a blank line separated them is not sent. */
+.direct-message-bubble > .message-body + .message-body { margin-top: calc(1lh - 4px); }
 .direct-message-bubble time { justify-self: end; color: var(--faint); font-size: var(--font-xs); }
 .room-message {
   display: grid;
@@ -480,6 +494,8 @@ input[type="number"]::-webkit-inner-spin-button { appearance: none; -webkit-appe
   line-height: 1.5;
 }
 .room-message + .room-message { border-top: 1px solid color-mix(in srgb, var(--border) 58%, transparent); }
+/* Further messages of a sender's run sit under the first, without its name and time. */
+.room-message.continued { margin-top: -8px; padding-top: 0; border-top: 0; }
 .room-message-meta { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .room-message-meta .username-link,
 .room-message-self { font-size: var(--font-sm); font-weight: 600; }
@@ -512,18 +528,32 @@ a.linkified { padding-block: 2px; }
   color: var(--danger);
   font-size: var(--font-xs);
 }
-.chat-composer-row { min-width: 0; display: flex; align-items: flex-end; gap: 8px; padding-right: 4px; }
+/* Names completing an "@" sit just above the message box, across its width, clear of its focus ring. */
+.mention-completions {
+  position: absolute;
+  right: -1px;
+  bottom: calc(100% + 8px);
+  left: -1px;
+  z-index: 20;
+  padding: 4px;
+}
+.mention-completions .menu-item { display: block; width: 100%; padding: 6px 8px; overflow: hidden; font-size: var(--font-sm); text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.composer-split { display: block; margin-bottom: 6px; color: var(--faint); font-size: var(--font-xs); }
+.composer-split.over { color: var(--danger); }
+/* The message fills the field and Send sits in its corner, so a scrollbar runs along the field's edge. */
+.chat-composer-row { --composer-send-width: 64px; position: relative; min-width: 0; display: flex; }
 .chat-composer textarea {
   width: 100%;
   min-width: 0;
   min-height: 36px;
-  max-height: 156px;
+  /* Nine lines, then it scrolls. */
+  max-height: 198px;
   resize: none;
   overflow-x: hidden;
   overflow-wrap: anywhere;
   flex: 1;
   /* One line is 38px: 9px padding and a 20px line. */
-  padding: 9px 12px;
+  padding: 9px calc(var(--composer-send-width) + 12px) 9px 12px;
   border: 0;
   outline: 0;
   background: transparent;
@@ -534,11 +564,12 @@ a.linkified { padding-block: 2px; }
 }
 .chat-composer textarea::placeholder { overflow: hidden; color: var(--faint); text-overflow: ellipsis; white-space: nowrap; }
 .chat-composer-row > button {
-  min-width: 58px;
+  position: absolute;
+  right: calc(4px + var(--composer-scrollbar, 0px));
+  bottom: 3px;
+  width: var(--composer-send-width);
   height: 32px;
-  margin-bottom: 3px;
-  flex: 0 0 auto;
-  padding: 0 16px;
+  padding: 0;
   border-radius: var(--radius-md);
   font-size: var(--font-sm);
   font-weight: 500;
@@ -690,7 +721,9 @@ a.linkified { padding-block: 2px; }
   .chat-messages { padding-inline: 12px; }
   .chat-composer { padding: 8px 12px; }
   .direct-message-bubble { max-width: 86%; }
-  .chat-composer-row > button { min-width: 52px; padding-inline: 12px; }
+  .chat-composer-row { --composer-send-width: 56px; }
+  /* A full-screen sheet above the tab bar. */
+  .chat-thread.members-over > .room-members { position: fixed; inset: 0; z-index: 90; width: auto; border: 0; border-radius: 0; box-shadow: none; }
 }
 
 @media (max-width: 640px) {

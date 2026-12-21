@@ -27,7 +27,7 @@
   function countTitle(id: PageId): string | undefined {
     if (id === 'downloads') return 'active download transfer rows';
     if (id === 'uploads') return 'active upload transfer rows';
-    if (id === 'chat') return 'unread chat messages';
+    if (id === 'chat') return 'unread private messages and mentions';
     if (id === 'wishlists') return 'wishlist items with news';
     return undefined;
   }

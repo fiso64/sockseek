@@ -91,6 +91,10 @@ static async Task RunScenarioAsync(string distribution, ScenarioOptions scenario
             peer.RaiseState(Soulseek.SoulseekClientStates.Connected | Soulseek.SoulseekClientStates.LoggedIn);
             return Task.CompletedTask;
         };
+        peer.JoinedRoom = new Soulseek.RoomData("room", [
+            new Soulseek.UserData("neonrain", Soulseek.UserPresence.Online, 1_200_000, 0, 4_210, 180, ""),
+            new Soulseek.UserData("quietfox", Soulseek.UserPresence.Away, 0, 0, 12, 2, ""),
+        ]);
         bool showcase = false; // Documentation screenshots; see Showcase.cs.
         byte[] profilePicture = Convert.FromBase64String(
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=");
@@ -842,6 +846,9 @@ static async Task RunScenarioAsync(string distribution, ScenarioOptions scenario
                         .ToArray());
                     break;
                 }
+                case "room-member-away":
+                    peer.RaiseUserStatus("neonrain", Soulseek.UserPresence.Away);
+                    break;
                 case "incoming-room-chat":
                     peer.RaiseRoomMessage(new Soulseek.RoomMessageReceivedEventArgs(
                         "room", "neonrain", "anyone heard the new Broadcast archival release?"));
