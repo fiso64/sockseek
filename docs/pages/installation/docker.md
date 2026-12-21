@@ -1,6 +1,6 @@
 # Install with Docker Compose
 
-Save [`docker-compose.yml`](https://github.com/fiso64/sockseek/blob/v4/docker-compose.yml) in an empty directory and run the commands below from there. It uses the image `ghcr.io/fiso64/sockseek:4`, which always has the latest Sockseek 4 release. To choose when you update, change the tag to a version such as `:4.0.0`.
+Save [`docker-compose.yml`](https://github.com/fiso64/sockseek/blob/master/docker-compose.yml) in an empty directory and run the commands below from there. It uses the image `ghcr.io/fiso64/sockseek:4`, which always has the latest Sockseek 4 release. To choose when you update, change the tag to a version such as `:4.0.0`.
 
 ## First run
 

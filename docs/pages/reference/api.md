@@ -19,7 +19,7 @@ for ordered live-state deltas and compact activity.
 
 ## .NET clients
 
-Use [SockseekApiClient](https://github.com/fiso64/sockseek/blob/v4/Sockseek.Api/Client/SockseekApiClient.cs) for HTTP requests and [SockseekLiveClient](https://github.com/fiso64/sockseek/blob/v4/Sockseek.Api/Client/SockseekLiveClient.cs) for live updates.
+Use [SockseekApiClient](https://github.com/fiso64/sockseek/blob/master/Sockseek.Api/Client/SockseekApiClient.cs) for HTTP requests and [SockseekLiveClient](https://github.com/fiso64/sockseek/blob/master/Sockseek.Api/Client/SockseekLiveClient.cs) for live updates.
 
 ## OpenAPI
 
@@ -48,9 +48,9 @@ sockseek daemon --web-password-file /path/to/test-password \
 API: the reusable clients, the contracts, and working examples of client flows.
 Do not list every file related to the API, such as server internals. -->
 
-- [`Sockseek.Api/Client/SockseekApiClient.cs`](https://github.com/fiso64/sockseek/blob/v4/Sockseek.Api/Client/SockseekApiClient.cs): the .NET client, and the most convenient reference for supported request flows.
-- [`Sockseek.Api/Client/SockseekLiveClient.cs`](https://github.com/fiso64/sockseek/blob/v4/Sockseek.Api/Client/SockseekLiveClient.cs): the SignalR subscription, with buffering and recovery.
-- [`Sockseek.Api/Client/DaemonClientStore.cs`](https://github.com/fiso64/sockseek/blob/v4/Sockseek.Api/Client/DaemonClientStore.cs): a store that applies snapshots and live deltas, for clients that keep state.
-- [`Sockseek.Api/Contracts/`](https://github.com/fiso64/sockseek/tree/v4/Sockseek.Api/Contracts): every request and response type.
-- [`Sockseek.Cli/Backends/RemoteCliBackend.cs`](https://github.com/fiso64/sockseek/blob/v4/Sockseek.Cli/Backends/RemoteCliBackend.cs): a real client, including how it subscribes to live updates.
-- [`Sockseek.Cli.Tests/RemoteCliBackendTests.cs`](https://github.com/fiso64/sockseek/blob/v4/Sockseek.Cli.Tests/RemoteCliBackendTests.cs): runnable examples of remote API flows.
+- [`Sockseek.Api/Client/SockseekApiClient.cs`](https://github.com/fiso64/sockseek/blob/master/Sockseek.Api/Client/SockseekApiClient.cs): the .NET client, and the most convenient reference for supported request flows.
+- [`Sockseek.Api/Client/SockseekLiveClient.cs`](https://github.com/fiso64/sockseek/blob/master/Sockseek.Api/Client/SockseekLiveClient.cs): the SignalR subscription, with buffering and recovery.
+- [`Sockseek.Api/Client/DaemonClientStore.cs`](https://github.com/fiso64/sockseek/blob/master/Sockseek.Api/Client/DaemonClientStore.cs): a store that applies snapshots and live deltas, for clients that keep state.
+- [`Sockseek.Api/Contracts/`](https://github.com/fiso64/sockseek/tree/master/Sockseek.Api/Contracts): every request and response type.
+- [`Sockseek.Cli/Backends/RemoteCliBackend.cs`](https://github.com/fiso64/sockseek/blob/master/Sockseek.Cli/Backends/RemoteCliBackend.cs): a real client, including how it subscribes to live updates.
+- [`Sockseek.Cli.Tests/RemoteCliBackendTests.cs`](https://github.com/fiso64/sockseek/blob/master/Sockseek.Cli.Tests/RemoteCliBackendTests.cs): runnable examples of remote API flows.
