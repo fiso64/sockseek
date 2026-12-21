@@ -11,10 +11,10 @@ export function humanizeStateValue(value: string): string {
   return normalized ? normalized[0]!.toUpperCase() + normalized.slice(1) : normalized;
 }
 
-const soulseekSteps = [
-  ['LoggedIn', 'Logged in'], ['LoggingIn', 'Logging in'], ['Disconnecting', 'Disconnecting'],
-  ['Connected', 'Connected'], ['Connecting', 'Connecting'],
-] as const;
+const soulseekStates: Record<Schema<'SoulseekConnectionState'>, string> = {
+  Disconnected: 'Disconnected', Connecting: 'Connecting', Connected: 'Connected',
+  LoggingIn: 'Logging in', LoggedIn: 'Logged in', Disconnecting: 'Disconnecting',
+};
 
 export function soulseekStatusLabel(
   status: Schema<'SoulseekClientStatusDto'> | null | undefined,
@@ -25,10 +25,7 @@ export function soulseekStatusLabel(
   if (!status) return 'Connecting';
   if (status.loggedOut) return 'Logged out';
   if (status.loginFailed) return 'Login failed';
-  const flags = new Set(status.flags.length ? status.flags : status.state.split(',').map((part) => part.trim()));
-  // The client's state is a set of flags; the furthest step along names it.
-  const step = soulseekSteps.find(([flag]) => flags.has(flag));
-  return step ? step[1] : 'Disconnected';
+  return soulseekStates[status.state];
 }
 
 const countFormatter = new Intl.NumberFormat();

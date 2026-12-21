@@ -15,7 +15,7 @@ public sealed record PersistenceBackupRequestDto(string? BackupPath = null);
 
 public sealed record PersistenceBackupResultDto(
     string BackupPath,
-    long SizeBytes,
+    long Size,
     bool IntegrityHealthy,
     string IntegrityResult);
 
@@ -42,19 +42,29 @@ public sealed record ServerInfoDto(
     int LiveProtocolVersion);
 
 /// <summary>
-/// Current daemon and engine activity counters.
+/// The daemon's Soulseek connection, download folder and activity counters.
 /// </summary>
+/// <param name="DownloadDirectory">The daemon's download folder. Profiles and requests can choose another.</param>
 public sealed record ServerStatusDto(
     SoulseekClientStatusDto SoulseekClient,
     int TotalJobCount,
     int ActiveJobCount,
     int TotalWorkflowCount,
     int ActiveWorkflowCount,
-    int RestartCount,
-    PersistenceStatusDto? Persistence = null,
+    string DownloadDirectory,
+    SoulseekConnectionDto Connection,
     ConfigurationStatusDto? Configuration = null,
-    SoulseekConnectionDto? Connection = null,
-    LocalUserProfileDto? Profile = null,
+    LocalUserProfileDto? Profile = null);
+
+/// <summary>
+/// The daemon's internals, for its operator. These fields follow the
+/// implementation and may change in any release.
+/// </summary>
+/// <param name="RestartCount">How often the engine restarted in place since the process started.</param>
+/// <param name="SearchIndex">The installed search suggestion index, if any.</param>
+public sealed record ServerDiagnosticsDto(
+    int RestartCount,
+    PersistenceStatusDto Persistence,
     ProcessMemoryDto? Memory = null,
     SearchIndexStatusDto? SearchIndex = null);
 
@@ -135,18 +145,28 @@ public sealed record PersistenceStatusDto(
     int LastRetentionPrunedTransfers = 0,
     int LastRetentionPrunedTransferAttempts = 0);
 
+/// <summary>Where the daemon's Soulseek session is, from no connection to logged in.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<SoulseekConnectionState>))]
+public enum SoulseekConnectionState
+{
+    Disconnected,
+    Connecting,
+    /// <summary>Connected to the Soulseek server and not logged in yet.</summary>
+    Connected,
+    LoggingIn,
+    LoggedIn,
+    Disconnecting,
+}
+
 /// <summary>
 /// Current Soulseek client connection state.
 /// </summary>
-/// <param name="State">Combined Soulseek.NET client state string.</param>
-/// <param name="Flags">Individual Soulseek.NET state flag names.</param>
-/// <param name="IsReady">True when the client is both connected and logged in.</param>
+/// <param name="IsReady">True while logged in: searches and transfers work.</param>
 /// <param name="Username">The account others find this daemon under: the configured name, logged in or not, or the current random login. Null for a random login that hasn't connected.</param>
 /// <param name="LoggedOut">True after the operator logged out: the daemon stays disconnected until a login or a restart.</param>
 /// <param name="LoginFailed">True after a login failure that retrying cannot fix, such as rejected credentials: it takes a restart.</param>
 public sealed record SoulseekClientStatusDto(
-    string State,
-    IReadOnlyList<string> Flags,
+    SoulseekConnectionState State,
     bool IsReady,
     string? Username = null,
     bool LoggedOut = false,
@@ -155,6 +175,9 @@ public sealed record SoulseekClientStatusDto(
 /// <summary>
 /// User-visible summary of a configured profile.
 /// </summary>
+/// <param name="Condition">The condition that applies the profile by itself, for an auto-profile.</param>
+/// <param name="Input">The input the profile names, if any.</param>
+/// <param name="DetectedInputType">What the daemon recognizes that input as.</param>
 public sealed record ProfileSummaryDto(
     string Name,
     string? Condition,
@@ -163,8 +186,8 @@ public sealed record ProfileSummaryDto(
     bool HasDownloadSettings,
     bool HasInputSettings = false,
     string? Input = null,
-    string? InputType = null,
-    string? DetectedInputType = null);
+    ServerInputType? InputType = null,
+    ServerInputType? DetectedInputType = null);
 
 /// <summary>Current network session; contains no credentials.</summary>
 public sealed record SoulseekConnectionDto(string? ServerAddress, int? ServerPort, string? ServerEndpoint, int? ListenPort);

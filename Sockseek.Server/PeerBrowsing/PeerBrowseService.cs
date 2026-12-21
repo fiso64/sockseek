@@ -1,3 +1,4 @@
+using Sockseek.Api;
 using Sockseek.Core.Services;
 using System.Diagnostics;
 using Sockseek.Core.Diagnostics;
@@ -440,7 +441,7 @@ public sealed class PeerBrowseService : IPeerDirectorySource, IAsyncDisposable
             {
                 await store.MarkFailedAsync(
                     active.BrowseId,
-                    "connection-lost",
+                    ApiErrorCodes.ConnectionLost,
                     "The Soulseek connection was lost during the peer browse.",
                     CancellationToken.None).ConfigureAwait(false);
                 operationLog.Failed(exception, "connection-lost");
@@ -628,14 +629,14 @@ public sealed class PeerBrowseService : IPeerDirectorySource, IAsyncDisposable
     private static (string Code, string Message) Classify(Exception exception)
     {
         if (Contains<PeerBrowseProtocolException>(exception))
-            return ("peer-response-invalid", "The peer returned an invalid browse response.");
+            return (ApiErrorCodes.PeerResponseInvalid, "The peer returned an invalid browse response.");
         if (PeerConnectionFailure.Matches(exception))
             return (PeerConnectionFailure.Code, PeerConnectionFailure.Message);
         if (Contains<TimeoutException>(exception))
-            return ("peer-timeout", "The peer did not respond before the browse timed out.");
+            return (ApiErrorCodes.PeerTimeout, "The peer did not respond before the browse timed out.");
         if (Contains<IOException>(exception))
-            return ("peer-io-failed", "The peer browse could not be stored or received.");
-        return ("browse-failed", "The peer browse failed.");
+            return (ApiErrorCodes.PeerIoFailed, "The peer browse could not be stored or received.");
+        return (ApiErrorCodes.BrowseFailed, "The peer browse failed.");
     }
 
     private static bool Contains<TException>(Exception exception)

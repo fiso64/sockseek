@@ -119,18 +119,6 @@ public sealed record AlbumFolderSummarySnapshot(
         => new(Username, FolderPath, Peer, SearchFileCount, SearchAudioFileCount, [], IsFullyRetrieved);
 }
 
-public enum TransferSnapshotDirection
-{
-    Download,
-    Upload,
-}
-
-public enum TransferSnapshotSource
-{
-    SoulseekPeer,
-    Fallback,
-}
-
 public enum TransferSnapshotTerminalOutcome
 {
     None,
@@ -160,8 +148,8 @@ public enum TransferGroupKind { Directory, Files }
 
 public sealed record TransferSnapshot(
     Guid Id,
-    TransferSnapshotDirection Direction,
-    TransferSnapshotSource Source,
+    TransferDirection Direction,
+    TransferSource Source,
     Guid? JobId,
     Guid? WorkflowId,
     long Revision,
@@ -190,7 +178,8 @@ public sealed record TransferSnapshot(
     TransferGroupKind GroupKind = TransferGroupKind.Directory,
     FallbackSource? Fallback = null,
     // The peer's last answer while the transfer waits in its queue.
-    int? QueuePosition = null);
+    int? QueuePosition = null,
+    bool CanTryNext = false);
 
 public sealed record FileSearchProjectionSnapshot(SongQuerySnapshot Query, bool IncludeFullResults);
 
@@ -209,7 +198,7 @@ public sealed record FileDownloadStateSnapshot(
     bool Reused = false, string? PathBeforeIncompleteMove = null, DateTimeOffset? RecordedAt = null);
 
 public sealed record DirectoryDownloadStateSnapshot(
-    string Phase,
+    DirectoryDownloadPhase Phase,
     int? AttemptNumber,
     string? DownloadPath,
     int FileCount,
@@ -401,6 +390,7 @@ public record JobSnapshotHeader(
     IReadOnlyList<Sockseek.Core.Settings.AppliedProfile> AppliedProfiles,
     PrintOption PrintOption,
     bool CanCancel,
+    bool CanTryNext,
     string? SourceDetail = null,
     JobRetention Retention = JobRetention.History,
     bool Unlisted = false,
@@ -432,6 +422,7 @@ public sealed record JobExecutionSnapshot : JobSnapshotHeader
             {
                 Query = current.Query, ResultCount = current.ResultCount,
                 ResolvedTarget = current.ResolvedTarget?.ToSnapshot(), Directory = current.Directory, Definition = current.Definition,
+                Rejections = current.Rejections,
             },
             (RemoteDirectoryExecutionPayload current, RemoteDirectoryJobSnapshotPayload old)
                 => old with { Directory = current.Directory },

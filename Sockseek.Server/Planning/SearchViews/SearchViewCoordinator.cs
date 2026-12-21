@@ -1271,9 +1271,9 @@ public sealed class SearchViewCoordinator : IHostedService, IAsyncDisposable
                 .Except(row.SatisfiedPreferredConditions)
                 .Select(condition => condition)
                 .ToArray(),
+            row.Input.Username,
             row.Input.Filename,
             new PeerInfoDto(
-                row.Input.Username,
                 row.Input.HasFreeUploadSlot,
                 row.Input.UploadSpeed,
                 row.Input.QueueLength,

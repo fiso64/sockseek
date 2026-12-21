@@ -198,7 +198,7 @@ static class Showcase
             buckets[key] = buckets.GetValueOrDefault(key) + transferred;
         }
 
-        string[] failures = ["PeerDisconnected", "TransferTimedOut", "FileNoLongerShared", "Denied"];
+        string[] failures = ["ConnectionFailed", "TransferTimedOut", "FileNoLongerShared", "Denied"];
         Peer own = Peers[0];
         for (int daysAgo = 29; daysAgo >= 0; daysAgo--)
         {
@@ -231,7 +231,7 @@ static class Showcase
                 {
                     time += file.Size * 1000 / 1_400_000;
                     // Drawn before the time check, so the history is the same at any time of day.
-                    string? failure = random.NextDouble() < 0.04 ? "PeerDisconnected" : null;
+                    string? failure = random.NextDouble() < 0.04 ? "ConnectionFailed" : null;
                     if (time < now)
                         await Transfer("Upload", downloader, own.Folder(album), file, time, failure);
                 }

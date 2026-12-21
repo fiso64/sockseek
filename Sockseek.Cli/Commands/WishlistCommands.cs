@@ -242,11 +242,11 @@ internal static class WishlistCommands
     };
 
     /// <summary>The input type the download options name, which decides whether a local list file is sent as text.</summary>
-    private static string InputTypeOf(DownloadSettingsPatchDto? downloadSettings)
+    private static ServerInputType InputTypeOf(DownloadSettingsPatchDto? downloadSettings)
     {
         var settings = new DownloadSettings();
         DownloadSettingsPatchDtoMapper.ApplyTo(settings, downloadSettings);
-        return settings.Extraction.InputType.ToInputName();
+        return settings.Extraction.InputType.ToServer();
     }
 
     private static string Mode(WishlistSettingsDto settings)

@@ -8,7 +8,7 @@ using Sockseek.Core.Snapshots;
 
 namespace Sockseek.Core.Settings;
 
-public sealed record AppliedProfile(string Name, string Source);
+public sealed record AppliedProfile(string Name, ProfileSource Source);
 
 public sealed record SettingsProfile
 {
@@ -80,16 +80,10 @@ public interface IJobSettingsResolver
         JobSettingsInheritance inheritance = JobSettingsInheritance.None);
 }
 
-/// <summary>
-/// Optional lifetime hook for daemon resolvers that retain per-workflow or
-/// per-job submission state. The version prevents an old workflow generation
-/// from deleting options already supplied for a later generation with the same
-/// workflow ID.
-/// </summary>
-public interface IWorkflowSettingsLifetime
+/// <summary>Implemented by a resolver that keeps what submissions and their jobs were asked for until they are done.</summary>
+public interface ISubmissionSettingsLifetime
 {
-    long CaptureWorkflowVersion(Guid workflowId);
-    void RetireWorkflow(Guid workflowId, IReadOnlyCollection<Guid> jobIds, long expectedVersion);
+    void Retire(IEnumerable<Guid> submissionIds, IEnumerable<Guid> jobIds);
 }
 
 public sealed class DefaultJobSettingsResolver : IJobSettingsResolver
@@ -154,6 +148,8 @@ public sealed class ProfileJobSettingsResolver : IJobSettingsResolver, IDetailed
             cliProfile?.Download, context, normalize, operatorDefault);
     }
 
+    public string? DownloadDirectory => composer.DownloadDirectory;
+
     public DownloadSettings Resolve(
         DownloadSettings inherited,
         JobSettingsContext job,
@@ -197,6 +193,25 @@ public static class SettingsNormalizer
 
         if (dl.Output.IncompleteAlbumAction.Path != null)
             dl.Output.IncompleteAlbumAction.Path = Utils.GetFullPath(Utils.ExpandVariables(dl.Output.IncompleteAlbumAction.Path, pathContext));
+    }
+
+    /// <summary>
+    /// Puts the relative paths of a request that was applied to <paramref name="settings"/> into the
+    /// download folder. Its sender cannot know the folder this process runs in.
+    /// </summary>
+    public static void PlaceRequestedPaths(DownloadSettings settings, SettingsPatch request, string? downloadDirectory)
+    {
+        var output = settings.Output;
+        foreach (var change in request.Operations)
+            switch (change.Path)
+            {
+                case "Output.ParentDir": output.ParentDir = Place(output.ParentDir); break;
+                case "Output.M3uFilePath": output.M3uFilePath = Place(output.M3uFilePath); break;
+                case "Output.IndexFilePath": output.IndexFilePath = Place(output.IndexFilePath); break;
+                case "Output.IncompleteAlbumAction.Path": output.IncompleteAlbumAction.Path = Place(output.IncompleteAlbumAction.Path); break;
+            }
+        string? Place(string? path)
+            => string.IsNullOrWhiteSpace(path) || !Utils.IsRelativePath(path) ? path : Path.Join(downloadDirectory, path);
     }
 
     public static void NormalizeEnginePaths(EngineSettings engine, PathVariableContext pathContext)

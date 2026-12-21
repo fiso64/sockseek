@@ -1,13 +1,12 @@
 <script lang="ts">
   import type { Schema } from '../api/types';
   let { profiles = [] }: { profiles?: Schema<'AppliedProfileDto'>[] } = $props();
-  const labels: Record<string, string> = { default: 'Defaults', automatic: 'Automatic', inherited: 'Inherited', startup: 'Startup', selected: 'Selected' };
 </script>
 
 {#if profiles.length}
   <ol class="applied-profiles" aria-label="Applied profiles, in application order">
     {#each profiles as profile, index (index)}
-      <li><span>{profile.name}</span><small>{labels[profile.source] ?? profile.source}</small></li>
+      <li><span>{profile.name}</span><small>{profile.source}</small></li>
     {/each}
   </ol>
 {/if}

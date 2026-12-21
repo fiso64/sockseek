@@ -90,7 +90,7 @@ internal sealed class SearchResultReader(
         var query = requestedQuery != null
             ? JobRequestMapper.ToAlbumQuery(requestedQuery)
             : defaultProjection?.Query
-                ?? throw new ArgumentException("Historical folder operations require an album query.");
+                ?? throw new ArgumentException("This search was not for an album, so choosing a folder of it needs an albumQuery.");
         // Album folders combine only directories belonging to this exact peer.
         // Match live/local execution eligibility: locked observations belong to
         // read-only Views, not a resolved download target.

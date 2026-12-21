@@ -28,11 +28,11 @@ function directorySummary(ref: string, folderPath = 'Music'): Schema<'SearchView
     ref: { ref, username: 'peer', folderPath }, visibility: 'Public', preferenceTier: 'Preferred',
     hasFilteredFiles: false, satisfiedPreferredConditions: [], publicMatchingFileCount: 1, lockedMatchingFileCount: 0,
     publicMatchingBytes: 1, lockedMatchingBytes: 0, retrievedFileCount: null, retrievedBytes: null, audioFileCount: 1,
-    retrievalState: 'SearchResultsOnly', peer: { username: 'peer' },
+    retrievalState: 'SearchResultsOnly', peer: {},
     bestChild: { ref: `${ref}-file`, visibility: 'Public', preferenceTier: 'Preferred',
       necessaryRejection: 'None', satisfiedPreferredConditions: [], unsatisfiedPreferredConditions: [],
-      remoteFilename: `${folderPath}/file`, peer: { username: 'peer' },
-      file: { name: 'file', size: 1, extension: null, bitRate: null, bitDepth: null, sampleRate: null, length: null } },
+      username: 'peer', filename: `${folderPath}/file`, peer: {},
+      file: { name: 'file', size: 1, extension: null, bitrate: null, bitDepth: null, sampleRate: null, length: null } },
   };
 }
 
@@ -1097,7 +1097,7 @@ describe('Search View request isolation', () => {
   it.each(['generic', 'album'] as const)('keeps continued %s folder files when live results reorder them', async resultMode => {
     const directory = directorySummary('folder');
     const child = (ref: string) => ({ ref, relativePath: `${ref}.txt`, file: {
-      ...directory.bestChild, ref, remoteFilename: `Music/${ref}.txt`,
+      ...directory.bestChild, ref, filename: `Music/${ref}.txt`,
     } });
     let revision = 1;
     const reads: { revision: number; cursor: string | null | undefined; limit: number | undefined }[] = [];
@@ -1350,17 +1350,17 @@ describe('Search View request isolation', () => {
       ref: { ref, username: ref, folderPath: `${ref}/album` }, visibility: 'Public', preferenceTier: 'Preferred',
       hasFilteredFiles: false, satisfiedPreferredConditions: [], publicMatchingFileCount: 2, lockedMatchingFileCount: 0,
       publicMatchingBytes: 256, lockedMatchingBytes: 0, retrievedFileCount: null, retrievedBytes: null, audioFileCount: 1,
-      retrievalState: 'SearchResultsOnly', peer: { username: ref },
+      retrievalState: 'SearchResultsOnly', peer: {},
       bestChild: { ref: `${ref}-intro`, visibility: 'Public', preferenceTier: 'Preferred',
         necessaryRejection: 'None', satisfiedPreferredConditions: [], unsatisfiedPreferredConditions: [],
-        remoteFilename: `${ref}/album/Intro.flac`, peer: { username: ref },
-        file: { name: 'Intro.flac', size: 128, extension: '.flac', bitRate: null, bitDepth: null,
+        username: ref, filename: `${ref}/album/Intro.flac`, peer: {},
+        file: { name: 'Intro.flac', size: 128, extension: '.flac', bitrate: null, bitDepth: null,
           sampleRate: null, length: null } },
     });
     const first = directory('first');
     const second = directory('second');
     second.initialFiles = { items: [second.bestChild, {
-      ...second.bestChild, ref: 'second-finale', remoteFilename: 'second/album/Finale.flac',
+      ...second.bestChild, ref: 'second-finale', filename: 'second/album/Finale.flac',
       file: { ...second.bestChild.file, name: 'Finale.flac' },
     }].map(file => ({ ref: file.ref, relativePath: file.file.name, file })), nextCursor: null };
     class Api extends DaemonApiClient {
@@ -1375,7 +1375,7 @@ describe('Search View request isolation', () => {
       }
       override async getSearchViewDirectoryFiles(id: string, ref: string) {
         const intro = second.bestChild;
-        const finale = { ...intro, ref: `${ref}-finale`, remoteFilename: `${ref}/album/Finale.flac`,
+        const finale = { ...intro, ref: `${ref}-finale`, filename: `${ref}/album/Finale.flac`,
           file: { ...intro.file, name: 'Finale.flac' } };
         return { revision: summary(id), directory: { ref, username: ref, folderPath: `${ref}/album` },
           items: [intro, finale].map(file => ({ ref: file.ref, relativePath: file.file.name, file })),
@@ -1470,9 +1470,9 @@ describe('Search View request isolation', () => {
     const requests: Parameters<DaemonApiClient['commitSearchView']>[] = [];
     const file = (ref: string, username: string): Schema<'SearchViewFileDto'> => ({
       ref, visibility: 'Public', preferenceTier: 'Preferred', necessaryRejection: 'None',
-      satisfiedPreferredConditions: [], unsatisfiedPreferredConditions: [], remoteFilename: `Music/${ref}.flac`,
-      peer: { username }, file: { name: `${ref}.flac`, size: 128, extension: '.flac',
-        bitRate: null, bitDepth: null, sampleRate: null, length: null },
+      satisfiedPreferredConditions: [], unsatisfiedPreferredConditions: [], filename: `Music/${ref}.flac`,
+      username, peer: {}, file: { name: `${ref}.flac`, size: 128, extension: '.flac',
+        bitrate: null, bitDepth: null, sampleRate: null, length: null },
     });
     const first = file('first-option', 'first-peer');
     const second = file('second-option', 'second-peer');
@@ -1532,7 +1532,7 @@ describe('Search View request isolation', () => {
 
   it('rechecks an unselected group choice at a new revision before reusing it', async () => {
     const first = directorySummary('first').bestChild;
-    const second = { ...directorySummary('second').bestChild, peer: { username: 'second-peer' } };
+    const second = { ...directorySummary('second').bestChild, username: 'second-peer' };
     const resolution = deferred<Schema<'ResolveSearchViewChosenOptionsResponseDto'>>();
     const commits: string[] = [];
     const checked: Schema<'ResolveSearchViewChosenOptionsRequestDto'>[] = [];
@@ -1696,11 +1696,11 @@ describe('Search View request isolation', () => {
       ref: { ref, username: 'peer', folderPath: ref }, visibility: 'Public', preferenceTier: 'Preferred',
       hasFilteredFiles: false, satisfiedPreferredConditions: [], publicMatchingFileCount: 1, lockedMatchingFileCount: 0,
       publicMatchingBytes: 1, lockedMatchingBytes: 0, retrievedFileCount: null, retrievedBytes: null, audioFileCount: 1,
-      retrievalState: 'SearchResultsOnly', peer: { username: 'peer' },
+      retrievalState: 'SearchResultsOnly', peer: {},
       bestChild: { ref: `${ref}-file`, visibility: 'Public', preferenceTier: 'Preferred',
         necessaryRejection: 'None', satisfiedPreferredConditions: [], unsatisfiedPreferredConditions: [],
-        remoteFilename: `${ref}/file`, peer: { username: 'peer' },
-        file: { name: 'file', size: 1, extension: null, bitRate: null, bitDepth: null, sampleRate: null, length: null } },
+        username: 'peer', filename: `${ref}/file`, peer: {},
+        file: { name: 'file', size: 1, extension: null, bitrate: null, bitDepth: null, sampleRate: null, length: null } },
     }));
     directories[1]!.initialFiles = { items: [], nextCursor: 'more' };
     let failFirst = true;

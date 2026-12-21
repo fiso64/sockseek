@@ -133,7 +133,7 @@ async function sortWithoutCreatingView(page: Page, value: string, order: Schema<
     });
     const deleteUrl = `/api/submissions/${source.summary.display.submissionId}`;
     const deletion = await page.request.delete(deleteUrl);
-    expect((await deletion.json()).rejectedSubmissionCount).toBe(0);
+    expect(deletion.status()).toBe(204);
     await expect(sourceRow).toHaveCount(0);
     expect(page.url()).toBe(downloadJobUrl);
     expect(reads).toEqual([]);
@@ -146,11 +146,11 @@ async function sortWithoutCreatingView(page: Page, value: string, order: Schema<
     await expect(file).toHaveCount(1);
     await expect(file.locator('.folder-file-row')).toHaveCount(1);
     await expect(file.getByRole('button', { name: 'Complete', exact: true })).toBeVisible();
-    const response = await page.request.get('/api/transfers?direction=download');
+    const response = await page.request.get('/api/transfers?direction=Download');
     expect(response.ok(), await response.text()).toBe(true);
     const transfers = (await response.json() as Schema<'TransferTimelinePageDto'>).items;
     expect(transfers).toHaveLength(1);
-    expect(transfers[0]!.identity.remotePath).toBe('Artist - Bare.flac');
+    expect(transfers[0]!.identity.filename).toBe('Artist - Bare.flac');
     const output = transfers[0]!.status.localPath!;
     expect(basename(dirname(output))).toBe('downloads');
     expect((await stat(output)).size).toBe(128);
@@ -253,11 +253,11 @@ for (const surface of ['File Search', 'peer Shares'] as const) {
         : full ? ['Selected.txt', 'Unselected.txt', 'Nested/Nested.txt', 'Nested/Deep/DeepOne.txt', 'Nested/Deep/DeepTwo.txt']
           : ['Nested/Deep/DeepOne.txt'];
       await expect(page.getByRole('button', { name: 'Complete', exact: true })).toHaveCount(expected.length);
-      const response = await page.request.get('/api/transfers?direction=download');
+      const response = await page.request.get('/api/transfers?direction=Download');
       const files = (await response.json() as Schema<'TransferTimelinePageDto'>).items;
-      expect(files.map(f => f.identity.remotePath!.replaceAll('\\', '/')).sort()).toEqual(expected.map(f => 'Fixture/' + f).sort());
+      expect(files.map(f => f.identity.filename!.replaceAll('\\', '/')).sort()).toEqual(expected.map(f => 'Fixture/' + f).sort());
       for (const file of files) {
-        expect(file.status.localPath!.endsWith('/' + file.identity.remotePath!.replaceAll('\\', '/'))).toBe(true);
+        expect(file.status.localPath!.endsWith('/' + file.identity.filename!.replaceAll('\\', '/'))).toBe(true);
         expect(await readFile(file.status.localPath!)).toEqual(Buffer.alloc(128));
       }
       if (search) {
@@ -478,8 +478,8 @@ test('applies projection-only sort and live track conditions through an all-exce
   expect(fullResponse.ok(), await fullResponse.text()).toBe(true);
   const full = await fullResponse.json() as Schema<'SearchViewPageDtoOfSearchViewFileDto'>;
   expect(full.items).toHaveLength(1);
-  expect(full.items.some(file => file.remoteFilename.endsWith('.mp3'))).toBe(false);
-  expect(full.items.find(file => file.remoteFilename.endsWith('.flac'))?.necessaryRejection).toBe('None');
+  expect(full.items.some(file => file.filename.endsWith('.mp3'))).toBe(false);
+  expect(full.items.find(file => file.filename.endsWith('.flac'))?.necessaryRejection).toBe('None');
   const filtered = page.waitForResponse(response => response.ok()
     && response.request().method() === 'POST'
     && /\/api\/jobs\/[^/]+\/search-views$/.test(new URL(response.url()).pathname)
@@ -538,10 +538,10 @@ test('applies projection-only sort and live track conditions through an all-exce
   await page.goto('/downloads');
   let files: Schema<'TransferStateDto'>[] = [];
   await expect.poll(async () => {
-    const response = await page.request.get('/api/transfers?direction=download&limit=100');
+    const response = await page.request.get('/api/transfers?direction=Download&limit=100');
     expect(response.ok(), await response.text()).toBe(true);
     files = (await response.json() as Schema<'TransferTimelinePageDto'>).items;
-    return files.map(file => `${file.identity.username}:${file.status.terminalOutcome}:${file.identity.remotePath}`).sort();
+    return files.map(file => `${file.identity.username}:${file.status.terminalOutcome}:${file.identity.filename}`).sort();
   }).toEqual([
     'fixture-peer:Succeeded:Music\\Artist\\Album\\01 - Track.flac',
     'second-peer:Succeeded:Music\\Artist\\Album\\02 - Track.flac',
@@ -677,10 +677,10 @@ test.describe('live album conditions', () => {
     await page.goto('/downloads');
     await expect(page.locator('.folder-file-row')).toHaveCount(4);
     await expect(page.locator('.folder-file-state.complete')).toHaveCount(4);
-    const transfersResponse = await page.request.get('/api/transfers?direction=download');
+    const transfersResponse = await page.request.get('/api/transfers?direction=Download');
     expect(transfersResponse.ok(), await transfersResponse.text()).toBe(true);
     const files = (await transfersResponse.json() as Schema<'TransferTimelinePageDto'>).items;
-    expect(files.map(file => `${file.identity.username}:${file.status.terminalOutcome}:${file.identity.remotePath}`).sort()).toEqual([
+    expect(files.map(file => `${file.identity.username}:${file.status.terminalOutcome}:${file.identity.filename}`).sort()).toEqual([
       'fixture-peer:Succeeded:Music\\Artist\\Album\\01 - Track.flac',
       'fixture-peer:Succeeded:Music\\Artist\\Album\\01 - Track.mp3',
       'second-peer:Succeeded:Music\\Artist\\Album\\02 - Track.flac',
@@ -716,7 +716,7 @@ test('keeps a grouped track choice and all-except plan through live group reorde
     && new URL(response.url()).pathname.endsWith('/options'));
   await alpha.locator('.group-options-button').click();
   const optionsPage = await (await alternatives).json() as Schema<'SearchViewTrackGroupOptionPageDto'>;
-  const chosen = optionsPage.items.find(item => item.peer.username === 'second-peer')!;
+  const chosen = optionsPage.items.find(item => item.username === 'second-peer')!;
   expect(chosen).toBeTruthy();
   const dialog = page.getByRole('dialog');
   const filter = dialog.getByRole('textbox', { name: 'Filter group options' });
@@ -784,16 +784,16 @@ test('keeps a grouped track choice and all-except plan through live group reorde
   await page.goto('/downloads');
   let transfers: Schema<'TransferStateDto'>[] = [];
   await expect.poll(async () => {
-    const result = await page.request.get('/api/transfers?direction=download&limit=100');
+    const result = await page.request.get('/api/transfers?direction=Download&limit=100');
     expect(result.ok(), await result.text()).toBe(true);
     transfers = (await result.json() as Schema<'TransferTimelinePageDto'>).items;
-    return transfers.map(item => `${item.identity.username}:${item.status.terminalOutcome}:${item.identity.remotePath}`).sort();
+    return transfers.map(item => `${item.identity.username}:${item.status.terminalOutcome}:${item.identity.filename}`).sort();
   }).toEqual([
     'fixture-peer:Succeeded:Fixture\\Fixture Gamma.mp3',
     'second-peer:Succeeded:Fixture\\Fixture Alpha.mp3',
   ]);
   for (const transfer of transfers) {
-    expect(transfer.status.localPath).toBe(join(outputDirectory, win32.basename(transfer.identity.remotePath!)));
+    expect(transfer.status.localPath).toBe(join(outputDirectory, win32.basename(transfer.identity.filename!)));
     expect((await stat(transfer.status.localPath!)).size).toBe(8_000_000);
   }
   const jobsResponse = await page.request.get(
@@ -941,12 +941,12 @@ test('downloads only checked public files from a mixed chosen group album folder
   await expect(page.locator('.folder-item-card')).not.toContainText('Finale.flac');
   await expect(page.locator('.folder-item-card')).not.toContainText('Bonus.flac');
   await expect(page.locator('.folder-item-card')).not.toContainText('Locked.flac');
-  const transfers = await page.request.get('/api/transfers?direction=download&limit=100');
+  const transfers = await page.request.get('/api/transfers?direction=Download&limit=100');
   expect(transfers.ok(), await transfers.text()).toBe(true);
   const timeline = await transfers.json() as Schema<'TransferTimelinePageDto'>;
   expect(timeline.items).toHaveLength(1);
   expect(timeline.items[0]).toMatchObject({
-    identity: { username: 'second-peer', remotePath: 'Second\\Fixture Album\\01 - Intro.flac' },
+    identity: { username: 'second-peer', filename: 'Second\\Fixture Album\\01 - Intro.flac' },
     status: { terminalOutcome: 'Succeeded' },
     progress: { totalBytes: 128, bytesTransferred: 128 },
   });
@@ -1636,11 +1636,11 @@ test('retains a downloaded result and recovers after raw-search retention', asyn
   await expect(page.getByLabel('50% complete', { exact: true }).first()).toBeVisible();
   await daemon.command('release-download');
   await expect(page.getByRole('button', { name: 'Complete', exact: true })).toBeVisible();
-  const timelineResponse = await page.request.get('/api/transfers?direction=download&limit=100');
+  const timelineResponse = await page.request.get('/api/transfers?direction=Download&limit=100');
   expect(timelineResponse.ok(), await timelineResponse.text()).toBe(true);
   const timeline = await timelineResponse.json() as Schema<'TransferTimelinePageDto'>;
   expect(timeline.items).toHaveLength(1);
-  const completed = timeline.items.find(item => item.identity.remotePath?.endsWith('Fixture song.txt'));
+  const completed = timeline.items.find(item => item.identity.filename?.endsWith('Fixture song.txt'));
   expect(completed?.status.terminalOutcome).toBe('Succeeded');
   expect(completed?.status.localPath).toBeTruthy();
   const bytes = await readFile(completed!.status.localPath!);
@@ -1969,10 +1969,10 @@ test('downloads a File Search subfolder with a path rule that follows live arriv
   await expect(page.locator('.page')).not.toContainText('Selected.txt');
   await expect(page.locator('.page')).not.toContainText('Unselected.txt');
   await expect(page.locator('.folder-file-state.complete')).toHaveCount(3);
-  const transfersResponse = await page.request.get('/api/transfers?direction=download&limit=100');
+  const transfersResponse = await page.request.get('/api/transfers?direction=Download&limit=100');
   expect(transfersResponse.ok(), await transfersResponse.text()).toBe(true);
   const transfers = (await transfersResponse.json() as Schema<'TransferTimelinePageDto'>).items;
-  expect(transfers.map(item => `${item.identity.username}:${item.status.terminalOutcome}:${item.identity.remotePath}`).sort()).toEqual([
+  expect(transfers.map(item => `${item.identity.username}:${item.status.terminalOutcome}:${item.identity.filename}`).sort()).toEqual([
     'fixture-peer:Succeeded:Fixture\\Nested\\Deep\\DeepOne.txt',
     'fixture-peer:Succeeded:Fixture\\Nested\\LateNested.txt',
     'fixture-peer:Succeeded:Fixture\\Nested\\Nested.txt',

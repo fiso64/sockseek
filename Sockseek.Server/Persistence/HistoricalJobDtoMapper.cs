@@ -94,7 +94,7 @@ internal static class HistoricalJobDtoMapper
             Parse(job.SkipReason, JobSkipReason.None), Parse(job.CancellationSource, JobCancellationSource.None),
             Parse(job.FailureReason, JobFailureReason.Other), job.FailureMessage, null,
             job.ItemName, job.QueryText, null,
-            JsonSerializer.Deserialize<Sockseek.Core.Settings.AppliedProfile[]>(job.AppliedProfilesJson)!, (PrintOption)job.PrintOption, false, job.SourceDetail, SourceArtist: job.SourceArtist),
+            JsonSerializer.Deserialize<Sockseek.Core.Settings.AppliedProfile[]>(job.AppliedProfilesJson)!, (PrintOption)job.PrintOption, CanCancel: false, CanTryNext: false, job.SourceDetail, SourceArtist: job.SourceArtist),
             payload ?? new GenericJobSnapshotPayload(job.Kind));
     }
 
@@ -107,7 +107,9 @@ internal static class HistoricalJobDtoMapper
     {
         var snapshot = ReadSnapshot(job);
         // The source foreign key is cleared by SQLite when its job is deleted.
-        return new(ToSummary(job, snapshot), ToPayload(snapshot), childCount, job.SourceJobId.HasValue);
+        JobPayloadDto payload = ToPayload(snapshot);
+        return new(ToSummary(job, snapshot), payload, childCount, job.SourceJobId.HasValue,
+            OutputPath: ServerSnapshotMapper.OutputPath(payload));
     }
 
     private static int? ToNullableInt(long? value)

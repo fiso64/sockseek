@@ -372,7 +372,7 @@ public class CliProgressReporter
             SpeedBytesPerSecond: speed,
             DoneChildren: doneChildren,
             TotalChildren: totalChildren,
-            DiscoveryRawResultCount: job.Discovery.RawResultCount,
+            DiscoveryRawResultCount: job.Discovery.PublicFileCount,
             Children: children,
             ParentId: GetContainerParentId(job, jobsById));
     }
@@ -484,7 +484,7 @@ public class CliProgressReporter
         if (transfer == null)
             return name;
 
-        string remotePath = transfer.Identity.RemotePath ?? "";
+        string remotePath = transfer.Identity.Filename ?? "";
         string remoteName = Path.GetFileName(
             remotePath.Replace('\\', Path.DirectorySeparatorChar));
         if (string.IsNullOrWhiteSpace(remoteName))
@@ -504,14 +504,10 @@ public class CliProgressReporter
 
     private static int? TransferPercent(TransferStateDto? transfer)
     {
-        if (transfer?.Progress.TotalBytes is not > 0)
+        if (transfer?.Progress is not { TotalBytes: > 0 and var total } progress)
             return null;
 
-        return (int)Math.Clamp(
-            transfer.Progress.BytesTransferred * 100
-                / transfer.Progress.TotalBytes,
-            0,
-            100);
+        return (int)Math.Clamp(progress.BytesTransferred * 100 / total, 0, 100);
     }
 
     private static string GetJobTypeLabel(ServerJobKind kind)
@@ -531,8 +527,8 @@ public class CliProgressReporter
         DownloadAttemptFailedActivityDto failure)
     {
         string candidate = string.IsNullOrWhiteSpace(failure.Username)
-            ? failure.RemotePath ?? ""
-            : $"{failure.Username}\\{failure.RemotePath ?? ""}";
+            ? failure.Filename ?? ""
+            : $"{failure.Username}\\{failure.Filename ?? ""}";
         string itemName = summary?.Display.QueryText ?? summary?.Display.ItemName ?? candidate;
         string display = string.IsNullOrWhiteSpace(itemName)
             || itemName == candidate

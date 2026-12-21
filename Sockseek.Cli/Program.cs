@@ -201,6 +201,11 @@ internal static partial class Program
             Write(output, LogLevel.Error, "Input error: --detach requires --remote and cannot be used with interactive mode.");
             return CliExitCode.UsageError;
         }
+        if (rootSettings.PrintOption.HasFlag(PrintOption.Index) && !string.IsNullOrEmpty(rootSettings.Extraction.Input))
+        {
+            Write(output, LogLevel.Error, "Input error: --print index reads the index file and takes no input.");
+            return CliExitCode.UsageError;
+        }
         LogCliSessionStart(logger, remoteSettings);
 
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -354,7 +359,7 @@ internal static partial class Program
             var submission = await coordinator.StartAsync(
                 new ExtractJobDraftDto(
                     rootSettings.Extraction.Input,
-                    rootSettings.Extraction.InputType.ToInputName()),
+                    rootSettings.Extraction.InputType.ToServer()),
                 new SubmissionOptionsDto(workflowId),
                 cts.Token);
             interactiveCoordinatorTask = coordinator.RunUntilCompleteAsync(submission.Display.WorkflowId, cts.Token);
@@ -366,7 +371,7 @@ internal static partial class Program
             await backend.SubmitJobAsync(
                 new ExtractJobDraftDto(
                     rootSettings.Extraction.Input,
-                    rootSettings.Extraction.InputType.ToInputName()),
+                    rootSettings.Extraction.InputType.ToServer()),
                 ct: cts.Token);
             engine.CompleteEnqueue();
         }
@@ -445,8 +450,7 @@ internal static partial class Program
         => backend.ActivityReceived += activity =>
         {
             if (activity.Payload is TrackBatchResolvedActivityDto batch
-                && batch.PrintOption == ServerPrintOption.None
-                && ShouldPrintHumanBatchPreview(batch.PrintOption.ToCore())
+                && batch.RunMode == JobRunMode.Download
                 && reporter()?.UsesLiveRendering != true)
             {
                 PrintCompactTrackBatchResolved(activity, batch, output);
@@ -924,9 +928,6 @@ internal static partial class Program
     private static bool ShouldAttachHumanProgressReporter(PrintOption printOption)
         => !IsMachineReadablePrint(printOption);
 
-    private static bool ShouldPrintHumanBatchPreview(PrintOption printOption)
-        => !IsMachineReadablePrint(printOption);
-
     private static bool IsMachineReadablePrint(PrintOption printOption)
         => (printOption & (PrintOption.Json | PrintOption.Link | PrintOption.Index)) != 0;
 
@@ -1106,8 +1107,8 @@ internal static partial class Program
         HashSet<Guid> visited,
         CancellationToken ct)
     {
-        var job = new ExtractJob(extract.Input, ParseRemoteInputType(extract.InputType));
-        ApplyJobOutcome(job, detail.Summary.Lifecycle.LifecycleState, detail.Summary.Lifecycle.ActivityPhase, detail.Summary.Lifecycle.TerminalOutcome, detail.Summary.Lifecycle.SkipReason, detail.Summary.Lifecycle.FailureReason, detail.Summary.Lifecycle.FailureMessage, detail.Summary.Lifecycle.CancellationSource);
+        var job = new ExtractJob(extract.Input, extract.InputType?.ToCore());
+        ApplyJobOutcome(job, detail.Summary.Lifecycle);
 
         if (extract.ResultJobId is Guid resultJobId
             && details.TryGetValue(resultJobId, out var resultDetail))
@@ -1127,7 +1128,7 @@ internal static partial class Program
         CancellationToken ct)
     {
         var jobList = new JobList(detail.Summary.Display.ItemName ?? detail.Summary.Display.QueryText);
-        ApplyJobOutcome(jobList, detail.Summary.Lifecycle.LifecycleState, detail.Summary.Lifecycle.ActivityPhase, detail.Summary.Lifecycle.TerminalOutcome, detail.Summary.Lifecycle.SkipReason, detail.Summary.Lifecycle.FailureReason, detail.Summary.Lifecycle.FailureMessage, detail.Summary.Lifecycle.CancellationSource);
+        ApplyJobOutcome(jobList, detail.Summary.Lifecycle);
 
         foreach (var child in ChildrenOf(detail, details))
         {
@@ -1260,7 +1261,7 @@ internal static partial class Program
             job = new SearchJob(search.QueryText);
         }
 
-        ApplyJobOutcome(job, summary.Lifecycle.LifecycleState, summary.Lifecycle.ActivityPhase, summary.Lifecycle.TerminalOutcome, summary.Lifecycle.SkipReason, summary.Lifecycle.FailureReason, summary.Lifecycle.FailureMessage, summary.Lifecycle.CancellationSource);
+        ApplyJobOutcome(job, summary.Lifecycle);
         return job;
     }
 
@@ -1273,7 +1274,7 @@ internal static partial class Program
             RetrievalOutcome = ToCoreFolderRetrievalOutcome(folder.RetrievalOutcome),
         };
 
-        ApplyJobOutcome(job, summary.Lifecycle.LifecycleState, summary.Lifecycle.ActivityPhase, summary.Lifecycle.TerminalOutcome, summary.Lifecycle.SkipReason, summary.Lifecycle.FailureReason, summary.Lifecycle.FailureMessage, summary.Lifecycle.CancellationSource);
+        ApplyJobOutcome(job, summary.Lifecycle);
         return job;
     }
 
@@ -1283,15 +1284,11 @@ internal static partial class Program
     private static DownloadSettings RemotePrintSettings(DownloadSettings inherited, JobSummaryDto summary)
     {
         var settings = SettingsCloner.Clone(inherited);
-        if (summary.Display.PrintOption != ServerPrintOption.None)
-            settings.PrintOption = summary.Display.PrintOption.ToCore();
+        // The CLI's own print format wins; a mode set by a daemon profile prints in its plain format.
+        if (settings.PrintOption == PrintOption.None && summary.Display.RunMode != JobRunMode.Download)
+            settings.PrintOption = summary.Display.RunMode.ToCore();
         return settings;
     }
-
-    private static InputType? ParseRemoteInputType(string? inputType)
-        => InputTypes.TryParse(inputType, out var parsed)
-            ? parsed
-            : null;
 
     private static FolderRetrievalOutcome ToCoreFolderRetrievalOutcome(ServerFolderRetrievalOutcome outcome)
         => Enum.TryParse<FolderRetrievalOutcome>(outcome.ToString(), out var parsed)
@@ -1350,7 +1347,7 @@ internal static partial class Program
         // Named profile inputs come from the daemon unless the CLI supplied an override.
         bool useClientInput = profiles is not { Length: > 0 };
         string? input = useClientInput ? rootSettings.Extraction.Input : null;
-        string? inputType = useClientInput ? rootSettings.Extraction.InputType.ToInputName() : null;
+        ServerInputType? inputType = useClientInput ? rootSettings.Extraction.InputType.ToServer() : null;
         var overrides = new List<SettingChange>();
         foreach (var change in invocation.Profile.Profile.Download.Operations)
         {
@@ -1361,7 +1358,7 @@ internal static partial class Program
                     input = rootSettings.Extraction.Input;
                     break;
                 case "Extraction.InputType":
-                    inputType = rootSettings.Extraction.InputType.ToInputName();
+                    inputType = rootSettings.Extraction.InputType.ToServer();
                     break;
                 default:
                     overrides.Add(change);
@@ -1544,13 +1541,13 @@ internal static partial class Program
         {
             DownloadPath = song.File.DownloadPath,
             BytesTransferred = song.File.BytesTransferred,
-            FileSize = song.File.FileSize,
-            DownloadSource = ToSongDownloadSource(song.DownloadSource),
+            FileSize = song.File.Size,
+            DownloadSource = song.DownloadSource,
         };
 
         if (summary != null)
         {
-            ApplyJobOutcome(job, summary.Lifecycle.LifecycleState, summary.Lifecycle.ActivityPhase, summary.Lifecycle.TerminalOutcome, summary.Lifecycle.SkipReason, summary.Lifecycle.FailureReason, summary.Lifecycle.FailureMessage, summary.Lifecycle.CancellationSource);
+            ApplyJobOutcome(job, summary.Lifecycle);
         }
 
         if (song.ExactTarget != null)
@@ -1563,12 +1560,12 @@ internal static partial class Program
                 new FileCandidateRefDto(target.Username, target.Filename),
                 target.Username,
                 target.Filename,
-                new PeerInfoDto(target.Username, peer.HasFreeUploadSlot, peer.UploadSpeed),
+                new PeerInfoDto(peer.HasFreeUploadSlot, peer.UploadSpeed),
                 new FileMetadataDto(
                     Utils.GetFileNameSlsk(target.Filename),
                     target.Size ?? 0,
                     target.Extension,
-                    target.BitRate,
+                    target.Bitrate,
                     target.BitDepth,
                     target.SampleRate,
                     target.Length)));
@@ -1585,7 +1582,7 @@ internal static partial class Program
         };
 
         if (summary != null)
-            ApplyJobOutcome(job, summary.Lifecycle.LifecycleState, summary.Lifecycle.ActivityPhase, summary.Lifecycle.TerminalOutcome, summary.Lifecycle.SkipReason, summary.Lifecycle.FailureReason, summary.Lifecycle.FailureMessage, summary.Lifecycle.CancellationSource);
+            ApplyJobOutcome(job, summary.Lifecycle);
 
         return job;
     }
@@ -1605,120 +1602,41 @@ internal static partial class Program
     {
         var job = new AlbumGroupsJob(JobRequestMapper.ToCore(albumGroups.Query));
         if (summary != null)
-            ApplyJobOutcome(job, summary.Lifecycle.LifecycleState, summary.Lifecycle.ActivityPhase, summary.Lifecycle.TerminalOutcome, summary.Lifecycle.SkipReason, summary.Lifecycle.FailureReason, summary.Lifecycle.FailureMessage, summary.Lifecycle.CancellationSource);
+            ApplyJobOutcome(job, summary.Lifecycle);
         return job;
     }
 
-    private static void ApplyJobOutcome(
-        Job job,
-        JobLifecycleState? lifecycleState,
-        JobActivityPhase? activityPhase,
-        JobTerminalOutcome? terminalOutcome,
-        JobSkipReason? skipReason,
-        JobFailureReason? failureReason,
-        string? failureMessage,
-        JobCancellationSource cancellationSource)
+    private static void ApplyJobOutcome(Job job, JobLifecycleFieldsDto lifecycle)
     {
-        if (lifecycleState == JobLifecycleState.AwaitingSelection)
+        switch (lifecycle.LifecycleState, lifecycle.TerminalOutcome)
         {
-            job.SetAwaitingSelection();
-            return;
-        }
-
-        if (lifecycleState is JobLifecycleState.Running or JobLifecycleState.Pending)
-        {
-            ApplyJobActivity(job, lifecycleState.Value, activityPhase ?? JobActivityPhase.None);
-            return;
-        }
-
-        if (lifecycleState != JobLifecycleState.Terminal || terminalOutcome is null or JobTerminalOutcome.None)
-            return;
-
-        TryToCoreFailureReason(failureReason, out var parsedFailureReason);
-
-        switch (terminalOutcome.Value)
-        {
-            case JobTerminalOutcome.Succeeded:
+            case (JobLifecycleState.Pending, _):
+                job.ResetToPending();
+                break;
+            case (JobLifecycleState.AwaitingSelection, _):
+                job.SetAwaitingSelection();
+                break;
+            case (JobLifecycleState.Running, _):
+                job.UpdateActivity(lifecycle.ActivityPhase == JobActivityPhase.None ? JobActivityPhase.RunningChildren : lifecycle.ActivityPhase);
+                break;
+            case (_, JobTerminalOutcome.Succeeded):
                 job.SetDone();
                 break;
-            case JobTerminalOutcome.Skipped:
-                job.SetSkipped(ToCoreSkipReason(skipReason), parsedFailureReason);
+            case (_, JobTerminalOutcome.Skipped):
+                job.SetSkipped(lifecycle.SkipReason, lifecycle.FailureReason);
                 break;
-            case JobTerminalOutcome.PartialSuccess:
-                job.SetPartialSuccess(failureMessage);
+            case (_, JobTerminalOutcome.PartialSuccess):
+                job.SetPartialSuccess(lifecycle.FailureMessage);
                 break;
-            case JobTerminalOutcome.Cancelled:
-                job.SetCancelled(ToCoreCancellationSource(cancellationSource), failureMessage);
+            case (_, JobTerminalOutcome.Cancelled):
+                job.SetCancelled(lifecycle.CancellationSource == JobCancellationSource.None
+                    ? JobCancellationSource.InternalEngine : lifecycle.CancellationSource, lifecycle.FailureMessage);
                 break;
-            case JobTerminalOutcome.Failed:
-                job.Fail(parsedFailureReason, failureMessage);
+            case (_, JobTerminalOutcome.Failed):
+                job.Fail(lifecycle.FailureReason, lifecycle.FailureMessage);
                 break;
         }
     }
-
-    private static void ApplyJobActivity(Job job, JobLifecycleState lifecycleState, JobActivityPhase activityPhase)
-    {
-        if (lifecycleState == JobLifecycleState.Pending)
-        {
-            job.ResetToPending();
-            return;
-        }
-
-        var corePhase = activityPhase switch
-        {
-            JobActivityPhase.Extracting => JobActivityPhase.Extracting,
-            JobActivityPhase.Downloading => JobActivityPhase.Downloading,
-            JobActivityPhase.RetrievingFolder => JobActivityPhase.RetrievingFolder,
-            JobActivityPhase.RunningChildren => JobActivityPhase.RunningChildren,
-            JobActivityPhase.Searching => JobActivityPhase.Searching,
-            JobActivityPhase.SearchingWildcards => JobActivityPhase.SearchingWildcards,
-            JobActivityPhase.WaitingForSearchConcurrency => JobActivityPhase.WaitingForSearchConcurrency,
-            JobActivityPhase.SearchRateLimited => JobActivityPhase.SearchRateLimited,
-            JobActivityPhase.ProcessingSearchResults => JobActivityPhase.ProcessingSearchResults,
-            JobActivityPhase.Organizing => JobActivityPhase.Organizing,
-            JobActivityPhase.RunningOnComplete => JobActivityPhase.RunningOnComplete,
-            JobActivityPhase.RunningFallback => JobActivityPhase.RunningFallback,
-            JobActivityPhase.SearchingFallback => JobActivityPhase.SearchingFallback,
-            JobActivityPhase.DownloadingFallback => JobActivityPhase.DownloadingFallback,
-            JobActivityPhase.ProcessingFallback => JobActivityPhase.ProcessingFallback,
-            _ => JobActivityPhase.None,
-        };
-
-        if (corePhase == JobActivityPhase.None)
-            job.UpdateActivity(JobActivityPhase.RunningChildren);
-        else
-            job.UpdateActivity(corePhase);
-    }
-
-    private static bool TryToCoreFailureReason(JobFailureReason? reason, out JobFailureReason coreReason)
-    {
-        if (reason == null)
-        {
-            coreReason = default;
-            return false;
-        }
-
-        return Enum.TryParse(reason.Value.ToString(), out coreReason);
-    }
-
-    private static SongDownloadSource ToSongDownloadSource(SongDownloadSource source)
-        => Enum.TryParse<SongDownloadSource>(source.ToString(), out var coreSource)
-            ? coreSource
-            : SongDownloadSource.None;
-
-    private static JobSkipReason ToCoreSkipReason(JobSkipReason? reason)
-        => reason == null
-            ? JobSkipReason.None
-            : Enum.TryParse(reason.Value.ToString(), out JobSkipReason coreReason)
-                ? coreReason
-                : JobSkipReason.None;
-
-    private static JobCancellationSource ToCoreCancellationSource(JobCancellationSource source)
-        => source == JobCancellationSource.None
-            ? JobCancellationSource.InternalEngine
-            : Enum.TryParse(source.ToString(), out JobCancellationSource coreSource)
-                ? coreSource
-                : JobCancellationSource.InternalEngine;
 
     private static void Write(
         CliOutputController output,

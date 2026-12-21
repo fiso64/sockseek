@@ -5,121 +5,48 @@ using Sockseek.Core.Settings;
 
 namespace Sockseek.Server;
 
+/// <summary>What submissions, and jobs within them, were asked for beyond the defaults.</summary>
 public sealed class SubmissionOptionsStore
 {
-    private readonly ConcurrentDictionary<Guid, WorkflowOptionsEntry> workflowOptions = [];
+    private readonly ConcurrentDictionary<Guid, OptionsEntry> submissionOptions = [];
     private readonly ConcurrentDictionary<Guid, OptionsEntry> jobOptions = [];
-    private readonly ConcurrentDictionary<Guid, byte> isolatedJobOptions = [];
-    private readonly ConcurrentDictionary<Guid, string> jobOutputParentDirs = [];
 
-    internal SubmissionOptionsStore CreateScope(Guid workflowId)
+    public void SetSubmissionOptions(Guid submissionId, SubmissionOptionsDto? options, IJobSettingsResolver? resolver = null)
+        => submissionOptions[submissionId] = new OptionsEntry(options ?? new SubmissionOptionsDto(), resolver);
+
+    public void SetJobOptions(Guid jobId, SubmissionOptionsDto? options, IJobSettingsResolver? resolver = null)
+        => jobOptions[jobId] = new OptionsEntry(options ?? new SubmissionOptionsDto(), resolver);
+
+    public void Retire(IEnumerable<Guid> submissionIds, IEnumerable<Guid> jobIds)
     {
-        var scope = new SubmissionOptionsStore();
-        if (workflowOptions.TryGetValue(workflowId, out var entry))
-            scope.workflowOptions[workflowId] = entry;
-        return scope;
-    }
-
-    public void SetWorkflowOptions(Guid workflowId, SubmissionOptionsDto? options, IJobSettingsResolver? resolver = null)
-    {
-        if (options == null)
-        {
-            workflowOptions.TryAdd(
-                workflowId,
-                new WorkflowOptionsEntry(new OptionsEntry(new SubmissionOptionsDto(), resolver), 1));
-            return;
-        }
-
-        workflowOptions.AddOrUpdate(
-            workflowId,
-            _ => new WorkflowOptionsEntry(new OptionsEntry(options, resolver), 1),
-            (_, current) => !HasSettingsOverrides(options)
-                ? current
-                : new WorkflowOptionsEntry(new OptionsEntry(options, resolver ?? current.Entry.Resolver), checked(current.Version + 1)));
-    }
-
-    public void SetJobOptions(Guid jobId, SubmissionOptionsDto? options)
-    {
-        isolatedJobOptions.TryRemove(jobId, out _);
-        jobOptions[jobId] = new OptionsEntry(options ?? new SubmissionOptionsDto());
-    }
-
-    public void SetIsolatedJobOptions(Guid jobId, SubmissionOptionsDto? options, IJobSettingsResolver? resolver = null)
-    {
-        jobOptions[jobId] = new OptionsEntry(options ?? new SubmissionOptionsDto(), resolver);
-        isolatedJobOptions[jobId] = 0;
-    }
-
-    public long CaptureWorkflowVersion(Guid workflowId)
-        => workflowOptions.TryGetValue(workflowId, out var entry)
-            ? entry.Version
-            : 0;
-
-    public void RetireWorkflow(
-        Guid workflowId,
-        IReadOnlyCollection<Guid> jobIds,
-        long expectedVersion)
-    {
-        foreach (Guid jobId in jobIds)
-        {
-            jobOptions.TryRemove(jobId, out _);
-            isolatedJobOptions.TryRemove(jobId, out _);
-            jobOutputParentDirs.TryRemove(jobId, out _);
-        }
-
-        if (workflowOptions.TryGetValue(workflowId, out var entry)
-            && entry.Version == expectedVersion)
-        {
-            workflowOptions.TryRemove(
-                new KeyValuePair<Guid, WorkflowOptionsEntry>(workflowId, entry));
-        }
-    }
-
-    public void SetJobOutputParentDir(Guid jobId, string? outputParentDir)
-    {
-        if (!string.IsNullOrWhiteSpace(outputParentDir))
-            jobOutputParentDirs[jobId] = outputParentDir;
+        foreach (Guid jobId in jobIds) jobOptions.TryRemove(jobId, out _);
+        foreach (Guid submissionId in submissionIds) submissionOptions.TryRemove(submissionId, out _);
     }
 
     public SubmissionOptionsDto? GetOptions(JobSettingsContext job)
     {
-        var (workflow, item) = GetEntries(job);
-        return Merge(workflow?.Options, item?.Options);
+        var (submission, item) = GetEntries(job);
+        return Merge(submission?.Options, item?.Options);
     }
 
-    // Capture request options and their profile generation together. Separate
-    // reads could mix two versions when a workflow receives new options.
     internal (JobSettingsRequestLayers? Request, IJobSettingsResolver? Resolver) GetResolution(JobSettingsContext job)
     {
-        var (workflow, item) = GetEntries(job);
-        IJobSettingsResolver? resolver = item?.Resolver ?? workflow?.Resolver;
-        string? outputParentDir = GetJobOutputParentDir(job.Id);
-        if (outputParentDir != null)
-            return (SubmissionOptionsJobSettingsResolver.CreateRequestLayers(
-                Merge(workflow?.Options, item?.Options), outputParentDir), resolver);
-        if (workflow != null && item != null)
-            return (item.RequestLayersOver(workflow), resolver);
-        return ((item ?? workflow)?.RequestLayers.Value, resolver);
+        var (submission, item) = GetEntries(job);
+        return (submission != null && item != null ? item.RequestLayersOver(submission) : (item ?? submission)?.RequestLayers.Value,
+            item?.Resolver ?? submission?.Resolver);
     }
 
-    private (OptionsEntry? Workflow, OptionsEntry? Item) GetEntries(JobSettingsContext job)
+    private (OptionsEntry? Submission, OptionsEntry? Item) GetEntries(JobSettingsContext job)
     {
-        workflowOptions.TryGetValue(job.WorkflowId, out var workflowEntry);
+        OptionsEntry? submission = null;
+        if (job.SubmissionId is { } id) submissionOptions.TryGetValue(id, out submission);
         // What a source was submitted with holds for everything read from it.
-        Guid owner = job.SettingsSourceId is { } source && !jobOptions.ContainsKey(job.Id) ? source : job.Id;
-        jobOptions.TryGetValue(owner, out var itemOptions);
-        if (isolatedJobOptions.ContainsKey(owner))
-            return (null, itemOptions);
-        return (workflowEntry?.Entry, itemOptions);
+        if (!jobOptions.TryGetValue(job.Id, out var item) && job.SettingsSourceId is { } source)
+            jobOptions.TryGetValue(source, out item);
+        return (submission, item);
     }
 
-    public string? GetJobOutputParentDir(Guid jobId)
-        => jobOutputParentDirs.TryGetValue(jobId, out var outputParentDir)
-            ? outputParentDir
-            : null;
-
-    internal (int Workflows, int Jobs, int OutputPaths) RetainedStateCounts
-        => (workflowOptions.Count, jobOptions.Count, jobOutputParentDirs.Count);
+    internal (int Submissions, int Jobs) RetainedStateCounts => (submissionOptions.Count, jobOptions.Count);
 
     internal static SubmissionOptionsDto? Merge(
         SubmissionOptionsDto? submission,
@@ -158,65 +85,49 @@ public sealed class SubmissionOptionsStore
         || options.DownloadSettings != null;
 
     // Request layers are read-only during composition. Keep their conversion with
-    // the options' existing lifetime so ordinary children reuse one workflow patch,
-    // including its reflected provenance fields and profile context. A replacement
-    // gets a new entry; planning scopes retain the exact generation they captured.
+    // the options' existing lifetime so ordinary children reuse one submission patch,
+    // including its reflected provenance fields and profile context.
     private sealed class OptionsEntry(SubmissionOptionsDto options, IJobSettingsResolver? resolver = null)
     {
-        // Share the immutable profile generation, releasing it with existing
-        // workflow/job retirement. Isolated follow-ups capture their own generation.
+        // The profiles as they were when this was asked for, whatever is reloaded since.
         public IJobSettingsResolver? Resolver { get; } = resolver;
         public SubmissionOptionsDto Options { get; } = options;
         public Lazy<JobSettingsRequestLayers> RequestLayers { get; } = new(
             () => SubmissionOptionsJobSettingsResolver.CreateRequestLayers(options));
 
-        private Tuple<OptionsEntry, JobSettingsRequestLayers>? layersOverWorkflow;
+        private Tuple<OptionsEntry, JobSettingsRequestLayers>? layersOverSubmission;
 
-        // Every job read from a source uses the source's options over the workflow's.
-        public JobSettingsRequestLayers RequestLayersOver(OptionsEntry workflow)
+        // Every job read from a source uses the source's options over the submission's.
+        public JobSettingsRequestLayers RequestLayersOver(OptionsEntry submission)
         {
-            if (layersOverWorkflow is { } cached && ReferenceEquals(cached.Item1, workflow))
+            if (layersOverSubmission is { } cached && ReferenceEquals(cached.Item1, submission))
                 return cached.Item2;
-            var layers = SubmissionOptionsJobSettingsResolver.CreateRequestLayers(Merge(workflow.Options, Options));
-            layersOverWorkflow = new(workflow, layers);
+            var layers = SubmissionOptionsJobSettingsResolver.CreateRequestLayers(Merge(submission.Options, Options));
+            layersOverSubmission = new(submission, layers);
             return layers;
         }
     }
-
-    private sealed record WorkflowOptionsEntry(OptionsEntry Entry, long Version);
 }
 
 public sealed class SubmissionOptionsJobSettingsResolver(
     IJobSettingsResolver inner,
     SubmissionOptionsStore? optionsStore = null,
     Action<DownloadSettings>? normalize = null)
-    : IJobSettingsResolver, IWorkflowSettingsLifetime
+    : IJobSettingsResolver, ISubmissionSettingsLifetime
 {
     public SubmissionOptionsStore Options { get; } = optionsStore ?? new SubmissionOptionsStore();
 
-    // Planning owns temporary request options, not execution's workflow state.
-    // Reuse the composer/normalizer with an independent options store so every
-    // exit path releases the request without retiring another workflow's options.
-    public SubmissionOptionsJobSettingsResolver CreateScope(Guid workflowId)
-        => new(inner, Options.CreateScope(workflowId), normalize);
+    /// <summary>The same settings with options of its own, for planning that leaves nothing behind.</summary>
+    public SubmissionOptionsJobSettingsResolver CreateScope() => new(inner, normalize: normalize);
 
-    public void SetWorkflowOptions(Guid workflowId, SubmissionOptionsDto? options)
-        => Options.SetWorkflowOptions(workflowId, options, inner);
+    public void SetSubmissionOptions(Guid submissionId, SubmissionOptionsDto? options)
+        => Options.SetSubmissionOptions(submissionId, options, inner);
 
     public void SetJobOptions(Guid jobId, SubmissionOptionsDto? options)
-        => Options.SetJobOptions(jobId, options);
+        => Options.SetJobOptions(jobId, options, inner);
 
-    public void SetIsolatedJobOptions(Guid jobId, SubmissionOptionsDto? options)
-        => Options.SetIsolatedJobOptions(jobId, options, inner);
-
-    public void SetJobOutputParentDir(Guid jobId, string? outputParentDir)
-        => Options.SetJobOutputParentDir(jobId, outputParentDir);
-
-    public long CaptureWorkflowVersion(Guid workflowId)
-        => Options.CaptureWorkflowVersion(workflowId);
-
-    public void RetireWorkflow(Guid workflowId, IReadOnlyCollection<Guid> jobIds, long expectedVersion)
-        => Options.RetireWorkflow(workflowId, jobIds, expectedVersion);
+    public void Retire(IEnumerable<Guid> submissionIds, IEnumerable<Guid> jobIds)
+        => Options.Retire(submissionIds, jobIds);
 
     public DownloadSettings Resolve(
         DownloadSettings inherited,
@@ -309,19 +220,16 @@ public sealed class SubmissionOptionsJobSettingsResolver(
         }
 
         DownloadSettings settings = inner.Resolve(inherited, job, inheritance);
-        ApplyTo(settings, options, outputParentDir: null);
+        ApplyTo(settings, options);
         normalize?.Invoke(settings);
         JobSettingsComposer.ResolveModeSettings(job, settings);
         return settings;
     }
 
-    internal static JobSettingsRequestLayers CreateRequestLayers(
-        SubmissionOptionsDto? options,
-        string? outputParentDir = null)
+    internal static JobSettingsRequestLayers CreateRequestLayers(SubmissionOptionsDto? options)
     {
         var operations = new List<SettingChange>(DownloadSettingsPatchDtoMapper.ToCore(options?.DownloadSettings).Operations);
-        string? parent = outputParentDir ?? options?.OutputParentDir;
-        if (!string.IsNullOrWhiteSpace(parent)) operations.Add(new("Output.ParentDir", parent));
+        if (!string.IsNullOrWhiteSpace(options?.OutputParentDir)) operations.Add(new("Output.ParentDir", options.OutputParentDir));
         var requestPatch = new SettingsPatch(operations);
         return new JobSettingsRequestLayers(
             options?.ProfileNames,
@@ -329,16 +237,11 @@ public sealed class SubmissionOptionsJobSettingsResolver(
             requestPatch);
     }
 
-    private static void ApplyTo(
-        DownloadSettings settings,
-        SubmissionOptionsDto? options,
-        string? outputParentDir)
+    private static void ApplyTo(DownloadSettings settings, SubmissionOptionsDto? options)
     {
         DownloadSettingsPatchDtoMapper.ApplyTo(settings, options?.DownloadSettings);
         if (!string.IsNullOrWhiteSpace(options?.OutputParentDir))
             settings.Output.ParentDir = options.OutputParentDir;
-        if (outputParentDir != null)
-            settings.Output.ParentDir = outputParentDir;
     }
 
     private static ProfileContext ToProfileContext(IReadOnlyDictionary<string, bool>? values)

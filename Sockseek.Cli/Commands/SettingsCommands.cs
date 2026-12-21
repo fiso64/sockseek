@@ -1,4 +1,5 @@
 using Sockseek.Api;
+using Sockseek.Core.Settings;
 
 using static Sockseek.Cli.CommandArguments;
 
@@ -56,14 +57,14 @@ internal static class SettingsCommands
                 {
                     case [] or ["list"]:
                         bool all = Flag(args, "--all");
-                        Print((await read(ct)).Settings.Where(setting => all || setting.Source != "default"), Json(args));
+                        Print((await read(ct)).Settings.Where(setting => all || setting.Source != SettingSource.Default), Json(args));
                         break;
                     case ["get", var name]:
                         Print([Find(await read(ct), name)], Json(args));
                         break;
                     case ["set", var name, .. var values] when values.Length != 0:
                         // One value is read as the configuration file reads it ("a, b" is two items); several are the items.
-                        bool list = Find(await read(ct), name).Type == "list" && values.Length > 1;
+                        bool list = Find(await read(ct), name).Type == SettingType.List && values.Length > 1;
                         var stored = await update(new([list ? new(name, Items: values) : new(name, string.Join(' ', values))]), ct);
                         Print([Find(stored, name)], Json(args));
                         break;
@@ -117,10 +118,10 @@ internal static class SettingsCommands
         }
         foreach (var setting in settings)
         {
-            string value = setting.Secret ? (setting.Source == "default" ? "" : "(set)")
+            string value = setting.Secret ? (setting.Source == SettingSource.Default ? "" : "(set)")
                 : setting.Value?.Items is { } items ? string.Join(", ", items) : setting.Value?.Text ?? "";
-            string note = setting.Locked is { } locked && setting.Stored != null ? $", stored value not in effect ({locked})" : "";
-            Console.WriteLine($"{setting.Name} = {value}\t[{setting.Source}{note}{(setting.RestartRequired ? ", needs restart" : "")}]");
+            string note = setting.Locked is { } locked && setting.Stored != null ? $", stored value not in effect ({SettingParser.EnumName(locked)})" : "";
+            Console.WriteLine($"{setting.Name} = {value}\t[{SettingParser.EnumName(setting.Source)}{note}{(setting.RestartRequired ? ", needs restart" : "")}]");
         }
     }
 }

@@ -62,10 +62,10 @@ test('cancels queued uploads within a mixed folder without cancelling active fil
   await expect(downloads).toHaveText('1');
   await daemon.command('release-download');
   await Promise.all([backgroundRetired, backgroundCommitted]);
-  const retained = await page.request.get('/api/transfers?direction=download');
+  const retained = await page.request.get('/api/transfers?direction=Download');
   expect(retained.ok()).toBe(true);
   expect((await retained.json() as Schema<'TransferTimelinePageDto'>).items)
-    .toMatchObject([{ identity: { remotePath: 'Fixture\\Background.txt' }, status: { terminalOutcome: 'Succeeded' } }]);
+    .toMatchObject([{ identity: { filename: 'Fixture\\Background.txt' }, status: { terminalOutcome: 'Succeeded' } }]);
   await expect(downloads).toHaveCount(0);
   await page.clock.runFor(100); // Paint after retirement; no real-time sleep.
   expect({ historyReads, summaryReads }, 'Opposite-direction retirement leaves the upload page valid.')
@@ -153,7 +153,7 @@ test('serves a peer upload through live progress and retained history', async ({
   await expect(card).toHaveCount(0);
   await page.reload();
   await expect(page.getByText('No uploads', { exact: true })).toBeVisible();
-  const archived = await page.request.get('/api/transfers?direction=upload&includeRemoved=true&limit=100');
+  const archived = await page.request.get('/api/transfers?direction=Upload&includeRemoved=true&limit=100');
   expect(archived.ok()).toBeTruthy();
   expect((await archived.json()).items).toHaveLength(1);
 });
@@ -185,7 +185,7 @@ test('keeps two completed uploads in one retained folder and Content ranking', a
   await expect(page.locator('.folder-item-card')).toHaveCount(1);
   await expect(folder.locator('.folder-file-row')).toHaveCount(2);
   await expect(folder.locator('.folder-file-row').getByRole('button', { name: 'Complete', exact: true })).toHaveCount(2);
-  const retained = await page.request.get('/api/transfers?direction=upload&limit=100');
+  const retained = await page.request.get('/api/transfers?direction=Upload&limit=100');
   expect(retained.ok()).toBeTruthy();
   expect((await retained.json()).items).toHaveLength(2);
 
@@ -223,7 +223,7 @@ test('explains a failed upload and supersedes it when the peer retries', async (
   await expect(card.getByLabel('50% complete', { exact: true }).first()).toBeVisible();
   await daemon.command('release-upload');
   await expect(card.getByRole('button', { name: 'Complete', exact: true })).toBeVisible();
-  const archived = await page.request.get('/api/transfers?direction=upload&includeRemoved=true');
+  const archived = await page.request.get('/api/transfers?direction=Upload&includeRemoved=true');
   const history = await archived.json() as Schema<'TransferTimelinePageDto'>;
   expect(history.items).toHaveLength(2);
   const failed = history.items.find(row => row.status.terminalOutcome === 'Failed')!;

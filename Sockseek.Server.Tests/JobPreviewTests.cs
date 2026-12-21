@@ -120,7 +120,7 @@ public sealed class JobPreviewTests
                     Search: new(SearchTimeout: 1234, PreferredCond: new(StrictTitle: false)));
                 // Each source in a submission keeps its own settings.
                 var first = await supervisor.Submissions.SubmitJobAsync(new JobListJobDraftDto("sources",
-                    [new ExtractJobDraftDto(csv, "csv", DownloadSettings: Asked("{title}")), new ExtractJobDraftDto(csv, "csv", DownloadSettings: Asked("{artist}"))]),
+                    [new ExtractJobDraftDto(csv, ServerInputType.CSV, DownloadSettings: Asked("{title}")), new ExtractJobDraftDto(csv, ServerInputType.CSV, DownloadSettings: Asked("{artist}"))]),
                     null, CancellationToken.None);
                 await File.WriteAllTextAsync(csv, "artist,title\nArtist,Changed\n");
                 var again = await supervisor.Submissions.RerunSubmissionAsync(first.Display.SubmissionId!.Value, CancellationToken.None, extractAgain: true);
@@ -365,7 +365,7 @@ public sealed class JobPreviewTests
                     [
                         new ExtractJobDraftDto(
                             Path.Combine(directory, "missing.csv"),
-                            InputType.CSV.ToString()),
+                            ServerInputType.CSV),
                         new SongJobDraftDto(new SongQueryDto("Valid Artist", "Valid Title")),
                     ])),
                 CancellationToken.None);
@@ -573,7 +573,7 @@ public sealed class JobPreviewTests
                 {
                     created = await coordinator.CreateAsync(
                         new JobRequestDto(
-                            new ExtractJobDraftDto(input, InputType.CSV.ToString())),
+                            new ExtractJobDraftDto(input, ServerInputType.CSV)),
                         CancellationToken.None);
                     Assert.AreEqual(JobPreviewState.Planning, created.Preview.State);
                     Assert.AreEqual(
@@ -726,13 +726,13 @@ public sealed class JobPreviewTests
             await Assert.ThrowsExactlyAsync<JobPreviewUnavailableException>(() =>
                 coordinator.CreateAsync(
                     new JobRequestDto(
-                        new ExtractJobDraftDto("Artist - Title", InputType.String.ToString())),
+                        new ExtractJobDraftDto("Artist - Title", ServerInputType.String)),
                     CancellationToken.None));
 
             JobSummaryDto direct = await supervisor.Submissions.SubmitJobAsync(
                 new ExtractJobDraftDto(
                     "Artist - Title",
-                    InputType.String.ToString()), null,
+                    ServerInputType.String), null,
                 CancellationToken.None);
             Assert.AreEqual(ServerJobKind.Extract, direct.Display.Kind);
             Assert.IsNotNull(direct.Display.SubmissionId);

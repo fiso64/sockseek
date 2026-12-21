@@ -194,7 +194,7 @@ sockseek auth hash-password       Generate a web interface password hash locally
   --web-password-file <path>      Read the password from a file (default: prompt or stdin)
 
 sockseek auth keys list           List API keys locally or on a running daemon
-sockseek auth keys create <name>  Create a named key and print its secret once
+sockseek auth keys create <name>  Create a key with full control and print its secret once
 sockseek auth keys revoke <id>    Revoke an API key
   --data-dir <path>               Key database directory for offline use (stop the daemon first)
 ```

@@ -212,7 +212,7 @@
     if (node.kind !== 'Extract') return jobKindLabel(node.kind);
     switch (node.inputType) {
       case 'String': return 'Text';
-      case 'soulseek-link': return 'Soulseek link';
+      case 'SoulseekLink': return 'Soulseek link';
       default: return node.inputType ?? 'Source';
     }
   }

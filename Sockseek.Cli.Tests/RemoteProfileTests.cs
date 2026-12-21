@@ -257,9 +257,9 @@ public class RemoteProfileTests
                 Assert.AreEqual(Path.GetFileName(expectedInput), source.Input);
             }
             else Assert.AreEqual(expectedInput, source.Input);
-            Assert.AreEqual("List", source.InputType);
+            Assert.AreEqual(ServerInputType.List, source.InputType);
             var resolved = await api.ResolveEffectiveSettingsAsync(new(
-                new ExtractJobDraftDto(expectedInput, "List"), submittedRequest.Options));
+                new ExtractJobDraftDto(expectedInput, ServerInputType.List), submittedRequest.Options));
             var settings = resolved.Settings.Values;
             Assert.IsNotNull(settings.Search);
             Assert.IsNotNull(settings.Output);
@@ -279,7 +279,7 @@ public class RemoteProfileTests
                 "A client-only setting must not fill gaps in the daemon profile.");
             Assert.AreEqual(clientProfile ? 12345 : new SearchSettings().SearchTimeout, settings.Search.SearchTimeout);
             CollectionAssert.AreEqual(clientProfile ? new[] { "client-no-progress" } : Array.Empty<string>(),
-                resolved.AppliedProfiles.Where(profile => profile.Source == "automatic").Select(profile => profile.Name).ToArray());
+                resolved.AppliedProfiles.Where(profile => profile.Source == ProfileSource.Automatic).Select(profile => profile.Name).ToArray());
         }
         finally
         {

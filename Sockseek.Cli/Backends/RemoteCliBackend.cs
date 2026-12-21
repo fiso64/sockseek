@@ -83,9 +83,7 @@ internal sealed class RemoteCliBackend : ICliBackend, IAsyncDisposable
         return request with
         {
             InputText = await File.ReadAllTextAsync(request.Input, ct).ConfigureAwait(false),
-            InputType = string.IsNullOrWhiteSpace(request.InputType)
-                || string.Equals(request.InputType, InputType.None.ToString(), StringComparison.OrdinalIgnoreCase)
-                    ? InputType.CSV.ToString() : request.InputType,
+            InputType = request.InputType is null or ServerInputType.None ? ServerInputType.CSV : request.InputType,
         };
     }
 
@@ -93,19 +91,14 @@ internal sealed class RemoteCliBackend : ICliBackend, IAsyncDisposable
     {
         if (!File.Exists(request.Input))
             return false;
-        if (string.IsNullOrWhiteSpace(request.InputType)
-            || string.Equals(
-                request.InputType,
-                InputType.None.ToString(),
-                StringComparison.OrdinalIgnoreCase))
+        if (request.InputType is null or ServerInputType.None)
         {
             return string.Equals(
                 Path.GetExtension(request.Input),
                 ".csv",
                 StringComparison.OrdinalIgnoreCase);
         }
-        return InputTypes.TryParse(request.InputType, out InputType inputType)
-            && inputType is InputType.CSV or InputType.List;
+        return request.InputType is ServerInputType.CSV or ServerInputType.List;
     }
 
     public async Task SubscribeWorkflowAsync(Guid workflowId, CancellationToken ct = default)
@@ -133,7 +126,7 @@ internal sealed class RemoteCliBackend : ICliBackend, IAsyncDisposable
                 await live.RefreshWorkflowAsync(workflowId, ct);
         }
         var summary = await submit(scopedOptions);
-        if ((summary.Display.PrintOption & (ServerPrintOption.Jobs | ServerPrintOption.Results | ServerPrintOption.Link | ServerPrintOption.Json)) != 0
+        if (summary.Display.RunMode != JobRunMode.Download
             && summary.Display.SubmissionId is Guid submissionId)
             transientSubmissions.TryAdd(submissionId, 0);
         if (live.Mode != LiveSubscriptionMode.Daemon && summary.Display.WorkflowId != workflowId)

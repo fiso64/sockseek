@@ -9,7 +9,7 @@ import { inUserFilesEntry, peerFolderLines, userSubmenu } from '../users/user-me
 interface Owner { username?: string | null; userActions: UserLinkActions; peer: boolean }
 
 export function transferFileLines(file: FolderItemFile, owner: Owner, transfer = file.transfer): MenuEntries {
-  const remotePath = transfer?.record?.identity.remotePath ?? transfer?.target?.filename ?? file.sourcePath;
+  const remotePath = transfer?.record?.identity.filename ?? transfer?.target?.filename ?? file.sourcePath;
   const username = owner.username ?? transfer?.record?.identity.username ?? transfer?.target?.username;
   const localPath = transferLocalPath(transfer);
   return [

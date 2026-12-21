@@ -811,8 +811,8 @@ public static class OnCompleteExecutor
 
             case "failure":
             case "failed":
-                var failureReason = currentOutcome.FailureReason is JobFailureReason.None or JobFailureReason.Cancelled
-                    ? indexTarget.FailureReason is JobFailureReason.None or JobFailureReason.Cancelled
+                var failureReason = currentOutcome.FailureReason == JobFailureReason.None
+                    ? indexTarget.FailureReason == JobFailureReason.None
                         ? JobFailureReason.Other
                         : indexTarget.FailureReason
                     : currentOutcome.FailureReason;
@@ -856,7 +856,7 @@ public static class OnCompleteExecutor
     }
 
     private static JobFailureReason FailureReasonForFailedIndexUpdate(JobFailureReason reason)
-        => reason is JobFailureReason.None or JobFailureReason.Cancelled
+        => reason == JobFailureReason.None
             ? JobFailureReason.Other
             : reason;
 

@@ -16,7 +16,7 @@ internal sealed class TransferPersistence(
         long next = Interlocked.Increment(ref sequence);
         var mutation = new TransferPersistenceMutation(runtimeId, next, occurredAt,
             row.TransferId, row.Revision, priority, row.JobId, row.WorkflowId,
-            row.Direction, row.Source, row.Username, row.RemotePath, row.LocalPath,
+            row.Direction.ToString(), row.Source.ToString(), row.Username, row.RemotePath, row.LocalPath,
             row.State, row.TerminalOutcome.ToString(), row.TotalBytes, row.BytesTransferred,
             row.AttemptCount, row.StoredFailureReason, row.FailureMessage, row.StoredCancellationSource,
             row.RequestedAtUtc, row.StartedAtUtc, row.LastProgressAtUtc, row.BytesPerSecond, row.File,
@@ -44,10 +44,10 @@ internal sealed class TransferPersistence(
         TransferAttemptHistoryDto attempt, long next, IReadOnlyList<TransferAccountingObservation>? accounting)
         => new(runtimeId, next, attempt.CompletedAtUtc ?? attempt.StartedAtUtc,
             attempt.AttemptId, attempt.Revision,
-            attempt.State == "Started" ? PersistenceMutationPriority.Structural : PersistenceMutationPriority.Terminal,
-            attempt.TransferId, attempt.AttemptNumber, attempt.Source, attempt.State,
-            attempt.SourceUsername, attempt.SourcePath, attempt.OutputPath,
-            attempt.FailureReason.ToString(), attempt.FailureMessage, row.Direction,
+            attempt.State == TransferAttemptState.Started ? PersistenceMutationPriority.Structural : PersistenceMutationPriority.Terminal,
+            attempt.TransferId, attempt.AttemptNumber, attempt.Source.ToString(), attempt.State.ToString(),
+            attempt.Username, attempt.Filename, attempt.OutputPath,
+            attempt.FailureReason.ToString(), attempt.FailureMessage, row.Direction.ToString(),
             GroupRef: row.GroupRef, GroupDisplayPath: row.GroupDisplayPath,
             AccountingObservations: accounting, StartedAtUtc: attempt.StartedAtUtc,
             CancellationSource: attempt.CancellationSource.ToString());

@@ -136,7 +136,7 @@ public class RemoteCliBackendTests
         var client = new SockseekApiClient(http);
 
         var page = await client.GetTransfersPageAsync(
-            new TransferHistoryFilter(Username: "peer name", Phase: "Active"),
+            new TransferHistoryFilter(Username: "peer name", Phases: [TransferPhase.InProgress]),
             cursor: "previous-page",
             limit: 25);
 
@@ -607,7 +607,7 @@ public class RemoteCliBackendTests
             var summary = await coordinator.StartAsync(
                 new ExtractJobDraftDto(
                     inputPath,
-                    "List"), new SubmissionOptionsDto(
+                    ServerInputType.List), new SubmissionOptionsDto(
                         WorkflowId: workflowId,
                         OutputParentDir: outputDir,
                         ProfileContext: new Dictionary<string, bool> { ["interactive"] = true },
@@ -707,7 +707,7 @@ public class RemoteCliBackendTests
             var summary = await coordinator.StartAsync(
                 new ExtractJobDraftDto(
                     inputPath,
-                    "List"), new SubmissionOptionsDto(
+                    ServerInputType.List), new SubmissionOptionsDto(
                         OutputParentDir: outputDir,
                         DownloadSettings: DownloadSettingsPatchDtoMapper.FromCore(ConfigManager.CreateCliDownloadSettingsPatch([inputPath, "--input-type", "list", "--no-browse-folder"]))),
                 CancellationToken.None);
@@ -801,7 +801,7 @@ public class RemoteCliBackendTests
             var summary = await coordinator.StartAsync(
                 new ExtractJobDraftDto(
                     "ELO",
-                    "String"), new SubmissionOptionsDto(
+                    ServerInputType.String), new SubmissionOptionsDto(
                         OutputParentDir: outputDir,
                         ProfileContext: new Dictionary<string, bool> { ["interactive"] = true },
                         DownloadSettings: DownloadSettingsPatchDtoMapper.FromCore(ConfigManager.CreateCliDownloadSettingsPatch(["ELO", "--album", "--group", "--min-group-shares", "1", "--no-browse-folder"]))),
@@ -1102,7 +1102,7 @@ public class RemoteCliBackendTests
             var summary = await backend.SubmitJobAsync(
                 new ExtractJobDraftDto(
                     query,
-                    "String"), new SubmissionOptionsDto(
+                    ServerInputType.String), new SubmissionOptionsDto(
                         OutputParentDir: outputDir,
                         DownloadSettings: DownloadSettingsPatchDtoMapper.FromCore(ConfigManager.CreateCliDownloadSettingsPatch(args.ToArray()))));
 
@@ -1226,7 +1226,7 @@ public class RemoteCliBackendTests
             var summary = await backend.SubmitJobAsync(
                 new ExtractJobDraftDto(
                     inputPath,
-                    "List"), new SubmissionOptionsDto(
+                    ServerInputType.List), new SubmissionOptionsDto(
                         WorkflowId: summaryWorkflowId,
                         OutputParentDir: outputDir,
                         DownloadSettings: DownloadSettingsPatchDtoMapper.FromCore(ConfigManager.CreateCliDownloadSettingsPatch([inputPath, "--input-type", "list", "--print", "jobs"]))));
@@ -1292,7 +1292,7 @@ public class RemoteCliBackendTests
             using var output = new StringWriter();
 
             var summary = await backend.SubmitJobAsync(
-                new ExtractJobDraftDto(inputPath, InputType.CSV.ToString()), new SubmissionOptionsDto(
+                new ExtractJobDraftDto(inputPath, ServerInputType.CSV), new SubmissionOptionsDto(
                         DownloadSettings: DownloadSettingsPatchDtoMapper.FromCore(ConfigManager.CreateCliDownloadSettingsPatch(
                             [inputPath, "--input-type", "csv", "--print", "jobs-full"]))));
             await WaitForWorkflowStateAsync(backend, summary.Display.WorkflowId, ServerWorkflowState.Completed);
@@ -1301,8 +1301,7 @@ public class RemoteCliBackendTests
                 CancellationToken.None, output);
             using var http = await global::Tests.TestServerHost.CreateHttpClientAsync(app);
             var api = new SockseekApiClient(http);
-            var released = await api.DeleteSubmissionAsync(summary.Display.SubmissionId!.Value);
-            Assert.IsTrue(released.AffectedJobCount > 205);
+            await api.DeleteSubmissionAsync(summary.Display.SubmissionId!.Value);
             string rendered = output.ToString();
             StringAssert.Contains(rendered, "205 jobs:");
             StringAssert.Contains(rendered, "Artist:             Artist 0");

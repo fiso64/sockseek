@@ -433,7 +433,7 @@ internal sealed class DiscoveryCoordinator
                 "Some generated albums completed and some failed or were cancelled.",
                 anyCancelled ? JobOrchestrator.CancellationSourceForDerivedCancellation(job, albumList) : JobCancellationSource.None);
 
-        if (job.Cts?.IsCancellationRequested == true || albumList.FailureReason == JobFailureReason.Cancelled || anyCancelled)
+        if (job.Cts?.IsCancellationRequested == true || albumList.TerminalOutcome == JobTerminalOutcome.Cancelled || anyCancelled)
             return JobOutcome.Cancelled(JobOrchestrator.CancellationSourceForDerivedCancellation(job, albumList));
 
         var failedAlbum = job.Albums.FirstOrDefault(album => album.TerminalOutcome == JobTerminalOutcome.Failed);

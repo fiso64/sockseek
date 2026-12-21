@@ -57,7 +57,11 @@ public sealed class ChatApiTests
             await app.StartAsync();
             using var http = await global::Tests.TestServerHost.CreateHttpClientAsync(app);
             var api = new SockseekApiClient(http);
-            Assert.AreEqual(HttpStatusCode.NotFound, (await http.GetAsync("/api/users/Alice/restrictions")).StatusCode);
+            using (var missing = await http.GetAsync("/api/users/Alice/restrictions"))
+            {
+                Assert.AreEqual(HttpStatusCode.NotFound, missing.StatusCode);
+                Assert.AreEqual(ApiErrorCodes.NotFound, (await missing.Content.ReadFromJsonAsync<ApiErrorDto>())!.Code);
+            }
             Assert.AreEqual(HttpStatusCode.NotFound, (await http.PutAsync("/api/users/Alice/restrictions", new StringContent("{}"))).StatusCode);
             await WaitUntilAsync(async () =>
             {

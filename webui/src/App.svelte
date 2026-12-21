@@ -8,7 +8,7 @@
   import AppShell from './components/AppShell.svelte';
   import ContextMenu from './components/ContextMenu.svelte';
   import JobsList from './domains/jobs/JobsList.svelte';
-  import { canDeleteSubmission, requireDeleted } from './domains/jobs/deletion';
+  import { canDeleteSubmission } from './domains/jobs/deletion';
   import { completedExtract, showsSearchResults } from './domains/jobs/presentation';
   import { JobListController, jobsTabQuery, type JobsTab } from './domains/jobs/job-list.svelte';
   import { JobRouteReader } from './domains/jobs/route-reader';
@@ -647,7 +647,7 @@
     deletingSubmissionIds = new Set([...deletingSubmissionIds, job.display.submissionId!]);
     mutationError = null;
     try {
-      requireDeleted(await daemonApi.deleteSubmission(job.display.submissionId!));
+      await daemonApi.deleteSubmission(job.display.submissionId!);
       for (const list of Object.values(jobLists)) list.afterArchive(job.display.submissionId!);
       return true;
     } catch (error) { mutationError = asError(error); return false; }

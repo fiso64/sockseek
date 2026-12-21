@@ -158,12 +158,12 @@ export function jobStatusClass(job: JobSummaryDto, transfer?: TransferStateDto):
 
 /** Describe the execution decision, without claiming an occupied path has equivalent content. */
 export function jobSkipExplanation(job: JobSummaryDto | null | undefined,
-  output?: { existingFileSource?: Schema<'ServerExistingFileSource'> | null; recordedAt?: string | null } | null): string {
+  output?: { existingFileSource?: Schema<'ServerExistingFileSource'> | null; recordedAtUtc?: string | null } | null): string {
   if (job?.lifecycle.terminalOutcome !== 'Skipped') return '';
   switch (output?.existingFileSource) {
     // The record says it was downloaded, not that the files are still where they were.
-    case 'DownloadRecord': return output.recordedAt
-      ? `Downloaded before, on ${recordedDateFormat.format(new Date(output.recordedAt))}` : 'Downloaded before';
+    case 'DownloadRecord': return output.recordedAtUtc
+      ? `Downloaded before, on ${recordedDateFormat.format(new Date(output.recordedAtUtc))}` : 'Downloaded before';
     case 'CompletionHistory': return 'Recorded as downloaded by an earlier run of this list';
     case 'Library': return 'Matching music found in a local directory';
     case 'Destination': return 'Destination already exists';
@@ -171,7 +171,6 @@ export function jobSkipExplanation(job: JobSummaryDto | null | undefined,
   switch (job.lifecycle.skipReason) {
     case 'NotFoundLastTime': return 'Not found during a previous search';
     case 'Manual': return 'Skipped manually';
-    case 'Filtered': return 'Excluded by conditions';
     case 'AlreadyExists': return 'Already exists';
     default: return 'Skipped';
   }

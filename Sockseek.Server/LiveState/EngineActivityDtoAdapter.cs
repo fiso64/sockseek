@@ -79,7 +79,7 @@ public sealed class EngineActivityDtoAdapter
                 new TrackBatchResolvedActivityDto(
                     job.DisplayId,
                     change.Owner.Kind == JobSnapshotKind.JobList,
-                    change.Owner.PrintOption.ToServer(),
+                    change.Owner.PrintOption.ToRunMode(),
                     change.Pending.Count,
                     change.Existing.Count,
                     change.NotFound.Count),
@@ -103,7 +103,7 @@ public sealed class EngineActivityDtoAdapter
                 new ExtractionStartedActivityDto(
                     job.DisplayId,
                     extract.Input,
-                    extract.InputType,
+                    ApiEnumMapper.ToServerInputType(extract.InputType),
                     extract.InputType),
                 job.WorkflowId,
                 job.Id,

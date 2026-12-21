@@ -45,7 +45,7 @@ public sealed class WishlistTests
             same = await ItemAsync(second.WishlistId, same.ItemId, item => item.State == WishlistItemState.Fulfilled);
             var skipped = ((SongJobPayloadDto)(await client.GetJobDetailAsync(same.Job!.JobId))!.Payload!).File;
             Assert.AreEqual((ServerExistingFileSource.DownloadRecord, downloaded), (skipped.ExistingFileSource, skipped.DownloadPath));
-            Assert.IsNotNull(skipped.RecordedAt);
+            Assert.IsNotNull(skipped.RecordedAtUtc);
             // Notes and settings are saved apart: neither save touches the other.
             await client.UpdateWishlistNotesAsync(second.WishlistId, "that mix\nfrom the radio\n");
             second = await client.UpdateWishlistAsync(second.WishlistId, second.Settings with { Automatic = false });
@@ -91,7 +91,7 @@ public sealed class WishlistTests
             Assert.AreEqual(WishlistItemState.Found, entry.State);
             Assert.AreEqual(0, (await client.LookupJobsAsync(new JobLookupRequestDto([firstEntry]))).Count);
             await Assert.ThrowsExactlyAsync<SockseekApiRequestException>(() => client.AddWishlistItemAsync(searched.WishlistId,
-                new WishlistItemRequestDto(new ExtractJobDraftDto("https://example.invalid/playlist", "youtube"))));
+                new WishlistItemRequestDto(new ExtractJobDraftDto("https://example.invalid/playlist", ServerInputType.YouTube))));
 
             // Found means results that pass the item's conditions, not any answer at all.
             var filtered = await client.AddWishlistItemAsync(searched.WishlistId,
@@ -130,7 +130,7 @@ public sealed class WishlistTests
             // A source is read for its songs, which are items of their own under it.
             var sourced = await client.CreateWishlistAsync(new WishlistSettingsDto("Sourced", Automatic: false));
             var source = await client.AddWishlistItemAsync(sourced.WishlistId, new WishlistItemRequestDto(
-                new ExtractJobDraftDto("songs.txt", "List", InputText: "s:\"Artist - Wanted Track\"\ns:\"Nobody - Absent Track\"\ns:\"Artist - Later Track\"\n")));
+                new ExtractJobDraftDto("songs.txt", ServerInputType.List, InputText: "s:\"Artist - Wanted Track\"\ns:\"Nobody - Absent Track\"\ns:\"Artist - Later Track\"\n")));
             async Task<IReadOnlyList<WishlistItemDto>> MembersAsync(Func<IReadOnlyList<WishlistItemDto>, bool> reached)
             {
                 using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
@@ -167,7 +167,7 @@ public sealed class WishlistTests
             sourced = await client.UpdateWishlistAsync(sourced.WishlistId, sourced.Settings with { ExportPath = export });
             CollectionAssert.AreEqual(new[] { "s:Nobody - Absent Track" }, Lines().Where(line => !line.StartsWith('#')).ToArray());
             await Assert.ThrowsExactlyAsync<SockseekApiRequestException>(() => client.AddWishlistItemAsync(sourced.WishlistId,
-                new WishlistItemRequestDto(new ExtractJobDraftDto(export, "List"))));
+                new WishlistItemRequestDto(new ExtractJobDraftDto(export, ServerInputType.List))));
             using (var watcher = new FileSystemWatcher(output) { NotifyFilter = NotifyFilters.FileName })
             {
                 var written = new TaskCompletionSource();

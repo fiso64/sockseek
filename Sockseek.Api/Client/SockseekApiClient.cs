@@ -79,9 +79,9 @@ public sealed class UserPictureResponse : IDisposable
 public sealed record TransferHistoryFilter(
     Guid? JobId = null,
     Guid? WorkflowId = null,
-    string? Direction = null,
-    string? Phase = null,
-    string? TerminalOutcome = null,
+    TransferDirection? Direction = null,
+    IReadOnlyList<TransferPhase>? Phases = null,
+    TransferTerminalOutcome? TerminalOutcome = null,
     string? Username = null,
     bool IncludeRemoved = false,
     string? GroupRef = null,
@@ -577,8 +577,8 @@ public sealed class SockseekApiClient
         => PostRequiredAsync<DeleteCompletedJobsResponseDto, DeleteCompletedJobsRequestDto>(
             "api/jobs/delete-completed", new(category), ct);
 
-    public Task<DeleteSubmissionResponseDto> DeleteSubmissionAsync(Guid submissionId, CancellationToken ct = default)
-        => DeleteRequiredAsync<DeleteSubmissionResponseDto>($"api/submissions/{submissionId}", ct);
+    public Task DeleteSubmissionAsync(Guid submissionId, CancellationToken ct = default)
+        => DeleteRequiredAsync($"api/submissions/{submissionId}", ct);
 
     public async Task<JobSummaryDto?> RerunSubmissionAsync(
         Guid submissionId,
@@ -602,9 +602,9 @@ public sealed class SockseekApiClient
         string url = "api/transfers?limit=" + limit.ToString(System.Globalization.CultureInfo.InvariantCulture)
             + QueryPart("jobId", query.JobId?.ToString())
             + QueryPart("workflowId", query.WorkflowId?.ToString())
-            + QueryPart("direction", query.Direction)
-            + QueryPart("phase", query.Phase)
-            + QueryPart("terminalOutcome", query.TerminalOutcome)
+            + QueryPart("direction", query.Direction?.ToString())
+            + string.Concat((query.Phases ?? []).Select(phase => QueryPart("phase", phase.ToString())))
+            + QueryPart("terminalOutcome", query.TerminalOutcome?.ToString())
             + QueryPart("username", query.Username)
             + QueryPart("groupRef", query.GroupRef)
             + QueryPart("filterText", query.FilterText)
@@ -639,8 +639,8 @@ public sealed class SockseekApiClient
             request,
             ct);
 
-    public Task<TransferCommandReceiptDto> RemoveTransferAsync(Guid transferId, CancellationToken ct = default)
-        => DeleteRequiredAsync<TransferCommandReceiptDto>($"api/transfers/{transferId}", ct);
+    public Task RemoveTransferAsync(Guid transferId, CancellationToken ct = default)
+        => DeleteRequiredAsync($"api/transfers/{transferId}", ct);
 
     public Task<TransferCommandReceiptDto> RemoveTransfersAsync(
         RemoveTransfersRequestDto request,
@@ -1003,13 +1003,13 @@ public sealed class SockseekApiClient
     }
 
     public async Task<PageDto<ChatRoomSummaryDto>> GetRoomsAsync(
-        string? state = null,
+        ChatRoomFilter? state = null,
         string? cursor = null,
         int limit = ServerProtocol.DefaultPageSize,
         CancellationToken ct = default)
     {
         string url = $"api/chat/rooms?limit={limit}"
-            + QueryPart("state", state)
+            + QueryPart("state", state?.ToString())
             + QueryPart("cursor", cursor);
         return await GetRequiredAsync<PageDto<ChatRoomSummaryDto>>(url, ct);
     }

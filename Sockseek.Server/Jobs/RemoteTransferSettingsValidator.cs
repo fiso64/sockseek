@@ -4,9 +4,8 @@ using Sockseek.Core.Services;
 namespace Sockseek.Server;
 
 /// <summary>
-/// Validates settings explicitly attached to an ordinary remote transfer. Global
-/// music defaults may coexist with these jobs, but callers must not submit
-/// music-only overrides that would otherwise be silently ignored.
+/// Validates settings given with an ordinary remote transfer itself. Music settings it
+/// inherits may coexist with it, but a caller must not attach ones it would ignore.
 /// </summary>
 public static class RemoteTransferSettingsValidator
 {
@@ -69,6 +68,10 @@ public static class RemoteTransferSettingsValidator
         }
     }
 
+    /// <summary>
+    /// Remote files know fewer name variables than songs. Among songs they fall back to the default
+    /// format; a format asked for when there is nothing but remote files is a mistake to report.
+    /// </summary>
     public static void ValidateExplicitNameFormat(DownloadSettingsPatchDto? patch)
     {
         if (patch?.Output?.NameFormat is not { } format)

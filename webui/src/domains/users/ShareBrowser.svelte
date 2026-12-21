@@ -538,7 +538,7 @@
         }
         if (matched) {
           parents.set(key, parent);
-          sizes.set(key, { count: 1, bytes: item.fileSize ?? 0 });
+          sizes.set(key, { count: 1, bytes: item.size ?? 0 });
           direct.push(key);
         }
       }
@@ -616,7 +616,7 @@
       const downloadable = visibility === 'Public' && !(file?.invalidName ?? filtered?.invalidName);
       if (visibility != null) return {
         count: downloadable ? 1 : 0,
-        bytes: downloadable ? file?.file.size ?? filtered?.fileSize ?? 0 : 0,
+        bytes: downloadable ? file?.file.size ?? filtered?.size ?? 0 : 0,
       };
     }
     return selectedSizes.get(key) ?? { count: 0, bytes: 0 };
@@ -856,7 +856,7 @@
                     <span class="share-tree-icon">{@render fileTypeMark(typeMark({ extension: item.extension, filename: item.name }))}</span>
                     <strong class="share-tree-name" title={item.displayPath}>{@render matchedFileName(item.name)}</strong>
                     {#if item.visibility === 'Mixed'}<span class="share-visibility mixed">Mixed</span>{/if}
-                    <span class="share-tree-size">{formatBytes(item.fileSize)}</span>
+                    <span class="share-tree-size">{formatBytes(item.size)}</span>
                     <button type="button" class="share-row-more" tabindex="-1" aria-label="More actions" aria-haspopup="menu" data-action="share-row-menu" onclick={openRowMenu}></button>
                   </label>
                 {/if}

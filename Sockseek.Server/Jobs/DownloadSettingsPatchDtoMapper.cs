@@ -79,7 +79,10 @@ public static class DownloadSettingsPatchDtoMapper
                 else throw new ArgumentException($"Unknown setting '{path}'.");
             }
         }
-        Visit((JsonObject)JsonSerializer.SerializeToNode(patch, patch.GetType(), Json)!, "");
+        var document = (JsonObject)JsonSerializer.SerializeToNode(patch, patch.GetType(), Json)!;
+        if (root == typeof(DownloadSettings))
+            RenameRunMode(document, "runMode", "printOption", node => node.Deserialize<JobRunMode>(Json).ToCore());
+        Visit(document, "");
         return new(operations);
     }
 
@@ -148,6 +151,14 @@ public static class DownloadSettingsPatchDtoMapper
                 parent[name] = node;
             }
         }
+        RenameRunMode(document, "printOption", "runMode", node => node.Deserialize<Sockseek.Core.PrintOption>(Json).ToRunMode());
         return document.Deserialize<DownloadSettingsPatchDto>(Json);
+    }
+
+    // The wire carries the run mode; Core keeps the CLI's print format, which implies it.
+    private static void RenameRunMode<T>(JsonObject document, string from, string to, Func<JsonNode, T> convert)
+    {
+        if (document.Remove(from, out JsonNode? value) && value != null)
+            document[to] = JsonSerializer.SerializeToNode(convert(value), Json);
     }
 }

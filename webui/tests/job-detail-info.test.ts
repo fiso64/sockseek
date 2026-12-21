@@ -7,7 +7,7 @@ import { searchJobStats } from '../src/domains/jobs/list-stats';
 
 it('keeps unknown search counts absent while preserving explicit zero and public counts', () => {
   expect(searchJobStats(jobSummary())).toEqual([]);
-  expect(searchJobStats(jobSummary({ discovery: { rawResultCount: 8, publicFileCount: 5, lockedFileCount: 0 } }))).toEqual([{ count: 5, label: 'files' }, { count: 0, label: 'locked' }]);
+  expect(searchJobStats(jobSummary({ discovery: { publicFileCount: 5, lockedFileCount: 0 } }))).toEqual([{ count: 5, label: 'files' }, { count: 0, label: 'locked' }]);
   expect(searchJobStats(jobSummary({ discovery: { observedPeerCount: 2 } }))).toEqual([{ count: 2, label: 'peers' }]);
   expect(searchJobStats(jobSummary({ discovery: { publicFileCount: 1, lockedFileCount: 0, observedPeerCount: 1 } })))
     .toEqual([{ count: 1, label: 'file' }, { count: 0, label: 'locked' }, { count: 1, label: 'peer' }]);
@@ -103,7 +103,7 @@ it('keeps skip provenance and the existing path together', () => {
 
 it('preserves the import failure and input without adding generic failure explanations', () => {
   const info = jobDetailInfo(jobSummary({ display: { kind: 'Extract' }, lifecycle: { lifecycleState: 'Terminal', terminalOutcome: 'Failed', failureMessage: 'Invalid row 4', hasFailureDetail: true } }),
-  { kind: 'Extract', inputType: 'csv', input: '/lists/input.csv' }, false)!;
+  { kind: 'Extract', inputType: 'CSV', input: '/lists/input.csv' }, false)!;
   expect(info.message).toBe('Invalid row 4');
   expect(info.facts).toEqual([{ label: 'Input', value: '/lists/input.csv' }]);
   expect(info.counts).toEqual([]);

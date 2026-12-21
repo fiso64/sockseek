@@ -16,20 +16,6 @@ public sealed record JobRequestDto(
     SubmissionOptionsDto? Options = null,
     Guid? IdempotencyKey = null);
 
-public sealed record SourceMutationDto(
-    string Kind,
-    string Source,
-    int LineNumber = 0,
-    int ItemNumber = 1,
-    int CsvColumnCount = 0,
-    string? TrackUri = null,
-    string? RecordHash = null);
-
-public sealed record JobProvenanceDto(
-    int ItemNumber = 1,
-    int LineNumber = 0,
-    SourceMutationDto? SourceMutation = null);
-
 /// <summary>
 /// What to run, by kind. A job list holds further drafts, so lists can mix kinds.
 /// </summary>
@@ -48,7 +34,6 @@ public sealed record JobProvenanceDto(
 public abstract record JobDraftDto
 {
     public abstract DownloadSettingsPatchDto? DownloadSettings { get; init; }
-    public abstract JobProvenanceDto? Provenance { get; init; }
 }
 
 /// <summary>
@@ -59,75 +44,94 @@ public abstract record JobDraftDto
 /// The contents of a CSV or list file, for a directly submitted job whose
 /// source the daemon cannot read. The source is then never modified.
 /// </param>
+/// <param name="Input">A link, text, or the path of a CSV or list file on the daemon's machine.</param>
+/// <param name="InputType">What the input is. Left out, the daemon recognizes it, except for a list file. What Spotify, YouTube, Bandcamp, SoundCloud and MusicBrainz accept, and which jobs they create, may change in any release.</param>
+/// <param name="ResultDownloadBehavior">Whether the jobs that come out of the input download by themselves or wait for a selection.</param>
 public sealed record ExtractJobDraftDto(
     string? Input = null,
-    string? InputType = null,
+    ServerInputType? InputType = null,
     DownloadSettingsPatchDto? DownloadSettings = null,
     DownloadBehaviorPolicyDto? ResultDownloadBehavior = null,
-    JobProvenanceDto? Provenance = null,
     string? ArtifactId = null,
     string? InputText = null) : JobDraftDto;
 
+/// <summary>Searches for any files whose path contains the text.</summary>
+/// <param name="QueryText">The text to search for.</param>
 public sealed record SearchJobDraftDto(
     string QueryText,
-    DownloadSettingsPatchDto? DownloadSettings = null,
-    JobProvenanceDto? Provenance = null) : JobDraftDto;
+    DownloadSettingsPatchDto? DownloadSettings = null) : JobDraftDto;
 
+/// <summary>Searches for a song without downloading it.</summary>
+/// <param name="IncludeFullResults">Also keep results that fail the required conditions.</param>
+/// <param name="GroupResults">Group the results into distinct songs.</param>
 public sealed record TrackSearchJobDraftDto(
     SongQueryDto SongQuery,
     bool IncludeFullResults = false,
     DownloadSettingsPatchDto? DownloadSettings = null,
-    JobProvenanceDto? Provenance = null,
     bool GroupResults = false) : JobDraftDto;
 
+/// <summary>Searches for an album without downloading it.</summary>
+/// <param name="GroupResults">Group the results into distinct albums.</param>
 public sealed record AlbumSearchJobDraftDto(
     AlbumQueryDto AlbumQuery,
     DownloadSettingsPatchDto? DownloadSettings = null,
-    JobProvenanceDto? Provenance = null,
     bool GroupResults = false) : JobDraftDto;
 
+/// <summary>Searches for a song and downloads the best result.</summary>
+/// <param name="DownloadBehavior">Whether to choose a result by itself or wait for a selection.</param>
+/// <param name="DownloadAgain">Download the song even if it was downloaded before. Existing files are not replaced.</param>
 public sealed record SongJobDraftDto(
     SongQueryDto SongQuery,
     DownloadBehaviorPolicyDto? DownloadBehavior = null,
     DownloadSettingsPatchDto? DownloadSettings = null,
-    JobProvenanceDto? Provenance = null) : JobDraftDto;
+    bool DownloadAgain = false) : JobDraftDto;
 
+/// <summary>Searches for an album and downloads the best folder.</summary>
+/// <param name="DownloadBehavior">Whether to choose a folder by itself or wait for a selection.</param>
+/// <param name="DownloadAgain">Download the album even if it was downloaded before. Existing files are not replaced.</param>
 public sealed record AlbumJobDraftDto(
     AlbumQueryDto AlbumQuery,
     DownloadBehaviorPolicyDto? DownloadBehavior = null,
     DownloadSettingsPatchDto? DownloadSettings = null,
-    JobProvenanceDto? Provenance = null) : JobDraftDto;
+    bool DownloadAgain = false) : JobDraftDto;
 
+/// <summary>Searches for an artist, album or title and downloads every distinct song found.</summary>
+/// <param name="DownloadBehavior">Whether to download the songs by itself or wait for a selection.</param>
 public sealed record SongGroupsJobDraftDto(
     SongQueryDto SongQuery,
     DownloadBehaviorPolicyDto? DownloadBehavior = null,
-    DownloadSettingsPatchDto? DownloadSettings = null,
-    JobProvenanceDto? Provenance = null) : JobDraftDto;
+    DownloadSettingsPatchDto? DownloadSettings = null) : JobDraftDto;
 
+/// <summary>Searches for an artist and downloads every distinct album found.</summary>
+/// <param name="DownloadBehavior">Whether to download the albums by itself or wait for a selection.</param>
 public sealed record AlbumGroupsJobDraftDto(
     AlbumQueryDto AlbumQuery,
     DownloadBehaviorPolicyDto? DownloadBehavior = null,
-    DownloadSettingsPatchDto? DownloadSettings = null,
-    JobProvenanceDto? Provenance = null) : JobDraftDto;
+    DownloadSettingsPatchDto? DownloadSettings = null) : JobDraftDto;
 
+/// <summary>Runs several jobs as one.</summary>
+/// <param name="Name">The list's title, which also names the folder its downloads go in.</param>
+/// <param name="Jobs">The jobs to run, of any kinds.</param>
 public sealed record JobListJobDraftDto(
     string? Name,
     IReadOnlyList<JobDraftDto> Jobs,
-    DownloadSettingsPatchDto? DownloadSettings = null,
-    JobProvenanceDto? Provenance = null) : JobDraftDto;
+    DownloadSettingsPatchDto? DownloadSettings = null) : JobDraftDto;
 
+/// <summary>Downloads one exact file from a peer.</summary>
+/// <param name="Target">The file.</param>
 public sealed record RemoteFileJobDraftDto(
     PeerFileTargetDto Target,
-    IReadOnlyList<string>? OutputPathComponents = null,
-    DownloadSettingsPatchDto? DownloadSettings = null,
-    JobProvenanceDto? Provenance = null) : JobDraftDto;
+    DownloadSettingsPatchDto? DownloadSettings = null) : JobDraftDto;
 
+/// <summary>Downloads a folder from a peer: every file in it, or the files of a plan.</summary>
+/// <param name="Username">The peer. Not with a plan.</param>
+/// <param name="FolderPath">The folder's full path as the peer shares it. Not with a plan.</param>
+/// <param name="Plan">The exact files to download, for a folder that was read before.</param>
 public sealed record RemoteDirectoryJobDraftDto(
     string? Username = null,
     string? FolderPath = null,
     DirectoryTransferPlanDto? Plan = null,
-    DownloadSettingsPatchDto? DownloadSettings = null,
-    JobProvenanceDto? Provenance = null) : JobDraftDto;
+    DownloadSettingsPatchDto? DownloadSettings = null) : JobDraftDto;
 
 /// <summary>
 /// Controls automatic versus caller-selected downloads for download-capable jobs.
@@ -145,6 +149,14 @@ public sealed record DownloadBehaviorPolicyDto(
 /// <summary>
 /// Submission-time settings layered over the daemon defaults.
 /// </summary>
+/// <param name="ProfileContext">
+/// Values for the profile-cond variables that describe the client's run:
+/// interactive, progress-json and no-progress. Variables left out are false.
+/// </param>
+/// <param name="WorkflowId">Groups this submission with others of one client session. They do not share their options.</param>
+/// <param name="OutputParentDir">The folder downloads are placed in. A relative path is inside the daemon's download folder.</param>
+/// <param name="ProfileNames">Profiles to apply, in order.</param>
+/// <param name="DownloadSettings">Settings for this submission, over those of the profiles. Each job uses the ones that apply to it.</param>
 public sealed record SubmissionOptionsDto(
     Guid? WorkflowId = null,
     string? OutputParentDir = null,
@@ -168,6 +180,9 @@ public sealed record RetrieveFolderRequestDto(
 /// <param name="FolderSelection">Which of the folder's files to take, and how strictly to check it.</param>
 /// <param name="AlbumQuery">The album the folder is taken as, when the job did not search for one.</param>
 /// <param name="RequestedMode">For new downloads: take the results as music or as plain files.</param>
+/// <param name="Files">The files picked, by peer and full path.</param>
+/// <param name="Folder">The folder picked.</param>
+/// <param name="Options">For new downloads: the settings to download with.</param>
 public sealed record JobResultSelectionDto(
     IReadOnlyList<FileCandidateRefDto>? Files = null,
     AlbumFolderRefDto? Folder = null,
@@ -179,9 +194,10 @@ public sealed record JobResultSelectionDto(
 /// <summary>
 /// Describes how a selected album/folder should be downloaded.
 /// </summary>
+/// <param name="Files">Take only these files of the folder. Left out, the folder is read from the peer and all of it is taken.</param>
+/// <param name="SkipTrackCountVerification">Accept the folder whatever its number of tracks.</param>
 public sealed record AlbumFolderDownloadSelectionDto(
     IReadOnlyList<FileCandidateRefDto>? Files = null,
-    bool ExactFiles = false,
     bool SkipTrackCountVerification = false);
 
 /// <summary>
@@ -219,6 +235,8 @@ public sealed record AlbumQueryDto(
 /// <summary>
 /// Stable identity for a file candidate within a search result.
 /// </summary>
+/// <param name="Username">The peer that shares the file.</param>
+/// <param name="Filename">The file's full path as the peer shares it, with backslashes.</param>
 public sealed record FileCandidateRefDto(
     string Username,
     string Filename);
@@ -226,10 +244,13 @@ public sealed record FileCandidateRefDto(
 /// <summary>
 /// Stable identity for an album folder within an album result view.
 /// </summary>
+/// <param name="Username">The peer that shares the folder.</param>
+/// <param name="FolderPath">The folder's full path as the peer shares it, with backslashes.</param>
 public sealed record AlbumFolderRefDto(
     string Username,
     string FolderPath);
 
+/// <summary>Automatic downloads the best result; Manual waits at AwaitingSelection for one to be picked.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<DownloadBehavior>))]
 public enum DownloadBehavior
 {

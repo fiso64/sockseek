@@ -479,7 +479,7 @@ public sealed class ExactFileTransferRunnerTests
     }
 
     [TestMethod]
-    public async Task HandPickedDownload_WaitsForAnOfflinePeerInsteadOfFailing()
+    public async Task FileAskedForByName_WaitsForAnOfflinePeerInsteadOfFailing()
     {
         const string username = "Peer";
         const string filename = @"Share\File.bin";
@@ -500,7 +500,7 @@ public sealed class ExactFileTransferRunnerTests
         try
         {
             var outcome = await runner.DownloadFile(target, Path.Combine(root, "file.bin"),
-                new RemoteFileJob(target) { SelectionSource = JobSelectionSource.PeerShares }, settings, root,
+                new RemoteFileJob(target), settings, root,
                 30_000, publishToDuplicateCache: false).WaitAsync(TimeSpan.FromSeconds(10));
 
             Assert.AreEqual(ExactFileTransferStatus.Completed, outcome.Status);
@@ -511,7 +511,7 @@ public sealed class ExactFileTransferRunnerTests
             // The same failure ends a download that was not chosen from this peer.
             client.DownloadCallCount = 0;
             await Assert.ThrowsAsync<Exception>(() => runner.DownloadFile(target, Path.Combine(root, "other.bin"),
-                new RemoteFileJob(target), settings, root, 30_000, publishToDuplicateCache: false));
+                new RemoteFileJob(target) { BelongsToAlbum = true }, settings, root, 30_000, publishToDuplicateCache: false));
             Assert.AreEqual(1, client.DownloadCallCount);
         }
         finally
@@ -911,7 +911,7 @@ public sealed class ExactFileTransferRunnerTests
         client.BeforeDownloadStartsAsync = (_, _, _) => throw error;
         var (runner, active, events) = CreateRunner(client);
         var target = Target(username, filename);
-        var owner = new RemoteFileJob(target);
+        var owner = new RemoteFileJob(target) { BelongsToAlbum = true };
         string root = CreateTempDirectory();
         TransferFailedChange? failed = null;
         TransferCancelledChange? cancelled = null;
@@ -1012,7 +1012,7 @@ public sealed class ExactFileTransferRunnerTests
         client.AfterDownloadProgress = (_, _) => throw new IOException("failed after progress");
         var (runner, _, events) = CreateRunner(client);
         var target = Target(username, filename);
-        var owner = new RemoteFileJob(target);
+        var owner = new RemoteFileJob(target) { BelongsToAlbum = true };
         string root = CreateTempDirectory();
         TransferFailedChange? failed = null;
         events.TransferFailed += change => failed = change;

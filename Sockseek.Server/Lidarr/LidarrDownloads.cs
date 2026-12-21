@@ -33,7 +33,7 @@ public sealed class LidarrDownloads(LidarrConnection connection, LidarrImports i
         get
         {
             var settings = submissions.SettingsResolver.ResolveWithOptions(submissions.DefaultDownloadSettings,
-                new JobSettingsContext(Guid.Empty, Guid.Empty, JobSnapshotKind.Album, SourceInputType: InputType.Lidarr),
+                new JobSettingsContext(Guid.Empty, null, JobSnapshotKind.Album, SourceInputType: InputType.Lidarr),
                 new SubmissionOptionsDto(OutputParentDir: options.Value.Lidarr.OutputDir), JobSettingsInheritance.None);
             return Directory.CreateDirectory(OutputScope.OutputParentDir(settings.Output)).FullName;
         }
@@ -100,7 +100,7 @@ public sealed class LidarrDownloads(LidarrConnection connection, LidarrImports i
                 { TerminalOutcome: JobTerminalOutcome.Succeeded } => (LidarrDownloadState.Completed, (string?)null),
                 // Started again once the daemon is back.
                 _ when Interrupted(lifecycle) => (LidarrDownloadState.Queued, null),
-                _ => (LidarrDownloadState.Failed, lifecycle.FailureMessage ?? $"The download failed: {lifecycle.FailureReason ?? JobFailureReason.Other}."),
+                _ => (LidarrDownloadState.Failed, lifecycle.FailureMessage ?? $"The download failed: {(lifecycle.FailureReason == JobFailureReason.None ? lifecycle.TerminalOutcome : lifecycle.FailureReason)}."),
             };
             double? percent = current == LidarrDownloadState.Downloading
                 ? ((await jobs.GetJobAsync(row.JobId, ct))?.Payload as AlbumJobPayloadDto)?.Directory.ProgressPercent : null;

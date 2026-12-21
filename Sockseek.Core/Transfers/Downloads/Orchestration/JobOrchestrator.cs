@@ -588,14 +588,14 @@ internal sealed class JobOrchestrator
 
     internal static bool HasCancelledDescendant(Job job)
     {
-        if (job.FailureReason == JobFailureReason.Cancelled)
+        if (job.TerminalOutcome == JobTerminalOutcome.Cancelled)
             return true;
 
         return job switch
         {
             JobList list => list.Jobs.Any(HasCancelledDescendant),
             DirectoryDownloadJob directory => directory.FileJobs.Any(HasCancelledDescendant),
-            SongGroupsJob group => group.Songs.Any(song => song.FailureReason == JobFailureReason.Cancelled),
+            SongGroupsJob group => group.Songs.Any(song => song.TerminalOutcome == JobTerminalOutcome.Cancelled),
             AlbumGroupsJob group => group.Albums.Any(HasCancelledDescendant),
             ExtractJob extract => extract.Result != null && HasCancelledDescendant(extract.Result),
             _ => false,

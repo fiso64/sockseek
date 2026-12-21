@@ -24,6 +24,7 @@
   const http = new DaemonHttpClient();
   let info = $state<Schema<'ServerInfoDto'> | null>(null);
   let status = $state<Schema<'ServerStatusDto'> | null>(null);
+  let diagnostics = $state<Schema<'ServerDiagnosticsDto'> | null>(null);
   let error = $state<string | null>(null);
   let retry = $state(0);
   const connectionState = $derived(daemon?.soulseekClient.state);
@@ -33,14 +34,14 @@
     : [sharing.state === 'Degraded' && sharing.reason ? null : sharing.state, sharing.reason]
         .filter(value => value != null).map(humanizeStateValue).join(' · '));
   const uploads = $derived(daemon?.uploads);
-  const persistence = $derived(status?.persistence);
-  const searchIndex = $derived(status?.searchIndex);
+  const persistence = $derived(diagnostics?.persistence);
+  const searchIndex = $derived(diagnostics?.searchIndex);
   const indexDownload = $derived(daemon?.indexRelations?.download ?? daemon?.searchCompletions?.download);
   const connection = $derived(status?.connection);
   const client = $derived(daemon?.soulseekClient ?? status?.soulseekClient);
   const profile = $derived(status?.profile);
   // Where the daemon's resident memory comes from, largest concern first.
-  const memory = $derived(status?.memory);
+  const memory = $derived(diagnostics?.memory);
   const memoryParts = $derived(memory?.heapBytes == null ? [] : [
     { id: 'heap', label: 'Heap', bytes: Number(memory.heapBytes) },
     { id: 'runtime', label: 'Runtime', bytes: Number(memory.runtimeBytes ?? 0) },
@@ -95,11 +96,11 @@
     const request = new AbortController();
     error = null;
     info = liveClient.serverInfo;
-    void http.get<Schema<'ServerStatusDto'>>('/server/status', request.signal).then(current => {
-      if (!request.signal.aborted) status = current;
-    }).catch(cause => {
-      if (!request.signal.aborted) error = cause instanceof Error ? cause.message : 'Status unavailable.';
-    });
+    const read = <T,>(path: string, show: (value: T) => void) => http.get<T>(path, request.signal)
+      .then(value => { if (!request.signal.aborted) show(value); })
+      .catch(cause => { if (!request.signal.aborted) error = cause instanceof Error ? cause.message : 'Status unavailable.'; });
+    void read<Schema<'ServerStatusDto'>>('/server/status', value => status = value);
+    void read<Schema<'ServerDiagnosticsDto'>>('/server/diagnostics', value => diagnostics = value);
     return () => request.abort();
   });
 
@@ -205,7 +206,7 @@
       <div><dt>Last saved</dt><dd>{date(persistence?.lastSuccessfulCommitAtUtc)}</dd></div>
       <div><dt>Last retention cleanup</dt><dd>{date(persistence?.lastRetentionAtUtc)}</dd></div>
       <div data-testid="search-index-status"><dt>Search index <HelpPopover title="Search index" testId="search-index-help"><span>What search suggestions and artist downloads read: albums, tracks and artists from MusicBrainz. The daemon checks for a newer one daily. <SettingLink setting="web-search-completions">Edit</SettingLink></span></HelpPopover></dt><dd>
-        {#if !status}—{:else if searchIndex}
+        {#if !diagnostics}—{:else if searchIndex}
           {searchIndex.index === 'standard' ? 'Standard' : searchIndex.index === 'full' ? 'Full' : 'Full with relations'}<span class="memory-note"> · {formatBytes(searchIndex.diskBytes)}</span>
         {:else}Not installed{/if}
         {#if indexDownload}<span class="memory-legend" class:storage-error={Boolean(indexDownload.error)}>{indexDownload.error ? `Update failed: ${indexDownload.error}` : 'Updating…'}</span>{/if}

@@ -52,7 +52,7 @@ public class EngineSupervisorTests
         TransferStateDto Active(Guid id) => new(
             id,
             1,
-            new TransferIdentityFieldsDto(null, null, "Download", "SoulseekPeer", "peer", "file", null),
+            new TransferIdentityFieldsDto(null, null, TransferDirection.Download, TransferSource.SoulseekPeer, "peer", "file", null),
             new TransferStatusFieldsDto(TransferPhase.InProgress, null, 1, false),
             new TransferProgressFieldsDto(0, 100));
         TransferStateDto Terminal(Guid id) => Active(id) with
@@ -70,7 +70,7 @@ public class EngineSupervisorTests
         var logged = new List<Guid>();
 
         TransferCommandReceiptDto receipt = EngineSupervisor.CancelTransferSnapshot(
-            TransferCommandDirection.Download,
+            TransferDirection.Download,
             [Active(succeeded), Active(terminalRace), Active(rejected), Active(failed)],
             id => current.GetValueOrDefault(id),
             id => id == succeeded
@@ -90,6 +90,51 @@ public class EngineSupervisorTests
         Assert.AreEqual(1, receipt.Reasons.Single(reason => reason.Reason == "already-terminal").Count);
         Assert.AreEqual(1, receipt.Reasons.Single(reason => reason.Reason == "not-cancellable").Count);
         Assert.AreEqual(1, receipt.Reasons.Single(reason => reason.Reason == "internal-failure").Count);
+    }
+
+    [TestMethod]
+    [DataRow(null)]
+    [DataRow("user1")]
+    public async Task CancelTransfers_EndsAnAutomaticAlbumInsteadOfMovingItToItsNextFolder(string? username)
+    {
+        string root = Directory.CreateTempSubdirectory().FullName;
+        static Soulseek.SearchResponse Source(string user, int speed) => new(user, 1, true, speed, 0,
+            [.. new[] { "One", "Two" }.Select(name => new Soulseek.File(1, $@"{user}\Artist - Album\Artist - {name}.mp3", 128, ".mp3", []))]);
+        var client = new Tests.ClientTests.MockSoulseekClient([Source("user1", 10_000_000), Source("user2", 100)])
+        {
+            BeforeDownloadCompletesAsync = (_, _, ct) => Task.Delay(Timeout.Infinite, ct),
+        };
+        using var cts = new CancellationTokenSource();
+        Task run = Task.CompletedTask;
+        try
+        {
+            var supervisor = CreateSupervisor(root, root, settings => settings.Search.NoBrowseFolder = true, client: client);
+            run = supervisor.RunAsync(cts.Token);
+            var album = await supervisor.Submissions.SubmitJobAsync(
+                new AlbumJobDraftDto(new AlbumQueryDto("Artist", "Album", "", "", false)), null, CancellationToken.None);
+            // The peer uploads one file and queues the other.
+            using var transfers = new TestSignal().Subscribe<TransferReadChange>(
+                handler => supervisor.StateStore.TransferReadChanged += handler, handler => supervisor.StateStore.TransferReadChanged -= handler);
+            await transfers.WaitUntilAsync(() => supervisor.StateStore.GetCancellableTransferSnapshot().Count(transfer =>
+                transfer.Status is { CanTryNext: true, Phase: TransferPhase.InProgress or TransferPhase.QueuedRemotely }) == 2,
+                "Both files should have been requested.", 5000);
+            Assert.IsTrue(supervisor.StateStore.GetJobSummary(album.JobId)!.Lifecycle.CanTryNext);
+
+            var receipt = supervisor.CancelTransfers(new(TransferDirection.Download, TransferCancellationScope.All, username));
+
+            Assert.AreEqual((2, 2), (receipt.ResolvedCount, receipt.SucceededCount));
+            await WaitForConditionAsync(supervisor, () => supervisor.StateStore.GetJobSummary(album.JobId)!.Lifecycle.LifecycleState
+                == JobLifecycleState.Terminal, "The album should end.");
+            Assert.AreEqual(JobTerminalOutcome.Cancelled, supervisor.StateStore.GetJobSummary(album.JobId)!.Lifecycle.TerminalOutcome);
+            Assert.AreEqual(2, client.DownloadCallCount);
+            Assert.IsFalse(supervisor.StateStore.GetJobSummary(album.JobId)!.Lifecycle.CanTryNext);
+        }
+        finally
+        {
+            await cts.CancelAsync();
+            try { await run; } catch (OperationCanceledException) { }
+            Directory.Delete(root, recursive: true);
+        }
     }
 
     [TestMethod]
@@ -554,7 +599,7 @@ public class EngineSupervisorTests
                     return GetChildSongs(supervisor, downloadSummary.JobId)
                         .Any(file => file.JobId == cancellableFile.JobId
                             && file.Lifecycle.TerminalOutcome == JobTerminalOutcome.Cancelled
-                            && file.Lifecycle.FailureReason == JobFailureReason.Cancelled) == true;
+                            && file.Lifecycle.TerminalOutcome == JobTerminalOutcome.Cancelled) == true;
                 },
                 "Timed out waiting for album file cancellation.");
 
@@ -578,7 +623,7 @@ public class EngineSupervisorTests
                 "Cancelled album payload should not expose stale active file states.");
             Assert.IsTrue(
                 files.Any(file => file.Lifecycle.TerminalOutcome == JobTerminalOutcome.Cancelled
-                    && file.Lifecycle.FailureReason == JobFailureReason.Cancelled),
+                    && file.Lifecycle.TerminalOutcome == JobTerminalOutcome.Cancelled),
                 "Cancelled album payload should mark unfinished files as cancelled.");
 
             cts.Cancel();
@@ -1138,15 +1183,15 @@ public class EngineSupervisorTests
             Assert.AreEqual(Path.Join(output, "failed"), preview.Settings.Values.Output?.IncompleteAlbumAction?.Path);
             Assert.AreEqual(true, preview.Settings.Values.Skip?.SkipExisting);
             Assert.AreEqual("request", preview.Provenance["Skip.SkipExisting"]);
-            CollectionAssert.AreEqual(new[] { "review" }, preview.AppliedProfiles.Where(profile => profile.Source == "selected").Select(profile => profile.Name).ToArray());
+            CollectionAssert.AreEqual(new[] { "review" }, preview.AppliedProfiles.Where(profile => profile.Source == ProfileSource.Selected).Select(profile => profile.Name).ToArray());
             Assert.AreEqual(1, preview.Settings.OnCompleteCommandCount);
             Assert.IsTrue(preview.Settings.SpotifyClientSecretConfigured);
             Assert.IsTrue(preview.Settings.YouTubeApiKeyConfigured);
             Assert.AreEqual(0, supervisor.StateStore.GetWorkflows().Count);
             var summaryProfile = supervisor.Submissions.GetProfiles().Single();
             Assert.IsTrue(summaryProfile.HasInputSettings);
-            Assert.AreEqual("List", summaryProfile.InputType);
-            Assert.AreEqual("CSV", summaryProfile.DetectedInputType);
+            Assert.AreEqual(ServerInputType.List, summaryProfile.InputType);
+            Assert.AreEqual(ServerInputType.CSV, summaryProfile.DetectedInputType);
 
             string json = JsonSerializer.Serialize(
                 preview,
@@ -1192,7 +1237,7 @@ public class EngineSupervisorTests
                 => submissions.ResolveEffectiveSettings(new JobRequestDto(draft)).Settings.Values.Search!;
 
             var music = Shown(new SongJobDraftDto(new("Artist", "Track")));
-            foreach (string type in new[] { "csv", "string" })
+            foreach (var type in new[] { ServerInputType.CSV, ServerInputType.String })
             {
                 var shown = Shown(new ExtractJobDraftDto("", type));
                 Assert.AreEqual(music.PreferredCond!.LengthTolerance, shown.PreferredCond!.LengthTolerance);
@@ -1200,7 +1245,7 @@ public class EngineSupervisorTests
                 CollectionAssert.AreEqual(music.NecessaryCond!.Formats!.Replace!.ToArray(), shown.NecessaryCond!.Formats!.Replace!.ToArray());
             }
             // Saved as off, it shows as off.
-            Assert.AreEqual(false, Shown(new ExtractJobDraftDto("", "string",
+            Assert.AreEqual(false, Shown(new ExtractJobDraftDto("", ServerInputType.String,
                 DownloadSettings: new(Search: new(PreferredCond: new(StrictTitle: false))))).PreferredCond!.StrictTitle);
             // A link can be to any kind of file.
             Assert.IsNull(Shown(new ExtractJobDraftDto("slsk://peer/folder/file.txt")).PreferredCond!.LengthTolerance);
@@ -1244,7 +1289,7 @@ public class EngineSupervisorTests
             var own = new DownloadSettingsPatchDto(
                 Output: new(NameFormat: "{title}"),
                 Search: new(PreferredCond: new(LengthTolerance: -1, StrictTitle: false)));
-            var source = new ExtractJobDraftDto(csv, "csv");
+            var source = new ExtractJobDraftDto(csv, ServerInputType.CSV);
             foreach (JobDraftDto draft in new JobDraftDto[]
             {
                 source with { DownloadSettings = own },
@@ -1273,7 +1318,7 @@ public class EngineSupervisorTests
         try
         {
             EngineSupervisor supervisor = CreateSupervisor(root, Path.Combine(root, "out"));
-            var incomplete = new ExtractJobDraftDto("", "csv");
+            var incomplete = new ExtractJobDraftDto("", ServerInputType.CSV);
             ResolveEffectiveSettingsResponseDto provisional = supervisor.Submissions.ResolveEffectiveSettings(
                 new JobRequestDto(incomplete));
             ResolveEffectiveSettingsResponseDto concrete = supervisor.Submissions.ResolveEffectiveSettings(
@@ -1298,9 +1343,10 @@ public class EngineSupervisorTests
             Assert.ThrowsExactly<ArgumentException>(() => supervisor.Submissions.ResolveEffectiveSettings(
                 new JobRequestDto(new JobListJobDraftDto("incomplete child",
                     [new SearchJobDraftDto("")]))));
-            Assert.ThrowsExactly<ArgumentException>(() => supervisor.Submissions.ResolveEffectiveSettings(
-                new JobRequestDto(new SongJobDraftDto(new("Artist", "Track"),
-                    Provenance: new(SourceMutation: new("unknown", "source"))))));
+            // A song that names nothing fails as its own job, not the list it is in.
+            var blankSong = new SongJobDraftDto(new SongQueryDto());
+            Assert.ThrowsExactly<ArgumentException>(() => JobRequestMapper.CreateJob(blankSong));
+            JobRequestMapper.CreateJob(new JobListJobDraftDto("blank song", [blankSong]));
         }
         finally
         {
@@ -1331,15 +1377,22 @@ public class EngineSupervisorTests
                 new SearchJobDraftDto(filename), null,
                 CancellationToken.None);
             await WaitForJobStateAsync(supervisor, search.JobId, ExpectedJobStatus.Succeeded);
+            var picked = new FileCandidateRefDto("local", @"Artist\" + filename);
+            await Assert.ThrowsExactlyAsync<ArgumentException>(() => supervisor.StartDownloadsAsync(
+                search.JobId,
+                new JobResultSelectionDto(Files: [picked, new("local", @"Artist\Missing.mp3")], RequestedMode: mode),
+                CancellationToken.None));
             var downloads = await supervisor.StartDownloadsAsync(
                 search.JobId,
                 new JobResultSelectionDto(
-                    Files: [new FileCandidateRefDto("local", @"Artist\" + filename)],
+                    Files: [picked],
                     RequestedMode: mode),
                 CancellationToken.None);
 
             Assert.IsNotNull(downloads);
             Assert.AreEqual(1, downloads.Count);
+            Assert.AreEqual(2, supervisor.StateStore.GetJobs(new JobQuery(null, null, null, null, IncludeAll: true)).Count(),
+                "A request that names a missing file starts none of the others.");
             Assert.AreEqual(ServerJobKind.RemoteFile, downloads[0].Display.Kind);
             await WaitForJobStateAsync(supervisor, downloads[0].JobId, ExpectedJobStatus.Succeeded);
         }
@@ -1415,6 +1468,21 @@ public class EngineSupervisorTests
             await Assert.ThrowsExactlyAsync<ArgumentException>(() =>
                 supervisor.Submissions.SubmitJobAsync(request.Job, request.Options, CancellationToken.None));
             Assert.AreEqual(0, supervisor.StateStore.GetWorkflows().Count);
+            Assert.AreEqual((0, 0), supervisor.Submissions.SettingsResolver.Options.RetainedStateCounts);
+
+            // What the whole submission asks for is for the jobs it applies to.
+            var cover = new RemoteFileJobDraftDto(new PeerFileTargetDto("Peer", @"Share\Cover.jpg", 4, ".jpg"));
+            var shared = new SubmissionOptionsDto(DownloadSettings: new DownloadSettingsPatchDto(
+                Search: new SearchSettingsPatchDto(MaxStaleTime: 17),
+                Output: new OutputSettingsPatchDto(NameFormat: "{artist}/{title}")));
+            var accepted = await supervisor.Submissions.SubmitJobAsync(new JobListJobDraftDto("mixed",
+                [new SongJobDraftDto(new SongQueryDto("Artist", "Track")), cover]), shared, CancellationToken.None);
+            var jobs = supervisor.GetRuntimeJob<JobList>(accepted.JobId)!.Jobs;
+            Assert.AreEqual("{artist}/{title}", jobs[0].PlannedSettings!.ReadSettings().Output.NameFormat);
+            Assert.AreEqual(OutputSettings.DefaultNameFormat, jobs[1].PlannedSettings!.ReadSettings().Output.NameFormat);
+            // A format nothing in the submission can use is a mistake.
+            await Assert.ThrowsExactlyAsync<UnsupportedNameFormatVariableException>(() =>
+                supervisor.Submissions.SubmitJobAsync(new JobListJobDraftDto("files", [cover]), shared, CancellationToken.None));
         }
         finally
         {
@@ -1458,7 +1526,7 @@ public class EngineSupervisorTests
     }
 
     [TestMethod]
-    public async Task ReviewOptionsCannotChangeOtherSubmissionsInTheSameWorkflow()
+    public async Task SubmissionsAndReviewsInOneWorkflowKeepTheirOwnOptions()
     {
         string directory = Path.Combine(Path.GetTempPath(), "Sockseek-review-options-" + Guid.NewGuid());
         Directory.CreateDirectory(directory);
@@ -1470,6 +1538,7 @@ public class EngineSupervisorTests
             SubmissionOptionsDto Options(int? stale = null) => new(WorkflowId: workflowId,
                 DownloadSettings: stale is null ? null
                     : new DownloadSettingsPatchDto(Search: new SearchSettingsPatchDto(MaxStaleTime: stale)));
+            int unchanged = supervisor.Submissions.DefaultDownloadSettings.Search.MaxStaleTime;
             await supervisor.Submissions.SubmitJobAsync(new SongJobDraftDto(query), Options(111), CancellationToken.None);
             await using (var planning = supervisor.Submissions.PlanDraftAsync(
                 new JobListJobDraftDto("review",
@@ -1480,16 +1549,13 @@ public class EngineSupervisorTests
                 Assert.IsTrue(await planning.MoveNextAsync());
                 Assert.AreEqual(222, planning.Current.ReadSettings()!.Search.MaxStaleTime);
                 var during = await supervisor.Submissions.SubmitJobAsync(new SongJobDraftDto(query), Options(), CancellationToken.None);
-                Assert.AreEqual(111, supervisor.GetRuntimeJob<SongJob>(during.JobId)!.Config.Search.MaxStaleTime);
+                Assert.AreEqual(unchanged, supervisor.GetRuntimeJob<SongJob>(during.JobId)!.Config.Search.MaxStaleTime);
                 Assert.IsTrue(await planning.MoveNextAsync());
                 Assert.AreEqual(333, planning.Current.ReadSettings()!.Search.MaxStaleTime);
             }
-            var after = await supervisor.Submissions.SubmitJobAsync(new SongJobDraftDto(query), Options(), CancellationToken.None);
-            Assert.AreEqual(111, supervisor.GetRuntimeJob<SongJob>(after.JobId)!.Config.Search.MaxStaleTime);
             await foreach (var node in supervisor.Submissions.PlanDraftAsync(
                 new SongJobDraftDto(query), Options(), null, CancellationToken.None))
-                Assert.AreEqual(111, node.ReadSettings()!.Search.MaxStaleTime,
-                    "Review still inherits the workflow's accepted options when it supplies no override.");
+                Assert.AreEqual(unchanged, node.ReadSettings()!.Search.MaxStaleTime);
         }
         finally { Directory.Delete(directory, recursive: true); }
     }
@@ -1566,7 +1632,7 @@ public class EngineSupervisorTests
             runTask = supervisor.RunAsync(cts.Token);
 
             var submitted = await supervisor.Submissions.SubmitJobAsync(
-                new ExtractJobDraftDto(ToSoulseekFileUri(source), "soulseek-link"), null,
+                new ExtractJobDraftDto(ToSoulseekFileUri(source), ServerInputType.SoulseekLink), null,
                 CancellationToken.None);
             await WaitForJobStateAsync(supervisor, submitted.JobId, ExpectedJobStatus.Succeeded);
 
@@ -1621,7 +1687,7 @@ public class EngineSupervisorTests
             runTask = supervisor.RunAsync(cts.Token);
 
             var submitted = await supervisor.Submissions.SubmitJobAsync(
-                new ExtractJobDraftDto(ToSoulseekFileUri(source), "soulseek-link"), null,
+                new ExtractJobDraftDto(ToSoulseekFileUri(source), ServerInputType.SoulseekLink), null,
                 CancellationToken.None);
             await WaitForJobStateAsync(supervisor, submitted.JobId, ExpectedJobStatus.Succeeded);
 

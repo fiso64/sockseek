@@ -10,20 +10,18 @@ it.each([
   ['SongGroups', 'song-groups', 'TrackGroups'], ['AlbumGroups', 'album-groups', 'AlbumGroups'],
 ] as const)('opens CLI print-only %s jobs as results with their structured query', async (kind, mode, projection) => {
   const http = new DaemonHttpClient();
-  const summary = jobSummary({ jobId: 'job', display: { kind, printOption: 6 } });
+  const summary = jobSummary({ jobId: 'job', display: { kind, runMode: 'SearchOnly' } });
   const query = { artist: 'Artist', title: 'Track', album: 'Album', length: 180 };
   vi.spyOn(http, 'get').mockResolvedValue({ summary, payload: { kind, query } });
   const post = vi.spyOn(http, 'post').mockResolvedValue({ kind: projection });
   expect(showsSearchResults(summary)).toBe(true);
-  expect(showsSearchResults(jobSummary({ display: { printOption: 0 } }, summary))).toBe(false);
-  expect(showsSearchResults(jobSummary({ display: { printOption: 1 } }, summary))).toBe(false);
-  expect(showsSearchResults(jobSummary({ display: { printOption: 8 } }, summary))).toBe(true);
-  expect(showsSearchResults(jobSummary({ display: { printOption: 16 } }, summary))).toBe(true);
+  expect(showsSearchResults(jobSummary({ display: { runMode: 'Download' } }, summary))).toBe(false);
+  expect(showsSearchResults(jobSummary({ display: { runMode: 'PlanOnly' } }, summary))).toBe(false);
   const opened = await new DaemonApiClient(http).openSearchJob(summary);
   expect(post).toHaveBeenCalledWith('/jobs/job/search-views', { kind: projection }, undefined);
   expect(opened.draft).toMatchObject({ resultMode: mode, artist: 'Artist', title: mode.includes('album') ? 'Album' : 'Track' });
   expect(showsSearchResults(jobSummary({ display: { kind: 'Search' } }))).toBe(true);
-  expect(showsSearchResults(jobSummary({ display: { kind: 'Extract', printOption: 6 } }))).toBe(false);
+  expect(showsSearchResults(jobSummary({ display: { kind: 'Extract', runMode: 'SearchOnly' } }))).toBe(false);
 });
 
 it('merges split fields back with the delimiter that split them', () => {

@@ -25,6 +25,8 @@ internal static class SharingBrowseEndpoints
                     page.Items.Select(UserBrowseDtoMapper.ToDto).ToArray(), page.NextId is { } id
                         ? cursors.EncodeRows(PeerBrowseCursorKind.Directories, generationId, parentId, false, null, id) : null));
             }, ct))
+            .WithName("listShareDirectories")
+            .WithSummary("Pages the folders this daemon shares.")
             .Produces<PageDto<BrowseDirectoryEntryDto>>()
             .Produces<ApiErrorDto>(400).Produces<ApiErrorDto>(409).Produces<ApiErrorDto>(503);
 
@@ -33,7 +35,7 @@ internal static class SharingBrowseEndpoints
             ReadAsync(runtime, generationId, tree =>
             {
                 if (tree.DirectoryEntry(directoryId) is null)
-                    return Results.NotFound(new ApiErrorDto("Folder not found.", "directory-not-found"));
+                    return Results.NotFound(new ApiErrorDto("Folder not found.", ApiErrorCodes.DirectoryNotFound));
                 long? after = cursor is null ? null : cursors.DecodeRows(cursor,
                     PeerBrowseCursorKind.Files, generationId, directoryId, false, null);
                 var previous = after is null ? null : tree.FileEntry(after.Value);
@@ -45,6 +47,8 @@ internal static class SharingBrowseEndpoints
                     page.NextId is { } id
                         ? cursors.EncodeRows(PeerBrowseCursorKind.Files, generationId, directoryId, false, null, id) : null));
             }, ct))
+            .WithName("listShareDirectoryFiles")
+            .WithSummary("Pages the files in one shared folder.")
             .Produces<PageDto<BrowseFileEntryDto>>()
             .Produces<ApiErrorDto>(400).Produces<ApiErrorDto>(404).Produces<ApiErrorDto>(409).Produces<ApiErrorDto>(503);
 
@@ -64,6 +68,8 @@ internal static class SharingBrowseEndpoints
                     page.PublicMatchingBytes, page.LockedMatchingFileCount, page.LockedMatchingBytes,
                     page.NextId is { } id ? cursors.EncodeSearch(generationId, 1, normalized, page.NextKind!.Value, id) : null));
             }, ct))
+            .WithName("searchShares")
+            .WithSummary("Searches the files and folders this daemon shares.")
             .Produces<BrowseSearchPageDto>()
             .Produces<ApiErrorDto>(400).Produces<ApiErrorDto>(409).Produces<ApiErrorDto>(503);
     }
@@ -79,13 +85,13 @@ internal static class SharingBrowseEndpoints
         Func<PeerBrowseArtifact, IResult> read, CancellationToken ct)
     {
         if (runtime.Sharing is not { } sharing)
-            return Results.Json(new ApiErrorDto("Sharing is unavailable.", "sharing-unavailable"), statusCode: 503);
+            return Results.Json(new ApiErrorDto("Sharing is unavailable.", ApiErrorCodes.SharingUnavailable), statusCode: 503);
         var tree = await sharing.GetBrowserAsync(generation, ct).ConfigureAwait(false);
         if (tree is null)
-            return Results.Conflict(new ApiErrorDto("Shares have changed. Refresh the share browser.", "share-catalog-changed"));
+            return Results.Conflict(new ApiErrorDto("Shares have changed. Refresh the share browser.", ApiErrorCodes.ShareCatalogChanged));
         try { return read(tree); }
         catch (ArgumentException ex) { return ApiErrors.BadRequest(ex); }
         // A newer catalog generation replaced this browser while the request was reading.
-        catch (ObjectDisposedException) { return Results.Conflict(new ApiErrorDto("Shares have changed. Refresh the share browser.", "share-catalog-changed")); }
+        catch (ObjectDisposedException) { return Results.Conflict(new ApiErrorDto("Shares have changed. Refresh the share browser.", ApiErrorCodes.ShareCatalogChanged)); }
     }
 }

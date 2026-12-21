@@ -19,6 +19,8 @@ public static class SockseekApiJson
 
     public static void ConfigureSerializerOptions(JsonSerializerOptions options)
     {
+        // A client may write an object's kind after its other fields.
+        options.AllowOutOfOrderMetadataProperties = true;
         if (!options.TypeInfoResolverChain.Contains(SockseekApiJsonContext.Default))
             options.TypeInfoResolverChain.Insert(0, SockseekApiJsonContext.Default);
     }

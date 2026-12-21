@@ -2089,7 +2089,8 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
 .item-size-detail { text-align: right; }
 .item-card-action,
 .folder-file-action {
-  gap: 8px;
+  /* The buttons' own space around their icons does the rest. */
+  gap: 1px;
   min-width: 28px;
   display: flex;
   align-items: center;
@@ -2132,22 +2133,23 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
   --transfer-audio-width: 0px;
   --transfer-length-width: 0px;
   --transfer-action-width: 0px;
-  /* A file's Retry widens the action column by one button; the status column,
-     whose words sit at its right edge, gives that width back so nothing moves. */
-  --transfer-retry-width: 0px;
+  /* A second action (Retry, Try next source) widens the action column by one button; the status
+     column, whose words sit at its right edge, gives that width back so nothing moves. */
+  --transfer-second-action-width: 0px;
 }
 .transfer-files.has-audio {
   --transfer-audio-width: min(164px, calc(var(--transfer-audio-ch) * 1ch));
   --transfer-length-width: calc(var(--transfer-length-ch) * 1ch + var(--transfer-cell-inset));
 }
 .transfer-files.has-file-actions { --transfer-action-width: 28px; }
-.transfer-files.has-retry { --transfer-retry-width: 36px; }
+/* The button, its gap, and 4px that line the status up with the folder heading's. */
+.transfer-files.has-two-actions { --transfer-second-action-width: 33px; }
 .transfer-files > :is(.folder-file-row, .folder-subfolder-row) {
   grid-template-columns:
     var(--folder-lead-width, 24px) minmax(0, 1fr) var(--transfer-audio-width) var(--transfer-length-width)
     calc(var(--transfer-size-ch) * 1ch + var(--transfer-cell-inset))
-    calc(11rem + 4px - var(--transfer-retry-width))
-    calc(var(--transfer-action-width) + var(--transfer-retry-width));
+    calc(11rem + 4px - var(--transfer-second-action-width))
+    calc(var(--transfer-action-width) + var(--transfer-second-action-width));
 }
 /* A subfolder's name runs through the audio column, and its file count sets its own width. */
 .transfer-files > .folder-subfolder-row { --transfer-audio-width: 0px; --transfer-length-width: max-content; }

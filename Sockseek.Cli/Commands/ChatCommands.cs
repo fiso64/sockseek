@@ -99,7 +99,7 @@ internal static class ChatCommands
             }
             case "joined":
             {
-                var page = await api.GetRoomsAsync(state: "joined", limit: Limit(args), ct: ct);
+                var page = await api.GetRoomsAsync(state: ChatRoomFilter.Joined, limit: Limit(args), ct: ct);
                 if (Json(args)) Write(page, true);
                 else foreach (var room in page.Items)
                     Console.WriteLine($"{room.Name}\t{room.MemberCount}\t{room.Kind}");
@@ -141,7 +141,7 @@ internal static class ChatCommands
                 var page = await api.GetRoomMembersAsync(room.RoomId, limit: Limit(args), ct: ct);
                 if (Json(args)) Write(page, true);
                 else foreach (var member in page.Items)
-                    Console.WriteLine($"{member.Username}\t{member.Presence}\t{member.AverageSpeed}\t{member.FileCount}");
+                    Console.WriteLine($"{member.Username}\t{member.Presence}\t{member.UploadSpeed}\t{member.FileCount}");
                 return Program.CliExitCode.Success;
             }
             case "member" when string.Equals(PositionalArgument(args, 2), "add", StringComparison.OrdinalIgnoreCase):

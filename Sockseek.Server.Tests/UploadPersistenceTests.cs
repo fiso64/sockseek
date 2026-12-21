@@ -71,7 +71,7 @@ public sealed class UploadPersistenceTests
         var phases = new List<(string Name, long Milliseconds)>();
         using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         await using var updates = queries.ObserveTransferTimelineAsync(new(
-            TransferCommandDirection.Upload, 2,
+            TransferDirection.Upload, 2,
             new Dictionary<Guid, long> { [rows[0].TransferId] = 1, [rows[1].TransferId] = 1, [rows[2].TransferId] = 1 },
             IncludeGroupSummaries: true),
             broadcaster, cancellation.Token).GetAsyncEnumerator();
@@ -119,7 +119,7 @@ public sealed class UploadPersistenceTests
         Assert.AreEqual(rows[2].TransferId, updates.Current.BoundaryTransferId);
         Assert.AreEqual(1, pageReads,
             "New arrivals and progress must reuse the fetched prefix instead of rereading unchanged history.");
-        var continuation = await queries.GetTransfersAsync(new(Cursor: updates.Current.NextCursor, Limit: 2, Direction: "Upload"), cancellation.Token);
+        var continuation = await queries.GetTransfersAsync(new(Cursor: updates.Current.NextCursor, Limit: 2, Direction: TransferDirection.Upload), cancellation.Token);
         CollectionAssert.AreEqual(new[] { rows[1].TransferId, rows[0].TransferId },
             continuation.Items.Select(row => row.TransferId).ToArray());
 
@@ -171,7 +171,7 @@ public sealed class UploadPersistenceTests
         state.UpdateUploadTransfer(row);
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         await using var observed = queries.ObserveTransferTimelineAsync(new(
-            TransferCommandDirection.Upload, Username: "Peer", GroupRef: "Folder"), events, deadline.Token).GetAsyncEnumerator();
+            TransferDirection.Upload, Username: "Peer", GroupRef: "Folder"), events, deadline.Token).GetAsyncEnumerator();
         Assert.IsTrue(await observed.MoveNextAsync());
         Assert.AreEqual(row.TransferId, observed.Current.Items.Single().TransferId);
         state.UpdateUploadTransfer(row with { Revision = 2,
@@ -200,11 +200,11 @@ public sealed class UploadPersistenceTests
         var queries = new TransferReadService(state, supervisor.Runtime, persistence);
         using var cancellation = new CancellationTokenSource();
         await using var updates = queries.ObserveTransferTimelineAsync(
-            new(TransferCommandDirection.Upload), broadcaster, cancellation.Token).GetAsyncEnumerator();
+            new(TransferDirection.Upload), broadcaster, cancellation.Token).GetAsyncEnumerator();
         Assert.IsTrue(await updates.MoveNextAsync());
         Assert.AreEqual(TransferCoverageState.Unavailable, updates.Current.RetainedCoverage.State);
         await using var downloads = queries.ObserveTransferTimelineAsync(
-            new(TransferCommandDirection.Download), broadcaster, cancellation.Token).GetAsyncEnumerator();
+            new(TransferDirection.Download), broadcaster, cancellation.Token).GetAsyncEnumerator();
         Assert.IsTrue(await downloads.MoveNextAsync());
         var nextDownload = downloads.MoveNextAsync().AsTask();
         var started = DateTimeOffset.UtcNow;
@@ -364,11 +364,11 @@ public sealed class UploadPersistenceTests
                 "Ordinary queued entries must stay out of the compact daemon stream.");
             var queries = new TransferReadService(state, runtime: null!, persistence);
             await using var updates = queries.ObserveTransferTimelineAsync(
-                new(TransferCommandDirection.Upload), broadcaster, deadline.Token).GetAsyncEnumerator();
+                new(TransferDirection.Upload), broadcaster, deadline.Token).GetAsyncEnumerator();
             Assert.IsTrue(await updates.MoveNextAsync());
             Assert.IsNotNull(updates.Current.ReadPosition);
-            Task<TransferTimelinePageDto> Timeline(string? outcome = null, string? filter = null)
-                => queries.GetTransfersAsync(new(Limit: 500, Direction: "Upload", State: filter, TerminalOutcome: outcome, Username: "Peer"));
+            Task<TransferTimelinePageDto> Timeline(TransferTerminalOutcome? outcome = null, params TransferPhase[] phases)
+                => queries.GetTransfersAsync(new(Limit: 500, Direction: TransferDirection.Upload, Phases: phases, TerminalOutcome: outcome, Username: "Peer"));
             UploadTransferSnapshot cancelled;
             Task<TransferCommandReceiptDto> removal;
             await using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
@@ -381,9 +381,9 @@ public sealed class UploadPersistenceTests
                 Assert.IsNull(cancelled.Attempt);
                 Assert.AreEqual(UploadTransferState.InProgress, uploads.Snapshot().Single(row => row.TransferId == active.TransferId).State);
                 Assert.AreEqual("QueuedLocally", (await persistence.TransferHistory!.GetTransferAsync(queuedId))!.Transfer.State);
-                var exact = await queries.GetTransfersAsync(new(Limit: 1, Direction: "Upload", TransferIds: new HashSet<Guid> { queuedId }));
+                var exact = await queries.GetTransfersAsync(new(Limit: 1, Direction: TransferDirection.Upload, TransferIds: new HashSet<Guid> { queuedId }));
                 var groups = await queries.GetTransferGroupSummariesAsync([
-                    new(TransferCommandDirection.Upload, "Peer", cancelled.GroupRef!),
+                    new(TransferDirection.Upload, "Peer", cancelled.GroupRef!),
                 ]);
                 Assert.AreEqual(1L, groups.Items.Single().CancelledCount);
                 Assert.AreEqual(TransferPhase.Ended, exact.Items.Single().Status.Phase);
@@ -401,20 +401,20 @@ public sealed class UploadPersistenceTests
                 var terminalState = state.GetLiveTransfer(queuedId)!;
                 state.UpdateUploadTransfer(cancelled with { Revision = cancelled.Revision - 1, State = UploadTransferState.Queued });
                 Assert.AreSame(terminalState, state.GetLiveTransfer(queuedId));
-                Assert.AreEqual(1, (await Timeline("Cancelled")).Items.Count);
-                Assert.AreEqual(0, (await Timeline(filter: "Queued")).Items.Count,
+                Assert.AreEqual(1, (await Timeline(TransferTerminalOutcome.Cancelled)).Items.Count);
+                Assert.AreEqual(0, (await Timeline(phases: [TransferPhase.QueuedLocally, TransferPhase.QueuedRemotely, TransferPhase.QueuedForPeer])).Items.Count,
                     "A retained queued predecessor cannot bypass the current-state filter.");
                 state.FlushStateUpdates();
                 Assert.AreEqual(TransferTerminalOutcome.Cancelled, client.GetTransfers().Single(item => item.TransferId == queuedId).Status.TerminalOutcome);
-                removal = queries.RemoveTransfersAsync(new TransferRemovalFilter(Direction: "Upload", TerminalOutcome: "Cancelled"));
+                removal = queries.RemoveTransfersAsync(new TransferRemovalFilter(Direction: TransferDirection.Upload, TerminalOutcome: TransferTerminalOutcome.Cancelled));
                 Assert.IsFalse(removal.IsCompleted, "Removal must wait for the terminal handoff, without blocking reads.");
                 held.Rollback();
             }
             await WaitForStored(queuedId, "Ended");
             var receipt = await removal.WaitAsync(TimeSpan.FromSeconds(5));
             Assert.AreEqual(1, receipt.SucceededCount);
-            Assert.AreEqual(0, (await Timeline("Cancelled")).Items.Count);
-            var removed = await queries.GetTransfersAsync(new(Limit: 500, Direction: "Upload", TerminalOutcome: "Cancelled", Username: "Peer", IncludeRemoved: true));
+            Assert.AreEqual(0, (await Timeline(TransferTerminalOutcome.Cancelled)).Items.Count);
+            var removed = await queries.GetTransfersAsync(new(Limit: 500, Direction: TransferDirection.Upload, TerminalOutcome: TransferTerminalOutcome.Cancelled, Username: "Peer", IncludeRemoved: true));
             Assert.AreEqual(queuedId, removed.Items.Single().TransferId);
             Assert.AreEqual(cancelled.Revision, removed.Items.Single().Revision);
             Assert.AreEqual(cancelled.FinishedAtUtc!.Value.ToUnixTimeMilliseconds(), removed.Items.Single().Status.CompletedAtUtc!.Value.ToUnixTimeMilliseconds());
@@ -435,12 +435,12 @@ public sealed class UploadPersistenceTests
                 GroupRef: stale.GroupRef, GroupDisplayPath: stale.GroupDisplayPath)));
             await WaitForStored(active.TransferId.Value, "Ended");
             Assert.AreEqual(TransferPhase.InProgress, state.GetLiveTransfer(active.TransferId.Value)!.Status.Phase);
-            var newer = await Timeline("Succeeded");
+            var newer = await Timeline(TransferTerminalOutcome.Succeeded);
             Assert.AreEqual(1, newer.Items.Count, "A newer durable completion must survive the old status filter.");
             Assert.AreEqual(active.TransferId.Value, newer.Items.Single().TransferId,
                 "An old captured status cannot exclude a newer retained completion.");
             Assert.AreEqual(100L, newer.Items.Single().Revision);
-            Assert.AreEqual(0, (await Timeline(filter: "InProgress")).Items.Count,
+            Assert.AreEqual(0, (await Timeline(phases: TransferPhase.InProgress)).Items.Count,
                 "The old live status must not resurrect a newer durable completion in active filters.");
         }
         finally

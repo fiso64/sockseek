@@ -35,7 +35,7 @@ public class EventTrafficProfilingTests
                 var job = TestJobSummary.Create(ServerJobKind.Song, Guid.NewGuid(), workflowId, index, revision: 2,
                     state: JobLifecycleState.Running, phase: JobActivityPhase.Downloading,
                     name: $"Track {index}", query: $"Artist - Track {index}");
-                return job with { Display = job.Display with { AppliedProfiles = [new("profile-a", "automatic")] } };
+                return job with { Display = job.Display with { AppliedProfiles = [new("profile-a", ProfileSource.Automatic)] } };
             })
             .ToList();
         var fullJobs = Batch(
@@ -55,8 +55,8 @@ public class EventTrafficProfilingTests
             new TransferIdentityFieldsDto(
                 job.JobId,
                 workflowId,
-                "Download",
-                "SoulseekPeer",
+                TransferDirection.Download,
+                TransferSource.SoulseekPeer,
                 "peer",
                 $"Artist\\Album\\{job.Display.QueryText}.flac",
                 Guid.NewGuid().ToString("N")),
@@ -140,7 +140,7 @@ public class EventTrafficProfilingTests
             var root = await supervisor.Submissions.SubmitJobAsync(
                 new ExtractJobDraftDto(
                     csvPath,
-                    InputType: "CSV"), null,
+                    InputType: ServerInputType.CSV), null,
                 CancellationToken.None);
 
             await WaitForWorkflowJobCountAsync(supervisor, root.Display.WorkflowId, jobCount + 2);
@@ -218,7 +218,7 @@ public class EventTrafficProfilingTests
             var root = await supervisor.Submissions.SubmitJobAsync(
                 new ExtractJobDraftDto(
                     csvPath,
-                    InputType: "CSV"), null,
+                    InputType: ServerInputType.CSV), null,
                 CancellationToken.None);
 
             await WaitForWorkflowJobCountAsync(supervisor, root.Display.WorkflowId, jobCount + 2);
@@ -289,7 +289,7 @@ public class EventTrafficProfilingTests
             var root = await supervisor.Submissions.SubmitJobAsync(
                 new ExtractJobDraftDto(
                     csvPath,
-                    InputType: "CSV"), null,
+                    InputType: ServerInputType.CSV), null,
                 CancellationToken.None);
 
             await WaitForWorkflowJobCountAsync(supervisor, root.Display.WorkflowId, jobCount + 2);

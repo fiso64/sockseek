@@ -7,6 +7,7 @@
 
   interface Props {
     highlight?: RegExp;
+    username: string;
     peer: Schema<'PeerInfoDto'>;
     itemNoun?: string;
     itemNounPlural?: string;
@@ -21,6 +22,7 @@
 
   let {
     highlight,
+    username,
     peer,
     itemNoun = 'result',
     itemNounPlural = `${itemNoun}s`,
@@ -39,7 +41,7 @@
 
 {#if sizer}
   <div class:compact={!hasPeerStats} class="result-peer-header">
-    <span class="peer-identity"><span class="username-link">{peer.username}</span></span>
+    <span class="peer-identity"><span class="username-link">{username}</span></span>
     {#if hasPeerStats}<PeerStats {peer} />{/if}
   </div>
 {:else}
@@ -48,16 +50,16 @@
     <button
       type="button"
       class="peer-header-toggle"
-      aria-label={`${collapsed ? 'Expand' : 'Collapse'} ${peer.username} ${itemNounPlural}`}
+      aria-label={`${collapsed ? 'Expand' : 'Collapse'} ${username} ${itemNounPlural}`}
       aria-expanded={!collapsed}
       onclick={() => { collapsed = !collapsed; }}
     ></button>
     <svg class:collapsed class="peer-chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 5l6 5-6 5" /></svg>
     <span class="peer-identity">
-      <UsernameLink {highlight} username={peer.username} actions={userActions} />
+      <UsernameLink {highlight} {username} actions={userActions} />
     </span>
     {#if hasPeerStats}
-    <span class="peer-metadata" aria-label={`${peer.username} result metadata`}>
+    <span class="peer-metadata" aria-label={`${username} result metadata`}>
       <PeerStats {peer} />
     </span>
     {/if}

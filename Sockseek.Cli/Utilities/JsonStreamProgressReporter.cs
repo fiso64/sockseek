@@ -120,9 +120,9 @@ public class JsonStreamProgressReporter
             jobId = transfer.Identity.JobId,
             query = song?.Display.QueryText ?? song?.Display.ItemName,
             username = transfer.Identity.Username,
-            filename = transfer.Identity.RemotePath,
+            filename = transfer.Identity.Filename,
             size = transfer.Progress.TotalBytes,
-            extension = GetExtension(transfer.Identity.RemotePath ?? ""),
+            extension = GetExtension(transfer.Identity.Filename ?? ""),
             transferId = transfer.TransferId,
         });
     }
@@ -140,8 +140,8 @@ public class JsonStreamProgressReporter
             transferId = transfer.TransferId,
             bytesTransferred = transfer.Progress.BytesTransferred,
             totalBytes = transfer.Progress.TotalBytes,
-            percent = transfer.Progress.TotalBytes > 0
-                ? Math.Round((double)transfer.Progress.BytesTransferred / transfer.Progress.TotalBytes * 100, 1)
+            percent = transfer.Progress.TotalBytes is > 0 and var total
+                ? Math.Round((double)transfer.Progress.BytesTransferred / total * 100, 1)
                 : 0,
         });
     }
@@ -156,8 +156,8 @@ public class JsonStreamProgressReporter
             activityPhase = song.Lifecycle.ActivityPhase,
             terminalOutcome = song.Lifecycle.TerminalOutcome,
             skipReason = song.Lifecycle.SkipReason,
-            failureReason = song.Lifecycle.FailureReason,
-            rawResultCount = song.Discovery.RawResultCount,
+            failureReason = song.Lifecycle.FailureReason == JobFailureReason.None ? (JobFailureReason?)null : song.Lifecycle.FailureReason,
+            rawResultCount = song.Discovery.PublicFileCount,
             lockedCount = song.Discovery.LockedFileCount,
         });
     }

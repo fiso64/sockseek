@@ -1,0 +1,16 @@
+response-property-enum-value-added info
+response-mediatype-enum-value-added info
+response-property-one-of-added info
+response-body-one-of-added info
+response-property-any-of-added info
+response-body-any-of-added info
+response-optional-property-removed err
+response-property-enum-value-removed err
+response-mediatype-enum-value-removed err
+response-property-one-of-removed err
+response-body-one-of-removed err
+response-property-any-of-removed err
+response-body-any-of-removed err
+request-property-default-value-changed err
+request-parameter-default-value-changed err
+api-operation-id-removed err

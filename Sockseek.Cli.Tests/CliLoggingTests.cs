@@ -153,18 +153,18 @@ public sealed class CliLoggingTests
     [TestMethod]
     public void SessionLines_SayWhenALoginStartsAndCompletesOncePerChange()
     {
-        static Sockseek.Api.SoulseekClientStatusDto Status(bool ready, string? user, params string[] flags)
-            => new(string.Join(", ", flags), flags, ready, user);
+        static Sockseek.Api.SoulseekClientStatusDto Status(Sockseek.Api.SoulseekConnectionState state, string? user)
+            => new(state, state == Sockseek.Api.SoulseekConnectionState.LoggedIn, user);
         var lines = new SoulseekSessionLines();
 
-        StringAssert.Contains(lines.Next(Status(false, "account", "Connecting")), "account");
-        Assert.IsNull(lines.Next(Status(false, "account", "Connected", "LoggingIn")), "Still logging in is not news.");
-        StringAssert.Contains(lines.Next(Status(true, "account", "Connected", "LoggedIn")), "account");
-        Assert.IsNull(lines.Next(Status(false, "account", "Disconnected")), "A lost connection is reported by its warning.");
-        Assert.IsNotNull(lines.Next(Status(true, "account", "Connected", "LoggedIn")), "Coming back is news.");
+        StringAssert.Contains(lines.Next(Status(Sockseek.Api.SoulseekConnectionState.Connecting, "account")), "account");
+        Assert.IsNull(lines.Next(Status(Sockseek.Api.SoulseekConnectionState.LoggingIn, "account")), "Still logging in is not news.");
+        StringAssert.Contains(lines.Next(Status(Sockseek.Api.SoulseekConnectionState.LoggedIn, "account")), "account");
+        Assert.IsNull(lines.Next(Status(Sockseek.Api.SoulseekConnectionState.Disconnected, "account")), "A lost connection is reported by its warning.");
+        Assert.IsNotNull(lines.Next(Status(Sockseek.Api.SoulseekConnectionState.LoggedIn, "account")), "Coming back is news.");
 
         // Local files involve no account.
-        Assert.IsNull(new SoulseekSessionLines().Next(Status(true, null, "Connected", "LoggedIn")));
+        Assert.IsNull(new SoulseekSessionLines().Next(Status(Sockseek.Api.SoulseekConnectionState.LoggedIn, null)));
     }
 
     private static Exception CreateTestException()

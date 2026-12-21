@@ -54,7 +54,7 @@ public sealed record JobPreviewNodeDto(
     string? SourceDetail = null,
     string? SourceLabel = null,
     string? ExtractorInfo = null,
-    string? InputType = null,
+    ServerInputType? InputType = null,
     bool SourceArtist = false);
 
 public sealed record CreateJobPreviewResponseDto(JobPreviewSummaryDto Preview);

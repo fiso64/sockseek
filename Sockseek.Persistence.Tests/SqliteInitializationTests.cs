@@ -119,6 +119,23 @@ public sealed class SqliteInitializationTests
     }
 
     [TestMethod]
+    public async Task WishlistInputsKeepTheirTypeWhenUpgrading()
+    {
+        await using var database = new TemporaryDatabase();
+        await using var context = await database.Factory.CreateDbContextAsync();
+        await context.Database.MigrateAsync("20261221120000_CancelledJobsHaveNoFailureReason");
+        await context.Database.ExecuteSqlRawAsync("""
+            INSERT INTO wishlists (id,name,on_found,automatic,options_json,created_at_utc) VALUES ('w','W','Download',1,'{{}}',0);
+            INSERT INTO wishlist_items (id,wishlist_id,is_source,state,added_at_utc,request_json)
+            VALUES ('i','w',1,'Pending',0,'{{"Input":"slsk://peer/soulseek-link","InputType":"soulseek-link"}}');
+            """);
+        await database.Initializer.InitializeAsync();
+        await context.Database.OpenConnectionAsync();
+        Assert.AreEqual("""{"Input":"slsk://peer/soulseek-link","InputType":"SoulseekLink"}""",
+            Scalar(context, "SELECT request_json FROM wishlist_items;"));
+    }
+
+    [TestMethod]
     public async Task RemovingChatArchiveKeepsDeletedThreadsOutOfTheSidebar()
     {
         await using var database = new TemporaryDatabase();

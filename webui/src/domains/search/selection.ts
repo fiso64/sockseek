@@ -195,7 +195,7 @@ export class SearchSelection {
   rememberFiles(files: readonly Schema<'SearchViewDirectoryFileDto'>[]): void {
     for (const file of files) {
       this.knownFiles.set(file.ref, { relativePath: file.relativePath,
-        identity: { username: file.file.peer.username, filename: file.file.remoteFilename } });
+        identity: { username: file.file.username, filename: file.file.filename } });
       this.rememberResult(file.ref, file.file.visibility === 'Locked');
     }
   }
@@ -278,7 +278,7 @@ export class SearchSelection {
     }
     if (!selected && files && excludedFiles.size) {
       for (const { ref, file } of files) if (targets.has(ref) && excludedFiles.has(ref))
-        excludedFileIdentities.set(ref, { username: file.peer.username, filename: file.remoteFilename });
+        excludedFileIdentities.set(ref, { username: file.username, filename: file.filename });
     }
     let directoryPathRules = this.state.directoryPathRules;
     let albumFileSelections = this.state.albumFileSelections;

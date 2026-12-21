@@ -60,14 +60,14 @@ public sealed class DaemonConfigWatcherTests
         await using (var fixture = new Fixture("web-color-scheme = light\nupload-slots = 2", ["--web-default-sort", "queue-depth"]))
         {
             await fixture.StartRuntimeAsync();
-            Assert.AreEqual("file", fixture.Setting("web-color-scheme").Source);
+            Assert.AreEqual(SettingSource.File, fixture.Setting("web-color-scheme").Source);
             await fixture.Store("web-color-scheme", "auto");
             await fixture.Store("user-description", "line one\n  line two\n");
             // Items are kept as given: a name may contain a comma.
             await fixture.Store("upload-blocked-user", items: ["alice", "#bob, jr"]);
             Assert.AreEqual("auto", fixture.ServerOptions.WebUi.ColorScheme);
             var scheme = fixture.Setting("web-color-scheme");
-            Assert.AreEqual(("stored", "auto", "light", null), (scheme.Source, scheme.Value!.Text, scheme.Configured!.Text, scheme.Locked));
+            Assert.AreEqual((SettingSource.Stored, "auto", "light", (SettingLock?)null), (scheme.Source, scheme.Value!.Text, scheme.Configured!.Text, scheme.Locked));
             Assert.AreEqual("line one\n  line two\n", fixture.Setting("user-description").Value!.Text);
             CollectionAssert.AreEqual(new[] { "alice", "#bob, jr" }, fixture.Setting("upload-blocked-user").Value!.Items!.ToArray());
             Assert.IsFalse(fixture.Supervisor.GetStatus().Configuration!.RestartRequired);
@@ -103,13 +103,13 @@ public sealed class DaemonConfigWatcherTests
             // Two flags for one on/off setting are one switch that shows the setting's state.
             Assert.AreEqual("true", fixture.Setting("browse-folder").Value!.Text);
             await fixture.Store("browse-folder", "false");
-            Assert.AreEqual(("false", "stored"), (fixture.Setting("browse-folder").Value!.Text, fixture.Setting("browse-folder").Source));
+            Assert.AreEqual(("false", SettingSource.Stored), (fixture.Setting("browse-folder").Value!.Text, fixture.Setting("browse-folder").Source));
             Assert.IsTrue(fixture.Settings().Search!.NoBrowseFolder);
             await fixture.Store("browse-folder", "true");
             Assert.IsNull(fixture.Setting("browse-folder").Stored);
             Assert.IsFalse(fixture.Watcher.Read().Settings.Any(setting => setting.Name.StartsWith("no-", StringComparison.Ordinal)));
             // Every switch shows its state, whatever kind of option sets it.
-            Assert.IsFalse(fixture.Watcher.Read().Settings.Any(setting => setting.Type == "bool" && setting.Value == null));
+            Assert.IsFalse(fixture.Watcher.Read().Settings.Any(setting => setting.Type == SettingType.Bool && setting.Value == null));
             await fixture.Store("trace", "true");
             Assert.AreEqual("true", fixture.Setting("trace").Value!.Text);
             await fixture.Store("trace", "false");
@@ -132,8 +132,8 @@ public sealed class DaemonConfigWatcherTests
             await Assert.ThrowsExactlyAsync<ArgumentException>(() => fixture.Store("daemon-ip", "localhost"));
             Assert.AreEqual(before, File.ReadAllText(fixture.StoredPath));
             Assert.AreEqual("flat", fixture.ServerOptions.WebUi.Theme);
-            Assert.AreEqual("command-line", fixture.Setting("web-default-sort").Locked);
-            Assert.AreEqual("operator", fixture.Setting("data-dir").Locked);
+            Assert.AreEqual(SettingLock.CommandLine, fixture.Setting("web-default-sort").Locked);
+            Assert.AreEqual(SettingLock.Operator, fixture.Setting("data-dir").Locked);
             // Options that describe one invocation, or repeat another, are not daemon settings.
             await Assert.ThrowsExactlyAsync<ArgumentException>(() => fixture.Store("input-type", "csv"));
             var names = fixture.Watcher.Read().Settings.Select(setting => setting.Name).ToHashSet();
@@ -146,7 +146,7 @@ public sealed class DaemonConfigWatcherTests
             await fixture.Store("pass", "hunter2");
             CollectionAssert.DoesNotContain(fixture.Supervisor.GetStatus().Configuration!.SetupNeeded!.ToArray(), "password");
             var password = fixture.Setting("password");
-            Assert.AreEqual(("stored", null, null), (password.Source, password.Value, password.Stored));
+            Assert.AreEqual((SettingSource.Stored, (SettingValueDto?)null, (SettingValueDto?)null), (password.Source, password.Value, password.Stored));
             Assert.IsTrue(fixture.Supervisor.GetStatus().Configuration!.RestartRequired);
 
             // Changing the policy shadows the stored value without removing it.
@@ -154,7 +154,7 @@ public sealed class DaemonConfigWatcherTests
             Assert.IsTrue(await fixture.Watcher.ReloadAsync());
             Assert.AreEqual("light", fixture.ServerOptions.WebUi.ColorScheme);
             scheme = fixture.Setting("web-color-scheme");
-            Assert.AreEqual(("file", "configured", "auto"), (scheme.Source, scheme.Locked, scheme.Stored!.Text));
+            Assert.AreEqual((SettingSource.File, (SettingLock?)SettingLock.Configured, "auto"), (scheme.Source, scheme.Locked, scheme.Stored!.Text));
             await Assert.ThrowsExactlyAsync<ArgumentException>(() => fixture.Store("web-color-scheme", "dark"));
             await fixture.Store("web-theme", "soft");
             Assert.AreEqual("soft", fixture.ServerOptions.WebUi.Theme);

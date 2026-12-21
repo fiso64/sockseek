@@ -46,9 +46,9 @@ public class OpenApiContractTests
                 SubmissionDetailDto retained = (await client.GetSubmissionAsync(ids[2]))!;
                 Assert.AreEqual(0, retained.Summary.TotalJobCount);
                 Assert.AreEqual(1, retained.Summary.Revision);
-                var deleted = await client.DeleteSubmissionAsync(ids[1]);
-                Assert.AreEqual(0, deleted.RejectedSubmissionCount);
+                await client.DeleteSubmissionAsync(ids[1]);
                 Assert.IsNull(await client.GetSubmissionAsync(ids[1]));
+                await AssertRefusalsAsync(http, ids[1]);
                 using var response = await http.GetAsync($"/api/submissions/{ids[0]}");
                 response.EnsureSuccessStatusCode();
                 StringAssert.DoesNotMatch(await response.Content.ReadAsStringAsync(),
@@ -137,6 +137,41 @@ public class OpenApiContractTests
                 $"The non-null {resourceType}.{field} contract must remain required.");
     }
 
+    /// <summary>A request the daemon cannot take says so with a 4xx, whatever is wrong with it.</summary>
+    private static async Task AssertRefusalsAsync(HttpClient http, Guid deletedSubmission)
+    {
+        async Task Expect(HttpStatusCode expected, HttpMethod method, string path, string? json = null, string type = "application/json", string names = "")
+        {
+            using var request = new HttpRequestMessage(method, path);
+            if (json != null) request.Content = new StringContent(json, System.Text.Encoding.UTF8, type);
+            using var answer = await http.SendAsync(request);
+            string body = await answer.Content.ReadAsStringAsync();
+            Assert.AreEqual(expected, answer.StatusCode, $"{method} {path} {json}: {body}");
+            if ((int)expected >= 400)
+            {
+                var error = JsonSerializer.Deserialize<ApiErrorDto>(body, SockseekApiJson.CreateSerializerOptions());
+                Assert.IsNotNull(error?.Code);
+                Assert.Contains(names, error.Error);
+            }
+        }
+        // The order of the fields does not matter; an unknown, missing or empty one is an error.
+        await Expect(HttpStatusCode.OK, HttpMethod.Post, "/api/jobs/effective-settings", """{"job":{"songQuery":{"title":"Track"},"kind":"Song"}}""");
+        await Expect(HttpStatusCode.BadRequest, HttpMethod.Post, "/api/jobs/effective-settings", """{"job":{"kind":"Song","songQuery":{"title":"Track"},"dowloadSettings":{}}}""");
+        await Expect(HttpStatusCode.BadRequest, HttpMethod.Post, "/api/jobs", """{"job":{"kind":"Album"}}""", names: "albumQuery");
+        await Expect(HttpStatusCode.BadRequest, HttpMethod.Post, "/api/jobs", """{"job":{"kind":"JobList","jobs":[null]}}""");
+        await Expect(HttpStatusCode.BadRequest, HttpMethod.Post, "/api/jobs", """{"job":{"kind":"Album","albumQuery":{}}}""");
+        await Expect(HttpStatusCode.BadRequest, HttpMethod.Post, "/api/jobs", """{"job":{"songQuery":{"title":"Track"}}}""");
+        await Expect(HttpStatusCode.UnsupportedMediaType, HttpMethod.Post, "/api/jobs", "{}", "text/plain");
+        await Expect(HttpStatusCode.MethodNotAllowed, HttpMethod.Put, "/api/jobs");
+        await Expect(HttpStatusCode.NotFound, HttpMethod.Get, "/api/nothing-here");
+        foreach (string filter in new[] { "direction=Sideways", "phase=Queued", "terminalOutcome=Lost", "jobId=7" })
+            await Expect(HttpStatusCode.BadRequest, HttpMethod.Get, $"/api/transfers?{filter}");
+        await Expect(HttpStatusCode.OK, HttpMethod.Get, "/api/transfers?direction=Upload&phase=InProgress&phase=QueuedLocally");
+        await Expect(HttpStatusCode.NotFound, HttpMethod.Delete, $"/api/submissions/{deletedSubmission}");
+        await Expect(HttpStatusCode.NotFound, HttpMethod.Delete, $"/api/transfers/{Guid.NewGuid()}");
+        await Expect(HttpStatusCode.NotFound, HttpMethod.Post, $"/api/jobs/{Guid.NewGuid()}/next-candidate");
+    }
+
     [TestMethod]
     public void OpenApiDocument_FollowsTheWireConventions()
     {
@@ -146,13 +181,12 @@ public class OpenApiContractTests
         Assert.AreEqual(ExpectedOpenApiVersion(),
             document.RootElement.GetProperty("info").GetProperty("version").GetString());
 
-        // Enum values and "kind" discriminators are PascalCase names; the print
-        // flags are the one numeric set because they combine.
+        // Enum values and "kind" discriminators are PascalCase names.
         var pascal = new System.Text.RegularExpressions.Regex("^[A-Z][A-Za-z0-9]*$");
         var offenders = new List<string>();
         foreach (JsonProperty schema in document.RootElement.GetProperty("components").GetProperty("schemas").EnumerateObject())
         {
-            if (schema.Name is nameof(ServerPrintOption) or nameof(LiveProtocolContractVersion)
+            if (schema.Name is nameof(LiveProtocolContractVersion)
                 or nameof(ChatLiveMessageTailSize) or nameof(LiveServerMessage))
                 continue;
             if (schema.Value.TryGetProperty("enum", out JsonElement values))
@@ -166,6 +200,26 @@ public class OpenApiContractTests
                     .Where(kind => !pascal.IsMatch(kind.Name))
                     .Select(kind => $"{schema.Name} kind: {kind.Name}"));
         }
+        // Every error answers with the one error body.
+        foreach (JsonProperty path in document.RootElement.GetProperty("paths").EnumerateObject())
+        foreach (JsonProperty operation in path.Value.EnumerateObject())
+        foreach (JsonProperty response in operation.Value.GetProperty("responses").EnumerateObject())
+            if (response.Name[0] is '4' or '5'
+                && !(response.Value.TryGetProperty("content", out JsonElement content)
+                    && content.GetRawText().Contains($"#/components/schemas/{nameof(ApiErrorDto)}", StringComparison.Ordinal)))
+                offenders.Add($"{operation.Name} {path.Name} {response.Name}");
+        // Generated clients name their methods after the operations, and read the descriptions.
+        foreach (JsonProperty path in document.RootElement.GetProperty("paths").EnumerateObject())
+        foreach (JsonProperty operation in path.Value.EnumerateObject())
+        {
+            foreach (string field in new[] { "operationId", "summary" })
+                if (!operation.Value.TryGetProperty(field, out _)) offenders.Add($"{operation.Name} {path.Name} has no {field}");
+            if (operation.Value.TryGetProperty("parameters", out JsonElement parameters))
+                offenders.AddRange(parameters.EnumerateArray().Where(parameter => !parameter.TryGetProperty("description", out _))
+                    .Select(parameter => $"{operation.Name} {path.Name}: {parameter.GetProperty("name")} has no description"));
+        }
+        Assert.IsTrue(document.RootElement.GetProperty("components").GetProperty("schemas").GetProperty(nameof(JobLifecycleFieldsDto))
+            .GetProperty("properties").GetProperty("canCancel").TryGetProperty("description", out _), "Doc comments reach the document.");
         Assert.AreEqual(0, offenders.Count, string.Join("\n", offenders));
     }
 
@@ -192,15 +246,14 @@ public class OpenApiContractTests
     }
 
     [TestMethod]
-    public void SettingsEnumsAreNamesAndPrintFlagsCombineAsANumber()
+    public void SettingsEnumsAreNamesAndTheRunModeStandsForThePrintFormat()
     {
-        ServerPrintOption combinedPrint = ServerPrintOption.Jobs | ServerPrintOption.Full;
         var settings = new DownloadSettingsPatchDto(
             Skip: new SkipSettingsPatchDto(SkipCheck: SkipCheck.Preferred),
             Extraction: new ExtractionSettingsPatchDto(
                 InputType: ServerInputType.SoulseekLink,
                 RequestedMode: ExtractionMode.General),
-            PrintOption: combinedPrint);
+            RunMode: JobRunMode.SearchOnly);
         var behavior = new DownloadBehaviorPolicyDto(Album: DownloadBehavior.Manual);
         using JsonDocument settingsJson = JsonDocument.Parse(JsonSerializer.Serialize(
             settings,
@@ -209,14 +262,20 @@ public class OpenApiContractTests
             behavior,
             SockseekApiJsonContext.Default.DownloadBehaviorPolicyDto));
 
-        Assert.AreEqual(JsonValueKind.Number, settingsJson.RootElement.GetProperty("printOption").ValueKind);
-        Assert.AreEqual((int)combinedPrint, settingsJson.RootElement.GetProperty("printOption").GetInt32());
+        Assert.AreEqual("SearchOnly", settingsJson.RootElement.GetProperty("runMode").GetString());
         Assert.AreEqual("Preferred", settingsJson.RootElement.GetProperty("skip").GetProperty("skipCheck").GetString());
         Assert.AreEqual("SoulseekLink", settingsJson.RootElement.GetProperty("extraction").GetProperty("inputType").GetString());
         Assert.AreEqual("General", settingsJson.RootElement.GetProperty("extraction").GetProperty("requestedMode").GetString());
         Assert.AreEqual("Manual", behaviorJson.RootElement.GetProperty("album").GetString());
-        Assert.AreEqual(combinedPrint, (PrintOption.Jobs | PrintOption.Full).ToServer());
-        Assert.AreEqual(PrintOption.Jobs | PrintOption.Full, combinedPrint.ToCore());
+        var applied = new DownloadSettings();
+        DownloadSettingsPatchDtoMapper.ApplyTo(applied, new DownloadSettingsPatchDto(RunMode: JobRunMode.SearchOnly));
+        Assert.AreEqual(PrintOption.Results, applied.PrintOption);
+        var printed = new DownloadSettings { PrintOption = PrintOption.Json | PrintOption.Full };
+        Assert.AreEqual(JobRunMode.SearchOnly,
+            DownloadSettingsPatchDtoMapper.FromDifference(new DownloadSettings(), printed)?.RunMode);
+        printed.PrintOption = PrintOption.Jobs | PrintOption.Full;
+        Assert.AreEqual(JobRunMode.PlanOnly,
+            DownloadSettingsPatchDtoMapper.FromDifference(new DownloadSettings(), printed)?.RunMode);
     }
 
     [TestMethod]
@@ -300,7 +359,7 @@ public class OpenApiContractTests
             new ExtractionStartedActivityDto(4, "input", null, "extractor"),
             new DownloadAttemptFailedActivityDto(4, "Peer", @"Root\File.flac", "/output/file.flac",
                 1, 3, "IOException", "retry"),
-            new TrackBatchResolvedActivityDto(4, true, ServerPrintOption.Full, 1, 2, 3),
+            new TrackBatchResolvedActivityDto(4, true, JobRunMode.SearchOnly, 1, 2, 3),
         ];
         batch = batch with { Activity = [.. batch.Activity, .. otherActivities.Select((payload, index) =>
             new ActivityEventDto(10 + index, DateTimeOffset.UtcNow, "test", workflowId, jobId, null, payload))] };

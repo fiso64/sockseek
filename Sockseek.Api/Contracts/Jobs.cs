@@ -38,6 +38,19 @@ public sealed record JobListUpdateDto(
     IReadOnlyList<JobSummaryDto>? LinkedResults = null);
 
 /// <summary>Fields that identify and label a job and normally remain stable.</summary>
+/// <param name="DisplayId">A short number for people, unique within the workflow.</param>
+/// <param name="WorkflowId">The client session the job belongs to; see the experimental Workflows endpoints.</param>
+/// <param name="SubmissionId">The accepted request the job belongs to, which history keeps and deletes as one;
+/// null only for a job not yet submitted.</param>
+/// <param name="ItemName">The job's title: a song, album, playlist or folder.</param>
+/// <param name="QueryText">What the job was asked for, as text.</param>
+/// <param name="AppliedProfiles">The profiles whose settings the job uses.</param>
+/// <param name="RunMode">Whether the job downloads, only searches, or only reads its input into jobs.</param>
+/// <param name="CreatedAtUtc">When the job was created.</param>
+/// <param name="SearchDefaultProjection">For a search, how its results are arranged unless a search view asks otherwise.</param>
+/// <param name="SearchGroupResults">For a search, whether it groups its results into distinct songs or albums.</param>
+/// <param name="SourceDetail">What to show after the job's type, such as the peer a file was picked from or the service an import read.</param>
+/// <param name="SourceArtist">The job reads an artist's releases, or is the list of them.</param>
 public sealed record JobDisplayFieldsDto(
     int DisplayId,
     Guid WorkflowId,
@@ -45,48 +58,64 @@ public sealed record JobDisplayFieldsDto(
     string? ItemName,
     string? QueryText,
     IReadOnlyList<AppliedProfileDto> AppliedProfiles,
-    ServerPrintOption PrintOption,
+    JobRunMode RunMode,
     Guid? SubmissionId,
     ServerJobRole Role,
     DateTimeOffset? CreatedAtUtc,
     SearchDefaultProjectionKind? SearchDefaultProjection = null,
     bool? SearchGroupResults = null,
     string? SourceDetail = null,
-    // The job reads an artist's releases, or is the list of them.
     bool SourceArtist = false);
 
-/// <summary>
-/// A cohesive replacement for job lifecycle state. Nullable failure and timing fields
-/// are cleared by sending this component with those fields set to null.
-/// </summary>
+/// <summary>Where a job is in its lifecycle, and how it ended.</summary>
+/// <param name="TerminalOutcome">How the job ended; None until it does.</param>
+/// <param name="SkipReason">Why a Skipped job was skipped; None for other outcomes.</param>
+/// <param name="FailureReason">Why a Failed job failed, Other for PartialSuccess, and the
+/// earlier run's reason for a NotFoundLastTime skip; None otherwise. A job interrupted by a
+/// daemon stop fails with Interrupted.</param>
+/// <param name="FailureMessage">A message for people about the failure, if any.</param>
+/// <param name="CancellationSource">Who cancelled a Cancelled job, or the cancelled part of a
+/// PartialSuccess; None otherwise.</param>
+/// <param name="ActivityUntilUtc">When the current activity is expected to end, for a job waiting out a limit on searches.</param>
+/// <param name="HasFailureDetail">Whether technical details about the failure can be read from failure-detail.</param>
+/// <param name="CanCancel">Whether the job can be cancelled now.</param>
+/// <param name="CanTryNext">Whether the job can give up on the source it is downloading from and use another one, with next-candidate.</param>
 public sealed record JobLifecycleFieldsDto(
     JobLifecycleState LifecycleState,
     JobActivityPhase ActivityPhase,
     DateTimeOffset? ActivityUntilUtc,
     JobTerminalOutcome TerminalOutcome,
     JobSkipReason SkipReason,
-    JobFailureReason? FailureReason,
+    JobFailureReason FailureReason,
     string? FailureMessage,
     bool HasFailureDetail,
     JobCancellationSource CancellationSource,
-    bool CanCancel);
+    bool CanCancel,
+    bool CanTryNext = false);
 
-/// <summary>A cohesive replacement for current discovery counters.</summary>
+/// <summary>What a job's search has found.</summary>
+/// <param name="PublicFileCount">How many files the search has found that can be downloaded, before any condition.</param>
+/// <param name="LockedFileCount">How many more it has found that their peers have locked.</param>
+/// <param name="ObservedPeerCount">How many peers answered with files.</param>
+/// <param name="ResultsRemoved">The stored results of this search were removed to save space; its counts remain.</param>
 public sealed record JobDiscoveryFieldsDto(
-    int? RawResultCount,
+    int? PublicFileCount,
     int? LockedFileCount,
-    int? PublicFileCount = null,
     int? ObservedPeerCount = null,
-    // Retention removed this search's stored results; its counts remain.
     bool ResultsRemoved = false);
 
-/// <summary>A cohesive replacement for job graph and provenance relationships.</summary>
+/// <summary>How a job is related to others.</summary>
+/// <param name="ParentJobId">The job this one belongs to, such as the list it is an entry of.</param>
+/// <param name="ResultJobId">For an Extract job, the job it led to: follow it for the downloads.</param>
+/// <param name="SourceJobId">The job this one was started from, such as the search a file was picked in.</param>
 public sealed record JobRelationshipFieldsDto(
     Guid? ParentJobId,
     Guid? ResultJobId,
     Guid? SourceJobId);
 
 /// <summary>One complete job summary used by HTTP reads and live snapshots.</summary>
+/// <param name="Revision">Orders the live updates of a job. The same job read from history may carry a lower one.</param>
+/// <param name="Stats">Counts for a job that has members, candidates or files.</param>
 public sealed record JobSummaryDto(
     Guid JobId,
     long Revision,
@@ -117,24 +146,23 @@ public sealed record WorkflowStateDto(
 
 public static class ServerFailureReasonDisplay
 {
-    public static string Label(JobFailureReason? reason)
+    public static string Label(JobFailureReason reason)
         => reason switch
         {
-            null or JobFailureReason.None => "",
             JobFailureReason.InvalidSearchString => "Invalid search string",
             JobFailureReason.OutOfDownloadRetries => "Out of download retries",
             JobFailureReason.AllDownloadsFailed => "All downloads failed",
             JobFailureReason.DownloadFailed => "Download failed",
             JobFailureReason.ExtractionFailed => "Extraction failed",
-            JobFailureReason.Cancelled => "Cancelled",
             JobFailureReason.ChildJobsFailed => "Child jobs failed",
             JobFailureReason.NoSearchResults => "No search results",
             JobFailureReason.NoMatchingResults => "No matching results",
+            JobFailureReason.Interrupted => "Interrupted",
             JobFailureReason.Other => "Unknown error",
             _ => "",
         };
 
-    public static string FailedLabel(JobFailureReason? reason)
+    public static string FailedLabel(JobFailureReason reason)
     {
         var label = Label(reason);
         return label.Length > 0 ? $"failed [{label}]" : "failed";
@@ -231,16 +259,15 @@ public enum JobTerminalOutcome
 public enum JobSkipReason
 {
     None = 0,
+    /// <summary>It was downloaded before.</summary>
     AlreadyExists = 1,
+    /// <summary>An earlier run did not find it.</summary>
     NotFoundLastTime = 2,
+    /// <summary>The user skipped it.</summary>
     Manual = 3,
-    Filtered = 4,
 }
 
-/// <summary>
-/// Source of a terminal cancellation outcome. This is job-level provenance, not every
-/// lower-level cancellation token used by a download attempt.
-/// </summary>
+/// <summary>Who or what cancelled a job.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<JobCancellationSource>))]
 public enum JobCancellationSource
 {
@@ -293,8 +320,6 @@ public enum JobFailureReason
     Other = 5,
     /// <summary>Input extraction failed.</summary>
     ExtractionFailed = 6,
-    /// <summary>Job was cancelled.</summary>
-    Cancelled = 7,
     /// <summary>One or more child jobs failed and no child completed successfully.</summary>
     ChildJobsFailed = 8,
     /// <summary>The Soulseek search returned no results.</summary>
@@ -330,12 +355,15 @@ public sealed record JobSummaryStatsDto(
 /// Fixed-size selected-job snapshot. Direct children are listed through the jobs collection.
 /// SourceJobAvailable indicates whether its source is still present.
 /// </summary>
+/// <param name="OutputPath">Where a song or file job's file, or an album or folder job's
+/// folder, was saved or found to exist; null until then and for other kinds.</param>
 public sealed record JobDetailDto(
     JobSummaryDto Summary,
     JobPayloadDto? Payload,
     int ChildCount,
     bool SourceJobAvailable = false,
-    JobRepeatOptionsDto? RepeatOptions = null);
+    JobRepeatOptionsDto? RepeatOptions = null,
+    string? OutputPath = null);
 
 /// <summary>
 /// Workflow list item summarizing related jobs submitted under one workflow id.

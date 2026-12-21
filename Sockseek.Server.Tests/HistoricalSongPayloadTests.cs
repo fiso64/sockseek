@@ -134,7 +134,7 @@ public sealed class HistoricalSongPayloadTests
                 with { LifecycleState = lifecycle, TerminalOutcome = outcome, SkipReason = outcome == "Skipped" ? "AlreadyExists" : "None" };
         var folder = RetainedJobFixture.Create("RemoteDirectory", new RemoteDirectoryExecutionPayload(
             RemoteDirectorySourceSnapshotKind.Resolved, null, "Peer", "Disc", "Disc",
-            new DirectoryDownloadStateSnapshot("transferring", 2, "/downloads", 4, 1, 1, 0, 100, 400, 0)));
+            new DirectoryDownloadStateSnapshot(DirectoryDownloadPhase.Transferring, 2, "/downloads", 4, 1, 1, 0, 100, 400, 0)));
         PersistedJob[] members = [Member("Succeeded", 100), Member("Skipped", 0), Member("Failed", 20), Member("Succeeded", 0, reused: true)];
 
         string? recounted = InterruptedDirectoryRecovery.Recount(new(folder, 400, 1, members), NullLogger.Instance);
@@ -236,7 +236,7 @@ public sealed class HistoricalSongPayloadTests
         Assert.AreEqual(24, selected.Resolved?.Target.BitDepth);
 
         var printJob = RetainedJobFixture.Create("Song", song) with { PrintOption = (int)(PrintOption.Results | PrintOption.Full) };
-        Assert.AreEqual(ServerPrintOption.Results | ServerPrintOption.Full, HistoricalJobDtoMapper.ToSummary(printJob).Display.PrintOption);
+        Assert.AreEqual(JobRunMode.SearchOnly, HistoricalJobDtoMapper.ToSummary(printJob).Display.RunMode);
         Assert.AreEqual(PrintOption.Results | PrintOption.Full, HistoricalJobDtoMapper.ReadSnapshot(printJob).PrintOption);
 
         var unresolved = Read(song);

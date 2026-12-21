@@ -90,7 +90,7 @@ public class JobStateTransitionTests
             {
                 Assert.AreEqual(JobActivityPhase.None, snapshot.ActivityPhase);
                 Assert.AreEqual(JobTerminalOutcome.Cancelled, snapshot.TerminalOutcome);
-                Assert.AreEqual(JobFailureReason.Cancelled, snapshot.FailureReason);
+                Assert.AreEqual(JobFailureReason.None, snapshot.FailureReason);
                 Assert.AreEqual(JobCancellationSource.UserRequestedJob, snapshot.CancellationSource);
                 Assert.AreEqual("detail", snapshot.FailureDetail);
             }

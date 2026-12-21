@@ -56,9 +56,9 @@ Each option is also a setting: drop the leading `--` to find it under **Settings
 --invalid-replace-str <str>     Replacement string for invalid path characters (default: space)
 --[no-]incomplete-ext           Download to a temporary file and move it into place when
                                 complete (default: on). Off writes directly to the destination.
---max-stale-time <ms>           Give up on a download after this long without progress
-                                (default: 30000). Files you pick in Search or peer Shares can wait
-                                longer if the peer confirms they’re still queued.
+--max-stale-time <ms>           Give up on an automatic download after this long without progress
+                                (default: 30000). Files you pick in Search or peer Shares, and
+                                files and folders from slsk:// links, wait for their peer instead.
 --unknown-error-retries <num>   Extra attempts for a download that fails with a transient
                                 error (default: 2). Files you pick in Search or peer Shares
                                 wait without limit for a peer that is offline, has a full

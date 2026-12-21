@@ -1,4 +1,10 @@
+using System.Text.Json.Serialization;
+
 namespace Sockseek.Api;
+
+/// <summary>What to suggest while a search is typed.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<SearchCompletionKind>))]
+public enum SearchCompletionKind { Album, Track, Artist }
 
 /// <param name="NextOffset">Where the next page starts, when there are more.</param>
 public sealed record SearchCompletionPageDto(IReadOnlyList<SearchCompletionDto> Items, int? NextOffset);
@@ -11,14 +17,14 @@ public sealed record SearchCompletionPageDto(IReadOnlyList<SearchCompletionDto> 
 /// <param name="Bootleg">Whether every release of an album is a bootleg.</param>
 /// <param name="MinTrackCount">An album's fewest tracks among its common editions, when known.</param>
 /// <param name="MaxTrackCount">An album's most tracks among its common editions, when known.</param>
-/// <param name="LengthSeconds">A track's usual length, when known.</param>
-/// <param name="MinLengthSeconds">A track's shortest length among its common recordings, when known.</param>
-/// <param name="MaxLengthSeconds">A track's longest length among its common recordings, when known.</param>
+/// <param name="Length">A track's usual length in seconds, when known.</param>
+/// <param name="MinLength">A track's shortest length in seconds among its common recordings, when known.</param>
+/// <param name="MaxLength">A track's longest length in seconds among its common recordings, when known.</param>
 /// <param name="Disambiguation">What tells an artist apart from others of the same name, when known.</param>
 /// <param name="Id">An artist's MusicBrainz ID, when known: always with the index relations.</param>
 public sealed record SearchCompletionDto(string Title, string Artist, string? CoverUrl, int? Year = null, string? Album = null,
     string? Type = null, IReadOnlyList<string>? SecondaryTypes = null, bool Bootleg = false,
-    int? MinTrackCount = null, int? MaxTrackCount = null, int? LengthSeconds = null, int? MinLengthSeconds = null, int? MaxLengthSeconds = null,
+    int? MinTrackCount = null, int? MaxTrackCount = null, int? Length = null, int? MinLength = null, int? MaxLength = null,
     string? Disambiguation = null, Guid? Id = null);
 
 /// <summary>Search suggestions while they are on: the index they read and its download.</summary>

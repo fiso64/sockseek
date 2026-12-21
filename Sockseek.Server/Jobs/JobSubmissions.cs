@@ -31,7 +31,7 @@ public sealed partial class JobSubmissions
     private readonly ServerOptions options;
     private readonly EngineSettings engineSettings;
     private readonly DownloadSettings defaultDownloadSettings;
-    private sealed record Configuration(ProfileCatalog Profiles, SubmissionOptionsJobSettingsResolver Resolver);
+    private sealed record Configuration(ProfileCatalog Profiles, SubmissionOptionsJobSettingsResolver Resolver, string DownloadDirectory);
     private Configuration configuration;
     private readonly PersistenceCoordinator? persistence;
     private readonly EngineStateStore StateStore;
@@ -45,6 +45,8 @@ public sealed partial class JobSubmissions
 
     internal DownloadSettings DefaultDownloadSettings => defaultDownloadSettings;
     internal SubmissionOptionsJobSettingsResolver SettingsResolver => Volatile.Read(ref configuration).Resolver;
+    /// <summary>The configured download folder. Profiles and requests can choose another; a request's relative paths start here.</summary>
+    internal string DownloadDirectory => Volatile.Read(ref configuration).DownloadDirectory;
 
     internal JobSubmissions(ServerOptions options, EngineSettings engineSettings,
         PersistenceCoordinator? persistence, EngineStateStore stateStore, DaemonRuntime runtime,
@@ -68,7 +70,7 @@ public sealed partial class JobSubmissions
         var pathContext = new PathVariableContext(ConfigDir: options.ConfigDir);
         SettingsNormalizer.NormalizeDownloadPaths(defaultDownloadSettings, pathContext);
         var profiles = options.Profiles ?? ProfileCatalog.Empty;
-        configuration = new(profiles, CreateJobSettingsResolver(options, profiles, pathContext));
+        configuration = Configure(options, profiles, pathContext);
     }
 
     /// <summary>
@@ -85,18 +87,17 @@ public sealed partial class JobSubmissions
         this.enqueue = enqueue;
         logger = loggerFactory.CreateLogger<JobSubmissions>();
         this.defaultDownloadSettings = SettingsCloner.Clone(defaultDownloadSettings);
-        configuration = new(options.Profiles ?? ProfileCatalog.Empty, resolver);
+        configuration = new(options.Profiles ?? ProfileCatalog.Empty, resolver, OutputScope.OutputParentDir(this.defaultDownloadSettings.Output));
         requiresLoginConfiguration = false;
     }
 
     public void ReloadProfiles(ProfileCatalog profiles)
     {
-        var resolver = CreateJobSettingsResolver(options, profiles,
-            new PathVariableContext(ConfigDir: options.ConfigDir), SettingsResolver.Options);
-        Volatile.Write(ref configuration, new(profiles, resolver));
+        Volatile.Write(ref configuration, Configure(options, profiles,
+            new PathVariableContext(ConfigDir: options.ConfigDir), SettingsResolver.Options));
     }
 
-    private static SubmissionOptionsJobSettingsResolver CreateJobSettingsResolver(
+    private static Configuration Configure(
         ServerOptions options,
         ProfileCatalog profiles,
         PathVariableContext pathContext,
@@ -115,7 +116,7 @@ public sealed partial class JobSubmissions
                 SettingsNormalizer.NormalizeDownloadPaths(settings, pathContext);
             },
             operatorDefault: operatorPatch);
-        return new SubmissionOptionsJobSettingsResolver(profilesResolver, optionsStore);
+        return new(profiles, new SubmissionOptionsJobSettingsResolver(profilesResolver, optionsStore), profilesResolver.DownloadDirectory!);
     }
 
     internal SearchSettingsPatchDto? ResolveSearchViewProfiles(IReadOnlyList<string> names)
@@ -134,10 +135,10 @@ public sealed partial class JobSubmissions
                 var inputSettings = DownloadSettingsPatchDtoMapper.FromCore(new SettingsPatch(profile.Download.Operations
                     .Where(change => change.Path is "Extraction.Input" or "Extraction.InputType" or "Extraction").ToArray()))?.Extraction;
                 var detectedType = ExtractorRegistry.TryResolveInputType(inputSettings?.Input, InputType.None, out var detected)
-                    ? detected.ToInputName() : null;
+                    ? detected.ToServer() : (ServerInputType?)null;
                 return new ProfileSummaryDto(profile.Name, profile.Condition, profile.Condition != null,
                     profile.HasEngineSettings, profile.HasDownloadSettings, inputSettings != null,
-                    inputSettings?.Input, inputSettings?.InputType?.ToCore().ToInputName(), detectedType);
+                    inputSettings?.Input, inputSettings?.InputType, detectedType);
             })
             .OrderBy(profile => profile.Name)
             .ToList();
@@ -235,8 +236,7 @@ public sealed partial class JobSubmissions
     {
         if (draft.ArtifactId is not null)
             throw new ArgumentException("Supply either input text or an artifact, not both.");
-        if (!string.Equals(draft.InputType, "CSV", StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(draft.InputType, "List", StringComparison.OrdinalIgnoreCase))
+        if (draft.InputType is not (ServerInputType.CSV or ServerInputType.List))
             throw new ArgumentException("Input text requires CSV or List input type.");
         // The shared file extractors consume this transport spool during planning.
         // Accepted plans own the extracted entries; execution never needs the spool.
@@ -272,12 +272,8 @@ public sealed partial class JobSubmissions
         try
         {
             var lease = inputs[artifactId];
-            string inputType = draft.InputType
-                ?? (string.Equals(Path.GetExtension(lease.Artifact.OriginalName), ".csv", StringComparison.OrdinalIgnoreCase)
-                    ? InputType.CSV.ToString()
-                    : InputType.List.ToString());
             return await SubmitDraftAsync(
-                draft with { Input = lease.InputName, InputType = inputType },
+                draft with { Input = lease.InputName, InputType = draft.InputType ?? JobRequestMapper.UploadedInputType(lease.Artifact.OriginalName) },
                 WithoutSourceMutation(options), resolver, ct,
                 job =>
                 {
@@ -362,10 +358,10 @@ public sealed partial class JobSubmissions
 
     public ResolveEffectiveSettingsResponseDto ResolveUserShareDownloadSettings(SubmissionOptionsDto options)
     {
-        var job = new JobSettingsContext(Guid.Empty, Guid.Empty, JobSnapshotKind.RemoteDirectory,
+        var job = new JobSettingsContext(Guid.Empty, null, JobSnapshotKind.RemoteDirectory,
             SelectionSource: JobSelectionSource.PeerShares);
         var result = SettingsResolver.ResolveDetailed(job, options);
-        if (options.DownloadSettings is { } patch) RemoteTransferSettingsValidator.ValidateExplicitPatch(patch);
+        RemoteTransferSettingsValidator.ValidateExplicitNameFormat(options.DownloadSettings);
         return EffectiveSettingsMapper.ToDto(result);
     }
 
@@ -393,58 +389,48 @@ public sealed partial class JobSubmissions
         // A source is shown the defaults its songs and albums get, unless it names files of any kind.
         if (job.Kind == JobSnapshotKind.Extract && !job.IsOrdinaryRemoteTransfer(result.Settings))
             result = resolver.ResolveDetailed(job with { MusicSearchDefaults = true }, requestOptions);
-        bool containsRemoteTransfer = ValidateDraftSubmissionSettings(
-            job,
-            request.Job,
-            result.Settings,
-            requestOptions,
-            combinedPatch, resolver);
-        if (containsRemoteTransfer)
-            RemoteTransferSettingsValidator.ValidateExplicitNameFormat(options.LaunchDownloadSettings);
+        if (ValidateDraftSubmissionSettings(job, request.Job, result.Settings, requestOptions, resolver))
+            ValidateRequestedNameFormat(request.Options);
         return EffectiveSettingsMapper.ToDto(result) with
         {
             IsProvisional = isProvisional,
         };
     }
 
-    private bool ValidateDraftSubmissionSettings(
+    /// <summary>The same rule as <see cref="RemoteTransferSubmissionPolicy"/>, for a draft that need not be complete.</summary>
+    private static bool ValidateDraftSubmissionSettings(
         JobSettingsContext job,
         JobDraftDto draft,
         DownloadSettings effectiveSettings,
         SubmissionOptionsDto submissionOptions,
-        DownloadSettingsPatchDto? explicitPatch,
         SubmissionOptionsJobSettingsResolver resolver)
     {
-        bool containsRemoteTransfer = job.IsOrdinaryRemoteTransfer(effectiveSettings);
-
-        if (draft is JobListJobDraftDto listDraft)
+        if (draft is not JobListJobDraftDto list)
         {
-            foreach (JobDraftDto childDraft in listDraft.Jobs)
-            {
-                JobSettingsContext child = JobRequestMapper.CreateSettingsContext(childDraft, allowMissingInput: false);
-                DownloadSettingsPatchDto? childPatch = childDraft.DownloadSettings;
-                SubmissionOptionsDto? childOptions = SubmissionOptionsStore.Merge(
-                    submissionOptions,
-                    childPatch == null
-                        ? null
-                        : new SubmissionOptionsDto(DownloadSettings: childPatch));
-                DownloadSettings childSettings = resolver.ResolveWithOptions(
-                    effectiveSettings,
-                    child,
-                    childOptions,
-                    JobSettingsInheritance.SearchConstraints);
-                containsRemoteTransfer |= ValidateDraftSubmissionSettings(
-                    child,
-                    childDraft,
-                    childSettings,
-                    submissionOptions,
-                    childPatch, resolver);
-            }
+            bool remote = job.IsOrdinaryRemoteTransfer(effectiveSettings);
+            if (remote && draft.DownloadSettings != null)
+                RemoteTransferSettingsValidator.ValidateExplicitPatch(draft.DownloadSettings);
+            return remote;
         }
 
-        if (containsRemoteTransfer && explicitPatch != null)
-            RemoteTransferSettingsValidator.ValidateExplicitPatch(explicitPatch);
-        return containsRemoteTransfer;
+        bool onlyRemote = list.Jobs.Count > 0;
+        foreach (JobDraftDto childDraft in list.Jobs)
+        {
+            JobSettingsContext child = JobRequestMapper.CreateSettingsContext(childDraft, JobRequestMapper.CanFailAlone(childDraft));
+            DownloadSettings childSettings = resolver.ResolveWithOptions(
+                effectiveSettings,
+                child,
+                SubmissionOptionsStore.Merge(submissionOptions, new SubmissionOptionsDto(DownloadSettings: childDraft.DownloadSettings)),
+                JobSettingsInheritance.SearchConstraints);
+            onlyRemote &= ValidateDraftSubmissionSettings(child, childDraft, childSettings, submissionOptions, resolver);
+        }
+        return onlyRemote;
+    }
+
+    internal void ValidateRequestedNameFormat(SubmissionOptionsDto? requested)
+    {
+        RemoteTransferSettingsValidator.ValidateExplicitNameFormat(requested?.DownloadSettings);
+        RemoteTransferSettingsValidator.ValidateExplicitNameFormat(options.LaunchDownloadSettings);
     }
 
     private async Task<TReceipt> SubmitJobAsync<TReceipt>(
@@ -466,14 +452,22 @@ public sealed partial class JobSubmissions
         activity?.SetTag("job.id", job.Id);
         ct.ThrowIfCancellationRequested();
 
-        job.AssignWorkflow(options?.WorkflowId ?? job.WorkflowId);
-        resolver.SetWorkflowOptions(job.WorkflowId, options);
-
-        var settings = ResolveRootSettings(job, resolver,
-            DownloadSettingsPatchDtoMapper.Combine(options?.DownloadSettings, draftSettings), childDrafts);
-        activity?.AddEvent(new("prepared"));
-        return await AcceptRootAsync(job, settings, resolver, planned: null, createReceipt, ct, activity,
-            submissionId, sourceRevision, artifactId, commitFingerprint: commitFingerprint, review: review).ConfigureAwait(false);
+        Guid id = submissionId ?? Guid.NewGuid();
+        job.AssignSubmission(options?.WorkflowId ?? job.WorkflowId, id);
+        resolver.SetSubmissionOptions(id, options);
+        try
+        {
+            var settings = ResolveRootSettings(job, resolver, options, draftSettings, childDrafts);
+            activity?.AddEvent(new("prepared"));
+            return await AcceptRootAsync(job, settings, resolver, planned: null, createReceipt, ct, activity,
+                id, sourceRevision, artifactId, commitFingerprint: commitFingerprint, review: review).ConfigureAwait(false);
+        }
+        catch
+        {
+            // Nothing runs that would let go of what was asked for.
+            resolver.Retire([id], Tree(job).Select(planned => planned.Id));
+            throw;
+        }
     }
 
     /// <summary>
@@ -508,13 +502,10 @@ public sealed partial class JobSubmissions
             // What is taken out here is neither retained nor run.
             if (review != null)
             {
-                // The settings of jobs taken out go with them; those of a withdrawn submission all go.
                 Guid[] before = [.. Tree(job).Select(planned => planned.Id)];
-                long version = resolver.CaptureWorkflowVersion(job.WorkflowId);
                 bool kept = await review(job, ct).ConfigureAwait(false);
-                var left = kept ? Tree(job).Select(planned => planned.Id).ToHashSet() : [];
-                // A version no workflow has keeps the options of the jobs that stay.
-                resolver.RetireWorkflow(job.WorkflowId, [.. before.Where(id => !left.Contains(id))], kept ? -1 : version);
+                // The settings of jobs taken out go with them.
+                resolver.Retire([], before.Except(Tree(job).Select(planned => planned.Id)));
                 if (!kept) throw new Withdrawn();
             }
             if (job.Retention != JobRetention.Memory) specification = SubmissionSpecification.Create(job);
@@ -553,7 +544,7 @@ public sealed partial class JobSubmissions
         return draft with
         {
             Input = input,
-            InputType = draft.InputType ?? settings.Extraction.InputType.ToInputName(),
+            InputType = draft.InputType ?? settings.Extraction.InputType.ToServer(),
         };
     }
 
@@ -568,18 +559,18 @@ public sealed partial class JobSubmissions
         if (draft is ExtractJobDraftDto { ArtifactId: null } extract && string.IsNullOrWhiteSpace(extract.Input))
             draft = ResolveExtractInput(extract, submissionOptions, resolver);
         Job root = JobRequestMapper.CreateJob(draft);
-        root.AssignWorkflow(submissionOptions?.WorkflowId ?? root.WorkflowId);
+        Guid planningId = Guid.NewGuid();
+        root.AssignSubmission(submissionOptions?.WorkflowId ?? root.WorkflowId, planningId);
         AttachArtifacts(root, artifacts);
-        var settingsResolver = resolver.CreateScope(root.WorkflowId);
-        settingsResolver.SetWorkflowOptions(root.WorkflowId, submissionOptions);
+        var settingsResolver = resolver.CreateScope();
+        settingsResolver.SetSubmissionOptions(planningId, submissionOptions);
         JobRequestMapper.ApplyDraftDownloadSettings(
             root,
             draft,
             (item, patch) => settingsResolver.SetJobOptions(
                 item.Id, new SubmissionOptionsDto(DownloadSettings: patch)));
-        var rootPatch = DownloadSettingsPatchDtoMapper.Combine(submissionOptions?.DownloadSettings,
-            draft.DownloadSettings);
-        var rootSettings = ResolveRootSettings(root, settingsResolver, rootPatch, (draft as JobListJobDraftDto)?.Jobs);
+        var rootSettings = ResolveRootSettings(root, settingsResolver, submissionOptions, draft.DownloadSettings,
+            (draft as JobListJobDraftDto)?.Jobs);
 
         var planner = new JobPlanner(settingsResolver, artists: artists);
         await foreach (PlannedJobNode node in planner.PlanResolvedAsync(
@@ -590,10 +581,12 @@ public sealed partial class JobSubmissions
     }
 
     private DownloadSettings ResolveRootSettings(Job root, SubmissionOptionsJobSettingsResolver resolver,
-        DownloadSettingsPatchDto? explicitPatch, IReadOnlyList<JobDraftDto>? childDrafts)
+        SubmissionOptionsDto? requested, DownloadSettingsPatchDto? own, IReadOnlyList<JobDraftDto>? childDrafts)
     {
         var settings = resolver.Resolve(defaultDownloadSettings, root);
-        ValidateExplicitRemoteTransferOverrides(root, explicitPatch, settings, resolver, childDrafts);
+        if (RemoteTransferSubmissionPolicy.ValidateOverrides(root, settings, own,
+                (parent, child) => resolver.Resolve(parent, child, JobSettingsInheritance.SearchConstraints), childDrafts))
+            ValidateRequestedNameFormat(requested);
         if (requiresLoginConfiguration && !CanAcceptLoginRequiredJobs() && ContainsLoginRequiredJob(root, settings, resolver))
             throw new ArgumentException("Set your Soulseek username and password first: in Settings, in the config file, or with 'sockseek settings set'.");
         return settings;
@@ -636,11 +629,6 @@ public sealed partial class JobSubmissions
         ArgumentNullException.ThrowIfNull(job);
         job.SelectionSource = JobSelectionSource.ManualSearch;
         DownloadSettings settings = resolver.ResolveFollowUp(job, options);
-        ValidateExplicitRemoteTransferOverrides(
-            job,
-            options?.DownloadSettings,
-            settings,
-            resolver);
         job.PlannedSettings = JobSettingsSnapshot.Capture(settings);
         return settings;
     }
@@ -673,24 +661,6 @@ public sealed partial class JobSubmissions
             settingsAreFinal: true,
             commitFingerprint: commitFingerprint,
             commitReceipt: receipt).ConfigureAwait(false);
-    }
-
-    private void ValidateExplicitRemoteTransferOverrides(
-        Job job,
-        DownloadSettingsPatchDto? patch,
-        DownloadSettings effectiveSettings,
-        SubmissionOptionsJobSettingsResolver resolver,
-        IReadOnlyList<JobDraftDto>? childDrafts = null)
-    {
-        if (!RemoteTransferSubmissionPolicy.ValidateOverrides(
-                job,
-                effectiveSettings,
-                patch,
-                (parent, child, _) => resolver.Resolve(parent, child, JobSettingsInheritance.SearchConstraints),
-                childDrafts))
-            return;
-
-        RemoteTransferSettingsValidator.ValidateExplicitNameFormat(options.LaunchDownloadSettings);
     }
 
     private static bool ContainsLoginRequiredJob(
@@ -815,14 +785,14 @@ public sealed partial class JobSubmissions
         // A job accepted from a saved plan has settings, but not the options that led to them.
         if (options != null && SubmissionOptionsStore.HasSettingsOverrides(options)
             && resolver.Options.GetOptions(source) == null)
-            resolver.SetIsolatedJobOptions(source.Id, OptionsFrom(source.Config, source));
+            resolver.SetJobOptions(source.Id, OptionsFrom(source.Config, source));
         resolver.ApplyManualSelectionOptions(source, selected, options);
     }
 
     // What was asked for beyond the defaults, read back from the settings it led to.
     private SubmissionOptionsDto OptionsFrom(DownloadSettings settings, JobSettingsContext job)
     {
-        string[] profiles = settings.AppliedProfiles.Where(profile => profile.Source == "selected")
+        string[] profiles = settings.AppliedProfiles.Where(profile => profile.Source == ProfileSource.Selected)
             .Select(profile => profile.Name).ToArray();
         DownloadSettings current;
         try
@@ -903,7 +873,7 @@ public sealed partial class JobSubmissions
         if (extractAgain)
             foreach (Job item in Tree(job))
                 if ((ReferenceEquals(item, job) ? settings : item.PlannedSettings?.ReadSettings()) is { } saved)
-                    SettingsResolver.SetIsolatedJobOptions(item.Id, OptionsFrom(saved, item));
+                    SettingsResolver.SetJobOptions(item.Id, OptionsFrom(saved, item));
         await AcceptRootAsync(job, settings, SettingsResolver, planned: extractAgain ? null : specification,
             static (summary, _) => summary, cancellationToken, rerunOfSubmissionId: submissionId).ConfigureAwait(false);
         long durationMs = started.ElapsedMilliseconds;
@@ -933,11 +903,7 @@ public sealed partial class JobSubmissions
             followUpJob.WorkflowId = sourceJob.WorkflowId;
             JobRequestMapper.PropagateSourceMutationToFollowUp(sourceJob, followUpJob);
         }
-        resolver.SetIsolatedJobOptions(followUpJob.Id, options);
-        ValidateExplicitRemoteTransferOverrides(
-            followUpJob,
-            options?.DownloadSettings,
-            settings, resolver);
+        resolver.SetJobOptions(followUpJob.Id, options);
         await AcceptAsync(followUpJob, settings, sourceJobId, ct).ConfigureAwait(false);
         return StateStore.GetJobSummary(followUpJob.Id) ?? ServerSnapshotMapper.ToSubmittedJobSummary(followUpJob, sourceJobId);
     }
@@ -945,7 +911,7 @@ public sealed partial class JobSubmissions
     internal async Task<JobSummaryDto?> RetryDownloadAsync(Guid transferId, CancellationToken ct, bool recovering = false)
     {
         if (persistence?.TransferHistory is not { } history || persistence.JobHistory == null)
-            throw new InvalidOperationException("Download retry requires retained transfer history.");
+            throw new NotSupportedException("Download retry requires retained transfer history.");
         if (StateStore.GetLiveTransfer(transferId) is { Status.IsTerminal: true } live)
             await persistence.WaitForTransferHandoffAsync(transferId, live.Revision, ct);
         var row = (await history.GetTransferAsync(transferId, ct))?.Transfer;

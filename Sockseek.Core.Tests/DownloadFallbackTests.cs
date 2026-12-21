@@ -474,7 +474,7 @@ namespace Tests.Core
                 Assert.IsNotNull(transferStarted);
                 Assert.IsNotNull(transferCompleted);
                 Assert.AreEqual(transferStarted.Transfer.Id, transferCompleted.Transfer.Id);
-                Assert.AreEqual(TransferSnapshotSource.Fallback, transferCompleted.Transfer.Source);
+                Assert.AreEqual(TransferSource.Fallback, transferCompleted.Transfer.Source);
                 Assert.AreEqual("Test provider", transferCompleted.Transfer.Fallback?.Provider);
                 Assert.AreEqual(song.Fallback, transferCompleted.Transfer.Fallback);
                 Assert.AreEqual(new FileInfo(song.DownloadPath!).Length, song.FileSize);
@@ -484,7 +484,7 @@ namespace Tests.Core
                 Assert.IsTrue(finalPathExistedAtTerminalPublication, "Fallback completion must be published only after the final path exists.");
                 Assert.IsNotNull(attemptStarted);
                 Assert.IsNotNull(attemptCompleted);
-                Assert.AreEqual(TransferAttemptSource.Fallback, attemptStarted.Source);
+                Assert.AreEqual(TransferSource.Fallback, attemptStarted.Source);
                 Assert.AreEqual(attemptStarted.AttemptId, attemptCompleted.AttemptId);
                 Assert.AreEqual(transferStarted.Transfer.Id, attemptStarted.Transfer.Id);
             }

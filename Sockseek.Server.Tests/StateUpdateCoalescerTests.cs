@@ -30,7 +30,7 @@ public class StateUpdateCoalescerTests
                 DateTimeOffset.UnixEpoch, initializing ? UploadTransferState.Initializing : UploadTransferState.InProgress,
                 UploadFailureReason.None, UploadCancellationSource.None, bytes, 12.9, DateTimeOffset.UnixEpoch,
                 new(Guid.Empty, 1, started, null, bytes, 12.9), null, file, "Group", "Folder"), previous);
-            return new(new TransferSnapshot(id, TransferSnapshotDirection.Download, TransferSnapshotSource.SoulseekPeer,
+            return new(new TransferSnapshot(id, TransferDirection.Download, TransferSource.SoulseekPeer,
                 null, null, revision, "Peer", "Folder\\Exact.bin", "output.bin", "candidate",
                 initializing ? TransferPhase.Initializing : TransferPhase.InProgress, bytes, 100, 1, null,
                 RequestedAtUtc: DateTimeOffset.UnixEpoch, StartedAtUtc: started,
@@ -66,9 +66,9 @@ public class StateUpdateCoalescerTests
         coalescer.Flush();
         var replacement = published[2].State.Transfers.Single().Added;
         Assert.IsNotNull(replacement, "Changed file metadata replaces the row even before its first wire projection.");
-        Assert.AreEqual(7, replacement.File!.BitRate);
+        Assert.AreEqual(7, replacement.File!.Bitrate);
         Assert.AreEqual(77L, replacement.Progress.BytesTransferred);
-        Assert.AreEqual(1, earlier.File!.BitRate);
+        Assert.AreEqual(1, earlier.File!.Bitrate);
         Assert.AreEqual(10L, earlier.Progress.BytesTransferred);
         Assert.AreEqual(80L, detail.Progress.BytesTransferred);
         Assert.AreEqual(TransferPhase.Initializing, detail.Status.Phase);
@@ -116,7 +116,7 @@ public class StateUpdateCoalescerTests
         var running = job with
         {
             Lifecycle = job.Lifecycle with { LifecycleState = JobLifecycleState.Running, ActivityPhase = JobActivityPhase.Searching },
-            Discovery = job.Discovery with { RawResultCount = 5 },
+            Discovery = job.Discovery with { PublicFileCount = 5 },
         };
 
         CaptureUpdate(coalescer, Batch(
@@ -156,7 +156,7 @@ public class StateUpdateCoalescerTests
         Assert.IsNotNull(addedJob);
         Assert.AreEqual(2, addedJob.Revision);
         Assert.AreEqual(JobLifecycleState.Running, addedJob.Lifecycle.LifecycleState);
-        Assert.AreEqual(5, addedJob.Discovery.RawResultCount);
+        Assert.AreEqual(5, addedJob.Discovery.PublicFileCount);
         var added = published[0].State.Transfers.Single().Added;
         Assert.IsNotNull(added);
         Assert.AreEqual(2, added.Revision);
@@ -169,14 +169,14 @@ public class StateUpdateCoalescerTests
             Jobs = [new(new JobReadState(running with
                 {
                     Lifecycle = running.Lifecycle with { ActivityPhase = JobActivityPhase.Downloading },
-                    Discovery = running.Discovery with { RawResultCount = 7 },
+                    Discovery = running.Discovery with { PublicFileCount = 7 },
                 }, 3, false),
                 Added: false, Fields: JobFields.Lifecycle | JobFields.Discovery)],
             Transfers = [Change(transferId, 3, TransferFields.Progress, bytes: 90)],
         }));
         CaptureUpdate(coalescer, Batch(epoch, 3, 4, workflowId, StateDelta.Empty with
         {
-            Jobs = [new(new JobReadState(running with { Discovery = running.Discovery with { RawResultCount = 7 } }, 4, false),
+            Jobs = [new(new JobReadState(running with { Discovery = running.Discovery with { PublicFileCount = 7 } }, 4, false),
                 Added: false, Fields: JobFields.Lifecycle)],
         }));
         coalescer.Flush();
@@ -190,8 +190,8 @@ public class StateUpdateCoalescerTests
         Assert.AreEqual(4, updatedJob.Revision);
         Assert.AreEqual(JobActivityPhase.Searching, updatedJob.Lifecycle?.ActivityPhase,
             "A component changed back before flush still carries its latest value.");
-        Assert.AreEqual(7, updatedJob.Discovery?.RawResultCount);
-        Assert.AreEqual(5, addedJob.Discovery.RawResultCount,
+        Assert.AreEqual(7, updatedJob.Discovery?.PublicFileCount);
+        Assert.AreEqual(5, addedJob.Discovery.PublicFileCount,
             "A later flush must not mutate the job already handed to transport.");
     }
 
@@ -410,7 +410,7 @@ public class StateUpdateCoalescerTests
     private static DaemonStateDto DaemonState(long revision)
         => new(
             revision,
-            new SoulseekClientStatusDto("Connected", ["Connected", "LoggedIn"], true),
+            new SoulseekClientStatusDto(SoulseekConnectionState.LoggedIn, true),
             0,
             null,
             new SharingStateDto(
@@ -451,7 +451,7 @@ public class StateUpdateCoalescerTests
 
     private static TransferSnapshot Transfer(
         Guid transferId, Guid jobId, Guid workflowId, long revision, long bytes, bool terminal)
-        => new(transferId, TransferSnapshotDirection.Download, TransferSnapshotSource.SoulseekPeer,
+        => new(transferId, TransferDirection.Download, TransferSource.SoulseekPeer,
             jobId, workflowId, revision, "user", "track.mp3", "track.mp3", "candidate",
             terminal ? TransferPhase.Ended : TransferPhase.InProgress, bytes, 100, 1, null,
             RequestedAtUtc: DateTimeOffset.UnixEpoch,

@@ -158,7 +158,7 @@ public sealed partial class UserPresenceService(
                     {
                         // A pushed update may beat the initial AddUser response.
                         if (!request.IsCancellationRequested && revision == watch.StatusRevision)
-                            Publish(watch, ToState(data.Status));
+                            Publish(watch, ApiEnumMapper.ToServer(data.Status));
                     }
                 }
                 catch (OperationCanceledException) when (request.IsCancellationRequested) { }
@@ -213,7 +213,7 @@ public sealed partial class UserPresenceService(
             if (!connected || disposed || !watches.TryGetValue(status.Username, out var watch)
                 || !ReferenceEquals(sender, watch.Client) || watch.Stop.IsCancellationRequested) return;
             watch.StatusRevision++;
-            Publish(watch, ToState(status.Presence));
+            Publish(watch, ApiEnumMapper.ToServer(status.Presence));
         }
     }
 
@@ -224,14 +224,6 @@ public sealed partial class UserPresenceService(
         watch.Current = next;
         foreach (var reader in watch.Readers) reader.TryWrite(next);
     }
-
-    private static UserPresenceState ToState(UserPresence presence) => presence switch
-    {
-        UserPresence.Online => UserPresenceState.Online,
-        UserPresence.Away => UserPresenceState.Away,
-        UserPresence.Offline => UserPresenceState.Offline,
-        _ => UserPresenceState.Unknown,
-    };
 
     public async ValueTask DisposeAsync()
     {

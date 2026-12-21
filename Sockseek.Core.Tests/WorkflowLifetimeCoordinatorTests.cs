@@ -20,12 +20,10 @@ public sealed class WorkflowLifetimeCoordinatorTests
         var coordinator = new WorkflowLifetimeCoordinator(
             _ => jobs,
             _ => false,
-            _ => 7,
-            (retiredWorkflowId, retiredJobs, settingsVersion) =>
+            (retiredWorkflowId, retiredJobs) =>
             {
                 Assert.AreEqual(workflowId, retiredWorkflowId);
                 Assert.AreEqual(2, retiredJobs.Count);
-                Assert.AreEqual(7, settingsVersion);
                 retirements++;
             });
 
@@ -59,8 +57,7 @@ public sealed class WorkflowLifetimeCoordinatorTests
         coordinator = new WorkflowLifetimeCoordinator(
             _ => currentJobs,
             _ => false,
-            _ => retirements + 1,
-            (_, _, _) =>
+            (_, _) =>
             {
                 retirements++;
                 if (retirements != 1)
@@ -96,8 +93,7 @@ public sealed class WorkflowLifetimeCoordinatorTests
         var coordinator = new WorkflowLifetimeCoordinator(
             _ => [job],
             _ => resumable,
-            _ => 1,
-            (_, _, _) => retirements++);
+            (_, _) => retirements++);
 
         var lease = coordinator.QueueRoot(job);
         coordinator.RootCompleted(lease);

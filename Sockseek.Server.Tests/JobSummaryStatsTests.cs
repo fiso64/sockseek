@@ -76,7 +76,7 @@ public sealed class JobSummaryStatsTests
         SongQuerySnapshot songQuery = new(null, null, null, null, null, false);
         AlbumQuerySnapshot albumQuery = new(null, null, null, null, false);
         FileDownloadStateSnapshot file = new(null, 0, null);
-        DirectoryDownloadStateSnapshot directory = new("transferring", 1, null, 8, 3, 2, 1, 45, 100, 0, 0.45, SkippedFileCount: 1, ReusedFileCount: 1);
+        DirectoryDownloadStateSnapshot directory = new(DirectoryDownloadPhase.Transferring, 1, null, 8, 3, 2, 1, 45, 100, 0, 0.45, SkippedFileCount: 1, ReusedFileCount: 1);
         (string kind, JobSnapshotPayload payload, JobSummaryStatsDto expected)[] cases =
         [
             ("Song", new SongJobSnapshotPayload(songQuery, 3, null, null, SongDownloadSource.None, file, null), new(CandidateCount: 3)),

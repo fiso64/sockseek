@@ -46,7 +46,7 @@ Create a named API key in **Settings → API keys**. Copy the secret when it is 
 sockseek "Artist - Album Title" --remote https://your-daemon --remote-api-key-file /path/to/key
 ```
 
-Use `--detach` to print the workflow ID and exit, or `--monitor` to watch active workflows. Files are downloaded to the daemon's output directory. The same connection options work with commands such as `sockseek chat conversations` and `sockseek transfers`. Put `remote` and `remote-api-key-file` in a [configuration profile](./configuration.md#configuration-profiles) if you also use the CLI for local downloads.
+Use `--detach` to print the workflow ID and exit, or `--monitor` to watch active workflows. Files are downloaded to the daemon's output directory. If you choose another folder with `-o`, the path is on the daemon's machine, and a relative path is inside its output directory. The same connection options work with commands such as `sockseek chat conversations` and `sockseek transfers`. Put `remote` and `remote-api-key-file` in a [configuration profile](./configuration.md#configuration-profiles) if you also use the CLI for local downloads.
 
 For key management, offline maintenance, and sharing options, see the [daemon reference](../reference/daemon-options.md).
 <!-- sockseek-help:end -->

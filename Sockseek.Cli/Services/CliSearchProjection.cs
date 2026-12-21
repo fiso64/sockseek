@@ -72,7 +72,6 @@ internal static class CliSearchProjectionMapper
             candidate.Username,
             candidate.Filename,
             new PeerInfoDto(
-                candidate.Username,
                 candidate.HasFreeUploadSlot,
                 candidate.UploadSpeed,
                 candidate.QueueLength,
@@ -93,9 +92,9 @@ internal static class CliSearchProjectionMapper
 
     public static FileCandidateDto ToDto(SearchViewFileDto file)
         => new(
-            new FileCandidateRefDto(file.Peer.Username, file.RemoteFilename),
-            file.Peer.Username,
-            file.RemoteFilename,
+            new FileCandidateRefDto(file.Username, file.Filename),
+            file.Username,
+            file.Filename,
             file.Peer,
             file.File,
             file.Visibility,
@@ -112,7 +111,6 @@ internal static class CliSearchProjectionMapper
             folder.Username,
             folder.FolderPath,
             new PeerInfoDto(
-                folder.Username,
                 representative?.HasFreeUploadSlot,
                 representative?.UploadSpeed,
                 representative?.QueueLength,
@@ -163,7 +161,7 @@ internal static class CliSearchProjectionMapper
                 new PeerFileIdentity(candidate.Username, candidate.Filename),
                 candidate.File.Size < 0 ? null : candidate.File.Size,
                 candidate.File.Extension ?? Path.GetExtension(candidate.Filename),
-                candidate.File.BitRate,
+                candidate.File.Bitrate,
                 candidate.File.BitDepth,
                 candidate.File.SampleRate,
                 candidate.File.Length),

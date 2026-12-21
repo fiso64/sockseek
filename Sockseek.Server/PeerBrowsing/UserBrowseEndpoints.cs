@@ -13,10 +13,12 @@ internal static class UserBrowseEndpoints
     {
         app.MapPost("/api/user-browses/download-settings", (SubmissionOptionsDto options, JobSubmissions submissions) =>
             Results.Ok(submissions.ResolveUserShareDownloadSettings(options)))
+            .WithName("resolveUserBrowseDownloadSettings")
             .WithTags("User Browsing")
             .WithSummary("Resolves settings for ordinary downloads from peer shares.")
             .Produces<ResolveEffectiveSettingsResponseDto>();
         app.MapPost("/api/users/{username}/browses", StartAsync)
+            .WithName("startUserBrowse")
             .WithTags("User Browsing")
             .WithSummary("Starts, joins, or reuses a remote user's share browse.")
             .Produces<UserBrowseDto>(StatusCodes.Status200OK)
@@ -26,6 +28,7 @@ internal static class UserBrowseEndpoints
             .Produces<ApiErrorDto>(StatusCodes.Status503ServiceUnavailable);
 
         app.MapGet("/api/user-browses/{browseId:guid}", GetAsync)
+            .WithName("getUserBrowse")
             .WithTags("User Browsing")
             .WithSummary("Gets one remote-user browse resource.")
             .Produces<UserBrowseDto>()
@@ -34,6 +37,7 @@ internal static class UserBrowseEndpoints
             .Produces<ApiErrorDto>(StatusCodes.Status503ServiceUnavailable);
 
         app.MapGet("/api/user-browses/{browseId:guid}/snapshot", SnapshotAsync)
+            .WithName("getUserBrowseSnapshot")
             .WithTags("Live State")
             .WithSummary("Gets one user-browse replication snapshot and stream position.")
             .Produces<StateSnapshotDto>()
@@ -42,6 +46,7 @@ internal static class UserBrowseEndpoints
             .Produces<ApiErrorDto>(StatusCodes.Status503ServiceUnavailable);
 
         app.MapPost("/api/user-browses/{browseId:guid}/cancel", CancelAsync)
+            .WithName("cancelUserBrowse")
             .WithTags("User Browsing")
             .WithSummary("Globally cancels a shared browse acquisition.")
             .Produces<UserBrowseDto>()
@@ -50,6 +55,7 @@ internal static class UserBrowseEndpoints
             .Produces<ApiErrorDto>(StatusCodes.Status503ServiceUnavailable);
 
         app.MapGet("/api/user-browses/{browseId:guid}/directories", DirectoriesAsync)
+            .WithName("listUserBrowseDirectories")
             .MapErrors(ReadFailure)
             .WithTags("User Browsing")
             .WithSummary("Gets a stable page of share directories.")
@@ -62,6 +68,7 @@ internal static class UserBrowseEndpoints
             .Produces<ApiErrorDto>(StatusCodes.Status503ServiceUnavailable);
 
         app.MapGet("/api/user-browses/{browseId:guid}/directories/{directoryId:long}", DirectoryAsync)
+            .WithName("getUserBrowseDirectory")
             .MapErrors(ReadFailure)
             .WithTags("User Browsing")
             .WithSummary("Gets one share directory.")
@@ -73,6 +80,7 @@ internal static class UserBrowseEndpoints
             .Produces<ApiErrorDto>(StatusCodes.Status503ServiceUnavailable);
 
         app.MapGet("/api/user-browses/{browseId:guid}/directories/{directoryId:long}/files", FilesAsync)
+            .WithName("listUserBrowseDirectoryFiles")
             .MapErrors(ReadFailure)
             .WithTags("User Browsing")
             .WithSummary("Gets a stable page of files in one share directory.")
@@ -85,6 +93,7 @@ internal static class UserBrowseEndpoints
             .Produces<ApiErrorDto>(StatusCodes.Status503ServiceUnavailable);
 
         app.MapGet("/api/user-browses/{browseId:guid}/search", SearchAsync)
+            .WithName("searchUserBrowse")
             .MapErrors(ReadFailure)
             .WithTags("User Browsing")
             .WithSummary("Searches one immutable share artifact as flat directory/file rows.")
@@ -97,6 +106,7 @@ internal static class UserBrowseEndpoints
             .Produces<ApiErrorDto>(StatusCodes.Status503ServiceUnavailable);
 
         app.MapPost("/api/user-browses/{browseId:guid}/downloads", StartDownloadsAsync)
+            .WithName("downloadFromUserBrowse")
             .MapErrors(DownloadFailure)
             .WithTags("User Browsing")
             .WithSummary("Starts ordinary remote downloads from a browse selection.")
@@ -195,7 +205,7 @@ internal static class UserBrowseEndpoints
         Guid browseId,
         long? parentId,
         string? query,
-        bool recursive,
+        bool? recursive,
         string? cursor,
         int? limit,
         DaemonRuntime runtime,
@@ -214,7 +224,7 @@ internal static class UserBrowseEndpoints
                 PeerBrowseCursorKind.Directories,
                 browseId,
                 parentId,
-                recursive,
+                recursive ?? false,
                 query);
         string? afterSortKey = null;
         if (afterId is { } directoryId)
@@ -229,14 +239,14 @@ internal static class UserBrowseEndpoints
             browseId,
             parentId,
             query,
-            recursive,
+            recursive ?? false,
             afterSortKey,
             afterId,
             pageSize,
             cancellationToken).ConfigureAwait(false);
         string? nextCursor = page.NextId is { } nextId
             ? cursors.EncodeRows(
-                PeerBrowseCursorKind.Directories, browseId, parentId, recursive, query, nextId)
+                PeerBrowseCursorKind.Directories, browseId, parentId, recursive ?? false, query, nextId)
             : null;
         return Results.Ok(new PageDto<BrowseDirectoryEntryDto>(
             page.Items.Select(UserBrowseDtoMapper.ToDto).ToArray(), nextCursor));
@@ -254,7 +264,7 @@ internal static class UserBrowseEndpoints
         PeerBrowseDirectoryEntry? entry = await service.ReadDirectoryEntryAsync(
             browseId, directoryId, cancellationToken).ConfigureAwait(false);
         return entry is null
-            ? Results.NotFound(new ApiErrorDto("The share directory was not found.", "directory-not-found"))
+            ? Results.NotFound(new ApiErrorDto("The share directory was not found.", ApiErrorCodes.DirectoryNotFound))
             : Results.Ok(UserBrowseDtoMapper.ToDto(entry));
     }
 
@@ -479,21 +489,21 @@ internal static class UserBrowseEndpoints
         => exception switch
         {
             PeerBrowseNotReadyException => Results.Conflict(
-                new ApiErrorDto("The peer browse is not complete.", "browse-not-ready")),
+                new ApiErrorDto("The peer browse is not complete.", ApiErrorCodes.BrowseNotReady)),
             KeyNotFoundException => Expired(),
             IdempotencyConflictException => Results.Conflict(
                 new ApiErrorDto(
                     "IdempotencyKey was already used for a different submission.",
-                    "idempotency-conflict")),
+                    ApiErrorCodes.IdempotencyConflict)),
             UnsupportedNameFormatVariableException => Results.BadRequest(
-                new ApiErrorDto(exception.Message, "invalid-name-format-variable")),
+                new ApiErrorDto(ApiErrors.Text(exception), ApiErrorCodes.InvalidNameFormatVariable)),
             PeerBrowseSelectionException => Results.BadRequest(
-                new ApiErrorDto(exception.Message, "invalid-selection")),
+                new ApiErrorDto(ApiErrors.Text(exception), ApiErrorCodes.InvalidSelection)),
             ArgumentException => Results.BadRequest(
-                new ApiErrorDto(exception.Message, "invalid-remote-transfer-option")),
+                new ApiErrorDto(ApiErrors.Text(exception), ApiErrorCodes.InvalidRemoteTransferOption)),
             InvalidOperationException => Unavailable(),
             _ => Results.Json(
-                new ApiErrorDto("The share selection could not be resolved.", "peer-response-invalid"),
+                new ApiErrorDto("The share selection could not be resolved.", ApiErrorCodes.PeerResponseInvalid),
                 statusCode: StatusCodes.Status502BadGateway),
         };
 
@@ -520,57 +530,41 @@ internal static class UserBrowseEndpoints
         return normalized;
     }
 
-    private static UserBrowseState? ParseState(string? state)
-        => state switch
-        {
-            null => null,
-            "queued" => UserBrowseState.Queued,
-            "running" => UserBrowseState.Running,
-            "complete" => UserBrowseState.Complete,
-            "failed" => UserBrowseState.Failed,
-            "cancelled" => UserBrowseState.Cancelled,
-            _ => throw new ArgumentException("The browse state filter is invalid.", nameof(state)),
-        };
-
-    private static PeerBrowseState ToCore(UserBrowseState state) => (PeerBrowseState)state;
-
     private static IResult StartFailure(Exception exception)
         => exception switch
         {
-            ArgumentException => Results.BadRequest(new ApiErrorDto(exception.Message, "invalid-username")),
+            ArgumentException => Results.BadRequest(new ApiErrorDto(ApiErrors.Text(exception), ApiErrorCodes.InvalidUsername)),
             InvalidOperationException => Unavailable(),
             _ => Results.Json(
-                new ApiErrorDto("The peer browse could not be started.", "soulseek-unavailable"),
+                new ApiErrorDto("The peer browse could not be started.", ApiErrorCodes.SoulseekUnavailable),
                 statusCode: StatusCodes.Status503ServiceUnavailable),
         };
 
-    private static IResult ReadFailure(Exception exception)
+    private static IResult? ReadFailure(Exception exception)
         => exception switch
         {
             PeerBrowseNotReadyException => Results.Conflict(
-                new ApiErrorDto("The peer browse is not complete.", "browse-not-ready")),
+                new ApiErrorDto("The peer browse is not complete.", ApiErrorCodes.BrowseNotReady)),
             KeyNotFoundException => Expired(),
             ArgumentException argument when argument.ParamName == "cursor" => InvalidCursor(),
-            ArgumentException => InvalidRequest(exception.Message),
+            ArgumentException => InvalidRequest(ApiErrors.Text(exception)),
             InvalidOperationException => Unavailable(),
-            _ => Results.Json(
-                new ApiErrorDto("The browse artifact could not be read.", "browse-read-failed"),
-                statusCode: StatusCodes.Status500InternalServerError),
+            _ => null,
         };
 
     private static IResult InvalidRequest(string message)
-        => Results.BadRequest(new ApiErrorDto(message, "invalid-request"));
+        => Results.BadRequest(new ApiErrorDto(message, ApiErrorCodes.InvalidRequest));
 
     private static IResult InvalidCursor()
-        => Results.BadRequest(new ApiErrorDto("The browse cursor is invalid.", "invalid-cursor"));
+        => Results.BadRequest(new ApiErrorDto("The browse cursor is invalid.", ApiErrorCodes.InvalidCursor));
 
     private static IResult Expired()
         => Results.Json(
-            new ApiErrorDto("The peer browse has expired.", "browse-expired"),
+            new ApiErrorDto("The peer browse has expired.", ApiErrorCodes.BrowseExpired),
             statusCode: StatusCodes.Status410Gone);
 
     private static IResult Unavailable()
         => Results.Json(
-            new ApiErrorDto("Soulseek browsing is unavailable.", "soulseek-unavailable"),
+            new ApiErrorDto("Soulseek browsing is unavailable.", ApiErrorCodes.SoulseekUnavailable),
             statusCode: StatusCodes.Status503ServiceUnavailable);
 }

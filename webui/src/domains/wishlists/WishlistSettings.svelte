@@ -67,7 +67,7 @@
     const abort = new AbortController();
     void (async () => {
       try {
-        const resolved = await daemonApi.resolveEffectiveSettings({ job: { kind: 'Extract', input: '', inputType: 'string' },
+        const resolved = await daemonApi.resolveEffectiveSettings({ job: { kind: 'Extract', input: '', inputType: 'String' },
           options: { profileNames: [...(saved?.profileNames ?? [])] } }, abort.signal);
         if (!resolved.settings.values.search) throw new Error('The daemon did not return resolved search settings.');
         conditions = nextConditionSession(null, resolved.settings.values.search, { searchSettings: saved?.downloadSettings?.search ?? undefined });

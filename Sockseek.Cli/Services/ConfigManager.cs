@@ -77,6 +77,7 @@ public static partial class ConfigManager
         if (!string.IsNullOrWhiteSpace(daemon.DataDirectory))
             daemon.DataDirectory = ResolveLocalPath(daemon.DataDirectory);
 
+        if (daemon.LidarrOutputDir is not null) daemon.LidarrOutputDir = ResolveLocalPath(daemon.LidarrOutputDir);
         if (daemon.WebUiDirectory is not null) daemon.WebUiDirectory = ResolveLocalPath(daemon.WebUiDirectory);
         if (daemon.WebPasswordFile is not null) daemon.WebPasswordFile = ResolveLocalPath(daemon.WebPasswordFile);
         if (remote.ApiKeyFile is not null) remote.ApiKeyFile = ResolveLocalPath(remote.ApiKeyFile);

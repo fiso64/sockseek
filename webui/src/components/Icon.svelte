@@ -52,6 +52,8 @@
     <path d="M5 20h14" />
   {:else if name === 'fast-forward'}
     <path d="M2.5 5.5v13l8.5-6.5zM12.5 5.5v13l8.5-6.5z" />
+  {:else if name === 'next'}
+    <path d="M6 5.5v13l9.5-6.5zM18.5 5.5v13" />
   {:else if name === 'upload'}
     <path d="M12 20V9" />
     <path d="m7.5 13.5 4.5-4.5 4.5 4.5" />

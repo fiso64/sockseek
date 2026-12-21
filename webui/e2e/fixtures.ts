@@ -16,7 +16,7 @@ type JobDraft = Schema<'JobDraftDto'>;
 /** The submit body for one job: its draft by kind, and its options alongside. */
 export function jobRequest<K extends NonNullable<JobDraft['kind']>>(
   kind: K,
-  body: Omit<Extract<JobDraft, { kind?: K }>, 'kind'> & { options?: Schema<'SubmissionOptionsDto'> },
+  body: Omit<Extract<JobDraft, { kind?: K }>, 'kind' | 'downloadAgain'> & { downloadAgain?: boolean; options?: Schema<'SubmissionOptionsDto'> },
 ): Schema<'JobRequestDto'> {
   const { options, ...draft } = body;
   return { job: { kind, ...draft } as JobDraft, options };

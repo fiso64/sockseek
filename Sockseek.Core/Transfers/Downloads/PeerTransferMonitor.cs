@@ -439,7 +439,7 @@ internal sealed class PeerTransferMonitor
     }
 
     private static bool CanWaitInQueue(Attempt attempt)
-        => attempt.Download.Owner.IsHandPicked && attempt.Client != null && IsQueuedRemotely(attempt);
+        => attempt.Download.Owner.WaitsForPeer && attempt.Client != null && IsQueuedRemotely(attempt);
 
     private static bool IsQueuedRemotely(Attempt attempt)
     {

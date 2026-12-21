@@ -51,8 +51,9 @@ public sealed class AuthenticationTests
             builder.Services.AddSingleton<IOptions<ServerOptions>>(Options.Create(options));
             await using var app = builder.Build();
             app.Urls.Add("http://127.0.0.1:0");
-            WebUiHosting.Map(app);
+            var showShell = WebUiHosting.Map(app);
             app.UseRouting();
+            app.UseShellFallback(showShell!);
             app.MapGet("/api/route.json", () => "api");
             await app.StartAsync();
             using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
@@ -132,7 +133,7 @@ public sealed class AuthenticationTests
             browser.DefaultRequestHeaders.Remove("X-API-Key");
 
             var response = await browser.PostAsJsonAsync("/api/auth/keys", new CreateApiKeyRequestDto("Laptop"));
-            response.EnsureSuccessStatusCode();
+            Assert.AreEqual(HttpStatusCode.Created, response.StatusCode);
             Assert.IsTrue(response.Headers.CacheControl!.NoStore);
             var created = (await response.Content.ReadFromJsonAsync<CreatedApiKeyDto>())!;
             Assert.AreEqual(70, created.Secret.Length);

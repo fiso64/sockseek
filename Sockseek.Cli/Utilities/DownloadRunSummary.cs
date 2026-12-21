@@ -26,7 +26,7 @@ internal readonly record struct DownloadRunSummary(int Succeeded, int Failed, in
                 || job.Relationships.ParentJobId is Guid parent && directories.Contains(parent))
                 continue;
 
-            bool count = job.Display.PrintOption == ServerPrintOption.None && job.Display.Kind is not
+            bool count = job.Display.RunMode == JobRunMode.Download && job.Display.Kind is not
                 (ServerJobKind.Extract or ServerJobKind.JobList or ServerJobKind.RetrieveFolder
                 or ServerJobKind.SongGroups or ServerJobKind.AlbumGroups);
             switch (job.Lifecycle.TerminalOutcome)

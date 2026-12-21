@@ -1,6 +1,7 @@
 using Sockseek.Api;
 using Soulseek;
 using Sockseek.Core;
+using Sockseek.Core.Events;
 using Sockseek.Core.Services;
 using Sockseek.Core.Settings;
 using Sockseek.Core.Transfers.Downloads;
@@ -246,7 +247,7 @@ namespace Tests.Cancellation
                     "All child song CTSes should be cancelled");
                 Assert.IsTrue(rootList.IsUnsuccessfulTerminal,
                     "A cancelled JobList should not be left as a completed-running container.");
-                Assert.AreEqual(JobFailureReason.Cancelled, rootList.FailureReason);
+                Assert.AreEqual(JobTerminalOutcome.Cancelled, rootList.TerminalOutcome);
             }
             finally
             {
@@ -313,14 +314,11 @@ namespace Tests.Cancellation
                 await IgnoreCancellation(runTask);
 
                 Assert.AreEqual(JobTerminalOutcome.Cancelled, first.TerminalOutcome);
-                Assert.AreEqual(JobFailureReason.Cancelled, first.FailureReason);
                 Assert.AreEqual(JobCancellationSource.ParentJob, first.CancellationSource);
                 Assert.AreEqual(JobTerminalOutcome.Cancelled, second.TerminalOutcome,
                     "A child cancelled while waiting for a job slot must not be left Pending and projected as Done.");
-                Assert.AreEqual(JobFailureReason.Cancelled, second.FailureReason);
                 Assert.AreEqual(JobCancellationSource.ParentJob, second.CancellationSource);
                 Assert.AreEqual(JobTerminalOutcome.Cancelled, list.TerminalOutcome);
-                Assert.AreEqual(JobFailureReason.Cancelled, list.FailureReason);
                 Assert.AreEqual(JobCancellationSource.UserRequestedJob, list.CancellationSource);
                 Assert.AreEqual(1, cancellationProgress.Count,
                     "Bulk cancellation publishes one exact final overall count, not a full recount/broadcast per queued child.");
@@ -336,7 +334,7 @@ namespace Tests.Cancellation
                     var retained = new DownloadOutputFile(indexPath!, list, OutputFileKind.Index, true).GetPreviousRunData();
                     Assert.AreEqual(2, retained.Count);
                     Assert.IsTrue(retained.All(entry => entry.State == JobStateOld.Failed
-                        && entry.FailureReason == JobFailureReason.Cancelled));
+                        && entry.Cancelled));
                 }
                 foreach (var playlistPath in separateOutput
                     ? new[] { dl.Output.M3uFilePath, second.PlannedSettings!.ReadSettings().Output.M3uFilePath }
@@ -610,7 +608,7 @@ namespace Tests.Cancellation
 
                 Assert.IsNotNull(songJob);
                 Assert.IsTrue(songJob.IsUnsuccessfulTerminal);
-                Assert.AreEqual(JobFailureReason.Cancelled, songJob.FailureReason);
+                Assert.AreEqual(JobTerminalOutcome.Cancelled, songJob.TerminalOutcome);
                 Assert.AreEqual(1, testClient.DownloadCallCount, "Should only attempt the first candidate before cancellation takes effect.");
                 Assert.AreEqual(0, app.GetPeerFailureCounts(songJob.WorkflowId).Count,
                     "Operator cancellation must not penalize the peer.");
@@ -670,7 +668,7 @@ namespace Tests.Cancellation
 
                 Assert.IsNotNull(albumJob);
                 Assert.IsTrue(albumJob.IsUnsuccessfulTerminal);
-                Assert.AreEqual(JobFailureReason.Cancelled, albumJob.FailureReason);
+                Assert.AreEqual(JobTerminalOutcome.Cancelled, albumJob.TerminalOutcome);
                 
                 // Assuming only 1 file in the album, max 1 download call
                 Assert.IsTrue(testClient.DownloadCallCount <= 1, $"Should only attempt the first folder. Calls: {testClient.DownloadCallCount}");
@@ -679,6 +677,89 @@ namespace Tests.Cancellation
             {
                 if (System.IO.Directory.Exists(outputDir)) System.IO.Directory.Delete(outputDir, true);
             }
+        }
+
+        [TestMethod]
+        [DataRow("song", JobTerminalOutcome.Cancelled)]
+        [DataRow("track", JobTerminalOutcome.PartialSuccess)]
+        [DataRow("cover", JobTerminalOutcome.Succeeded)]
+        [DataRow("every track", JobTerminalOutcome.Cancelled)]
+        public async Task CancelledTransfer_StopsOnlyItsFileAndTriesNoOtherSource(string cancelled, JobTerminalOutcome expected)
+        {
+            await RunWithTwoSources(cancelled == "song", (engine, _, change) =>
+            {
+                string file = change.Target.Filename;
+                if (cancelled switch
+                    {
+                        "track" => file.Contains("01."),
+                        "cover" => file.EndsWith(".jpg"),
+                        _ => file.EndsWith(".mp3"),
+                    })
+                    Assert.IsTrue(engine.TryCancelTransfer(change.Transfer.Id));
+            }, (_, job, attempts, output) =>
+            {
+                Assert.AreEqual(expected, job.TerminalOutcome);
+                Assert.HasCount(cancelled == "song" ? 1 : 3, attempts);
+                Assert.IsTrue(attempts.All(attempt => attempt.Username == "user1"));
+                if (cancelled is "song" or "every track")
+                    Assert.AreEqual(JobCancellationSource.UserRequestedJob, job.CancellationSource);
+                else
+                    Assert.HasCount(2, System.IO.Directory.GetFiles(Path.Combine(output, "Album")), "The other files stay where they belong.");
+            });
+        }
+
+        [TestMethod]
+        [DataRow("song")]
+        [DataRow("fast song")]
+        [DataRow("album")]
+        public async Task TryNext_UsesEachSourceOnceAndTellsWhetherOneIsLeft(string kind)
+        {
+            await RunWithTwoSources(kind != "album", (engine, job, change) =>
+            {
+                // Giving up on one track gives up on its whole folder.
+                if (change.Target.Filename.EndsWith(".mp3")) Assert.IsTrue(engine.TryNextCandidate(job.Id));
+            }, (_, job, attempts, _) =>
+            {
+                CollectionAssert.AreEqual(new[] { "user1", "user2" }, attempts.Select(attempt => attempt.Username).Distinct().ToArray());
+                // While a fast search is still running, no other source is known.
+                foreach (var attempt in attempts.Where(attempt => attempt.Filename.EndsWith(".mp3")))
+                    Assert.AreEqual(attempt.Username == "user1" && kind != "fast song", attempt.CanTryNext);
+                Assert.IsFalse(job.IsSuccessfulTerminal);
+                Assert.AreNotEqual(JobFailureReason.NoMatchingResults, job.FailureReason, "Sources were found; the user gave up on them.");
+            }, fastSearch: kind == "fast song");
+        }
+
+        private static async Task RunWithTwoSources(bool song, Action<DownloadEngine, Job, DownloadStartedChange> started,
+            Action<DownloadEngine, Job, List<(string Username, string Filename, bool CanTryNext)>, string> assert, bool fastSearch = false)
+        {
+            var output = System.IO.Directory.CreateTempSubdirectory();
+            static SearchResponse Source(string user, int speed) => new(user, 1, true, speed, 0,
+                [.. new[] { "01. Artist - One.mp3", "02. Artist - Two.mp3", "Cover.jpg" }
+                    .Select(name => TestHelpers.CreateSlFile($@"{user}\Artist - Album\{name}", length: name.EndsWith(".mp3") ? 180 : null))]);
+            var client = new ClientTests.MockSoulseekClient([Source("user1", 10_000_000), Source("user2", 100)]);
+            var settings = new DownloadSettings
+            {
+                Output = { ParentDir = output.FullName, NameFormat = "Album/{filename}" },
+                Search = { NoBrowseFolder = true, FastSearch = fastSearch, FastSearchDelay = 0 },
+            };
+            Job job = song ? new SongJob(new SongQuery { Artist = "Artist", Title = "One" })
+                : new AlbumJob(new AlbumQuery { Artist = "Artist", Album = "Album" });
+            var attempts = new List<(string, string, bool)>();
+            try
+            {
+                var engineSettings = new EngineSettings { Username = "u", Password = "p" };
+                await using var engine = new DownloadEngine(engineSettings, TestHelpers.CreateMockClientManager(client, engineSettings));
+                engine.Events.DownloadStarted += change =>
+                {
+                    lock (attempts) attempts.Add((change.Target.Username, change.Target.Filename, change.Transfer.CanTryNext));
+                    started(engine, job, change);
+                };
+                engine.Enqueue(job, settings);
+                engine.CompleteEnqueue();
+                await engine.RunAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
+                assert(engine, job, attempts, output.FullName);
+            }
+            finally { output.Delete(recursive: true); }
         }
 
         [TestMethod]
@@ -721,7 +802,7 @@ namespace Tests.Cancellation
                 await IgnoreCancellation(runTask);
 
                 Assert.IsTrue(albumJob.IsUnsuccessfulTerminal);
-                Assert.AreEqual(JobFailureReason.Cancelled, albumJob.FailureReason);
+                Assert.AreEqual(JobTerminalOutcome.Cancelled, albumJob.TerminalOutcome);
             }
             finally
             {
@@ -771,7 +852,7 @@ namespace Tests.Cancellation
                 await IgnoreCancellation(runTask);
 
                 Assert.IsTrue(songGroupsJob.IsUnsuccessfulTerminal);
-                Assert.AreEqual(JobFailureReason.Cancelled, songGroupsJob.FailureReason);
+                Assert.AreEqual(JobTerminalOutcome.Cancelled, songGroupsJob.TerminalOutcome);
             }
             finally
             {
@@ -824,7 +905,7 @@ namespace Tests.Cancellation
                 await IgnoreCancellation(runTask);
 
                 Assert.IsTrue(songJob.IsUnsuccessfulTerminal);
-                Assert.AreEqual(JobFailureReason.Cancelled, songJob.FailureReason);
+                Assert.AreEqual(JobTerminalOutcome.Cancelled, songJob.TerminalOutcome);
             }
             finally
             {
@@ -1367,9 +1448,7 @@ namespace Tests.Cancellation
                     await WaitForAsync(engine, () => job.IsAwaitingSelection || job.IsUnsuccessfulTerminal);
                     var failedAlbum = (AlbumJob)job;
                     Assert.AreEqual(1, attempts, "A rejected explicit source must return control to the caller.");
-                    // Pins today's answer to the open question on Job.IsHandPicked:
-                    // interactive mode predates the daemon and web UI, and its pick
-                    // still ends the folder on a failed track and returns to the picker.
+                    // Deliberate: a failed track ends the folder and returns to the picker.
                     Assert.IsFalse(job.IsHandPicked, "An interactive pick is not hand-picked.");
                     Assert.IsTrue(engine.TryStartManualAlbumSelection(job.Id,
                         failedAlbum.Results.Single(folder => folder.Username == "other-peer"), failedAlbum.Query, null, out _));
@@ -1438,7 +1517,7 @@ namespace Tests.Cancellation
                 await IgnoreCancellation(runTask);
 
                 Assert.IsTrue(extractJob.IsUnsuccessfulTerminal);
-                Assert.AreEqual(JobFailureReason.Cancelled, extractJob.FailureReason);
+                Assert.AreEqual(JobTerminalOutcome.Cancelled, extractJob.TerminalOutcome);
                 Assert.IsNull(extractJob.Result);
             }
             finally
@@ -1508,7 +1587,7 @@ namespace Tests.Cancellation
                     albumJob!.FolderJobs.Any(song => song.LifecycleState == JobLifecycleState.Pending || song.ActivityPhase is JobActivityPhase.Searching or JobActivityPhase.Downloading),
                     "Cancelling an album should not leave unresolved folder files in active states.");
                 Assert.IsTrue(
-                    albumJob.FolderJobs.Any(song => song.IsUnsuccessfulTerminal && song.FailureReason == JobFailureReason.Cancelled),
+                    albumJob.FolderJobs.Any(song => song.IsUnsuccessfulTerminal && song.TerminalOutcome == JobTerminalOutcome.Cancelled),
                     "At least one unfinished album file should be marked as cancelled.");
 
                 Assert.IsNotNull(albumJob);
@@ -1601,9 +1680,9 @@ namespace Tests.Cancellation
 
                 Assert.IsNotNull(groupList, "AlbumGroups should process matching albums through a registered JobList.");
                 Assert.IsTrue(groupList!.IsUnsuccessfulTerminal);
-                Assert.AreEqual(JobFailureReason.Cancelled, groupList.FailureReason);
+                Assert.AreEqual(JobTerminalOutcome.Cancelled, groupList.TerminalOutcome);
                 Assert.IsTrue(songGroupsJob.IsUnsuccessfulTerminal);
-                Assert.AreEqual(JobFailureReason.Cancelled, songGroupsJob.FailureReason);
+                Assert.AreEqual(JobTerminalOutcome.Cancelled, songGroupsJob.TerminalOutcome);
             }
             finally
             {

@@ -546,7 +546,7 @@ public sealed class ChatRuntime : IAsyncDisposable
 
     // The server pushes these for everyone in the rooms we are in, without a request.
     private void OnUserStatusChanged(object? sender, UserStatus e)
-        => TryEnqueueMemberChange(e.Username, new MemberStatusChanged(e.Username, e.Presence.ToString()));
+        => TryEnqueueMemberChange(e.Username, new MemberStatusChanged(e.Username, e.Presence.ToServer()));
 
     private void OnUserStatisticsChanged(object? sender, UserStatistics e)
         => TryEnqueueMemberChange(e.Username, new MemberStatisticsChanged(e.Username, e.AverageSpeed, e.FileCount, e.DirectoryCount));
@@ -773,7 +773,7 @@ public sealed class ChatRuntime : IAsyncDisposable
             case MemberStatisticsChanged stats:
                 Rooms.MemberChanged(stats.Username, member => member with
                 {
-                    AverageSpeed = stats.AverageSpeed,
+                    UploadSpeed = stats.AverageSpeed,
                     FileCount = stats.FileCount,
                     DirectoryCount = stats.DirectoryCount,
                 });
@@ -1284,7 +1284,7 @@ public sealed class ChatRuntime : IAsyncDisposable
         string Text) : RoomNamed(RoomName);
     private sealed record RosterJoined(string RoomName, RoomMemberDto Member) : RoomNamed(RoomName);
     private sealed record RosterLeft(string RoomName, string Username) : RoomNamed(RoomName);
-    private sealed record MemberStatusChanged(string Username, string Presence) : IngressItem;
+    private sealed record MemberStatusChanged(string Username, UserPresenceState Presence) : IngressItem;
     private sealed record MemberStatisticsChanged(
         string Username,
         int AverageSpeed,

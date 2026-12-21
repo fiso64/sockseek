@@ -523,34 +523,6 @@ namespace Tests.Index
         }
 
         [TestMethod]
-        public void Index_TryGetFailureReason_ReturnsCorrectReason()
-        {
-            var songs = new List<SongJob>
-            {
-                new SongJob(new SongQuery { Artist = "A1", Title = "T1" }),
-                new SongJob(new SongQuery { Artist = "A2", Title = "T2" }),
-            };
-            songs[0].Fail(JobFailureReason.NoMatchingResults);
-            songs[1].SetDone();
-            songs[1].DownloadPath = "p";
-
-            var (queue, _, _) = MakeSongQueue(songs);
-            File.WriteAllText(testM3uPath, "");
-            var editor = new DownloadOutputFile(testM3uPath, queue, OutputFileKind.Index, true);
-            editor.Refresh();
-
-            // Reload
-            var lookupSongs = songs.Select(s => new SongJob(new SongQuery { Artist = s.Query.Artist, Title = s.Query.Title })).ToList();
-            var (queue2, _, _) = MakeSongQueue(lookupSongs);
-            var editor2 = new DownloadOutputFile(testM3uPath, queue2, OutputFileKind.Index, true);
-
-            Assert.IsTrue(editor2.TryGetFailureReason(lookupSongs[0], out var reason));
-            Assert.AreEqual(JobFailureReason.NoMatchingResults, reason);
-
-            Assert.IsFalse(editor2.TryGetFailureReason(lookupSongs[1], out _));
-        }
-
-        [TestMethod]
         public void Index_DoesNotIncludeAlbumChildFiles()
         {
             var queue = new JobList("Test Queue");

@@ -133,7 +133,7 @@ public sealed class JobSettingsComposerTests
                 $"input-type == \"csv\" && download-mode == \"{mode}\"");
             var composer = new JobSettingsComposer(null, new ProfileCatalog { AutoProfiles = [profile] });
             JobSettingsCompositionResult result = composer.ComposeDetailed(
-                new DownloadSettings(), JobSettingsContext.FromCommand(command, Guid.Empty));
+                new DownloadSettings(), JobSettingsContext.FromCommand(command));
 
             Assert.AreEqual(4321, result.Settings.Search.MaxStaleTime, mode);
             CollectionAssert.AreEqual(new[] { "matching" }, result.Settings.AppliedAutoProfiles.ToArray(), mode);
@@ -173,7 +173,7 @@ public sealed class JobSettingsComposerTests
             var composer = new JobSettingsComposer(settings, new ProfileCatalog { AutoProfiles = [profile] });
             Assert.AreEqual(4321, composer.Compose(settings, job).Search.MaxStaleTime, source + "/" + mode);
             var command = SubmissionSpecification.Create(job, settings).Command;
-            Assert.AreEqual(4321, composer.Compose(settings, JobSettingsContext.FromCommand(command, Guid.Empty))
+            Assert.AreEqual(4321, composer.Compose(settings, JobSettingsContext.FromCommand(command))
                 .Search.MaxStaleTime, "Retained " + mode);
             if (job is not ExtractJob)
                 Assert.AreEqual(mode.EndsWith("-groups"), ProfileConditionEvaluator.Satisfied("group", settings, job));
@@ -321,8 +321,8 @@ public sealed class JobSettingsComposerTests
 
             CollectionAssert.AreEqual(matches ? new[] { "group-auto" } : [], settings.AppliedAutoProfiles.ToArray());
             AppliedProfile[] expectedProfiles = matches
-                ? [new("default", "default"), new("group-auto", "automatic"), new("named", "startup"), new("named", "selected")]
-                : [new("default", "default"), new("named", "startup"), new("named", "selected")];
+                ? [new("default", ProfileSource.Default), new("group-auto", ProfileSource.Automatic), new("named", ProfileSource.Startup), new("named", ProfileSource.Selected)]
+                : [new("default", ProfileSource.Default), new("named", ProfileSource.Startup), new("named", ProfileSource.Selected)];
             CollectionAssert.AreEqual(expectedProfiles, settings.AppliedProfiles);
             var captured = SubmissionSpecificationCodec.Deserialize(SubmissionSpecificationCodec.Serialize(
                 SubmissionSpecification.CreateShallow(job, settings)));
@@ -331,6 +331,30 @@ public sealed class JobSettingsComposerTests
                 "Applied profile history must survive retention without consulting the current catalog.");
             Assert.AreEqual(matches, settings.Search.GroupResults);
             Assert.AreEqual(5, settings.Search.MaxStaleTime);
+        }
+    }
+
+    [TestMethod]
+    public void RelativePathsOfARequestAreInsideTheConfiguredDownloadFolder()
+    {
+        string root = Path.GetFullPath("downloads"), elsewhere = Path.GetFullPath("elsewhere");
+        var composer = new JobSettingsComposer(null, new ProfileCatalog
+        {
+            DefaultProfile = Profile("default", settings => settings.Output.ParentDir = "downloads"),
+            // Neither profile moves what a request names itself.
+            AutoProfiles = [Profile("albums", settings => settings.Output.ParentDir = elsewhere, condition: "download-mode == \"album\"")],
+            NamedProfiles = [Profile("named", settings => settings.Output.ParentDir = elsewhere)],
+        }, finalize: SettingsNormalizer.NormalizeDownloadPaths);
+        Assert.AreEqual(root, composer.DownloadDirectory);
+
+        foreach (var (requested, expected) in new[]
+            { ("incoming/a", Path.Join(root, "incoming", "a")), (elsewhere, elsewhere), ("~/a", Path.Join(Utils.ExpandVariables("~"), "a")) })
+        {
+            var output = composer.Compose(new DownloadSettings(), new AlbumJob(new AlbumQuery()), request: new(ProfileNames: ["named"],
+                Download: new SettingsPatch([new("Output.ParentDir", requested), new("Output.M3uFilePath", requested),
+                    new("Output.IndexFilePath", requested), new("Output.IncompleteAlbumAction.Path", requested)]))).Output;
+            foreach (string? path in new[] { output.ParentDir, output.M3uFilePath, output.IndexFilePath, output.IncompleteAlbumAction.Path })
+                Assert.AreEqual(expected, path);
         }
     }
 

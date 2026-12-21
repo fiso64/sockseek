@@ -37,7 +37,8 @@ internal static class SoulseekCommands
             { IsReady: true } => "Logged in",
             // The login that was asked for has yet to start.
             _ when action == "login" => "Logging in",
-            _ when status.Flags.Any(flag => flag is "Connecting" or "Connected" or "LoggingIn") => "Logging in",
+            { State: SoulseekConnectionState.Connecting or SoulseekConnectionState.Connected or SoulseekConnectionState.LoggingIn }
+                => "Logging in",
             _ => "Disconnected",
         });
         return Program.CliExitCode.Success;

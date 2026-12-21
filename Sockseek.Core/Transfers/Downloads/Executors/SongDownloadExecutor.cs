@@ -50,7 +50,7 @@ internal sealed class SongDownloadExecutor
         bool updateIndexes)
     {
         DownloadExecutorCoordinator.ApplyPreCommitOutcomeMetadata(song, outcome);
-        if (outcome.FailureReason != JobFailureReason.Cancelled)
+        if (outcome.TerminalOutcome != JobTerminalOutcome.Cancelled)
             outcome = await PlaceSongAndCompleteTransfer(song, parentJob, outcome, jobCtx, organizer, finalizePlacement);
         else
             outcome = await RunOnCompleteIfApplicable(parentJob, song, jobCtx, outcome);
@@ -143,7 +143,7 @@ internal sealed class SongDownloadExecutor
         }
         catch (OperationCanceledException) when (!groupCts.IsCancellationRequested
             && song.Cts.IsCancellationRequested
-            && song.FailureReason == JobFailureReason.Cancelled)
+            && song.TerminalOutcome == JobTerminalOutcome.Cancelled)
         {
             // User cancelled only this embedded song; keep the album/group parent running.
             return JobOutcome.Cancelled(JobOrchestrator.CancellationSourceForDerivedCancellation(song));
@@ -243,6 +243,9 @@ internal sealed class SongDownloadExecutor
         bool searched = false;
         HashSet<string>? blockedFiles = null, blockedDirectories = null;
         Exception? lastDownloadException = null;
+        // The user gave up on a source.
+        bool manuallySkipped = false;
+        PeerFileIdentity? skippedFastTarget = null;
 
         void RememberBlockedDestination(DownloadPreparationException ex)
         {
@@ -363,6 +366,8 @@ internal sealed class SongDownloadExecutor
 
                     if (fastDownload?.Status == ExactFileTransferStatus.ManuallySkipped)
                     {
+                        manuallySkipped = true;
+                        skippedFastTarget = started.Candidate.Target.Identity;
                         DownloadLogMessages.JobDecision(
                             logger,
                             song.Id,
@@ -417,20 +422,24 @@ internal sealed class SongDownloadExecutor
                 candidate => candidate.Username, config.Search);
 
         // Try candidates in order until one succeeds.
-        int failedSources = 0;
+        int failedSources = 0, seenSources = 0;
         string? lastPeer = null;
         bool sourcesLeft = false;
         using var remaining = attempts.GetEnumerator();
         while (remaining.MoveNext())
         {
             var candidate = remaining.Current;
+            seenSources++;
+            if (candidate.Target.Identity == skippedFastTarget) continue;
             ExactFileTransferOutcome download;
             try
             {
                 var target = OutputFinalizer.GetInitialDownloadTarget(config, song, organizer, candidate.Target);
                 if (DestinationIsBlocked(target.Path)) continue;
                 song.ActiveCandidate = candidate;
-                song.UpdateActivity(JobActivityPhase.Downloading);
+                // A track has one source; the album it belongs to may have another folder.
+                song.UpdateActivity(JobActivityPhase.Downloading,
+                    canTryNext: job is AlbumJob ? job.CanTryNext : candidates.Count > seenSources);
                 // Transfer start is reported by the exact peer-file runner.
                 download = await DownloadExactFileAsync(candidate.Target, target.Path, target.PublishToDuplicateCache, song, job, config, cts.Token);
             }
@@ -473,6 +482,7 @@ internal sealed class SongDownloadExecutor
                     song.Id,
                     "candidate manually skipped",
                     failedSources + 1);
+                manuallySkipped = true;
                 continue;
             }
 
@@ -509,7 +519,7 @@ internal sealed class SongDownloadExecutor
             return JobOutcome.Failed(reason, summary, ExceptionText.Detail(lastDownloadException));
         }
 
-        return DownloadOutcomes.NoMatchingCandidates();
+        return manuallySkipped ? JobOutcome.Skipped(JobSkipReason.Manual) : DownloadOutcomes.NoMatchingCandidates();
     }
 
     // The one way this executor downloads an exact file. Completion is deferred:

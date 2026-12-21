@@ -73,22 +73,36 @@ public static class ApiEnumMapper
             _ => TransferCancellationSource.None,
         };
 
-    private const int KnownPrintOptions =
-        (int)PrintOption.Jobs
-        | (int)PrintOption.Results
-        | (int)PrintOption.Full
-        | (int)PrintOption.Link
-        | (int)PrintOption.Json
-        | (int)PrintOption.Index
-        | (int)PrintOption.IndexFailed;
+    /// The CLI's print formats only decide what it prints; the daemon acts on the run mode alone.
+    public static JobRunMode ToRunMode(this PrintOption value)
+        => (value & (PrintOption.Results | PrintOption.Json | PrintOption.Link)) != 0 ? JobRunMode.SearchOnly
+            : value == PrintOption.None ? JobRunMode.Download : JobRunMode.PlanOnly;
 
-    public static ServerPrintOption ToServer(this PrintOption value)
-        => (ServerPrintOption)ValidatePrintOption((int)value, nameof(value));
-
-    public static PrintOption ToCore(this ServerPrintOption value)
-        => (PrintOption)ValidatePrintOption((int)value, nameof(value));
+    public static PrintOption ToCore(this JobRunMode value) => value switch
+    {
+        JobRunMode.Download => PrintOption.None,
+        JobRunMode.PlanOnly => PrintOption.Jobs,
+        JobRunMode.SearchOnly => PrintOption.Results,
+        _ => throw new ArgumentOutOfRangeException(nameof(value), value, "Unknown run mode."),
+    };
 
     public static ServerInputType ToServer(this InputType value) => EnumMap<InputType, ServerInputType>.Get(value);
+
+    public static UserPresenceState ToServer(this Soulseek.UserPresence presence) => presence switch
+    {
+        Soulseek.UserPresence.Online => UserPresenceState.Online,
+        Soulseek.UserPresence.Away => UserPresenceState.Away,
+        Soulseek.UserPresence.Offline => UserPresenceState.Offline,
+        _ => UserPresenceState.Unknown,
+    };
+
+    /// <summary>The type clients see: none for an input of a kind only the daemon creates.</summary>
+    public static ServerInputType? ToServer(this InputType? value)
+        => value is { } type && EnumMap<InputType, ServerInputType>.Values.TryGetValue(type, out var known) ? known : null;
+
+    public static ServerInputType? ToServerInputType(string? value)
+        => InputTypes.TryParse(value, out var type) ? type.ToServer() : null;
+
     public static InputType ToCore(this ServerInputType value) => EnumMap<ServerInputType, InputType>.Get(value);
 
     public static ServerJobKind ToServer(this JobSnapshotKind value)
@@ -96,9 +110,6 @@ public static class ApiEnumMapper
 
     public static ServerJobRole ToServer(this JobSemanticRole value)
         => EnumMap<JobSemanticRole, ServerJobRole>.Get(value);
-
-    public static JobFailureReason? ToServer(this JobFailureReason value)
-        => value == JobFailureReason.None ? null : value;
 
     public static ServerFolderRetrievalOutcome ToServer(this FolderRetrievalOutcome value)
         => EnumMap<FolderRetrievalOutcome, ServerFolderRetrievalOutcome>.Get(value);
@@ -121,13 +132,5 @@ public static class ApiEnumMapper
         internal static TTarget Get(TSource value) => Values.TryGetValue(value, out var target) ? target
             : throw new ArgumentOutOfRangeException(nameof(value), value,
                 $"{typeof(TSource).Name}.{value} has no {typeof(TTarget).Name} mapping.");
-    }
-
-    private static int ValidatePrintOption(int value, string parameterName)
-    {
-        if ((value & ~KnownPrintOptions) == 0)
-            return value;
-
-        throw new ArgumentOutOfRangeException(parameterName, value, "Unknown print-option flags.");
     }
 }

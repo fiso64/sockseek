@@ -40,7 +40,6 @@ public sealed partial class TransferReadService
         if (!Enum.IsDefined(scope.Direction)) throw new ArgumentOutOfRangeException(nameof(scope.Direction));
         if (scope.Limit < 1) throw new ArgumentOutOfRangeException(nameof(scope.Limit));
         if (scope.FolderCompletionLimit < 0) throw new ArgumentOutOfRangeException(nameof(scope.FolderCompletionLimit));
-        string direction = scope.Direction.ToString();
         string? filterText = TransferTextFilter.Normalize(scope.FilterText);
         // A scoped read of one folder is already that folder; only the general
         // timeline extends its newest transfers to whole folders.
@@ -83,7 +82,7 @@ public sealed partial class TransferReadService
         HashSet<TransferGroupKeyDto> requestedGroups = [];
         (long CreatedAt, Guid Id)? oldest = null;
 
-        bool Matches(TransferReadSnapshot row) => row.Direction.Equals(direction, StringComparison.OrdinalIgnoreCase)
+        bool Matches(TransferReadSnapshot row) => row.Direction == scope.Direction
             && (scope.Username is null || row.Username == scope.Username)
             && (scope.GroupRef is null || row.GroupRef == scope.GroupRef)
             && row.MatchesText(filterText);
@@ -365,7 +364,7 @@ public sealed partial class TransferReadService
                             if (readHistory || counted && olderMembers.Count < wanted)
                             {
                                 var tail = await GetTransfersAsync(new TransferQuery(Cursor: window.NextCursor, Limit: (int)wanted,
-                                    Direction: direction, Username: folder.Key.Username, GroupRef: folder.Key.GroupRef,
+                                    Direction: scope.Direction, Username: folder.Key.Username, GroupRef: folder.Key.GroupRef,
                                     FilterText: filterText),
                                     cancellationToken).ConfigureAwait(false);
                                 if (tail.RetainedCoverage.State != TransferCoverageState.Available)
@@ -464,7 +463,7 @@ public sealed partial class TransferReadService
             var position = live.GetTransferReadPosition();
             activity?.SetTag("read.epoch", position.Epoch);
             activity?.SetTag("read.sequence", position.Sequence);
-            var query = new TransferQuery(Limit: scope.Limit, Direction: scope.Direction.ToString(),
+            var query = new TransferQuery(Limit: scope.Limit, Direction: scope.Direction,
                 Username: scope.Username, GroupRef: scope.GroupRef, FilterText: scope.FilterText);
             var page = await GetTransfersAsync(query, cancellationToken).ConfigureAwait(false);
             return page with { ReadPosition = position };

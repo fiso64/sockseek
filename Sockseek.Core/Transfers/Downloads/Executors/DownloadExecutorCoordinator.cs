@@ -116,8 +116,7 @@ internal sealed class DownloadExecutorCoordinator
             return JobOutcome.Cancelled(jobs.CancellationSourceFor(job, parentToken));
         }
 
-        if (exception is not DownloadCancelledException)
-            DownloadLogMessages.ComponentFailed(logger, exception, "file download", job.Id);
+        DownloadLogMessages.ComponentFailed(logger, exception, "file download", job.Id);
         return JobOutcome.Failed(
             job is FileDownloadJob or DirectoryDownloadJob
                 ? JobFailureReason.DownloadFailed

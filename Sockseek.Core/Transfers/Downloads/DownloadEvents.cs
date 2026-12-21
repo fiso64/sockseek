@@ -391,7 +391,7 @@ public class DownloadEvents
             attemptId,
             attemptNumber,
             NextAttemptRevision(facts, attemptId),
-            subject.Peer is null ? TransferAttemptSource.Fallback : TransferAttemptSource.SoulseekPeer,
+            subject.Peer is null ? TransferSource.Fallback : TransferSource.SoulseekPeer,
             attemptOutputPath), TransferAttemptStarted));
 
     internal void RaiseTransferAttemptCompleted(Guid transferId, Guid attemptId, int attemptNumber, FileDownloadJob song,
@@ -546,7 +546,7 @@ public class DownloadEvents
         long revision = ++facts.Revision;
         var evidence = CoreSnapshotFactory.DownloadCandidate(song, candidate);
         if (!ReferenceEquals(facts.Target, candidate) || !ReferenceEquals(facts.Candidate, evidence)
-            || facts.Metadata is not { Source: TransferSnapshotSource.SoulseekPeer } metadata
+            || facts.Metadata is not { Source: TransferSource.SoulseekPeer } metadata
             || metadata.JobId != song.Id || metadata.WorkflowId != song.WorkflowId)
         {
             facts.Target = candidate;
@@ -584,7 +584,7 @@ public class DownloadEvents
         TransferCancellationReason? cancellationReason = null)
     {
         long revision = ++facts.Revision;
-        if (facts.Metadata is not { Source: TransferSnapshotSource.Fallback } metadata
+        if (facts.Metadata is not { Source: TransferSource.Fallback } metadata
             || metadata.JobId != song.Id || metadata.WorkflowId != song.WorkflowId
             || metadata.RemotePath != sourceReference)
         {

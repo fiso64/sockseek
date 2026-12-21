@@ -85,7 +85,7 @@ public sealed partial class JobReadService(EngineStateStore live, EngineSupervis
             }
             else if (job.Display.Kind is ServerJobKind.RemoteFile or ServerJobKind.Song && persistence.TransferHistory != null)
             {
-                var page = await persistence.TransferHistory.GetTransfersAsync(new(Limit: 1, JobId: job.JobId, Direction: "Download"), ct);
+                var page = await persistence.TransferHistory.GetTransfersAsync(new(Limit: 1, JobId: job.JobId, Direction: TransferDirection.Download), ct);
                 if (page.Items.FirstOrDefault() is { CanRetry: true } candidate) file = candidate.Id;
             }
         }
@@ -125,7 +125,7 @@ public sealed partial class JobReadService(EngineStateStore live, EngineSupervis
         return receipt;
     }
 
-    public async Task<DeleteSubmissionResponseDto> DeleteSubmissionAsync(
+    public async Task<SubmissionDeleteResult> DeleteSubmissionAsync(
         Guid submissionId,
         CancellationToken cancellationToken)
     {
@@ -133,12 +133,12 @@ public sealed partial class JobReadService(EngineStateStore live, EngineSupervis
             null, null, null, null, IncludeAll: true, SubmissionId: submissionId));
         if (supervisor.GetPendingSubmissionIds().Contains(submissionId)
             || liveJobs.Any(job => job.Lifecycle.LifecycleState != JobLifecycleState.Terminal))
-            return new(submissionId, 0, 0, 1, [new("nonterminal-jobs", 1)]);
+            return new(submissionId, 0, 0, 1, "nonterminal-jobs");
 
         long started = System.Diagnostics.Stopwatch.GetTimestamp();
         await supervisor.WaitForSubmissionExecutionAsync(submissionId, cancellationToken).ConfigureAwait(false);
         if (supervisor.ReleaseTransientResults(submissionId, out int released))
-            return new(submissionId, 1, released, 0, []);
+            return new(submissionId, 1, released, 0, null);
         if (persistence.Submissions == null)
             throw new NotSupportedException("Submission deletion requires persistence.");
         var result = await persistence.Submissions.DeleteAsync(submissionId, cancellationToken).ConfigureAwait(false);
@@ -151,7 +151,7 @@ public sealed partial class JobReadService(EngineStateStore live, EngineSupervis
         if (logger != null && result.AffectedSubmissionCount > 0)
             ServerLogMessages.SubmissionDeleted(logger, submissionId,
                 (long)System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds, result.AffectedJobCount);
-        return SubmissionDtoMapper.ToDeleteResponse(result);
+        return result;
     }
 
     public async Task<SubmissionDetailDto?> GetSubmissionAsync(
@@ -283,19 +283,39 @@ public sealed partial class JobReadService(EngineStateStore live, EngineSupervis
     }
 
     /// <summary>The job once it has ended.</summary>
-    public async Task<JobSummaryDto> WaitForEndAsync(Guid jobId, CancellationToken ct)
+    public Task<JobSummaryDto> WaitForEndAsync(Guid jobId, CancellationToken ct)
+        => WaitForAsync(jobId, job => job.Lifecycle.LifecycleState == JobLifecycleState.Terminal, ct);
+
+    /// <summary>
+    /// Waits until a job has ended or needs the caller to choose, the time is up, or the
+    /// daemon stops. A job that is not live has nothing to wait for.
+    /// </summary>
+    public async Task WaitUntilSettledAsync(Guid jobId, TimeSpan longest, CancellationToken stopping, CancellationToken ct)
     {
-        var ended = new TaskCompletionSource<JobSummaryDto>(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (live.GetJobSummary(jobId) is null) return;
+        using var wait = CancellationTokenSource.CreateLinkedTokenSource(stopping, ct);
+        wait.CancelAfter(longest);
+        try
+        {
+            await WaitForAsync(jobId, job => job.Lifecycle.LifecycleState
+                is JobLifecycleState.Terminal or JobLifecycleState.AwaitingSelection, wait.Token);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
+    }
+
+    private async Task<JobSummaryDto> WaitForAsync(Guid jobId, Func<JobSummaryDto, bool> reached, CancellationToken ct)
+    {
+        var found = new TaskCompletionSource<JobSummaryDto>(TaskCreationOptions.RunContinuationsAsynchronously);
         void Check(JobSummaryDto job)
         {
-            if (job.JobId == jobId && job.Lifecycle.LifecycleState == JobLifecycleState.Terminal) ended.TrySetResult(job);
+            if (job.JobId == jobId && reached(job)) found.TrySetResult(job);
         }
         live.JobUpserted += Check;
         try
         {
-            // It may have ended before anyone listened.
+            // It may have got there before anyone listened.
             foreach (var job in await LookupJobsAsync(new JobLookupRequestDto([jobId]), ct)) Check(job);
-            return await ended.Task.WaitAsync(ct);
+            return await found.Task.WaitAsync(ct);
         }
         finally { live.JobUpserted -= Check; }
     }

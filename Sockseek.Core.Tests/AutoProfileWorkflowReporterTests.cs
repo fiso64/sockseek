@@ -1,3 +1,4 @@
+using Sockseek.Api;
 using Sockseek.Core;
 using Sockseek.Core.Jobs;
 using Sockseek.Core.Models;
@@ -18,7 +19,7 @@ public sealed class AutoProfileWorkflowReporterTests
         {
             Config = new DownloadSettings
             {
-                AppliedProfiles = [new("music", "automatic")],
+                AppliedProfiles = [new("music", ProfileSource.Automatic)],
             },
         };
         var summaries = new List<string>();

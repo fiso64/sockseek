@@ -385,6 +385,13 @@ public sealed class SharingRuntime : IAsyncDisposable
             scanId,
             revision,
             state.Phase,
+            state.Phase switch
+            {
+                ShareScanPhase.Completed => ShareScanOutcome.Succeeded,
+                ShareScanPhase.Failed => ShareScanOutcome.Failed,
+                ShareScanPhase.Cancelled => ShareScanOutcome.Cancelled,
+                _ => ShareScanOutcome.None,
+            },
             state.StartedAtUtc ?? DateTimeOffset.UtcNow,
             state.FinishedAtUtc,
             result?.DirectoriesVisited ?? progress?.DirectoriesDiscovered ?? 0,

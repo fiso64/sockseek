@@ -34,15 +34,15 @@ public sealed class ReadServiceTests
         var apply = typeof(EngineStateStore).GetMethod("UpsertTransfer", BindingFlags.Instance | BindingFlags.NonPublic)!;
         var stateGate = (Lock)typeof(EngineStateStore).GetField("gate", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(state)!;
         var started = DateTimeOffset.UnixEpoch;
-        var transfer = new TransferSnapshot(Guid.NewGuid(), TransferSnapshotDirection.Download,
-            TransferSnapshotSource.SoulseekPeer, Guid.NewGuid(), Guid.NewGuid(), 1,
+        var transfer = new TransferSnapshot(Guid.NewGuid(), TransferDirection.Download,
+            TransferSource.SoulseekPeer, Guid.NewGuid(), Guid.NewGuid(), 1,
             "Peer", @"Share\File.bin", "local", null, TransferPhase.InProgress, 0, 100, 1, null,
             RequestedAtUtc: started);
         lock (stateGate) apply.Invoke(state, [transfer, false, null, null, null]);
         var queries = new TransferReadService(state, supervisor.Runtime, persistence);
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         await using var updates = queries.ObserveTransferTimelineAsync(
-            new(TransferCommandDirection.Download, IncludeGroupSummaries: true), events, deadline.Token).GetAsyncEnumerator();
+            new(TransferDirection.Download, IncludeGroupSummaries: true), events, deadline.Token).GetAsyncEnumerator();
         Assert.IsTrue(await updates.MoveNextAsync());
         Assert.AreEqual(TransferPhase.InProgress, updates.Current.Items.Single().Status.Phase);
         Assert.AreEqual(TransferCoverageState.Unavailable, updates.Current.GroupSummaries!.RetainedCoverage.State);
@@ -168,7 +168,7 @@ public sealed class ReadServiceTests
             Assert.AreEqual(TransferCoverageState.Degraded, page.RetainedCoverage.State);
             Assert.AreEqual(PersistenceHealthState.Degraded, persistence.HealthSnapshot!.State);
             var groups = await facade.GetTransferGroupSummariesAsync([
-                new(TransferCommandDirection.Download, "healthy-peer", "healthy-folder"),
+                new(TransferDirection.Download, "healthy-peer", "healthy-folder"),
             ]);
             Assert.AreEqual(TransferCoverageState.Degraded, groups.RetainedCoverage.State);
             Assert.AreEqual(1L, groups.Items.Single().FileCount);
@@ -400,9 +400,9 @@ public sealed class ReadServiceTests
         var attempts = await facade.GetTransferAttemptsAsync(transferId, 0, 100);
         Assert.IsNotNull(attempts);
         Assert.AreEqual(transferId, attempts.Items.Single().TransferId);
-        Assert.AreEqual("Started", attempts.Items[0].State);
+        Assert.AreEqual(TransferAttemptState.Started, attempts.Items[0].State);
         var groupTotals = await facade.GetTransferGroupSummariesAsync([
-            new TransferGroupKeyDto(TransferCommandDirection.Upload, "peer", @"Share"),
+            new TransferGroupKeyDto(TransferDirection.Upload, "peer", @"Share"),
         ]);
         Assert.AreEqual(TransferCoverageState.Unavailable, groupTotals.RetainedCoverage.State);
         Assert.AreEqual(0, groupTotals.Items.Count);
@@ -519,48 +519,48 @@ public sealed class ReadServiceTests
             AddLive(Guid.NewGuid(), 1, "Unknown.bin", -1, 5,
                 Sockseek.Core.Transfers.Uploads.UploadTransferState.Queued, targetGroup: edgeGroup);
             var edgeTotals = (await facade.GetTransferGroupSummariesAsync([
-                new(TransferCommandDirection.Upload, "peer", edgeGroup),
+                new(TransferDirection.Upload, "peer", edgeGroup),
             ])).Items.Single();
             Assert.AreEqual(4, edgeTotals.FileCount);
             Assert.AreEqual(600, edgeTotals.KnownTotalBytes);
             Assert.AreEqual(271, edgeTotals.TransferredBytes);
-            Assert.AreEqual(25, edgeTotals.SpeedBytesPerSecond);
+            Assert.AreEqual(25, edgeTotals.BytesPerSecond);
             Assert.AreEqual(340, edgeTotals.KnownRemainingActiveBytes);
             Assert.AreEqual(1, edgeTotals.UnknownTotalCount);
             Assert.AreEqual(1, edgeTotals.UnknownActiveTotalCount);
             Assert.AreEqual(2, edgeTotals.QueuedCount);
             Assert.AreEqual(1, edgeTotals.InProgressCount);
             Assert.AreEqual(1, edgeTotals.SucceededCount);
-            var edgePage = await facade.GetTransfersAsync(new(Limit: 10, Direction: "Upload", Username: "peer", GroupRef: edgeGroup));
+            var edgePage = await facade.GetTransfersAsync(new(Limit: 10, Direction: TransferDirection.Upload, Username: "peer", GroupRef: edgeGroup));
             Assert.AreEqual(edgeTotals.FileCount, edgePage.Items.Count);
             Assert.AreEqual(edgeTotals.KnownTotalBytes,
                 edgePage.Items.Sum(row => row.Progress.TotalBytes >= 0 ? row.Progress.TotalBytes : row.File?.Size ?? 0));
             Assert.AreEqual(edgeTotals.TransferredBytes, edgePage.Items.Sum(row => row.Progress.BytesTransferred));
 
             var response = await facade.GetTransferGroupSummariesAsync([
-                new TransferGroupKeyDto(TransferCommandDirection.Upload, "peer", groupRef),
+                new TransferGroupKeyDto(TransferDirection.Upload, "peer", groupRef),
             ]);
             Assert.AreEqual(TransferCoverageState.Available, response.RetainedCoverage.State);
             var group = response.Items.Single();
             Assert.AreEqual(2, group.FileCount);
             Assert.AreEqual(300, group.KnownTotalBytes);
             Assert.AreEqual(70, group.TransferredBytes);
-            Assert.AreEqual(25, group.SpeedBytesPerSecond);
+            Assert.AreEqual(25, group.BytesPerSecond);
             Assert.AreEqual(230, group.KnownRemainingActiveBytes);
             Assert.AreEqual(0, group.UnknownActiveTotalCount);
             Assert.AreEqual(1, group.QueuedCount);
             Assert.AreEqual(1, group.InProgressCount);
-            var lookup = await facade.GetTransfersAsync(new(Limit: 3, Direction: "Upload", TransferIds: new HashSet<Guid> { persistedId, Guid.NewGuid() }));
+            var lookup = await facade.GetTransfersAsync(new(Limit: 3, Direction: TransferDirection.Upload, TransferIds: new HashSet<Guid> { persistedId, Guid.NewGuid() }));
             Assert.AreEqual(persistedId, lookup.Items.Single().TransferId);
             Assert.AreEqual(60L, lookup.Items.Single().Progress.BytesTransferred, "The lookup must use the canonical live overlay.");
             Assert.IsNull(lookup.NextCursor);
-            var queuedLookup = await facade.GetTransfersAsync(new(Limit: 1, Direction: "Upload", TransferIds: new HashSet<Guid> { liveOnlyId }));
+            var queuedLookup = await facade.GetTransfersAsync(new(Limit: 1, Direction: TransferDirection.Upload, TransferIds: new HashSet<Guid> { liveOnlyId }));
             Assert.AreEqual(liveOnlyId, queuedLookup.Items.Single().TransferId, "Queued uploads need no full queue scan.");
-            Assert.AreEqual(0, (await facade.GetTransfersAsync(new(Limit: 2, Direction: "Download", TransferIds: new HashSet<Guid> { persistedId, liveOnlyId }))).Items.Count);
-            var firstPage = await facade.GetTransfersAsync(new(Limit: 1, Direction: "Upload", Username: "peer", GroupRef: groupRef));
+            Assert.AreEqual(0, (await facade.GetTransfersAsync(new(Limit: 2, Direction: TransferDirection.Download, TransferIds: new HashSet<Guid> { persistedId, liveOnlyId }))).Items.Count);
+            var firstPage = await facade.GetTransfersAsync(new(Limit: 1, Direction: TransferDirection.Upload, Username: "peer", GroupRef: groupRef));
             Assert.AreEqual(1, firstPage.Items.Count);
             Assert.IsNotNull(firstPage.NextCursor);
-            var secondPage = await facade.GetTransfersAsync(new(Cursor: firstPage.NextCursor, Limit: 1, Direction: "Upload", Username: "peer", GroupRef: groupRef));
+            var secondPage = await facade.GetTransfersAsync(new(Cursor: firstPage.NextCursor, Limit: 1, Direction: TransferDirection.Upload, Username: "peer", GroupRef: groupRef));
             CollectionAssert.AreEquivalent(
                 new[] { persistedId, liveOnlyId },
                 firstPage.Items.Concat(secondPage.Items).Select(item => item.TransferId).ToArray());
@@ -571,32 +571,32 @@ public sealed class ReadServiceTests
                 new global::Tests.Server.NoOpHubContext<ServerEventHub>());
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
             var snapshot = await facade.GetTransferTimelineSnapshotAsync(
-                new(TransferCommandDirection.Upload, Limit: 1, Username: "peer", GroupRef: groupRef,
+                new(TransferDirection.Upload, Limit: 1, Username: "peer", GroupRef: groupRef,
                     IncludeGroupSummaries: true), events, deadline.Token);
             Assert.AreEqual(1, snapshot.Items.Count);
             Assert.AreEqual(group, snapshot.GroupSummaries!.Items.Single(), "Snapshot totals include the unpaged member.");
             var flat = await facade.GetTransferTimelineSnapshotAsync(
-                new(TransferCommandDirection.Upload, Limit: 1), events, deadline.Token);
+                new(TransferDirection.Upload, Limit: 1), events, deadline.Token);
             Assert.IsNull(flat.GroupSummaries, "Flat readers did not request grouping.");
             Assert.IsNull(flat.ScopeTotals, "Readers that did not ask for totals do not pay for them.");
             // Six uploads are visible: stored rows replaced by their live revisions,
             // live-only queued ones, and not the stored row removed from history.
             var available = new TransferRetainedCoverageDto(TransferCoverageState.Available);
             var whole = await facade.GetTransferTimelineSnapshotAsync(
-                new(TransferCommandDirection.Upload, Limit: 1, IncludeScopeTotals: true), events, deadline.Token);
+                new(TransferDirection.Upload, Limit: 1, IncludeScopeTotals: true), events, deadline.Token);
             Assert.AreEqual(new TransferScopeTotalsDto(6, 1, available), whole.ScopeTotals);
             // A folder scope counts that folder, beyond the one row it shows.
-            var folder = await facade.GetTransferTimelineSnapshotAsync(new(TransferCommandDirection.Upload, Limit: 1,
+            var folder = await facade.GetTransferTimelineSnapshotAsync(new(TransferDirection.Upload, Limit: 1,
                 Username: "peer", GroupRef: groupRef, IncludeScopeTotals: true), events, deadline.Token);
             Assert.AreEqual(new TransferScopeTotalsDto(2, 1, available), folder.ScopeTotals);
             // A text filter narrows rows, folder totals and scope totals alike, stored or live.
-            var filtered = await facade.GetTransferTimelineSnapshotAsync(new(TransferCommandDirection.Upload, Limit: 10,
+            var filtered = await facade.GetTransferTimelineSnapshotAsync(new(TransferDirection.Upload, Limit: 10,
                 IncludeGroupSummaries: true, IncludeScopeTotals: true, FilterText: " ONE.bin "), events, deadline.Token);
             Assert.AreEqual(persistedId, filtered.Items.Single().TransferId);
             Assert.AreEqual((1L, 60L), (filtered.GroupSummaries!.Items.Single().FileCount, filtered.GroupSummaries.Items.Single().TransferredBytes));
             Assert.AreEqual(new TransferScopeTotalsDto(1, 1, available), filtered.ScopeTotals);
             await using var observation = facade.ObserveTransferTimelineAsync(
-                new(TransferCommandDirection.Upload, Limit: 1, Username: "peer", GroupRef: groupRef,
+                new(TransferDirection.Upload, Limit: 1, Username: "peer", GroupRef: groupRef,
                     IncludeGroupSummaries: true), events, deadline.Token).GetAsyncEnumerator();
             Assert.IsTrue(await observation.MoveNextAsync());
             Assert.AreEqual(System.Text.Json.JsonSerializer.Serialize(snapshot),
@@ -623,7 +623,7 @@ public sealed class ReadServiceTests
                 AddLive(Guid.Parse($"ffffffff-ffff-ffff-ffff-{index:000000000000}"), 1,
                     $@"Share\Queued{index}.bin", 100, 0,
                     Sockseek.Core.Transfers.Uploads.UploadTransferState.Queued);
-            var cancelledPage = await facade.GetTransfersAsync(new(Limit: 1, Direction: "Upload", TerminalOutcome: "Cancelled", Username: "peer", GroupRef: groupRef));
+            var cancelledPage = await facade.GetTransfersAsync(new(Limit: 1, Direction: TransferDirection.Upload, TerminalOutcome: TransferTerminalOutcome.Cancelled, Username: "peer", GroupRef: groupRef));
             Assert.AreEqual(cancelledId, cancelledPage.Items.Single().TransferId,
                 "A nonmatching queue prefix cannot hide a matching live group member.");
             Assert.IsNull(cancelledPage.NextCursor);
@@ -637,7 +637,7 @@ public sealed class ReadServiceTests
             }));
             await WaitForPersistedTransferAsync(persistence, hugeId);
             var readable = await facade.GetTransferTimelineSnapshotAsync(
-                new(TransferCommandDirection.Upload, Limit: 1, Username: "peer", GroupRef: groupRef,
+                new(TransferDirection.Upload, Limit: 1, Username: "peer", GroupRef: groupRef,
                     IncludeGroupSummaries: true), events, deadline.Token);
             Assert.AreEqual(1, readable.Items.Count);
             Assert.AreEqual(TransferCoverageState.Available, readable.RetainedCoverage.State);
@@ -650,7 +650,7 @@ public sealed class ReadServiceTests
                 { TransferId = storedOnly, Sequence = 3, RemotePath = @"Other\Stored.bin", GroupRef = "other folder" }));
             await WaitForPersistedTransferAsync(persistence, storedOnly);
             await using (var counting = facade.ObserveTransferTimelineAsync(
-                new(TransferCommandDirection.Upload, Limit: 1, IncludeScopeTotals: true), events, deadline.Token).GetAsyncEnumerator())
+                new(TransferDirection.Upload, Limit: 1, IncludeScopeTotals: true), events, deadline.Token).GetAsyncEnumerator())
             {
                 Assert.IsTrue(await counting.MoveNextAsync());
                 var start = counting.Current.ScopeTotals!;
@@ -828,7 +828,7 @@ public sealed class ReadServiceTests
                 Assert.IsNotNull(pending, "A visible transfer must not return 404 while its writes are held.");
                 CollectionAssert.AreEqual(new[] { retainedAttemptId, liveAttemptId },
                     pending.Items.Select(attempt => attempt.AttemptId).ToArray());
-                Assert.AreEqual("Started", pending.Items[0].State);
+                Assert.AreEqual(TransferAttemptState.Started, pending.Items[0].State);
                 Assert.IsNull(pending.NextAttemptNumber);
                 Assert.IsNull(await persistence.TransferHistory!.GetTransferAsync(transferId));
                 held.Rollback();
@@ -843,7 +843,7 @@ public sealed class ReadServiceTests
             Assert.AreEqual(75L, detail.Transfer.Progress.BytesTransferred);
             Assert.AreEqual(4, detail.Transfer.Status.AttemptCount);
             Assert.AreEqual(liveAttemptId, detail.LatestAttempt?.AttemptId);
-            Assert.AreEqual("Started", detail.LatestAttempt?.State);
+            Assert.AreEqual(TransferAttemptState.Started, detail.LatestAttempt?.State);
 
             // A second live retry must not hide the previous uncommitted one.
             live.UpdateUploadTransfer(upload with
@@ -861,14 +861,14 @@ public sealed class ReadServiceTests
             var first = await facade.GetTransferAttemptsAsync(transferId, 0, 1);
             Assert.IsNotNull(first);
             Assert.AreEqual(retainedAttemptId, first.Items.Single().AttemptId);
-            Assert.AreEqual("Failed", first.Items[0].State,
+            Assert.AreEqual(TransferAttemptState.Failed, first.Items[0].State,
                 "The durable successor must beat an older captured attempt revision.");
             Assert.AreEqual(Sockseek.Api.TransferFailureReason.FileUnavailable, first.Items[0].FailureReason);
             Assert.AreEqual(3, first.NextAttemptNumber);
             var second = await facade.GetTransferAttemptsAsync(transferId, first.NextAttemptNumber.GetValueOrDefault(), 1);
             Assert.IsNotNull(second);
             Assert.AreEqual(liveAttemptId, second.Items.Single().AttemptId);
-            Assert.AreEqual("Failed", second.Items[0].State);
+            Assert.AreEqual(TransferAttemptState.Failed, second.Items[0].State);
             Assert.AreEqual(4, second.NextAttemptNumber);
             var third = await facade.GetTransferAttemptsAsync(transferId, second.NextAttemptNumber.GetValueOrDefault(), 1);
             Assert.IsNotNull(third);
@@ -1301,7 +1301,7 @@ public sealed class ReadServiceTests
         DateTimeOffset createdAtUtc,
         TransferPhase phase)
         => new(id, 1,
-            new(null, null, "Upload", "SoulseekPeer", "peer", @"Share\File.bin", null),
+            new(null, null, TransferDirection.Upload, TransferSource.SoulseekPeer, "peer", @"Share\File.bin", null),
             new(phase, null, 0, false, TransferTerminalOutcome.None, Api.TransferFailureReason.None,
                 TransferCancellationSource.None),
             new(0, 100, null), new(createdAtUtc, null), CreatedAtUtc: createdAtUtc);

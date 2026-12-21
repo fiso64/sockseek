@@ -83,7 +83,7 @@ public sealed partial class TransferReadService(EngineStateStore live, DaemonRun
     private static HashSet<TransferGroupKeyDto> TransferGroups(IEnumerable<TransferStateDto> rows)
         => rows.Where(row => row.Identity.GroupRef is not null)
             .Select(row => new TransferGroupKeyDto(
-                Enum.Parse<TransferCommandDirection>(row.Identity.Direction, ignoreCase: true), row.Identity.Username, row.Identity.GroupRef!))
+                row.Identity.Direction, row.Identity.Username, row.Identity.GroupRef!))
             .ToHashSet();
 
     private async Task<TransferGroupSummariesResponseDto> ReadRequestedTransferGroupSummariesAsync(
@@ -133,7 +133,7 @@ public sealed partial class TransferReadService(EngineStateStore live, DaemonRun
                 && (scope.GroupRef is null || groupRef == scope.GroupRef);
 
         public bool Covers(TransferReadSnapshot row)
-            => Covers(row.Direction, row.Username, row.GroupRef) && row.MatchesText(FilterText);
+            => Covers(row.Direction.ToString(), row.Username, row.GroupRef) && row.MatchesText(FilterText);
 
         /// <summary>Count a live transfer in place of its stored row.</summary>
         public void Apply(TransferReadSnapshot row, TransferGroupMember? stored)
@@ -268,7 +268,7 @@ public sealed partial class TransferReadService(EngineStateStore live, DaemonRun
             .Where(summary => summary.FileCount > 0 && requested.Contains(summary.Key))
             .Select(summary => new TransferGroupSummaryDto(
                     new TransferGroupKeyDto(
-                        Enum.Parse<TransferCommandDirection>(summary.Key.Direction, ignoreCase: true),
+                        Enum.Parse<TransferDirection>(summary.Key.Direction, ignoreCase: true),
                         summary.Key.Username,
                         summary.Key.GroupRef),
                     summary.FileCount,
@@ -402,9 +402,8 @@ public sealed partial class TransferReadService(EngineStateStore live, DaemonRun
         DateTimeOffset created = transfer.Scheduling?.RequestedAtUtc
             ?? DateTimeOffset.UnixEpoch;
         return (!filter.TransferId.HasValue || transfer.TransferId == filter.TransferId.Value)
-            && (filter.Direction is null || EqualsFilter(transfer.Identity.Direction, filter.Direction))
-            && (filter.TerminalOutcome is null
-                || EqualsFilter(transfer.Status.TerminalOutcome.ToString(), filter.TerminalOutcome))
+            && (filter.Direction is null || transfer.Identity.Direction == filter.Direction)
+            && (filter.TerminalOutcome is null || transfer.Status.TerminalOutcome == filter.TerminalOutcome)
             && (filter.Username is null
                 || string.Equals(transfer.Identity.Username, filter.Username, StringComparison.Ordinal))
             && (filter.GroupRef is null
@@ -433,10 +432,9 @@ public sealed partial class TransferReadService(EngineStateStore live, DaemonRun
     }
 
     private static bool CanIncludeQueuedUploads(TransferQuery query)
-        => (query.Direction == null || EqualsFilter(query.Direction, "Upload"))
-            && (query.Source == null || EqualsFilter(query.Source, "SoulseekPeer"))
-            && (query.State == null || EqualsFilter(query.State, "Queued") || EqualsFilter(query.State, "QueuedLocally"))
-            && (query.TerminalOutcome == null || EqualsFilter(query.TerminalOutcome, "None"));
+        => query.Direction is not TransferDirection.Download
+            && (query.Phases is not { Count: > 0 } phases || phases.Contains(TransferPhase.QueuedLocally))
+            && query.TerminalOutcome is null or TransferTerminalOutcome.None;
 
     private static bool MatchesTransferFilter(
         TransferReadSnapshot row, TransferQuery query,
@@ -448,22 +446,17 @@ public sealed partial class TransferReadService(EngineStateStore live, DaemonRun
                 || created == cursor.CreatedAtUtc
                 && row.TransferId.CompareTo(cursor.Id) >= 0))
             return false;
-        return (!query.JobId.HasValue || row.JobId == query.JobId)
+        return (query.JobId is not { } job || row.JobId == job || row.GroupRef == job.ToString("D"))
             && (!query.WorkflowId.HasValue || row.WorkflowId == query.WorkflowId)
-            && (query.Direction == null || EqualsFilter(row.Direction, query.Direction))
-            && (query.Source == null || EqualsFilter(row.Source, query.Source))
-            && (query.State == null || EqualsFilter(row.State, query.State)
-                || EqualsFilter(query.State, "Queued") && TransferReadModel.IsQueued(row.State))
-            && (query.TerminalOutcome == null || EqualsFilter(row.TerminalOutcome.ToString(), query.TerminalOutcome))
+            && (query.Direction is null || row.Direction == query.Direction)
+            && (query.Phases is not { Count: > 0 } phases || phases.Contains(row.Phase))
+            && (query.TerminalOutcome is null || row.TerminalOutcome == query.TerminalOutcome)
             && (query.Username == null || string.Equals(row.Username, query.Username, StringComparison.Ordinal))
             && (query.GroupRef == null || string.Equals(row.GroupRef, query.GroupRef, StringComparison.Ordinal))
             && row.MatchesText(query.FilterText)
             && (!query.FromUtc.HasValue || created >= query.FromUtc.Value.ToUnixTimeMilliseconds())
             && (!query.ToUtc.HasValue || created <= query.ToUtc.Value.ToUnixTimeMilliseconds());
     }
-
-    private static bool EqualsFilter(string left, string right)
-        => string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
 
     private async Task<(TransferStateDto Transfer, TransferAttemptHistoryDto? LatestAttempt)?> GetHistoricalTransferAsync(
         Guid transferId,
@@ -546,7 +539,8 @@ public sealed partial class TransferReadService(EngineStateStore live, DaemonRun
 
     private static TransferAttemptHistoryDto ToAttempt(PersistedTransferAttempt attempt)
         => new(
-            attempt.Id, attempt.TransferId, attempt.AttemptNumber, attempt.Source, attempt.State,
+            attempt.Id, attempt.TransferId, attempt.AttemptNumber,
+            Enum.Parse<TransferSource>(attempt.Source, ignoreCase: true), Enum.Parse<TransferAttemptState>(attempt.State, ignoreCase: true),
             attempt.SourceUsername, attempt.SourcePath, attempt.OutputPath,
             attempt.StartedAtUtc, attempt.CompletedAtUtc,
             Enum.TryParse<TransferFailureReason>(attempt.FailureReason, out var reason) ? reason : TransferFailureReason.Unknown,

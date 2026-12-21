@@ -56,22 +56,51 @@ public sealed record DirectoryManifestPageDto(
     IReadOnlyList<DirectoryManifestEntryDto> Items,
     int? NextOrdinal);
 
+/// <summary>What said that a file or folder exists already.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<ServerExistingFileSource>))]
 public enum ServerExistingFileSource { CompletionHistory, Library, Destination, DownloadRecord }
 
+/// <summary>A job's one file, and how far it is.</summary>
 /// <param name="ExistingFileSource">What said a skipped file exists: a list's index, a music folder, the destination, or the server's record of its downloads.</param>
-/// <param name="RecordedAt">When the server's record says a skipped file was downloaded.</param>
+/// <param name="RecordedAtUtc">When the server's record says a skipped file was downloaded.</param>
+/// <param name="DownloadPath">Where the file is, on the daemon's machine.</param>
+/// <param name="Size">In bytes.</param>
+/// <param name="Reused">The file was taken over from an earlier attempt.</param>
 public sealed record FileDownloadStateDto(
     string? DownloadPath,
     long BytesTransferred,
-    long? FileSize,
+    long? Size,
     double? ProgressPercent,
     ServerExistingFileSource? ExistingFileSource = null,
     bool Reused = false,
-    DateTimeOffset? RecordedAt = null);
+    DateTimeOffset? RecordedAtUtc = null);
 
+/// <summary>How far a job that downloads a folder has come. The outcome is in the job's summary.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<DirectoryDownloadPhase>))]
+public enum DirectoryDownloadPhase
+{
+    /// <summary>No folder has been chosen yet.</summary>
+    Unresolved,
+    /// <summary>The chosen folder's file list is being read.</summary>
+    Resolving,
+    /// <summary>The files to download are known.</summary>
+    Planned,
+    Transferring,
+    /// <summary>The job has ended.</summary>
+    Ended,
+}
+
+/// <summary>The files of a job that downloads a folder, and how far they are.</summary>
+/// <param name="AttemptNumber">Which folder the job is on, counting from 1; it moves on when one fails.</param>
+/// <param name="DownloadPath">Where the folder is, on the daemon's machine.</param>
+/// <param name="FileCount">How many files are to be downloaded.</param>
+/// <param name="TerminalFileCount">How many of them have ended, in any way.</param>
+/// <param name="TotalKnownBytes">The files' size in bytes, without those of unknown size.</param>
+/// <param name="ExistingFileSource">For a skipped folder, what said that it exists.</param>
+/// <param name="ReusedFileCount">Files taken over from an earlier attempt.</param>
+/// <param name="RecordedAtUtc">For a skipped folder, when the server's record says it was downloaded.</param>
 public sealed record DirectoryDownloadStateDto(
-    string Phase,
+    DirectoryDownloadPhase Phase,
     int? AttemptNumber,
     string? DownloadPath,
     int FileCount,
@@ -86,7 +115,7 @@ public sealed record DirectoryDownloadStateDto(
     int SkippedFileCount = 0,
     int DownloadedFileCount = 0,
     int ReusedFileCount = 0,
-    DateTimeOffset? RecordedAt = null);
+    DateTimeOffset? RecordedAtUtc = null);
 
 /// <summary>
 /// Payload for extract jobs.
@@ -94,7 +123,7 @@ public sealed record DirectoryDownloadStateDto(
 /// <param name="ResultJobId">Semantic job produced and automatically processed by extraction.</param>
 public sealed record ExtractJobPayloadDto(
     string Input,
-    string? InputType,
+    ServerInputType? InputType,
     Guid? ResultJobId) : JobPayloadDto;
 
 /// <summary>
@@ -156,6 +185,8 @@ public sealed record ResultRejectionCount(ResultRejection Reason, int Count);
 /// <param name="Rejections">
 /// Present only when the job failed because no result matched: how many results each condition rejected.
 /// </param>
+/// <param name="CandidateCount">How many files the search found for the song.</param>
+/// <param name="LengthTolerance">How many seconds a file's length could differ from the song's.</param>
 public sealed record SongJobPayloadDto(
     SongQueryDto Query,
     int? CandidateCount,
@@ -168,6 +199,8 @@ public sealed record SongJobPayloadDto(
     IReadOnlyList<ResultRejectionCount>? Rejections = null,
     int? LengthTolerance = null) : JobPayloadDto;
 
+/// <summary>What a fallback download, such as yt-dlp, was taken from.</summary>
+/// <param name="Provider">The program that downloaded it.</param>
 public sealed record FallbackSourceDto(string Provider, string? Title = null, string? Reference = null);
 
 /// <summary>
@@ -179,6 +212,10 @@ public sealed record FallbackSourceDto(string Provider, string? Title = null, st
 /// <param name="ResolvedFolderPath">
 /// Folder path selected/downloaded by the album job, when known.
 /// </param>
+/// <param name="ResultCount">How many folders the search found for the album.</param>
+/// <param name="Rejections">Present only when the job failed because no folder matched: how many results each condition rejected.</param>
+/// <param name="MinTrackCount">The fewest tracks a folder could hold.</param>
+/// <param name="MaxTrackCount">The most tracks a folder could hold.</param>
 public sealed record AlbumJobPayloadDto(
     AlbumQueryDto Query,
     int ResultCount,
@@ -189,11 +226,13 @@ public sealed record AlbumJobPayloadDto(
     int? MinTrackCount = null,
     int? MaxTrackCount = null) : JobPayloadDto;
 
+/// <summary>Payload for a job that downloads one exact file.</summary>
 public sealed record RemoteFileJobPayloadDto(
     PeerFileTargetDto Target,
     IReadOnlyList<string> OutputPathComponents,
     FileDownloadStateDto File) : JobPayloadDto;
 
+/// <summary>Whether a folder job reads the folder from the peer or follows a plan of exact files.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<RemoteDirectorySourceKindDto>))]
 public enum RemoteDirectorySourceKindDto
 {
@@ -202,12 +241,12 @@ public enum RemoteDirectorySourceKindDto
 }
 
 /// <summary>Typed state for a peer-directory or exact resolved directory plan.</summary>
-/// <param name="SourceUsername">Exact peer for either source kind when known; null for plans without a single peer.</param>
-/// <param name="SourceFolderPath">Exact original remote folder path when an explicit peer directory or a resolved plan with known directory origin owns the selection; null for independent-file logical plans without a directory origin.</param>
+/// <param name="Username">Exact peer for either source kind when known; null for plans without a single peer.</param>
+/// <param name="FolderPath">Exact original remote folder path when an explicit peer directory or a resolved plan with known directory origin owns the selection; null for independent-file logical plans without a directory origin.</param>
 public sealed record RemoteDirectoryJobPayloadDto(
     RemoteDirectorySourceKindDto SourceKind,
-    string? SourceUsername,
-    string? SourceFolderPath,
+    string? Username,
+    string? FolderPath,
     DirectoryDownloadStateDto Directory,
     string? DisplayRoot = null) : JobPayloadDto;
 

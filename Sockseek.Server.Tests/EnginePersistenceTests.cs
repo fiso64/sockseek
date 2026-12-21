@@ -11,6 +11,7 @@ using Sockseek.Persistence.Read;
 using Sockseek.Api;
 using Sockseek.Server.Persistence;
 using Soulseek;
+using TransferDirection = Sockseek.Api.TransferDirection;
 
 namespace Sockseek.Server.Tests;
 
@@ -119,7 +120,7 @@ public sealed class EnginePersistenceTests
             Stream output = await ((Func<Task<Stream>>)args[2]!)();
             Assert.AreEqual(offset, output.Position);
             long end = firstPartial ? 4 : content.Length;
-            Transfer Snapshot(TransferStates state, long bytes) => new(TransferDirection.Download,
+            Transfer Snapshot(TransferStates state, long bytes) => new(Soulseek.TransferDirection.Download,
                 (string)args[0]!, (string)args[1]!, 1, state, announcedSize, offset, bytes);
             options.StateChanged?.Invoke((TransferStates.Queued, Snapshot(TransferStates.InProgress, offset)));
             options.ProgressUpdated?.Invoke((offset, Snapshot(TransferStates.InProgress, offset)));
@@ -449,7 +450,7 @@ public sealed class EnginePersistenceTests
 
         JobSummaryDto summary = HistoricalJobDtoMapper.ToSummary(persisted);
 
-        Assert.AreEqual(7, summary.Discovery.RawResultCount);
+        Assert.AreEqual(7, summary.Discovery.PublicFileCount);
         Assert.AreEqual(7, summary.Discovery.PublicFileCount);
         Assert.AreEqual(3, summary.Discovery.LockedFileCount);
         Assert.AreEqual(2, summary.Discovery.ObservedPeerCount);
@@ -562,6 +563,7 @@ public sealed class EnginePersistenceTests
         var fallbackPayload = (SongJobPayloadDto)HistoricalJobDtoMapper.ToPayload(retainedFallback);
         Assert.AreEqual(new FallbackSourceDto("Other provider", "Source title", "source-reference"), fallbackPayload.Fallback);
         Assert.AreEqual("/music/actual.opus", fallbackPayload.File.DownloadPath);
+        Assert.AreEqual("/music/actual.opus", HistoricalJobDtoMapper.ToDetail(retainedFallback, 0).OutputPath);
 
         var cancelledPayload = (SongJobPayloadDto)HistoricalJobDtoMapper.ToPayload(
             ToPersistedJob(mutations[cancelledSong.Id]));
@@ -582,9 +584,9 @@ public sealed class EnginePersistenceTests
         var directoryPayload = (RemoteDirectoryJobPayloadDto)HistoricalJobDtoMapper.ToPayload(
             ToPersistedJob(mutations[remoteDirectory.Id]));
         Assert.AreEqual(RemoteDirectorySourceKindDto.Resolved, directoryPayload.SourceKind);
-        Assert.AreEqual("Exact Peer", directoryPayload.SourceUsername);
-        Assert.IsNull(directoryPayload.SourceFolderPath);
-        Assert.AreEqual("planned", directoryPayload.Directory.Phase);
+        Assert.AreEqual("Exact Peer", directoryPayload.Username);
+        Assert.IsNull(directoryPayload.FolderPath);
+        Assert.AreEqual(DirectoryDownloadPhase.Planned, directoryPayload.Directory.Phase);
 
         var groupPayload = (AlbumGroupsJobPayloadDto)HistoricalJobDtoMapper.ToPayload(
             ToPersistedJob(mutations[albumGroups.Id]));
@@ -615,8 +617,8 @@ public sealed class EnginePersistenceTests
         Assert.IsFalse(mutation.PayloadJson!.Value!.Contains("ResolvedPlanSource", StringComparison.Ordinal));
         var payload = (RemoteDirectoryJobPayloadDto)HistoricalJobDtoMapper.ToPayload(
             ToPersistedJob(mutation));
-        Assert.AreEqual("Exact Peer", payload.SourceUsername);
-        Assert.AreEqual(@"Music\Album", payload.SourceFolderPath);
+        Assert.AreEqual("Exact Peer", payload.Username);
+        Assert.AreEqual(@"Music\Album", payload.FolderPath);
         Assert.AreEqual("Album", payload.DisplayRoot);
     }
 

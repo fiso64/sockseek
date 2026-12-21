@@ -86,7 +86,7 @@
     });
   });
 
-  const modified = (setting: Setting) => !!setting.stored || (setting.secret && setting.source === 'stored');
+  const modified = (setting: Setting) => !!setting.stored || (setting.secret && setting.source === 'Stored');
   // The server skips by its own record of downloads, so the settings of a list's index file are left out.
   // Lists still write and read that file; the configuration file sets these, and one shows here only while
   // a value is stored.
@@ -234,8 +234,8 @@
   const text = (setting: Setting) => setting.value?.text ?? '';
   const items = (setting: Setting) => setting.value?.items ?? [];
   const isOn = (setting: Setting) => text(setting) === 'true';
-  const long = (setting: Setting) => setting.type === 'list' || (setting.type === 'string' && !setting.choices);
-  const canToggle = (setting: Setting) => setting.type === 'bool' && !setting.locked && !pending.has(setting.name);
+  const long = (setting: Setting) => setting.type === 'List' || (setting.type === 'String' && !setting.choices);
+  const canToggle = (setting: Setting) => setting.type === 'Bool' && !setting.locked && !pending.has(setting.name);
   function toggle(setting: Setting): void {
     if (canToggle(setting)) void store(setting, { text: isOn(setting) ? 'false' : 'true' });
   }
@@ -247,7 +247,7 @@
     const value = field.value;
     // Emptying a field resets it. Only where that would bring a value back
     // (a configured or default text) is empty stored as the value itself.
-    const reset = value === '' && (setting.type !== 'string' || setting.secret || !underneath(setting)?.text);
+    const reset = value === '' && (setting.type !== 'String' || setting.secret || !underneath(setting)?.text);
     let stored = true;
     if (reset) { if (modified(setting)) stored = await store(setting, { unset: true }); }
     else if (value !== text(setting) || setting.secret) stored = await store(setting, { text: value });
@@ -271,15 +271,15 @@
     if (event.key === 'Enter') (event.currentTarget as HTMLElement).blur();
   }
   function readable(setting: Setting): string {
-    if (setting.secret) return setting.source === 'default' ? 'Not set' : 'Set';
-    if (setting.type === 'bool') return isOn(setting) ? 'On' : 'Off';
+    if (setting.secret) return setting.source === 'Default' ? 'Not set' : 'Set';
+    if (setting.type === 'Bool') return isOn(setting) ? 'On' : 'Off';
     return setting.value?.items?.join(', ') || text(setting) || '—';
   }
 
-  const lockReasons: Record<string, string> = {
-    operator: 'Set in the config file or on the command line.',
-    'command-line': 'Set on the daemon command line.',
-    configured: 'Set in the config file.',
+  const lockReasons: Record<NonNullable<Schema<'SettingLock'>>, string> = {
+    Operator: 'Set in the config file or on the command line.',
+    CommandLine: 'Set on the daemon command line.',
+    Configured: 'Set in the config file.',
   };
   // Why a setting is locked is on its lock; only a change that has no effect earns a line.
   function note(setting: Setting): string | null {
@@ -332,7 +332,7 @@
         <a class="choice" href={manualUrl()} target="_blank" rel="noopener" data-keyboard-item="documentation"><span>Documentation</span><Icon name="book" /></a>
       {/if}
     </nav>
-    {#if settings?.policy === 'prefer-config'}<p class="settings-policy">The config file takes precedence over changes made here.</p>{/if}
+    {#if settings?.policy === 'PreferConfig'}<p class="settings-policy">The config file takes precedence over changes made here.</p>{/if}
   </div>
 
   <div class="settings-list">
@@ -348,7 +348,7 @@
           {#each entries as setting (setting.name)}
             {@const id = `setting-${setting.name}`}
             {@const busy = pending.has(setting.name)}
-            {@const toggles = setting.type === 'bool' && !setting.locked}
+            {@const toggles = setting.type === 'Bool' && !setting.locked}
             {@const manual = settingManual[setting.name]}
             <!-- The switch is the keyboard control; the row is a larger target for the pointer. -->
             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
@@ -364,7 +364,7 @@
                   <code>{setting.name}</code>
                   {#if !setting.locked}
                     {#if !modified(setting)}
-                      {#if setting.source === 'file'}<small>config file</small>{/if}
+                      {#if setting.source === 'File'}<small>config file</small>{/if}
                     {:else}
                       {#if configured(setting) !== null}<small class="setting-configured" title={configured(setting)}>config file: {configured(setting)}</small>{/if}
                       {#if setting.restartRequired && restartPending}<small>applies after restart</small>{/if}
@@ -382,12 +382,12 @@
                 {#if setting.locked}
                   <span class="setting-readonly" {id} title={lockReasons[setting.locked]}>
                     <span class="setting-lock" role="img" aria-label={lockReasons[setting.locked]}><Icon name="lock" /></span><span class="setting-path"><bdi dir="ltr">{readable(setting)}</bdi></span></span>
-                {:else if setting.type === 'bool'}
+                {:else if setting.type === 'Bool'}
                   <button class="choice setting-switch" {id} type="button" role="switch" aria-label={title(setting)} aria-checked={isOn(setting)}
                     disabled={busy} onclick={() => toggle(setting)}>
                     <span class="switch large" class:on={isOn(setting)} aria-hidden="true"></span>
                   </button>
-                {:else if setting.type === 'list'}
+                {:else if setting.type === 'List'}
                   <div class="field-group setting-items">
                     {#each items(setting) as item, index (index)}
                       <div class="setting-item">
@@ -410,8 +410,8 @@
                     onchange={event => void storeText(setting, event.currentTarget)}></textarea>
                 {:else}
                   <input class="field" {id} disabled={busy} autocomplete="off" spellcheck="false"
-                    type={setting.secret ? 'password' : 'text'} inputmode={setting.type === 'int' ? 'numeric' : setting.type === 'number' ? 'decimal' : undefined}
-                    placeholder={setting.secret ? (setting.source === 'default' ? 'Not set' : 'Set — type to replace') : setting.default?.text ?? ''}
+                    type={setting.secret ? 'password' : 'text'} inputmode={setting.type === 'Int' ? 'numeric' : setting.type === 'Number' ? 'decimal' : undefined}
+                    placeholder={setting.secret ? (setting.source === 'Default' ? 'Not set' : 'Set — type to replace') : setting.default?.text ?? ''}
                     value={text(setting)} onkeydown={commitOnEnter} onchange={event => void storeText(setting, event.currentTarget)} />
                 {/if}
               </div>

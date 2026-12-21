@@ -36,14 +36,4 @@ internal static class SubmissionDtoMapper
             return new SubmissionDetailDto(ToSummary(submission), null, []);
         }
     }
-
-    public static DeleteSubmissionResponseDto ToDeleteResponse(SubmissionDeleteResult result)
-        => new(
-            result.SubmissionId,
-            result.AffectedSubmissionCount,
-            result.AffectedJobCount,
-            result.RejectedSubmissionCount,
-            result.RejectionReason == null
-                ? []
-                : [new ReasonCountDto(result.RejectionReason, result.RejectedSubmissionCount)]);
 }

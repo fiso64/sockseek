@@ -10,7 +10,7 @@ public static class LiveProtocol
     /// version to match: raise it whenever a response could no longer be read by an older
     /// client, including a new enum value.
     /// </summary>
-    public const int Version = 27;
+    public const int Version = 28;
     public const string HubPath = "api/events";
     public const string StateUpdateBatchMethod = "stateUpdateBatch";
     public const string SubscribeAllMethod = nameof(LiveClientInvocation.SubscribeAll);
@@ -274,7 +274,7 @@ public sealed record DiagnosticActivityDto(
 public sealed record ExtractionStartedActivityDto(
     int DisplayId,
     string Input,
-    string? InputType,
+    ServerInputType? InputType,
     string? Source) : ActivityPayloadDto;
 
 /// <summary>
@@ -287,7 +287,7 @@ public sealed record SessionChangedActivityDto(SoulseekClientStatusDto Session) 
 public sealed record DownloadAttemptFailedActivityDto(
     int DisplayId,
     string? Username,
-    string? RemotePath,
+    string? Filename,
     string OutputPath,
     int Attempt,
     int MaxAttempts,
@@ -297,7 +297,7 @@ public sealed record DownloadAttemptFailedActivityDto(
 public sealed record TrackBatchResolvedActivityDto(
     int DisplayId,
     bool IsNormal,
-    ServerPrintOption PrintOption,
+    JobRunMode RunMode,
     int PendingCount,
     int ExistingCount,
     int NotFoundCount) : ActivityPayloadDto;

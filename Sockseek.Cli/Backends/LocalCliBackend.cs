@@ -392,14 +392,14 @@ internal sealed class LocalCliBackend
 
         public DownloadSettings ResolveSettings(Job? sourceJob, Job followUp, SubmissionOptionsDto? options)
         {
-            if (followUp is RemoteFileJob or RemoteDirectoryJob)
-            {
-                if (options?.DownloadSettings is { } explicitPatch)
-                    RemoteTransferSettingsValidator.ValidateExplicitPatch(explicitPatch);
-                RemoteTransferSettingsValidator.ValidateExplicitNameFormat(owner.explicitCliDownloadSettings);
-            }
-            owner.settingsResolver.SetIsolatedJobOptions(followUp.Id, options);
+            owner.settingsResolver.SetJobOptions(followUp.Id, options);
             return owner.settingsResolver.Resolve(owner.defaultSubmitSettings ?? sourceJob!.Config!, followUp);
+        }
+
+        public void ValidateRequestedNameFormat(SubmissionOptionsDto? options)
+        {
+            RemoteTransferSettingsValidator.ValidateExplicitNameFormat(options?.DownloadSettings);
+            RemoteTransferSettingsValidator.ValidateExplicitNameFormat(owner.explicitCliDownloadSettings);
         }
 
         public void ApplyManualSelectionOptions(Job source, Job selected, SubmissionOptionsDto? options)

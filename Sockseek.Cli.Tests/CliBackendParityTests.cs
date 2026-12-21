@@ -218,7 +218,7 @@ public class CliBackendParityTests
             ]);
 
             var printOptions = new SubmissionOptionsDto(DownloadSettings: new DownloadSettingsPatchDto(
-                PrintOption: ServerPrintOption.Results | ServerPrintOption.Full));
+                RunMode: JobRunMode.SearchOnly));
             var printSettings = CreateDownloadSettings(ctx.OutputDir);
             printSettings.PrintOption = PrintOption.Results | PrintOption.Full;
             Task<JobSummaryDto> Submit(string mode, SubmissionOptionsDto options) => mode switch
@@ -606,7 +606,7 @@ public class CliBackendParityTests
                                 ? new AlbumFolderDownloadSelectionDto(
                                     Files: [bucket.Folders[0].Files!.Single(file =>
                                         file.Filename.EndsWith("Third.mp3", StringComparison.Ordinal)).Ref],
-                                    ExactFiles: true, SkipTrackCountVerification: true)
+                                    SkipTrackCountVerification: true)
                                 : null),
                         ctx.Token))?.SingleOrDefault();
                     Console.WriteLine($"CLI album selection {ctx.Name}: exact={exactSelection}, "
@@ -641,7 +641,7 @@ public class CliBackendParityTests
                                 FolderSelection: new AlbumFolderDownloadSelectionDto(
                                     Files: [bucket.Folders[0].Files!.Single(file =>
                                         file.Filename.EndsWith("Third.mp3", StringComparison.Ordinal)).Ref],
-                                    ExactFiles: true, SkipTrackCountVerification: true)), ctx.Token))?.SingleOrDefault();
+                                    SkipTrackCountVerification: true)), ctx.Token))?.SingleOrDefault();
                         Assert.IsNotNull(repeated, ctx.Name);
                         Assert.AreEqual(download.JobId, repeated.JobId, ctx.Name);
                         var repeatedDetail = await BackendTestWaiter.UntilAsync(ctx.Backend,
@@ -736,7 +736,7 @@ public class CliBackendParityTests
                         FolderSelection: exactSelectionWithOutputOverride
                             ? new AlbumFolderDownloadSelectionDto(
                                 Files: [folders.Items[0].Files!.Single(file => file.Filename.EndsWith("Track Two.mp3", StringComparison.Ordinal)).Ref],
-                                ExactFiles: true, SkipTrackCountVerification: true)
+                                SkipTrackCountVerification: true)
                             : null,
                         RequestedMode: generalMode ? ExtractionMode.General : null),
                     ctx.Token))?.SingleOrDefault();
@@ -1475,7 +1475,7 @@ public class CliBackendParityTests
         => ctx.Backend.SubmitJobAsync(
             new ExtractJobDraftDto(
                 listPath,
-                InputType: "List",
+                InputType: ServerInputType.List,
                 ResultDownloadBehavior: new DownloadBehaviorPolicyDto(
                     Album: DownloadBehavior.Manual,
                     AlbumGroups: DownloadBehavior.Manual)), new SubmissionOptionsDto(),
@@ -1687,6 +1687,14 @@ public class CliBackendParityTests
             {
                 var root = engine.GetJob(submitted.JobId)
                     ?? throw new AssertFailedException("The completed local job is missing.");
+                // The API carries only the run mode; like a remote run, the CLI prints in its own format.
+                void UseFormat(Job job)
+                {
+                    if (job.Config != null) job.Config.PrintOption = settings.PrintOption;
+                    foreach (Job child in job switch { JobList list => list.Jobs, ExtractJob { Result: { } result } => [result], _ => [] })
+                        UseFormat(child);
+                }
+                UseFormat(root);
                 using (Printing.RedirectOutput(output))
                     Assert.IsTrue(PrintOutputRenderer.PrintRequestedOutput(new JobList("print", [root]),
                         workflowId => engine.GetPeerFailureCounts(workflowId)));

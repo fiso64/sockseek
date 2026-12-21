@@ -87,7 +87,7 @@ public sealed class SearchViewCoordinatorTests
                 Assert.AreEqual(SearchViewRetentionState.Incomplete, retained.RetentionState);
                 var files = (historical.GetFiles(retained.ViewId, retained.Revision, null, 500, cancellationToken: CancellationToken.None))!.Items;
                 CollectionAssert.AreEquivalent(new[] { @"Music\Track-1.flac", @"Music\Track-3.flac" },
-                    files.Select(file => file.RemoteFilename).ToArray());
+                    files.Select(file => file.Filename).ToArray());
             }
             finally { await restarted.StopAsync(); }
         }
@@ -310,7 +310,7 @@ public sealed class SearchViewCoordinatorTests
             Assert.IsFalse(await observation.MoveNextAsync());
             var files = (views.GetFiles(created.ViewId, terminal.Revision, null, 500, cancellationToken: timeout.Token))!;
             CollectionAssert.AreEquivalent(new[] { @"Music\Track-one.flac", @"Music\Track-two.flac" },
-                files.Items.Select(file => file.RemoteFilename).ToArray());
+                files.Items.Select(file => file.Filename).ToArray());
             try { await failure.Task.WaitAsync(TimeSpan.FromSeconds(5)); }
             finally { persistence.SearchSourceChanged -= CompletionLost; }
             var retained = (await persistence.SearchHistory!.GetRawResultsAsync(source.JobId, 0, 500))!;
@@ -499,14 +499,14 @@ public sealed class SearchViewCoordinatorTests
                 {
                     var page = (await api.GetSearchViewDirectoriesAsync(before.ViewId, before.Revision, cursor, 1, order))!;
                     Assert.AreEqual(before.ViewId, page.Revision.ViewId);
-                    peers.AddRange(page.Items.Select(item => item.Peer.Username));
+                    peers.AddRange(page.Items.Select(item => item.Ref.Username));
                     cursor = page.NextCursor;
                 }
                 else
                 {
                     var page = (await api.GetSearchViewFilesAsync(before.ViewId, before.Revision, cursor, 1, order))!;
                     Assert.AreEqual(before.ViewId, page.Revision.ViewId);
-                    peers.AddRange(page.Items.Select(item => item.Peer.Username));
+                    peers.AddRange(page.Items.Select(item => item.Username));
                     cursor = page.NextCursor;
                 }
                 firstCursor ??= cursor;
@@ -607,7 +607,7 @@ public sealed class SearchViewCoordinatorTests
             Assert.AreEqual(active.Counters, resumed.Counters);
             var resumedFiles = (views.GetFiles(unread.ViewId, resumed.Revision, null, 500, cancellationToken: CancellationToken.None))!.Items;
             Assert.AreEqual(3, resumedFiles.Count);
-            Assert.AreEqual(first.Ref, resumedFiles.Single(file => file.Peer.Username == "Péér A").Ref);
+            Assert.AreEqual(first.Ref, resumedFiles.Single(file => file.Username == "Péér A").Ref);
             var activeFiles = (views.GetFiles(active.ViewId, active.Revision, null, 500, cancellationToken: CancellationToken.None))!.Items;
             CollectionAssert.AreEqual(activeFiles.Select(file => file.Ref).ToArray(), resumedFiles.Select(file => file.Ref).ToArray(),
                 "Evicting a working kernel must preserve this View's workflow-local ranking facts.");
@@ -804,7 +804,7 @@ public sealed class SearchViewCoordinatorTests
                 Assert.AreEqual(ShareVisibility.Mixed, alpha.Representative.Visibility);
                 var children = (views.GetDirectoryFiles(view.ViewId, alpha.Representative.Ref.Ref, view.Revision, null, 10, CancellationToken.None))!.Items;
                 Assert.AreEqual(3, children.Count);
-                string Ref(string path) => children.Single(child => child.File.RemoteFilename == path).Ref;
+                string Ref(string path) => children.Single(child => child.File.Filename == path).Ref;
                 var chosen = new Dictionary<string, string> { [alpha.Ref] = alpha.Representative.Ref.Ref };
                 if (!allExcept) chosen[beta.Ref] = beta.Representative.Ref.Ref;
                 var files = new Dictionary<string, RefSelectionExpressionDto>
@@ -1053,10 +1053,10 @@ public sealed class SearchViewCoordinatorTests
                 replay.JobId, new CreateSearchViewRequestDto(), CancellationToken.None);
             Assert.IsNotNull(replayView);
             Assert.AreEqual(SearchViewProjectionKind.TrackGroups, replayView.Kind);
-            DeleteSubmissionResponseDto archive = await queries.DeleteSubmissionAsync(
+            var archive = await queries.DeleteSubmissionAsync(
                 accepted.Display.SubmissionId!.Value, CancellationToken.None);
             Assert.AreEqual(1, archive.RejectedSubmissionCount);
-            Assert.AreEqual("nonterminal-jobs", archive.RejectionReasons.Single().Reason);
+            Assert.AreEqual("nonterminal-jobs", archive.RejectionReason);
         }
         finally
         {
@@ -1120,7 +1120,7 @@ public sealed class SearchViewCoordinatorTests
                 var directories = (views.GetDirectories(refined.ViewId, updated.Summary.Revision, null, 10, cancellationToken: CancellationToken.None))!;
                 var files = (views.GetDirectoryFiles(refined.ViewId, directories.Items.Single().Ref.Ref, updated.Summary.Revision, null, 10, CancellationToken.None))!;
                 CollectionAssert.AreEquivalent(new[] { @"Folder\NewCached.txt", @"Folder\NewLate.txt" },
-                    files.Items.Select(item => item.File.RemoteFilename).ToArray());
+                    files.Items.Select(item => item.File.Filename).ToArray());
                 Assert.AreEqual(1, browseCount, "Replaying retained observations must not browse the peer again.");
             }
             finally { release.TrySetResult(); await app.StopAsync(); }
@@ -1213,7 +1213,7 @@ public sealed class SearchViewCoordinatorTests
             Assert.AreEqual(1L, summary.Counters.PreferredFileCount);
             SearchViewPageDto<SearchViewFileDto> page = (views.GetFiles(view.ViewId, revision, null, 10, cancellationToken: CancellationToken.None))!;
             Assert.AreEqual(1, page.Items.Count);
-            Assert.AreEqual(@"Music\Track.flac", page.Items[0].RemoteFilename);
+            Assert.AreEqual(@"Music\Track.flac", page.Items[0].Filename);
             Assert.AreEqual(SearchPreferenceTier.Preferred, page.Items[0].PreferenceTier);
             var completed = ObserveNext(views, view.ViewId);
             try
@@ -1278,7 +1278,7 @@ public sealed class SearchViewCoordinatorTests
                 Assert.AreEqual(historical.ViewId, id);
                 SearchViewPageDto<SearchViewFileDto> historicalPage = (historicalViews.GetFiles(historical.ViewId, historicalRevision, null, 10, cancellationToken: CancellationToken.None))!;
                 Assert.AreEqual(1, historicalPage.Items.Count);
-                Assert.AreEqual(@"Music\Track.mp3", historicalPage.Items[0].RemoteFilename);
+                Assert.AreEqual(@"Music\Track.mp3", historicalPage.Items[0].Filename);
             }
             finally
             {
@@ -1415,17 +1415,17 @@ public sealed class SearchViewCoordinatorTests
                 // Soulseek identities stay exact through grouping/refinement:
                 // these peers differ only by case, and the path contains Unicode.
                 CollectionAssert.AreEquivalent(new[] { "first-peer", "FIRST-PEER" },
-                    files.Select(file => file.Peer.Username).Distinct(StringComparer.Ordinal).ToArray());
-                Assert.IsTrue(files.All(file => file.RemoteFilename is
+                    files.Select(file => file.Username).Distinct(StringComparer.Ordinal).ToArray());
+                Assert.IsTrue(files.All(file => file.Filename is
                     @"Música\Artist\Album\01 - Track.flac" or @"Música\Artist\Album\01 - Track.mp3"));
                 // Album quality conditions admit the whole mixed folder; the
                 // other projections filter individual files. Preference tiers
                 // still describe each file's public preferred-condition facts.
                 if (!albumMode)
-                    Assert.IsTrue(files.All(file => file.RemoteFilename.EndsWith("." + format, StringComparison.Ordinal)));
+                    Assert.IsTrue(files.All(file => file.Filename.EndsWith("." + format, StringComparison.Ordinal)));
                 foreach (SearchViewFileDto file in files)
-                    Assert.AreEqual(file.Peer.Username == "first-peer"
-                        && file.RemoteFilename.EndsWith("." + format, StringComparison.Ordinal)
+                    Assert.AreEqual(file.Username == "first-peer"
+                        && file.Filename.EndsWith("." + format, StringComparison.Ordinal)
                             ? SearchPreferenceTier.Preferred : SearchPreferenceTier.Other,
                         file.PreferenceTier);
                 liveRows[view.ViewId] = ConditionRowSnapshots(files);
@@ -1456,11 +1456,11 @@ public sealed class SearchViewCoordinatorTests
                 Assert.AreEqual(albumMode ? 6L : 3L, view.Counters.ProjectedFileCount);
                 Assert.AreEqual(2L, view.Counters.PreferredFileCount);
                 SearchViewFileDto[] rows = await ReadConditionFilesAsync(views, view);
-                SearchViewFileDto[] unknown = rows.Where(file => file.Peer.Username == "missing-metadata").ToArray();
+                SearchViewFileDto[] unknown = rows.Where(file => file.Username == "missing-metadata").ToArray();
                 Assert.AreEqual(albumMode ? 2 : 1, unknown.Length);
                 foreach (SearchViewFileDto file in unknown)
                 {
-                    Assert.IsNull(file.File.BitRate);
+                    Assert.IsNull(file.File.Bitrate);
                     Assert.IsNull(file.File.SampleRate);
                     Assert.IsNull(file.File.Length);
                 }
@@ -1483,7 +1483,7 @@ public sealed class SearchViewCoordinatorTests
                     null => ["first-peer", "FIRST-PEER", "missing-metadata"],
                 };
                 CollectionAssert.AreEquivalent(expectedPeers,
-                    rows.Select(file => file.Peer.Username).Distinct(StringComparer.Ordinal).ToArray());
+                    rows.Select(file => file.Username).Distinct(StringComparer.Ordinal).ToArray());
                 Assert.AreEqual((long)expectedPeers.Length * (albumMode ? 2 : 1), view.Counters.ProjectedFileCount);
                 Assert.AreEqual(preferred is false || necessary is false ? 1L : 2L, view.Counters.PreferredFileCount);
                 var selection = (views.Selections.CountSelection(view.ViewId, new CountSearchViewSelectionRequestDto(view.Revision,
@@ -1501,7 +1501,7 @@ public sealed class SearchViewCoordinatorTests
                 Assert.AreEqual(0L, selection.LockedFileCount);
                 if (preferred is false)
                 {
-                    SearchViewFileDto unknown = rows.First(file => file.Peer.Username == "missing-metadata");
+                    SearchViewFileDto unknown = rows.First(file => file.Username == "missing-metadata");
                     Assert.AreEqual(SearchPreferenceTier.Other, unknown.PreferenceTier);
                     CollectionAssert.Contains(unknown.UnsatisfiedPreferredConditions.ToArray(), SearchPreferenceCondition.Bitrate);
                     CollectionAssert.Contains(unknown.UnsatisfiedPreferredConditions.ToArray(), SearchPreferenceCondition.SampleRate);
@@ -1532,7 +1532,7 @@ public sealed class SearchViewCoordinatorTests
                 new(completedView.Revision, committedSelection, Options: selectedOptions), CancellationToken.None)!.Variants.Single();
             Assert.AreEqual(albumMode ? ServerJobKind.Album : expectedMode == "song" ? ServerJobKind.Song : ServerJobKind.RemoteDirectory, defaults.JobKind);
             Assert.AreEqual(5432, defaults.Settings.Values.Search!.MaxStaleTime);
-            CollectionAssert.AreEqual(new[] { new AppliedProfileDto("selection", "automatic"), new AppliedProfileDto("download", "selected") }, defaults.AppliedProfiles.ToArray());
+            CollectionAssert.AreEqual(new[] { new AppliedProfileDto("selection", ProfileSource.Automatic), new AppliedProfileDto("download", ProfileSource.Selected) }, defaults.AppliedProfiles.ToArray());
             var receipt = (await views.Selections.CommitSelectionAsync(flac.ViewId,
                 new(completedView.Revision, committedSelection, Guid.NewGuid(), Options: selectedOptions,
                     UseRepresentativeWhenUnchosen: kind is SearchViewProjectionKind.TrackGroups or SearchViewProjectionKind.AlbumGroups), CancellationToken.None))!;
@@ -1968,7 +1968,7 @@ public sealed class SearchViewCoordinatorTests
             Assert.AreEqual(1L, first.Counters.ProjectedFileCount);
             SearchViewPageDto<SearchViewFileDto> firstPage = (views.GetFiles(view.ViewId, firstRevision, cursor: null, limit: 10, cancellationToken: CancellationToken.None))!;
             Assert.AreEqual(1, firstPage.Items.Count);
-            Assert.AreEqual("first", firstPage.Items[0].Peer.Username);
+            Assert.AreEqual("first", firstPage.Items[0].Username);
             Assert.AreEqual(ResultRejection.None, firstPage.Items[0].NecessaryRejection);
             SearchViewSummaryDto firstDirectorySummary = (views.Get(directoryView.ViewId, CancellationToken.None))!;
             Assert.AreEqual(1L, firstDirectorySummary.Counters.TopLevelItemCount);
@@ -2242,23 +2242,16 @@ public sealed class SearchViewCoordinatorTests
                 .Where(item => item.Visibility != ShareVisibility.Locked)
                 .Select(item => item.Ref.Ref).ToArray();
             Assert.AreEqual(2, publicDirectoryRefs.Length);
-            var incompatibleOptions = (await views.Selections.CommitSelectionAsync(
-                directoryView.ViewId,
-                new CommitSearchViewSelectionRequestDto(
-                    secondDirectorySummary.Revision,
-                    new RefSelectionExpressionDto(RefSelectionMode.Only, publicDirectoryRefs),
-                    Guid.NewGuid(),
-                    Options: new SubmissionOptionsDto(
-                        DownloadSettings: new DownloadSettingsPatchDto(
-                            Search: new SearchSettingsPatchDto(NoBrowseFolder: true)))),
-                CancellationToken.None))!;
-            Assert.AreEqual(0L, incompatibleOptions.SubmittedCount);
-            Assert.AreEqual(2L, incompatibleOptions.RejectedCount,
-                "An ordinary directory transfer must not silently ignore a music-only download option.");
-            Assert.AreEqual(2L, incompatibleOptions.RejectionReasons.Single().Count,
-                "Repeated errors share one counted explanation.");
-            StringAssert.Contains(incompatibleOptions.RejectionReasons.Single().Message!, "Search",
-                "The caller needs the incompatible setting, not just an invalid-item code.");
+            CommitSearchViewSelectionRequestDto WithOptions(DownloadSettingsPatchDto settings) => new(
+                secondDirectorySummary.Revision,
+                new RefSelectionExpressionDto(RefSelectionMode.Only, publicDirectoryRefs),
+                Guid.NewGuid(), Options: new SubmissionOptionsDto(DownloadSettings: settings));
+            await Assert.ThrowsExactlyAsync<Sockseek.Core.Services.UnsupportedNameFormatVariableException>(() =>
+                views.Selections.CommitSelectionAsync(directoryView.ViewId,
+                    WithOptions(new(Output: new OutputSettingsPatchDto(NameFormat: "{artist}"))), CancellationToken.None));
+            var musicOptions = (await views.Selections.CommitSelectionAsync(directoryView.ViewId,
+                WithOptions(new(Search: new SearchSettingsPatchDto(NoBrowseFolder: true))), CancellationToken.None))!;
+            Assert.AreEqual(2L, musicOptions.SubmittedCount, "Options are for the picks they apply to.");
             var retainedOnly = await app.Services.GetRequiredService<PersistenceCoordinator>()
                 .Submissions!.GetSubmissionAsync(onlyDirectoryReceipt.SubmissionId!.Value, CancellationToken.None);
             var onlyRoot = (Sockseek.Core.Jobs.RemoteDirectoryJob)Sockseek.Core.Planning.SubmissionSpecificationCodec
@@ -2501,7 +2494,7 @@ public sealed class SearchViewCoordinatorTests
             SearchViewSubfolderTotalsDto cutOff = firstChildPage.PartialSubfolders!.Single();
             Assert.AreEqual("Nested", cutOff.RelativePath);
             Assert.AreEqual(3L, cutOff.FileCount);
-            Assert.AreEqual(3 * firstChildPage.Items.Single().File.File.Size, cutOff.SizeBytes);
+            Assert.AreEqual(3 * firstChildPage.Items.Single().File.File.Size, cutOff.Size);
 
             var nested = new SearchViewDirectoryPathRuleDto(root.Ref.Ref, "Nested", true);
             var nestedSelection = new RefSelectionExpressionDto(RefSelectionMode.Only, []);

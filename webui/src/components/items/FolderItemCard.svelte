@@ -11,7 +11,7 @@
   import { contextMenu, copyEntry, type MenuEntries } from '../../lib/menu.svelte';
   import { folderItemIconPaths } from '../../app/icons';
   import type { FolderItemFile, TransferPresentation } from '../../domains/presentation/items';
-  import { audioSummary, basename, formatBytes, formatLength, isBusyTransfer, isTerminalTransfer, folderNameStart } from '../../domains/presentation/items';
+  import { audioSummary, basename, formatBytes, formatLength, isBusyTransfer, isTerminalTransfer, folderNameStart, nextSourceJob } from '../../domains/presentation/items';
   import { buildFolderTreeRows, type FolderTreeNode } from '../../domains/presentation/folder-tree';
   import { fileTypeMark as typeMark } from '../../domains/presentation/file-types';
 
@@ -33,7 +33,7 @@
     trackCount?: number | null;
     filesComplete?: boolean;
     /** Totals of the subfolders the loaded files end inside. Given these, every other subfolder is complete. */
-    partialSubfolders?: readonly { relativePath: string; fileCount: number | string; sizeBytes: number | string }[] | null;
+    partialSubfolders?: readonly { relativePath: string; fileCount: number | string; size: number | string }[] | null;
     fileLayout?: 'sections' | 'tree';
     dataStateLabel?: string;
     contentsState?: 'partial' | 'retrieving' | 'complete' | 'failed';
@@ -135,16 +135,16 @@
   // Transfer rows are separate grids; these counts give them the same columns (app.css).
   let transferColumns = $derived.by(() => {
     if (!transfer) return undefined;
-    let audio = 0, length = 0, size = 2, retry = false;
+    let audio = 0, length = 0, size = 2, twoActions = false;
     for (const file of files) {
       if (file.audio) {
         audio = Math.max(audio, audioSummary(file.audio).length);
         length = Math.max(length, formatLength(file.audio.lengthSeconds).length);
       }
       if (!file.sizeUnknown) size = Math.max(size, formatBytes(file.sizeBytes).length);
-      retry ||= Boolean(onretryfile && file.transfer?.record?.status.canRetry);
+      twoActions ||= Boolean((onretryfile && file.transfer?.record?.status.canRetry) || nextSourceJob(file.transfer, 'song'));
     }
-    return { audio, length, size, retry };
+    return { audio, length, size, twoActions };
   });
   // A job's heading carries its state label, which a press anywhere on the heading opens.
   let summaryOpensDetails = $derived(Boolean(transfer?.job) && !(selectable && !locked));
@@ -187,7 +187,7 @@
       holder = next;
     }
     const { file } = holder.files[0]!;
-    const remote = file.transfer?.record?.identity.remotePath ?? file.transfer?.target?.filename ?? file.sourcePath;
+    const remote = file.transfer?.record?.identity.filename ?? file.transfer?.target?.filename ?? file.sourcePath;
     if (!remote) return undefined;
     const parts = (path: string) => path.split(/[\\/]+/).filter(Boolean).length;
     let end = remote.length;
@@ -211,7 +211,7 @@
   let subfoldersKnown = $derived(filesComplete || partialSubfolders != null);
   function subfolderTotals(node: FolderTreeNode): { fileCount: number; sizeBytes: number } {
     const total = filesComplete ? undefined : partialSubfolders?.find(folder => folder.relativePath === node.relativePath);
-    return total ? { fileCount: Number(total.fileCount), sizeBytes: Number(total.sizeBytes) } : node;
+    return total ? { fileCount: Number(total.fileCount), sizeBytes: Number(total.size) } : node;
   }
 
   function subfolderSizeTitle(node: FolderTreeNode): string | undefined {
@@ -346,7 +346,7 @@
   </div>
 
   <div class="folder-files-table" class:transfer-files={Boolean(transfer)}
-    class:has-audio={Boolean(transferColumns?.audio)} class:has-file-actions={Boolean(transfer && fileActions)} class:has-retry={transferColumns?.retry}
+    class:has-audio={Boolean(transferColumns?.audio)} class:has-file-actions={Boolean(transfer && fileActions)} class:has-two-actions={transferColumns?.twoActions}
     style:--transfer-audio-ch={transferColumns?.audio} style:--transfer-length-ch={transferColumns?.length} style:--transfer-size-ch={transferColumns?.size}>
     {#each buildFolderTreeRows(files, selectedFileIds, fileLayout) as row (row.key)}
       {#if row.kind === 'folder'}

@@ -13,8 +13,8 @@
       { id: 'jobs', title: 'Delete all completed download jobs', category: 'Downloads' },
     ] },
     { id: 'transfers', title: 'Transfer history', actions: [
-      { id: 'downloads', title: 'Delete all completed downloads', direction: 'download' },
-      { id: 'uploads', title: 'Delete all completed uploads', direction: 'upload' },
+      { id: 'downloads', title: 'Delete all completed downloads', direction: 'Download' },
+      { id: 'uploads', title: 'Delete all completed uploads', direction: 'Upload' },
     ] },
   ] as const;
   type Action = typeof groups[number]['actions'][number];
@@ -37,7 +37,7 @@
       } else {
         const receipt = await daemonApi.removeTransfers(action.direction, {});
         const failed = Number(receipt.failedCount) + Number(receipt.rejectedCount);
-        result = `${formatCount(receipt.succeededCount)} ${action.direction}s removed.${failed ? ` ${formatCount(failed)} could not be removed.` : ''}`;
+        result = `${formatCount(receipt.succeededCount)} ${action.direction.toLowerCase()}s removed.${failed ? ` ${formatCount(failed)} could not be removed.` : ''}`;
       }
       confirming = null;
     } catch (cause) { error = cause instanceof Error ? cause.message : 'Cleanup failed.'; }

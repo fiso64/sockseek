@@ -144,7 +144,7 @@ public class SettingsPatchTests
         after.Output.IncompleteAlbumAction.Path = null;
         after.Search.NecessaryCond.Formats = ["flac"];
         after.Output.WriteIndex = false;
-        after.AppliedProfiles.Add(new("runtime-only", "automatic"));
+        after.AppliedProfiles.Add(new("runtime-only", ProfileSource.Automatic));
 
         RoundTrip(SettingsPatch.Difference(before, after)!).ApplyTo(before);
 
@@ -160,7 +160,7 @@ public class SettingsPatchTests
         ])!;
         var first = new DownloadSettings();
         patch.ApplyTo(first);
-        first.AppliedProfiles.Add(new("one", "automatic"));
+        first.AppliedProfiles.Add(new("one", ProfileSource.Automatic));
         var clone = SettingsCloner.Clone(first);
         clone.Output.OnComplete!.Add("-- clone");
         clone.Search.NecessaryCond.Formats![0] = "mp3";

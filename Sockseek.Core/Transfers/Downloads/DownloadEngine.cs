@@ -72,14 +72,12 @@ public class DownloadEngine : IDisposable, IAsyncDisposable
     public Job? GetJob(int displayId) => _jobs.GetJob(displayId);
     public IReadOnlyList<Job> GetJobsByWorkflow(Guid workflowId) => _jobs.GetJobsByWorkflow(workflowId);
 
+    /// <summary>
+    /// Cancels the job of one file. No other source is tried for it, and an
+    /// album or folder goes on with its other files.
+    /// </summary>
     public bool TryCancelTransfer(Guid transferId)
-    {
-        if (!_activeDownloads.TryGet(transferId, out var download))
-            return false;
-        download.UserCancelled = true;
-        download.Cts.Cancel();
-        return true;
-    }
+        => _activeDownloads.TryGet(transferId, out var download) && CancelJob(download.Owner.Id);
 
     public bool TryNextCandidate(Guid jobId)
     {
@@ -334,7 +332,7 @@ public class DownloadEngine : IDisposable, IAsyncDisposable
         Events.TransferCompleted += change => MusicFolderScans.Changed(change.FinalLocalPath);
         Events.TransferFailed += change =>
         {
-            if (change.Transfer.Source == TransferSnapshotSource.SoulseekPeer
+            if (change.Transfer.Source == TransferSource.SoulseekPeer
                 && change.Reason is (TransferFailureReason.PeerFailure or TransferFailureReason.Denied or TransferFailureReason.Stale
                     or TransferFailureReason.TimedOut or TransferFailureReason.FileChanged or TransferFailureReason.ConnectionFailed)
                 && change.Transfer.Username is { } username)
@@ -415,8 +413,6 @@ public class DownloadEngine : IDisposable, IAsyncDisposable
             _workflowLifetime = new WorkflowLifetimeCoordinator(
                 _jobs.GetJobsByWorkflow,
                 _manualSelections.HasResumableState,
-                workflowId => (_jobSettingsResolver as IWorkflowSettingsLifetime)
-                    ?.CaptureWorkflowVersion(workflowId) ?? 0,
                 RetireWorkflow);
         }
     }
@@ -675,8 +671,7 @@ public class DownloadEngine : IDisposable, IAsyncDisposable
 
     private void RetireWorkflow(
         Guid workflowId,
-        IReadOnlyList<Job> registeredJobs,
-        long settingsVersion)
+        IReadOnlyList<Job> registeredJobs)
     {
         _executionContext.EmitAutoProfileFinalSummary(workflowId);
         Events.RaiseWorkflowRetired(workflowId, registeredJobs.Count);
@@ -691,8 +686,8 @@ public class DownloadEngine : IDisposable, IAsyncDisposable
         _peerFailures.RetireWorkflow(workflowId);
         _runtime.Files.RetireWorkflow(workflowId);
         _sourceMutations.RetireWorkflow(workflowId);
-        if (_jobSettingsResolver is IWorkflowSettingsLifetime settingsLifetime)
-            settingsLifetime.RetireWorkflow(workflowId, allJobIds, settingsVersion);
+        (_jobSettingsResolver as ISubmissionSettingsLifetime)?.Retire(
+            registeredJobs.Select(job => job.SubmissionId).OfType<Guid>().Distinct(), allJobIds);
     }
 
     private void FailActiveWorkflowJobs(Job rootJob, Exception exception)

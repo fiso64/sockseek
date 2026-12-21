@@ -166,6 +166,7 @@ internal sealed class JobState
                 FailureMessage = "Infrastructure failure: " + reason,
                 FailureDetail = detail,
                 CanCancel = false,
+                CanTryNext = false,
                 Revision = job.Revision + 1,
             })
             .ToList();
@@ -277,7 +278,7 @@ internal sealed class JobState
             listProjections.GetValueOrDefault(jobId)?.Summary,
             groupProjections.GetValueOrDefault(jobId)?.Summary,
             albumGroupsProjections.GetValueOrDefault(jobId)?.Summary);
-        return new JobDetailDto(record.Summary, payload, childCount);
+        return new JobDetailDto(record.Summary, payload, childCount, OutputPath: ServerSnapshotMapper.OutputPath(payload));
     }
 
     public JobDetailDto? GetJobDetailByDisplayId(Guid workflowId, int displayId)
@@ -387,21 +388,9 @@ internal sealed class JobState
         return new WorkflowDetailDto(ToSummary(workflow));
     }
 
-    public ServerStatusDto GetStatistics()
-    {
-        int totalJobCount = records.Count;
-        int activeJobCount = workflows.Values.Sum(workflow => workflow.ActiveJobCount);
-        int totalWorkflowCount = workflows.Count;
-        int activeWorkflowCount = workflows.Values.Count(workflow => workflow.ActiveJobCount > 0);
-
-        return new ServerStatusDto(
-            new SoulseekClientStatusDto("None", [], false),
-            totalJobCount,
-            activeJobCount,
-            totalWorkflowCount,
-            activeWorkflowCount,
-            0);
-    }
+    public (int Jobs, int ActiveJobs, int Workflows, int ActiveWorkflows) GetCounts()
+        => (records.Count, workflows.Values.Sum(workflow => workflow.ActiveJobCount),
+            workflows.Count, workflows.Values.Count(workflow => workflow.ActiveJobCount > 0));
 
     internal void NotifyHistoryChanged() => ListChanged?.Invoke();
 

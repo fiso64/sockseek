@@ -641,7 +641,7 @@ export class SearchViewController {
       throw new Error('Group alternatives do not match the selected group and revision.');
     const items: GroupOptionsPanel['items'] = page.items.map((value, index) => {
       const position = Number(page.positions?.[index] ?? loaded + index + 1);
-      return 'remoteFilename' in value
+      return 'filename' in value
         ? { position, kind: 'track', ref: value.ref, value }
         : { position, kind: 'album', ref: value.ref.ref, value };
     });

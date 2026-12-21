@@ -14,8 +14,7 @@ export function completedExtract(job: JobSummaryDto): boolean {
 
 /** CLI result printing runs discovery without selecting a download target. */
 export function showsSearchResults(job: JobSummaryDto): boolean {
-  // ServerPrintOption.Results | Link | Json, matching DownloadSettings.PrintResults.
-  return job.display.kind === 'Search' || Boolean((job.display.printOption ?? 0) & (2 | 8 | 16))
+  return job.display.kind === 'Search' || job.display.runMode === 'SearchOnly'
     && ['Song', 'Album', 'SongGroups', 'AlbumGroups'].includes(job.display.kind ?? '');
 }
 

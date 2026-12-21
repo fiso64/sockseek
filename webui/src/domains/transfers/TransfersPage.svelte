@@ -18,7 +18,7 @@
   import { progressiveCount } from '../../lib/progressive.svelte';
   import ResultFilterControl from '../../components/ResultFilterControl.svelte';
   import { filterPattern } from '../../components/MatchedText.svelte';
-  import { basename, isTerminalTransfer, type FolderItemFile } from '../presentation/items';
+  import { basename, isTerminalTransfer, nextSourceJob, type FolderItemFile } from '../presentation/items';
   import { contextMenu, type MenuEntries } from '../../lib/menu.svelte';
   import { userEntries } from '../users/user-menu';
   import { transferFileLines, transferFolderLines, transferSubfolderLines } from './transfer-menu';
@@ -80,6 +80,7 @@
     appliedFilter = '',
     onfilter,
   }: Props = $props();
+  const wireDirection = $derived(direction === 'download' ? 'Download' : 'Upload');
 
   let filterText = $state(untrack(() => filter));
   // The filter is a button until it is used, and again once it is left empty.
@@ -191,10 +192,7 @@
   async function removeIds(ids: string[], label: string): Promise<void> {
     if (!ids.length || mutation.phase === 'pending') return;
     mutation = { phase: 'pending', label };
-    const { succeeded, failed, firstError } = await runTransferCommands(ids, async (id) => {
-      const receipt = await daemonApi.removeTransfer(id);
-      if (Number(receipt.rejectedCount) || Number(receipt.failedCount)) throw new Error('The daemon rejected or failed this removal operation.');
-    });
+    const { succeeded, failed, firstError } = await runTransferCommands(ids, (id) => daemonApi.removeTransfer(id));
     mutation = {
       phase: failed === ids.length ? 'rejected' : 'succeeded',
       label: succeeded ? `${succeeded} transfer${succeeded === 1 ? '' : 's'} removed` : 'Remove rejected',
@@ -208,7 +206,7 @@
     mutation = { phase: 'pending', label: `Cancelling ${bulkCancelMode === 'all' ? `all ${direction}s` : bulkCancelMode === 'queued' ? 'queued transfers' : 'transfers in progress'}…` };
     try {
       const scope: Schema<'TransferCancellationScope'> = bulkCancelMode === 'active' ? 'InProgress' : bulkCancelMode === 'queued' ? 'Queued' : 'All';
-      const receipt = await daemonApi.cancelTransfers(direction === 'download' ? 'Download' : 'Upload', scope, shown);
+      const receipt = await daemonApi.cancelTransfers(wireDirection, scope, shown);
       mutation = receiptStatus(receipt, 'cancelled');
       await onchanged();
     } catch (cause) {
@@ -220,7 +218,7 @@
     if (mutation.phase === 'pending') return;
     mutation = { phase: 'pending', label: `Removing completed ${direction}s…` };
     try {
-      const receipt = await daemonApi.removeTransfers(direction, shown);
+      const receipt = await daemonApi.removeTransfers(wireDirection, shown);
       mutation = receiptStatus(receipt, 'removed');
       await onchanged();
     } catch (cause) {
@@ -240,6 +238,26 @@
     };
   }
 
+  async function tryNext(jobId: string, path: string): Promise<void> {
+    if (mutation.phase === 'pending') return;
+    mutation = { phase: 'pending', label: `Trying the next source for ${basename(path)}…` };
+    try {
+      await daemonApi.tryNextSource(jobId);
+      mutation = { phase: 'succeeded', label: `Trying the next source for ${basename(path)}` };
+      await onchanged();
+    } catch (cause) {
+      mutation = { phase: 'rejected', label: 'Could not try the next source', detail: errorMessage(cause) };
+    }
+  }
+
+  // A folder's files share one source, so it is the whole album that goes to the next one.
+  function albumWithNextSource(entry: TransferTimelineEntry): string | undefined {
+    if (entry.transfer.cancellable) for (const file of entry.files) {
+      const jobId = nextSourceJob(file.transfer, 'album');
+      if (jobId) return jobId;
+    }
+  }
+
   function cancelEntry(entry: TransferTimelineEntry): void {
     if (entry.groupRef) void cancelFolder(entry, entry.groupRef);
     else void cancelIds(entry.transfer.cancellable ? entry.sourceTransferIds : [], `Cancelling ${basename(entry.path)}…`);
@@ -254,7 +272,7 @@
     if (mutation.phase === 'pending') return;
     mutation = { phase: 'pending', label: `Cancelling ${basename(entry.path)}…` };
     try {
-      const receipt = await daemonApi.cancelTransfers(direction === 'download' ? 'Download' : 'Upload', 'All', { username: entry.username, groupRef, ...shown });
+      const receipt = await daemonApi.cancelTransfers(wireDirection, 'All', { username: entry.username, groupRef, ...shown });
       mutation = receiptStatus(receipt, 'cancelled');
       await onchanged();
     } catch (cause) {
@@ -266,7 +284,7 @@
     if (mutation.phase === 'pending') return;
     mutation = { phase: 'pending', label: `Removing ${basename(entry.path)}…` };
     try {
-      const receipt = await daemonApi.removeTransfers(direction, { username: entry.username, groupRef, ...shown });
+      const receipt = await daemonApi.removeTransfers(wireDirection, { username: entry.username, groupRef, ...shown });
       mutation = receiptStatus(receipt, 'removed');
       await onchanged();
     } catch (cause) {
@@ -291,11 +309,13 @@
 
   function entryMenu(entry: TransferTimelineEntry, retryMissing: (() => void) | undefined): MenuEntries {
     const disabled = mutation.phase === 'pending';
+    const nextSource = albumWithNextSource(entry);
     return [
       retryMissing && { label: 'Retry missing files', disabled, onselect: retryMissing },
       '-',
       ...transferFolderLines(entry, { username: entry.username, userActions, peer: direction === 'download' }),
       '-',
+      !!nextSource && { label: 'Try next source', testId: 'menu-try-next', disabled, onselect: () => void tryNext(nextSource, entry.path) },
       entry.transfer.cancellable ? { label: 'Cancel', danger: true, disabled, onselect: () => cancelEntry(entry) }
         : isTerminalTransfer(entry.transfer) && { label: 'Remove', danger: true, disabled, onselect: () => removeEntry(entry) },
     ];
@@ -304,11 +324,13 @@
   function fileMenu(entry: TransferTimelineEntry, file: FolderItemFile): MenuEntries {
     const disabled = mutation.phase === 'pending';
     const record = file.transfer?.record;
+    const nextSource = nextSourceJob(file.transfer, 'song');
     return [
       record?.status.canRetry && { label: 'Retry', disabled, onselect: () => void retryDownload(() => daemonApi.retryTransfer(record.transferId!)) },
       '-',
       ...transferFileLines(file, { username: entry.username, userActions, peer: direction === 'download' }),
       '-',
+      !!nextSource && { label: 'Try next source', testId: 'menu-try-next', disabled, onselect: () => void tryNext(nextSource, file.relativePath) },
       file.transfer?.cancellable ? { label: 'Cancel', danger: true, disabled, onselect: () => cancelFile(file) }
         : isTerminalTransfer(file.transfer) && { label: 'Remove', danger: true, disabled, onselect: () => removeFile(file) },
     ];
@@ -334,9 +356,9 @@
       ...(username ? userEntries(username, userActions) : []),
       '-',
       username != null && { label: 'Cancel all from this user', danger: true, disabled, onselect: () => void peerCommand(username, `Cancelling ${username}'s ${direction}s…`, 'cancelled',
-        () => daemonApi.cancelTransfers(direction === 'download' ? 'Download' : 'Upload', 'All', { username, ...shown })) },
+        () => daemonApi.cancelTransfers(wireDirection, 'All', { username, ...shown })) },
       username != null && { label: 'Remove finished from this user', danger: true, disabled, onselect: () => void peerCommand(username, `Removing ${username}'s finished ${direction}s…`, 'removed',
-        () => daemonApi.removeTransfers(direction, { username, ...shown })) },
+        () => daemonApi.removeTransfers(wireDirection, { username, ...shown })) },
     ];
   }
 
@@ -418,21 +440,25 @@
             <div class="result-peer-items">
               {#each group.items as layout (layout.id)}
                 {@const entry = presentTransferEntry(layout, projection, readTransfer)}
-                {@const expanding = entry.groupRef != null && expandingGroups.includes(transferGroupKeyId({ direction: direction === 'download' ? 'Download' : 'Upload', username: entry.username, groupRef: entry.groupRef }))}
+                {@const expanding = entry.groupRef != null && expandingGroups.includes(transferGroupKeyId({ direction: wireDirection, username: entry.username, groupRef: entry.groupRef }))}
                 <FolderItemCard {highlight} path={entry.path} sizeBytes={entry.sizeBytes} files={entry.files} totalFileCount={entry.totalsKnown ? entry.totalFileCount : null} filesComplete={entry.filesComplete} transfer={entry.transfer} onloadmorefiles={entry.groupRef && entry.totalsKnown && !entry.filesComplete ? () => onexpandgroup(entry.username, entry.groupRef!, entry.files.length) : undefined} loadingMoreFiles={expanding || summaryCoverage === null}
                   menu={() => entryMenu(entry, retryMissingFiles(entry, layout))} fileMenu={(file) => fileMenu(entry, file)}
                   folderMenu={(path) => transferSubfolderLines(path, { username: entry.username, userActions, peer: direction === 'download', files: entry.files })}
                   actionsDisabled={mutation.phase === 'pending'} onretryfile={(file) => void retryDownload(() => daemonApi.retryTransfer(file.transfer!.record!.transferId!))}>
                   {#snippet actions()}
                     {@const retryMissing = retryMissingFiles(entry, layout)}
+                    {@const nextSource = albumWithNextSource(entry)}
                     {#if retryMissing}
                       <TransferItemActionButton kind="retry-folder" missingFiles={Number(layout.summary?.folderRetry?.missingFiles)}
                         disabled={mutation.phase === 'pending'} onclick={retryMissing} />
                     {/if}
+                    {#if nextSource}<TransferItemActionButton kind="next" label={`Try next source for ${basename(entry.path)}`} disabled={mutation.phase === 'pending'} onclick={() => void tryNext(nextSource, entry.path)} />{/if}
                     {#if entry.transfer.cancellable}<TransferItemActionButton label={`Cancel ${basename(entry.path)}`} disabled={mutation.phase === 'pending'} onclick={() => cancelEntry(entry)} />
                     {:else if isTerminalTransfer(entry.transfer)}<TransferItemActionButton kind="remove" label={`Remove ${basename(entry.path)}`} disabled={mutation.phase === 'pending'} onclick={() => removeEntry(entry)} />{/if}
                   {/snippet}
                   {#snippet fileActions(file)}
+                    {@const nextSource = nextSourceJob(file.transfer, 'song')}
+                    {#if nextSource}<TransferItemActionButton kind="next" label={`Try next source for ${file.relativePath}`} disabled={mutation.phase === 'pending'} onclick={() => void tryNext(nextSource, file.relativePath)} />{/if}
                     {#if file.transfer?.cancellable}<TransferItemActionButton label={`Cancel ${file.relativePath}`} disabled={mutation.phase === 'pending'} onclick={() => cancelFile(file)} />
                     {:else if isTerminalTransfer(file.transfer)}<TransferItemActionButton kind="remove" label={`Remove ${file.relativePath}`} disabled={mutation.phase === 'pending'} onclick={() => removeFile(file)} />{/if}
                   {/snippet}

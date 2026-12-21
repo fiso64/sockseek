@@ -169,7 +169,7 @@ public class JobActivityLogFormatterTests
         => new(
             Guid.NewGuid(),
             1,
-            new TransferIdentityFieldsDto(jobId, workflowId, "Download", "SoulseekPeer", username, remotePath, "candidate"),
+            new TransferIdentityFieldsDto(jobId, workflowId, TransferDirection.Download, TransferSource.SoulseekPeer, username, remotePath, "candidate"),
             new TransferStatusFieldsDto(TransferPhase.Ended, localPath, 1, true, TransferTerminalOutcome.Succeeded),
             new TransferProgressFieldsDto(1, 1));
 
@@ -210,12 +210,12 @@ public class JobActivityLogFormatterTests
         JobSkipReason skipReason = JobSkipReason.None)
         => new(jobId ?? Guid.NewGuid(),
             0,
-            new(7, workflowId ?? Guid.NewGuid(), kind, "item", "Artist - Title", [], ServerPrintOption.None, null, ServerJobRole.UserRoot, null),
+            new(7, workflowId ?? Guid.NewGuid(), kind, "item", "Artist - Title", [], JobRunMode.Download, null, ServerJobRole.UserRoot, null),
             new(lifecycle, lifecycle == JobLifecycleState.Running
                 ? JobActivityPhase.Searching
                 : JobActivityPhase.None, null, outcome, skipReason, outcome == JobTerminalOutcome.Failed
                 ? JobFailureReason.AllDownloadsFailed
-                : null, outcome == JobTerminalOutcome.Failed ? "boom" : null, false, JobCancellationSource.None, false),
+                : JobFailureReason.None, outcome == JobTerminalOutcome.Failed ? "boom" : null, false, JobCancellationSource.None, false),
             new(null, null),
             new(parentJobId, null, null));
 }

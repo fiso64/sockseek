@@ -10,8 +10,10 @@ internal static class AuthenticationEndpoints
     public static void Map(WebApplication app)
     {
         var group = app.MapGroup("/api/auth").WithTags("Authentication");
-        group.MapGet("/session", Session).AllowAnonymous();
-        group.MapPost("/login", Login).AllowAnonymous().RequireRateLimiting("Login")
+        group.MapGet("/session", Session).WithName("getSession").AllowAnonymous()
+            .WithSummary("Tells whether signing in is required and who is signed in, with the token a browser session sends.");
+        group.MapPost("/login", Login).WithName("logIn").AllowAnonymous().RequireRateLimiting("Login")
+            .WithSummary("Signs a browser in with a session cookie. Programs use an API key instead.")
             .WithDescription("First GET /api/auth/session for the antiforgery cookie and token; send that token in X-CSRF-Token. After login, GET the session again to refresh the token.")
             .Produces(StatusCodes.Status204NoContent).Produces<ApiErrorDto>(400).Produces<ApiErrorDto>(401)
             .Produces(StatusCodes.Status429TooManyRequests);
@@ -21,23 +23,29 @@ internal static class AuthenticationEndpoints
             await context.SignOutAsync(AuthSetup.CookieScheme);
             ServerLogMessages.Logout(logger, context.Connection.RemoteIpAddress);
             return Results.NoContent();
-        });
+        }).WithName("logOut").WithSummary("Ends the browser's session.").Produces(StatusCodes.Status204NoContent);
         group.MapGet("/keys", (OperatorAuthentication owner) => owner.KeyStoreAvailable
             ? Results.Ok(owner.ListKeys()) : KeyStoreUnavailable())
+            .WithName("listApiKeys")
+            .WithSummary("Lists the API keys, without the keys themselves.")
             .Produces<IReadOnlyList<ApiKeyDto>>().Produces<ApiErrorDto>(503);
         group.MapPost("/keys", async (CreateApiKeyRequestDto request, HttpContext context,
             OperatorAuthentication owner, CancellationToken ct) =>
         {
             context.Response.Headers.CacheControl = "no-store";
             if (!owner.KeyStoreAvailable) return KeyStoreUnavailable();
-            try { return Results.Ok(await owner.CreateKeyAsync(request.Name ?? "", ct)); }
-            catch (ArgumentException ex) { return Results.BadRequest(new ApiErrorDto(ex.Message, "invalid-key-name")); }
-        }).Produces<CreatedApiKeyDto>().Produces<ApiErrorDto>(400).Produces<ApiErrorDto>(503);
+            try { return Results.Created((string?)null, await owner.CreateKeyAsync(request.Name ?? "", ct)); }
+            catch (ArgumentException ex) { return Results.BadRequest(new ApiErrorDto(ApiErrors.Text(ex), ApiErrorCodes.InvalidKeyName)); }
+        }).WithName("createApiKey")
+            .WithSummary("Creates an API key. Only this answer holds the key. Every key has full control of the daemon.")
+            .Produces<CreatedApiKeyDto>(StatusCodes.Status201Created).Produces<ApiErrorDto>(400).Produces<ApiErrorDto>(503);
         group.MapDelete("/keys/{id:guid}", async (Guid id, OperatorAuthentication owner, CancellationToken ct) =>
         {
             if (!owner.KeyStoreAvailable) return KeyStoreUnavailable();
             return await owner.RevokeKeyAsync(id, ct) ? Results.NoContent() : Results.NotFound();
-        }).Produces(StatusCodes.Status204NoContent).Produces(StatusCodes.Status404NotFound).Produces<ApiErrorDto>(503);
+        }).WithName("deleteApiKey")
+            .WithSummary("Revokes an API key.")
+            .Produces(StatusCodes.Status204NoContent).Produces(StatusCodes.Status404NotFound).Produces<ApiErrorDto>(503);
     }
 
     private static SessionDto Session(HttpContext context, IOptions<ServerOptions> server, IAntiforgery antiforgery)
@@ -60,7 +68,7 @@ internal static class AuthenticationEndpoints
             || request.Password.Length is 0 or > 4096 || !owner.VerifyPassword(request.Username, request.Password))
         {
             ServerLogMessages.LoginRejected(logger, context.Connection.RemoteIpAddress);
-            return Results.Json(new ApiErrorDto("Invalid username or password.", "invalid-credentials"), statusCode: 401);
+            return Results.Json(new ApiErrorDto("Invalid username or password.", ApiErrorCodes.InvalidCredentials), statusCode: 401);
         }
         // Do not renew an existing session handle: copied cookies must never become valid again.
         // To start another fixed lifetime, log out first (a separate request).
@@ -78,5 +86,5 @@ internal static class AuthenticationEndpoints
     }
 
     private static IResult KeyStoreUnavailable() => Results.Json(new ApiErrorDto(
-        "API-key management requires available daemon persistence.", "key-store-unavailable"), statusCode: 503);
+        "API-key management requires available daemon persistence.", ApiErrorCodes.KeyStoreUnavailable), statusCode: 503);
 }

@@ -13,7 +13,7 @@ afterEach(() => vi.useRealTimers());
 
 it('ignores progress noise but observes root lifecycle and extracted-result changes', () => {
   const job = jobSummary({ jobId: 'root', lifecycle: { lifecycleState: 'Running' }, relationships: { resultJobId: null } }) satisfies JobSummaryDto;
-  expect(jobDetailVersion(jobSummary({ discovery: { rawResultCount: 100 } }, job)))
+  expect(jobDetailVersion(jobSummary({ discovery: { publicFileCount: 100 } }, job)))
     .toBe(jobDetailVersion(job));
   expect(jobDetailVersion(jobSummary({ lifecycle: { lifecycleState: 'Terminal', terminalOutcome: 'Succeeded' } }, job)))
     .not.toBe(jobDetailVersion(job));

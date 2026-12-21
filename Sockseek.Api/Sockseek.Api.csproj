@@ -3,6 +3,9 @@
   <PropertyGroup>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- The OpenAPI document takes its descriptions from doc comments, which not everything has. -->
+    <DocumentationFile>obj/Sockseek.Api.xml</DocumentationFile>
+    <NoWarn>$(NoWarn);CS1591;CS1573;CS1574;CS1572</NoWarn>
     <AssemblyName>Sockseek.Api</AssemblyName>
     <RootNamespace>Sockseek.Api</RootNamespace>
   </PropertyGroup>

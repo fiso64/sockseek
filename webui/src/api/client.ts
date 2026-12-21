@@ -225,7 +225,11 @@ export class DaemonApiClient {
     return this.http.post(`/jobs/${encodeURIComponent(jobId)}/cancel`, undefined, signal);
   }
 
-  deleteSubmission(submissionId: string, signal?: AbortSignal): Promise<Schema<'DeleteSubmissionResponseDto'>> {
+  tryNextSource(jobId: string, signal?: AbortSignal): Promise<void> {
+    return this.http.post(`/jobs/${encodeURIComponent(jobId)}/next-candidate`, undefined, signal);
+  }
+
+  deleteSubmission(submissionId: string, signal?: AbortSignal): Promise<void> {
     return this.http.delete(`/submissions/${encodeURIComponent(submissionId)}`, signal);
   }
 
@@ -350,11 +354,11 @@ export class DaemonApiClient {
     return this.http.post('/transfers/cancel', request, signal);
   }
 
-  removeTransfer(transferId: string, signal?: AbortSignal): Promise<TransferCommandReceiptDto> {
+  removeTransfer(transferId: string, signal?: AbortSignal): Promise<void> {
     return this.http.delete(`/transfers/${encodeURIComponent(transferId)}`, signal);
   }
 
-  removeTransfers(direction: 'download' | 'upload', filter: Pick<Schema<'RemoveTransfersRequestDto'>, 'username' | 'groupRef' | 'filterText'>, signal?: AbortSignal): Promise<TransferCommandReceiptDto> {
+  removeTransfers(direction: Schema<'TransferDirection'>, filter: Pick<Schema<'RemoveTransfersRequestDto'>, 'username' | 'groupRef' | 'filterText'>, signal?: AbortSignal): Promise<TransferCommandReceiptDto> {
     const request: Schema<'RemoveTransfersRequestDto'> = { direction, ...filter };
     return this.http.post('/transfers/remove', request, signal);
   }
@@ -380,7 +384,7 @@ export class DaemonApiClient {
 
   /** Album, track or artist suggestions for search text from the daemon's index, when web-search-completions is on.
    *  With split search fields, q is the title and artist the artist. */
-  getSearchCompletions(kind: 'album' | 'track' | 'artist', q: string, artist: string | null, signal?: AbortSignal, offset = 0): Promise<Schema<'SearchCompletionPageDto'>> {
+  getSearchCompletions(kind: Schema<'SearchCompletionKind'>, q: string, artist: string | null, signal?: AbortSignal, offset = 0): Promise<Schema<'SearchCompletionPageDto'>> {
     return this.http.get(`/search-completions${queryString({ kind, q, artist, offset: offset || null })}`, signal);
   }
 
@@ -459,7 +463,7 @@ export class DaemonApiClient {
 
   /** The rooms kept or occupied now, not those left. */
   getCurrentChatRooms(cursor?: string | null, limit = defaultPageSize, signal?: AbortSignal): Promise<Schema<'PageDtoOfChatRoomSummaryDto'>> {
-    return this.http.get(`/chat/rooms${queryString({ state: 'current', cursor, limit })}`, signal);
+    return this.http.get(`/chat/rooms${queryString({ state: 'Current', cursor, limit })}`, signal);
   }
 
   getConversationSnapshot(conversationId: string, signal?: AbortSignal): Promise<StateSnapshotDto> {

@@ -17,7 +17,7 @@ function job(revision: number, phase: JobSummaryDto['lifecycle']['activityPhase'
       itemName: null,
       queryText: 'boards of canada',
       appliedProfiles: [],
-      printOption: 0,
+      runMode: 'Download',
       submissionId: null,
       role: 'UserRoot',
       createdAtUtc: null,
@@ -29,15 +29,14 @@ function job(revision: number, phase: JobSummaryDto['lifecycle']['activityPhase'
       activityUntilUtc: null,
       terminalOutcome: 'None',
       skipReason: 'None',
-      failureReason: null,
+      failureReason: 'None',
       failureMessage: null,
       hasFailureDetail: false,
       cancellationSource: 'None',
-      canCancel: false,
+      canCancel: false, canTryNext: false,
     },
     discovery: {
       resultsRemoved: false,
-      rawResultCount: 2,
       lockedFileCount: 0,
       publicFileCount: 2,
       observedPeerCount: 1,
@@ -158,10 +157,10 @@ describe('UserBrowseStateReducer', () => {
 });
 
 describe('DaemonStateReducer', () => {
-  function transfer(id: string, direction = 'Download', owner = jobId, workflow = workflowId): NonNullable<StateUpdateBatchDto['state']['transfers'][number]['added']> {
+  function transfer(id: string, direction: 'Download' | 'Upload' = 'Download', owner = jobId, workflow = workflowId): NonNullable<StateUpdateBatchDto['state']['transfers'][number]['added']> {
     return { transferId: id, revision: 1, createdAtUtc: new Date(0).toISOString(),
-      identity: { direction, source: 'Download', jobId: owner, workflowId: workflow, groupKind: 'Directory' },
-      status: { canCancel: false, canRetry: false, phase: 'QueuedLocally', isTerminal: false, attemptCount: 1, terminalOutcome: 'None', failureReason: 'None', cancellationSource: 'None' },
+      identity: { direction, source: 'SoulseekPeer', jobId: owner, workflowId: workflow, groupKind: 'Directory' },
+      status: { canCancel: false, canRetry: false, canTryNext: false, phase: 'QueuedLocally', isTerminal: false, attemptCount: 1, terminalOutcome: 'None', failureReason: 'None', cancellationSource: 'None' },
       progress: { bytesTransferred: 0, totalBytes: 100, bytesPerSecond: null },
     };
   }

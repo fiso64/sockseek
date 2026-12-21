@@ -1022,8 +1022,7 @@ public sealed class WishlistService : BackgroundService
                 request = request with { Job = source with
                 {
                     ArtifactId = null, Input = upload.InputName, InputText = await File.ReadAllTextAsync(upload.Path, ct),
-                    InputType = source.InputType ?? (string.Equals(Path.GetExtension(upload.InputName), ".csv",
-                        StringComparison.OrdinalIgnoreCase) ? "CSV" : "List"),
+                    InputType = source.InputType ?? JobRequestMapper.UploadedInputType(upload.InputName),
                 } };
             }
         }

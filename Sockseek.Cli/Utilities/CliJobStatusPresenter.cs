@@ -32,7 +32,7 @@ internal static class CliJobStatusPresenter
         JobActivityPhase activity,
         JobTerminalOutcome outcome,
         JobSkipReason skipReason = JobSkipReason.None,
-        JobFailureReason? failureReason = null,
+        JobFailureReason failureReason = JobFailureReason.None,
         TransferPhase? transferPhase = null,
         int? queuePosition = null)
     {
@@ -68,13 +68,13 @@ internal static class CliJobStatusPresenter
         };
     }
 
-    public static string FailureReasonLabel(JobFailureReason? reason)
+    public static string FailureReasonLabel(JobFailureReason reason)
         => ServerFailureReasonDisplay.Label(reason);
 
     private static CliJobStatus Active(string label, ConsoleColor color = ConsoleColor.Cyan)
         => new(label, color, CliJobStatusCategory.Active);
 
-    private static CliJobStatus Terminal(JobTerminalOutcome outcome, JobSkipReason skipReason, JobFailureReason? reason)
+    private static CliJobStatus Terminal(JobTerminalOutcome outcome, JobSkipReason skipReason, JobFailureReason reason)
         => outcome switch
         {
             JobTerminalOutcome.Succeeded => new("succeeded", ConsoleColor.Green, CliJobStatusCategory.Succeeded),
@@ -87,7 +87,7 @@ internal static class CliJobStatusPresenter
             _ => new("failed", ConsoleColor.Red, CliJobStatusCategory.Failed),
         };
 
-    private static string FailedLabel(JobFailureReason? reason)
+    private static string FailedLabel(JobFailureReason reason)
     {
         return ServerFailureReasonDisplay.FailedLabel(reason);
     }

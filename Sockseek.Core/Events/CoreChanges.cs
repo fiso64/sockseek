@@ -236,12 +236,6 @@ public enum TransferCancellationReason
     DaemonShutdown,
 }
 
-public enum TransferAttemptSource
-{
-    SoulseekPeer,
-    Fallback,
-}
-
 public sealed record TransferAttemptStartedChange(
     long Sequence,
     DateTimeOffset OccurredAtUtc,
@@ -250,7 +244,7 @@ public sealed record TransferAttemptStartedChange(
     Guid AttemptId,
     int AttemptNumber,
     long AttemptRevision,
-    TransferAttemptSource Source,
+    TransferSource Source,
     string? OutputPath)
     : CoreChange(Sequence, OccurredAtUtc), IOrderedCoreChange;
 

@@ -2,12 +2,21 @@ using System.Text.Json.Serialization;
 
 namespace Sockseek.Api;
 
+/// <summary>One exact file at a peer.</summary>
+/// <param name="Username">The peer that shares the file.</param>
+/// <param name="Filename">The file's full path as the peer shares it, with backslashes.</param>
+/// <param name="Size">In bytes.</param>
+/// <param name="Extension">As the peer reports it, so it may be missing or start with a dot.</param>
+/// <param name="Bitrate">In kbit/s.</param>
+/// <param name="BitDepth">In bits.</param>
+/// <param name="SampleRate">In Hz.</param>
+/// <param name="Length">In seconds.</param>
 public sealed record PeerFileTargetDto(
     string Username,
     string Filename,
     long? Size,
     string? Extension,
-    int? BitRate = null,
+    int? Bitrate = null,
     int? BitDepth = null,
     int? SampleRate = null,
     int? Length = null);
@@ -36,15 +45,19 @@ public static class ServerProtocol
 /// <summary>
 /// Error response body for rejected API requests.
 /// </summary>
+/// <param name="Error">What went wrong, for people. The wording may change.</param>
+/// <param name="Code">What went wrong, for programs: one of <see cref="ApiErrorCodes"/>.</param>
 public sealed record ApiErrorDto(
     string Error,
-    string? Code = null);
+    string Code);
 
 /// <summary>
 /// Peer state attached to a search response or folder result.
 /// </summary>
+/// <param name="UploadSpeed">The upload speed the peer advertises, in bytes per second.</param>
+/// <param name="QueueLength">How many files wait in the peer's upload queue.</param>
+/// <param name="ObservedAtUtc">When this was seen.</param>
 public sealed record PeerInfoDto(
-    string Username,
     bool? HasFreeUploadSlot = null,
     int? UploadSpeed = null,
     int? QueueLength = null,
@@ -54,15 +67,23 @@ public sealed record PeerInfoDto(
 /// Presentation-safe facts about a file leaf. This is not a remote identity;
 /// resource-specific DTOs retain their own references.
 /// </summary>
+/// <param name="Name">The file's name without its folders.</param>
+/// <param name="Size">In bytes.</param>
+/// <param name="Extension">As the peer reports it, so it may be missing or start with a dot.</param>
+/// <param name="Bitrate">In kbit/s.</param>
+/// <param name="BitDepth">In bits.</param>
+/// <param name="SampleRate">In Hz.</param>
+/// <param name="Length">In seconds.</param>
 public sealed record FileMetadataDto(
     string Name,
     long Size,
     string? Extension,
-    int? BitRate,
+    int? Bitrate,
     int? BitDepth,
     int? SampleRate,
     int? Length);
 
+/// <summary>Only selects the refs listed; AllExcept selects everything else.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<RefSelectionMode>))]
 public enum RefSelectionMode
 {

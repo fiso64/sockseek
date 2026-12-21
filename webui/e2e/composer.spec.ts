@@ -73,12 +73,12 @@ test('uses filtering and output settings for a direct Start download', async ({ 
   await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button', { name: 'Downloads', exact: true }).click();
   await page.getByRole('tab', { name: 'Files', exact: true }).click();
   await expect(page.locator('.folder-item-card').getByRole('button', { name: 'Complete', exact: true })).toBeVisible();
-  const transfersResponse = await page.request.get('/api/transfers?direction=download&limit=500');
+  const transfersResponse = await page.request.get('/api/transfers?direction=Download&limit=500');
   expect(transfersResponse.ok(), await transfersResponse.text()).toBe(true);
   const transfers = (await transfersResponse.json() as Schema<'TransferTimelinePageDto'>).items;
   expect(transfers).toHaveLength(1);
   expect(transfers[0]!.status.terminalOutcome).toBe('Succeeded');
-  expect(transfers[0]!.identity.remotePath).toBe('Fixture\\Fixture song.flac');
+  expect(transfers[0]!.identity.filename).toBe('Fixture\\Fixture song.flac');
   expect(transfers[0]!.status.localPath).toBe(join(destination, 'direct', 'Fixture song.flac'));
   expect((await stat(transfers[0]!.status.localPath!)).size).toBe(128);
   const files = await readdir(destination, { recursive: true, withFileTypes: true });
@@ -248,7 +248,7 @@ test('edits source settings before upload and rebases them when the artifact arr
   await page.goto('/jobs');
   await page.getByTestId('new-job').click();
   const provisional = page.waitForResponse(response => new URL(response.url()).pathname === '/api/jobs/effective-settings'
-    && response.request().method() === 'POST' && response.request().postDataJSON()?.job?.inputType === 'csv'
+    && response.request().method() === 'POST' && response.request().postDataJSON()?.job?.inputType === 'CSV'
     && !response.request().postDataJSON()?.job?.artifactId);
   await page.getByRole('button', { name: 'CSV file', exact: true }).click();
   await openJobSetting(page, 'filtering');
@@ -580,7 +580,7 @@ test('reviews and starts daemon CSV and list paths without uploading', async ({ 
     await page.locator('.new-job-review-button').click();
     const response = await planned;
     expect(response.ok()).toBeTruthy();
-    expect(response.request().postDataJSON().job).toEqual({ kind: 'Extract', input: path, inputType: choice });
+    expect(response.request().postDataJSON().job).toEqual({ kind: 'Extract', input: path, inputType: choice === 'csv' ? 'CSV' : 'List' });
     await expect(page.locator('.job-preview-row').filter({ hasText: 'Fixture Song' }).last()).toBeVisible();
     await expect(page.locator('.new-job-start-button')).toBeEnabled();
     const nodes = (await (await firstPage).json() as Schema<'PageDtoOfJobPreviewNodeDto'>).items;

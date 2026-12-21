@@ -25,7 +25,7 @@ internal sealed record LidarrQuality(string Name, string Format, int MinBitrate 
     /// <summary>The quality of an album by its tracks: that of a typical one, or the next lower one that all of them reach.</summary>
     public static LidarrQuality? Of(IReadOnlyList<FileMetadataDto> tracks)
     {
-        if (tracks.Count == 0 || Of(tracks.OrderBy(track => track.BitRate).ElementAt(tracks.Count / 2)) is not { } typical) return null;
+        if (tracks.Count == 0 || Of(tracks.OrderBy(track => track.Bitrate).ElementAt(tracks.Count / 2)) is not { } typical) return null;
         return All.SkipWhile(quality => quality != typical).FirstOrDefault(quality => tracks.All(quality.Accepts));
     }
 
@@ -33,14 +33,14 @@ internal sealed record LidarrQuality(string Name, string Format, int MinBitrate 
     {
         string format = FormatOf(file);
         return All.FirstOrDefault(quality => quality.Format == format
-            && (quality.MinBitrate == 0 || file.BitRate >= quality.MinBitrate && file.BitRate <= quality.MaxBitrate)
+            && (quality.MinBitrate == 0 || file.Bitrate >= quality.MinBitrate && file.Bitrate <= quality.MaxBitrate)
             && (quality.MinBitDepth is not int min || file.BitDepth >= min)
             && (quality.MaxBitDepth is not int max || (file.BitDepth ?? max) <= max));
     }
 
     /// <summary>Whether a track may be in an album of this quality, as <see cref="Conditions"/> has it.</summary>
     private bool Accepts(FileMetadataDto file) => FormatOf(file) == Format
-        && !(file.BitRate < FileFloor) && !(file.BitDepth < MinBitDepth) && !(file.BitDepth > MaxBitDepth);
+        && !(file.Bitrate < FileFloor) && !(file.BitDepth < MinBitDepth) && !(file.BitDepth > MaxBitDepth);
 
     private static string FormatOf(FileMetadataDto file)
         => (string.IsNullOrEmpty(file.Extension) ? Path.GetExtension(file.Name) : file.Extension).TrimStart('.').ToLowerInvariant();

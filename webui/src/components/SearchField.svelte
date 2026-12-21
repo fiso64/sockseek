@@ -117,10 +117,11 @@
   // The split field last focused: the artist field suggests artists.
   let splitField = $state<'artist' | 'title'>('title');
   let artistField = $derived(value.mode === 'split' && splitField === 'artist');
+  const titleKind = (mode: SearchDraft['resultMode']): Schema<'SearchCompletionKind'> => family(mode) === 'album' ? 'Album' : 'Track';
   // Grouped searches start from an artist; split fields name the album or track again.
-  let completionKind = $derived<'album' | 'track' | 'artist' | null>(value.resultMode === 'generic' ? null
-    : artistOnly || artistField || isGroupSearchMode(value.resultMode) && value.mode !== 'split' ? 'artist'
-    : family(value.resultMode) === 'album' ? 'album' : 'track');
+  let completionKind = $derived<Schema<'SearchCompletionKind'> | null>(value.resultMode === 'generic' ? null
+    : artistOnly || artistField || isGroupSearchMode(value.resultMode) && value.mode !== 'split' ? 'Artist'
+    : titleKind(value.resultMode));
   let completionText = $derived(artistField ? value.artist.trim() : value.mode === 'split'
     ? [value.artist.trim(), value.title.trim()].filter(Boolean).join(' ') : value.query.trim());
   // Split fields are asked separately, so the artist's words rank the artist and the title's the title.
@@ -223,7 +224,7 @@
     // A plain album needs no label, and MusicBrainz's "Other" says nothing.
     const kind = item.type === 'Album' || item.type === 'Other' ? null : item.type;
     return [item.year, item.album, kind, ...(item.secondaryTypes ?? []), item.bootleg ? 'Bootleg' : null,
-      item.lengthSeconds ? formatLength(item.lengthSeconds) : tracks].filter(Boolean).join(' · ');
+      item.length ? formatLength(item.length) : tracks].filter(Boolean).join(' · ');
   }
 
   function completionKey(item: Schema<'SearchCompletionDto'>): string {
@@ -244,10 +245,10 @@
   function insertOptions(item: Schema<'SearchCompletionDto'>): InsertChoice[] {
     // An artist has nothing else to insert, only its page to look at.
     if (!item.title) return item.id ? [{ option: 'musicbrainz', text: item.artist, detail: 'View this artist on MusicBrainz', icon: 'link' }] : [];
-    const album = completionKind === 'album';
+    const album = completionKind === 'Album';
     const various = isVariousArtists(item.artist);
     const both = (title: string) => various ? title : `${item.artist} – ${title}`;
-    const bounded = album ? Boolean(item.minTrackCount && item.maxTrackCount) : Boolean(item.lengthSeconds);
+    const bounded = album ? Boolean(item.minTrackCount && item.maxTrackCount) : Boolean(item.length);
     return [
       ...(various ? [] : [{ option: 'artist' as const, text: item.artist, detail: 'Insert artist only', icon: 'user' as const, shortcut: 'Tab' }]),
       { option: 'title', text: item.title, detail: album ? 'Insert album title only' : 'Insert track title only', icon: album ? 'album' : 'track', shortcut: 'Shift+Tab' },
@@ -323,23 +324,23 @@
     const title = option === 'album' && item.album ? item.album : item.title;
     const resultMode = option === 'album' ? searchModeFor('album', isGroupSearchMode(value.resultMode)) : value.resultMode;
     const bounded = option !== 'unbounded' && option !== 'album';
-    chosenText = `${family(resultMode)}\n${[artist.trim(), title.trim()].filter(Boolean).join(' ')}`;
+    chosenText = `${titleKind(resultMode)}\n${[artist.trim(), title.trim()].filter(Boolean).join(' ')}`;
     const next: SearchDraft = { ...editableSearchDraft(value), resultMode, mode: 'split', query: '', artist, title };
     inserted = {};
-    if (bounded && family(resultMode) === 'track' && item.lengthSeconds) {
+    if (bounded && family(resultMode) === 'track' && item.length) {
       // Rips and releases differ by a second or two from the catalogue's length, and common
       // recordings such as a remaster's by a few more, up to a limit. A length the filter
       // accepts also counts as preferred.
       // TODO: insert the span as a minimum and maximum length once search conditions have them,
       // gated like the album track counts below by options like extract-min-tracks.
-      const spread = Math.max(item.lengthSeconds - (item.minLengthSeconds ?? item.lengthSeconds),
-        (item.maxLengthSeconds ?? item.lengthSeconds) - item.lengthSeconds);
+      const spread = Math.max(item.length - (item.minLength ?? item.length),
+        (item.maxLength ?? item.length) - item.length);
       const lengthTolerance = Math.min(3 + spread, 15);
       const settings = next.searchSettings ?? {};
-      next.expectedLength = item.lengthSeconds;
+      next.expectedLength = item.length;
       next.searchSettings = { ...settings, necessaryCond: { ...settings.necessaryCond, lengthTolerance },
         preferredCond: { ...settings.preferredCond, lengthTolerance } };
-      inserted = { expectedLength: item.lengthSeconds, lengthTolerance };
+      inserted = { expectedLength: item.length, lengthTolerance };
     }
     onchange(next);
     void tick().then(() => inputOf('title')?.focus());
@@ -693,7 +694,7 @@
             onpointerdown={(event) => event.preventDefault()} onclick={() => chooseCompletion(item)}>
             {#if completionCovers}
               <span class="search-completion-picture" class:artist={!item.title}>
-                <Icon name={!item.title ? 'user' : completionKind === 'album' ? 'album' : 'track'} />
+                <Icon name={!item.title ? 'user' : completionKind === 'Album' ? 'album' : 'track'} />
                 {#if item.coverUrl && !failedCovers.has(item.coverUrl)}
                   {#key item.coverUrl}
                     <img src={appPath(item.coverUrl)} alt="" class:loaded={loadedCovers.has(item.coverUrl)}

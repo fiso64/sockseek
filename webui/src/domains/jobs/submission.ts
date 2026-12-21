@@ -12,13 +12,15 @@ export interface NewJobDraft {
   album: string;
   source: string;
   expectedLength?: number;
+  /** Kept from the request being edited, for a song or an album. */
+  downloadAgain: boolean;
   spotifyInput: 'url' | 'likes' | 'albums';
   fileInput: 'upload' | 'path';
   artifactId: string | null;
 }
 
 export function createNewJobDraft(): NewJobDraft {
-  return { choice: 'song', artist: '', title: '', album: '', source: '', spotifyInput: 'url', fileInput: 'upload', artifactId: null };
+  return { choice: 'song', artist: '', title: '', album: '', source: '', downloadAgain: false, spotifyInput: 'url', fileInput: 'upload', artifactId: null };
 }
 
 /** What the automatic download dialog opens with: an input, and settings that are
@@ -73,7 +75,14 @@ export function wishlistItemFromSearch(search: SearchDraft): Schema<'WishlistIte
   return { job: { ...buildJobPreviewRequest(start.draft).job, downloadSettings: start.settings ?? null }, profileNames: start.profileNames };
 }
 
-const sourceChoices: readonly NewJobChoice[] = ['spotify', 'youtube', 'bandcamp', 'soundcloud', 'musicbrainz', 'soulseek-link', 'csv', 'list', 'string'];
+type SourceChoice = Exclude<NewJobChoice, 'song' | 'album' | 'artist'>;
+type InputType = Schema<'ServerInputType'>;
+const inputTypes: Record<SourceChoice, InputType> = {
+  spotify: 'Spotify', youtube: 'YouTube', bandcamp: 'Bandcamp', soundcloud: 'SoundCloud', musicbrainz: 'MusicBrainz',
+  'soulseek-link': 'SoulseekLink', csv: 'CSV', list: 'List', string: 'String',
+};
+const sourceChoice = (type: InputType | null | undefined) =>
+  (Object.keys(inputTypes) as SourceChoice[]).find(choice => inputTypes[choice] === type);
 
 /** The artist a request downloads, as the daemon tells an artist's import from other MusicBrainz links. */
 export function requestArtistId(job: Schema<'JobDraftDto'>): string | null {
@@ -84,6 +93,7 @@ export function requestArtistId(job: Schema<'JobDraftDto'>): string | null {
 export function newJobStartFromRerun(rerun: Schema<'JobRerunDraftDto'>, name?: string | null): NewJobStart {
   const job = rerun.job;
   const draft = createNewJobDraft();
+  if (job.kind === 'Song' || job.kind === 'Album') draft.downloadAgain = job.downloadAgain;
   if (job.kind === 'Song') {
     Object.assign(draft, { choice: 'song', artist: job.songQuery.artist ?? '', title: job.songQuery.title ?? '',
       album: job.songQuery.album ?? '', expectedLength: job.songQuery.length == null ? undefined : Number(job.songQuery.length) });
@@ -93,8 +103,7 @@ export function newJobStartFromRerun(rerun: Schema<'JobRerunDraftDto'>, name?: s
     Object.assign(draft, { choice: 'artist', artist: name ?? '', artistId: requestArtistId(job) });
   } else if (job.kind === 'Extract') {
     const input = job.input ?? '';
-    const type = job.inputType?.toLowerCase() as NewJobChoice | undefined;
-    draft.choice = type && sourceChoices.includes(type) ? type : 'string';
+    draft.choice = sourceChoice(job.inputType) ?? 'string';
     draft.fileInput = 'path';
     const saved = draft.choice === 'spotify' ? /^spotify-(likes|albums)$/.exec(input)?.[1] as 'likes' | 'albums' | undefined : undefined;
     if (saved) draft.spotifyInput = saved;
@@ -113,16 +122,9 @@ export function profileInputDefaults(names: string[], catalog: Schema<'ProfileSu
   return { input, type, resolvedType };
 }
 
-export function applyProfileInput(draft: NewJobDraft, input: string | undefined, type: string | null | undefined): NewJobDraft | null {
-  const requested = type?.toLowerCase();
-  let choice: NewJobChoice;
-  switch (requested) {
-    case 'list': case 'csv': case 'string': case 'spotify': case 'bandcamp': case 'musicbrainz':
-    case 'soulseek-link': case 'soundcloud': case 'youtube':
-      choice = requested;
-      break;
-    default: return input ? null : draft;
-  }
+export function applyProfileInput(draft: NewJobDraft, input: string | undefined, type: InputType | null | undefined): NewJobDraft | null {
+  const choice = sourceChoice(type);
+  if (!choice) return input ? null : draft;
   const source = input ?? (draft.choice === 'song' ? draft.title : draft.choice === 'album' ? draft.album : draft.source);
   return { ...draft, choice, source,
     fileInput: input !== undefined || source ? 'path' : draft.fileInput,
@@ -144,24 +146,24 @@ export function buildJobSettingsRequest(draft: NewJobDraft): Schema<'JobRequestD
 function buildJobDraft(draft: NewJobDraft, requireInput: boolean): Schema<'JobDraftDto'> {
   let job: Schema<'JobDraftDto'>;
   if (draft.choice === 'song') {
-    job = { kind: 'Song', songQuery: { artist: draft.artist || null, title: draft.title || null, album: draft.album || null, uri: null, length: draft.expectedLength ?? null, artistMaybeWrong: false } };
+    job = { kind: 'Song', songQuery: { artist: draft.artist || null, title: draft.title || null, album: draft.album || null, uri: null, length: draft.expectedLength ?? null, artistMaybeWrong: false }, downloadAgain: draft.downloadAgain };
   } else if (draft.choice === 'album') {
-    job = { kind: 'Album', albumQuery: { artist: draft.artist || null, album: draft.album || null, searchHint: null, uri: null, artistMaybeWrong: false } };
+    job = { kind: 'Album', albumQuery: { artist: draft.artist || null, album: draft.album || null, searchHint: null, uri: null, artistMaybeWrong: false }, downloadAgain: draft.downloadAgain };
   } else if (draft.choice === 'artist') {
     if (requireInput && !draft.artistId) throw new Error('Choose an artist from the suggestions before starting or reviewing this job.');
-    job = { kind: 'Extract', input: draft.artistId ? `https://musicbrainz.org/artist/${draft.artistId}` : '', inputType: 'musicbrainz' };
+    job = { kind: 'Extract', input: draft.artistId ? `https://musicbrainz.org/artist/${draft.artistId}` : '', inputType: 'MusicBrainz' };
   } else if (draft.choice === 'csv' || draft.choice === 'list') {
     if (draft.fileInput === 'path') {
       if (requireInput && !draft.source.trim()) throw new Error('Enter a file path on the daemon’s machine before starting or reviewing this job.');
-      job = { kind: 'Extract', input: draft.source, inputType: draft.choice };
+      job = { kind: 'Extract', input: draft.source, inputType: inputTypes[draft.choice] };
     } else {
       if (requireInput && !draft.artifactId) throw new Error('Upload a source file before starting or reviewing this job.');
-      job = { kind: 'Extract', input: '', inputType: draft.choice, artifactId: draft.artifactId ?? undefined };
+      job = { kind: 'Extract', input: '', inputType: inputTypes[draft.choice], artifactId: draft.artifactId ?? undefined };
     }
   } else {
     const input = draft.choice === 'spotify' && draft.spotifyInput !== 'url'
       ? `spotify-${draft.spotifyInput}` : draft.source;
-    job = { kind: 'Extract', input, inputType: draft.choice };
+    job = { kind: 'Extract', input, inputType: inputTypes[draft.choice] };
   }
   return job;
 }

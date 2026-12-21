@@ -24,6 +24,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- What each enum value means, for the OpenAPI document. A single-file daemon cannot read it from beside the assembly. -->
+    <EmbeddedResource Include="../Sockseek.Api/obj/Sockseek.Api.xml" LogicalName="Sockseek.Api.xml" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="11.0.0" />
     <PackageReference Include="Microsoft.Extensions.ApiDescription.Server" Version="11.0.0">
       <PrivateAssets>all</PrivateAssets>

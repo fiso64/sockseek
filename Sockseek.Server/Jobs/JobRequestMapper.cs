@@ -15,18 +15,6 @@ public static class JobRequestMapper
     public const int MaxSearchTextLength = 1024;
     public const int MaxSearchUriLength = 4096;
 
-    private static InputType? ParseInputType(string? value)
-    {
-        InputType? inputType = null;
-        if (!string.IsNullOrWhiteSpace(value))
-        {
-            if (!InputTypes.TryParse(value, out var parsed))
-                throw new ArgumentException($"Unsupported inputType '{value}'");
-            inputType = parsed;
-        }
-        return inputType;
-    }
-
     public static SongQuery ToSongQuery(SongQueryDto dto)
     {
         ValidateSearchText(dto.Artist, nameof(dto.Artist), allowEmpty: true);
@@ -85,13 +73,17 @@ public static class JobRequestMapper
             throw new ArgumentException($"{fieldName} is too long; maximum length is {maxLength} characters");
     }
 
+    /// <summary>How to read an uploaded file whose type the request left out.</summary>
+    internal static ServerInputType UploadedInputType(string? fileName)
+        => string.Equals(Path.GetExtension(fileName), ".csv", StringComparison.OrdinalIgnoreCase) ? ServerInputType.CSV : ServerInputType.List;
+
     public static Job CreateJob(JobDraftDto item)
         => SubmissionSpecification.MaterializeCommand(CreateCommand(item));
 
     // One draft-to-definition mapping for settings reads and executable plans.
     // Settings inspect one node at a time; the owner walks list inheritance.
     public static JobSettingsContext CreateSettingsContext(JobDraftDto item, bool allowMissingInput = true)
-        => JobSettingsContext.FromCommand(CreateCommand(item, includeChildren: false, allowMissingInput), Guid.Empty);
+        => JobSettingsContext.FromCommand(CreateCommand(item, includeChildren: false, allowMissingInput));
 
     /// <summary>
     /// The draft a user would enter to ask for this job again, or null when
@@ -102,42 +94,43 @@ public static class JobRequestMapper
         => !command.CanRunAgain ? null : command switch
         {
             { HasReadableInput: true }
-                => new ExtractJobDraftDto(command.Input, (command.InputType ?? command.SourceInputType)?.ToInputName()),
+                => new ExtractJobDraftDto(command.Input, (command.InputType ?? command.SourceInputType).ToServer()),
             { Kind: JobSnapshotKind.Song, SongQuery: { } song }
-                => new SongJobDraftDto(ServerSnapshotMapper.ToSongQueryDto(song)),
+                => new SongJobDraftDto(ServerSnapshotMapper.ToSongQueryDto(song), DownloadAgain: command.CanBeSkippedOverride == false),
             { Kind: JobSnapshotKind.Album, AlbumQuery: { } album }
-                => new AlbumJobDraftDto(ServerSnapshotMapper.ToAlbumQueryDto(album)),
+                => new AlbumJobDraftDto(ServerSnapshotMapper.ToAlbumQueryDto(album), DownloadAgain: command.CanBeSkippedOverride == false),
             _ => null,
         };
+
+    /// <summary>Whether a list's entry that names nothing to search for fails as its own job instead of refusing the list.</summary>
+    internal static bool CanFailAlone(JobDraftDto entry) => entry is not (SearchJobDraftDto or ExtractJobDraftDto);
 
     internal static NormalizedJobCommand CreateCommand(
         JobDraftDto item, bool includeChildren = true, bool allowMissingInput = false)
     {
-        NormalizedJobCommand command = item switch
+        return item switch
         {
             ExtractJobDraftDto extract => ExtractCommand(extract, allowMissingInput),
             SearchJobDraftDto search => GenericSearchCommand(search, allowMissingInput),
-            TrackSearchJobDraftDto search => SongCommand(JobSnapshotKind.Search, search.SongQuery)
+            TrackSearchJobDraftDto search => SongCommand(JobSnapshotKind.Search, search.SongQuery, allowMissingInput)
                 with { IncludeFullResults = search.IncludeFullResults, GroupResults = search.GroupResults },
-            AlbumSearchJobDraftDto search => AlbumCommand(JobSnapshotKind.Search, search.AlbumQuery)
+            AlbumSearchJobDraftDto search => AlbumCommand(JobSnapshotKind.Search, search.AlbumQuery, allowMissingInput)
                 with { GroupResults = search.GroupResults },
-            SongJobDraftDto song => SongCommand(JobSnapshotKind.Song, song.SongQuery, song.DownloadBehavior),
-            AlbumJobDraftDto album => AlbumCommand(JobSnapshotKind.Album, album.AlbumQuery, album.DownloadBehavior),
-            SongGroupsJobDraftDto group => SongCommand(JobSnapshotKind.SongGroups, group.SongQuery, group.DownloadBehavior),
-            AlbumGroupsJobDraftDto group => AlbumCommand(JobSnapshotKind.AlbumGroups, group.AlbumQuery, group.DownloadBehavior),
+            SongJobDraftDto song => SongCommand(JobSnapshotKind.Song, song.SongQuery, allowMissingInput, song.DownloadBehavior)
+                with { CanBeSkippedOverride = song.DownloadAgain ? false : null },
+            AlbumJobDraftDto album => AlbumCommand(JobSnapshotKind.Album, album.AlbumQuery, allowMissingInput, album.DownloadBehavior)
+                with { CanBeSkippedOverride = album.DownloadAgain ? false : null },
+            SongGroupsJobDraftDto group => SongCommand(JobSnapshotKind.SongGroups, group.SongQuery, allowMissingInput, group.DownloadBehavior),
+            AlbumGroupsJobDraftDto group => AlbumCommand(JobSnapshotKind.AlbumGroups, group.AlbumQuery, allowMissingInput, group.DownloadBehavior),
             JobListJobDraftDto list => new()
             {
                 Kind = JobSnapshotKind.JobList, ItemName = list.Name,
-                Children = includeChildren ? list.Jobs.Select(child => CreateCommand(child)).ToArray() : [],
+                Children = includeChildren ? list.Jobs.Select(entry => CreateCommand(entry, allowMissingInput: CanFailAlone(entry))).ToArray() : [],
             },
             RemoteFileJobDraftDto remote => RemoteFileCommand(remote),
             RemoteDirectoryJobDraftDto remote => RemoteDirectoryCommand(remote),
+            null => throw new ArgumentException("A job in the list is null."),
             _ => throw new ArgumentException($"Unsupported job draft type '{item.GetType().Name}'"),
-        };
-        return item.Provenance is not { } provenance ? command : command with
-        {
-            ItemNumber = provenance.ItemNumber, LineNumber = provenance.LineNumber,
-            SourceMutation = ToSourceMutation(provenance.SourceMutation),
         };
     }
 
@@ -150,7 +143,7 @@ public static class JobRequestMapper
         return new()
         {
             Kind = JobSnapshotKind.Extract, Input = draft.Input,
-            InputType = ParseInputType(draft.InputType), ArtifactId = draft.ArtifactId,
+            InputType = draft.InputType?.ToCore(), ArtifactId = draft.ArtifactId,
             ResultDownloadBehavior = draft.ResultDownloadBehavior is null ? null
                 : ToDownloadBehaviorPolicy(draft.ResultDownloadBehavior),
         };
@@ -163,25 +156,31 @@ public static class JobRequestMapper
     }
 
     private static NormalizedJobCommand SongCommand(
-        JobSnapshotKind kind, SongQueryDto dto, DownloadBehaviorPolicyDto? behavior = null)
+        JobSnapshotKind kind, SongQueryDto dto, bool allowMissingInput, DownloadBehaviorPolicyDto? behavior = null)
     {
         SongQuery query = ToSongQuery(dto);
+        string text = query.ToString(noInfo: true);
+        if (!allowMissingInput && string.IsNullOrWhiteSpace(text))
+            throw new ArgumentException("songQuery needs an artist, a title or an album to search for.");
         return new()
         {
             Kind = kind, SongQuery = SongQueryDefinition.From(query),
-            QueryText = kind == JobSnapshotKind.Search ? query.ToString(noInfo: true) : null,
+            QueryText = kind == JobSnapshotKind.Search ? text : null,
             DownloadBehavior = behavior is null ? new() : ToDownloadBehaviorPolicy(behavior),
         };
     }
 
     private static NormalizedJobCommand AlbumCommand(
-        JobSnapshotKind kind, AlbumQueryDto dto, DownloadBehaviorPolicyDto? behavior = null)
+        JobSnapshotKind kind, AlbumQueryDto dto, bool allowMissingInput, DownloadBehaviorPolicyDto? behavior = null)
     {
         AlbumQuery query = ToAlbumQuery(dto);
+        string text = SearchResultProjector.AlbumNetworkQuery(query).ToString(noInfo: true);
+        if (!allowMissingInput && string.IsNullOrWhiteSpace(text))
+            throw new ArgumentException("albumQuery needs an artist, an album or a searchHint to search for.");
         return new()
         {
             Kind = kind, AlbumQuery = AlbumQueryDefinition.From(query),
-            QueryText = kind == JobSnapshotKind.Search ? SearchResultProjector.AlbumNetworkQuery(query).ToString(noInfo: true) : null,
+            QueryText = kind == JobSnapshotKind.Search ? text : null,
             DownloadBehavior = behavior is null ? new() : ToDownloadBehaviorPolicy(behavior),
         };
     }
@@ -189,12 +188,10 @@ public static class JobRequestMapper
     private static NormalizedJobCommand RemoteFileCommand(RemoteFileJobDraftDto draft)
     {
         PeerFileTarget target = ToPeerFileTarget(draft.Target);
-        var output = draft.OutputPathComponents is null ? RelativeOutputPath.FromRemoteFile(target)
-            : new RelativeOutputPath(draft.OutputPathComponents);
         return new()
         {
             Kind = JobSnapshotKind.RemoteFile, PeerFile = target,
-            OutputPathComponents = output.Components,
+            OutputPathComponents = RelativeOutputPath.FromRemoteFile(target).Components,
             ItemName = Path.GetFileName(target.Filename.Replace('\\', Path.DirectorySeparatorChar)),
         };
     }
@@ -252,7 +249,7 @@ public static class JobRequestMapper
             new PeerFileIdentity(target.Username, target.Filename),
             target.Size,
             target.Extension,
-            target.BitRate,
+            target.Bitrate,
             target.BitDepth,
             target.SampleRate,
             target.Length);
@@ -277,16 +274,6 @@ public static class JobRequestMapper
             }
         }
         return new DirectoryTransferPlan(plan.DisplayRoot, entries);
-    }
-
-    private static SourceMutation? ToSourceMutation(SourceMutationDto? dto)
-    {
-        if (dto == null)
-            return null;
-        if (!Enum.TryParse<SourceMutationKind>(dto.Kind, ignoreCase: true, out var kind))
-            throw new ArgumentException($"Unsupported source mutation kind '{dto.Kind}'");
-
-        return new SourceMutation(kind, dto.Source, dto.LineNumber, dto.ItemNumber, dto.CsvColumnCount, dto.TrackUri, dto.RecordHash);
     }
 
     public static DownloadBehaviorPolicy ToDownloadBehaviorPolicy(DownloadBehaviorPolicyDto dto) => new()
@@ -574,9 +561,6 @@ public static class JobRequestMapper
 
     public static AlbumFolder ApplyFolderDownloadSelection(AlbumFolder folder, AlbumFolderDownloadSelectionDto? selection)
     {
-        if (selection?.ExactFiles == true && selection.Files is not { Count: > 0 })
-            throw new ArgumentException("Exact folder downloads require at least one selected file.");
-
         if (selection?.Files is not { Count: > 0 } selectedFiles)
             return folder;
 
@@ -602,7 +586,7 @@ public static class JobRequestMapper
         // Source acceptance bypasses history matching independently of the
         // caller's folder-retrieval and track-count verification choices.
         job.CanBeSkippedOverride = false;
-        job.DirectoryResolutionPolicy = selection?.ExactFiles == true
+        job.DirectoryResolutionPolicy = selection?.Files is { Count: > 0 }
             ? AlbumDirectoryResolutionPolicy.UseSelectedSnapshot
             : AlbumDirectoryResolutionPolicy.CompleteIfNeeded;
         job.ValidationRequirement = selection?.SkipTrackCountVerification == true
@@ -615,7 +599,7 @@ public static class JobRequestMapper
         AlbumFolderDownloadSelectionDto? selection)
     {
         ArgumentNullException.ThrowIfNull(folder);
-        if (!folder.IsFullyRetrieved && selection?.ExactFiles != true)
+        if (!folder.IsFullyRetrieved && selection?.Files is not { Count: > 0 })
         {
             return new RemoteDirectoryJob(new RemoteDirectorySource.PeerDirectory(
                 folder.DirectoryIdentity)) { SelectionSource = JobSelectionSource.ManualSearch };

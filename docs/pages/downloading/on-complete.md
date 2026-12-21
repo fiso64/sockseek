@@ -49,12 +49,13 @@ path                Absolute downloaded file or directory path
 path-noext          Absolute downloaded path without its final file extension
 
 terminal-outcome    Succeeded, Failed, Skipped, Cancelled, or PartialSuccess
-skip-reason         AlreadyExists, NotFoundLastTime, Manual, or Filtered;
+skip-reason         AlreadyExists, NotFoundLastTime or Manual;
                     None when the outcome is not a skip or has no specific reason
-failure-reason      None, InvalidSearchString, OutOfDownloadRetries,
+failure-reason      InvalidSearchString, OutOfDownloadRetries,
                     AllDownloadsFailed, DownloadFailed, Other, ExtractionFailed,
-                    Cancelled, ChildJobsFailed, NoSearchResults,
-                    NoMatchingResults, or Interrupted
+                    ChildJobsFailed, NoSearchResults, NoMatchingResults,
+                    or Interrupted; the earlier reason for a NotFoundLastTime
+                    skip; None for other skips, successes and cancellations
 
 exitcode            Previous command's exit code
 stdout              Previous command's stdout

@@ -131,7 +131,7 @@ internal sealed class TransferState(TimeProvider? clock = null)
     public void StartAttempt(TransferAttemptStartedChange change)
     {
         var attempt = new TransferAttemptHistoryDto(change.AttemptId, change.Transfer.Id,
-            change.AttemptNumber, change.Source.ToString(), "Started", change.Transfer.Username,
+            change.AttemptNumber, change.Source, TransferAttemptState.Started, change.Transfer.Username,
             change.Transfer.RemotePath, change.OutputPath, change.OccurredAtUtc, null, Api.TransferFailureReason.None, null, change.AttemptRevision, TransferCancellationSource.None);
         if (!RecordAttempt(attempt)) return;
         if (pendingAttempts.Remove(change.Transfer.Id, out var pending))
@@ -161,20 +161,20 @@ internal sealed class TransferState(TimeProvider? clock = null)
             or UploadTransferState.Cancelled
             or UploadTransferState.Failed
             or UploadTransferState.Interrupted;
-        string state = terminal
+        TransferAttemptState state = terminal
             ? transfer.State switch
             {
-                UploadTransferState.Completed => "Completed",
-                UploadTransferState.Cancelled => "Cancelled",
-                UploadTransferState.Interrupted => "Interrupted",
-                _ => "Failed",
+                UploadTransferState.Completed => TransferAttemptState.Completed,
+                UploadTransferState.Cancelled => TransferAttemptState.Cancelled,
+                UploadTransferState.Interrupted => TransferAttemptState.Interrupted,
+                _ => TransferAttemptState.Failed,
             }
-            : "Started";
+            : TransferAttemptState.Started;
         return new TransferAttemptHistoryDto(
             attempt.AttemptId,
             transfer.TransferId,
             attempt.Number,
-            "SoulseekPeer",
+            TransferSource.SoulseekPeer,
             state,
             transfer.Username,
             transfer.RemotePath,
@@ -195,7 +195,7 @@ internal sealed class TransferState(TimeProvider? clock = null)
         int attemptNumber,
         long attemptRevision,
         DateTimeOffset occurredAtUtc,
-        string state,
+        TransferAttemptState state,
         Api.TransferFailureReason failureReason,
         string? failureMessage,
         TransferCancellationSource cancellationSource)
@@ -205,7 +205,7 @@ internal sealed class TransferState(TimeProvider? clock = null)
             attemptId,
             transfer.Id,
             attemptNumber,
-            transfer.Source.ToString(),
+            transfer.Source,
             state,
             transfer.Username,
             transfer.RemotePath,
@@ -333,8 +333,8 @@ internal sealed class TransferState(TimeProvider? clock = null)
         public static Counts From(TransferReadSnapshot row)
         {
             bool active = !row.IsTerminal;
-            bool download = active && row.Direction.Equals("Download", StringComparison.OrdinalIgnoreCase);
-            bool upload = active && row.Direction.Equals("Upload", StringComparison.OrdinalIgnoreCase);
+            bool download = active && row.Direction == TransferDirection.Download;
+            bool upload = active && row.Direction == TransferDirection.Upload;
             return new()
             {
                 Rows = 1, Active = active ? 1 : 0, Downloads = download ? 1 : 0, Uploads = upload ? 1 : 0,

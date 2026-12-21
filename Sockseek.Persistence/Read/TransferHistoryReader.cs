@@ -5,6 +5,7 @@ using Sockseek.Persistence.Sqlite;
 using System.Text;
 using System.Text.Json;
 using Sockseek.Core;
+using Sockseek.Api;
 using Sockseek.Core.Snapshots;
 
 namespace Sockseek.Persistence.Read;
@@ -70,10 +71,9 @@ public sealed record TransferQuery(
     int Limit = 100,
     Guid? JobId = null,
     Guid? WorkflowId = null,
-    string? Direction = null,
-    string? Source = null,
-    string? State = null,
-    string? TerminalOutcome = null,
+    TransferDirection? Direction = null,
+    IReadOnlyCollection<TransferPhase>? Phases = null,
+    TransferTerminalOutcome? TerminalOutcome = null,
     string? Username = null,
     DateTimeOffset? FromUtc = null,
     DateTimeOffset? ToUtc = null,
@@ -162,8 +162,8 @@ public sealed record PersistedTransferScopeProjection(
 public sealed record PersistedTransferAttemptPage(IReadOnlyList<PersistedTransferAttempt> Items, int? NextAttemptNumber);
 public sealed record TransferRemovalFilter(
     Guid? TransferId = null,
-    string? Direction = null,
-    string? TerminalOutcome = null,
+    TransferDirection? Direction = null,
+    TransferTerminalOutcome? TerminalOutcome = null,
     string? Username = null,
     DateTimeOffset? FromUtc = null,
     DateTimeOffset? ToUtc = null,
@@ -249,24 +249,19 @@ public sealed class TransferHistoryReader(
             conditions.Add(predicate);
             values.Add((parameter, value));
         }
-        Filter("t.job_id = $job", "$job", query.JobId);
+        if (query.JobId is { } job)
+        {
+            conditions.Add("(t.job_id = $job OR t.group_ref = $jobGroup)");
+            values.Add(("$job", job));
+            values.Add(("$jobGroup", job.ToString("D")));
+        }
         Filter("t.workflow_id = $workflow", "$workflow", query.WorkflowId);
-        // Stored directions are canonical enum names. Normalize the filter once
-        // so SQLite can seek the direction/time index instead of scanning the
-        // opposite transfer history for a sparse Downloads or Uploads page.
-        string? direction = query.Direction;
-        if (string.Equals(direction, nameof(TransferSnapshotDirection.Download), StringComparison.OrdinalIgnoreCase))
-            direction = nameof(TransferSnapshotDirection.Download);
-        else if (string.Equals(direction, nameof(TransferSnapshotDirection.Upload), StringComparison.OrdinalIgnoreCase))
-            direction = nameof(TransferSnapshotDirection.Upload);
-        Filter("t.direction = $direction", "$direction", direction);
-        Filter("t.source COLLATE NOCASE = $source", "$source", query.Source);
-        // Stored phases are enum names. The Queued filter covers both queue
-        // phases, the same family as live counters.
-        if (string.Equals(query.State, "Queued", StringComparison.OrdinalIgnoreCase))
-            Filter("t.state LIKE $state", "$state", "Queued%");
-        else Filter("t.state COLLATE NOCASE = $state", "$state", query.State);
-        Filter("t.terminal_outcome COLLATE NOCASE = $outcome", "$outcome", query.TerminalOutcome);
+        // Directions, phases and outcomes are stored as enum names, compared
+        // exactly so SQLite can seek the direction/time index.
+        Filter("t.direction = $direction", "$direction", query.Direction?.ToString());
+        if (query.Phases is { Count: > 0 } phases)
+            conditions.Add($"t.state IN ({string.Join(", ", phases.Select(phase => $"'{phase}'"))})");
+        Filter("t.terminal_outcome = $outcome", "$outcome", query.TerminalOutcome?.ToString());
         Filter("t.username = $username", "$username", query.Username);
         Filter("t.group_ref = $group", "$group", query.GroupRef);
         Filter("t.created_at_utc >= $from", "$from", query.FromUtc?.ToUnixTimeMilliseconds());
@@ -301,10 +296,17 @@ public sealed class TransferHistoryReader(
             ? await SqliteReadSnapshot.BeginAsync(context, cancellationToken).ConfigureAwait(false)
             : null;
         string predicate = string.Join(" AND ", conditions);
-        // A job identifies its few transfer attempts. Do not let a broad
-        // direction/time index displace that lookup when history grows.
-        string jobIndex = query.JobId.HasValue ? " INDEXED BY IX_transfers_job_id" : "";
-        string from = $"FROM {shape.TableName} t{jobIndex} WHERE {predicate}";
+        // A job identifies its few transfers: its own, and the files grouped under
+        // it. Do not let a broad direction/time index displace that lookup when
+        // history grows.
+        string from = query.JobId.HasValue
+            ? $"""
+                FROM (SELECT id FROM {shape.TableName} INDEXED BY IX_transfers_job_id WHERE job_id = $job
+                    UNION SELECT id FROM {shape.TableName} INDEXED BY IX_transfers_group_ref_username_direction_removed_at_utc
+                        WHERE group_ref = $jobGroup) owned
+                CROSS JOIN {shape.TableName} t WHERE t.id = owned.id AND {predicate}
+                """
+            : $"FROM {shape.TableName} t WHERE {predicate}";
         if (query.TransferIds is { } ids)
         {
             values.Add(("$ids", EncodeIds(ids)));
@@ -614,7 +616,7 @@ public sealed class TransferHistoryReader(
                         transfer => transfer.RemovedAtUtc,
                         (long?)removalTime),
                     ct).ConfigureAwait(false);
-                if (changed > 0 && filter.Direction is not "Upload")
+                if (changed > 0 && filter.Direction is not TransferDirection.Upload)
                 {
                     var removedJobs = matching.Where(t => t.JobId != null && t.RemovedAtUtc == removalTime)
                         .Select(t => t.JobId);
@@ -655,10 +657,10 @@ public sealed class TransferHistoryReader(
     {
         if (filter.TransferId.HasValue)
             transfers = transfers.Where(row => row.Id == filter.TransferId.Value);
-        if (filter.Direction is not null)
-            transfers = transfers.Where(row => EF.Functions.Collate(row.Direction, "NOCASE") == filter.Direction);
-        if (filter.TerminalOutcome is not null)
-            transfers = transfers.Where(row => EF.Functions.Collate(row.TerminalOutcome, "NOCASE") == filter.TerminalOutcome);
+        if (filter.Direction?.ToString() is { } direction)
+            transfers = transfers.Where(row => row.Direction == direction);
+        if (filter.TerminalOutcome?.ToString() is { } outcome)
+            transfers = transfers.Where(row => row.TerminalOutcome == outcome);
         if (filter.Username is not null)
             transfers = transfers.Where(row => row.Username == filter.Username);
         if (filter.GroupRef is not null)

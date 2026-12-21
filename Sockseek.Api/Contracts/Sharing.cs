@@ -16,10 +16,14 @@ public sealed record ShareScanErrorSampleDto(
     string RelativePath,
     string Message);
 
+/// <param name="TerminalOutcome">How the scan ended; None until it does. After a failed or cancelled scan, the files of the last successful one stay shared.</param>
+/// <param name="CompletedAtUtc">When the scan ended; absent until it does.</param>
+/// <param name="ErrorCount">How many files or folders could not be read. A scan can succeed with some.</param>
 public sealed record ShareScanStateDto(
     Guid ScanId,
     long Revision,
     ShareScanPhase Phase,
+    ShareScanOutcome TerminalOutcome,
     DateTimeOffset StartedAtUtc,
     DateTimeOffset? CompletedAtUtc,
     long DirectoriesDiscovered,
@@ -64,6 +68,15 @@ public enum ShareScanPhase
     Cancelling,
     Cancelled,
     Failed,
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<ShareScanOutcome>))]
+public enum ShareScanOutcome
+{
+    None,
+    Succeeded,
+    Failed,
+    Cancelled,
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<StartShareScanResult>))]

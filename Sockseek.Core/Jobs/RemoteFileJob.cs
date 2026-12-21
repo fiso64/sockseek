@@ -19,6 +19,9 @@ public sealed class RemoteFileJob : FileDownloadJob
 
     public PeerFileTarget Target { get; }
     public RelativeOutputPath OutputPath { get; }
+    /// <summary>Part of an album's folder, such as its cover. An automatic album can take another folder instead.</summary>
+    internal bool BelongsToAlbum { get; init; }
+    public override bool WaitsForPeer => IsHandPicked || !BelongsToAlbum;
 
     protected override bool DefaultCanBeSkipped => true;
 

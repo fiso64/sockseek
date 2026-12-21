@@ -146,7 +146,7 @@ internal sealed class SoulseekSessionLines
             return null;
         string current = client.LoggedOut ? "logged out"
             : client.IsReady ? "ready"
-            : client.Flags.Any(flag => flag is "Connecting" or "Connected" or "LoggingIn") ? "connecting"
+            : client.State is SoulseekConnectionState.Connecting or SoulseekConnectionState.Connected or SoulseekConnectionState.LoggingIn ? "connecting"
             : "offline";
         if (current == phase)
             return null;

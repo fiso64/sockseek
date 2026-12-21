@@ -33,14 +33,14 @@ public static class ServerSnapshotMapper
         return new JobSummaryDto(job.Id, job.Revision,
             new(job.DisplayId, job.WorkflowId, job.Kind.ToServer(), job.ItemName, job.QueryText,
                 job.AppliedProfiles.Select(profile => new AppliedProfileDto(profile.Name, profile.Source)).ToArray(),
-                job.PrintOption.ToServer(), job.SubmissionId, job.SemanticRole.ToServer(), job.CreatedAtUtc,
+                job.PrintOption.ToRunMode(), job.SubmissionId, job.SemanticRole.ToServer(), job.CreatedAtUtc,
                 searchDefinition?.DefaultProjection, searchDefinition?.GroupResults, job.SourceDetail, job.SourceArtist),
             new(effectiveLifecycleState, effectiveActivityPhase,
                 effectiveActivityPhase == JobActivityPhase.None ? null : activityUntilUtc ?? job.ActivityUntilUtc,
-                effectiveTerminalOutcome, job.SkipReason, job.FailureReason.ToServer(),
+                effectiveTerminalOutcome, job.SkipReason, job.FailureReason,
                 job.FailureMessage, hasFailureDetail ?? !string.IsNullOrEmpty(job.FailureDetail),
-                job.CancellationSource, includeActions && job.CanCancel),
-            new(counts.Public, counts.Locked, PublicFileCount: counts.Public, ObservedPeerCount: counts.Peers,
+                job.CancellationSource, includeActions && job.CanCancel, job.CanTryNext),
+            new(counts.Public, counts.Locked, counts.Peers,
                 ResultsRemoved: resultsRemoved),
             new(parentJobId, resultJobId, sourceJobId), stats);
     }
@@ -54,6 +54,15 @@ public static class ServerSnapshotMapper
         return ToJobSummary(snapshot, sourceJobId: sourceJobId, stats: ToJobSummaryStats(snapshot));
     }
 
+    public static string? OutputPath(JobPayloadDto? payload) => payload switch
+    {
+        SongJobPayloadDto song => song.File.DownloadPath,
+        RemoteFileJobPayloadDto file => file.File.DownloadPath,
+        AlbumJobPayloadDto album => album.Directory.DownloadPath,
+        RemoteDirectoryJobPayloadDto folder => folder.Directory.DownloadPath,
+        _ => null,
+    };
+
     public static JobPayloadDto ToJobPayload(
         JobSnapshot job,
         JobOutcomeSummary? liveListOutcomes = null,
@@ -63,7 +72,7 @@ public static class ServerSnapshotMapper
         {
             ExtractJobSnapshotPayload extract => new ExtractJobPayloadDto(
                 extract.Input,
-                extract.InputType,
+                ApiEnumMapper.ToServerInputType(extract.InputType),
                 extract.ResultJobId),
             SearchJobSnapshotPayload search => new SearchJobPayloadDto(
                 search.QueryText,
@@ -80,7 +89,7 @@ public static class ServerSnapshotMapper
             AlbumJobSnapshotPayload album => new AlbumJobPayloadDto(
                 ToAlbumQueryDto(album.Query),
                 album.ResultCount,
-                ToDirectoryDownloadStateDto(album.Directory),
+                ToDirectoryDownloadStateDto(job, album.Directory),
                 album.ResolvedTarget?.Username,
                 album.ResolvedTarget?.FolderPath,
                 album.Rejections,
@@ -98,7 +107,7 @@ public static class ServerSnapshotMapper
                 remoteDirectory.DirectorySource?.FolderPath
                     ?? remoteDirectory.Manifest?.Plan.SourceDirectory?.FolderPath
                     ?? remoteDirectory.ResolvedPlanSource?.SourceDirectory?.FolderPath,
-                ToDirectoryDownloadStateDto(remoteDirectory.Directory),
+                ToDirectoryDownloadStateDto(job, remoteDirectory.Directory),
                 remoteDirectory.Manifest?.Plan.DisplayRoot ?? remoteDirectory.ResolvedPlanSource?.DisplayRoot ?? remoteDirectory.DirectorySource?.FolderPath),
             SongGroupsJobSnapshotPayload group => ToGroupPayloadDto(group, liveGroupOutcomes),
             AlbumGroupsJobSnapshotPayload albumGroups => ToAlbumGroupsPayloadDto(
@@ -111,7 +120,7 @@ public static class ServerSnapshotMapper
                 retrieve.NewFilesFoundCount,
                 retrieve.RetrievalOutcome.ToServer()),
             AlbumExecutionPayload album => new AlbumJobPayloadDto(
-                ToAlbumQueryDto(album.Query), album.ResultCount, ToDirectoryDownloadStateDto(album.Directory),
+                ToAlbumQueryDto(album.Query), album.ResultCount, ToDirectoryDownloadStateDto(job, album.Directory),
                 album.ResolvedTarget?.Username, album.ResolvedTarget?.FolderPath, album.Rejections,
                 RequiredTrackCount(album.Definition?.ProjectionSettings.NecessaryFolder.MinTrackCount),
                 RequiredTrackCount(album.Definition?.ProjectionSettings.NecessaryFolder.MaxTrackCount)),
@@ -119,7 +128,7 @@ public static class ServerSnapshotMapper
                 directory.SourceKind == RemoteDirectorySourceSnapshotKind.PeerDirectory
                     ? RemoteDirectorySourceKindDto.PeerDirectory : RemoteDirectorySourceKindDto.Resolved,
                 directory.SourceUsername, directory.SourceFolderPath,
-                ToDirectoryDownloadStateDto(directory.Directory), directory.DisplayRoot),
+                ToDirectoryDownloadStateDto(job, directory.Directory), directory.DisplayRoot),
             SongGroupsExecutionPayload group => new SongGroupsJobPayloadDto(
                 ToSongQueryDto(group.Query), group.Outcomes.Total, group.Outcomes.Completed,
                 group.Outcomes.Succeeded, group.Outcomes.Failed, group.Outcomes.Skipped),
@@ -267,7 +276,7 @@ public static class ServerSnapshotMapper
     internal static PeerFileDto? ToPeerFileDto(FileCandidateSnapshot? candidate)
         => candidate == null ? null : new(
             ToPeerFileTargetDto(candidate),
-            new PeerInfoDto(candidate.Username, candidate.Peer?.HasFreeUploadSlot,
+            new PeerInfoDto(candidate.Peer?.HasFreeUploadSlot,
                 candidate.Peer?.UploadSpeed, candidate.Peer?.QueueLength, candidate.Peer?.ObservedAtUtc));
 
     public static SongQueryDto ToSongQueryDto(SongQuerySnapshot query)
@@ -379,9 +388,9 @@ public static class ServerSnapshotMapper
             _ => null,
         };
 
-    private static DirectoryDownloadStateDto ToDirectoryDownloadStateDto(DirectoryDownloadStateSnapshot directory)
+    private static DirectoryDownloadStateDto ToDirectoryDownloadStateDto(JobSnapshot job, DirectoryDownloadStateSnapshot directory)
         => new(
-            directory.Phase,
+            job.LifecycleState == JobLifecycleState.Terminal ? DirectoryDownloadPhase.Ended : directory.Phase,
             directory.AttemptNumber,
             directory.DownloadPath,
             directory.FileCount,

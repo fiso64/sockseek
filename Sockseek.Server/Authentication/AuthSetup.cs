@@ -88,8 +88,8 @@ internal static class AuthSetup
                 cookie.SlidingExpiration = false;
                 cookie.SessionStore = owner;
                 cookie.TimeProvider = clock;
-                cookie.Events.OnRedirectToLogin = context => Reject(context.HttpContext, 401, "authentication-required");
-                cookie.Events.OnRedirectToAccessDenied = context => Reject(context.HttpContext, 403, "access-denied");
+                cookie.Events.OnRedirectToLogin = context => Reject(context.HttpContext, 401, ApiErrorCodes.AuthenticationRequired);
+                cookie.Events.OnRedirectToAccessDenied = context => Reject(context.HttpContext, 403, ApiErrorCodes.Forbidden);
             });
         services.AddAuthorizationBuilder().SetFallbackPolicy(
             new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
@@ -120,7 +120,7 @@ internal static class AuthSetup
         services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-            options.OnRejected = (context, _) => new ValueTask(Reject(context.HttpContext, 429, "login-rate-limited"));
+            options.OnRejected = (context, _) => new ValueTask(Reject(context.HttpContext, 429, ApiErrorCodes.LoginRateLimited));
             options.AddPolicy("Login", _ => RateLimitPartition.GetTokenBucketLimiter("operator", _ => new()
             {
                 TokenLimit = 10, TokensPerPeriod = 5, ReplenishmentPeriod = TimeSpan.FromMinutes(1),
@@ -133,7 +133,6 @@ internal static class AuthSetup
 
     public static void UseOperatorAuthentication(this WebApplication app)
     {
-        app.UseRouting();
         app.UseAuthentication();
         app.Use(async (context, next) =>
         {
@@ -145,12 +144,12 @@ internal static class AuthSetup
                 || !Uri.TryCreate($"{context.Request.Scheme}://{context.Request.Host}", UriKind.Absolute, out var server)
                 || uri.Scheme != server.Scheme || uri.IdnHost != server.IdnHost || uri.Port != server.Port))
             {
-                await Reject(context, 403, "origin-rejected");
+                await Reject(context, 403, ApiErrorCodes.OriginRejected);
                 return;
             }
             if (context.Request.Headers["Sec-Fetch-Site"] == "cross-site")
             {
-                await Reject(context, 403, "origin-rejected");
+                await Reject(context, 403, ApiErrorCodes.OriginRejected);
                 return;
             }
             bool safeMethod = HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method)
@@ -165,7 +164,7 @@ internal static class AuthSetup
                 try { await context.RequestServices.GetRequiredService<IAntiforgery>().ValidateRequestAsync(context); }
                 catch (AntiforgeryValidationException)
                 {
-                    await Reject(context, 400, "antiforgery-rejected");
+                    await Reject(context, 400, ApiErrorCodes.AntiforgeryRejected);
                     return;
                 }
             }
@@ -180,10 +179,10 @@ internal static class AuthSetup
         context.Response.StatusCode = status;
         return context.Response.WriteAsJsonAsync(new ApiErrorDto(code switch
         {
-            "origin-rejected" => "The request's origin does not match this server. Behind a reverse proxy, add its address to trusted-proxies.",
-            "authentication-required" => "Authentication is required.",
-            "antiforgery-rejected" => "The browser security token is missing or invalid. Refresh and retry.",
-            "login-rate-limited" => "Too many login attempts. Try again shortly.",
+            ApiErrorCodes.OriginRejected => "The request's origin does not match this server. Behind a reverse proxy, add its address to trusted-proxies.",
+            ApiErrorCodes.AuthenticationRequired => "Authentication is required.",
+            ApiErrorCodes.AntiforgeryRejected => "The browser security token is missing or invalid. Refresh and retry.",
+            ApiErrorCodes.LoginRateLimited => "Too many login attempts. Try again shortly.",
             _ => "Access denied.",
         }, code));
     }
@@ -209,9 +208,9 @@ internal sealed class ApiKeyAuthenticationHandler(
     }
 
     protected override Task HandleChallengeAsync(AuthenticationProperties properties)
-        => AuthSetup.Reject(Context, 401, "authentication-required");
+        => AuthSetup.Reject(Context, 401, ApiErrorCodes.AuthenticationRequired);
     protected override Task HandleForbiddenAsync(AuthenticationProperties properties)
-        => AuthSetup.Reject(Context, 403, "access-denied");
+        => AuthSetup.Reject(Context, 403, ApiErrorCodes.Forbidden);
 }
 
 internal sealed class AuthenticationHubFilter(OperatorAuthentication owner) : IHubFilter

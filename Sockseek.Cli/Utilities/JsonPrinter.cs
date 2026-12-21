@@ -107,19 +107,19 @@ public class TrackJson
         Length        = entry.Length == -1 ? null : (int?)entry.Length;
         Type          = entry.IsAlbum ? "Album" : "Normal";
         FailureReason = entry.FailureReason == JobFailureReason.None ? null : entry.FailureReason;
-        (LifecycleState, ActivityPhase, TerminalOutcome, SkipReason) = SplitIndexState(entry.State, entry.FailureReason);
+        (LifecycleState, ActivityPhase, TerminalOutcome, SkipReason) = SplitIndexState(entry.State, entry.Cancelled);
     }
 
     private static (JobLifecycleState Lifecycle, JobActivityPhase Activity, JobTerminalOutcome Outcome, JobSkipReason SkipReason) SplitIndexState(
         JobStateOld state,
-        JobFailureReason failureReason)
+        bool cancelled)
         => state switch
         {
             JobStateOld.Pending => (JobLifecycleState.Pending, JobActivityPhase.None, JobTerminalOutcome.None, JobSkipReason.None),
             JobStateOld.Done => (JobLifecycleState.Terminal, JobActivityPhase.None, JobTerminalOutcome.Succeeded, JobSkipReason.None),
             JobStateOld.AlreadyExists => (JobLifecycleState.Terminal, JobActivityPhase.None, JobTerminalOutcome.Skipped, JobSkipReason.AlreadyExists),
             JobStateOld.NotFoundLastTime => (JobLifecycleState.Terminal, JobActivityPhase.None, JobTerminalOutcome.Skipped, JobSkipReason.NotFoundLastTime),
-            JobStateOld.Failed when failureReason == JobFailureReason.Cancelled
+            JobStateOld.Failed when cancelled
                 => (JobLifecycleState.Terminal, JobActivityPhase.None, JobTerminalOutcome.Cancelled, JobSkipReason.None),
             JobStateOld.Failed => (JobLifecycleState.Terminal, JobActivityPhase.None, JobTerminalOutcome.Failed, JobSkipReason.None),
             _ => (JobLifecycleState.Pending, JobActivityPhase.None, JobTerminalOutcome.None, JobSkipReason.None),

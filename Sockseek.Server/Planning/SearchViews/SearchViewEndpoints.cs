@@ -1,4 +1,5 @@
 using Sockseek.Api;
+using Sockseek.Server.Persistence;
 
 namespace Sockseek.Server.Planning;
 
@@ -9,6 +10,7 @@ internal static class SearchViewEndpoints
     public static void Map(WebApplication app)
     {
         app.MapPost("/api/jobs/{jobId:guid}/search-views", CreateViewAsync)
+            .WithName("openSearchView")
             .MapErrors(Failure)
             .WithTags("Search Views")
             .WithSummary("Opens a view of a search's results.")
@@ -19,6 +21,7 @@ internal static class SearchViewEndpoints
             .Produces<ApiErrorDto>(StatusCodes.Status503ServiceUnavailable);
 
         app.MapGet("/api/search-views/{viewId:guid}", Get)
+            .WithName("getSearchView")
             .MapErrors(Failure)
             .WithTags("Search Views")
             .WithSummary("Gets fixed-size counters and the latest immutable revision.")
@@ -31,6 +34,7 @@ internal static class SearchViewEndpoints
                 coordinator.Release(viewId);
                 return Results.NoContent();
             })
+            .WithName("releaseSearchView")
             .WithTags("Search Views")
             .WithSummary("Releases a view its client no longer reads, such as one a refinement replaced.")
             .WithDescription("Views otherwise stay available until they expire. Releasing an unknown or expired view succeeds.")
@@ -45,12 +49,14 @@ internal static class SearchViewEndpoints
                     ? Results.Ok(new SearchViewRevisionLifetimeDto((long)Math.Ceiling(time.TotalMilliseconds)))
                     : NotFound();
             })
+            .WithName("getSearchViewRevisionLifetime")
             .WithTags("Search Views")
             .WithSummary("Checks how long a result revision remains available without extending its lifetime.")
             .Produces<SearchViewRevisionLifetimeDto>()
             .Produces<ApiErrorDto>(StatusCodes.Status404NotFound);
 
         app.MapGet("/api/search-views/{viewId:guid}/definition", GetDefinition)
+            .WithName("getSearchViewDefinition")
             .MapErrors(Failure)
             .WithTags("Search Views")
             .WithSummary("Gets the exact projection and effective search settings retained for this view.")
@@ -59,6 +65,7 @@ internal static class SearchViewEndpoints
             .Produces<ApiErrorDto>(StatusCodes.Status503ServiceUnavailable);
 
         app.MapGet("/api/search-views/{viewId:guid}/files", GetFiles)
+            .WithName("listSearchViewFiles")
             .MapErrors(Failure)
             .WithTags("Search Views")
             .WithSummary("Pages file rows from one immutable search-view revision.")
@@ -69,6 +76,7 @@ internal static class SearchViewEndpoints
             .Produces<ApiErrorDto>(StatusCodes.Status503ServiceUnavailable);
 
         app.MapGet("/api/search-views/{viewId:guid}/directories", GetDirectories)
+            .WithName("listSearchViewDirectories")
             .MapErrors(Failure)
             .WithTags("Search Views")
             .WithSummary("Pages exact peer-directory summaries from one immutable revision.")
@@ -81,6 +89,7 @@ internal static class SearchViewEndpoints
         app.MapGet(
                 "/api/search-views/{viewId:guid}/directories/{directoryRef}/files",
                 GetDirectoryFiles)
+            .WithName("listSearchViewDirectoryFiles")
             .MapErrors(Failure)
             .WithTags("Search Views")
             .WithSummary("Pages exact relative child paths under a directory in one immutable revision.")
@@ -92,6 +101,7 @@ internal static class SearchViewEndpoints
         app.MapPost(
                 "/api/search-views/{viewId:guid}/directories/retrieve",
                 RetrieveDirectoryAsync)
+            .WithName("retrieveSearchViewDirectory")
             .MapErrors(Failure)
             .WithTags("Search Views")
             .WithSummary("Retrieves an exact peer directory issued by a Search View revision.")
@@ -102,6 +112,7 @@ internal static class SearchViewEndpoints
             .Produces<ApiErrorDto>(StatusCodes.Status503ServiceUnavailable);
 
         app.MapGet("/api/search-views/{viewId:guid}/track-groups", GetTrackGroups)
+            .WithName("listSearchViewTrackGroups")
             .MapErrors(Failure)
             .WithTags("Search Views")
             .WithSummary("Pages track group summaries from one immutable revision.")
@@ -113,6 +124,7 @@ internal static class SearchViewEndpoints
         app.MapGet(
                 "/api/search-views/{viewId:guid}/track-groups/{groupRef}/options",
                 GetTrackGroupOptions)
+            .WithName("listSearchViewTrackGroupOptions")
             .MapErrors(Failure)
             .WithTags("Search Views")
             .WithSummary("Pages one track group's ordered options.")
@@ -123,6 +135,7 @@ internal static class SearchViewEndpoints
             .Produces<ApiErrorDto>(StatusCodes.Status503ServiceUnavailable);
 
         app.MapGet("/api/search-views/{viewId:guid}/album-groups", GetAlbumGroups)
+            .WithName("listSearchViewAlbumGroups")
             .MapErrors(Failure)
             .WithTags("Search Views")
             .WithSummary("Pages album group summaries from one immutable revision.")
@@ -134,6 +147,7 @@ internal static class SearchViewEndpoints
         app.MapGet(
                 "/api/search-views/{viewId:guid}/album-groups/{groupRef}/options",
                 GetAlbumGroupOptions)
+            .WithName("listSearchViewAlbumGroupOptions")
             .MapErrors(Failure)
             .WithTags("Search Views")
             .WithSummary("Pages one album group's directory options.")
@@ -144,6 +158,7 @@ internal static class SearchViewEndpoints
             .Produces<ApiErrorDto>(StatusCodes.Status503ServiceUnavailable);
 
         app.MapPost("/api/search-views/{viewId:guid}/chosen-options/resolve", ResolveChosenOptions)
+            .WithName("resolveSearchViewChosenOptions")
             .MapErrors(Failure)
             .WithTags("Search Views")
             .WithSummary("Reads exact browser-held group choices in one Search View revision.")
@@ -154,6 +169,7 @@ internal static class SearchViewEndpoints
             .Produces<ApiErrorDto>(StatusCodes.Status503ServiceUnavailable);
 
         app.MapGet("/api/search-views/{viewId:guid}/updates", GetUpdatesAsync)
+            .WithName("getSearchViewUpdates")
             .MapErrors(Failure)
             .WithTags("Search Views")
             .WithSummary("Gets the latest fixed-size summary for inexpensive live refresh.")
@@ -164,6 +180,7 @@ internal static class SearchViewEndpoints
             .Produces<ApiErrorDto>(StatusCodes.Status503ServiceUnavailable);
 
         app.MapPost("/api/search-views/{viewId:guid}/commit", CommitSelectionAsync)
+            .WithName("commitSearchView")
             .MapErrors(Failure)
             .WithTags("Search Views")
             .WithSummary("Commits a client-owned revision-bound selection as one submission.")
@@ -174,6 +191,8 @@ internal static class SearchViewEndpoints
             .Produces<ApiErrorDto>(StatusCodes.Status503ServiceUnavailable);
 
         app.MapPost("/api/search-views/{viewId:guid}/library-matches", LibraryMatches)
+            .WithName("findSearchViewLibraryMatches")
+            .MapErrors(Failure)
             .WithTags("Search Views")
             .WithSummary("Returns song or album group references with a matching local copy.")
             .Produces<string[]>()
@@ -183,6 +202,7 @@ internal static class SearchViewEndpoints
             .Produces<ApiErrorDto>(StatusCodes.Status503ServiceUnavailable);
 
         app.MapPost("/api/search-views/{viewId:guid}/selection-settings", ResolveSelectionSettings)
+            .WithName("resolveSearchViewSelectionSettings")
             .MapErrors(Failure)
             .WithTags("Search Views")
             .WithSummary("Resolves the effective download defaults for a client-owned selection.")
@@ -192,6 +212,7 @@ internal static class SearchViewEndpoints
             .Produces<ApiErrorDto>(StatusCodes.Status503ServiceUnavailable);
 
         app.MapPost("/api/search-views/{viewId:guid}/selection-counts", CountSelection)
+            .WithName("countSearchViewSelection")
             .MapErrors(Failure)
             .WithTags("Search Views")
             .WithSummary("Counts observed public and locked files in a client-owned selection.")
@@ -233,15 +254,8 @@ internal static class SearchViewEndpoints
     private static async Task<IResult> LibraryMatches(Guid viewId, SearchViewLibraryMatchesRequestDto request,
         SearchViewCoordinator coordinator, CancellationToken cancellationToken)
     {
-        try
-        {
-            var matches = await coordinator.Selections.LibraryMatchesAsync(viewId, request, cancellationToken);
-            return matches == null ? NotFound() : Results.Ok(matches);
-        }
-        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
-        {
-            return Failure(exception);
-        }
+        var matches = await coordinator.Selections.LibraryMatchesAsync(viewId, request, cancellationToken);
+        return matches == null ? NotFound() : Results.Ok(matches);
     }
 
     private static async Task<IResult> ResolveSelectionSettings(
@@ -441,22 +455,21 @@ internal static class SearchViewEndpoints
         return update == null ? NotFound() : Results.Ok(update);
     }
 
-    private static IResult Failure(Exception exception)
+    private static IResult? Failure(Exception exception)
         => exception switch
         {
             KeyNotFoundException => NotFound(),
             ArgumentException or ArgumentOutOfRangeException or InvalidDataException
                 => Results.BadRequest(new ApiErrorDto(
-                    exception.Message,
-                    "invalid-search-view-request")),
+                    ApiErrors.Text(exception),
+                    ApiErrorCodes.InvalidSearchViewRequest)),
             InvalidOperationException => Results.Json(
-                new ApiErrorDto(exception.Message, "search-view-conflict"),
+                new ApiErrorDto(exception.Message, exception is IdempotencyConflictException
+                    ? ApiErrorCodes.IdempotencyConflict : ApiErrorCodes.SearchViewConflict),
                 statusCode: StatusCodes.Status409Conflict),
-            _ => Results.Json(
-                new ApiErrorDto("Search View failed.", "search-view-unavailable"),
-                statusCode: StatusCodes.Status503ServiceUnavailable),
+            _ => null,
         };
 
     private static IResult NotFound(string message = "The search view was not found.")
-        => Results.NotFound(new ApiErrorDto(message, "search-view-not-found"));
+        => Results.NotFound(new ApiErrorDto(message, ApiErrorCodes.SearchViewNotFound));
 }

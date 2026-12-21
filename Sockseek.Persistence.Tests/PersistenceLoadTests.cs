@@ -242,7 +242,7 @@ public sealed class PersistenceLoadTests
         var linked = await ReadPage("jobs-related-100", () => jobs.GetJobsByIdsAsync(
             sourceRoots.Items.Select(job => job.ResultJobId!.Value).ToArray()));
         var missingJobTransfers = await transfers.GetTransfersAsync(new TransferQuery(
-            Limit: 500, JobId: Guid.NewGuid(), Direction: "download"));
+            Limit: 500, JobId: Guid.NewGuid(), Direction: TransferDirection.Download));
         Assert.AreEqual(0, missingJobTransfers.Items.Count,
             "A missing job must not scan transfer history to establish that it has no files.");
         readWork.Enabled = false;
@@ -261,7 +261,7 @@ public sealed class PersistenceLoadTests
         var visibleJobs = await ReadPage("jobs-page", () => jobs.GetJobsAsync(new JobHistoryQuery(Limit: 100, NewestFirst: true)));
         TimeSpan jobsPage = stopwatch.Elapsed;
         stopwatch.Restart();
-        var visibleTransfers = await ReadPage("transfers-page", () => transfers.GetTransfersAsync(new TransferQuery(Limit: 100, Direction: "Download")));
+        var visibleTransfers = await ReadPage("transfers-page", () => transfers.GetTransfersAsync(new TransferQuery(Limit: 100, Direction: TransferDirection.Download)));
         TimeSpan transfersPage = stopwatch.Elapsed;
 
         var rareTimes = new List<(string Name, double Milliseconds)>();
@@ -274,10 +274,10 @@ public sealed class PersistenceLoadTests
             pageTimes.Add((name, milliseconds));
             return page;
         }
-        var uploads = await ReadRare("rare-direction", new(Limit: 500, Direction: "uPlOaD"));
-        var lastUpload = await ReadRare("rare-direction-next", new(uploads.NextCursor, 500, Direction: "upload"));
-        var peerUploads = await ReadRare("rare-peer", new(Limit: 500, Direction: "upload", Username: "Raré"));
-        var caseDistinctPeer = await ReadRare("case-distinct-peer", new(Limit: 500, Direction: "upload", Username: "raré"));
+        var uploads = await ReadRare("rare-direction", new(Limit: 500, Direction: TransferDirection.Upload));
+        var lastUpload = await ReadRare("rare-direction-next", new(uploads.NextCursor, 500, Direction: TransferDirection.Upload));
+        var peerUploads = await ReadRare("rare-peer", new(Limit: 500, Direction: TransferDirection.Upload, Username: "Raré"));
+        var caseDistinctPeer = await ReadRare("case-distinct-peer", new(Limit: 500, Direction: TransferDirection.Upload, Username: "raré"));
         Assert.AreEqual(500, uploads.Items.Count);
         Assert.AreEqual(1, lastUpload.Items.Count);
         Assert.IsNull(lastUpload.NextCursor);
@@ -298,7 +298,7 @@ public sealed class PersistenceLoadTests
             .Select(value => Guid.Parse($"20000000-0000-0000-0000-{value:x12}")).ToArray();
         stopwatch.Restart();
         var exactTransfers = await transfers.GetTransfersAsync(new(
-            Limit: 1000, Direction: "download", TransferIds: requestedIds));
+            Limit: 1000, Direction: TransferDirection.Download, TransferIds: requestedIds));
         TimeSpan lookupTime = stopwatch.Elapsed;
         CollectionAssert.AreEqual(requestedIds.Reverse().ToArray(),
             exactTransfers.Items.Select(item => item.Id).ToArray());
@@ -314,11 +314,11 @@ public sealed class PersistenceLoadTests
             .Select(value => Guid.Parse($"20000000-0000-0000-0000-{value:x12}")).ToArray();
         stopwatch.Restart();
         var filtered = await transfers.GetTransfersAsync(new(
-            Limit: 500, Direction: "Download", LiveCandidates: excluded.Select(id => new LiveTransferCandidate(id, 2, 0, false)).ToArray()));
+            Limit: 500, Direction: TransferDirection.Download, LiveCandidates: excluded.Select(id => new LiveTransferCandidate(id, 2, 0, false)).ToArray()));
         TimeSpan filteredTime = stopwatch.Elapsed;
         stopwatch.Restart();
         var overlapping = await transfers.GetTransfersAsync(new(
-            Limit: 500, State: "InProgress",
+            Limit: 500, Phases: [TransferPhase.InProgress],
             LiveCandidates: requestedIds.Select(id => new LiveTransferCandidate(id, 1, 0, true)).ToArray()));
         TimeSpan overlappingTime = stopwatch.Elapsed;
         Assert.AreEqual(0, overlapping.Items.Count);

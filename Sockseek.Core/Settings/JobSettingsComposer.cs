@@ -132,6 +132,10 @@ public sealed class JobSettingsComposer
     private readonly ProfileContext launchContext;
     private readonly Action<DownloadSettings>? finalize;
     private readonly Dictionary<string, SettingsProfile> autoProfileConditions = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Lazy<string?> downloadDirectory;
+
+    /// <summary>The download folder that is configured, before automatic profiles and requests choose another.</summary>
+    public string? DownloadDirectory => downloadDirectory.Value;
 
     public JobSettingsComposer(
         DownloadSettings? operatorDefaults,
@@ -151,6 +155,13 @@ public sealed class JobSettingsComposer
         this.launchDownload = launchDownload;
         this.launchContext = launchContext ?? new ProfileContext();
         this.finalize = finalize;
+        downloadDirectory = new(() =>
+        {
+            var settings = ComposeLayers(this.operatorDefaults == null ? new() : SettingsCloner.Clone(this.operatorDefaults),
+                [], [], this.launchNamedProfiles, request: null, provenance: null);
+            finalize?.Invoke(settings);
+            return settings.Output.ParentDir;
+        });
 
         foreach (var profile in catalog.AutoProfiles.Where(p => p.HasEngineSettings))
             throw new Exception($"Input error: Auto-profile '{profile.Name}' contains engine settings, which cannot be applied per job");
@@ -225,14 +236,14 @@ public sealed class JobSettingsComposer
                 inheritedProfiles, allNamedProfiles, request?.Download, provenance);
         settings.AppliedProfiles = [];
         if (catalog.DefaultProfile is { HasDownloadSettings: true } defaults)
-            settings.AppliedProfiles.Add(new(defaults.Name, "default"));
-        AddProfiles(matchingAutoProfiles, "automatic");
-        AddProfiles(inheritedProfiles, "inherited");
-        AddProfiles(launchNamedProfiles, "startup");
-        AddProfiles(requestNamedProfiles, "selected");
-        void AddProfiles(IEnumerable<SettingsProfile> profiles, string source)
+            settings.AppliedProfiles.Add(new(defaults.Name, ProfileSource.Default));
+        AddProfiles(matchingAutoProfiles, ProfileSource.Automatic);
+        AddProfiles(inheritedProfiles, ProfileSource.Inherited);
+        AddProfiles(launchNamedProfiles, ProfileSource.Startup);
+        AddProfiles(requestNamedProfiles, ProfileSource.Selected);
+        void AddProfiles(IEnumerable<SettingsProfile> profiles, ProfileSource source)
         {
-            foreach (var profile in profiles.Where(profile => source == "automatic" || profile.HasDownloadSettings))
+            foreach (var profile in profiles.Where(profile => source == ProfileSource.Automatic || profile.HasDownloadSettings))
                 settings.AppliedProfiles.Add(new(profile.Name, source));
         }
         finalize?.Invoke(settings);
@@ -246,7 +257,7 @@ public sealed class JobSettingsComposer
     {
         List<SettingsProfile>? result = null;
         foreach (var applied in parent.AppliedProfiles)
-            if (applied.Source is "automatic" or "inherited"
+            if (applied.Source is ProfileSource.Automatic or ProfileSource.Inherited
                 && autoProfileConditions.TryGetValue(applied.Name, out var profile)
                 && !matching.Any(own => string.Equals(own.Name, applied.Name, StringComparison.OrdinalIgnoreCase)))
                 (result ??= []).Add(profile);
@@ -299,6 +310,8 @@ public sealed class JobSettingsComposer
         ApplyTracked(settings, launchDownload, "operator-default", provenance);
 
         ApplyTracked(settings, request, "request", provenance);
+        if (request != null)
+            SettingsNormalizer.PlaceRequestedPaths(settings, request, DownloadDirectory);
         return settings;
     }
 

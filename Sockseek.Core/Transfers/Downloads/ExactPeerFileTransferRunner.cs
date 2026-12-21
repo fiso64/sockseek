@@ -14,10 +14,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Sockseek.Core.Services;
 
-internal sealed class DownloadCancelledException(OperationCanceledException cause)
-    : OperationCanceledException("The download was cancelled.", cause, cause.CancellationToken);
-
-
 public sealed record ExactFileTransferResult(
     string OutputPath,
     PeerFileTarget Target,
@@ -314,12 +310,12 @@ public sealed class ExactPeerFileTransferRunner
             bool correctedSize = false;
             while (true)
             {
-                // A hand-picked file has no other source: while its peer is
+                // A file asked for by name has no other source: while its peer is
                 // held it waits with the peer's other files. A file that just
                 // failed is waiting already. Any other looks with the slot in
                 // hand, so that files in line behind a refused one find the
                 // peer held.
-                while (owner.IsHandPicked)
+                while (owner.WaitsForPeer)
                 {
                     var wait = peerTurn.TakeWait();
                     if (wait == null)
@@ -406,8 +402,8 @@ public sealed class ExactPeerFileTransferRunner
                             }
                         }, client, position => events.RaiseDownloadQueuePosition(
                             transferId, owner, target, outputPath, position),
-                        // A hand-picked file whose peer has gone silent waits for the peer.
-                        endStaleRequest: owner.IsHandPicked ? request.Cancel : null);
+                        // A file that waits for its peer goes on when the peer has gone silent.
+                        endStaleRequest: owner.WaitsForPeer ? request.Cancel : null);
                     requestSlot.Release();
                     if (completed.Size is { } completedSize && completedSize != target.Size)
                     {
@@ -441,13 +437,13 @@ public sealed class ExactPeerFileTransferRunner
                         && sizeChange.RemoteSize != target.Size;
                     if (correctSize) maxRetries = checked(maxRetries + 1);
                     // A request our own lost session ended says nothing about the
-                    // peer: a hand-picked file asks again when we are back.
-                    bool sessionLost = owner.IsHandPicked && !clientManager.IsConnectedAndLoggedIn
+                    // peer: a file that waits for its peer asks again when we are back.
+                    bool sessionLost = owner.WaitsForPeer && !clientManager.IsConnectedAndLoggedIn
                         && IsRetryableTransferFailure(e);
                     bool canRetry = correctSize || sessionLost || IsRetryableTransferFailure(e)
                         && attemptCount < maxRetries;
                     // Ordinary retries are for a transfer the peer had begun.
-                    PeerWait? wait = !correctSize && !sessionLost && owner.IsHandPicked
+                    PeerWait? wait = !correctSize && !sessionLost && owner.WaitsForPeer
                         ? PeerMayServeLater(e, retriesLeft: canRetry && peerAnswered) : null;
                     // TODO: Think about a back-off for a peer that answers but whose
                     // transfers always fail. It is asked again every interval, and
@@ -539,7 +535,6 @@ public sealed class ExactPeerFileTransferRunner
         catch (Exception ex)
         {
             bool stopped = ex is OperationCanceledException && shutdown.IsCancellationRequested
-                && activeDownload?.UserCancelled != true
                 && owner.CancellationSource == JobCancellationSource.None
                 && (parentJob is null || parentJob.CancellationSource == JobCancellationSource.None);
             await DeleteIncompleteDownloadAfterFailureAsync();
@@ -550,17 +545,14 @@ public sealed class ExactPeerFileTransferRunner
                 return ExactFileTransferOutcome.ManuallySkipped(target);
             }
 
-            if (ex is OperationCanceledException cancelled
+            if (ex is OperationCanceledException
                 && (activeDownload?.Cts.IsCancellationRequested == true || ct?.IsCancellationRequested == true))
             {
                 // A cancelled token alone does not say who asked. Only an explicit
-                // request on this transfer or its jobs is the user's.
-                bool requested = activeDownload?.UserCancelled == true
-                    || IsUserRequest(owner.CancellationSource) || IsUserRequest(parentJob?.CancellationSource);
+                // request on its jobs is the user's.
+                bool requested = IsUserRequest(owner.CancellationSource) || IsUserRequest(parentJob?.CancellationSource);
                 CancelTransfer(stopped ? TransferCancellationReason.DaemonShutdown
                     : requested ? TransferCancellationReason.Requested : TransferCancellationReason.OwningJob);
-                if (ct?.IsCancellationRequested != true)
-                    throw new DownloadCancelledException(cancelled);
             }
             else
             {

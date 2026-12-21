@@ -93,7 +93,7 @@ namespace Sockseek.Core.Jobs;
         internal FileDownloadJob CreateFolderJob(AlbumFile file)
         {
             FileDownloadJob child = file.IsNotAudio
-                ? new RemoteFileJob(file.Candidate.Target)
+                ? new RemoteFileJob(file.Candidate.Target) { BelongsToAlbum = true }
                 : new SongJob(new SongQuery(file.Query))
                 {
                     ResolvedTarget = file.Candidate,

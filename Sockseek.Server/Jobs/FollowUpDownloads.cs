@@ -15,6 +15,7 @@ internal interface IFollowUpHost
 {
     DownloadEngine? Engine { get; }
     DownloadSettings ResolveSettings(Job? sourceJob, Job followUp, SubmissionOptionsDto? options);
+    void ValidateRequestedNameFormat(SubmissionOptionsDto? options);
     void ApplyManualSelectionOptions(Job source, Job selected, SubmissionOptionsDto? options);
     Task AcceptAsync(Guid sourceJobId, Job? sourceJob, Job followUp, DownloadSettings settings,
         SubmissionOptionsDto? options, CancellationToken ct);
@@ -107,6 +108,7 @@ internal sealed class FollowUpDownloads(SearchResultReader results, IFollowUpHos
                 var directoryJob = JobRequestMapper.CreateRemoteDirectoryDownload(folder, request.FolderSelection);
                 directoryJob.ItemName = source.ItemName;
                 directoryJob.WorkflowId = source.WorkflowId;
+                host.ValidateRequestedNameFormat(request.Options);
                 return [await AcceptAsync(sourceJobId, sourceJob, directoryJob, request.Options, ct).ConfigureAwait(false)];
             }
             if (albumQuery == null)
@@ -126,7 +128,8 @@ internal sealed class FollowUpDownloads(SearchResultReader results, IFollowUpHos
             return [await AcceptAsync(sourceJobId, sourceJob, albumJob, request.Options, ct).ConfigureAwait(false)];
         }
 
-        var summaries = new List<JobSummaryDto>();
+        // Every file is found before the first one starts, so a request that names a missing one starts none.
+        var followUps = new List<Job>();
         foreach (var file in request.Files!)
         {
             var (candidate, searchQuery) = await results.GetFileAsync(source, file, ct).ConfigureAwait(false);
@@ -139,8 +142,12 @@ internal sealed class FollowUpDownloads(SearchResultReader results, IFollowUpHos
             followUp.SelectionSource = JobSelectionSource.ManualSearch;
             followUp.ItemName = source.ItemName;
             followUp.WorkflowId = source.WorkflowId;
-            summaries.Add(await AcceptAsync(sourceJobId, sourceJob, followUp, request.Options, ct).ConfigureAwait(false));
+            followUps.Add(followUp);
         }
+        if (followUps.All(followUp => followUp is RemoteFileJob)) host.ValidateRequestedNameFormat(request.Options);
+        var summaries = new List<JobSummaryDto>();
+        foreach (var followUp in followUps)
+            summaries.Add(await AcceptAsync(sourceJobId, sourceJob, followUp, request.Options, ct).ConfigureAwait(false));
         return summaries;
     }
 

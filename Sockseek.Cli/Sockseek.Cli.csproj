@@ -8,6 +8,8 @@
     <RootNamespace>Sockseek.Cli</RootNamespace>
     <!-- The application and several dependencies use reflection and are not trim-safe. -->
     <PublishTrimmed>false</PublishTrimmed>
+    <!-- Doc comments are only read while building. -->
+    <PublishDocumentationFiles>false</PublishDocumentationFiles>
     <WebUiProjectDirectory>$(MSBuildProjectDirectory)/../webui</WebUiProjectDirectory>
   </PropertyGroup>
 

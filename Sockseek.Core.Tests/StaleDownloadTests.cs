@@ -69,11 +69,13 @@ public class StaleDownloadTests
     }
 
     [TestMethod]
-    [DataRow(null)]
-    [DataRow(JobSelectionSource.ManualSearch)]
-    [DataRow(JobSelectionSource.PeerShares)]
-    public async Task OnlyHandPickedFilesRenewTheWaitOnQueueConfirmation(JobSelectionSource? source)
+    [DataRow(null, false)]
+    [DataRow(null, true)]
+    [DataRow(JobSelectionSource.ManualSearch, false)]
+    [DataRow(JobSelectionSource.PeerShares, false)]
+    public async Task OnlyFilesTheUserAskedForRenewTheWaitOnQueueConfirmation(JobSelectionSource? source, bool byName)
     {
+        bool waits = source.HasValue || byName;
         var outputDir = CreateOutputDir();
         var (response, candidate) = CreateCandidate("queued-user", @"Music\Test Artist - Queued Song.mp3");
         var queued = NewSignal();
@@ -101,10 +103,11 @@ public class StaleDownloadTests
         var clock = new ManualTimeProvider();
         var engineSettings = CreateEngineSettings();
         var settings = CreateSettings(outputDir);
-        var song = new SongJob(new SongQuery { Artist = "Test Artist", Title = "Queued Song" })
-        {
-            ResolvedTarget = candidate, SelectionSource = source,
-        };
+        FileDownloadJob song = byName ? new RemoteFileJob(candidate.Target)
+            : new SongJob(new SongQuery { Artist = "Test Artist", Title = "Queued Song" })
+            {
+                ResolvedTarget = candidate, SelectionSource = source,
+            };
         var engine = CreateEngine(engineSettings, client, clock);
         string? attemptExceptionType = null;
         engine.Events.DownloadAttemptFailed += change =>
@@ -124,8 +127,8 @@ public class StaleDownloadTests
 
             Assert.AreEqual(0, engine.RunPeerTransferChecksForTesting());
             clock.Advance(MaxStaleTime);
-            Assert.AreEqual(source.HasValue ? 0 : 1, engine.RunPeerTransferChecksForTesting());
-            if (source.HasValue)
+            Assert.AreEqual(waits ? 0 : 1, engine.RunPeerTransferChecksForTesting());
+            if (waits)
             {
                 // Each answer keeps the file waiting, however long it has waited,
                 // until a request goes unanswered.
@@ -580,7 +583,7 @@ public class StaleDownloadTests
             var queuedSong = new[] { firstSong, secondSong }.Single(song =>
                 !AlbumJob.TargetOf(song).Filename.Equals(sameUserQueue.ActiveFilename, StringComparison.OrdinalIgnoreCase));
             Assert.IsFalse(queuedSong.Cts?.IsCancellationRequested == true);
-            Assert.AreNotEqual(JobFailureReason.Cancelled, queuedSong.FailureReason);
+            Assert.AreNotEqual(JobTerminalOutcome.Cancelled, queuedSong.TerminalOutcome);
         }
         finally
         {
@@ -637,7 +640,7 @@ public class StaleDownloadTests
             var queuedSong = album.FolderJobs.Single(song =>
                 !AlbumJob.TargetOf(song).Filename.Equals(sameUserQueue.ActiveFilename, StringComparison.OrdinalIgnoreCase));
             Assert.IsFalse(queuedSong.Cts?.IsCancellationRequested == true);
-            Assert.AreNotEqual(JobFailureReason.Cancelled, queuedSong.FailureReason);
+            Assert.AreNotEqual(JobTerminalOutcome.Cancelled, queuedSong.TerminalOutcome);
         }
         finally
         {

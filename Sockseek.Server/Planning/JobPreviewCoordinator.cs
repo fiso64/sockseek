@@ -699,8 +699,8 @@ public sealed class JobPreviewCoordinator(
         var validatedSettings = new Dictionary<string, DownloadSettings>(StringComparer.Ordinal);
         var changedSettings = new Dictionary<(string Original, JobSettingsContext Job), string>();
         var patch = DownloadSettingsPatchDtoMapper.ToCore(edits);
-        if (edits?.Output?.NameFormat != null && resolved.SelectedNodes.Any(node =>
-                node.Kind is nameof(ServerJobKind.RemoteFile) or nameof(ServerJobKind.RemoteDirectory)))
+        if (edits?.Output?.NameFormat != null && resolved.SelectedNodes.All(node => node.Kind is nameof(ServerJobKind.RemoteFile)
+                or nameof(ServerJobKind.RemoteDirectory) or nameof(ServerJobKind.JobList) or nameof(ServerJobKind.Extract)))
             RemoteTransferSettingsValidator.ValidateExplicitNameFormat(edits);
 
         var nodes = resolved.AncestorNodes.Concat(resolved.SelectedNodes)
@@ -711,11 +711,12 @@ public sealed class JobPreviewCoordinator(
         string WithEdits(NormalizedJobCommand command, string original)
         {
             if (!patch.HasOperations) return original;
-            var job = JobSettingsContext.FromCommand(command, Guid.Empty) with { Id = Guid.Empty };
+            var job = JobSettingsContext.FromCommand(command) with { Id = Guid.Empty };
             if (!changedSettings.TryGetValue((original, job), out string? changed))
             {
                 var settings = RetainedSettingsCodec.Deserialize(original);
                 patch.ApplyTo(settings);
+                SettingsNormalizer.PlaceRequestedPaths(settings, patch, submissions.DownloadDirectory);
                 SettingsNormalizer.NormalizeDownloadPaths(settings, submissions.DefaultDownloadSettings.RuntimePathContext);
                 JobSettingsComposer.ResolveModeSettings(job, settings);
                 changed = RetainedSettingsCodec.Serialize(settings);
@@ -806,7 +807,7 @@ public sealed class JobPreviewCoordinator(
             command?.SourceInfo?.PreviewDetail,
             command?.SourceInfo?.CollectionDescription(node.SelectableSubtreeCount),
             command?.ExtractorInfo,
-            command?.InputType is { } inputType && inputType != InputType.None ? inputType.ToInputName() : null,
+            command?.InputType is { } inputType && inputType != InputType.None ? inputType.ToServer() : null,
             command?.SourceInfo?.Artist ?? false);
     }
 
@@ -978,26 +979,13 @@ public sealed class JobPreviewCoordinator(
     {
         var immutablePatch = new DownloadSettingsPatchDto(
             Extraction: new ExtractionSettingsPatchDto(RemoveTracksFromSource: false));
-        string? inputType = draft.InputType;
-        if (string.IsNullOrWhiteSpace(inputType))
-        {
-            inputType = string.Equals(
-                Path.GetExtension(lease.Artifact.OriginalName),
-                ".csv",
-                StringComparison.OrdinalIgnoreCase)
-                ? InputType.CSV.ToString()
-                : InputType.List.ToString();
-        }
         return draft with
         {
             Input = lease.InputName,
-            InputType = inputType,
+            InputType = draft.InputType ?? JobRequestMapper.UploadedInputType(lease.Artifact.OriginalName),
             DownloadSettings = DownloadSettingsPatchDtoMapper.Combine(
                 draft.DownloadSettings,
                 immutablePatch),
-            Provenance = draft.Provenance == null
-                ? null
-                : draft.Provenance with { SourceMutation = null },
         };
     }
 

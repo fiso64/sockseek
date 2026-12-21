@@ -147,7 +147,7 @@ public sealed class SearchCompletionService(ILogger<SearchCompletionService> log
                 SearchCompletionKind.Track => new SearchCompletionDto(title, artist,
                     covers && !reader.IsDBNull(7) ? CoverUrl(reader, 8, reader.GetString(7), reader.IsDBNull(12) ? artist : reader.GetString(12)) : null,
                     Number(3), reader.IsDBNull(7) ? null : reader.GetString(7),
-                    LengthSeconds: Number(4), MinLengthSeconds: Number(4) - Number(5), MaxLengthSeconds: Number(4) + Number(6)),
+                    Length: Number(4), MinLength: Number(4) - Number(5), MaxLength: Number(4) + Number(6)),
                 SearchCompletionKind.Artist => new SearchCompletionDto(title, artist, covers ? PictureUrl(reader, 4) : null,
                     Disambiguation: reader.IsDBNull(3) ? null : reader.GetString(3),
                     Id: reader.IsDBNull(4) ? null : new Guid(Convert.ToHexString((byte[])reader.GetValue(4)))),
@@ -251,8 +251,6 @@ public sealed class SearchCompletionService(ILogger<SearchCompletionService> log
         => tokens.Select((token, index) => words.Contains(token)
             || index == tokens.Count - 1 && words.Any(word => word.StartsWith(token, StringComparison.Ordinal))).All(found => found);
 }
-
-public enum SearchCompletionKind { Album, Track, Artist }
 
 /// <summary>A recoverable problem's warning, logged at most once every ten minutes.</summary>
 internal sealed class SearchCompletionWarning(ILogger logger, string subject)

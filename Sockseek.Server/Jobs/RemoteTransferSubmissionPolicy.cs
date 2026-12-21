@@ -6,35 +6,37 @@ namespace Sockseek.Server;
 
 public static class RemoteTransferSubmissionPolicy
 {
-    // Start, Review and local CLI validate the same explicit subtree overrides.
-    // Return its capabilities from this walk instead of resolving children a
-    // second time just to decide whether the root's override applies.
+    /// <summary>
+    /// Refuses settings given with a remote file or folder itself that do not apply to it. Settings it
+    /// shares with other jobs, from a list or the submission, are for those they apply to.
+    /// Start, Review and local CLI validate the same tree.
+    /// </summary>
+    /// <param name="own">The settings given with this job itself.</param>
+    /// <returns>Whether the job leads to nothing but remote files and folders.</returns>
     public static bool ValidateOverrides(
         Job job,
         DownloadSettings settings,
-        DownloadSettingsPatchDto? patch,
-        Func<DownloadSettings, Job, DownloadSettingsPatchDto?, DownloadSettings>
-            resolveChildSettings,
+        DownloadSettingsPatchDto? own,
+        Func<DownloadSettings, Job, DownloadSettings> resolveChildSettings,
         IReadOnlyList<JobDraftDto>? childDrafts = null)
     {
-        bool containsRemoteTransfer = ((JobSettingsContext)job).IsOrdinaryRemoteTransfer(settings);
-        if (job is JobList list)
+        if (job is not JobList list)
         {
-            var children = list.Jobs;
-            for (int index = 0; index < children.Count; index++)
-            {
-                // With no child overrides, one remote descendant settles the root policy.
-                if (childDrafts is null && containsRemoteTransfer) break;
-                Job child = children[index];
-                JobDraftDto? draft = childDrafts is not null && index < childDrafts.Count ? childDrafts[index] : null;
-                DownloadSettingsPatchDto? childPatch = draft?.DownloadSettings;
-                containsRemoteTransfer |= ValidateOverrides(child, resolveChildSettings(settings, child, childPatch),
-                    childPatch, resolveChildSettings, (draft as JobListJobDraftDto)?.Jobs);
-            }
+            bool remote = ((JobSettingsContext)job).IsOrdinaryRemoteTransfer(settings);
+            if (remote && own != null) RemoteTransferSettingsValidator.ValidateExplicitPatch(own);
+            return remote;
         }
 
-        if (containsRemoteTransfer && patch != null)
-            RemoteTransferSettingsValidator.ValidateExplicitPatch(patch);
-        return containsRemoteTransfer;
+        bool onlyRemote = list.Jobs.Count > 0;
+        for (int index = 0; index < list.Jobs.Count; index++)
+        {
+            // Without settings of their own, the first other job settles it.
+            if (childDrafts is null && !onlyRemote) break;
+            Job child = list.Jobs[index];
+            JobDraftDto? draft = childDrafts is not null && index < childDrafts.Count ? childDrafts[index] : null;
+            onlyRemote &= ValidateOverrides(child, resolveChildSettings(settings, child),
+                draft?.DownloadSettings, resolveChildSettings, (draft as JobListJobDraftDto)?.Jobs);
+        }
+        return onlyRemote;
     }
 }

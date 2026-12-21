@@ -249,7 +249,7 @@ public sealed class ChatRuntimeTests
         fake.RaiseUserStatistics(new UserStatistics("Alice", 2_000, 0, 30, 4));
         await WaitUntilAsync(async () => (await chat.Rooms.GetRoomMembersAsync(
             joined.RoomId, null, 100, null, CancellationToken.None)).Items.Single()
-            is { Presence: "Away", AverageSpeed: 2_000, FileCount: 30, DirectoryCount: 4 });
+            is { Presence: UserPresenceState.Away, UploadSpeed: 2_000, FileCount: 30, DirectoryCount: 4 });
         Assert.AreEqual(DaemonFeatureState.Ready, chat.GetState().State);
         fake.RaiseRoomJoined(
             "secret",
@@ -440,12 +440,12 @@ public sealed class ChatRuntimeTests
             "joined", remember: false, CancellationToken.None);
 
         PageDto<ChatRoomSummaryDto> page = await chat.Rooms.GetRoomSummariesAsync(
-            "joined", null, 1, CancellationToken.None);
+            ChatRoomFilter.Joined, null, 1, CancellationToken.None);
 
         Assert.AreEqual(joined.RoomId, page.Items.Single().RoomId);
         // Rooms known only from their history are not current.
         PageDto<ChatRoomSummaryDto> current = await chat.Rooms.GetRoomSummariesAsync(
-            "current", null, 10, CancellationToken.None);
+            ChatRoomFilter.Current, null, 10, CancellationToken.None);
         Assert.AreEqual(joined.RoomId, current.Items.Single().RoomId);
         await Assert.ThrowsExactlyAsync<ArgumentException>(() => chat.Rooms.GetAvailableRoomsAsync(
             null, "_w", 10, false, CancellationToken.None));

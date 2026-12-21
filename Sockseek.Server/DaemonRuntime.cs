@@ -315,18 +315,17 @@ public sealed class DaemonRuntime
     public static SoulseekClientStatusDto ToSoulseekClientStatusDto(
         SoulseekClientStates state, SoulseekClientManager? session, EngineSettings settings)
     {
-        var flags = Enum.GetValues<SoulseekClientStates>()
-            .Where(flag => flag != SoulseekClientStates.None && state.HasFlag(flag))
-            .Select(flag => flag.ToString())
-            .ToList();
-
-        bool isConnected = state.HasFlag(SoulseekClientStates.Connected);
-        bool isLoggedIn = state.HasFlag(SoulseekClientStates.LoggedIn);
+        // The client's state is a set of flags; the furthest step along names it.
+        var step = state.HasFlag(SoulseekClientStates.LoggedIn) ? SoulseekConnectionState.LoggedIn
+            : state.HasFlag(SoulseekClientStates.LoggingIn) ? SoulseekConnectionState.LoggingIn
+            : state.HasFlag(SoulseekClientStates.Disconnecting) ? SoulseekConnectionState.Disconnecting
+            : state.HasFlag(SoulseekClientStates.Connected) ? SoulseekConnectionState.Connected
+            : state.HasFlag(SoulseekClientStates.Connecting) ? SoulseekConnectionState.Connecting
+            : SoulseekConnectionState.Disconnected;
 
         return new SoulseekClientStatusDto(
-            state.ToString(),
-            flags,
-            isConnected && isLoggedIn,
+            step,
+            step == SoulseekConnectionState.LoggedIn && state.HasFlag(SoulseekClientStates.Connected),
             session?.LoggedInUsername
                 ?? (settings.UseRandomLogin || string.IsNullOrWhiteSpace(settings.Username) ? null : settings.Username),
             session?.LoggedOut == true,

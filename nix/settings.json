@@ -62,7 +62,7 @@
   "max-fallback-attempts": {"type":"int","description":"Maximum fallback searches when no results are found (default: 8)"},
   "max-retries": {"type":"int","description":"Max files or folders to try for one song or album before giving up (default: 10)"},
   "max-samplerate": {"type":"int","description":"Maximum file sample rate"},
-  "max-stale-time": {"type":"int","description":"Give up on a download after this long without progress (default: 30000). Files you pick in Search or peer Shares can wait longer if the peer confirms they’re still queued."},
+  "max-stale-time": {"type":"int","description":"Give up on an automatic download after this long without progress (default: 30000). Files you pick in Search or peer Shares, and files and folders from slsk:// links, wait for their peer instead."},
   "min-album-track-count": {"type":"int","description":"Minimum number of tracks in an album folder"},
   "min-bitdepth": {"type":"int","description":"Minimum bit depth"},
   "min-bitrate": {"type":"int","description":"Minimum file bitrate"},

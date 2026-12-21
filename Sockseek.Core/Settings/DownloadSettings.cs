@@ -66,7 +66,7 @@ public class DownloadSettings
     // Workflow logging needs automatic matches, not explicitly selected profiles.
     [JsonIgnore, SettingIgnore]
     public IReadOnlyList<string> AppliedAutoProfiles => AppliedProfiles
-        .Where(profile => profile.Source == "automatic").Select(profile => profile.Name).ToArray();
+        .Where(profile => profile.Source == ProfileSource.Automatic).Select(profile => profile.Name).ToArray();
 
     /// Runtime path expansion context. This is not a user-facing setting.
     [JsonIgnore]

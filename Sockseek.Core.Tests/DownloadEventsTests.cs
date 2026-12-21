@@ -1327,7 +1327,7 @@ namespace Tests.Eventing
                 Assert.AreEqual(2, client.DownloadCallCount, "The cancelled folder must not start any downloads.");
                 Assert.AreEqual(2, client.BrowseCallCount, "The cancelled folder and then the matching folder should each be browsed.");
                 Assert.IsTrue(retrieveJobs[0].IsUnsuccessfulTerminal, "The cancelled browse job should be failed.");
-                Assert.AreEqual(JobFailureReason.Cancelled, retrieveJobs[0].FailureReason, "The cancelled browse job should preserve its cancellation reason.");
+                Assert.AreEqual(JobTerminalOutcome.Cancelled, retrieveJobs[0].TerminalOutcome, "The cancelled browse job should preserve its cancellation reason.");
                 Assert.AreEqual(FolderRetrievalOutcome.Cancelled, retrieveJobs[0].RetrievalOutcome, "The cancelled browse job should expose its retrieval outcome.");
                 Assert.AreEqual(FolderRetrievalOutcome.Completed, retrieveJobs[1].RetrievalOutcome, "The successful browse job should expose its retrieval outcome.");
                 Assert.IsTrue(completedRetrieveJobs.Contains(retrieveJobs[0]), "Embedded retrieve jobs should report execution completion after cancellation.");
@@ -1386,7 +1386,7 @@ namespace Tests.Eventing
                 Assert.IsNotNull(retrieveJob);
                 Assert.AreEqual(FolderRetrievalOutcome.Failed, retrieveJob.RetrievalOutcome);
                 Assert.AreEqual(JobTerminalOutcome.Failed, retrieveJob.TerminalOutcome);
-                Assert.AreNotEqual(JobFailureReason.Cancelled, retrieveJob.FailureReason);
+                Assert.AreNotEqual(JobTerminalOutcome.Cancelled, retrieveJob.TerminalOutcome);
             }
             finally
             {

@@ -244,7 +244,7 @@ public class LocalCliBackendTests
             var summary = await coordinator.StartAsync(
                 new ExtractJobDraftDto(
                     inputPath,
-                    "List"), new SubmissionOptionsDto(Guid.NewGuid()),
+                    ServerInputType.List), new SubmissionOptionsDto(Guid.NewGuid()),
                 cts.Token);
 
             await coordinator.RunUntilCompleteAsync(summary.Display.WorkflowId, cts.Token);

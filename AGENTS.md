@@ -70,11 +70,19 @@ configured storage, and ordinary local administration are trusted.
   below 30 seconds, C# tests below 90 seconds with the `Load` tests, browser journeys
   below 2 minutes. Everything runs on every PR; there is no nightly run.
 * Do not add scattered legacy support junk code. DB migrations are good, but for any
-  internal logic, just change it cleanly. For the API, prefer a breaking change and
-  document it in BREAKING.md at repo root. Clients and daemon must run the same
-  version: raise `LiveProtocol.Version` whenever an older client could no longer read
-  a response, including a new enum value.
+  internal logic, just change it cleanly. Our own clients and the daemon must run the
+  same version: raise `LiveProtocol.Version` whenever an older client could no longer
+  read a response, including a new enum value.
   Normalize old database representations once in a migration. While persistence is
   not yet deployed, database-breaking changes are also acceptable.
+* Until the final 4.0 release, prefer a breaking change in the API and document it in
+  BREAKING.md at repo root. From then on, only add to stable endpoints within a major
+  version, as `docs/pages/reference/api.md` promises to other programs. CI compares
+  `docs/openapi.json` with the last release, but it cannot see behavior: do not change
+  what an existing field, value or default means either. An endpoint is experimental
+  unless `Sockseek.Server/ApiDocument.cs` lists it as stable; list one only once other
+  programs need it and it is ready to be kept. The fields of a stable endpoint are stable
+  too, so list there the ones only our own clients need. Experimental parts can become
+  stable later, but not the reverse. They and live updates may break in any release.
 
 Archived designs in `docs/design/archive` are context and rationale, not current requirements.

@@ -101,7 +101,7 @@ internal static class SharingAndTransferCommands
             if (!Enum.TryParse(
                     Option(args, "--direction"),
                     ignoreCase: true,
-                    out TransferCommandDirection direction))
+                    out TransferDirection direction))
             {
                 return ConfiguredCommandDispatcher.Usage("'transfers cancel' requires --direction download|upload.");
             }
@@ -127,8 +127,8 @@ internal static class SharingAndTransferCommands
         {
             TransferCommandReceiptDto receipt = await api.RemoveTransfersAsync(
                 new RemoveTransfersRequestDto(
-                    Direction: Option(args, "--direction"),
-                    TerminalOutcome: Option(args, "--outcome"),
+                    Direction: EnumOption<TransferDirection>(args, "--direction"),
+                    TerminalOutcome: EnumOption<TransferTerminalOutcome>(args, "--outcome"),
                     Username: Option(args, "--username"),
                     GroupRef: Option(args, "--group-ref"),
                     FilterText: Option(args, "--filter")),
@@ -141,9 +141,11 @@ internal static class SharingAndTransferCommands
 
         int limit = ParseLimit(Option(args, "--limit"), ServerProtocol.DefaultPageSize);
         var filter = new TransferHistoryFilter(
-            Direction: Option(args, "--direction"),
-            Phase: Option(args, "--phase"),
-            TerminalOutcome: Option(args, "--outcome"),
+            Direction: EnumOption<TransferDirection>(args, "--direction"),
+            Phases: Equals(Option(args, "--phase"), "queued")
+                ? [TransferPhase.QueuedLocally, TransferPhase.QueuedRemotely, TransferPhase.QueuedForPeer]
+                : EnumOption<TransferPhase>(args, "--phase") is { } phase ? [phase] : null,
+            TerminalOutcome: EnumOption<TransferTerminalOutcome>(args, "--outcome"),
             Username: Option(args, "--username"),
             FilterText: Option(args, "--filter"),
             IncludeRemoved: args.Contains("--include-removed", StringComparer.OrdinalIgnoreCase));
@@ -164,7 +166,7 @@ internal static class SharingAndTransferCommands
             Console.WriteLine(
                 $"{transfer.TransferId:D}  {transfer.Identity.Direction,-8} "
                 + $"{transfer.Status.Phase,-14} {transfer.Identity.Username ?? "-"}  "
-                + $"{transfer.Identity.RemotePath ?? "-"}");
+                + $"{transfer.Identity.Filename ?? "-"}");
             if (transfer.Status.TerminalOutcome == TransferTerminalOutcome.Failed)
             {
                 var reason = transfer.Status.FailureMessage;
@@ -198,10 +200,9 @@ internal static class SharingAndTransferCommands
 
         if (Equals(action, "remove"))
         {
-            TransferCommandReceiptDto receipt = await api.RemoveTransferAsync(
-                transferId,
-                cancellationToken).ConfigureAwait(false);
-            WriteReceipt(receipt, Json(args));
+            await api.RemoveTransferAsync(transferId, cancellationToken).ConfigureAwait(false);
+            if (Json(args)) Write(new { removed = transferId }, json: true);
+            else Console.WriteLine($"Transfer {transferId} removed.");
         }
         else if (Equals(action, "retry"))
         {
@@ -218,6 +219,11 @@ internal static class SharingAndTransferCommands
         }
         return Program.CliExitCode.Success;
     }
+
+    private static T? EnumOption<T>(IReadOnlyList<string> args, string name) where T : struct, Enum
+        => Option(args, name) is not { } value ? null
+            : Enum.TryParse(value.Replace("-", "", StringComparison.Ordinal), ignoreCase: true, out T parsed) && Enum.IsDefined(parsed) ? parsed
+            : throw new ArgumentException($"Input error: {name} must be one of {string.Join(", ", Enum.GetNames<T>())}.");
 
     private static void WriteReceipt(TransferCommandReceiptDto receipt, bool json)
     {

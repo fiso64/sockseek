@@ -72,8 +72,8 @@ public static class CoreSnapshotFactory
         var candidateSnapshot = CreateFileCandidate(candidate);
         return new TransferSnapshot(
             transferId,
-            TransferSnapshotDirection.Download,
-            TransferSnapshotSource.SoulseekPeer,
+            TransferDirection.Download,
+            TransferSource.SoulseekPeer,
             song.Id,
             song.WorkflowId,
             revision,
@@ -87,7 +87,7 @@ public static class CoreSnapshotFactory
             AttemptCount: attemptCount,
             candidateSnapshot,
             candidate.Target,
-            File: CreateTransferFileMetadata(candidateSnapshot));
+            File: CreateTransferFileMetadata(candidateSnapshot), CanTryNext: song.CanTryNext);
     }
 
     public static TransferSnapshot CreateDownloadTransfer(
@@ -124,8 +124,8 @@ public static class CoreSnapshotFactory
 
         return new TransferSnapshot(
             transferId,
-            TransferSnapshotDirection.Download,
-            TransferSnapshotSource.SoulseekPeer,
+            TransferDirection.Download,
+            TransferSource.SoulseekPeer,
             owner.Id,
             owner.WorkflowId,
             revision,
@@ -139,7 +139,7 @@ public static class CoreSnapshotFactory
             AttemptCount: attemptCount,
             Candidate: null,
             Target: target,
-            File: CreateTransferFileMetadata(target));
+            File: CreateTransferFileMetadata(target), CanTryNext: owner.CanTryNext);
     }
 
     // Both fresh snapshots and the event owner's immutable-metadata reuse must
@@ -162,8 +162,8 @@ public static class CoreSnapshotFactory
         int attemptCount)
         => new(
             transferId,
-            TransferSnapshotDirection.Download,
-            TransferSnapshotSource.Fallback,
+            TransferDirection.Download,
+            TransferSource.Fallback,
             song.Id,
             song.WorkflowId,
             revision,
@@ -270,6 +270,7 @@ public static class CoreSnapshotFactory
                 SnapshotCollections.Freeze(job.EffectiveProfiles),
                 job.EffectivePrintOption,
                 CanCancel(job, state),
+                state.CanTryNext,
                 SourceDetail(job), job.Retention, job.Unlisted, job.SourceInfo?.Artist ?? false);
     }
 
@@ -444,11 +445,11 @@ public static class CoreSnapshotFactory
         return job.ProgressSummary.ApplyTo(new(
             job.DirectoryState switch
             {
-                DirectoryExecutionState.Unresolved => "unresolved",
-                DirectoryExecutionState.Resolving => "resolving",
-                DirectoryExecutionState.Planned => "planned",
-                DirectoryExecutionState.Transferring => "transferring",
-                _ => "unknown",
+                DirectoryExecutionState.Unresolved => DirectoryDownloadPhase.Unresolved,
+                DirectoryExecutionState.Resolving => DirectoryDownloadPhase.Resolving,
+                DirectoryExecutionState.Planned => DirectoryDownloadPhase.Planned,
+                DirectoryExecutionState.Transferring => DirectoryDownloadPhase.Transferring,
+                _ => throw new InvalidOperationException($"Unknown directory state {job.DirectoryState}."),
             },
             job.ActiveAttempt?.AttemptNumber,
             job.DownloadPath,

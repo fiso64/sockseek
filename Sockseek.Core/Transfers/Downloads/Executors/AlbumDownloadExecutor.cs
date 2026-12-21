@@ -135,11 +135,14 @@ internal sealed class AlbumDownloadExecutor
             // Existing audio still anchors ancillary-file placement in the album folder.
             var completedAudio = chosenFiles.OfType<SongJob>()
                 .Where(song => song.IsSuccessfulTerminal && !string.IsNullOrEmpty(song.DownloadPath));
+            var cancelledTracks = chosenFiles.Where(IsCancelledTrack).ToArray<Job>();
 
             if (completedAudio.Any())
             {
                 var downloadPath = Utils.GreatestCommonDirectory(completedAudio.Select(af => af.DownloadPath!));
-                outcome = JobOutcome.Done(downloadPath);
+                outcome = cancelledTracks.Length == 0 ? JobOutcome.Done(downloadPath) : JobOutcome.PartialSuccess(
+                    cancellationSource: JobOrchestrator.CancellationSourceForDerivedCancellation(job, cancelledTracks),
+                    downloadPath: downloadPath);
                 job.DownloadPath = downloadPath;
                 ctx.IndexEditor?.NotifyJobDownloadPath(job.Id, downloadPath);
                 // Note: album jobs have no parent extractor reference here; RemoveTrackFromSource
@@ -151,7 +154,7 @@ internal sealed class AlbumDownloadExecutor
             }
         }
         else if ((job.Cts?.IsCancellationRequested == true || context.Runtime.IsCancellationRequested)
-            && audioResult.Outcome?.FailureReason != JobFailureReason.Cancelled)
+            && audioResult.Outcome?.TerminalOutcome != JobTerminalOutcome.Cancelled)
         {
             // Candidates not got round to, or whose check was cut short, were not rejected.
             outcome = JobOutcome.Cancelled(JobOrchestrator.CancellationSourceForDerivedCancellation(job));
@@ -171,7 +174,7 @@ internal sealed class AlbumDownloadExecutor
 
     void MarkCancelledAlbumFiles(AlbumJob job, AlbumAudioDownloadResult audioResult, JobOutcome outcome)
     {
-        if (outcome.FailureReason == JobFailureReason.Cancelled)
+        if (outcome.TerminalOutcome == JobTerminalOutcome.Cancelled)
         {
             var cancelledFolder = job.ResolvedTarget
                 ?? audioResult.LastChosenFolder;
@@ -441,10 +444,13 @@ internal sealed class AlbumDownloadExecutor
             && chosenFolder.Files.RemoveAll(file => excluded.Contains(file.Filename)) > 0)
             chosenFolder.IsFullyRetrieved = false;
         job.BeginAlbumTransferAttempt(chosenFolder);
-        job.UpdateActivity(JobActivityPhase.Downloading);
+        state.Tried++;
+        bool canTryNext = !selection.WasPreselected
+            && state.Tried < config.Transfer.MaxDownloadRetries
+            && job.Results.Count > 1;
+        job.UpdateActivity(JobActivityPhase.Downloading, canTryNext: canTryNext);
 
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(job.Cts!.Token);
-        state.Tried++;
 
         try
         {
@@ -460,11 +466,8 @@ internal sealed class AlbumDownloadExecutor
         }
         catch (OperationCanceledException)
         {
-            var willTryNextFolder = !selection.WasPreselected
-                && state.Tried < config.Transfer.MaxDownloadRetries
-                && job.Results.Count > 1;
             MarkUnfinishedAlbumFilesCancelled(job, chosenFolder);
-            ReportStaleAlbumCandidateIfNeeded(job, chosenFolder, selection.WasPreselected, willTryNextFolder);
+            ReportStaleAlbumCandidateIfNeeded(job, chosenFolder, selection.WasPreselected, canTryNext);
 
             await context.OutputFinalizer.HandleIncompleteAlbumAsync(job, chosenFolder, config.ResolveIncompleteAlbumAction(job.IsHandPicked), config);
 
@@ -606,19 +609,21 @@ internal sealed class AlbumDownloadExecutor
         if (tracks.Any(child => child is SongJob && child.TerminalOutcome == JobTerminalOutcome.Failed))
             return AlbumTrackFailure(tracks);
 
-        var cancelledTracks = tracks
-            .Where(song => song.FailureReason == JobFailureReason.Cancelled)
-            .ToList();
-        if (cancelledTracks.Count > 0)
+        // The album is complete without the tracks the user cancelled, unless none is left.
+        var cancelledTracks = tracks.Where(IsCancelledTrack).ToArray<Job>();
+        if (cancelledTracks.Length > 0 && !tracks.Any(child => child is SongJob && JobOrchestrator.IsSuccessfulTerminal(child)))
         {
-            var source = JobOrchestrator.CancellationSourceForDerivedCancellation(job, cancelledTracks.Cast<Job>().ToArray());
+            var source = JobOrchestrator.CancellationSourceForDerivedCancellation(job, cancelledTracks);
             MarkUnfinishedAlbumFilesCancelled(job, folder);
             return JobOutcome.Cancelled(source);
         }
 
         return tracks.Any(child => child is SongJob && child.LifecycleState == JobLifecycleState.Terminal
-            && !JobOrchestrator.IsSuccessfulTerminal(child)) ? AlbumTrackFailure(tracks) : null;
+            && !JobOrchestrator.IsSuccessfulTerminal(child) && !IsCancelledTrack(child)) ? AlbumTrackFailure(tracks) : null;
     }
+
+    static bool IsCancelledTrack(FileDownloadJob file)
+        => file is SongJob && file.TerminalOutcome == JobTerminalOutcome.Cancelled;
 
     static JobOutcome AlbumTrackFailure(IReadOnlyList<FileDownloadJob> children)
     {

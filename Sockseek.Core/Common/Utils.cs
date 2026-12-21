@@ -62,6 +62,10 @@ public static partial class Utils
         return Path.GetFullPath(path);
     }
 
+    /// <summary>Whether a path as the user writes it has no place of its own: neither a full path nor one starting with a path variable.</summary>
+    public static bool IsRelativePath(string path)
+        => !Path.IsPathRooted(ExpandVariables(path, new PathVariableContext(ConfigDir: "/")));
+
     // TODO [ARCHITECTURE]: Finish the move to path value types. RelativeOutputPath,
     // SharePath and the PeerBrowse path types now cover placement, shares and browsing,
     // but a Soulseek remote path is still a plain string in targets, candidates and

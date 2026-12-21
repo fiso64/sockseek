@@ -103,10 +103,10 @@ internal static class JobInfoPrinter
         if (p.File.DownloadPath != null)
             Field("Saved to", p.File.DownloadPath);
 
-        if (p.File.FileSize > 0)
+        if (p.File.Size > 0)
         {
             var xfer = FormatBytes(p.File.BytesTransferred);
-            var total = FormatBytes(p.File.FileSize.Value);
+            var total = FormatBytes(p.File.Size.Value);
             var pct = p.File.ProgressPercent is double pv ? $" ({pv:F0}%)" : "";
             Field("Transfer", $"{xfer} of {total}{pct}");
         }
@@ -116,7 +116,7 @@ internal static class JobInfoPrinter
         }
 
         var attrs = resolved == null ? null
-            : FormatAttributes(resolved.BitRate, resolved.Length, resolved.SampleRate, resolved.BitDepth);
+            : FormatAttributes(resolved.Bitrate, resolved.Length, resolved.SampleRate, resolved.BitDepth);
         if (attrs != null) Field("Attributes", attrs);
 
         if (p.CandidateCount is int c && c > 0)
@@ -151,7 +151,7 @@ internal static class JobInfoPrinter
     private static void PrintExtract(ExtractJobPayloadDto p, IReadOnlyList<JobSummaryDto> children)
     {
         Field("Input", p.Input);
-        if (p.InputType != null) Field("Type", p.InputType);
+        if (p.InputType is { } type) Field("Type", type.ToString());
 
         var result = children.Count > 0 ? children[0] : null;
         if (result != null && result.Display.DisplayId > 0)
@@ -216,10 +216,10 @@ internal static class JobInfoPrinter
         Field("Remote path", PeerIdentityValidator.ToDisplayText(p.Target.Filename));
         if (p.File.DownloadPath != null)
             Field("Saved to", p.File.DownloadPath);
-        if (p.File.FileSize > 0)
+        if (p.File.Size > 0)
         {
             var percent = p.File.ProgressPercent is double value ? $" ({value:F0}%)" : "";
-            Field("Transfer", $"{FormatBytes(p.File.BytesTransferred)} of {FormatBytes(p.File.FileSize.Value)}{percent}");
+            Field("Transfer", $"{FormatBytes(p.File.BytesTransferred)} of {FormatBytes(p.File.Size.Value)}{percent}");
         }
     }
 
@@ -227,13 +227,13 @@ internal static class JobInfoPrinter
         RemoteDirectoryJobPayloadDto p,
         IReadOnlyList<JobSummaryDto> children)
     {
-        if (p.SourceUsername != null)
-            Field("From", p.SourceUsername, ConsoleColor.DarkCyan);
-        if (p.SourceFolderPath != null)
-            Field("Remote path", PeerIdentityValidator.ToDisplayText(p.SourceFolderPath));
+        if (p.Username != null)
+            Field("From", p.Username, ConsoleColor.DarkCyan);
+        if (p.FolderPath != null)
+            Field("Remote path", PeerIdentityValidator.ToDisplayText(p.FolderPath));
         if (p.Directory.DownloadPath != null)
             Field("Saved to", p.Directory.DownloadPath);
-        Field("Directory phase", p.Directory.Phase);
+        Field("Directory phase", p.Directory.Phase.ToString());
         if (p.Directory.FileCount > 0)
         {
             Field("Progress", $"{p.Directory.TerminalFileCount} / {p.Directory.FileCount} files  " +
@@ -272,8 +272,8 @@ internal static class JobInfoPrinter
                     : ConsoleColor.Yellow);
         if (s.Lifecycle.SkipReason != JobSkipReason.None)
             Field("Skip reason", s.Lifecycle.SkipReason.ToString(), ConsoleColor.DarkGray);
-        if (s.Lifecycle.FailureReason is { } reason)
-            Field("Failure reason", CliJobStatusPresenter.FailureReasonLabel(reason), ConsoleColor.Yellow);
+        if (s.Lifecycle.FailureReason != JobFailureReason.None)
+            Field("Failure reason", CliJobStatusPresenter.FailureReasonLabel(s.Lifecycle.FailureReason), ConsoleColor.Yellow);
     }
 
     private static void Field(string label, string value, ConsoleColor valueColor = ConsoleColor.White)

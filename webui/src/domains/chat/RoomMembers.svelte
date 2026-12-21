@@ -27,7 +27,7 @@
     return `${formatCount(member.fileCount)} files in ${formatCount(member.directoryCount)} folders`;
   }
   function details(member: RoomMember): string {
-    const speed = formatSpeed(member.averageSpeed);
+    const speed = formatSpeed(member.uploadSpeed);
     const files = `${formatCount(member.fileCount)} ${member.fileCount === 1 ? 'file' : 'files'}`;
     return speed ? `${speed} · ${files}` : files;
   }

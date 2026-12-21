@@ -21,6 +21,7 @@ public enum UserBrowsePhase
     Ready,
 }
 
+/// <summary>Whether files can be downloaded or the peer has locked them.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<ShareVisibility>))]
 public enum ShareVisibility
 {
@@ -99,9 +100,9 @@ public sealed record BrowseSearchEntryDto(
     long PublicMatchingBytes,
     long LockedMatchingFileCount,
     long LockedMatchingBytes,
-    long? FileSize,
+    long? Size,
     string? Extension,
-    int? BitRate,
+    int? Bitrate,
     int? BitDepth,
     int? SampleRate,
     int? Length,

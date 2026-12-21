@@ -7,6 +7,7 @@ internal static class JobPreviewEndpoints
     public static void Map(WebApplication app)
     {
         app.MapPost("/api/job-previews", CreateAsync)
+            .WithName("createJobPreview")
             .MapErrors(Failure)
             .WithTags("Job Preview")
             .WithSummary("Creates an asynchronous preview from the shared Core planner.")
@@ -16,6 +17,7 @@ internal static class JobPreviewEndpoints
             .Produces<ApiErrorDto>(StatusCodes.Status503ServiceUnavailable);
 
         app.MapGet("/api/job-previews/{previewId:guid}", GetAsync)
+            .WithName("getJobPreview")
             .MapErrors(Failure)
             .WithTags("Job Preview")
             .WithSummary("Gets the fixed-size preview summary and current revision.")
@@ -25,6 +27,7 @@ internal static class JobPreviewEndpoints
             .Produces<ApiErrorDto>(StatusCodes.Status503ServiceUnavailable);
 
         app.MapGet("/api/job-previews/{previewId:guid}/nodes", GetNodesAsync)
+            .WithName("listJobPreviewNodes")
             .MapErrors(Failure)
             .WithTags("Job Preview")
             .WithSummary("Pages preview roots or the direct children of one stable planner ref.")
@@ -34,6 +37,7 @@ internal static class JobPreviewEndpoints
             .Produces<ApiErrorDto>(StatusCodes.Status503ServiceUnavailable);
 
         app.MapPost("/api/job-previews/{previewId:guid}/commit", CommitAsync)
+            .WithName("commitJobPreview")
             .MapErrors(Failure)
             .WithTags("Job Preview")
             .WithSummary("Commits a client-owned revision-bound selection without replanning or rereading its source.")
@@ -106,25 +110,23 @@ internal static class JobPreviewEndpoints
                 receipt);
     }
 
-    private static IResult Failure(Exception exception)
+    private static IResult? Failure(Exception exception)
         => exception switch
         {
             JobPreviewUnavailableException => Results.Json(
-                new ApiErrorDto(exception.Message, "preview-unavailable"),
+                new ApiErrorDto(exception.Message, ApiErrorCodes.PreviewUnavailable),
                 statusCode: StatusCodes.Status503ServiceUnavailable),
             KeyNotFoundException => NotFound(),
             InvalidOperationException => Results.Json(
-                new ApiErrorDto(exception.Message, "preview-conflict"),
+                new ApiErrorDto(exception.Message, ApiErrorCodes.PreviewConflict),
                 statusCode: StatusCodes.Status409Conflict),
             ArgumentException or InvalidDataException or NotSupportedException => Results.BadRequest(
-                new ApiErrorDto(exception.Message, "invalid-preview-request")),
-            _ => Results.Json(
-                new ApiErrorDto("Job Preview failed.", "preview-unavailable"),
-                statusCode: StatusCodes.Status503ServiceUnavailable),
+                new ApiErrorDto(ApiErrors.Text(exception), ApiErrorCodes.InvalidPreviewRequest)),
+            _ => null,
         };
 
     private static IResult NotFound()
         => Results.NotFound(new ApiErrorDto(
             "The job preview was not found.",
-            "preview-not-found"));
+            ApiErrorCodes.PreviewNotFound));
 }

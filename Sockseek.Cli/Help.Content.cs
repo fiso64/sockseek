@@ -62,9 +62,9 @@ Downloads
   --invalid-replace-str <str>     Replacement string for invalid path characters (default: space)
   --[no-]incomplete-ext           Download to a temporary file and move it into place when
                                   complete (default: on). Off writes directly to the destination.
-  --max-stale-time <ms>           Give up on a download after this long without progress
-                                  (default: 30000). Files you pick in Search or peer Shares can wait
-                                  longer if the peer confirms they’re still queued.
+  --max-stale-time <ms>           Give up on an automatic download after this long without progress
+                                  (default: 30000). Files you pick in Search or peer Shares, and
+                                  files and folders from slsk:// links, wait for their peer instead.
   --unknown-error-retries <num>   Extra attempts for a download that fails with a transient
                                   error (default: 2). Files you pick in Search or peer Shares
                                   wait without limit for a peer that is offline, has a full
@@ -1026,12 +1026,13 @@ On-Complete Actions
     path-noext          Absolute downloaded path without its final file extension
 
     terminal-outcome    Succeeded, Failed, Skipped, Cancelled, or PartialSuccess
-    skip-reason         AlreadyExists, NotFoundLastTime, Manual, or Filtered;
+    skip-reason         AlreadyExists, NotFoundLastTime or Manual;
                         None when the outcome is not a skip or has no specific reason
-    failure-reason      None, InvalidSearchString, OutOfDownloadRetries,
+    failure-reason      InvalidSearchString, OutOfDownloadRetries,
                         AllDownloadsFailed, DownloadFailed, Other, ExtractionFailed,
-                        Cancelled, ChildJobsFailed, NoSearchResults,
-                        NoMatchingResults, or Interrupted
+                        ChildJobsFailed, NoSearchResults, NoMatchingResults,
+                        or Interrupted; the earlier reason for a NotFoundLastTime
+                        skip; None for other skips, successes and cancellations
 
     exitcode            Previous command's exit code
     stdout              Previous command's stdout
@@ -1242,9 +1243,11 @@ Daemon and remote access
     sockseek ""Artist - Album Title"" --remote https://your-daemon --remote-api-key-file /path/to/key
 
     Use --detach to print the workflow ID and exit, or --monitor to watch active workflows. Files
-    are downloaded to the daemon's output directory. The same connection options work with commands
-    such as sockseek chat conversations and sockseek transfers. Put remote and remote-api-key-file
-    in a configuration profile if you also use the CLI for local downloads.
+    are downloaded to the daemon's output directory. If you choose another folder with -o, the path
+    is on the daemon's machine, and a relative path is inside its output directory. The same
+    connection options work with commands such as sockseek chat conversations and sockseek
+    transfers. Put remote and remote-api-key-file in a configuration profile if you also use the CLI
+    for local downloads.
     For key management, offline maintenance, and sharing options, see the daemon reference.";
 
     private static Dictionary<string, string> CommandTopics() => new(StringComparer.OrdinalIgnoreCase)
@@ -1396,7 +1399,7 @@ Authentication
     --web-password-file <path>      Read the password from a file (default: prompt or stdin)
 
   sockseek auth keys list           List API keys locally or on a running daemon
-  sockseek auth keys create <name>  Create a named key and print its secret once
+  sockseek auth keys create <name>  Create a key with full control and print its secret once
   sockseek auth keys revoke <id>    Revoke an API key
     --data-dir <path>               Key database directory for offline use (stop the daemon first)",
         ["user"] = @"

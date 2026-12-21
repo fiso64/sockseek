@@ -8,6 +8,7 @@ internal static class SearchCompletionEndpoints
     public static void Map(WebApplication app)
     {
         app.MapGet("/api/search-completions", CompleteAsync)
+            .WithName("listSearchCompletions")
             .WithTags("Search")
             .WithSummary("Suggests albums, tracks or artists for search text from the local index, when web-search-completions is on.")
             .Produces<SearchCompletionPageDto>()
@@ -15,12 +16,14 @@ internal static class SearchCompletionEndpoints
             .Produces<ApiErrorDto>(StatusCodes.Status404NotFound);
 
         app.MapGet("/api/search-completions/covers/{album:guid}", GetCoverAsync)
+            .WithName("getSearchCompletionCover")
             .WithTags("Search")
             .WithSummary("Gets an album suggestion's cover through the daemon, when web-search-completion-covers is on.")
             .Produces<byte[]>(StatusCodes.Status200OK, contentType: "image/jpeg")
             .Produces<ApiErrorDto>(StatusCodes.Status404NotFound);
 
         app.MapGet("/api/search-completions/artist-pictures", GetArtistPictureAsync)
+            .WithName("getSearchCompletionArtistPicture")
             .WithTags("Search")
             .WithSummary("Gets an artist suggestion's picture through the daemon, by its Deezer artist or MBID, when web-search-completion-covers is on.")
             .Produces<byte[]>(StatusCodes.Status200OK, contentType: "image/jpeg")
@@ -28,6 +31,7 @@ internal static class SearchCompletionEndpoints
             .Produces<ApiErrorDto>(StatusCodes.Status404NotFound);
 
         app.MapGet("/api/search-completions/index", GetIndexSizesAsync)
+            .WithName("getSearchCompletionIndexSizes")
             .WithTags("Search")
             .WithSummary("Gets what the standard and full suggestion indexes cost to download and keep, from the latest published index.")
             .Produces<SearchIndexSizesDto>()
@@ -35,6 +39,7 @@ internal static class SearchCompletionEndpoints
             .Produces<ApiErrorDto>(StatusCodes.Status503ServiceUnavailable);
 
         app.MapPost("/api/search-completions/index/retry", RetryIndex)
+            .WithName("retrySearchCompletionIndex")
             .WithTags("Search")
             .WithSummary("Checks the suggestion index again, retrying a failed download.")
             .Produces(StatusCodes.Status202Accepted)
@@ -52,7 +57,7 @@ internal static class SearchCompletionEndpoints
         }
         catch (Exception exception) when (SearchCompletionWarning.IsUnreachable(exception, cancellationToken))
         {
-            return Results.Json(new ApiErrorDto($"The published index is unavailable: {exception.Message}", "index-unavailable"),
+            return Results.Json(new ApiErrorDto($"The published index is unavailable: {exception.Message}", ApiErrorCodes.IndexUnavailable),
                 statusCode: StatusCodes.Status503ServiceUnavailable);
         }
     }
@@ -66,7 +71,7 @@ internal static class SearchCompletionEndpoints
     }
 
     private static async Task<IResult> CompleteAsync(
-        string kind,
+        SearchCompletionKind kind,
         IOptions<ServerOptions> options,
         SearchCompletionService service,
         CancellationToken cancellationToken,
@@ -74,18 +79,10 @@ internal static class SearchCompletionEndpoints
         string? artist = null,
         int offset = 0)
     {
-        if (!Suggests(options.Value, artist: kind == "artist"))
+        if (!Enum.IsDefined(kind)) throw new ArgumentException("The kind is not valid.");
+        if (!Suggests(options.Value, artist: kind == SearchCompletionKind.Artist))
             return Disabled();
-        SearchCompletionKind? parsed = kind switch
-        {
-            "album" => SearchCompletionKind.Album,
-            "track" => SearchCompletionKind.Track,
-            "artist" => SearchCompletionKind.Artist,
-            _ => null,
-        };
-        if (parsed is null)
-            return Results.BadRequest(new ApiErrorDto("Kind must be album, track or artist.", "invalid-kind"));
-        return Results.Ok(await service.CompleteAsync(parsed.Value, q, artist, options.Value.WebUi.SearchCompletionCovers, offset, cancellationToken).ConfigureAwait(false));
+        return Results.Ok(await service.CompleteAsync(kind, q, artist, options.Value.WebUi.SearchCompletionCovers, offset, cancellationToken).ConfigureAwait(false));
     }
 
     private static async Task<IResult> GetCoverAsync(
@@ -108,7 +105,7 @@ internal static class SearchCompletionEndpoints
         SearchCompletionCover? cover = await covers.GetAsync(album, new(deezer, archive, artist, title), cancellationToken)
             .ConfigureAwait(false);
         if (cover is null)
-            return Results.NotFound(new ApiErrorDto("The cover is unavailable.", "cover-unavailable"));
+            return Results.NotFound(new ApiErrorDto("The cover is unavailable.", ApiErrorCodes.CoverUnavailable));
         response.Headers.CacheControl = "private, max-age=604800, immutable";
         return Results.Bytes(cover.Bytes, cover.ContentType);
     }
@@ -124,10 +121,10 @@ internal static class SearchCompletionEndpoints
         if (!Suggests(options.Value, artist: true) || !options.Value.WebUi.SearchCompletionCovers)
             return Disabled();
         if (deezer is null && artist is null)
-            return Results.BadRequest(new ApiErrorDto("Give the artist's Deezer id or MBID.", "invalid-artist"));
+            return Results.BadRequest(new ApiErrorDto("Give the artist's Deezer id or MBID.", ApiErrorCodes.InvalidArtist));
         SearchCompletionCover? picture = await covers.GetArtistAsync(deezer, artist, cancellationToken).ConfigureAwait(false);
         if (picture is null)
-            return Results.NotFound(new ApiErrorDto("The picture is unavailable.", "cover-unavailable"));
+            return Results.NotFound(new ApiErrorDto("The picture is unavailable.", ApiErrorCodes.CoverUnavailable));
         response.Headers.CacheControl = "private, max-age=604800, immutable";
         return Results.Bytes(picture.Bytes, picture.ContentType);
     }
@@ -137,5 +134,5 @@ internal static class SearchCompletionEndpoints
         => options.WebUi.SearchCompletions || options.IndexRelations && artist;
 
     private static IResult Disabled()
-        => Results.NotFound(new ApiErrorDto("Search completions are off.", "completions-disabled"));
+        => Results.NotFound(new ApiErrorDto("Search completions are off.", ApiErrorCodes.CompletionsDisabled));
 }

@@ -53,7 +53,7 @@ internal sealed class GroupDownloadExecutor
             return JobOutcome.Cancelled(JobOrchestrator.CancellationSourceForDerivedCancellation(job, songs.Cast<Job>().ToArray()));
 
         var failedSong = songs.FirstOrDefault(song =>
-            song.TerminalOutcome == JobTerminalOutcome.Failed && song.FailureReason != JobFailureReason.Cancelled);
+            song.TerminalOutcome == JobTerminalOutcome.Failed);
         if (failedSong != null)
             return JobOutcome.Failed(
                 failedSong.FailureReason == JobFailureReason.None ? JobFailureReason.AllDownloadsFailed : failedSong.FailureReason,

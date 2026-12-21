@@ -2,27 +2,40 @@ using System.Text.Json.Serialization;
 
 namespace Sockseek.Api;
 
-/// <summary>
-/// Stable source and ownership metadata for a transfer. PeerUploadSpeed is
-/// Soulseek-advertised bytes per second, distinct from measured transfer speed.
-/// </summary>
+/// <summary>Which file a transfer is of, and what it belongs to.</summary>
+/// <param name="JobId">The job of this file; null for an upload. A file of an album or folder has a job of its own below the album's.</param>
+/// <param name="Username">The peer; null for a fallback download.</param>
+/// <param name="Filename">The file's full path as the peer sharing it names it, with backslashes.</param>
+/// <param name="CandidateKey">Tells apart the different files tried for one job.</param>
+/// <param name="GroupRef">An opaque name for the group of transfers this one is shown with, such as an album's folder.</param>
+/// <param name="GroupDisplayPath">The group's folder, for people.</param>
+/// <param name="PeerUploadSpeed">The upload speed the peer advertised, in bytes per second; not the speed of this transfer.</param>
+/// <param name="GroupRelativePath">The file's path within the group's folder.</param>
 public sealed record TransferIdentityFieldsDto(
     Guid? JobId,
     Guid? WorkflowId,
-    string Direction,
-    string Source,
+    TransferDirection Direction,
+    TransferSource Source,
     string? Username,
-    string? RemotePath,
+    string? Filename,
     string? CandidateKey,
     string? GroupRef = null,
     string? GroupDisplayPath = null,
-    // Search-response evidence for this exact transfer candidate, not the
-    // transfer's measured throughput. Absent for target-only transfers.
     int? PeerUploadSpeed = null,
     bool? PeerHasFreeUploadSlot = null,
     string? GroupRelativePath = null,
     TransferGroupKind GroupKind = TransferGroupKind.Directory,
     FallbackSourceDto? Fallback = null);
+
+/// <summary>Where a transfer's bytes come from.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<TransferSource>))]
+public enum TransferSource
+{
+    /// <summary>Another Soulseek user.</summary>
+    SoulseekPeer,
+    /// <summary>The fallback download source, such as yt-dlp.</summary>
+    Fallback,
+}
 
 /// <summary>
 /// Where one transfer is in its lifecycle. An ended transfer describes its
@@ -52,6 +65,7 @@ public enum TransferPhase
     Ended,
 }
 
+/// <summary>How a transfer ended; None until it has.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<TransferTerminalOutcome>))]
 public enum TransferTerminalOutcome
 {
@@ -62,6 +76,7 @@ public enum TransferTerminalOutcome
     Interrupted,
 }
 
+/// <summary>Why a transfer failed; None otherwise.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<TransferFailureReason>))]
 public enum TransferFailureReason
 {
@@ -71,7 +86,6 @@ public enum TransferFailureReason
     FileChanged,
     InvalidOffset,
     Denied,
-    PeerDisconnected,
     ConnectionFailed,
     TransferTimedOut,
     InternalError,
@@ -79,6 +93,7 @@ public enum TransferFailureReason
     LocalStorageError,
 }
 
+/// <summary>Who cancelled a transfer; None otherwise.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<TransferCancellationSource>))]
 public enum TransferCancellationSource
 {
@@ -91,7 +106,13 @@ public enum TransferCancellationSource
     CatalogInvalidation,
 }
 
-/// <summary>A cohesive replacement for the current transfer state.</summary>
+/// <summary>Where a transfer is in its lifecycle, and how it ended.</summary>
+/// <param name="LocalPath">Where the file is or will be, on the daemon's machine. It may have been moved or deleted since.</param>
+/// <param name="AttemptCount">How often the transfer was started.</param>
+/// <param name="CanRetry">Whether the transfer can be retried from the same peer.</param>
+/// <param name="CanTryNext">Whether the job of this download, or the album it is part of, can use another source instead, with next-candidate.</param>
+/// <param name="RemovedAtUtc">When the transfer was removed from the listings.</param>
+/// <param name="QueuePosition">A download's place in the peer's upload queue, as the peer last reported it. Present only while the phase is QueuedRemotely and the peer answered.</param>
 public sealed record TransferStatusFieldsDto(
     TransferPhase Phase,
     string? LocalPath,
@@ -105,22 +126,25 @@ public sealed record TransferStatusFieldsDto(
     DateTimeOffset? CompletedAtUtc = null,
     string? FailureMessage = null,
     DateTimeOffset? RemovedAtUtc = null,
-    // A download's place in the peer's upload queue, as the peer last reported
-    // it. Present only while the phase is QueuedRemotely and the peer answered.
-    int? QueuePosition = null);
+    int? QueuePosition = null,
+    bool CanTryNext = false);
 
+/// <summary>When a transfer was asked for and when its bytes started to flow.</summary>
 public sealed record TransferSchedulingFieldsDto(
     DateTimeOffset RequestedAtUtc,
     DateTimeOffset? StartedAtUtc);
 
-/// <summary>A cohesive replacement for transfer byte progress.</summary>
+/// <summary>How far a transfer is.</summary>
+/// <param name="TotalBytes">The file's size in bytes, once it is known.</param>
+/// <param name="BytesPerSecond">The current speed.</param>
 public sealed record TransferProgressFieldsDto(
     long BytesTransferred,
-    long TotalBytes,
+    long? TotalBytes,
     long? BytesPerSecond = null,
     DateTimeOffset? LastProgressAtUtc = null);
 
 /// <summary>A complete transfer row across current state and retained history, keyed by TransferId.</summary>
+/// <param name="Revision">Orders the live updates of a transfer.</param>
 public sealed record TransferStateDto(
     Guid TransferId,
     long Revision,
@@ -143,6 +167,7 @@ public sealed record TransferDeltaDto(
     TransferProgressFieldsDto? Progress = null,
     TransferSchedulingFieldsDto? Scheduling = null);
 
+/// <summary>Whether stored history could be read.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<TransferCoverageState>))]
 public enum TransferCoverageState
 {
@@ -151,17 +176,18 @@ public enum TransferCoverageState
     Unavailable,
 }
 
+/// <summary>Whether the answer includes stored history, or only what the daemon holds in memory.</summary>
 public sealed record TransferRetainedCoverageDto(
     TransferCoverageState State,
     string? Reason = null);
 
-/// <summary>Looks up current visible timeline rows by exact transfer ID.</summary>
+/// <summary>Whether a group is a folder or loose files picked together.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<TransferGroupKind>))]
 public enum TransferGroupKind { Directory, Files }
 
 /// <summary>An exact transfer presentation group identity; GroupRef is opaque.</summary>
 public sealed record TransferGroupKeyDto(
-    TransferCommandDirection Direction,
+    TransferDirection Direction,
     string? Username,
     string GroupRef);
 
@@ -174,7 +200,7 @@ public sealed record TransferGroupSummaryDto(
     long FileCount,
     long KnownTotalBytes,
     long TransferredBytes,
-    long SpeedBytesPerSecond,
+    long BytesPerSecond,
     long UnknownTotalCount,
     long KnownRemainingActiveBytes,
     long UnknownActiveTotalCount,
@@ -197,13 +223,15 @@ public sealed record TransferGroupSummariesResponseDto(
     TransferRetainedCoverageDto RetainedCoverage,
     StateStreamPositionDto? ReadPosition = null);
 
-[JsonConverter(typeof(JsonStringEnumConverter<TransferCommandDirection>))]
-public enum TransferCommandDirection
+/// <summary>Download brings a file here; Upload sends one of the shared files to a peer.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<TransferDirection>))]
+public enum TransferDirection
 {
     Download,
     Upload,
 }
 
+/// <summary>Which transfers to cancel: all, those waiting, or those in progress.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<TransferCancellationScope>))]
 public enum TransferCancellationScope
 {
@@ -218,7 +246,7 @@ public enum TransferCancellationScope
 /// FilterText keeps the transfers a timeline with the same text shows.
 /// </summary>
 public sealed record BulkCancelTransfersRequestDto(
-    TransferCommandDirection Direction,
+    TransferDirection Direction,
     TransferCancellationScope Scope = TransferCancellationScope.All,
     string? Username = null,
     string? GroupRef = null,
@@ -242,8 +270,8 @@ public sealed record TransferCommandReceiptDto(
 /// FilterText keeps the transfers a timeline with the same text shows.
 /// </summary>
 public sealed record RemoveTransfersRequestDto(
-    string? Direction = null,
-    string? TerminalOutcome = null,
+    TransferDirection? Direction = null,
+    TransferTerminalOutcome? TerminalOutcome = null,
     string? Username = null,
     DateTimeOffset? FromUtc = null,
     DateTimeOffset? ToUtc = null,
@@ -278,7 +306,7 @@ public sealed record TransferTimelinePageDto(
 /// cover those transfers only, and folder totals carry no retry status.
 /// </summary>
 public sealed record TransferTimelineScopeDto(
-    TransferCommandDirection Direction,
+    TransferDirection Direction,
     int Limit = 500,
     IReadOnlyDictionary<Guid, long>? KnownRevisions = null,
     string? Username = null,
@@ -328,14 +356,28 @@ public sealed record TransferTimelineUpdateDto(
     TransferGroupSummariesResponseDto? GroupSummaries = null,
     TransferScopeTotalsDto? ScopeTotals = null);
 
+/// <summary>How far one attempt at a transfer came.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<TransferAttemptState>))]
+public enum TransferAttemptState
+{
+    Started,
+    Completed,
+    Failed,
+    Cancelled,
+    Interrupted,
+}
+
+/// <summary>One attempt at a transfer. A transfer that is retried has several.</summary>
+/// <param name="Filename">The file's full path as the peer sharing it names it, with backslashes.</param>
+/// <param name="OutputPath">Where the attempt wrote, on the daemon's machine.</param>
 public sealed record TransferAttemptHistoryDto(
     Guid AttemptId,
     Guid TransferId,
     int AttemptNumber,
-    string Source,
-    string State,
-    string? SourceUsername,
-    string? SourcePath,
+    TransferSource Source,
+    TransferAttemptState State,
+    string? Username,
+    string? Filename,
     string? OutputPath,
     DateTimeOffset StartedAtUtc,
     DateTimeOffset? CompletedAtUtc,
@@ -344,6 +386,7 @@ public sealed record TransferAttemptHistoryDto(
     long Revision,
     TransferCancellationSource CancellationSource);
 
+/// <summary>For an upload that waits here, how many are ahead of it.</summary>
 public sealed record TransferQueueEstimateDto(
     int? AheadCount,
     long QueueRevision);

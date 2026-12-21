@@ -229,6 +229,8 @@ public sealed class SearchViewSelections
                     AddVariant(item);
         }
 
+        if (variants.Count > 0 && variants.Keys.All(kind => kind is ServerJobKind.RemoteFile or ServerJobKind.RemoteDirectory))
+            submissions.ValidateRequestedNameFormat(request.Options);
         return new ResolveSearchViewSelectionSettingsResponseDto(
             request.Revision,
             variants.Values.OrderBy(variant => variant.JobKind).ToArray());
@@ -673,6 +675,8 @@ public sealed class SearchViewSelections
         }
 
         RejectPresentUnboundChoices(snapshot, unboundChoices, unboundAlbumSelections, cancellationToken);
+        if (root.Count > 0 && root.Jobs.All(job => job is RemoteFileJob or RemoteDirectoryJob))
+            submissions.ValidateRequestedNameFormat(request.Options);
 
         if (foundRefs != null)
         {

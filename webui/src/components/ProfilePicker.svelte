@@ -25,7 +25,7 @@
   let popout = $state<HTMLDivElement>();
   let open = $state(false);
   let position = $state('');
-  let inherited = $derived(applied.filter(profile => profile.source === 'automatic' || profile.source === 'startup'));
+  let inherited = $derived(applied.filter(profile => profile.source === 'Automatic' || profile.source === 'Startup'));
   let names = $derived([...new Set([...catalog.map(profile => profile.name), ...value, ...inherited.map(profile => profile.name)])]);
 
   function positionPopout(event: MouseEvent) {
@@ -52,7 +52,7 @@
       aria-label="Profiles" ontoggle={(event) => open = event.newState === 'open'}>
       {#each names as name (name)}
         {@const automatic = inherited.find(profile => profile.name === name)}
-        <label class="menu-item profile-option" title={automatic ? `Applied by ${automatic.source === 'automatic' ? 'auto-profile' : 'the daemon’s startup profile'}` : undefined}>
+        <label class="menu-item profile-option" title={automatic ? `Applied by ${automatic.source === 'Automatic' ? 'auto-profile' : 'the daemon’s startup profile'}` : undefined}>
           <input type="checkbox" aria-label={name} checked={value.includes(name) || Boolean(automatic)}
             disabled={disabled || Boolean(automatic)}
             onchange={(event) => onchange(event.currentTarget.checked ? [...value, name] : value.filter(item => item !== name), catalog)} />

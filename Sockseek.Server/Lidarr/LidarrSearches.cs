@@ -263,7 +263,7 @@ public sealed class LidarrSearches(LidarrConnection connection, JobSubmissions s
             {
                 var page = searchViews.GetDirectoryFiles(view.ViewId, folder, view.Revision, cursor, ServerProtocol.DefaultPageSize, ct);
                 foreach (var item in page?.Items ?? [])
-                    if (Utils.IsMusicFile(item.File.RemoteFilename)) yield return item.File.File;
+                    if (Utils.IsMusicFile(item.File.Filename)) yield return item.File.File;
                 cursor = page?.NextCursor;
             } while (cursor != null);
         }

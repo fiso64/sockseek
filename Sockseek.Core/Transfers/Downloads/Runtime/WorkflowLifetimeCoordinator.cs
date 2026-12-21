@@ -27,18 +27,15 @@ internal sealed class WorkflowLifetimeCoordinator
 
     private readonly Func<Guid, IReadOnlyList<Job>> getJobs;
     private readonly Func<IReadOnlyCollection<Job>, bool> hasResumableState;
-    private readonly Func<Guid, long> captureSettingsVersion;
-    private readonly Action<Guid, IReadOnlyList<Job>, long> retire;
+    private readonly Action<Guid, IReadOnlyList<Job>> retire;
 
     public WorkflowLifetimeCoordinator(
         Func<Guid, IReadOnlyList<Job>> getJobs,
         Func<IReadOnlyCollection<Job>, bool> hasResumableState,
-        Func<Guid, long> captureSettingsVersion,
-        Action<Guid, IReadOnlyList<Job>, long> retire)
+        Action<Guid, IReadOnlyList<Job>> retire)
     {
         this.getJobs = getJobs;
         this.hasResumableState = hasResumableState;
-        this.captureSettingsVersion = captureSettingsVersion;
         this.retire = retire;
     }
 
@@ -62,7 +59,6 @@ internal sealed class WorkflowLifetimeCoordinator
                 execution.Roots++;
             }
             generation.PendingRoots++;
-            generation.SettingsVersion = captureSettingsVersion(root.WorkflowId);
             return new WorkflowRootLease(root, generation);
         }
     }
@@ -117,10 +113,7 @@ internal sealed class WorkflowLifetimeCoordinator
     {
         try
         {
-            retire(
-                generation.WorkflowId,
-                generation.RetiringJobs!,
-                generation.SettingsVersion);
+            retire(generation.WorkflowId, generation.RetiringJobs!);
         }
         finally
         {
@@ -170,7 +163,6 @@ internal sealed class WorkflowLifetimeCoordinator
         public TaskCompletionSource RetirementCompleted { get; } = new(
             TaskCreationOptions.RunContinuationsAsynchronously);
         public int PendingRoots { get; set; }
-        public long SettingsVersion { get; set; }
         public bool Retiring { get; set; }
         public IReadOnlyList<Job>? RetiringJobs { get; set; }
     }

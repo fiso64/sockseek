@@ -47,26 +47,19 @@ public sealed class WrongDownloads(JobSubmissions submissions, JobReadService jo
         return new(rerun, peer, deleted, item?.WishlistId, item?.ItemId);
     }
 
-    // A song's transfer belongs to the job; an album's files are grouped under it.
     private async Task<List<PersistedTransfer>> ReadDownloadedFilesAsync(JobSummaryDto job, CancellationToken ct)
     {
         if (persistence.TransferHistory is not { } history) return [];
         await persistence.WaitForJobHandoffAsync(job.JobId, ct, includeSearchResults: false);
         var files = new List<PersistedTransfer>();
-        foreach (var query in new[]
+        string? cursor = null;
+        do
         {
-            new TransferQuery(JobId: job.JobId, Direction: "Download", TerminalOutcome: "Succeeded"),
-            new TransferQuery(GroupRef: job.JobId.ToString("D"), Direction: "Download", TerminalOutcome: "Succeeded"),
-        })
-        {
-            string? cursor = null;
-            do
-            {
-                var page = await history.GetTransfersAsync(query with { Cursor = cursor, Limit = 500 }, ct);
-                files.AddRange(page.Items.Where(file => files.All(known => known.Id != file.Id)));
-                cursor = page.NextCursor;
-            } while (cursor != null);
-        }
+            var page = await history.GetTransfersAsync(new(cursor, 500, job.JobId,
+                Direction: TransferDirection.Download, TerminalOutcome: TransferTerminalOutcome.Succeeded), ct);
+            files.AddRange(page.Items);
+            cursor = page.NextCursor;
+        } while (cursor != null);
         return files;
     }
 

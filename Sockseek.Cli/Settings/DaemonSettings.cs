@@ -1,13 +1,9 @@
 using System.ComponentModel.DataAnnotations;
+using Sockseek.Api;
 using Sockseek.Core.Settings;
 using Sockseek.Server;
 
 namespace Sockseek.Cli;
-
-/// PreferUi: a stored setting replaces the configured one. PreferConfig: a stored
-/// setting applies only where the configuration file sets nothing. Disabled:
-/// stored settings are ignored and cannot be read or changed remotely.
-public enum SettingsPolicy { PreferUi, PreferConfig, Disabled }
 
 /// Settings consumed by the CLI launcher when hosting `Sockseek daemon`.
 public class DaemonSettings

@@ -391,7 +391,7 @@ public sealed class SharingSettingsTests
             {
                 Regex = [(new RegexFields { Title = "before" }, new RegexFields { Title = "after" })],
             },
-            AppliedProfiles = [new("lossless", "automatic")],
+            AppliedProfiles = [new("lossless", ProfileSource.Automatic)],
         };
 
         DownloadSettings clone = SettingsCloner.Clone(original);
@@ -405,7 +405,7 @@ public sealed class SharingSettingsTests
         clone.Preprocess.Regex[0] = (
             new RegexFields { Title = "changed" },
             clone.Preprocess.Regex[0].Replace);
-        clone.AppliedProfiles.Add(new("portable", "automatic"));
+        clone.AppliedProfiles.Add(new("portable", ProfileSource.Automatic));
 
         CollectionAssert.AreEqual(new[] { "first" }, original.Output.OnComplete);
         Assert.AreEqual("incomplete", original.Output.IncompleteAlbumAction.Path);

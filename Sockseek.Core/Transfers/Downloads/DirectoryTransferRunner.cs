@@ -104,7 +104,7 @@ internal sealed class DirectoryTransferRunner
     internal static JobOutcome GroupOutcome(IReadOnlyList<FileDownloadJob> children)
     {
         int successful = children.Count(child => child.IsSuccessfulTerminal);
-        int cancelled = children.Count(child => child.FailureReason == JobFailureReason.Cancelled);
+        int cancelled = children.Count(child => child.TerminalOutcome == JobTerminalOutcome.Cancelled);
         int unsuccessful = children.Count - successful;
 
         if (successful == children.Count)

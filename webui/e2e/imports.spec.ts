@@ -7,7 +7,7 @@ test('folds a running text extraction into one source-labelled root and opens it
   // Seed an ordinary public extraction submission, as a remote CLI can.
   // Automatic download preview commit exercises the same import presentation separately.
   const accepted = await page.request.post('/api/jobs', { data: jobRequest('Extract', {
-    input: 'Fixture song', inputType: 'string', options: {
+    input: 'Fixture song', inputType: 'String', options: {
       downloadSettings: { extraction: { requestedMode: 'Song' } },
     },
   }) });

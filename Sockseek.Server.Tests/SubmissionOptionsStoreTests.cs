@@ -7,43 +7,54 @@ namespace Sockseek.Server.Tests;
 [TestClass]
 public sealed class SubmissionOptionsStoreTests
 {
+    private static SearchJob Job(string query, Guid workflowId, Guid? submissionId)
+    {
+        var job = new SearchJob(query) { WorkflowId = workflowId };
+        if (submissionId is { } id) job.AssignSubmission(workflowId, id);
+        return job;
+    }
+
+    private static SubmissionOptionsDto Options(string? folder = null, int? stale = null) => new(OutputParentDir: folder,
+        DownloadSettings: stale is null ? null : new(Search: new SearchSettingsPatchDto(MaxStaleTime: stale)));
+
     [TestMethod]
-    public void WorkflowAndPlanningScopeKeepProfilesAcrossReloadWhileNewWorkUsesNewProfiles()
+    public void SubmissionKeepsItsProfilesAcrossReloadWhileNewWorkUsesNewProfiles()
     {
         static ProfileJobSettingsResolver Profiles(int value) => new(null, new ProfileCatalog
         {
             DefaultProfile = new SettingsProfile { Download = new SettingsPatch([new("Search.MaxStaleTime", value)]) },
         }, [], null);
+        Guid workflowId = Guid.NewGuid();
         var old = new SubmissionOptionsJobSettingsResolver(Profiles(17));
-        var existing = new SearchJob("existing");
-        old.SetWorkflowOptions(existing.WorkflowId, null);
-        var scope = old.CreateScope(existing.WorkflowId);
+        var existing = Job("existing", workflowId, Guid.NewGuid());
+        old.SetSubmissionOptions(existing.SubmissionId!.Value, null);
         var updated = new SubmissionOptionsJobSettingsResolver(Profiles(23), old.Options);
-        var added = new SearchJob("new");
-        updated.SetWorkflowOptions(added.WorkflowId, null);
+        var added = Job("new", workflowId, Guid.NewGuid());
+        updated.SetSubmissionOptions(added.SubmissionId!.Value, null);
+        var followUp = Job("follow-up", workflowId, null);
+        updated.SetJobOptions(followUp.Id, null);
         var inherited = new DownloadSettings();
-        var followUp = new SearchJob("isolated") { WorkflowId = existing.WorkflowId };
-        updated.SetIsolatedJobOptions(followUp.Id, null);
-        Assert.AreEqual(23, old.Resolve(inherited, followUp).Search.MaxStaleTime);
 
-        Assert.AreEqual(17, scope.Resolve(inherited, existing).Search.MaxStaleTime);
-        Assert.AreEqual(17, updated.Resolve(inherited, existing).Search.MaxStaleTime);
-        // The running engine can retain its original adapter; workflow state
-        // carries the generation chosen at admission for newly accepted jobs.
-        Assert.AreEqual(23, old.Resolve(inherited, added).Search.MaxStaleTime);
+        // The running engine can retain its original resolver; what is stored
+        // carries the profiles chosen at admission.
+        foreach (var resolver in new[] { old, updated })
+        {
+            Assert.AreEqual(17, resolver.Resolve(inherited, existing).Search.MaxStaleTime);
+            Assert.AreEqual(23, resolver.Resolve(inherited, added).Search.MaxStaleTime);
+            Assert.AreEqual(23, resolver.Resolve(inherited, followUp).Search.MaxStaleTime);
+        }
         Assert.AreEqual(23, updated.ResolveDetailed(new SearchJob("draft"), null).Settings.Search.MaxStaleTime);
-        old.RetireWorkflow(existing.WorkflowId, [existing.Id], old.CaptureWorkflowVersion(existing.WorkflowId));
+        old.Retire([existing.SubmissionId!.Value], [existing.Id]);
         Assert.AreEqual(23, updated.Resolve(inherited, existing).Search.MaxStaleTime);
     }
 
     [TestMethod]
-    public void ItemPatchComposesOverWorkflowProfilesAndPatch()
+    public void JobOptionsComposeOverThoseOfTheSubmission()
     {
         var store = new SubmissionOptionsStore();
-        Guid workflowId = Guid.NewGuid();
-        var job = new SearchJob("query") { WorkflowId = workflowId };
-        store.SetWorkflowOptions(workflowId, new SubmissionOptionsDto(
-            OutputParentDir: "workflow-output",
+        var job = Job("query", Guid.NewGuid(), Guid.NewGuid());
+        store.SetSubmissionOptions(job.SubmissionId!.Value, new SubmissionOptionsDto(
+            OutputParentDir: "submission-output",
             ProfileNames: ["music"],
             ProfileContext: new Dictionary<string, bool> { ["interactive"] = true },
             DownloadSettings: new DownloadSettingsPatchDto(
@@ -57,99 +68,50 @@ public sealed class SubmissionOptionsStoreTests
 
         Assert.IsNotNull(effective);
         CollectionAssert.AreEqual(new[] { "music" }, effective.ProfileNames?.ToArray());
-        Assert.AreEqual("workflow-output", effective.OutputParentDir);
+        Assert.AreEqual("submission-output", effective.OutputParentDir);
         Assert.AreEqual(false, effective.ProfileContext?["interactive"]);
         Assert.AreEqual(true, effective.DownloadSettings?.Search?.NoBrowseFolder);
         Assert.AreEqual(17, effective.DownloadSettings?.Search?.MaxStaleTime);
     }
 
     [TestMethod]
-    public void RetirementClearsExactGenerationStateWithoutDeletingLaterSameIdOptions()
-    {
-        var store = new SubmissionOptionsStore();
-        Guid workflowId = Guid.NewGuid();
-        Guid firstJobId = Guid.NewGuid();
-        var firstOptions = new SubmissionOptionsDto(ProfileNames: ["first"]);
-        store.SetWorkflowOptions(workflowId, firstOptions);
-        store.SetJobOptions(firstJobId, firstOptions);
-        store.SetJobOutputParentDir(firstJobId, "first-output");
-        long firstVersion = store.CaptureWorkflowVersion(workflowId);
-
-        var laterOptions = new SubmissionOptionsDto(ProfileNames: ["later"]);
-        store.SetWorkflowOptions(workflowId, laterOptions);
-        store.RetireWorkflow(workflowId, [firstJobId], firstVersion);
-
-        var laterJob = new SearchJob("query") { WorkflowId = workflowId };
-        Assert.AreSame(laterOptions, store.GetOptions(laterJob));
-        Assert.IsNull(store.GetJobOutputParentDir(firstJobId));
-        Assert.AreEqual((1, 0, 0), store.RetainedStateCounts);
-
-        store.RetireWorkflow(
-            workflowId,
-            [laterJob.Id],
-            store.CaptureWorkflowVersion(workflowId));
-        Assert.AreEqual((0, 0, 0), store.RetainedStateCounts);
-    }
-
-    [TestMethod]
-    public void PlanningScopeKeepsItsSettingsWhenWorkflowOptionsAreReplaced()
+    public void SubmissionsOfOneWorkflowShareNeitherOptionsNorTheirLifetime()
     {
         var resolver = new SubmissionOptionsJobSettingsResolver(new ProfileJobSettingsResolver(
             null, ProfileCatalog.Empty, [], null));
         Guid workflowId = Guid.NewGuid();
-        var job = new SearchJob("query") { WorkflowId = workflowId };
-        resolver.SetWorkflowOptions(workflowId, new SubmissionOptionsDto(
-            OutputParentDir: "reviewed-output",
-            DownloadSettings: new DownloadSettingsPatchDto(
-                Search: new SearchSettingsPatchDto(MaxStaleTime: 17))));
-        var scope = resolver.CreateScope(workflowId);
+        var first = Job("first", workflowId, Guid.NewGuid());
+        var second = Job("second", workflowId, Guid.NewGuid());
+        var plain = Job("plain", workflowId, Guid.NewGuid());
+        var followUp = Job("follow-up", workflowId, null);
+        resolver.SetSubmissionOptions(first.SubmissionId!.Value, Options("first-output", 17));
+        resolver.SetSubmissionOptions(second.SubmissionId!.Value, Options("second-output", 23));
+        resolver.SetSubmissionOptions(plain.SubmissionId!.Value, null);
+        resolver.SetJobOptions(first.Id, Options("item-output"));
+        resolver.SetJobOptions(followUp.Id, Options("picked-output"));
         var inherited = new DownloadSettings();
+        int unchanged = inherited.Search.MaxStaleTime;
 
-        DownloadSettings first = scope.Resolve(inherited, job);
-        first.Output.ParentDir = "edited-copy";
-        first.Search.MaxStaleTime = 99;
-        resolver.SetWorkflowOptions(workflowId, new SubmissionOptionsDto(
-            OutputParentDir: "later-output",
-            DownloadSettings: new DownloadSettingsPatchDto(
-                Search: new SearchSettingsPatchDto(MaxStaleTime: 23))));
+        void AssertSettings(SearchJob job, string? folder, int stale)
+        {
+            DownloadSettings settings = resolver.Resolve(inherited, job);
+            Assert.AreEqual((folder, stale), (settings.Output.ParentDir, settings.Search.MaxStaleTime), job.QueryText);
+            // Whoever reads settings may change them without changing the next ones.
+            settings.Output.ParentDir = "edited-copy";
+            settings.Search.MaxStaleTime = 99;
+        }
+        for (int read = 0; read < 2; read++)
+        {
+            AssertSettings(first, "item-output", 17);
+            AssertSettings(second, "second-output", 23);
+            AssertSettings(plain, inherited.Output.ParentDir, unchanged);
+            AssertSettings(followUp, "picked-output", unchanged);
+        }
 
-        DownloadSettings reviewed = scope.Resolve(inherited, job);
-        DownloadSettings later = resolver.Resolve(inherited, job);
-        Assert.AreEqual("reviewed-output", reviewed.Output.ParentDir);
-        Assert.AreEqual(17, reviewed.Search.MaxStaleTime);
-        Assert.AreEqual("later-output", later.Output.ParentDir);
-        Assert.AreEqual(23, later.Search.MaxStaleTime);
-    }
-
-    [TestMethod]
-    public void ReusedWorkflowPatchPreservesItemIsolationOutputPrecedenceAndProvenance()
-    {
-        var inner = new ProfileJobSettingsResolver(null, ProfileCatalog.Empty, [], null);
-        var resolver = new SubmissionOptionsJobSettingsResolver(inner);
-        Guid workflowId = Guid.NewGuid();
-        var ordinary = new SearchJob("ordinary") { WorkflowId = workflowId };
-        var patched = new SearchJob("patched") { WorkflowId = workflowId };
-        var isolated = new SearchJob("isolated") { WorkflowId = workflowId };
-        var options = new SubmissionOptionsDto(OutputParentDir: "workflow-output",
-            DownloadSettings: new DownloadSettingsPatchDto(
-                Search: new SearchSettingsPatchDto(MaxStaleTime: 17)));
-        resolver.SetWorkflowOptions(workflowId, options);
-        resolver.SetJobOptions(patched.Id, new SubmissionOptionsDto(OutputParentDir: "item-output"));
-        resolver.SetIsolatedJobOptions(isolated.Id, new SubmissionOptionsDto(OutputParentDir: "isolated-output"));
-        resolver.SetJobOutputParentDir(patched.Id, "source-output");
-        var inherited = new DownloadSettings();
-
-        Assert.AreEqual(17, resolver.Resolve(inherited, ordinary).Search.MaxStaleTime);
-        DownloadSettings item = resolver.Resolve(inherited, patched);
-        Assert.AreEqual("source-output", item.Output.ParentDir);
-        Assert.AreEqual(17, item.Search.MaxStaleTime);
-        DownloadSettings separate = resolver.Resolve(inherited, isolated);
-        Assert.AreEqual("isolated-output", separate.Output.ParentDir);
-        Assert.AreEqual(new DownloadSettings().Search.MaxStaleTime, separate.Search.MaxStaleTime);
-        Assert.AreEqual("workflow-output", resolver.Resolve(inherited, ordinary).Output.ParentDir);
-        var detailed = inner.ResolveDetailed(inherited, ordinary,
-            request: resolver.Options.GetResolution(ordinary).Request);
-        Assert.AreEqual("request", detailed.Provenance["Output.ParentDir"]);
-        Assert.AreEqual("request", detailed.Provenance["Search.MaxStaleTime"]);
+        resolver.Retire([first.SubmissionId!.Value], [first.Id]);
+        AssertSettings(first, inherited.Output.ParentDir, unchanged);
+        AssertSettings(second, "second-output", 23);
+        resolver.Retire([second.SubmissionId!.Value, plain.SubmissionId!.Value], [second.Id, followUp.Id]);
+        Assert.AreEqual((0, 0), resolver.Options.RetainedStateCounts);
     }
 }

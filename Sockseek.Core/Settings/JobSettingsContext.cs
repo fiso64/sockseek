@@ -13,7 +13,7 @@ namespace Sockseek.Core.Settings;
 /// </summary>
 public readonly record struct JobSettingsContext(
     Guid Id,
-    Guid WorkflowId,
+    Guid? SubmissionId,
     JobSnapshotKind Kind,
     InputType? SourceInputType = null,
     string? Input = null,
@@ -32,8 +32,8 @@ public readonly record struct JobSettingsContext(
                 && SoulseekExtractor.ClassifyLink(input, RequestedMode ?? settings.Extraction.RequestedMode)
                     is SoulseekLinkInterpretation.RemoteFile or SoulseekLinkInterpretation.RemoteDirectory;
 
-    public static JobSettingsContext FromCommand(NormalizedJobCommand command, Guid workflowId)
-        => new(command.AcceptedJobId ?? Guid.Empty, workflowId, command.Kind,
+    public static JobSettingsContext FromCommand(NormalizedJobCommand command)
+        => new(command.AcceptedJobId ?? Guid.Empty, null, command.Kind,
             command.SourceInputType, command.Input, command.InputType, command.RequestedMode,
             command.Kind != JobSnapshotKind.Search ? null
                 : command.AlbumQuery is not null ? SearchDefaultProjectionKind.Album
@@ -44,7 +44,7 @@ public readonly record struct JobSettingsContext(
     public static implicit operator JobSettingsContext(Job job)
     {
         ArgumentNullException.ThrowIfNull(job);
-        return new(job.Id, job.WorkflowId, job.Kind, job.SourceInputType,
+        return new(job.Id, job.SubmissionId, job.Kind, job.SourceInputType,
             (job as ExtractJob)?.Input, (job as ExtractJob)?.InputType,
             (job as ExtractJob)?.RequestedModeOverride, job is not SearchJob search ? null
                 : search.DefaultFolderProjection is not null

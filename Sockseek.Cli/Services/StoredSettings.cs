@@ -180,8 +180,8 @@ public static partial class StoredSettings
             if (Locked(option, sources, current.Policy) is { } reason)
                 throw new ArgumentException(reason switch
                 {
-                    "operator" => $"'{option.Name}' can only be set in the configuration file or on the command line.",
-                    "command-line" => $"'{option.Name}' is set on the daemon's command line.",
+                    SettingLock.Operator => $"'{option.Name}' can only be set in the configuration file or on the command line.",
+                    SettingLock.CommandLine => $"'{option.Name}' is set on the daemon's command line.",
                     _ => $"'{option.Name}' is set in the configuration file, and the settings policy is prefer-config.",
                 });
             if (option.IsPresenceOnly)
@@ -248,23 +248,23 @@ public static partial class StoredSettings
 
     // ── What the API and CLI show ─────────────────────────────────────────────
 
-    private sealed record Source(string Name, ProfileEntry Entry);
+    private sealed record Source(SettingSource Kind, ProfileEntry Entry);
 
     /// The source that last set each setting, in the order sources are applied.
     private static Dictionary<(Type Root, string Key), Source> Sources(DaemonConfiguration current, ParsedInvocation invocation)
     {
         var layers = new List<Source>();
-        void Add(string name, ConfigFile file, string profile)
+        void Add(SettingSource source, ConfigFile file, string profile)
         {
-            if (file.Profiles.TryGetValue(profile, out var entry)) layers.Add(new(name, entry));
+            if (file.Profiles.TryGetValue(profile, out var entry)) layers.Add(new(source, entry));
         }
         bool strict = current.Policy == SettingsPolicy.PreferConfig;
-        if (strict) Add("stored", current.Stored, "default");
-        Add("file", current.File, "default");
-        if (!strict) Add("stored", current.Stored, "default");
+        if (strict) Add(SettingSource.Stored, current.Stored, "default");
+        Add(SettingSource.File, current.File, "default");
+        if (!strict) Add(SettingSource.Stored, current.Stored, "default");
         foreach (string profile in ConfigManager.NamedProfiles(invocation.ProfileName))
-            Add("profile", current.Merged, profile);
-        layers.Add(new("command-line", invocation.Profile));
+            Add(SettingSource.Profile, current.Merged, profile);
+        layers.Add(new(SettingSource.CommandLine, invocation.Profile));
 
         var sources = new Dictionary<(Type, string), Source>();
         foreach (var layer in layers)
@@ -300,14 +300,14 @@ public static partial class StoredSettings
         return required.Where(name => SourceOf(ConfigManager.FindOption(name)!, sources) == null).ToArray();
     }
 
-    private static string? Locked(SettingOption option, Dictionary<(Type Root, string Key), Source> sources, SettingsPolicy policy)
-        => option.OperatorOnly ? "operator" : SourceOf(option, sources)?.Name switch
+    private static SettingLock? Locked(SettingOption option, Dictionary<(Type Root, string Key), Source> sources, SettingsPolicy policy)
+        => option.OperatorOnly ? SettingLock.Operator : SourceOf(option, sources)?.Kind switch
         {
-            "command-line" => "command-line",
-            "profile" => "configured",
-            "file" when policy == SettingsPolicy.PreferConfig => "configured",
+            SettingSource.CommandLine => SettingLock.CommandLine,
+            SettingSource.Profile => SettingLock.Configured,
+            SettingSource.File when policy == SettingsPolicy.PreferConfig => SettingLock.Configured,
             // A flag such as --trace cannot be turned off where the file turns it on.
-            "file" when option.IsPresenceOnly => "configured",
+            SettingSource.File when option.IsPresenceOnly => SettingLock.Configured,
             _ => null,
         };
 
@@ -329,8 +329,8 @@ public static partial class StoredSettings
             if (option.IsPresenceOnly)
             {
                 // A flag is shown as the switch it is: on when the setting is in the state the flag gives it.
-                settings.Add((order, new(option.Name, group, section, shownDescription, "bool", null, restartRequired,
-                    false, source?.Name ?? "default", Locked(option, sources, current.Policy),
+                settings.Add((order, new(option.Name, group, section, shownDescription, SettingType.Bool, null, restartRequired,
+                    false, source?.Kind ?? SettingSource.Default, Locked(option, sources, current.Policy),
                     Visible(Spell(option, root)), Visible(Spell(option, Defaults(option.RootType))), null,
                     stored.ContainsKey(option.Name) ? Visible(Spell(option, root)) : null)));
                 continue;
@@ -341,16 +341,16 @@ public static partial class StoredSettings
             // An on/off value is always spelled true or false, and a list added to ("+") is shown whole.
             OptionValue? written = source?.Entry.Raw.GetValueOrDefault(option.Name);
             OptionValue? value = written is { Append: false } && type != "bool" ? written : Spell(option, root) ?? written;
-            settings.Add((order, new(option.Name, group, section, shownDescription, type, choices,
-                restartRequired, option.Secret, source?.Name ?? "default", Locked(option, sources, current.Policy),
+            settings.Add((order, new(option.Name, group, section, shownDescription, Enum.Parse<SettingType>(type, ignoreCase: true), choices,
+                restartRequired, option.Secret, source?.Kind ?? SettingSource.Default, Locked(option, sources, current.Policy),
                 Visible(value), Visible(Spell(option, Defaults(option.RootType))),
                 Visible(configured.GetValueOrDefault(option.Name)), Visible(stored.GetValueOrDefault(option.Name)))));
         }
         // Groups in the order a person looks for them; within one, settings only the
         // configuration file can change come after those that can be changed here.
         int Rank(SettingDto setting) => Array.IndexOf(GroupOrder, setting.Group) is var rank and >= 0 ? rank : GroupOrder.Length;
-        return new(SettingParser.EnumName(current.Policy), revision, settings
-            .OrderBy(entry => Rank(entry.Setting)).ThenBy(entry => entry.Setting.Locked == "operator").ThenBy(entry => entry.Order)
+        return new(current.Policy, revision, settings
+            .OrderBy(entry => Rank(entry.Setting)).ThenBy(entry => entry.Setting.Locked == SettingLock.Operator).ThenBy(entry => entry.Order)
             .Select(entry => entry.Setting).ToList());
     }
 

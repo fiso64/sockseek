@@ -16,9 +16,10 @@ The docs now live at https://fiso64.github.io/sockseek/.
 - **Sharing and uploads.** Share folders with `--share`. Limit uploads with `--upload-slots` and `--upload-speed-limit-kib`, and block users or IP addresses with `--upload-blocked-user` and `--upload-blocked-ip`.
 - **Chat.** Private messages and chat rooms, with message history.
 - **Overview** with transfer history and statistics.
+- **Wishlists.** Built-in wishlists can search (and optionally automatically download) tracks, albums, as well as follow artists and sync playlists.
 - **Sign-in.** Web interface login with `--web-password-hash` or `--web-password-file`, and API keys for the remote CLI with `--remote-api-key`.
 - **Install options.** An apt repository for Debian and Ubuntu, a NixOS module with a binary cache, and a Docker image.
-- **Wishlists.** Built-in wishlists can search (and optionally automatically download) tracks, albums, as well as follow artists and sync playlists.
+- **Stable API.** Other programs can use the daemon to search, download and follow transfers. From 4.0 on, stable endpoints stay compatible within a major version; anything marked experimental may still change. See the [API reference](https://fiso64.github.io/sockseek/reference/api).
 - **Lidarr (experimental).** Sockseek can be an indexer and download client for Lidarr, and keeps searching for the albums Lidarr is missing.
 
 ### Changed

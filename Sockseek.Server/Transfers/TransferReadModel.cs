@@ -48,7 +48,7 @@ internal static class TransferReadModel
     private static bool SameFile(FileMetadataDto? left, FileMetadataDto? right)
         => ReferenceEquals(left, right) || left is not null && right is not null
             && left.Name == right.Name && left.Size == right.Size && left.Extension == right.Extension
-            && left.BitRate == right.BitRate && left.BitDepth == right.BitDepth
+            && left.Bitrate == right.Bitrate && left.BitDepth == right.BitDepth
             && left.SampleRate == right.SampleRate && left.Length == right.Length;
 
     internal static DateTimeOffset? Milliseconds(DateTimeOffset? value)
@@ -88,14 +88,14 @@ internal static class TransferReadModel
         var outcome = Enum.Parse<TransferTerminalOutcome>(transfer.TerminalOutcome, ignoreCase: true);
         var failure = PublicFailureReason(transfer);
         return new(transfer.Id, transfer.Revision,
-            new(transfer.JobId, transfer.WorkflowId, transfer.Direction, transfer.Source,
-                transfer.Username, transfer.RemotePath, null, transfer.GroupRef,
+            new(transfer.JobId, transfer.WorkflowId, Enum.Parse<TransferDirection>(transfer.Direction, ignoreCase: true),
+                Enum.Parse<TransferSource>(transfer.Source, ignoreCase: true), transfer.Username, transfer.RemotePath, null, transfer.GroupRef,
                 transfer.GroupDisplayPath, GroupRelativePath: transfer.GroupRelativePath, GroupKind: Enum.Parse<Sockseek.Api.TransferGroupKind>(transfer.GroupKind)),
             new(Enum.Parse<TransferPhase>(transfer.State), transfer.LocalPath, transfer.AttemptCount, outcome != TransferTerminalOutcome.None,
                 outcome, failure, PublicCancellationSource(transfer.CancellationSource),
                 CanRetry: transfer.CanRetry, CompletedAtUtc: transfer.CompletedAtUtc,
                 FailureMessage: transfer.FailureMessage, RemovedAtUtc: transfer.RemovedAtUtc),
-            new(transfer.TransferredBytes, transfer.TotalBytes ?? -1, transfer.BytesPerSecond, transfer.LastProgressAtUtc),
+            new(transfer.TransferredBytes, transfer.TotalBytes is >= 0 ? transfer.TotalBytes : null, transfer.BytesPerSecond, transfer.LastProgressAtUtc),
             new(transfer.CreatedAtUtc, transfer.StartedAtUtc), ToFileMetadata(transfer.File), transfer.CreatedAtUtc);
     }
 
@@ -164,14 +164,14 @@ internal static class TransferReadModel
     // projected directly from captured facts without creating a wire row.
     public static TransferGroupMember ForGroup(TransferReadSnapshot current, TransferGroupMember? retained)
         => retained is not null && retained.Revision > current.Revision ? retained : new(
-            current.TransferId, current.Revision, current.Direction, current.Username,
+            current.TransferId, current.Revision, current.Direction.ToString(), current.Username,
             current.GroupRef ?? retained?.GroupRef, current.State, current.TerminalOutcome.ToString(),
             current.TotalBytes < 0 ? null : current.TotalBytes,
             current.File?.Size ?? retained?.FileSize,
             current.BytesTransferred, current.BytesPerSecond, retained?.RemovedAtUtc);
 
     public static bool MatchesText(TransferStateDto transfer, string? filterText)
-        => TransferTextFilter.Matches(filterText, transfer.Identity.Username, transfer.Identity.RemotePath,
+        => TransferTextFilter.Matches(filterText, transfer.Identity.Username, transfer.Identity.Filename,
             transfer.Identity.GroupDisplayPath);
 
     private static bool TransferStatusEquals(TransferStatusFieldsDto left, TransferStatusFieldsDto right)
@@ -225,8 +225,8 @@ public sealed class TransferReadSnapshot
     public long Revision => download?.Revision ?? upload!.Revision;
     internal Guid? JobId => download?.JobId;
     internal Guid? WorkflowId => download?.WorkflowId;
-    internal string Direction => download?.Direction.ToString() ?? "Upload";
-    internal string Source => download?.Source.ToString() ?? "SoulseekPeer";
+    internal TransferDirection Direction => download?.Direction ?? TransferDirection.Upload;
+    internal TransferSource Source => download?.Source ?? TransferSource.SoulseekPeer;
     internal string? Username => download?.Username ?? upload?.Username;
     internal string? RemotePath => download?.RemotePath ?? upload?.RemotePath;
     private string? CandidateKey => download?.CandidateKey;
@@ -265,10 +265,10 @@ public sealed class TransferReadSnapshot
         TransferPhase Phase, string? LocalPath, int AttemptCount, bool IsTerminal,
         TransferTerminalOutcome TerminalOutcome, TransferFailureReason FailureReason,
         TransferCancellationSource CancellationSource, DateTimeOffset? CompletedAtUtc, string? FailureMessage,
-        int? QueuePosition);
+        int? QueuePosition, bool CanTryNext);
 
     private StatusFacts Status => new(Phase, LocalPath, AttemptCount, IsTerminal, TerminalOutcome, FailureReason,
-        CancellationSource, CompletedAtUtc, FailureMessage, QueuePosition);
+        CancellationSource, CompletedAtUtc, FailureMessage, QueuePosition, !IsTerminal && download?.CanTryNext == true);
     internal DateTimeOffset? CompletedAtUtc { get; }
     internal string? FailureMessage { get; }
     internal DateTimeOffset? RequestedAtUtc => download is not null ? download.RequestedAtUtc : upload!.RequestedAtUtc;
@@ -292,7 +292,7 @@ public sealed class TransferReadSnapshot
                 ServerSnapshotMapper.ToFallbackSourceDto(download?.Fallback)),
             Kept(TransferFields.Status) ? previousWire!.Status : ToDto(Status),
             Kept(TransferFields.Progress) ? previousWire!.Progress
-                : new TransferProgressFieldsDto(BytesTransferred, TotalBytes, BytesPerSecond, LastProgressAtUtc),
+                : new TransferProgressFieldsDto(BytesTransferred, TotalBytes > 0 ? TotalBytes : null, BytesPerSecond, LastProgressAtUtc),
             Kept(TransferFields.Scheduling) ? previousWire!.Scheduling
                 : RequestedAtUtc is { } requested ? new TransferSchedulingFieldsDto(requested, StartedAtUtc) : null,
             previousWire?.File ?? TransferReadModel.ToFileMetadata(File),
@@ -303,12 +303,12 @@ public sealed class TransferReadSnapshot
     private TransferStatusFieldsDto ToDto(StatusFacts status)
         => new(status.Phase, status.LocalPath, status.AttemptCount, status.IsTerminal, status.TerminalOutcome,
             status.FailureReason, status.CancellationSource, CanCancel: !IsTerminal, CanRetry: CanRetry,
-            status.CompletedAtUtc, status.FailureMessage, QueuePosition: status.QueuePosition);
+            status.CompletedAtUtc, status.FailureMessage, QueuePosition: status.QueuePosition, CanTryNext: status.CanTryNext);
 
     // Only a retained failed peer download with a known job and output can be retried.
     private bool CanRetry => IsTerminal && retainedHistory
         && download is { TerminalOutcome: TransferSnapshotTerminalOutcome.Failed,
-            Source: TransferSnapshotSource.SoulseekPeer, JobId: not null, LocalPath: not null };
+            Source: TransferSource.SoulseekPeer, JobId: not null, LocalPath: not null };
 
     private (bool Added, TransferFields Changed, TransferStateDto? Baseline, TransferFields Wire) Projection(TransferReadSnapshot? previous)
     {

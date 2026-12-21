@@ -25,6 +25,7 @@ internal static class ChatEndpoints
                         scope, position, DateTimeOffset.UtcNow, null, [], [], [], target));
             });
         })
+            .WithName("getChatConversationSnapshot")
             .WithTags("Live State")
             .WithSummary("Gets a bounded recoverable conversation snapshot.")
             .Produces<StateSnapshotDto>()
@@ -47,6 +48,7 @@ internal static class ChatEndpoints
                         scope, position, DateTimeOffset.UtcNow, null, [], [], [], target));
             });
         })
+            .WithName("getChatRoomSnapshot")
             .WithTags("Live State")
             .WithSummary("Gets a bounded recoverable room snapshot.")
             .Produces<StateSnapshotDto>()
@@ -59,6 +61,7 @@ internal static class ChatEndpoints
                 ? ChatUnavailable()
                 : Results.Ok(chat.GetState());
         })
+            .WithName("getChatStatus")
             .WithTags("Chat")
             .WithSummary("Gets compact chat runtime status.")
             .Produces<ChatRuntimeStateDto>()
@@ -79,6 +82,7 @@ internal static class ChatEndpoints
                     page.Items.Select(chat.MapConversation).ToArray(), page.NextCursor));
             });
         })
+            .WithName("listChatConversations")
             .WithTags("Chat")
             .WithSummary("Pages private-message conversations.")
             .Produces<PageDto<ConversationSummaryDto>>()
@@ -95,6 +99,7 @@ internal static class ChatEndpoints
                     request.Username, request.MessageId, request.Text, cancellationToken)));
             });
         })
+            .WithName("sendPrivateMessage")
             .WithTags("Chat")
             .WithSummary("Sends an idempotent private message.")
             .Produces<ChatMessageDto>()
@@ -113,6 +118,7 @@ internal static class ChatEndpoints
                     : Results.Ok(chat.MapConversation(conversation));
             });
         })
+            .WithName("getChatConversationByPeer")
             .WithTags("Chat")
             .WithSummary("Gets an existing conversation by exact peer username without creating one.")
             .Produces<ConversationSummaryDto>()
@@ -131,6 +137,7 @@ internal static class ChatEndpoints
                     : Results.Ok(chat.MapConversation(conversation));
             });
         })
+            .WithName("getChatConversation")
             .WithTags("Chat")
             .WithSummary("Gets a private-message conversation.")
             .Produces<ConversationSummaryDto>()
@@ -153,6 +160,7 @@ internal static class ChatEndpoints
                     page.Items.Select(ChatDtoMapper.ToDto).ToArray(), page.NextCursor));
             });
         })
+            .WithName("listChatConversationMessages")
             .WithTags("Chat")
             .WithSummary("Pages messages in a private conversation.")
             .Produces<PageDto<ChatMessageDto>>()
@@ -170,6 +178,7 @@ internal static class ChatEndpoints
                     conversationId, request.MessageId, request.Text, cancellationToken)));
             });
         })
+            .WithName("sendChatConversationMessage")
             .WithTags("Chat")
             .WithSummary("Sends an idempotent message to a conversation.")
             .Produces<ChatMessageDto>()
@@ -190,6 +199,7 @@ internal static class ChatEndpoints
                     ?? throw new KeyNotFoundException("The conversation was not found.")));
             });
         })
+            .WithName("markChatConversationRead")
             .WithTags("Chat")
             .WithSummary("Advances a conversation's local read watermark.")
             .Produces<ConversationSummaryDto>()
@@ -206,6 +216,7 @@ internal static class ChatEndpoints
                 return Results.NoContent();
             });
         })
+            .WithName("deleteChatConversation")
             .WithTags("Chat")
             .WithSummary("Permanently deletes the conversation, its messages, and their notifications.")
             .Produces(StatusCodes.Status204NoContent)
@@ -225,13 +236,14 @@ internal static class ChatEndpoints
                     kind, cursor, limit ?? ServerProtocol.DefaultPageSize, refresh == true, cancellationToken));
             });
         })
+            .WithName("listAvailableChatRooms")
             .WithTags("Chat Rooms")
             .WithSummary("Pages rooms visible to the current Soulseek account.")
             .Produces<AvailableRoomPageDto>()
             .WithChatErrors();
 
         app.MapGet("/api/chat/rooms", async (
-            string? state,
+            ChatRoomFilter? state,
             string? cursor,
             int? limit,
             DaemonRuntime runtime,
@@ -243,6 +255,7 @@ internal static class ChatEndpoints
                     state, cursor, limit ?? ServerProtocol.DefaultPageSize, cancellationToken));
             });
         })
+            .WithName("listChatRooms")
             .WithTags("Chat Rooms")
             .WithSummary("Pages known room subscriptions and runtime state.")
             .Produces<PageDto<ChatRoomSummaryDto>>()
@@ -259,6 +272,7 @@ internal static class ChatEndpoints
                     request.RoomName, request.Remember, cancellationToken));
             });
         })
+            .WithName("joinChatRoom")
             .WithTags("Chat Rooms")
             .WithSummary("Joins a room and optionally remembers it across restarts.")
             .Produces<ChatRoomSummaryDto>()
@@ -275,6 +289,7 @@ internal static class ChatEndpoints
                 return room is null ? ChatNotFound("The room was not found.") : Results.Ok(room);
             });
         })
+            .WithName("getChatRoom")
             .WithTags("Chat Rooms")
             .WithSummary("Gets room subscription, join, and private-room metadata.")
             .Produces<ChatRoomDetailDto>()
@@ -290,6 +305,7 @@ internal static class ChatEndpoints
                 return Results.Ok(await chat.LeaveRoomAsync(roomId, cancellationToken));
             });
         })
+            .WithName("leaveChatRoom")
             .WithTags("Chat Rooms")
             .WithSummary("Leaves a room and removes its runtime subscription.")
             .Produces<ChatRoomSummaryDto>()
@@ -312,6 +328,7 @@ internal static class ChatEndpoints
                     page.Items.Select(ChatDtoMapper.ToDto).ToArray(), page.NextCursor));
             });
         })
+            .WithName("listChatRoomMessages")
             .WithTags("Chat Rooms")
             .WithSummary("Pages messages in a joined or retained room.")
             .Produces<PageDto<ChatMessageDto>>()
@@ -329,6 +346,7 @@ internal static class ChatEndpoints
                     roomId, request.MessageId, request.Text, cancellationToken)));
             });
         })
+            .WithName("sendChatRoomMessage")
             .WithTags("Chat Rooms")
             .WithSummary("Sends an idempotent room message.")
             .Produces<ChatMessageDto>()
@@ -347,6 +365,7 @@ internal static class ChatEndpoints
                                   ?? throw new KeyNotFoundException("The room was not found."));
             });
         })
+            .WithName("markChatRoomRead")
             .WithTags("Chat Rooms")
             .WithSummary("Advances a room's local read watermark.")
             .Produces<ChatRoomSummaryDto>()
@@ -366,6 +385,7 @@ internal static class ChatEndpoints
                     roomId, cursor, limit ?? ServerProtocol.DefaultPageSize, revision, cancellationToken));
             });
         })
+            .WithName("listChatRoomMembers")
             .WithTags("Chat Rooms")
             .WithSummary("Pages the current ephemeral room roster.")
             .Produces<RoomMemberPageDto>()
@@ -383,6 +403,7 @@ internal static class ChatEndpoints
                 return Results.Ok(await chat.Rooms.GetRoomDetailAsync(roomId, cancellationToken));
             });
         })
+            .WithName("addChatRoomMember")
             .WithTags("Chat Rooms")
             .WithSummary("Adds a member to a joined private room.")
             .Produces<ChatRoomDetailDto>()
@@ -399,6 +420,7 @@ internal static class ChatEndpoints
                 return Results.NoContent();
             });
         })
+            .WithName("deleteChatRoomHistory")
             .WithTags("Chat Rooms")
             .WithSummary("Permanently deletes retained room history.")
             .Produces(StatusCodes.Status204NoContent)
@@ -420,6 +442,7 @@ internal static class ChatEndpoints
                     page.Items.Select(ChatDtoMapper.ToDto).ToArray(), page.NextCursor));
             });
         })
+            .WithName("listNotifications")
             .WithTags("Notifications")
             .WithSummary("Pages durable chat notifications.")
             .Produces<PageDto<UserNotificationDto>>()
@@ -438,6 +461,7 @@ internal static class ChatEndpoints
                     : Results.Ok(ChatDtoMapper.ToDto(notification));
             });
         })
+            .WithName("getNotification")
             .WithTags("Notifications")
             .WithSummary("Gets a durable chat notification.")
             .Produces<UserNotificationDto>()
@@ -458,6 +482,7 @@ internal static class ChatEndpoints
                     ?? throw new KeyNotFoundException("The notification was not found.")));
             });
         })
+            .WithName("markNotificationRead")
             .WithTags("Notifications")
             .WithSummary("Marks one notification read.")
             .Produces<UserNotificationDto>()
@@ -475,6 +500,7 @@ internal static class ChatEndpoints
                 return Results.Ok(chat.GetNotificationSummary());
             });
         })
+            .WithName("markNotificationsRead")
             .WithTags("Notifications")
             .WithSummary("Marks a bounded notification set or sequence range read.")
             .Produces<NotificationSummaryDto>()
@@ -485,7 +511,7 @@ internal static class ChatEndpoints
         => Results.Json(
             new ApiErrorDto(
                 "Chat is unavailable because daemon persistence is disabled or not started.",
-                "unavailable"),
+                ApiErrorCodes.Unavailable),
             statusCode: StatusCodes.Status503ServiceUnavailable);
 
     private static async Task<IResult> WithChatAsync(
@@ -514,34 +540,34 @@ internal static class ChatEndpoints
             .Produces<ApiErrorDto>(StatusCodes.Status503ServiceUnavailable);
 
     private static IResult ChatNotFound(string message)
-        => Results.NotFound(new ApiErrorDto(message, "not-found"));
+        => Results.NotFound(new ApiErrorDto(message, ApiErrorCodes.NotFound));
 
     private static IResult ChatFailure(Exception exception)
     {
         return exception switch
         {
             ArgumentException => Results.BadRequest(
-                new ApiErrorDto(exception.Message, "invalid-request")),
+                new ApiErrorDto(ApiErrors.Text(exception), ApiErrorCodes.InvalidRequest)),
             KeyNotFoundException => ChatNotFound(exception.Message),
             UnauthorizedAccessException => Results.Json(
-                new ApiErrorDto(exception.Message, "denied"),
+                new ApiErrorDto(exception.Message, ApiErrorCodes.Forbidden),
                 statusCode: StatusCodes.Status403Forbidden),
             ChatCapacityException => Results.Json(
-                new ApiErrorDto(exception.Message, "capacity"),
+                new ApiErrorDto(exception.Message, ApiErrorCodes.RateLimited),
                 statusCode: StatusCodes.Status429TooManyRequests),
             ChatStateConflictException => Results.Conflict(
-                new ApiErrorDto(exception.Message, "conflict")),
+                new ApiErrorDto(exception.Message, ApiErrorCodes.Conflict)),
             InvalidOperationException when exception.Message.Contains(
                 "MessageId", StringComparison.Ordinal) => Results.Conflict(
-                    new ApiErrorDto(exception.Message, "conflict")),
+                    new ApiErrorDto(exception.Message, ApiErrorCodes.Conflict)),
             InvalidOperationException when exception.Message.Contains(
                 "revision changed", StringComparison.OrdinalIgnoreCase) => Results.Conflict(
-                    new ApiErrorDto(exception.Message, "conflict")),
+                    new ApiErrorDto(exception.Message, ApiErrorCodes.Conflict)),
             InvalidOperationException => Results.Json(
-                new ApiErrorDto(exception.Message, "unavailable"),
+                new ApiErrorDto(exception.Message, ApiErrorCodes.Unavailable),
                 statusCode: StatusCodes.Status503ServiceUnavailable),
             _ => Results.Json(
-                new ApiErrorDto("The chat operation failed.", "unavailable"),
+                new ApiErrorDto("The chat operation failed.", ApiErrorCodes.Unavailable),
                 statusCode: StatusCodes.Status503ServiceUnavailable),
         };
     }

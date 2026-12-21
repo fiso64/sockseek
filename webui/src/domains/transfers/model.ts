@@ -279,7 +279,7 @@ export function isQueuedTransfer(transfer?: TransferPresentation): boolean {
 function fromTransfer(value: TransferStateDto): UnifiedTransfer {
   const fallback = value.identity.source === 'Fallback';
   const path = (fallback ? value.status.isTerminal && value.status.localPath || value.identity.fallback?.title : null)
-    ?? value.identity.remotePath ?? value.status.localPath ?? value.file?.name ?? 'Unknown file';
+    ?? value.identity.filename ?? value.status.localPath ?? value.file?.name ?? 'Unknown file';
   const createdAt = value.createdAtUtc;
   return {
     id: value.transferId,
@@ -412,7 +412,7 @@ function combineGroupSummary(
     : 'complete';
   const totalBytes = Number(summary.knownTotalBytes);
   const transferred = Number(summary.transferredBytes);
-  const speedBytes = Number(summary.speedBytesPerSecond);
+  const speedBytes = Number(summary.bytesPerSecond);
   const totalsKnown = Number(summary.unknownTotalCount) === 0;
   const percent = totalsKnown && totalBytes > 0 ? clamp(transferred / totalBytes * 100) : undefined;
   const statusParts: string[] = [];

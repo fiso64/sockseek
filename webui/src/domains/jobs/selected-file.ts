@@ -69,7 +69,7 @@ export function selectedJobFile(payload: Schema<'JobPayloadDto'> | null | undefi
       path: (complete ? file?.downloadPath : null) ?? source?.title ?? source?.reference ?? 'Fallback download',
       sourceName: source?.provider ?? 'Fallback',
       file: { reused: false, downloadPath: complete ? file?.downloadPath : null,
-        fileSize: complete ? file?.fileSize : null, bytesTransferred: complete ? file?.bytesTransferred ?? 0 : 0,
+        size: complete ? file?.size : null, bytesTransferred: complete ? file?.bytesTransferred ?? 0 : 0,
         progressPercent: complete ? file?.progressPercent : null },
     };
   }
@@ -84,7 +84,7 @@ function selectedPeerFile(payload: Schema<'JobPayloadDto'> | null | undefined, l
 } | null {
   if (payload?.kind === 'RemoteFile') {
     const sameTarget = live?.identity.username === payload.target.username
-      && live.identity.remotePath === payload.target.filename;
+      && live.identity.filename === payload.target.filename;
     const observedSize = sameTarget
       ? knownSize(live.file?.size) ?? knownSize(live.progress.totalBytes) : null;
     return {
@@ -96,19 +96,19 @@ function selectedPeerFile(payload: Schema<'JobPayloadDto'> | null | undefined, l
   if (payload && payload.kind !== 'Song') return null;
   // The caller scopes live data by job ID. The active attempt is authoritative
   // even when the retained job snapshot has not captured its selected target.
-  if (live?.identity.username && live.identity.remotePath) return {
+  if (live?.identity.username && live.identity.filename) return {
     target: {
-      username: live.identity.username, filename: live.identity.remotePath,
+      username: live.identity.username, filename: live.identity.filename,
       size: live.file?.size ?? (Number(live.progress.totalBytes) >= 0 ? live.progress.totalBytes : null),
       extension: live.file?.extension ?? null,
-      bitRate: live.file?.bitRate, bitDepth: live.file?.bitDepth,
+      bitrate: live.file?.bitrate, bitDepth: live.file?.bitDepth,
       sampleRate: live.file?.sampleRate, length: live.file?.length,
     },
     file: payload?.file ?? {
       reused: false,
       downloadPath: live.status.localPath,
       bytesTransferred: live.progress.bytesTransferred,
-      fileSize: live.file?.size ?? (Number(live.progress.totalBytes) >= 0 ? live.progress.totalBytes : null),
+      size: live.file?.size ?? (Number(live.progress.totalBytes) >= 0 ? live.progress.totalBytes : null),
       progressPercent: liveTransferPresentation(live).progressPercent ?? null,
     },
   };

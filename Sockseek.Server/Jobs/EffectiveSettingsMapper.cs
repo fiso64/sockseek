@@ -25,7 +25,8 @@ internal static class EffectiveSettingsMapper
         var provenance = result.Provenance
             .Where(pair => !RedactedProvenancePrefixes.Any(prefix =>
                 pair.Key.StartsWith(prefix, StringComparison.Ordinal)))
-            .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+            .ToDictionary(pair => pair.Key == nameof(DownloadSettings.PrintOption) ? nameof(DownloadSettingsPatchDto.RunMode) : pair.Key,
+                pair => pair.Value, StringComparer.Ordinal);
         return new ResolveEffectiveSettingsResponseDto(
             result.Baseline,
             ToSafeSettings(settings),
@@ -110,7 +111,7 @@ internal static class EffectiveSettingsMapper
                 settings.Csv.TimeUnit,
                 settings.Csv.YtParse),
             Bandcamp: null,
-            settings.PrintOption.ToServer());
+            settings.PrintOption.ToRunMode());
     }
 
     public static SearchSettingsPatchDto ToSearchSettings(SearchSettings settings)

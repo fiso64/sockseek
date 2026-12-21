@@ -49,10 +49,10 @@ test('retries one refused file from Downloads and from its job', async ({ page, 
     expect(submission.status()).toBe(202);
     await page.goto('/downloads');
     const retry = page.getByRole('button', { name: `Retry ${surface}.txt`, exact: true });
-    const history = async () => (await (await page.request.get('/api/transfers?direction=download')).json()).items as Schema<'TransferStateDto'>[];
+    const history = async () => (await (await page.request.get('/api/transfers?direction=Download')).json()).items as Schema<'TransferStateDto'>[];
     await expect(page.getByRole('article').filter({ hasText: `${surface}.txt` }).getByRole('button', { name: 'Peer refused', exact: true })).toBeVisible();
     await expect(retry).toBeVisible();
-    const failed = (await history()).find(row => row.identity.remotePath === filename)!;
+    const failed = (await history()).find(row => row.identity.filename === filename)!;
     if (surface === 'jobs') await page.goto(`/jobs/${failed.identity.jobId}`);
     expect(failed.status.failureReason).toBe('Denied');
     const card = page.getByRole('article').filter({ hasText: `${surface}.txt` });
@@ -79,10 +79,10 @@ test('retries one refused file from Downloads and from its job', async ({ page, 
     await dialog.getByRole('button', { name: 'Close transfer details' }).click();
     const accepted = page.waitForResponse(response => response.url().endsWith(`/transfers/${failed.transferId}/retry`));
     await retry.click();
-    expect((await accepted).status()).toBe(200);
+    expect((await accepted).status()).toBe(202);
     await page.goto('/downloads');
     await expect(page.getByRole('article').filter({ hasText: `${surface}.txt` }).getByRole('button', { name: 'Complete', exact: true })).toBeVisible();
-    const rows = (await history()).filter(row => row.identity.remotePath === filename);
+    const rows = (await history()).filter(row => row.identity.filename === filename);
     expect(rows).toHaveLength(2);
     const completed = rows.find(row => row.status.terminalOutcome === 'Succeeded')!;
     expect(completed.identity.username).toBe('fixture-peer');
@@ -97,7 +97,7 @@ test('retries one refused file from Downloads and from its job', async ({ page, 
       const nextRequest = page.waitForResponse(response => response.url().endsWith(`/transfers/${failed.transferId}/retry`));
       await retry.click();
       const nextRetry = await nextRequest;
-      expect(nextRetry.status()).toBe(200);
+      expect(nextRetry.status()).toBe(202);
       expect((await nextRetry.json()).jobId).not.toBe(completed.identity.jobId);
     }
   }
@@ -114,7 +114,7 @@ test('records local output failures before the first peer attempt and can retry 
   }) });
   expect(submission.status()).toBe(202);
   await daemon.command(`wait-job-complete:${(await submission.json()).jobId}`);
-  const history = await (await page.request.get('/api/transfers?direction=download')).json();
+  const history = await (await page.request.get('/api/transfers?direction=Download')).json();
   expect(history.items).toHaveLength(1);
   expect(history.items[0].status).toMatchObject({ failureReason: 'LocalStorageError', attemptCount: 0 });
   await page.goto('/downloads');
@@ -141,10 +141,10 @@ for (const button of ['file', 'folder']) test(`finishes the selected folder thro
   }) });
   expect(result.status(), await result.text()).toBe(202);
   await daemon.command(`wait-job-complete:${(await result.json()).jobId}`);
-  const history = async () => (await (await page.request.get('/api/transfers?direction=download')).json()).items as Schema<'TransferStateDto'>[];
+  const history = async () => (await (await page.request.get('/api/transfers?direction=Download')).json()).items as Schema<'TransferStateDto'>[];
   const initial = await history();
   // A failure names what the completed job left behind.
-  const outcomes = initial.map(row => `${row.identity.remotePath}: ${row.status.terminalOutcome ?? row.status.phase} ${row.status.failureReason ?? ""} ${row.status.failureMessage ?? ""}`);
+  const outcomes = initial.map(row => `${row.identity.filename}: ${row.status.terminalOutcome ?? row.status.phase} ${row.status.failureReason ?? ""} ${row.status.failureMessage ?? ""}`);
   expect(initial.map(row => row.status.terminalOutcome).sort(), outcomes.join(', ')).toEqual(['Failed', 'Succeeded']);
   const kept = initial.find(row => row.status.terminalOutcome === 'Succeeded')!;
   const failed = initial.find(row => row.status.terminalOutcome === 'Failed')!;
@@ -166,7 +166,7 @@ for (const button of ['file', 'folder']) test(`finishes the selected folder thro
   await daemon.command(`wait-job-complete:${(await next.json()).jobId}`);
   const rows = await history();
   expect(rows).toHaveLength(3);
-  const retried = rows.find(row => row.transferId !== failed.transferId && row.identity.remotePath === failed.identity.remotePath)!;
+  const retried = rows.find(row => row.transferId !== failed.transferId && row.identity.filename === failed.identity.filename)!;
   expect(retried.status.terminalOutcome).toBe('Succeeded');
   expect(retried.status.localPath).toBe(failed.status.localPath);
   expect(await readFile(retried.status.localPath!)).toHaveLength(128);
@@ -241,7 +241,7 @@ test('cancels a live download and retains its cancelled state after reload', asy
   await expect(card).toHaveCount(0);
   await page.reload();
   await expect(page.getByText('No downloads', { exact: true })).toBeVisible();
-  const archived = await page.request.get('/api/transfers?direction=download&includeRemoved=true&limit=100');
+  const archived = await page.request.get('/api/transfers?direction=Download&includeRemoved=true&limit=100');
   expect(archived.ok()).toBeTruthy();
   expect((await archived.json()).items).toHaveLength(1);
 });
@@ -263,13 +263,13 @@ test('groups independent downloads by submission and keeps group actions isolate
   await submit(['Separate']);
   const separate = page.locator('.folder-item-card').filter({ hasText: 'Separate.txt' });
   await expect(separate.getByLabel('50% complete', { exact: true }).first()).toBeVisible();
-  const response = await page.request.get('/api/transfers?direction=download&limit=100');
+  const response = await page.request.get('/api/transfers?direction=Download&limit=100');
   const rows = (await response.json() as Schema<'TransferTimelinePageDto'>).items;
   expect(rows).toHaveLength(3);
   expect(rows.every(row => row.identity.groupKind === 'Files')).toBeTruthy();
-  const one = rows.find(row => row.identity.remotePath?.endsWith('One.txt'))!;
-  const two = rows.find(row => row.identity.remotePath?.endsWith('Two.txt'))!;
-  const other = rows.find(row => row.identity.remotePath?.endsWith('Separate.txt'))!;
+  const one = rows.find(row => row.identity.filename?.endsWith('One.txt'))!;
+  const two = rows.find(row => row.identity.filename?.endsWith('Two.txt'))!;
+  const other = rows.find(row => row.identity.filename?.endsWith('Separate.txt'))!;
   expect(one.identity.groupRef).toBe(two.identity.groupRef);
   expect(one.identity.groupRef).not.toBe(other.identity.groupRef);
   expect(one.status.localPath?.replaceAll('\\', '/')).toMatch(/\/One.txt$/);
@@ -315,7 +315,7 @@ test('groups directory downloads in live and retained transfer views', async ({ 
       displayRoot: 'Fixture', totalKnownBytes: 256, entries: [
         { target: { username: 'fixture-peer', filename: 'Shares\\Fixture\\Selected.txt', size: 128, extension: '.txt' }, relativeDirectoryComponents: [] },
         { target: { username: 'fixture-peer', filename: 'Shares\\Fixture\\Nested\\Nested.txt', size: 128, extension: '.txt',
-          bitRate: 320, bitDepth: 24, sampleRate: 96000, length: 123 }, relativeDirectoryComponents: ['Nested'] },
+          bitrate: 320, bitDepth: 24, sampleRate: 96000, length: 123 }, relativeDirectoryComponents: ['Nested'] },
       ],
     } }],
   }) });
@@ -373,7 +373,7 @@ test('groups directory downloads in live and retained transfer views', async ({ 
   await page.reload();
   await expect(folder.locator('.folder-file-row')).toHaveCount(2);
   await expect(folder.locator('.folder-heading-progress')).toHaveCount(0);
-  const retained = await page.request.get('/api/transfers?direction=download&limit=100');
+  const retained = await page.request.get('/api/transfers?direction=Download&limit=100');
   expect(retained.ok()).toBeTruthy();
   const rows = (await retained.json() as Schema<'TransferTimelinePageDto'>).items;
   expect(rows).toHaveLength(2);
@@ -429,7 +429,7 @@ test('groups directory downloads in live and retained transfer views', async ({ 
           if (failSummary && value.item.groupSummaries) value.item.groupSummaries = unavailableSummary;
         }
         if (failTimeline && value.type === 2 && value.item?.items?.some((row: Schema<'TransferStateDto'>) =>
-          row.identity.remotePath === 'Other\\Unrelated.txt' && row.status.isTerminal)) {
+          row.identity.filename === 'Other\\Unrelated.txt' && row.status.isTerminal)) {
           failTimeline = false;
           failedInvocations.add(value.invocationId);
           // Fail only the observation, leaving the daemon connection and real
@@ -445,7 +445,7 @@ test('groups directory downloads in live and retained transfer views', async ({ 
     const response = route.request().method() === 'POST'
       ? await route.fetch({ postData: small(route.request().postDataJSON()) }) : await route.fetch();
     const body = await response.json() as Schema<'TransferTimelineUpdateDto'>;
-    if (body.items.some((item) => item.identity.remotePath === 'Other\\Unrelated.txt'))
+    if (body.items.some((item) => item.identity.filename === 'Other\\Unrelated.txt'))
       resolveUnrelatedHistory();
     if (failSummary) await delayedSummary;
     await route.fulfill({ response, json: {
@@ -519,10 +519,8 @@ test('groups directory downloads in live and retained transfer views', async ({ 
   const expandedPath = olderMember.identity.groupRelativePath!;
   const expandedFile = partialFolder.locator('.folder-file-row').filter({ has: page.getByLabel(`Remove ${expandedPath}`, { exact: true }) });
   await page.route(`**/api/transfers/${olderMember.transferId}`, async route => {
-    await route.fulfill({ contentType: 'application/json', json: {
-      resolvedCount: 1, succeededCount: 0, noOpCount: 0, rejectedCount: 1, failedCount: 0,
-      reasons: [{ reason: 'FixtureRemovalRejected', count: 1 }],
-    } satisfies Schema<'TransferCommandReceiptDto'> });
+    await route.fulfill({ status: 409, contentType: 'application/json',
+      json: { code: 'transfer-not-finished', error: 'Fixture refuses the removal once.' } satisfies Schema<'ApiErrorDto'> });
   }, { times: 1 });
   await expandedFile.hover();
   await expandedFile.getByRole('button', { name: `Remove ${expandedPath}`, exact: true }).click();
@@ -552,8 +550,8 @@ test('groups directory downloads in live and retained transfer views', async ({ 
   await partialFolder.locator('.folder-item-summary').hover();
   await partialFolder.getByRole('button', { name: 'Remove Fixture' }).click();
   await expect(partialFolder).toHaveCount(0);
-  const remaining = await page.request.get('/api/transfers?direction=download&limit=100');
-  expect((await remaining.json() as Schema<'TransferTimelinePageDto'>).items.map((item) => item.identity.remotePath)).toEqual(['Other\\Unrelated.txt']);
+  const remaining = await page.request.get('/api/transfers?direction=Download&limit=100');
+  expect((await remaining.json() as Schema<'TransferTimelinePageDto'>).items.map((item) => item.identity.filename)).toEqual(['Other\\Unrelated.txt']);
 
   // The daemon integration test exercises actual isolated writer loss. At
   // this browser boundary, keep real retained rows and vary only coverage:
@@ -587,10 +585,10 @@ test('keeps the members of an expanded folder when another member finishes', asy
   await page.goto('/downloads');
   const folder = page.locator('.folder-item-card').filter({ has: page.locator('.folder-transfer-path', { hasText: /^Fixture$/ }) });
   await expect(folder.locator('.folder-file-row')).toHaveCount(2);
-  const retained = await page.request.get('/api/transfers?direction=download&limit=100');
+  const retained = await page.request.get('/api/transfers?direction=Download&limit=100');
   expect(retained.ok()).toBeTruthy();
   const rows = (await retained.json() as Schema<'TransferTimelinePageDto'>).items;
-  const cancelled = rows.find((row) => row.identity.remotePath === 'Fixture\\Cancelled.txt');
+  const cancelled = rows.find((row) => row.identity.filename === 'Fixture\\Cancelled.txt');
   expect(cancelled).toBeTruthy();
   const cancel = await page.request.post(`/api/transfers/${cancelled!.transferId}/cancel`);
   expect(cancel.ok()).toBeTruthy();
@@ -652,6 +650,25 @@ test('cancels every member of a live directory from its folder action', async ({
   await expect(otherFolder.getByRole('button', { name: 'Cancel Other' })).toBeVisible();
 });
 
+test('moves an automatic album to its next source while there is one', async ({ page, daemon }) => {
+  await daemon.command('album-group-search');
+  await daemon.command('hold-download');
+  const submitted = await page.request.post('/api/jobs', { data: jobRequest('Album', {
+    albumQuery: { album: 'Fixture Album', artistMaybeWrong: false },
+  }) });
+  expect(submitted.status()).toBe(202);
+  await page.goto('/downloads');
+  const cards = page.locator('.folder-item-card');
+  await expect(cards).toHaveCount(1);
+  await cards.locator('.folder-item-summary').hover();
+  await cards.locator('.folder-item-summary').getByTestId('try-next').click();
+  // The folder it left is cancelled, and the last one offers no other.
+  await expect(cards).toHaveCount(2);
+  await expect(cards.getByLabel('50% complete', { exact: true }).first()).toBeVisible();
+  await expect(cards.filter({ has: page.getByRole('button', { name: 'Cancelled', exact: true }) })).toHaveCount(1);
+  await expect(page.getByTestId('try-next')).toHaveCount(0);
+});
+
 test('retries a failed automatic album track from its original peer and folder', async ({ page, daemon }, testInfo) => {
   await daemon.command('album-art-search');
   await daemon.command('reject-next-download');
@@ -666,7 +683,7 @@ test('retries a failed automatic album track from its original peer and folder',
   expect(response.status(), await response.text()).toBe(202);
   const original = await response.json() as Schema<'JobSummaryDto'>;
   await daemon.command(`wait-job-complete:${original.jobId}`);
-  const history = async () => (await (await page.request.get('/api/transfers?direction=download')).json()).items as Schema<'TransferStateDto'>[];
+  const history = async () => (await (await page.request.get('/api/transfers?direction=Download')).json()).items as Schema<'TransferStateDto'>[];
   const failed = (await history()).find(row => row.status.terminalOutcome === 'Failed')!;
   expect(failed.identity.groupRef).toBe(original.jobId);
   await page.goto('/downloads');
@@ -675,10 +692,10 @@ test('retries a failed automatic album track from its original peer and folder',
   const retry = await receipt;
   expect(retry.ok(), await retry.text()).toBe(true);
   await daemon.command(`wait-job-complete:${(await retry.json()).jobId}`);
-  const members = (await history()).filter(row => row.identity.remotePath === failed.identity.remotePath
+  const members = (await history()).filter(row => row.identity.filename === failed.identity.filename
     && row.identity.username === failed.identity.username && row.status.terminalOutcome === 'Succeeded');
   expect(members).toHaveLength(1);
-  const filename = failed.identity.remotePath!.split('\\').at(-1);
+  const filename = failed.identity.filename!.split('\\').at(-1);
   const path = `${output}/Organized/Fixture Album/${filename}`;
   expect(members[0]?.status.localPath).toBe(path);
   const { readFile } = await import('node:fs/promises');

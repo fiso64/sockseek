@@ -165,7 +165,7 @@ export class TransferTimelineController {
       const key = transferGroupKeyId(summary.key);
       const bytes = Number(summary.transferredBytes);
       const prior = previous.get(key);
-      let rate = Number(summary.speedBytesPerSecond) || 0;
+      let rate = Number(summary.bytesPerSecond) || 0;
       // A retried file restarts its bytes; start over from the live speed.
       if (prior && bytes >= prior.bytes) {
         const elapsed = now - prior.at;

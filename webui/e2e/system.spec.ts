@@ -177,7 +177,7 @@ test('browses the served catalog and confirms cleanup without deleting active wo
   const removed = page.waitForResponse(response => new URL(response.url()).pathname === '/api/transfers/remove');
   await page.getByRole('dialog').getByTestId('cleanup-confirm').click();
   const receipt = await removed;
-  expect(receipt.request().postDataJSON()).toEqual({ direction: 'upload' });
+  expect(receipt.request().postDataJSON()).toEqual({ direction: 'Upload' });
   expect(await receipt.json()).toMatchObject({ succeededCount: 1, failedCount: 0 });
   await page.goto('/uploads');
   await expect(page.locator('.file-item-card')).toHaveCount(0);

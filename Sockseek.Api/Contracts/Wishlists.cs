@@ -130,6 +130,7 @@ public sealed record WishlistsStateDto(long Revision, int NewCount);
 /// <param name="SearchAgain">Off only deletes the files, for a download that is then run again with other options.</param>
 public sealed record WrongDownloadRequestDto(bool DeleteFiles = false, bool SearchAgain = true);
 
+/// <summary>What was deleted, and the new search if there is one.</summary>
 /// <param name="Job">The job now searching again. Null when no new search was asked for.</param>
 /// <param name="BannedUsername">The peer the download came from, now excluded for this job.</param>
 /// <param name="WishlistItemId">The wishlist item this job belongs to, which keeps the exclusion.</param>

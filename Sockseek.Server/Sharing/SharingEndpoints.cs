@@ -12,10 +12,11 @@ internal static class SharingEndpoints
             SharingRuntime? sharing = runtime.Sharing;
             return sharing is null
                 ? Results.Json(
-                    new ApiErrorDto("Sharing infrastructure is unavailable.", "sharing-unavailable"),
+                    new ApiErrorDto("Sharing infrastructure is unavailable.", ApiErrorCodes.SharingUnavailable),
                     statusCode: StatusCodes.Status503ServiceUnavailable)
                 : Results.Ok(sharing.GetSharingState());
         })
+            .WithName("getSharingStatus")
             .WithTags("Sharing")
             .WithSummary("Gets bounded sharing and catalog status.")
             .Produces<SharingStateDto>()
@@ -27,13 +28,13 @@ internal static class SharingEndpoints
             if (sharing is null)
             {
                 return Results.Json(
-                    new ApiErrorDto("Sharing infrastructure is unavailable.", "sharing-unavailable"),
+                    new ApiErrorDto("Sharing infrastructure is unavailable.", ApiErrorCodes.SharingUnavailable),
                     statusCode: StatusCodes.Status503ServiceUnavailable);
             }
             if (sharing.GetSharingState().State == DaemonFeatureState.Disabled)
             {
                 return Results.Json(
-                    new ApiErrorDto("No share roots are configured.", "sharing-not-configured"),
+                    new ApiErrorDto("No share roots are configured.", ApiErrorCodes.SharingNotConfigured),
                     statusCode: StatusCodes.Status503ServiceUnavailable);
             }
 
@@ -41,7 +42,7 @@ internal static class SharingEndpoints
             if (started is null)
             {
                 return Results.Json(
-                    new ApiErrorDto("The scan could not be started.", "scan-unavailable"),
+                    new ApiErrorDto("The scan could not be started.", ApiErrorCodes.ScanUnavailable),
                     statusCode: StatusCodes.Status503ServiceUnavailable);
             }
             var response = new StartShareScanResponseDto(
@@ -53,6 +54,7 @@ internal static class SharingEndpoints
                 ? Results.Json(response, statusCode: StatusCodes.Status202Accepted)
                 : Results.Ok(response);
         })
+            .WithName("startShareScan")
             .WithTags("Sharing")
             .WithSummary("Starts a share scan or returns the currently active scan.")
             .Produces<StartShareScanResponseDto>(StatusCodes.Status202Accepted)
@@ -67,19 +69,20 @@ internal static class SharingEndpoints
             if (sharing is null)
             {
                 return Results.Json(
-                    new ApiErrorDto("Sharing infrastructure is unavailable.", "sharing-unavailable"),
+                    new ApiErrorDto("Sharing infrastructure is unavailable.", ApiErrorCodes.SharingUnavailable),
                     statusCode: StatusCodes.Status503ServiceUnavailable);
             }
             ShareScanStateDto? scan = sharing.GetScan(scanId);
             if (scan is null)
-                return Results.NotFound(new ApiErrorDto("The scan was not found.", "scan-not-found"));
+                return Results.NotFound(new ApiErrorDto("The scan was not found.", ApiErrorCodes.ScanNotFound));
             if (!sharing.CancelScan(scanId))
             {
                 return Results.Conflict(
-                    new ApiErrorDto("The scan is no longer cancellable.", "scan-not-cancellable"));
+                    new ApiErrorDto("The scan is no longer cancellable.", ApiErrorCodes.ScanNotCancellable));
             }
             return Results.Ok(sharing.GetScan(scanId) ?? scan);
         })
+            .WithName("cancelShareScan")
             .WithTags("Sharing")
             .WithSummary("Cancels an active share scan.")
             .Produces<ShareScanStateDto>()

@@ -21,6 +21,7 @@ using Sockseek.Persistence.Write;
 using Sockseek.Core.Diagnostics;
 using Sockseek.Core.Events;
 using Sockseek.Server.Planning;
+using TransferDirection = Sockseek.Api.TransferDirection;
 
 namespace Sockseek.Server;
 
@@ -263,7 +264,7 @@ public sealed class EngineSupervisor : IDisposable
         if (engine.TryCancelTransfer(transferId)) return true;
         // An external downloader runs under the song's cancellation token.
         var transfer = StateStore.GetLiveTransfer(transferId);
-        return transfer is { Status.IsTerminal: false, Identity.Source: nameof(TransferSnapshotSource.Fallback),
+        return transfer is { Status.IsTerminal: false, Identity.Source: TransferSource.Fallback,
                 Identity.JobId: Guid jobId }
             && engine.GetJob(jobId) is { IsTerminal: false, ActivityPhase: JobActivityPhase.RunningFallback
                 or JobActivityPhase.DownloadingFallback or JobActivityPhase.ProcessingFallback }
@@ -275,32 +276,10 @@ public sealed class EngineSupervisor : IDisposable
     {
         ArgumentNullException.ThrowIfNull(request);
         string? filterText = TransferTextFilter.Normalize(request.FilterText);
-        // A directory starts its next file as slots open. Cancel its owner so
-        // members still waiting for a slot receive the same cancellation. With a
-        // text filter that holds only when the peer or folder itself matches.
-        if (request.Direction == TransferCommandDirection.Download && request.Scope == TransferCancellationScope.All
-            && Guid.TryParseExact(request.GroupRef, "D", out Guid directoryId))
-        {
-            DownloadEngine? engine;
-            lock (engineGate) engine = currentEngine;
-            if (engine?.GetJob(directoryId) is DirectoryDownloadJob { IsTerminal: false, ActiveAttempt: { } attempt }
-                && attempt.Plan.RepresentsDirectorySelection
-                && (request.Username == null || request.Username == attempt.Plan.Username)
-                && TransferTextFilter.Matches(filterText, attempt.Plan.Username, null, attempt.Plan.DisplayRoot))
-            {
-                int count = attempt.FileJobs.Count(file => !file.IsTerminal);
-                if (count > 0 && engine.CancelJob(directoryId))
-                    return new(count, count, 0, 0, 0, []);
-            }
-        }
-
         TransferStateDto[] targets = StateStore.GetCancellableTransferSnapshot()
             .Where(transfer =>
                 !transfer.Status.IsTerminal
-                && string.Equals(
-                    transfer.Identity.Direction,
-                    request.Direction.ToString(),
-                    StringComparison.OrdinalIgnoreCase)
+                && transfer.Identity.Direction == request.Direction
                 && (request.Username is null || string.Equals(
                     transfer.Identity.Username, request.Username, StringComparison.Ordinal))
                 && (request.GroupRef is null || string.Equals(
@@ -314,7 +293,35 @@ public sealed class EngineSupervisor : IDisposable
                 })
             .ToArray();
 
-        return CancelTransferSnapshot(
+        // A folder covered as a whole is cancelled by its job, which also stops
+        // the files that have no transfer yet. With a text filter that is so only
+        // when the peer or the folder itself matches.
+        int folderFiles = 0;
+        if (request.Direction == TransferDirection.Download && request.Scope == TransferCancellationScope.All)
+        {
+            DownloadEngine? engine;
+            lock (engineGate) engine = currentEngine;
+            string?[] groups = request.GroupRef is null
+                ? [.. targets.Select(transfer => transfer.Identity.GroupRef).Distinct()] : [request.GroupRef];
+            var cancelledFolders = new HashSet<string>();
+            foreach (string? groupRef in groups)
+            {
+                if (!Guid.TryParseExact(groupRef, "D", out Guid directoryId)
+                    || engine?.GetJob(directoryId) is not DirectoryDownloadJob { IsTerminal: false, ActiveAttempt: { } attempt }
+                    || !attempt.Plan.RepresentsDirectorySelection
+                    || request.Username != null && request.Username != attempt.Plan.Username
+                    || !TransferTextFilter.Matches(filterText, attempt.Plan.Username, null, attempt.Plan.DisplayRoot))
+                    continue;
+                int count = attempt.FileJobs.Count(file => !file.IsTerminal);
+                if (count == 0 || !engine.CancelJob(directoryId)) continue;
+                folderFiles += count;
+                cancelledFolders.Add(groupRef);
+            }
+            if (cancelledFolders.Count > 0)
+                targets = [.. targets.Where(transfer => transfer.Identity.GroupRef is not { } groupRef || !cancelledFolders.Contains(groupRef))];
+        }
+
+        var receipt = CancelTransferSnapshot(
             request.Direction,
             targets,
             StateStore.GetLiveTransfer,
@@ -325,10 +332,14 @@ public sealed class EngineSupervisor : IDisposable
                 exception,
                 transferId),
             uploadRuntimeAvailable: Runtime.Sharing is not null);
+        return receipt with
+        {
+            ResolvedCount = receipt.ResolvedCount + folderFiles, SucceededCount = receipt.SucceededCount + folderFiles,
+        };
     }
 
     internal static TransferCommandReceiptDto CancelTransferSnapshot(
-        TransferCommandDirection direction,
+        TransferDirection direction,
         IReadOnlyList<TransferStateDto> targets,
         Func<Guid, TransferStateDto?> getCurrent,
         Func<Guid, bool> cancelDownload,
@@ -358,8 +369,8 @@ public sealed class EngineSupervisor : IDisposable
 
                 bool cancelled = direction switch
                 {
-                    TransferCommandDirection.Download => cancelDownload(target.TransferId),
-                    TransferCommandDirection.Upload => cancelUpload(target.TransferId),
+                    TransferDirection.Download => cancelDownload(target.TransferId),
+                    TransferDirection.Upload => cancelUpload(target.TransferId),
                     _ => false,
                 };
                 if (cancelled)
@@ -377,7 +388,7 @@ public sealed class EngineSupervisor : IDisposable
                 else
                 {
                     rejected++;
-                    Reason(direction == TransferCommandDirection.Upload
+                    Reason(direction == TransferDirection.Upload
                            && !uploadRuntimeAvailable
                         ? "runtime-unavailable"
                         : "not-cancellable");
@@ -411,24 +422,24 @@ public sealed class EngineSupervisor : IDisposable
                           ?? SoulseekClientStates.None;
 
         var client = Runtime.SoulseekSession?.Client;
-        var stats = StateStore.GetStatistics();
-        var persistenceStatus = GetPersistenceStatus();
+        var (counts, configuration) = StateStore.GetStatistics();
         var profile = Runtime.SoulseekRuntime?.LocalProfile;
         return new ServerStatusDto(
             DaemonRuntime.ToSoulseekClientStatusDto(clientState, Runtime.SoulseekSession, engineSettings),
-            stats.TotalJobCount,
-            stats.ActiveJobCount,
-            stats.TotalWorkflowCount,
-            stats.ActiveWorkflowCount,
-            restartCount,
-            persistenceStatus,
-            stats.Configuration,
+            counts.Jobs,
+            counts.ActiveJobs,
+            counts.Workflows,
+            counts.ActiveWorkflows,
+            Submissions.DownloadDirectory,
             new SoulseekConnectionDto(client?.Address, client?.Port,
                 client?.IPEndPoint?.ToString(), client?.Options.EnableListener == true ? client.Options.ListenPort : null),
+            configuration,
             profile is null ? null : new LocalUserProfileDto(profile.Description, profile.Picture is { } picture
-                ? $"/api/server/profile/picture?v={Uri.EscapeDataString(picture.ETag.Trim('"'))}" : null),
-            ProcessMemory.Read());
+                ? $"/api/server/profile/picture?v={Uri.EscapeDataString(picture.ETag.Trim('"'))}" : null));
     }
+
+    public ServerDiagnosticsDto GetDiagnostics()
+        => new(restartCount, GetPersistenceStatus(), ProcessMemory.Read());
 
     private PersistenceStatusDto GetPersistenceStatus()
     {
@@ -616,6 +627,9 @@ public sealed class EngineSupervisor : IDisposable
 
         public DownloadSettings ResolveSettings(Job? sourceJob, Job followUp, SubmissionOptionsDto? options)
             => owner.Submissions.SettingsResolver.ResolveFollowUp(followUp, options);
+
+        public void ValidateRequestedNameFormat(SubmissionOptionsDto? options)
+            => owner.Submissions.ValidateRequestedNameFormat(options);
 
         public void ApplyManualSelectionOptions(Job source, Job selected, SubmissionOptionsDto? options)
             => owner.Submissions.ApplyManualSelectionOptions(source, selected, options);

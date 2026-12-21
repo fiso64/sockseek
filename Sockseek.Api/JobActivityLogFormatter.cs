@@ -63,7 +63,7 @@ public sealed class JobActivityLogFormatter
     private readonly Dictionary<Guid, string> albumFolders = [];
     private readonly object sync = new();
 
-    private sealed record TransferFacts(string? Username, string? RemotePath, string? LocalPath);
+    private sealed record TransferFacts(string? Username, string? Filename, string? LocalPath);
 
     /// <summary>
     /// Records where a job's file came from and went, so its finished line can say
@@ -72,7 +72,7 @@ public sealed class JobActivityLogFormatter
     public void Remember(TransferStateDto transfer)
     {
         if (transfer.Identity.JobId is not Guid jobId
-            || !string.Equals(transfer.Identity.Direction, "Download", StringComparison.OrdinalIgnoreCase))
+            || transfer.Identity.Direction != TransferDirection.Download)
             return;
         lock (sync)
         {
@@ -82,7 +82,7 @@ public sealed class JobActivityLogFormatter
             if (!transfers.TryGetValue(jobId, out TransferFacts? known)
                 || transfer.Status.TerminalOutcome == TransferTerminalOutcome.Succeeded
                 || known.LocalPath == null)
-                transfers[jobId] = new(transfer.Identity.Username, transfer.Identity.RemotePath, transfer.Status.LocalPath);
+                transfers[jobId] = new(transfer.Identity.Username, transfer.Identity.Filename, transfer.Status.LocalPath);
         }
     }
 
@@ -156,7 +156,7 @@ public sealed class JobActivityLogFormatter
                 // The input itself gets a line; the items of a list do not.
                 ExtractionStartedActivityDto extraction when summary != null
                     && summary.Relationships.ParentJobId == null
-                    && !string.IsNullOrWhiteSpace(extraction.InputType) =>
+                    && extraction.InputType != null =>
                     JobEntry(
                         summary.Display.WorkflowId,
                         extraction.DisplayId,
@@ -164,7 +164,7 @@ public sealed class JobActivityLogFormatter
                         $"Input: {extraction.Input}",
                         LogLevel.Information,
                         ActivityLogDisplayKind.Status,
-                        extraction.Source ?? extraction.InputType),
+                        extraction.Source ?? extraction.InputType.ToString()),
                 _ => null,
             };
         }
@@ -268,13 +268,13 @@ public sealed class JobActivityLogFormatter
             if (facts?.LocalPath is { } local && summary.Relationships.ParentJobId is Guid albumId
                 && Path.GetDirectoryName(local) is { Length: > 0 } folder)
                 albumFolders[albumId] = albumFolders.TryGetValue(albumId, out string? known) ? CommonDirectory(known, folder) : folder;
-            return facts?.RemotePath is { } remote ? WithName(name, FileName(remote)) : name;
+            return facts?.Filename is { } remote ? WithName(name, FileName(remote)) : name;
         }
         if (summary.Display.Kind == ServerJobKind.Album)
             return albumFolders.Remove(summary.JobId, out string? saved) && saved.Length > 0 && IsSuccess(summary)
                 ? WithName(name, $"completed at {saved}") : name;
         if (summary.Display.Kind == ServerJobKind.Song && IsSuccess(summary)
-            && facts is { Username: { } user, RemotePath: { } path })
+            && facts is { Username: { } user, Filename: { } path })
             return WithName(name, ShortPeerPath(user, path));
         return name;
     }

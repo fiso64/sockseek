@@ -1,13 +1,12 @@
 using System.Reflection;
 using System.IO.Compression;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.AspNetCore.Http.Json;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Options;
-using Microsoft.OpenApi;
 using Sockseek.Api;
 using Sockseek.Core;
 using Sockseek.Core.Diagnostics;
@@ -75,7 +74,12 @@ public static class ServerHost
             jsonOptions.SerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
             // Numbers are numbers: the published schema says "integer", not "integer or string".
             jsonOptions.SerializerOptions.NumberHandling = JsonNumberHandling.Strict;
+            // A misspelled or missing field is an error, not a silently different request.
+            jsonOptions.SerializerOptions.UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow;
+            jsonOptions.SerializerOptions.RespectNullableAnnotations = true;
             SockseekApiJson.ConfigureSerializerOptions(jsonOptions.SerializerOptions);
+            jsonOptions.SerializerOptions.TypeInfoResolver = jsonOptions.SerializerOptions.TypeInfoResolver!
+                .WithAddedModifier(RequireFieldsWithoutDefault);
         });
         // A request that cannot be bound says which parameter or JSON path is wrong.
         builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = true);
@@ -102,126 +106,8 @@ public static class ServerHost
         builder.Services.AddOptions<JsonHubProtocolOptions>()
             .Configure<IOptions<JsonOptions>>((hub, http) =>
                 hub.PayloadSerializerOptions = http.Value.SerializerOptions);
-        builder.Services.AddOpenApi(options =>
-        {
-            options.AddAuthenticationContract();
-            // With this generator version, reference extraction collapses these
-            // nested target/plan schemas to empty components despite populated
-            // serializer metadata. Inline their uses and emit explicit canonical
-            // components below; both still derive from the DTOs, not hand-written
-            // property lists. OpenApiContractTests guards the emitted properties.
-            options.CreateSchemaReferenceId = type =>
-                type.Type == typeof(PeerFileTargetDto) || type.Type == typeof(DirectoryTransferPlanDto)
-                    ? null
-                    : Microsoft.AspNetCore.OpenApi.OpenApiOptions.CreateDefaultSchemaReferenceId(type);
-            options.AddSchemaTransformer(async (schema, context, cancellationToken) =>
-            {
-                // Constructor parameters are not necessarily present on the wire:
-                // the shared serializer omits nulls. Derive optionality from the
-                // same metadata instead of maintaining per-DTO field lists.
-                foreach (var property in context.JsonTypeInfo.Properties)
-                {
-                    JsonIgnoreCondition condition = property.AttributeProvider?
-                        .GetCustomAttributes(typeof(JsonIgnoreAttribute), inherit: true)
-                        .OfType<JsonIgnoreAttribute>().FirstOrDefault()?.Condition
-                        ?? context.JsonTypeInfo.Options.DefaultIgnoreCondition;
-                    if (!property.IsRequired
-                        && condition is JsonIgnoreCondition.WhenWritingNull or JsonIgnoreCondition.WhenWritingDefault
-                        && (Nullable.GetUnderlyingType(property.PropertyType) is not null || property.IsGetNullable))
-                        schema.Required?.Remove(property.Name);
-                }
-                if (context.JsonTypeInfo.Type == typeof(StateDeltaDto))
-                {
-                    schema.Required?.Remove("daemon");
-                    if (schema.Properties?.TryGetValue("daemon", out IOpenApiSchema? daemon) == true
-                        && daemon is OpenApiSchema daemonSchema)
-                    {
-                        daemonSchema.Type = (daemonSchema.Type ?? JsonSchemaType.Object)
-                            | JsonSchemaType.Null;
-                    }
-                    // Reuse the canonical resource schema: generating it inline
-                    // here loses nested nullable/omitted failure metadata.
-                    schema.Required?.Remove("userBrowse");
-                    if (schema.Properties is { } properties)
-                    {
-                        properties["userBrowse"] = new OpenApiSchema
-                        {
-                            AnyOf = [new OpenApiSchemaReference(nameof(UserBrowseDto)),
-                                new OpenApiSchema { Type = JsonSchemaType.Null }],
-                        };
-                    }
-                }
-                else if (context.JsonTypeInfo.Type == typeof(LiveProtocolContractVersion))
-                {
-                    schema.Enum = [JsonValue.Create(LiveProtocol.Version)];
-                }
-                else if (context.JsonTypeInfo.Type == typeof(ChatLiveMessageTailSize))
-                {
-                    schema.Enum = [JsonValue.Create(ChatProtocol.LiveMessageTailSize)];
-                }
-            });
-            options.AddDocumentTransformer(async (document, context, cancellationToken) =>
-            {
-                document.Info = new()
-                {
-                    Title = "Sockseek daemon API",
-                    Version = ProductVersion.Release,
-                    Description = "HTTP API for the Sockseek daemon."
-                };
-
-                Type[] supplementalContractTypes =
-                [
-                    typeof(PeerFileTargetDto),
-                    typeof(DirectoryTransferPlanDto),
-                    typeof(LiveProtocolContractVersion),
-                    typeof(ChatLiveMessageTailSize),
-                    typeof(LiveClientInvocation),
-                    typeof(LiveServerMessage),
-                    typeof(StateUpdateBatchDto),
-                    typeof(StateDeltaDto),
-                    typeof(UserBrowseDto),
-                    typeof(JobDeltaDto),
-                    typeof(TransferDeltaDto),
-                    typeof(TransferTimelineUpdateDto),
-                    typeof(TransferTimelineScopeDto),
-                    typeof(JobObservationUpdateDto),
-                    typeof(ChatTargetDeltaDto),
-                    typeof(ActivityEventDto),
-                    typeof(ActivityPayloadDto),
-                    typeof(JobStatusActivityDto),
-                    typeof(JobMessageActivityDto),
-                    typeof(WorkflowMessageActivityDto),
-                    typeof(DiagnosticActivityDto),
-                    typeof(ExtractionStartedActivityDto),
-                    typeof(DownloadAttemptFailedActivityDto),
-                    typeof(TrackBatchResolvedActivityDto),
-                    typeof(SessionChangedActivityDto),
-                ];
-                foreach (Type contractType in supplementalContractTypes)
-                {
-                    var schema = await context.GetOrCreateSchemaAsync(
-                        contractType,
-                        parameterDescription: null,
-                        cancellationToken);
-                    document.AddComponent(contractType.Name, schema);
-                }
-
-                // The .NET OpenAPI generator names polymorphic derived schemas in
-                // discriminator mappings as <base><derived>. These SignalR-only
-                // types are not otherwise reachable from HTTP endpoints, so add
-                // the mapped component names explicitly as well.
-                foreach (Type payloadType in supplementalContractTypes.Where(type => type.IsSubclassOf(typeof(ActivityPayloadDto))))
-                {
-                    var schema = await context.GetOrCreateSchemaAsync(
-                        payloadType,
-                        parameterDescription: null,
-                        cancellationToken);
-                    document.AddComponent(
-                        $"{nameof(ActivityPayloadDto)}{payloadType.Name}",
-                        schema);
-                }
-            });
-        });
+        // A lambda, because only then does the generator add the doc comments.
+        builder.Services.AddOpenApi(options => ApiDocument.Configure(options));
         builder.Services.AddSingleton<PersistenceCoordinator>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<PersistenceCoordinator>());
         builder.Services.AddOperatorAuthentication(isOpenApiGeneration);
@@ -293,49 +179,60 @@ public static class ServerHost
                 await next(context);
                 // Every API error carries the same body, including a plain "not found"
                 // and a request the framework could not bind.
-                ApiErrorDto? bare = context.Response.StatusCode switch
-                {
-                    StatusCodes.Status404NotFound => new("Not found.", "not-found"),
-                    StatusCodes.Status400BadRequest => new("The request is not valid.", "invalid-request"),
-                    _ => null,
-                };
-                if (bare != null && !context.Response.HasStarted && context.Request.Path.StartsWithSegments("/api"))
-                    await context.Response.WriteAsJsonAsync(bare, context.RequestAborted);
+                if (context.Response.StatusCode >= 400 && !context.Response.HasStarted
+                    && context.Request.Path.StartsWithSegments("/api"))
+                    await context.Response.WriteAsJsonAsync(BareError(context.Response.StatusCode), context.RequestAborted);
             }
             catch (PersistenceHandoffException exception)
             {
                 context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
                 await context.Response.WriteAsJsonAsync(
-                    new ApiErrorDto(exception.Message, "history-unavailable"),
+                    new ApiErrorDto(exception.Message, ApiErrorCodes.HistoryUnavailable),
                     context.RequestAborted);
             }
             // The API's shared error contract, so endpoints only handle what is
             // particular to them: a feature that is switched off, and bad input.
+            // The JSON reader's answer to an object that does not name its kind.
+            catch (NotSupportedException exception) when (!context.Response.HasStarted && exception.Source == typeof(JsonSerializer).Assembly.GetName().Name)
+            {
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                await context.Response.WriteAsJsonAsync(
+                    new ApiErrorDto("The request body holds an object without its 'kind'.", ApiErrorCodes.InvalidRequest), context.RequestAborted);
+            }
             catch (NotSupportedException exception) when (!context.Response.HasStarted)
             {
                 context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
                 await context.Response.WriteAsJsonAsync(
-                    new ApiErrorDto(exception.Message, "feature-unavailable"), context.RequestAborted);
+                    new ApiErrorDto(exception.Message, ApiErrorCodes.FeatureUnavailable), context.RequestAborted);
             }
             catch (BadHttpRequestException exception) when (!context.Response.HasStarted)
             {
-                string message = exception.InnerException is JsonException { Path: { Length: > 0 } path }
-                    ? $"The request body is not valid at '{path}'."
-                    : exception.Message;
+                string message = ApiErrors.UnreadableRequest(exception);
                 app.Logger.LogDebug(exception, "Rejected a request with status {StatusCode}", exception.StatusCode);
                 context.Response.StatusCode = exception.StatusCode;
                 await context.Response.WriteAsJsonAsync(
-                    new ApiErrorDto(message, "invalid-request"), context.RequestAborted);
+                    new ApiErrorDto(message, exception.StatusCode == StatusCodes.Status400BadRequest
+                        ? ApiErrorCodes.InvalidRequest : BareError(exception.StatusCode).Code), context.RequestAborted);
             }
             catch (Exception exception) when (ApiErrors.IsInvalidRequest(exception) && !context.Response.HasStarted)
             {
                 await ApiErrors.BadRequest(exception).ExecuteAsync(context);
             }
+            catch (Exception exception) when (!context.Response.HasStarted && !context.RequestAborted.IsCancellationRequested
+                && context.Request.Path.StartsWithSegments("/api"))
+            {
+                app.Logger.LogError(exception, "Request {Method} {Path} failed", context.Request.Method, context.Request.Path);
+                context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+                await context.Response.WriteAsJsonAsync(BareError(StatusCodes.Status500InternalServerError), context.RequestAborted);
+            }
         });
 
-        bool hasWebUi = WebUiHosting.Map(app);
+        RequestDelegate? webUiShell = WebUiHosting.Map(app);
 
         // The public SPA shell/assets must load before the authenticated API boundary.
+        app.UseRouting();
+        if (webUiShell is not null)
+            app.UseShellFallback(webUiShell);
         app.UseOperatorAuthentication();
         app.Use(async (context, next) =>
         {
@@ -358,13 +255,38 @@ public static class ServerHost
         app.MapOpenApi("/api/openapi.json");
         AuthenticationEndpoints.Map(app);
         MapEndpoints(app);
-        if (!hasWebUi)
+        if (webUiShell is null)
             app.MapGet("/", () => Results.Redirect("api/server/info"))
                 .AllowAnonymous()
                 .ExcludeFromDescription();
-        app.Map("/api/{**unmatched}", () => Results.NotFound());
         return app;
     }
+
+    // The published schema marks these fields as required; a request without one is
+    // refused by name rather than run with a null or a zero.
+    private static void RequireFieldsWithoutDefault(JsonTypeInfo type)
+    {
+        foreach (var property in type.Properties)
+            if (property.AssociatedParameter is { HasDefaultValue: false, IsMemberInitializer: false } parameter
+                && !parameter.IsNullable && Nullable.GetUnderlyingType(parameter.ParameterType) is null)
+                property.IsRequired = true;
+    }
+
+    private static ApiErrorDto BareError(int status) => status switch
+    {
+        StatusCodes.Status400BadRequest => new("A value in the path or query is not valid. Names such as those of states and kinds are case-sensitive.", ApiErrorCodes.InvalidRequest),
+        StatusCodes.Status401Unauthorized => new("Authentication is required.", ApiErrorCodes.AuthenticationRequired),
+        StatusCodes.Status403Forbidden => new("Access denied.", ApiErrorCodes.Forbidden),
+        StatusCodes.Status404NotFound => new("Not found.", ApiErrorCodes.NotFound),
+        StatusCodes.Status405MethodNotAllowed => new("The endpoint does not accept this method.", ApiErrorCodes.MethodNotAllowed),
+        StatusCodes.Status409Conflict => new("The request conflicts with the current state.", ApiErrorCodes.Conflict),
+        StatusCodes.Status413PayloadTooLarge => new("The request body is too large.", ApiErrorCodes.RequestTooLarge),
+        StatusCodes.Status415UnsupportedMediaType => new("The request body has an unsupported content type.", ApiErrorCodes.UnsupportedMediaType),
+        StatusCodes.Status429TooManyRequests => new("Too many requests. Try again shortly.", ApiErrorCodes.RateLimited),
+        StatusCodes.Status500InternalServerError => new("The daemon failed unexpectedly.", ApiErrorCodes.InternalError),
+        StatusCodes.Status503ServiceUnavailable => new("The daemon cannot serve this right now.", ApiErrorCodes.Unavailable),
+        _ => new($"The request failed with status {status}.", ApiErrorCodes.RequestFailed),
+    };
 
     private static void MapEndpoints(WebApplication app)
     {

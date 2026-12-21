@@ -26,7 +26,7 @@ it('formats observed transfer speed with the prototype precision', () => {
 it('keeps a deliberate logout apart from a setup that needs a restart', () => {
   const daemon = (loggedOut: boolean) => ({
     configuration: { restartRequired: true, canRestart: true, setupNeeded: [] },
-    soulseekClient: { state: 'Disconnected', flags: [], isReady: false, loggedOut },
+    soulseekClient: { state: 'Disconnected', isReady: false, loggedOut },
   }) as unknown as Parameters<typeof setupStep>[0];
   expect(setupStep(daemon(false))).toBe('restart');
   expect(setupStep(daemon(true))).toBeNull();

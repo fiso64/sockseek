@@ -130,7 +130,7 @@ export interface SearchJobStat {
 
 /** Job lists show collected facts; projection/group counts belong to the results view. */
 export function searchJobStats(job: JobSummaryDto): SearchJobStat[] {
-  const files = job.discovery.publicFileCount ?? job.discovery.rawResultCount;
+  const files = job.discovery.publicFileCount;
   const peers = job.discovery.observedPeerCount;
   const counts = [
     { count: files, label: files === 1 ? 'file' : 'files' },

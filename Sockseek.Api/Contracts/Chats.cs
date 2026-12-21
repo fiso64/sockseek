@@ -61,12 +61,25 @@ public sealed record ChatRoomSummaryDto(
     long Revision,
     ChatMessageDto? LastMessage);
 
+/// <summary>Which rooms to list.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<ChatRoomFilter>))]
+public enum ChatRoomFilter
+{
+    /// <summary>Rooms kept or joined now, or whose join or leave failed. A left room stays known for its history.</summary>
+    Current,
+    /// <summary>Rooms the daemon joins by itself.</summary>
+    Desired,
+    Joined,
+    Failed,
+    Disconnected,
+}
+
 public sealed record RoomMemberDto(
     string Username,
-    string Presence,
+    UserPresenceState Presence,
     bool IsOwner,
     bool IsOperator,
-    int AverageSpeed,
+    int UploadSpeed,
     int FileCount,
     int DirectoryCount);
 

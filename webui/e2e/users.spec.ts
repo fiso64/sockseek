@@ -507,12 +507,12 @@ test('filters Unicode share names without changing the selected download identit
   await expect(file).toHaveCount(1);
   await expect(file.getByRole('button', { name: 'Complete', exact: true })).toBeVisible();
   await expect(file).toContainText('Აbc.txt');
-  const response = await page.request.get('/api/transfers?direction=download&limit=100');
+  const response = await page.request.get('/api/transfers?direction=Download&limit=100');
   expect(response.ok(), await response.text()).toBe(true);
   const transfers = (await response.json() as Schema<'TransferTimelinePageDto'>).items;
   expect(transfers).toHaveLength(1);
   expect(transfers[0]).toMatchObject({
-    identity: { username: 'unicode-peer', remotePath: 'Library\\Აbc.txt' }, status: { terminalOutcome: 'Succeeded' },
+    identity: { username: 'unicode-peer', filename: 'Library\\Აbc.txt' }, status: { terminalOutcome: 'Succeeded' },
   });
   expect((await stat(transfers[0]!.status.localPath!)).size).toBe(128);
 });

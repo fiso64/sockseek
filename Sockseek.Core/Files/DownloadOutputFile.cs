@@ -22,6 +22,8 @@ public sealed record IndexEntry
     public int          Length        { get; init; } = -1;
     public JobStateOld  State         { get; init; } = JobStateOld.Pending;
     public JobFailureReason FailureReason { get; init; } = JobFailureReason.None;
+    /// <summary>A failed entry whose job was cancelled.</summary>
+    public bool Cancelled { get; init; }
     // Album owners retain one outcome instead of individual child-track rows.
     public IndexEntryKind Kind { get; init; }
     public bool IsAlbum => Kind is IndexEntryKind.Album or IndexEntryKind.SearchResultsAlbum;
@@ -106,6 +108,7 @@ public sealed class DownloadOutputFile
 {
     internal Guid OperationId { get; } = Guid.NewGuid();
     private const int LegacyIndexNotFoundFailureReasonValue = 3;
+    private const int CancelledFailureReasonValue = 7;
 
     public string Path { get; }
     public OutputFileKind Kind { get; }
@@ -271,7 +274,7 @@ public sealed class DownloadOutputFile
                         "1" => IndexEntryKind.Album,
                         _ => fields[3].Length == 0 ? IndexEntryKind.Album : IndexEntryKind.Song,
                     }, State = (JobStateOld)int.Parse(fields[6]),
-                FailureReason = ReadFailureReason(fields[7]) };
+                FailureReason = ReadFailureReason(fields[7]), Cancelled = int.Parse(fields[7]) == CancelledFailureReasonValue };
             MergeIndexEntry(entries, entry);
         }
     }
@@ -438,7 +441,7 @@ public sealed class DownloadOutputFile
             var (state, reason) = JobToIndexState(album);
             PutIndex(IndexEntry.ForAlbum(album.Query) with {
                 DownloadPath = pathOverride ?? album.DownloadPath ?? "", Length = -1,
-                State = state, FailureReason = reason, Kind = album.Config?.Search.NoBrowseFolder == true && album.ResolvedTarget?.IsFullyRetrieved != true
+                State = state, FailureReason = reason, Cancelled = album.TerminalOutcome == JobTerminalOutcome.Cancelled, Kind = album.Config?.Search.NoBrowseFolder == true && album.ResolvedTarget?.IsFullyRetrieved != true
                     ? IndexEntryKind.SearchResultsAlbum : IndexEntryKind.Album });
         }
         if (Kind == OutputFileKind.Playlist)
@@ -470,7 +473,7 @@ public sealed class DownloadOutputFile
             && IsCompleted(PreviousRunResult(song, song.Config?.Search))) return;
         var candidate = new IndexEntry { Artist = song.Query.Artist, Album = song.Query.Album,
             Title = song.Query.Title, Length = song.Query.Length, DownloadPath = song.DownloadPath ?? "",
-            State = JobToIndexState(song).state, FailureReason = song.FailureReason };
+            State = JobToIndexState(song).state, FailureReason = song.FailureReason, Cancelled = song.TerminalOutcome == JobTerminalOutcome.Cancelled };
         if (candidate == node.Candidate && node.Parent?.Kind != JobSnapshotKind.SongGroups) return;
         node.Candidate = candidate;
         node.Search = song.Config?.Search ?? node.Parent?.Search;
@@ -500,7 +503,7 @@ public sealed class DownloadOutputFile
         if (value is not null)
         {
             var previous = value.Entry;
-            candidate = previous with { State = candidate.State, FailureReason = candidate.FailureReason,
+            candidate = previous with { State = candidate.State, FailureReason = candidate.FailureReason, Cancelled = candidate.Cancelled,
                 DownloadPath = candidate.DownloadPath };
             if (candidate == previous) return;
             if (SongPath(previous) is { } oldPath) indexData.SongsByPath.Remove(oldPath);
@@ -710,7 +713,7 @@ public sealed class DownloadOutputFile
         var encoded = new StringBuilder();
         string[] fields = [localPath.Replace('\\', '/'), entry.Artist, entry.Album, entry.Title,
             entry.Length.ToString(), ((int)entry.Kind).ToString(),
-            ((int)entry.State).ToString(), ((int)entry.FailureReason).ToString()];
+            ((int)entry.State).ToString(), (entry.Cancelled ? CancelledFailureReasonValue : (int)entry.FailureReason).ToString()];
         bool first = true;
         foreach (string field in fields)
         {
@@ -725,7 +728,8 @@ public sealed class DownloadOutputFile
 
     private string FileToLine(FileDownloadJob file)
     {
-        string? failureReason = file.FailureReason != JobFailureReason.None ? file.FailureReason.ToString() : null;
+        string? failureReason = file.TerminalOutcome == JobTerminalOutcome.Cancelled ? nameof(JobTerminalOutcome.Cancelled)
+            : file.FailureReason != JobFailureReason.None ? file.FailureReason.ToString() : null;
         if (failureReason == null && file.TerminalOutcome == JobTerminalOutcome.Skipped && file.SkipReason == JobSkipReason.NotFoundLastTime)
             failureReason = nameof(JobFailureReason.NoMatchingResults);
 
@@ -801,18 +805,6 @@ public sealed class DownloadOutputFile
         return result != null;
     }
 
-    public bool TryGetFailureReason(SongJob song, out JobFailureReason reason)
-    {
-        reason = JobFailureReason.None;
-        var t = PreviousRunResult(song);
-        if (t != null && t.State == JobStateOld.Failed)
-        {
-            reason = t.FailureReason;
-            return true;
-        }
-        return false;
-    }
-
     public IReadOnlyCollection<IndexEntry> GetPreviousRunData()
     {
         lock (locker) return previousRunData.Values.Select(value => value.Entry).ToArray();
@@ -869,6 +861,7 @@ public sealed class DownloadOutputFile
         var parsed = int.Parse(value);
         return parsed == LegacyIndexNotFoundFailureReasonValue
             ? JobFailureReason.NoMatchingResults
+            : parsed == CancelledFailureReasonValue ? JobFailureReason.None
             : (JobFailureReason)parsed;
     }
 

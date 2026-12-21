@@ -20,12 +20,14 @@ public sealed class HistoricalDirectoryPayloadTests
             job.Discovery.Rejections.Add(ResultRejection.Format, 41);
             job.Discovery.Rejections.Add(ResultRejection.FolderQuality, 2);
             job.Fail(JobFailureReason.AllDownloadsFailed);
-            Assert.IsNull(Rejections(ServerSnapshotMapper.ToJobPayload(CoreSnapshotFactory.CreateJob(job, 1))));
+            JobSnapshot earlier = CoreSnapshotFactory.CreateJob(job, 1);
+            Assert.IsNull(Rejections(ServerSnapshotMapper.ToJobPayload(earlier)));
 
             job.Fail(JobFailureReason.NoMatchingResults);
             JobSnapshot snapshot = CoreSnapshotFactory.CreateJob(job, 2);
             var retained = HistoricalJobDtoMapper.ToPayload(RetainedJobFixture.Create(snapshot.Kind.ToString(), snapshot.Payload));
-            foreach (JobPayloadDto payload in new[] { ServerSnapshotMapper.ToJobPayload(snapshot), retained })
+            var updated = ServerSnapshotMapper.ToJobPayload(CoreSnapshotFactory.CreateExecution(job, 2).ApplyTo(earlier));
+            foreach (JobPayloadDto payload in new[] { ServerSnapshotMapper.ToJobPayload(snapshot), updated, retained })
                 CollectionAssert.AreEqual(
                     new ResultRejectionCount[] { new(ResultRejection.Format, 41), new(ResultRejection.FolderQuality, 2) },
                     Rejections(payload)!.ToArray());
@@ -81,7 +83,7 @@ public sealed class HistoricalDirectoryPayloadTests
             Assert.AreEqual(file == existing ? ServerExistingFileSource.Destination : (ServerExistingFileSource?)null,
                 retainedFile.File.ExistingFileSource);
         }
-        var unknown = Read(DirectoryPayload(new("transferring", 1, null, 2, 1, 1, 0, 48, 0, 2, 0)));
+        var unknown = Read(DirectoryPayload(new(DirectoryDownloadPhase.Transferring, 1, null, 2, 1, 1, 0, 48, 0, 2, 0)));
         Assert.IsNull(unknown.Directory.ProgressPercent);
     }
 
@@ -89,15 +91,15 @@ public sealed class HistoricalDirectoryPayloadTests
     public void RetainedResolvedDirectoryPreservesDisplayRootAndKnownOrigin()
     {
         var source = DirectoryPayload() with { DisplayRoot = "Mix CASE", SourceUsername = "Exact Peer" };
-        Assert.AreEqual("Exact Peer", Read(source).SourceUsername);
+        Assert.AreEqual("Exact Peer", Read(source).Username);
         var payload = Read(source with { SourceUsername = null });
         Assert.AreEqual("Mix CASE", payload.DisplayRoot);
-        Assert.IsNull(payload.SourceUsername);
-        Assert.IsNull(payload.SourceFolderPath);
+        Assert.IsNull(payload.Username);
+        Assert.IsNull(payload.FolderPath);
 
         var observed = Read(source with { DisplayRoot = "Head Hunters", SourceFolderPath = @"Artwork\Head Hunters" });
-        Assert.AreEqual("Exact Peer", observed.SourceUsername);
-        Assert.AreEqual(@"Artwork\Head Hunters", observed.SourceFolderPath);
+        Assert.AreEqual("Exact Peer", observed.Username);
+        Assert.AreEqual(@"Artwork\Head Hunters", observed.FolderPath);
         Assert.AreEqual("Head Hunters", observed.DisplayRoot);
         Assert.IsNull(Read(DirectoryPayload()).DisplayRoot);
         Assert.AreEqual(@"Music\Album", Read(source with
@@ -110,7 +112,7 @@ public sealed class HistoricalDirectoryPayloadTests
     [TestMethod]
     public void RetainedExistingDirectoryFile_HasCompletePayloadAndSummaryProgress()
     {
-        var job = Job(DirectoryPayload(new("completed", 1, null, 1, 1, 1, 0, 0, 128, 0)));
+        var job = Job(DirectoryPayload(new(DirectoryDownloadPhase.Ended, 1, null, 1, 1, 1, 0, 0, 128, 0)));
         var detail = (RemoteDirectoryJobPayloadDto)HistoricalJobDtoMapper.ToPayload(job);
         Assert.AreEqual(100, detail.Directory.ProgressPercent);
         Assert.AreEqual(100, HistoricalJobDtoMapper.ToSummary(job).Stats?.ProgressPercent);
@@ -119,14 +121,14 @@ public sealed class HistoricalDirectoryPayloadTests
     [TestMethod]
     public void RetainedDirectorySizeCoverage_DistinguishesUnknownFromEmptyFiles()
     {
-        var directory = new DirectoryDownloadStateSnapshot("transferring", 1, null, 1, 0, 0, 0, 0, 0, 1);
+        var directory = new DirectoryDownloadStateSnapshot(DirectoryDownloadPhase.Transferring, 1, null, 1, 0, 0, 0, 0, 0, 1);
         Assert.AreEqual(1, Read(DirectoryPayload(directory)).Directory.UnknownFileSizeCount);
         Assert.AreEqual(0, Read(DirectoryPayload(directory with { UnknownFileSizeCount = 0 })).Directory.UnknownFileSizeCount);
     }
 
     private static RemoteDirectoryExecutionPayload DirectoryPayload(DirectoryDownloadStateSnapshot? directory = null)
         => new(RemoteDirectorySourceSnapshotKind.Resolved, null, null, null, null,
-            directory ?? new("unresolved", null, null, 0, 0, 0, 0, 0, 0, 0));
+            directory ?? new(DirectoryDownloadPhase.Unresolved, null, null, 0, 0, 0, 0, 0, 0, 0));
 
     private static RemoteDirectoryJobPayloadDto Read(RemoteDirectoryExecutionPayload payload)
         => (RemoteDirectoryJobPayloadDto)HistoricalJobDtoMapper.ToPayload(Job(payload));

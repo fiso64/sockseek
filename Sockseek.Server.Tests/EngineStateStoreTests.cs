@@ -9,6 +9,7 @@ using Sockseek.Core.Transfers.Uploads;
 using Sockseek.Api;
 using Sockseek.Server;
 using Soulseek;
+using TransferDirection = Sockseek.Api.TransferDirection;
 
 namespace Tests.Server;
 
@@ -356,7 +357,7 @@ public class EngineStateStoreTests
         Assert.AreEqual(1L, store.GetLiveTransfer(queued.TransferId)!.Revision);
         var other = queued with { TransferId = Guid.NewGuid(), RemotePath = "Folder\\Other.bin" };
         store.UpdateUploadTransfer(other);
-        Assert.AreEqual("Folder\\Other.bin", store.GetLiveTransfer(other.TransferId)!.Identity.RemotePath);
+        Assert.AreEqual("Folder\\Other.bin", store.GetLiveTransfer(other.TransferId)!.Identity.Filename);
         store.UpdateUploadTransfer(running with { BytesPerSecond = 12.9,
             Attempt = running.Attempt! with { BytesPerSecond = 12.9 } });
         var current = store.GetLiveTransfer(queued.TransferId)!;
@@ -379,8 +380,8 @@ public class EngineStateStoreTests
         var state = new TransferState(clock);
         Guid workflow = Guid.NewGuid();
         Guid job = Guid.NewGuid();
-        var download = new TransferSnapshot(Guid.NewGuid(), TransferSnapshotDirection.Download,
-            TransferSnapshotSource.SoulseekPeer, job, workflow, 1, "Peer", "Track.flac", null, null,
+        var download = new TransferSnapshot(Guid.NewGuid(), TransferDirection.Download,
+            TransferSource.SoulseekPeer, job, workflow, 1, "Peer", "Track.flac", null, null,
             TransferPhase.InProgress, 0, 100, 1, null, BytesPerSecond: 10);
         var upload = new UploadTransferSnapshot(Guid.NewGuid(), 1, "Peer", "Track.flac", 100,
             DateTimeOffset.UnixEpoch, UploadTransferState.Queued, UploadFailureReason.None,
@@ -469,7 +470,7 @@ public class EngineStateStoreTests
         store.StateBatchPublished += batch => batches.Add(batch.ToDto());
         Guid watched = Guid.NewGuid();
         store.ReserveWorkflowStream(watched);
-        var loggedIn = new SoulseekClientStatusDto("Connected, LoggedIn", ["Connected", "LoggedIn"], true, "account");
+        var loggedIn = new SoulseekClientStatusDto(SoulseekConnectionState.LoggedIn, true, "account");
 
         store.UpdateDaemonRuntime(loggedIn, 0);
         store.FlushStateUpdates();
@@ -497,7 +498,7 @@ public class EngineStateStoreTests
         var job = new SongJob(new SongQuery { Title = "External submission" });
         var batches = new List<StateUpdateBatchDto>();
         store.StateBatchPublished += batch => batches.Add(batch.ToDto());
-        job.Config = new Sockseek.Core.Settings.DownloadSettings { AppliedProfiles = [new("lossless", "selected")] };
+        job.Config = new Sockseek.Core.Settings.DownloadSettings { AppliedProfiles = [new("lossless", ProfileSource.Selected)] };
         Register(store, job);
 
         Guid submissionId = Guid.NewGuid();
@@ -517,10 +518,10 @@ public class EngineStateStoreTests
         Assert.AreEqual(ServerJobRole.UserRoot, state.Display.Role);
         Assert.AreEqual(createdAt, state.Display.CreatedAtUtc);
 
-        CollectionAssert.AreEqual(new[] { new AppliedProfileDto("lossless", "selected") }, changed.Display.AppliedProfiles.ToArray());
+        CollectionAssert.AreEqual(new[] { new AppliedProfileDto("lossless", ProfileSource.Selected) }, changed.Display.AppliedProfiles.ToArray());
         // Settings captures can create equal records with different references.
         // Lifecycle changes must not resend their unchanged display/profile data.
-        job.Config!.AppliedProfiles = [new("lossless", "selected")];
+        job.Config!.AppliedProfiles = [new("lossless", ProfileSource.Selected)];
         batches.Clear();
         job.SetDone();
         UpdateState(store, job);
@@ -987,14 +988,14 @@ public class EngineStateStoreTests
         Assert.IsInstanceOfType<RemoteFileJobPayloadDto>(payload);
         var detail = (RemoteFileJobPayloadDto)payload;
         Assert.AreEqual(32L, detail.File.BytesTransferred);
-        Assert.AreEqual(128L, detail.File.FileSize);
+        Assert.AreEqual(128L, detail.File.Size);
         Progress(0);
         Assert.AreEqual(0L, client.GetJob(job.Id)!.Stats!.KnownBytes);
         Progress(null);
         Assert.IsNull(client.GetJob(job.Id)!.Stats!.KnownBytes);
         payload = store.GetJobDetail(job.Id)!.Payload;
         Assert.IsInstanceOfType<RemoteFileJobPayloadDto>(payload);
-        Assert.IsNull(((RemoteFileJobPayloadDto)payload).File.FileSize);
+        Assert.IsNull(((RemoteFileJobPayloadDto)payload).File.Size);
         Assert.AreEqual(128L, captured.Stats.KnownBytes, "Earlier client facts remain immutable.");
     }
 
@@ -1014,7 +1015,7 @@ public class EngineStateStoreTests
         var payload = store.GetJobDetail(song.Id)?.Payload as SongJobPayloadDto;
         Assert.IsNotNull(payload);
         Assert.AreEqual(25, payload.File.BytesTransferred);
-        Assert.AreEqual(100, payload.File.FileSize);
+        Assert.AreEqual(100, payload.File.Size);
         Assert.AreEqual(25d, payload.File.ProgressPercent);
 
         song.BytesTransferred = 75;
@@ -1024,7 +1025,7 @@ public class EngineStateStoreTests
         var latest = store.GetJobDetail(song.Id)!.Payload as SongJobPayloadDto;
         Assert.IsNotNull(latest);
         Assert.AreEqual(75, latest.File.BytesTransferred);
-        Assert.AreEqual(200, latest.File.FileSize);
+        Assert.AreEqual(200, latest.File.Size);
         Assert.AreEqual(37.5, latest.File.ProgressPercent);
         Assert.AreEqual(25, payload.File.BytesTransferred,
             "Previously returned detail must remain an immutable observation.");
@@ -1056,7 +1057,7 @@ public class EngineStateStoreTests
             attemptId,
             1,
             1,
-            TransferAttemptSource.SoulseekPeer,
+            TransferSource.SoulseekPeer,
             "C:/downloads/Track.mp3.incomplete"));
 
         var started = store.GetLiveTransferDetail(transfer.Id);
@@ -1070,7 +1071,7 @@ public class EngineStateStoreTests
         Assert.AreEqual("Track.mp3", started.Transfer.File?.Name);
         Assert.AreEqual(100L, started.Transfer.File?.Size);
         Assert.IsTrue(started.Transfer.Status.CanCancel);
-        Assert.AreEqual("Started", started.LatestAttempt?.State);
+        Assert.AreEqual(TransferAttemptState.Started, started.LatestAttempt?.State);
         Assert.AreEqual(startedAt, started.LatestAttempt?.StartedAtUtc);
 
         DateTimeOffset completedAt = DateTimeOffset.UtcNow;
@@ -1084,19 +1085,19 @@ public class EngineStateStoreTests
             2));
         var completed = store.GetLiveTransferDetail(transfer.Id);
         Assert.IsNotNull(completed);
-        Assert.AreEqual("Completed", completed.LatestAttempt?.State);
+        Assert.AreEqual(TransferAttemptState.Completed, completed.LatestAttempt?.State);
         Assert.AreEqual(completedAt, completed.LatestAttempt?.CompletedAtUtc);
         Guid retryId = Guid.NewGuid();
         InvokePrivate(store, "OnTransferAttemptStarted", new TransferAttemptStartedChange(
             4, completedAt, Reference(song), transfer, retryId, 2, 1,
-            TransferAttemptSource.SoulseekPeer, "C:/downloads/Track.mp3.incomplete"));
+            TransferSource.SoulseekPeer, "C:/downloads/Track.mp3.incomplete"));
         // A delayed Started event for an older revision cannot replace its terminal state.
         InvokePrivate(store, "OnTransferAttemptStarted", new TransferAttemptStartedChange(
             2, startedAt, Reference(song), transfer, attemptId, 1, 1,
-            TransferAttemptSource.SoulseekPeer, "C:/downloads/Track.mp3.incomplete"));
+            TransferSource.SoulseekPeer, "C:/downloads/Track.mp3.incomplete"));
         var attempts = store.GetLiveTransferAttempts(transfer.Id, 0, 10);
         Assert.IsNotNull(attempts);
-        CollectionAssert.AreEqual(new[] { "Completed", "Started" }, attempts.Select(attempt => attempt.State).ToArray());
+        CollectionAssert.AreEqual(new[] { TransferAttemptState.Completed, TransferAttemptState.Started }, attempts.Select(attempt => attempt.State).ToArray());
         Assert.AreEqual(retryId, store.GetLiveTransferDetail(transfer.Id)?.LatestAttempt?.AttemptId);
         Assert.AreEqual(retryId, store.GetLiveTransferAttempts(transfer.Id, 1, 1)!.Single().AttemptId);
         InvokePrivate(store, "OnTransferAttemptFailed", new TransferAttemptFailedChange(
@@ -1138,10 +1139,10 @@ public class EngineStateStoreTests
 
         var upload = store.GetLiveTransferDetail(uploadId);
         Assert.IsNotNull(upload);
-        Assert.AreEqual("Upload", upload.Transfer.Identity.Direction);
+        Assert.AreEqual(Sockseek.Api.TransferDirection.Upload, upload.Transfer.Identity.Direction);
         Assert.AreEqual(uploadAttemptId, upload.LatestAttempt?.AttemptId);
-        Assert.AreEqual("Started", upload.LatestAttempt?.State);
-        Assert.AreEqual("upload-peer", upload.LatestAttempt?.SourceUsername);
+        Assert.AreEqual(TransferAttemptState.Started, upload.LatestAttempt?.State);
+        Assert.AreEqual("upload-peer", upload.LatestAttempt?.Username);
         Assert.IsNull(upload.Transfer.File, "Genuinely unknown upload metadata remains null.");
         store.UpdateUploadTransfer(new UploadTransferSnapshot(uploadId, 5, "upload-peer", @"Share\Track.mp3",
             100, startedAt, UploadTransferState.Failed, UploadFailureReason.Unavailable,
@@ -1216,7 +1217,7 @@ public class EngineStateStoreTests
             3, DateTimeOffset.UtcNow, Reference(song), CoreSnapshotFactory.CreateFileDownloadState(song), metadata));
         workflowBatch = batches.Last(batch => batch.Scope == StateStreamScopeDto.Workflow(song.WorkflowId));
         Assert.AreEqual(DaemonClientApplyStatus.Applied, client.Apply(workflowBatch).Status);
-        Assert.AreEqual(320, client.GetTransfers().Single().File?.BitRate);
+        Assert.AreEqual(320, client.GetTransfers().Single().File?.Bitrate);
 
         var progress = metadata with
         {
@@ -1232,7 +1233,7 @@ public class EngineStateStoreTests
         Assert.IsNull(workflowBatch.State.Transfers.Single().Added);
         Assert.AreEqual(DaemonClientApplyStatus.Applied, client.Apply(workflowBatch).Status);
         Assert.AreEqual(50, client.GetTransfers().Single().Progress.BytesTransferred);
-        Assert.AreEqual(320, client.GetTransfers().Single().File?.BitRate);
+        Assert.AreEqual(320, client.GetTransfers().Single().File?.Bitrate);
     }
 
     [TestMethod]
@@ -1300,12 +1301,12 @@ public class EngineStateStoreTests
         Assert.AreEqual(0, store.GetActiveTransferSnapshot().Count);
         var result = store.GetTransferGroupSnapshot(new HashSet<TransferGroupKeyDto>
         {
-            new(TransferCommandDirection.Upload, "peer", "group"),
+            new(TransferDirection.Upload, "peer", "group"),
         });
         CollectionAssert.AreEquivalent(new[] { included, older },
             result.Select(item => item.TransferId).ToArray());
         CollectionAssert.AreEquivalent(new[] { included, older },
-            store.GetTransferPageCandidates("group", "upload", "peer")
+            store.GetTransferPageCandidates("group", TransferDirection.Upload, "peer")
                 .Select(item => item.TransferId).ToArray());
     }
 
@@ -1510,9 +1511,9 @@ public class EngineStateStoreTests
         var payload = store.GetJobDetail(job.Id)?.Payload as RemoteDirectoryJobPayloadDto;
         Assert.IsNotNull(payload);
         Assert.AreEqual(RemoteDirectorySourceKindDto.Resolved, payload.SourceKind);
-        Assert.AreEqual("Peer", payload.SourceUsername);
-        Assert.IsNull(payload.SourceFolderPath);
-        Assert.AreEqual("planned", payload.Directory.Phase);
+        Assert.AreEqual("Peer", payload.Username);
+        Assert.IsNull(payload.FolderPath);
+        Assert.AreEqual(DirectoryDownloadPhase.Planned, payload.Directory.Phase);
         Assert.AreEqual(1, payload.Directory.AttemptNumber);
     }
 
@@ -1532,8 +1533,8 @@ public class EngineStateStoreTests
 
         var payload = store.GetJobDetail(job.Id)?.Payload as RemoteDirectoryJobPayloadDto;
         Assert.IsNotNull(payload);
-        Assert.AreEqual("Peer", payload.SourceUsername);
-        Assert.AreEqual(@"Artwork\Head Hunters", payload.SourceFolderPath);
+        Assert.AreEqual("Peer", payload.Username);
+        Assert.AreEqual(@"Artwork\Head Hunters", payload.FolderPath);
         Assert.AreEqual("Head Hunters", payload.DisplayRoot);
     }
 
@@ -1593,11 +1594,13 @@ public class EngineStateStoreTests
         Assert.AreEqual(JobLifecycleState.Running, page.Items.Single().Child?.Lifecycle.LifecycleState);
         Assert.AreEqual(50, page.Items.Single().File?.ProgressPercent);
         Assert.AreEqual("/output/final/File.bin", page.Items.Single().File?.DownloadPath);
-        var childPayload = store.GetJobDetail(child.Id)!.Payload;
+        var childJobDetail = store.GetJobDetail(child.Id)!;
+        Assert.AreEqual("/output/final/File.bin", childJobDetail.OutputPath);
+        var childPayload = childJobDetail.Payload;
         Assert.IsInstanceOfType<RemoteFileJobPayloadDto>(childPayload);
         var childDetail = (RemoteFileJobPayloadDto)childPayload;
         Assert.AreEqual(64L, childDetail.File.BytesTransferred);
-        Assert.AreEqual(128L, childDetail.File.FileSize);
+        Assert.AreEqual(128L, childDetail.File.Size);
         Assert.AreEqual("/output/final/File.bin", childDetail.File.DownloadPath);
         var transfer = store.GetLiveTransfer(progressTransferId)!;
         Assert.AreEqual(32L, transfer.Progress.BytesTransferred);
@@ -1766,9 +1769,6 @@ public class EngineStateStoreTests
         AssertMapping<JobSnapshotKind, ServerJobKind>(ApiEnumMapper.ToServer);
         AssertMapping<JobSemanticRole, ServerJobRole>(ApiEnumMapper.ToServer);
         AssertMapping<FolderRetrievalOutcome, ServerFolderRetrievalOutcome>(ApiEnumMapper.ToServer);
-        foreach (JobFailureReason reason in Enum.GetValues<JobFailureReason>())
-            Assert.AreEqual(reason == JobFailureReason.None ? null : reason.ToString(),
-                reason.ToServer()?.ToString());
 
         static void AssertMapping<TCore, TPublic>(Func<TCore, TPublic> map)
             where TCore : struct, Enum where TPublic : struct, Enum
@@ -1811,10 +1811,10 @@ public class EngineStateStoreTests
 
         var summary = store.GetJobSummary(album.Id);
         Assert.IsNotNull(summary);
-        Assert.AreEqual(123, summary.Discovery.RawResultCount);
+        Assert.AreEqual(123, summary.Discovery.PublicFileCount);
         Assert.AreEqual(4, summary.Discovery.LockedFileCount);
         Assert.IsNotNull(published);
-        Assert.AreEqual(123, published.Discovery.RawResultCount);
+        Assert.AreEqual(123, published.Discovery.PublicFileCount);
         Assert.AreEqual(4, published.Discovery.LockedFileCount);
     }
 
@@ -2216,7 +2216,7 @@ public class EngineStateStoreTests
         var payload = store.GetJobDetail(extract.Id)?.Payload as ExtractJobPayloadDto;
         Assert.IsNotNull(payload);
         Assert.AreEqual("input.csv", payload.Input);
-        Assert.AreEqual(nameof(InputType.CSV), payload.InputType);
+        Assert.AreEqual(ServerInputType.CSV, payload.InputType);
         Assert.AreEqual(list.Id, payload.ResultJobId);
     }
 

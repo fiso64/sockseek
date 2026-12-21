@@ -93,8 +93,6 @@ public sealed record JobOutcome
         string? downloadPath = null,
         bool clearDownloadPath = false)
     {
-        if (reason == JobFailureReason.Cancelled)
-            throw new ArgumentException("Use JobOutcome.Cancelled(source) for cancellation outcomes.", nameof(reason));
         if (downloadPath != null && clearDownloadPath)
             throw new ArgumentException("A failure outcome cannot both set and clear the download path.", nameof(clearDownloadPath));
 
@@ -117,7 +115,6 @@ public sealed record JobOutcome
             shouldCommit: true,
             terminalOutcome: JobTerminalOutcome.Cancelled,
             cancellationSource: source,
-            failureReason: JobFailureReason.Cancelled,
             failureMessage: message,
             failureDetail: detail,
             shouldUpdateDownloadPath: downloadPath != null,

@@ -53,7 +53,7 @@ public sealed class EngineStateStore
     private long daemonStreamSequence;
     private DaemonStateDto daemonState = new(
         0,
-        new SoulseekClientStatusDto("None", [], false),
+        new SoulseekClientStatusDto(SoulseekConnectionState.Disconnected, false),
         0,
         null,
         new SharingStateDto(
@@ -208,10 +208,8 @@ public sealed class EngineStateStore
             void Include(TransferReadSnapshot transfer)
             {
                 if (transfer.GroupRef is not { } groupRef
-                    || !Enum.TryParse<TransferCommandDirection>(
-                        transfer.Direction, ignoreCase: true, out var direction)
                     || !groups.Contains(new TransferGroupKeyDto(
-                        direction, transfer.Username, groupRef)))
+                        transfer.Direction, transfer.Username, groupRef)))
                     return;
                 selected[transfer.TransferId] = transfer;
             }
@@ -234,7 +232,7 @@ public sealed class EngineStateStore
     // Capture immutable source facts; the read owner reconciles retained keys
     // and chooses the page before any wire metadata is built.
     internal IReadOnlyList<TransferReadSnapshot> GetTransferPageCandidates(
-        string? groupRef, string? direction, string? username)
+        string? groupRef, TransferDirection? direction, string? username)
     {
         lock (gate)
         {
@@ -243,7 +241,7 @@ public sealed class EngineStateStore
             void Include(TransferReadSnapshot transfer)
             {
                 if (transfer.GroupRef == groupRef
-                    && (direction is null || string.Equals(transfer.Direction, direction, StringComparison.OrdinalIgnoreCase))
+                    && (direction is null || transfer.Direction == direction)
                     && (username is null || transfer.Username == username))
                     selected[transfer.TransferId] = transfer;
             }
@@ -792,9 +790,9 @@ public sealed class EngineStateStore
         PublishStateChanges();
     }
 
-    public ServerStatusDto GetStatistics()
+    internal ((int Jobs, int ActiveJobs, int Workflows, int ActiveWorkflows) Counts, ConfigurationStatusDto? Configuration) GetStatistics()
     {
-        lock (gate) return jobState.GetStatistics() with { Configuration = daemonState.Configuration };
+        lock (gate) return (jobState.GetCounts(), daemonState.Configuration);
     }
 
     public void MarkActiveJobsInfrastructureFailed(string reason, string? detail = null)
@@ -1009,7 +1007,7 @@ public sealed class EngineStateStore
             change.AttemptNumber,
             change.AttemptRevision,
             change.OccurredAtUtc,
-            "Completed");
+            TransferAttemptState.Completed);
 
     private void OnTransferAttemptFailed(TransferAttemptFailedChange change)
         => CompleteTransferAttempt(
@@ -1018,7 +1016,7 @@ public sealed class EngineStateStore
             change.AttemptNumber,
             change.AttemptRevision,
             change.OccurredAtUtc,
-            "Failed",
+            TransferAttemptState.Failed,
             ApiEnumMapper.ToServer(change.Reason),
             change.Exception.Message);
 
@@ -1029,11 +1027,11 @@ public sealed class EngineStateStore
             change.AttemptNumber,
             change.AttemptRevision,
             change.OccurredAtUtc,
-            "Cancelled",
+            TransferAttemptState.Cancelled,
             cancellationSource: ApiEnumMapper.ToServer(change.Reason));
 
     private void CompleteTransferAttempt(TransferSnapshot transfer, Guid attemptId, int attemptNumber,
-        long revision, DateTimeOffset occurredAt, string state, Api.TransferFailureReason failureReason = Api.TransferFailureReason.None,
+        long revision, DateTimeOffset occurredAt, TransferAttemptState state, Api.TransferFailureReason failureReason = Api.TransferFailureReason.None,
         string? failureMessage = null, TransferCancellationSource cancellationSource = TransferCancellationSource.None)
     {
         lock (gate) transferState.CompleteAttempt(transfer, attemptId, attemptNumber,

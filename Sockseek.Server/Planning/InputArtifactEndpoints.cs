@@ -7,6 +7,7 @@ internal static class InputArtifactEndpoints
     public static void Map(WebApplication app)
     {
         app.MapPost("/api/input-artifacts", UploadAsync)
+            .WithName("uploadInputArtifact")
             .MapErrors(Failure)
             .WithTags("Input Artifacts")
             .WithSummary("Streams an immutable browser input into daemon-owned expiring storage.")
@@ -33,17 +34,15 @@ internal static class InputArtifactEndpoints
             artifact);
     }
 
-    private static IResult Failure(Exception exception)
+    private static IResult? Failure(Exception exception)
         => exception switch
         {
             InputArtifactUnavailableException => Results.Json(
-                new ApiErrorDto(exception.Message, "artifact-unavailable"),
+                new ApiErrorDto(exception.Message, ApiErrorCodes.ArtifactUnavailable),
                 statusCode: StatusCodes.Status503ServiceUnavailable),
             ArgumentException => Results.BadRequest(new ApiErrorDto(
-                exception.Message,
-                "invalid-artifact-id")),
-            _ => Results.Json(
-                new ApiErrorDto("Input artifact storage failed.", "artifact-unavailable"),
-                statusCode: StatusCodes.Status503ServiceUnavailable),
+                ApiErrors.Text(exception),
+                ApiErrorCodes.InvalidArtifactId)),
+            _ => null,
         };
 }

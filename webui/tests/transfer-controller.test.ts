@@ -119,7 +119,7 @@ it('keeps a folder\'s time-left rate through the pause between files', async () 
   await f.controller.load('download', true);
   f.controller.observe('download');
   const moving = (bytes: number, speed: number, sequence: number) => f.update({
-    groupSummaries: groups([{ ...totals('Folder'), transferredBytes: bytes, speedBytesPerSecond: speed }], sequence) });
+    groupSummaries: groups([{ ...totals('Folder'), transferredBytes: bytes, bytesPerSecond: speed }], sequence) });
   moving(0, 1000, 11);
   for (let second = 1; second <= 10; second++) {
     now.mockReturnValue(second * 1000);
@@ -181,8 +181,8 @@ it('patches the canonical row without rebuilding membership and preserves it acr
   const stop = f.controller.observe('download')!;
   const live = {
     transferId: '2', revision: 1, createdAtUtc: row('2').createdAtUtc,
-    identity: { direction: 'Download', source: 'RemoteFile' },
-    status: { canCancel: false, canRetry: false, phase: 'InProgress', isTerminal: false, attemptCount: 1, terminalOutcome: 'None', failureReason: 'None', cancellationSource: 'None' },
+    identity: { direction: 'Download', source: 'SoulseekPeer' },
+    status: { canCancel: false, canRetry: false, canTryNext: false, phase: 'InProgress', isTerminal: false, attemptCount: 1, terminalOutcome: 'None', failureReason: 'None', cancellationSource: 'None' },
     progress: { bytesTransferred: 10, totalBytes: 100 },
   } satisfies Schema<'TransferStateDto'>;
   f.update({ windowTransferIds: ['2', '1'], changes: [{ transferId: '2', revision: 1, added: live }] });
@@ -232,8 +232,8 @@ it('stops old observation before a snapshot and reconciles the gap through a fre
 it('renders complete HTTP snapshot rows through the same keyed reader as observation', async () => {
   const f = fixture();
   const live = {
-    transferId: '2', revision: 2, createdAtUtc: row('2').createdAtUtc, identity: { direction: 'Download', source: 'RemoteFile' },
-    status: { canCancel: false, canRetry: false, phase: 'InProgress', isTerminal: false, attemptCount: 1, terminalOutcome: 'None', failureReason: 'None', cancellationSource: 'None' },
+    transferId: '2', revision: 2, createdAtUtc: row('2').createdAtUtc, identity: { direction: 'Download', source: 'SoulseekPeer' },
+    status: { canCancel: false, canRetry: false, canTryNext: false, phase: 'InProgress', isTerminal: false, attemptCount: 1, terminalOutcome: 'None', failureReason: 'None', cancellationSource: 'None' },
     progress: { bytesTransferred: 50, totalBytes: 100 },
   } satisfies Schema<'TransferStateDto'>;
   f.getTransferTimeline.mockResolvedValueOnce({ items: [live], windowTransferIds: ['2'], removedTransferIds: [],
@@ -251,8 +251,8 @@ it('keeps the visible upload observation intact when a hidden download refresh f
   await f.controller.load('upload', true);
   f.controller.observe('upload');
   const live = {
-    transferId: '7', revision: 1, createdAtUtc: row('7').createdAtUtc, identity: { direction: 'Upload', source: 'RemoteFile' },
-    status: { canCancel: false, canRetry: false, phase: 'InProgress', isTerminal: false, attemptCount: 1, terminalOutcome: 'None', failureReason: 'None', cancellationSource: 'None' },
+    transferId: '7', revision: 1, createdAtUtc: row('7').createdAtUtc, identity: { direction: 'Upload', source: 'SoulseekPeer' },
+    status: { canCancel: false, canRetry: false, canTryNext: false, phase: 'InProgress', isTerminal: false, attemptCount: 1, terminalOutcome: 'None', failureReason: 'None', cancellationSource: 'None' },
     progress: { bytesTransferred: 50, totalBytes: 100 },
   } satisfies Schema<'TransferStateDto'>;
   f.update({ windowTransferIds: ['7'], items: [{ ...live, revision: 2 }] });

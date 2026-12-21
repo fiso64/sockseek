@@ -2536,6 +2536,7 @@ public sealed class PersistenceWriterTests
         var runtimeSession = new PersistenceRuntimeSession(database.Factory);
         var runtime = (await runtimeSession.StartAsync("transfer-reader-test")).Runtime;
         Guid workflowId = Guid.NewGuid();
+        Guid albumJob = Guid.NewGuid();
         Guid[] ids =
         [
             Guid.Parse("00000000-0000-0000-0000-000000000011"),
@@ -2556,7 +2557,7 @@ public sealed class PersistenceWriterTests
                     Source = index == 1 ? "YtDlpFallback" : "SoulseekPeer",
                     Username = index == 2 ? "special-user" : "user",
                     RemotePath = index == 0 ? @"Music\Beyoncé\01 Halo.flac" : index == 1 ? @"Music\100%_Pure\track.mp3" : null,
-                    GroupRef = index == 0 ? "folder" : null,
+                    GroupRef = index == 0 ? "folder" : albumJob.ToString(),
                     State = index == 0 ? "Failed" : "Completed",
                     TerminalOutcome = "Succeeded",
                     TotalBytes = 100,
@@ -2624,12 +2625,12 @@ public sealed class PersistenceWriterTests
             "A row inserted above the moving boundary must not enter an existing traversal.");
         Assert.AreEqual(concurrentlyInsertedId, (await reader.GetTransfersAsync(new TransferQuery(
             Limit: 1, WorkflowId: workflowId))).Items.Single().Id);
-        Assert.AreEqual(1, (await reader.GetTransfersAsync(new TransferQuery(
-            Limit: 10, WorkflowId: workflowId, Source: "YtDlpFallback"))).Items.Count);
         Assert.AreEqual(4, (await reader.GetTransfersAsync(new TransferQuery(
-            Limit: 10, WorkflowId: workflowId, Direction: "download"))).Items.Count);
+            Limit: 10, WorkflowId: workflowId, Direction: TransferDirection.Download))).Items.Count);
         Assert.AreEqual(ids[2], (await reader.GetTransfersAsync(new TransferQuery(
-            Limit: 10, Username: "special-user", TerminalOutcome: "Succeeded"))).Items.Single().Id);
+            Limit: 10, Username: "special-user", TerminalOutcome: TransferTerminalOutcome.Succeeded))).Items.Single().Id);
+        CollectionAssert.AreEqual(new[] { ids[2], ids[1] }, (await reader.GetTransfersAsync(new TransferQuery(
+            Limit: 10, JobId: albumJob))).Items.Select(item => item.Id).ToArray(), "An album's job names its files' transfers.");
         var lookup = await reader.GetTransfersAsync(new TransferQuery(
             Limit: 10, TransferIds: [ids[0], ids[0], ids[2], Guid.NewGuid()]));
         CollectionAssert.AreEqual(new[] { ids[2], ids[0] }, lookup.Items.Select(row => row.Id).ToArray());
@@ -2637,13 +2638,13 @@ public sealed class PersistenceWriterTests
         Assert.AreEqual(0, (await reader.GetTransfersAsync(new TransferQuery(TransferIds: []))).Items.Count);
         Guid[] requestedIds = [ids[0], ids[0], ids[2], Guid.NewGuid()];
         var lookupFirst = await reader.GetTransfersAsync(new TransferQuery(
-            Limit: 1, WorkflowId: workflowId, Direction: "download", Source: "SoulseekPeer",
-            TerminalOutcome: "Succeeded", TransferIds: requestedIds));
+            Limit: 1, WorkflowId: workflowId, Direction: TransferDirection.Download,
+            TerminalOutcome: TransferTerminalOutcome.Succeeded, TransferIds: requestedIds));
         Assert.AreEqual(ids[2], lookupFirst.Items.Single().Id);
         Assert.IsNotNull(lookupFirst.NextCursor);
         var lookupSecond = await reader.GetTransfersAsync(new TransferQuery(
-            lookupFirst.NextCursor, 1, WorkflowId: workflowId, Direction: "download",
-            Source: "SoulseekPeer", TerminalOutcome: "Succeeded", TransferIds: requestedIds));
+            lookupFirst.NextCursor, 1, WorkflowId: workflowId, Direction: TransferDirection.Download,
+            TerminalOutcome: TransferTerminalOutcome.Succeeded, TransferIds: requestedIds));
         Assert.AreEqual(ids[0], lookupSecond.Items.Single().Id);
         Assert.IsNull(lookupSecond.NextCursor);
         Assert.AreEqual(ids[2], (await reader.GetTransfersAsync(new TransferQuery(
@@ -2671,7 +2672,7 @@ public sealed class PersistenceWriterTests
         Assert.AreEqual(ids[2], newerLookup.Items.Single().Id,
             "A newer retained revision is not superseded by an older live snapshot.");
         var matchingLive = await reader.GetTransfersAsync(new TransferQuery(
-            State: "InProgress", LiveCandidates: [new(ids[2], 1, 0, true)]));
+            Phases: [TransferPhase.InProgress], LiveCandidates: [new(ids[2], 1, 0, true)]));
         Assert.AreEqual(concurrentlyInsertedId, matchingLive.Items.Single().Id);
         CollectionAssert.AreEqual(new[] { concurrentlyInsertedId }, matchingLive.TransferIds.ToArray(),
             "A newer nonmatching retained successor must exclude its older matching live copy before paging.");
@@ -2749,8 +2750,8 @@ public sealed class PersistenceWriterTests
         await using (var context = await database.Factory.CreateDbContextAsync())
         {
             context.Transfers.AddRange(
-                Row(null, folder, "Download", "Queued, Remotely", "None", long.MaxValue, 0, speed: 4),
-                Row(null, folder, "Download", "Queued", "None", long.MaxValue, 0, size: 0),
+                Row(null, folder, "Download", "QueuedRemotely", "None", long.MaxValue, 0, speed: 4),
+                Row(null, folder, "Download", "QueuedLocally", "None", long.MaxValue, 0, size: 0),
                 Row(null, folder, "Download", "InProgress", "None", long.MaxValue, 64, size: 200, speed: 10),
                 Row(null, folder, "Download", "InProgress", "None", 100, 120, speed: 20),
                 Row(null, folder, "Download", "Completed", "Succeeded", 5_000_000_000, 5_000_000_000, speed: 999),
@@ -2763,12 +2764,12 @@ public sealed class PersistenceWriterTests
                 Row("peer", folder, "Download", "Completed", "Succeeded", 30, 30),
                 Row(null, folder, "Upload", "Completed", "Succeeded", 40, 40),
                 Row(null, "different", "Download", "Completed", "Succeeded", 50, 50),
-                Row(null, "unknown", "Download", "Queued", "None", long.MaxValue, 0));
+                Row(null, "unknown", "Download", "QueuedLocally", "None", long.MaxValue, 0));
             await context.SaveChangesAsync();
         }
         var queued = await new TransferHistoryReader(database.Factory).GetTransfersAsync(
-            new(Direction: "Download", State: "Queued", GroupRef: folder));
-        CollectionAssert.AreEquivalent(new[] { "Queued", "Queued, Remotely" },
+            new(Direction: TransferDirection.Download, Phases: [TransferPhase.QueuedLocally, TransferPhase.QueuedRemotely], GroupRef: folder));
+        CollectionAssert.AreEquivalent(new[] { "QueuedLocally", "QueuedRemotely" },
             queued.Items.Select(row => row.State).ToArray());
         var key = new TransferGroupKey("Download", null, folder);
         var projection = await new TransferHistoryReader(database.Factory).GetGroupProjectionAsync(
@@ -2905,7 +2906,7 @@ public sealed class PersistenceWriterTests
             projection.OverlappingTransfers
                 .Select(transfer => transfer.Id).ToArray());
 
-        var folderRemoval = new TransferRemovalFilter(Direction: "Upload", Username: "peer", GroupRef: "folder", FilterText: "PEER");
+        var folderRemoval = new TransferRemovalFilter(Direction: TransferDirection.Upload, Username: "peer", GroupRef: "folder", FilterText: "PEER");
         Assert.AreEqual(0, (await reader.RemoveAsync(folderRemoval with { FilterText = "elsewhere" })).ResolvedCount);
         TransferRemovalResult removed = await reader.RemoveAsync(folderRemoval);
         Assert.AreEqual(1, removed.ResolvedCount);

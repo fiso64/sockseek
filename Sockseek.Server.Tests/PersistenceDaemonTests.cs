@@ -449,7 +449,7 @@ public sealed class PersistenceDaemonTests
             {
                 await app.StartAsync();
                 var supervisor = app.Services.GetRequiredService<EngineSupervisor>();
-                var status = supervisor.GetStatus();
+                var status = supervisor.GetDiagnostics();
 
                 Assert.IsNotNull(status.Persistence);
                 Assert.IsTrue(status.Persistence.Enabled);
@@ -512,7 +512,7 @@ public sealed class PersistenceDaemonTests
                 using (var http = await global::Tests.TestServerHost.CreateHttpClientAsync(app))
                 await using (var live = new SockseekLiveClient(http))
                 {
-                    var scope = new TransferTimelineScopeDto(TransferCommandDirection.Download,
+                    var scope = new TransferTimelineScopeDto(TransferDirection.Download,
                         Limit: 2, IncludeGroupSummaries: true);
                     using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
                     await using var observed = live.ObserveTransferTimelineAsync(scope, deadline.Token).GetAsyncEnumerator();
@@ -532,7 +532,7 @@ public sealed class PersistenceDaemonTests
                     Assert.AreEqual(1L, observed.Current.GroupSummaries!.Items.Single().FileCount,
                         "An open folder must lose pruned members without an unrelated transfer event.");
                 }
-                var statusAfterMaintenance = supervisor.GetStatus().Persistence!;
+                var statusAfterMaintenance = supervisor.GetDiagnostics().Persistence;
                 Assert.IsNotNull(statusAfterMaintenance.LastRetentionAtUtc);
                 Assert.AreEqual(0, statusAfterMaintenance.LastRetentionPrunedJobs);
 
@@ -629,12 +629,24 @@ public sealed class PersistenceDaemonTests
                 CancellationToken.None);
             await awaitingSelection.Task.WaitAsync(TimeSpan.FromSeconds(5));
             supervisor.StateStore.JobUpserted -= OnManualJob;
-            var rejectedDeletion = await app.Services.GetRequiredService<JobReadService>().DeleteSubmissionAsync(
-                manual.Display.SubmissionId!.Value,
-                CancellationToken.None);
-            Assert.AreEqual(1, rejectedDeletion.RejectedSubmissionCount);
-            Assert.AreEqual("nonterminal-jobs", rejectedDeletion.RejectionReasons.Single().Reason);
-            Assert.IsTrue(supervisor.CancelJob(manual.JobId));
+            using (var http = await global::Tests.TestServerHost.CreateHttpClientAsync(app))
+            {
+                // A job that needs its caller answers a wait at once.
+                var waited = await http.GetStringAsync($"/api/jobs/{manual.JobId}?waitForCompletion=true").WaitAsync(TimeSpan.FromSeconds(10));
+                StringAssert.Contains(waited, nameof(JobLifecycleState.AwaitingSelection));
+                using var deletion = await http.DeleteAsync($"/api/submissions/{manual.Display.SubmissionId}");
+                Assert.AreEqual(System.Net.HttpStatusCode.Conflict, deletion.StatusCode);
+                using var next = await http.PostAsync($"/api/jobs/{manual.JobId}/next-candidate", null);
+                Assert.AreEqual(System.Net.HttpStatusCode.Conflict, next.StatusCode);
+                var wait = http.GetStringAsync($"/api/jobs/{manual.JobId}?waitForCompletion=true");
+                using var skipped = await http.PostAsync($"/api/jobs/{manual.JobId}/selection/skip", null);
+                Assert.AreEqual(System.Net.HttpStatusCode.Accepted, skipped.StatusCode);
+                await wait;
+                StringAssert.Contains(await http.GetStringAsync($"/api/jobs/{manual.JobId}?waitForCompletion=true").WaitAsync(TimeSpan.FromSeconds(10)),
+                    nameof(JobLifecycleState.Terminal));
+                using var again = await http.PostAsync($"/api/jobs/{manual.JobId}/selection/skip", null);
+                Assert.AreEqual(System.Net.HttpStatusCode.Conflict, again.StatusCode);
+            }
 
             var firstTerminal = new TaskCompletionSource<JobSummaryDto>(
                 TaskCreationOptions.RunContinuationsAsynchronously);
@@ -661,7 +673,7 @@ public sealed class PersistenceDaemonTests
             Guid originalSubmissionId = submitted.Display.SubmissionId.Value;
 
             var retained = (await facade.GetSubmissionAsync(originalSubmissionId))!.Summary;
-            var persistenceStatus = supervisor.GetStatus().Persistence!;
+            var persistenceStatus = supervisor.GetDiagnostics().Persistence;
             Assert.AreEqual("Healthy", persistenceStatus.State, persistenceStatus.LastFailure);
             Assert.AreEqual(1, retained.TotalJobCount);
             Assert.AreEqual(1, retained.UserRootJobCount);
@@ -749,7 +761,7 @@ public sealed class PersistenceDaemonTests
                     ServerJobRole.ExecutionChild,
                 },
                 hierarchyJobs.Items.Select(job => job.Display.Role).ToArray());
-            DeleteSubmissionResponseDto hierarchyDeletion = await app.Services.GetRequiredService<JobReadService>()
+            var hierarchyDeletion = await app.Services.GetRequiredService<JobReadService>()
                 .DeleteSubmissionAsync(
                     hierarchySubmissionId,
                     CancellationToken.None);
@@ -844,8 +856,8 @@ public sealed class PersistenceDaemonTests
                     fileViewId = fileView.ViewId;
                     fileViewRevision = fileView.Revision;
                     candidate = new FileCandidateRefDto(
-                        results.Items[0].Peer.Username,
-                        results.Items[0].RemoteFilename);
+                        results.Items[0].Username,
+                        results.Items[0].Filename);
                     expectedCandidate = results.Items[0];
 
                     SearchViewSummaryDto trackGroupView = await CreateCompleteSearchViewAsync(
@@ -918,7 +930,7 @@ public sealed class PersistenceDaemonTests
                     Assert.AreEqual(1, historicalProjection.Items.Count);
                     Assert.AreEqual(expectedCandidate.Ref, historicalProjection.Items[0].Ref);
                     Assert.AreEqual(expectedCandidate.File.Size, historicalProjection.Items[0].File.Size);
-                    Assert.AreEqual(expectedCandidate.File.BitRate, historicalProjection.Items[0].File.BitRate);
+                    Assert.AreEqual(expectedCandidate.File.Bitrate, historicalProjection.Items[0].File.Bitrate);
                     Assert.AreEqual(expectedCandidate.File.SampleRate, historicalProjection.Items[0].File.SampleRate);
                     Assert.AreEqual(expectedCandidate.File.Length, historicalProjection.Items[0].File.Length);
 
@@ -937,7 +949,7 @@ public sealed class PersistenceDaemonTests
                     var byDisplay = await facade.GetJobByDisplayIdAsync(workflowId, sourceDisplayId);
                     Assert.IsNotNull(byDisplay);
                     Assert.AreEqual(sourceJobId, byDisplay.Summary.JobId);
-                    CollectionAssert.AreEqual(new[] { new AppliedProfileDto("original-profile", "automatic") }, byDisplay.Summary.Display.AppliedProfiles.ToArray());
+                    CollectionAssert.AreEqual(new[] { new AppliedProfileDto("original-profile", ProfileSource.Automatic) }, byDisplay.Summary.Display.AppliedProfiles.ToArray());
                     CollectionAssert.AreEqual(byDisplay.Summary.Display.AppliedProfiles.ToArray(), historicalJobs.Items.Single(job => job.JobId == sourceJobId).Display.AppliedProfiles.ToArray());
                     Assert.IsFalse(supervisor.CancelJob(sourceJobId));
                     Assert.IsFalse(supervisor.TryNextCandidate(sourceJobId));
@@ -969,7 +981,7 @@ public sealed class PersistenceDaemonTests
                         .Deserialize(chosenSubmission!.SpecificationJson).MaterializeJob();
                     Assert.IsFalse(chosenSong.CanBeSkipped);
                     Assert.IsNotNull(chosenSong.ExactTarget);
-                    Assert.AreEqual(trackOptions.Items[0].RemoteFilename, chosenSong.ExactTarget.Filename);
+                    Assert.AreEqual(trackOptions.Items[0].Filename, chosenSong.ExactTarget.Filename);
                     await Assert.ThrowsExactlyAsync<IdempotencyConflictException>(() =>
                         views.Selections.CommitSelectionAsync(trackGroupViewId,
                             chosenTrack with { ChosenOptions = new Dictionary<string, string>() },
@@ -1192,8 +1204,8 @@ public sealed class PersistenceDaemonTests
                     Assert.AreEqual(completedTransfer.Status.AttemptCount, detail.Transfer.Status.AttemptCount);
                     Assert.IsNotNull(detail.LatestAttempt);
                     Assert.AreEqual(completedTransfer.TransferId, detail.LatestAttempt.TransferId);
-                    Assert.IsFalse(string.IsNullOrWhiteSpace(detail.LatestAttempt.SourceUsername));
-                    Assert.IsFalse(string.IsNullOrWhiteSpace(detail.LatestAttempt.SourcePath));
+                    Assert.IsFalse(string.IsNullOrWhiteSpace(detail.LatestAttempt.Username));
+                    Assert.IsFalse(string.IsNullOrWhiteSpace(detail.LatestAttempt.Filename));
                     Assert.IsFalse(string.IsNullOrWhiteSpace(detail.LatestAttempt.OutputPath));
 
                     var attemptPage = await facade.GetTransferAttemptsAsync(

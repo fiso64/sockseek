@@ -8,6 +8,12 @@ import { notify } from '../../lib/notifications.svelte';
 const failed = (title: string) => (cause: unknown) =>
   notify({ key: 'job-menu', tone: 'error', title, details: [cause instanceof Error ? cause.message : String(cause)] });
 
+/** Gives up on the source a song or album is downloading from, while it has another. */
+export function tryNextEntry(job: JobSummaryDto): MenuEntry | false {
+  return job.lifecycle.canTryNext && { label: 'Try next source', testId: 'menu-try-next',
+    onselect: () => void daemonApi.tryNextSource(job.jobId).catch(failed('Could not try the next source')) };
+}
+
 /** Runs a finished job again and opens the new one. */
 export function runAgainEntry(job: JobSummaryDto, opened: (job: JobSummaryDto) => void): MenuEntry | false {
   if (job.display.kind === 'Search' || job.lifecycle.lifecycleState !== 'Terminal') return false;

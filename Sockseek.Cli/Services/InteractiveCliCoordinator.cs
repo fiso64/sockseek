@@ -329,7 +329,7 @@ internal sealed class InteractiveCliCoordinator
         if (IsCompleted(summary.Lifecycle.TerminalOutcome, summary.Lifecycle.SkipReason))
             return;
 
-        if (summary.Lifecycle.FailureReason == JobFailureReason.Cancelled)
+        if (summary.Lifecycle.TerminalOutcome == JobTerminalOutcome.Cancelled)
             return;
 
         if (session.LastSelectedFolderKey != null)
@@ -358,7 +358,6 @@ internal sealed class InteractiveCliCoordinator
         var selection = selected.SkipTrackCountVerification || exactFiles
             ? new AlbumFolderDownloadSelectionDto(
                 selectedFiles,
-                ExactFiles: exactFiles,
                 SkipTrackCountVerification: selected.SkipTrackCountVerification || exactFiles)
             : null;
 

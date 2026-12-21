@@ -481,10 +481,12 @@
     if (!manifestLoading && manifestNext != null) await loadManifest();
   }
 
-  async function cancel(id = jobId) {
+  const cancel = (id = jobId) => run(signal => daemonApi.cancelJob(id, signal));
+
+  async function run(command: (signal: AbortSignal) => Promise<void>) {
     const request = lifetime;
     actionError = null;
-    try { await daemonApi.cancelJob(id, request.signal); }
+    try { await command(request.signal); }
     catch (cause) { if (!request.signal.aborted) actionError = cause instanceof Error ? cause : new Error(String(cause)); }
   }
 </script>
@@ -534,6 +536,10 @@
           <button type="button" class="button quiet action-button collapse-narrow" data-testid="download-anyway" aria-label="Download anyway"
             title="Search for it and download it although it was skipped" disabled={retryBusy}
             onclick={() => repeat(async () => (await daemonApi.markWrongDownload(jobId, false)).job!)}><Icon name="download" /><span>Download anyway</span></button>
+        {/if}
+        {#if job.lifecycle.canTryNext}
+          <button type="button" class="button quiet action-button collapse-narrow" data-testid="try-next" aria-label="Try next source" title="Give up on this source and try the next one"
+            onclick={() => void run(signal => daemonApi.tryNextSource(jobId, signal))}><Icon name="next" /><span>Try next source</span></button>
         {/if}
         {#if job.lifecycle.canCancel}
           <button type="button" class="button quiet danger action-button collapse-narrow" aria-label="Cancel" title="Cancel job" onclick={() => void cancel()}><Icon name="x" /><span>Cancel</span></button>
@@ -601,7 +607,7 @@
       {#snippet fileRetry()}
         <TransferItemActionButton kind="retry" label={`Retry ${basename(selectedFile.path)}`} disabled={retryBusy} onclick={() => repeat(() => daemonApi.retryTransfer(retryId!))} />
       {/snippet}
-      <FileItemCard path={selectedFile.path} sizeBytes={file.fileSize == null && target?.size == null ? null : Number(file.fileSize ?? target?.size)}
+      <FileItemCard path={selectedFile.path} sizeBytes={file.size == null && target?.size == null ? null : Number(file.size ?? target?.size)}
         audio={audioAttributes(target)}
         transfer={detailTransfer} retry={retryId ? fileRetry : undefined}
         menu={() => transferFileLines({ id: '', relativePath: selectedFile.path, sourcePath: selectedFile.path, sizeBytes: 0 }, { username: target?.username, userActions, peer: true }, detailTransfer)} />
@@ -618,11 +624,11 @@
     {/if}
   {:else if payload?.kind === 'RemoteDirectory'}
     <section class="job-content-section">
-      {#if payload.sourceUsername}<div class="job-source-heading"><div class="job-source-summary"><span class="job-source-identity">From: <UsernameLink username={payload.sourceUsername} actions={userActions} /></span></div></div>{/if}
-      <FolderItemCard menu={() => transferFolderLines({ path: payload.sourceFolderPath ?? '', files: folderFiles, filesComplete: manifest != null && !moreFolderFiles, transfer: folderTransfer }, { username: payload.sourceUsername, userActions, peer: true })}
-        fileMenu={(file) => transferFileLines(file, { username: payload.sourceUsername, userActions, peer: true })}
-        folderMenu={(path) => transferSubfolderLines(path, { username: payload.sourceUsername, userActions, peer: true, files: folderFiles })}
-        path={(payload.sourceFolderPath ?? manifest?.displayRoot ?? payload.displayRoot) || 'Selected files'} sizeBytes={directoryKnownSize(payload.directory)} files={folderFiles} totalFileCount={folderFileCount} filesComplete={manifest != null && !moreFolderFiles} onloadmorefiles={moreFolderFiles ? () => void loadMoreFiles() : undefined} loadingMoreFiles={manifestLoading} dataStateLabel={planStateLabel} transfer={folderTransfer} retry={missingFiles > 0 ? folderRetry : undefined} />
+      {#if payload.username}<div class="job-source-heading"><div class="job-source-summary"><span class="job-source-identity">From: <UsernameLink username={payload.username} actions={userActions} /></span></div></div>{/if}
+      <FolderItemCard menu={() => transferFolderLines({ path: payload.folderPath ?? '', files: folderFiles, filesComplete: manifest != null && !moreFolderFiles, transfer: folderTransfer }, { username: payload.username, userActions, peer: true })}
+        fileMenu={(file) => transferFileLines(file, { username: payload.username, userActions, peer: true })}
+        folderMenu={(path) => transferSubfolderLines(path, { username: payload.username, userActions, peer: true, files: folderFiles })}
+        path={(payload.folderPath ?? manifest?.displayRoot ?? payload.displayRoot) || 'Selected files'} sizeBytes={directoryKnownSize(payload.directory)} files={folderFiles} totalFileCount={folderFileCount} filesComplete={manifest != null && !moreFolderFiles} onloadmorefiles={moreFolderFiles ? () => void loadMoreFiles() : undefined} loadingMoreFiles={manifestLoading} dataStateLabel={planStateLabel} transfer={folderTransfer} retry={missingFiles > 0 ? folderRetry : undefined} />
     </section>
   {/if}
   {#if sourceJobId}

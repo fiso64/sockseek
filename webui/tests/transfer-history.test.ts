@@ -23,7 +23,7 @@ function buildTransferGroups(
 it('collects exact group identities once across live/retained overlap and isolates direction', () => {
   const history = ['Peer', 'Peer', 'peer'].map(username => ({ revision: 1, transferId: 'fixture', createdAtUtc: '2026-09-10T00:00:00Z',
     identity: { source: 'SoulseekPeer', username: username, direction: 'Download', groupRef: 'Group' },
-    status: { canCancel: false, canRetry: false, attemptCount: 0, isTerminal: false, terminalOutcome: 'None', phase: 'QueuedLocally' },
+    status: { canCancel: false, canRetry: false, canTryNext: false, attemptCount: 0, isTerminal: false, terminalOutcome: 'None', phase: 'QueuedLocally' },
     progress: { totalBytes: -1, bytesTransferred: 0 }
   }) as TransferStateDto);
   const live = [
@@ -47,14 +47,14 @@ it('groups interleaved transfers by run identity independently of optional total
   const rows = ['A', 'B', 'A'].map((groupRef, index) => ({ revision: 1,
     transferId: `transfer-${index}`,
     createdAtUtc: `2026-09-10T00:00:0${3 - index}Z`,
-    identity: { source: 'SoulseekPeer', direction: 'Download', username: 'Peer', remotePath: `${groupRef}\\file-${index}`, groupRef: groupRef, groupDisplayPath: groupRef },
-    status: { canCancel: false, canRetry: false, attemptCount: 0, phase: 'QueuedLocally', terminalOutcome: 'None', isTerminal: false },
+    identity: { source: 'SoulseekPeer', direction: 'Download', username: 'Peer', filename: `${groupRef}\\file-${index}`, groupRef: groupRef, groupDisplayPath: groupRef },
+    status: { canCancel: false, canRetry: false, canTryNext: false, attemptCount: 0, phase: 'QueuedLocally', terminalOutcome: 'None', isTerminal: false },
     progress: { totalBytes: 100, bytesTransferred: 0 }
   }) as TransferStateDto);
   for (const direction of ['download', 'upload'] as const) {
     const transfers = rows.map(row => ({
     ...row,
-    identity: { ...row.identity, direction: direction === 'download' ? 'Download' : 'Upload' }
+    identity: { ...row.identity, direction: direction === 'download' ? 'Download' as const : 'Upload' as const }
   }));
     const groups = buildTransferGroups(transfers, [], direction);
     expect(groups).toHaveLength(1);
@@ -69,7 +69,7 @@ it('groups interleaved transfers by run identity independently of optional total
   }
   const summary = (groupRef: string, fileCount: number) => ({
     key: { direction: 'Download' as const, username: 'Peer', groupRef },
-    fileCount, knownTotalBytes: fileCount * 100, transferredBytes: 0, speedBytesPerSecond: 0, unknownTotalCount: 0,
+    fileCount, knownTotalBytes: fileCount * 100, transferredBytes: 0, bytesPerSecond: 0, unknownTotalCount: 0,
     knownRemainingActiveBytes: fileCount * 100, unknownActiveTotalCount: 0,
     queuedCount: fileCount, inProgressCount: 0, succeededCount: 0, failedCount: 0,
     cancelledCount: 0, interruptedCount: 0,
@@ -85,8 +85,8 @@ it.each(['download', 'upload'] as const)('sorts %s folder files by name while ke
   const rows = ['one', 'two', 'other'].map((transferId, index) => ({ revision: 1,
     transferId,
     createdAtUtc: `2026-10-26T00:00:0${3 - index}Z`,
-    identity: { source: 'SoulseekPeer', direction: direction === 'download' ? 'Download' : 'Upload', username: index === 2 ? 'Other' : 'Peer', remotePath: `Folder\\${index === 0 ? "10" : "2"} Track.flac`, groupRef: index === 2 ? null : 'folder' },
-    status: { canCancel: false, canRetry: false, attemptCount: 0, phase: 'QueuedLocally', terminalOutcome: 'None', isTerminal: false },
+    identity: { source: 'SoulseekPeer', direction: direction === 'download' ? 'Download' : 'Upload', username: index === 2 ? 'Other' : 'Peer', filename: `Folder\\${index === 0 ? "10" : "2"} Track.flac`, groupRef: index === 2 ? null : 'folder' },
+    status: { canCancel: false, canRetry: false, canTryNext: false, attemptCount: 0, phase: 'QueuedLocally', terminalOutcome: 'None', isTerminal: false },
     progress: { totalBytes: 100, bytesTransferred: 0 }
   }) as TransferStateDto);
   const projection = new TransferProjection();
@@ -94,8 +94,8 @@ it.each(['download', 'upload'] as const)('sorts %s folder files by name while ke
   const layout = groups[0]!.items[0]!;
   const live = { createdAtUtc: '2026-09-10T00:00:00Z',
     transferId: 'one', revision: 2,
-    identity: { source: 'SoulseekPeer', direction: direction === 'download' ? 'Download' : 'Upload', username: 'Peer', remotePath: 'Folder\\10 Track.flac', groupRef: 'folder' },
-    status: { canCancel: true, canRetry: false, attemptCount: 0, phase: 'InProgress', isTerminal: false, terminalOutcome: 'None' },
+    identity: { source: 'SoulseekPeer', direction: direction === 'download' ? 'Download' : 'Upload', username: 'Peer', filename: 'Folder\\10 Track.flac', groupRef: 'folder' },
+    status: { canCancel: true, canRetry: false, canTryNext: false, attemptCount: 0, phase: 'InProgress', isTerminal: false, terminalOutcome: 'None' },
     progress: { bytesTransferred: 50, totalBytes: 100, bytesPerSecond: 10 },
   } as TransferStateDto;
   const read = vi.fn((id: string) => id === 'one' ? live : undefined);
@@ -123,8 +123,8 @@ it('does not merge an unknown peer with a literal peer named Unknown peer', () =
   const rows = [null, 'Unknown peer'].map((username, index) => ({ revision: 1,
     transferId: `identity-${index}`,
     createdAtUtc: `2026-09-10T00:00:0${2 - index}Z`,
-    identity: { source: 'SoulseekPeer', direction: 'Download', username: username, remotePath: `file-${index}.bin` },
-    status: { canCancel: false, canRetry: false, attemptCount: 0, phase: 'Ended', terminalOutcome: 'Succeeded' as const, isTerminal: true },
+    identity: { source: 'SoulseekPeer', direction: 'Download', username: username, filename: `file-${index}.bin` },
+    status: { canCancel: false, canRetry: false, canTryNext: false, attemptCount: 0, phase: 'Ended', terminalOutcome: 'Succeeded' as const, isTerminal: true },
     progress: { totalBytes: 1, bytesTransferred: 1 }
   })) as TransferStateDto[];
   const groups = buildTransferGroups(rows, [], 'download');
@@ -137,13 +137,13 @@ it.each(['download', 'upload'] as const)('uses whole-group totals for single-fil
   const uploaded = { revision: 1,
     transferId: 'single',
     createdAtUtc: '2026-09-10T00:00:00Z',
-    identity: { source: 'SoulseekPeer', direction: wireDirection, username: 'Peer', remotePath: 'Shared\\Solo.txt', groupKind: 'Files', groupRef: 'shared-folder', groupDisplayPath: 'Shared' },
-    status: { canCancel: false, canRetry: false, attemptCount: 0, phase: 'InProgress', terminalOutcome: 'None', isTerminal: false },
+    identity: { source: 'SoulseekPeer', direction: wireDirection, username: 'Peer', filename: 'Shared\\Solo.txt', groupKind: 'Files', groupRef: 'shared-folder', groupDisplayPath: 'Shared' },
+    status: { canCancel: false, canRetry: false, canTryNext: false, attemptCount: 0, phase: 'InProgress', terminalOutcome: 'None', isTerminal: false },
     progress: { totalBytes: 100, bytesTransferred: 50 }
   } as TransferStateDto;
   const summary = (fileCount: number) => ({
     key: { direction: wireDirection, username: 'Peer', groupRef: 'shared-folder' },
-    fileCount, knownTotalBytes: fileCount * 100, transferredBytes: 50, speedBytesPerSecond: 0,
+    fileCount, knownTotalBytes: fileCount * 100, transferredBytes: 50, bytesPerSecond: 0,
     unknownTotalCount: 0, knownRemainingActiveBytes: 50, unknownActiveTotalCount: 0,
     queuedCount: fileCount - 1, inProgressCount: 1, succeededCount: 0, failedCount: 0,
     cancelledCount: 0, interruptedCount: 0,
@@ -156,9 +156,9 @@ it.each(['download', 'upload'] as const)('uses whole-group totals for single-fil
 it('shows transfer speed only while a file is active, even if a terminal snapshot retains its last sample', () => {
   const live = { revision: 1, createdAtUtc: '2026-09-10T00:00:00Z',
     transferId: 'speed',
-    identity: { source: 'SoulseekPeer', direction: 'Upload', username: 'Peer', remotePath: 'Shared\\File.txt' },
+    identity: { source: 'SoulseekPeer', direction: 'Upload', username: 'Peer', filename: 'Shared\\File.txt' },
     progress: { totalBytes: 128, bytesTransferred: 64, bytesPerSecond: 128 },
-    status: { canCancel: false, canRetry: false, attemptCount: 0, phase: 'InProgress', isTerminal: false, terminalOutcome: 'None' },
+    status: { canCancel: false, canRetry: false, canTryNext: false, attemptCount: 0, phase: 'InProgress', isTerminal: false, terminalOutcome: 'None' },
     scheduling: { requestedAtUtc: '2026-09-10T00:00:00Z', startedAtUtc: '2026-09-10T00:00:00Z' },
   } as unknown as TransferStateDto;
   expect(liveTransferPresentation(live).speed).toBe('128 B/s');
@@ -181,8 +181,8 @@ it('shows transfer speed only while a file is active, even if a terminal snapsho
   const retained = { revision: 1,
     transferId: 'speed',
     createdAtUtc: '2026-09-10T00:00:00Z',
-    identity: { source: 'SoulseekPeer', direction: 'Upload', username: 'Peer', remotePath: 'Shared\\File.txt' },
-    status: { canCancel: false, canRetry: false, attemptCount: 0, phase: 'InProgress', terminalOutcome: 'None', isTerminal: false },
+    identity: { source: 'SoulseekPeer', direction: 'Upload', username: 'Peer', filename: 'Shared\\File.txt' },
+    status: { canCancel: false, canRetry: false, canTryNext: false, attemptCount: 0, phase: 'InProgress', terminalOutcome: 'None', isTerminal: false },
     progress: { totalBytes: 128, bytesTransferred: 64, bytesPerSecond: 128 },
     scheduling: { requestedAtUtc: '2026-09-10T00:00:00Z', startedAtUtc: '2026-09-10T00:00:00Z' }
   } as TransferStateDto;
@@ -200,9 +200,9 @@ it('shows transfer speed only while a file is active, even if a terminal snapsho
 it('uses one live and retained active-download label and byte-plus-percent footer', () => {
   const live = { revision: 1, createdAtUtc: '2026-09-10T00:00:00Z',
     transferId: 'download',
-    identity: { source: 'SoulseekPeer', direction: 'Download', username: 'Peer', remotePath: 'Folder\\Track.flac' },
+    identity: { source: 'SoulseekPeer', direction: 'Download', username: 'Peer', filename: 'Folder\\Track.flac' },
     progress: { totalBytes: 1_000_000, bytesTransferred: 500_000, bytesPerSecond: 250_000 },
-    status: { canCancel: false, canRetry: false, attemptCount: 0, phase: 'InProgress', isTerminal: false, terminalOutcome: 'None' },
+    status: { canCancel: false, canRetry: false, canTryNext: false, attemptCount: 0, phase: 'InProgress', isTerminal: false, terminalOutcome: 'None' },
     scheduling: { requestedAtUtc: '2026-09-10T00:00:00Z', startedAtUtc: '2026-09-10T00:00:00Z' },
   } as unknown as TransferStateDto;
   expect(liveTransferPresentation(live)).toMatchObject({
@@ -211,8 +211,8 @@ it('uses one live and retained active-download label and byte-plus-percent foote
   const retained = { revision: 1,
     transferId: 'download',
     createdAtUtc: '2026-09-10T00:00:00Z',
-    identity: { source: 'SoulseekPeer', direction: 'Download', username: 'Peer', remotePath: 'Folder\\Track.flac' },
-    status: { canCancel: false, canRetry: false, attemptCount: 0, phase: 'InProgress', terminalOutcome: 'None', isTerminal: false },
+    identity: { source: 'SoulseekPeer', direction: 'Download', username: 'Peer', filename: 'Folder\\Track.flac' },
+    status: { canCancel: false, canRetry: false, canTryNext: false, attemptCount: 0, phase: 'InProgress', terminalOutcome: 'None', isTerminal: false },
     progress: { totalBytes: 1_000_000, bytesTransferred: 500_000 },
     scheduling: { requestedAtUtc: '2026-09-10T00:00:00Z', startedAtUtc: '2026-09-10T00:00:00Z' }
   } as TransferStateDto;
@@ -223,9 +223,9 @@ it('uses one live and retained active-download label and byte-plus-percent foote
 
 it('keeps a resumed partially transferred file queued when its current owner state is queued', () => {
   const live = { revision: 1, createdAtUtc: '2026-09-10T00:00:00Z',
-    transferId: 'retry', identity: { source: 'SoulseekPeer', direction: 'Download', username: 'Peer', remotePath: 'Folder\\Track.flac' },
+    transferId: 'retry', identity: { source: 'SoulseekPeer', direction: 'Download', username: 'Peer', filename: 'Folder\\Track.flac' },
     progress: { totalBytes: 1_000_000, bytesTransferred: 500_000, bytesPerSecond: 250_000 },
-    status: { canCancel: false, canRetry: false, attemptCount: 2, queuePosition: 3, phase: 'QueuedRemotely', isTerminal: false, terminalOutcome: 'None' },
+    status: { canCancel: false, canRetry: false, canTryNext: false, attemptCount: 2, queuePosition: 3, phase: 'QueuedRemotely', isTerminal: false, terminalOutcome: 'None' },
     scheduling: { requestedAtUtc: '2026-09-10T00:00:00Z', startedAtUtc: '2026-09-10T00:00:00Z' },
   } as unknown as TransferStateDto;
   expect(liveTransferPresentation(live)).toMatchObject({ state: 'Queued', tone: 'queued', queuePosition: 3, attempt: 2 });
@@ -233,8 +233,8 @@ it('keeps a resumed partially transferred file queued when its current owner sta
   const retained = { revision: 1,
     transferId: 'retry',
     createdAtUtc: '2026-09-10T00:00:00Z',
-    identity: { source: 'SoulseekPeer', direction: 'Download', username: 'Peer', remotePath: 'Folder\\Track.flac' },
-    status: { canCancel: false, canRetry: false, attemptCount: 0, phase: 'QueuedRemotely', terminalOutcome: 'None', isTerminal: false },
+    identity: { source: 'SoulseekPeer', direction: 'Download', username: 'Peer', filename: 'Folder\\Track.flac' },
+    status: { canCancel: false, canRetry: false, canTryNext: false, attemptCount: 0, phase: 'QueuedRemotely', terminalOutcome: 'None', isTerminal: false },
     progress: { totalBytes: 1_000_000, bytesTransferred: 500_000, bytesPerSecond: 250_000 },
     scheduling: { requestedAtUtc: '2026-09-10T00:00:00Z', startedAtUtc: '2026-09-10T00:00:00Z' }
   } as TransferStateDto;
@@ -246,8 +246,8 @@ it('shows the same standalone completion time before and after persistence witho
   const row = { revision: 1,
     transferId: 'done',
     createdAtUtc: '2026-09-10T00:00:00Z',
-    identity: { source: 'SoulseekPeer', direction: 'Download', username: 'Peer', remotePath: 'Folder\\Track.flac' },
-    status: { canCancel: false, canRetry: false, attemptCount: 0, completedAtUtc: '2026-09-10T00:01:00Z', phase: 'Ended', terminalOutcome: 'Succeeded' as const, isTerminal: true },
+    identity: { source: 'SoulseekPeer', direction: 'Download', username: 'Peer', filename: 'Folder\\Track.flac' },
+    status: { canCancel: false, canRetry: false, canTryNext: false, attemptCount: 0, completedAtUtc: '2026-09-10T00:01:00Z', phase: 'Ended', terminalOutcome: 'Succeeded' as const, isTerminal: true },
     progress: { totalBytes: 1_000_000, bytesTransferred: 1_000_000 }
   } as TransferStateDto;
   expect(buildTransferGroups([row], [], 'download')[0]!.items[0]!.transfer).toMatchObject({
@@ -256,9 +256,9 @@ it('shows the same standalone completion time before and after persistence witho
   });
   expect(buildTransferGroups([row], [], 'download')[0]!.items[0]!.transfer.progressText).toBeUndefined();
   const live = { revision: 1, createdAtUtc: '2026-09-10T00:00:00Z',
-    transferId: 'done', identity: { source: 'SoulseekPeer', direction: 'Download', username: 'Peer', remotePath: 'Folder\\Track.flac' },
+    transferId: 'done', identity: { source: 'SoulseekPeer', direction: 'Download', username: 'Peer', filename: 'Folder\\Track.flac' },
     progress: { totalBytes: 1_000_000, bytesTransferred: 1_000_000, bytesPerSecond: 0 },
-    status: { canCancel: false, canRetry: false, attemptCount: 0, phase: 'Ended', isTerminal: true, terminalOutcome: 'Succeeded' },
+    status: { canCancel: false, canRetry: false, canTryNext: false, attemptCount: 0, phase: 'Ended', isTerminal: true, terminalOutcome: 'Succeeded' },
   } as unknown as TransferStateDto;
   expect(liveTransferPresentation(live).progressText).toBe('Complete');
   const terminal = { ...live, status: { ...live.status, completedAtUtc: row.status.completedAtUtc } };
@@ -294,8 +294,8 @@ it('weights grouped transfer progress by bytes and leaves it unknown when a file
   const file = (transferId: string, totalBytes: number | null, transferredBytes: number) => ({ revision: 1,
     transferId,
     createdAtUtc: '2026-09-10T00:00:00Z',
-    identity: { source: 'SoulseekPeer', direction: 'Download', username: 'Peer', remotePath: `Folder\\${transferId}`, groupRef: 'directory', groupDisplayPath: 'Folder' },
-    status: { canCancel: false, canRetry: false, attemptCount: 0, phase: 'InProgress', terminalOutcome: 'None', isTerminal: false },
+    identity: { source: 'SoulseekPeer', direction: 'Download', username: 'Peer', filename: `Folder\\${transferId}`, groupRef: 'directory', groupDisplayPath: 'Folder' },
+    status: { canCancel: false, canRetry: false, canTryNext: false, attemptCount: 0, phase: 'InProgress', terminalOutcome: 'None', isTerminal: false },
     progress: { totalBytes: (totalBytes) ?? -1, bytesTransferred: transferredBytes }
   }) as TransferStateDto;
   const small = file('small', 100, 100);
@@ -311,13 +311,13 @@ it('uses whole-group totals and status when only one folder member is loaded', (
   const loaded = { revision: 1,
     transferId: 'finished',
     createdAtUtc: '2026-09-10T00:00:00Z',
-    identity: { source: 'SoulseekPeer', direction: 'Download', username: 'Peer', remotePath: 'Folder\\finished.bin', groupRef: 'directory', groupDisplayPath: 'Folder' },
-    status: { canCancel: false, canRetry: false, attemptCount: 0, phase: 'Ended', terminalOutcome: 'Succeeded' as const, isTerminal: true },
+    identity: { source: 'SoulseekPeer', direction: 'Download', username: 'Peer', filename: 'Folder\\finished.bin', groupRef: 'directory', groupDisplayPath: 'Folder' },
+    status: { canCancel: false, canRetry: false, canTryNext: false, attemptCount: 0, phase: 'Ended', terminalOutcome: 'Succeeded' as const, isTerminal: true },
     progress: { totalBytes: 100, bytesTransferred: 100 }
   } as TransferStateDto;
   const summary = {
     key: { direction: 'Download', username: 'Peer', groupRef: 'directory' },
-    fileCount: 2, knownTotalBytes: 1000, transferredBytes: 100, speedBytesPerSecond: 0, unknownTotalCount: 0,
+    fileCount: 2, knownTotalBytes: 1000, transferredBytes: 100, bytesPerSecond: 0, unknownTotalCount: 0,
     knownRemainingActiveBytes: 900, unknownActiveTotalCount: 0,
     queuedCount: 1, inProgressCount: 0, succeededCount: 1, failedCount: 0,
     cancelledCount: 0, interruptedCount: 0,
@@ -335,13 +335,13 @@ it('uses the exact completed-folder count even when its member page is partial',
   const loaded = { revision: 1,
     transferId: 'finished',
     createdAtUtc: '2026-09-10T00:00:00Z',
-    identity: { source: 'SoulseekPeer', direction: 'Download', username: 'Peer', remotePath: 'Folder\\finished.bin', groupRef: 'directory', groupDisplayPath: 'Folder' },
-    status: { canCancel: false, canRetry: false, attemptCount: 0, completedAtUtc: '2026-09-10T00:01:00Z', phase: 'Ended', terminalOutcome: 'Succeeded' as const, isTerminal: true },
+    identity: { source: 'SoulseekPeer', direction: 'Download', username: 'Peer', filename: 'Folder\\finished.bin', groupRef: 'directory', groupDisplayPath: 'Folder' },
+    status: { canCancel: false, canRetry: false, canTryNext: false, attemptCount: 0, completedAtUtc: '2026-09-10T00:01:00Z', phase: 'Ended', terminalOutcome: 'Succeeded' as const, isTerminal: true },
     progress: { totalBytes: 100, bytesTransferred: 100 }
   } as TransferStateDto;
   const summary = {
     key: { direction: 'Download', username: 'Peer', groupRef: 'directory' },
-    fileCount: 2, knownTotalBytes: 200, transferredBytes: 200, speedBytesPerSecond: 0,
+    fileCount: 2, knownTotalBytes: 200, transferredBytes: 200, bytesPerSecond: 0,
     unknownTotalCount: 0, knownRemainingActiveBytes: 0, unknownActiveTotalCount: 0,
     queuedCount: 0, inProgressCount: 0, succeededCount: 2, failedCount: 0,
     cancelledCount: 0, interruptedCount: 0,
@@ -356,13 +356,13 @@ it('estimates folder time from unfinished active bytes, excluding failed members
   const loaded = { revision: 1,
     transferId: 'failed',
     createdAtUtc: '2026-09-10T00:00:00Z',
-    identity: { source: 'SoulseekPeer', direction: 'Download', username: 'Peer', remotePath: 'Folder\\failed.bin', groupRef: 'directory', groupDisplayPath: 'Folder' },
-    status: { canCancel: false, canRetry: false, attemptCount: 0, phase: 'Ended', terminalOutcome: 'Failed', isTerminal: true },
+    identity: { source: 'SoulseekPeer', direction: 'Download', username: 'Peer', filename: 'Folder\\failed.bin', groupRef: 'directory', groupDisplayPath: 'Folder' },
+    status: { canCancel: false, canRetry: false, canTryNext: false, attemptCount: 0, phase: 'Ended', terminalOutcome: 'Failed', isTerminal: true },
     progress: { totalBytes: 100, bytesTransferred: 0 }
   } as TransferStateDto;
   const summary = {
     key: { direction: 'Download', username: 'Peer', groupRef: 'directory' },
-    fileCount: 2, knownTotalBytes: 200, transferredBytes: 0, speedBytesPerSecond: 10, unknownTotalCount: 0,
+    fileCount: 2, knownTotalBytes: 200, transferredBytes: 0, bytesPerSecond: 10, unknownTotalCount: 0,
     knownRemainingActiveBytes: 100, unknownActiveTotalCount: 0,
     queuedCount: 0, inProgressCount: 1, succeededCount: 0, failedCount: 1,
     cancelledCount: 0, interruptedCount: 0,
@@ -378,11 +378,11 @@ it('estimates folder time from unfinished active bytes, excluding failed members
 it('does not invent a timestamp or audio properties for a live transfer with missing metadata', () => {
   const live = { revision: 1, createdAtUtc: '2026-09-10T00:00:00Z',
     transferId: 'live',
-    identity: { source: 'SoulseekPeer', direction: 'Download', username: 'Peer', remotePath: 'Folder\\File.txt' },
+    identity: { source: 'SoulseekPeer', direction: 'Download', username: 'Peer', filename: 'Folder\\File.txt' },
     progress: { totalBytes: 128, bytesTransferred: 0, bytesPerSecond: 0 },
-    status: { canCancel: false, canRetry: false, attemptCount: 0, phase: 'QueuedLocally', isTerminal: false },
+    status: { canCancel: false, canRetry: false, canTryNext: false, attemptCount: 0, phase: 'QueuedLocally', isTerminal: false },
     scheduling: null,
-    file: { name: 'File.txt', size: 128, bitRate: null, bitDepth: null, sampleRate: null, length: null },
+    file: { name: 'File.txt', size: 128, bitrate: null, bitDepth: null, sampleRate: null, length: null },
   } as unknown as TransferStateDto;
   const item = buildTransferGroups([], [live], 'download')[0]!.items[0]!;
   expect(item.transfer.createdAt).toBeUndefined();
@@ -392,7 +392,7 @@ it('does not invent a timestamp or audio properties for a live transfer with mis
     createdAtUtc: '2026-09-10T00:00:00Z',
     scheduling: { requestedAtUtc: '2026-09-10T00:00:00Z', startedAtUtc: null },
     identity: { source: 'SoulseekPeer', direction: 'Download' },
-    status: { canCancel: false, canRetry: false, attemptCount: 0, phase: 'QueuedLocally', terminalOutcome: 'None', isTerminal: false },
+    status: { canCancel: false, canRetry: false, canTryNext: false, attemptCount: 0, phase: 'QueuedLocally', terminalOutcome: 'None', isTerminal: false },
     progress: { totalBytes: -1, bytesTransferred: 0 }
   } as TransferStateDto;
   expect(buildTransferGroups([retained], [], 'download')[0]!.items[0]!.transfer.createdAt).toBe(retained.createdAtUtc);
@@ -401,9 +401,9 @@ it('does not invent a timestamp or audio properties for a live transfer with mis
 it('keeps unknown transfer file sizes absent while preserving valid zero and known metadata', () => {
   const live = { revision: 1, createdAtUtc: '2026-09-10T00:00:00Z',
     transferId: 'unknown-size',
-    identity: { source: 'SoulseekPeer', direction: 'Download', username: 'Peer', remotePath: 'Folder\\Unknown.txt' },
+    identity: { source: 'SoulseekPeer', direction: 'Download', username: 'Peer', filename: 'Folder\\Unknown.txt' },
     progress: { totalBytes: -1, bytesTransferred: 64, bytesPerSecond: 0 },
-    status: { canCancel: false, canRetry: false, attemptCount: 0, phase: 'InProgress', isTerminal: false },
+    status: { canCancel: false, canRetry: false, canTryNext: false, attemptCount: 0, phase: 'InProgress', isTerminal: false },
     file: { name: 'Unknown.txt', size: null },
   } as unknown as TransferStateDto;
   const unknown = buildTransferGroups([], [live], 'download')[0]!.items[0]!;
@@ -417,7 +417,7 @@ it('keeps unknown transfer file sizes absent while preserving valid zero and kno
   expect(grouped.files[0]?.sizeUnknown).toBe(true);
   const summary = {
     key: { direction: 'Download' as const, username: 'Peer', groupRef: 'directory' },
-    fileCount: 1, knownTotalBytes: 0, transferredBytes: 64, speedBytesPerSecond: 0,
+    fileCount: 1, knownTotalBytes: 0, transferredBytes: 64, bytesPerSecond: 0,
     unknownTotalCount: 1, knownRemainingActiveBytes: 0, unknownActiveTotalCount: 1,
     queuedCount: 0, inProgressCount: 1, succeededCount: 0, failedCount: 0,
     cancelledCount: 0, interruptedCount: 0,
@@ -430,8 +430,8 @@ it('keeps unknown transfer file sizes absent while preserving valid zero and kno
   const retained = { revision: 1,
     transferId: 'retained-unknown',
     createdAtUtc: '2026-09-10T00:00:00Z',
-    identity: { source: 'SoulseekPeer', direction: 'Download', username: 'Peer', remotePath: 'Folder\\Retained.txt' },
-    status: { canCancel: false, canRetry: false, attemptCount: 0, phase: 'QueuedLocally', terminalOutcome: 'None', isTerminal: false },
+    identity: { source: 'SoulseekPeer', direction: 'Download', username: 'Peer', filename: 'Folder\\Retained.txt' },
+    status: { canCancel: false, canRetry: false, canTryNext: false, attemptCount: 0, phase: 'QueuedLocally', terminalOutcome: 'None', isTerminal: false },
     progress: { totalBytes: -1, bytesTransferred: 0 }
   } as TransferStateDto;
   const historical = buildTransferGroups([retained], [], 'download')[0]!.items[0]!;
@@ -450,18 +450,18 @@ it('projects fresh immutable snapshots even when a replacement keeps its revisio
     transferId: 'one',
     revision: 1,
     createdAtUtc: '2026-10-24T02:00:00Z',
-    identity: { source: 'SoulseekPeer', username: 'Peer', direction: 'Download', groupRef: 'group', groupDisplayPath: 'Folder', remotePath: 'Folder\\one.bin' },
-    status: { canCancel: false, canRetry: false, attemptCount: 0, phase: 'InProgress', terminalOutcome: 'None', isTerminal: false },
+    identity: { source: 'SoulseekPeer', username: 'Peer', direction: 'Download', groupRef: 'group', groupDisplayPath: 'Folder', filename: 'Folder\\one.bin' },
+    status: { canCancel: false, canRetry: false, canTryNext: false, attemptCount: 0, phase: 'InProgress', terminalOutcome: 'None', isTerminal: false },
     progress: { totalBytes: 100, bytesTransferred: 25 }
   } as TransferStateDto;
   const two = {
     ...one,
     transferId: 'two',
-    identity: { ...one.identity, remotePath: 'Folder\\two.bin' },
+    identity: { ...one.identity, filename: 'Folder\\two.bin' },
     progress: { ...one.progress, bytesTransferred: 0 }
   };
   const summary = { key: { direction: 'Download', username: 'Peer', groupRef: 'group' },
-    fileCount: 2, knownTotalBytes: 200, transferredBytes: 25, speedBytesPerSecond: 0,
+    fileCount: 2, knownTotalBytes: 200, transferredBytes: 25, bytesPerSecond: 0,
     unknownTotalCount: 0, knownRemainingActiveBytes: 175, unknownActiveTotalCount: 0,
     queuedCount: 0, inProgressCount: 2, succeededCount: 0, failedCount: 0,
     cancelledCount: 0, interruptedCount: 0,
@@ -493,8 +493,8 @@ it('orders transfer cards by time when UTC timestamps have different fractional 
   ].map(([transferId, createdAtUtc]) => ({ revision: 1,
     transferId,
     createdAtUtc,
-    identity: { source: 'SoulseekPeer', username: 'Peer', direction: 'Download', remotePath: `${transferId}.bin` },
-    status: { canCancel: false, canRetry: false, attemptCount: 0, phase: 'Ended', terminalOutcome: 'Succeeded' as const, isTerminal: true },
+    identity: { source: 'SoulseekPeer', username: 'Peer', direction: 'Download', filename: `${transferId}.bin` },
+    status: { canCancel: false, canRetry: false, canTryNext: false, attemptCount: 0, phase: 'Ended', terminalOutcome: 'Succeeded' as const, isTerminal: true },
     progress: { totalBytes: 1, bytesTransferred: 1 }
   })) as TransferStateDto[];
   expect(buildTransferGroups(rows, [], 'download')[0]!.items.map(item => item.path))
@@ -506,8 +506,8 @@ it('keeps peer sections stable when arrivals change their first card or position
   const row = (transferId: string, username: string | null, second: number) => ({ revision: 1,
     transferId,
     createdAtUtc: new Date(second * 1000).toISOString(),
-    identity: { source: 'SoulseekPeer', username: username, direction: 'Download', remotePath: `${transferId}.bin` },
-    status: { canCancel: false, canRetry: false, attemptCount: 0, phase: 'Ended', terminalOutcome: 'Succeeded' as const, isTerminal: true },
+    identity: { source: 'SoulseekPeer', username: username, direction: 'Download', filename: `${transferId}.bin` },
+    status: { canCancel: false, canRetry: false, canTryNext: false, attemptCount: 0, phase: 'Ended', terminalOutcome: 'Succeeded' as const, isTerminal: true },
     progress: { totalBytes: -1, bytesTransferred: 0 }
   }) as TransferStateDto;
   const old = row('old', 'Peer', 1);
@@ -532,7 +532,7 @@ it('merges exact changes without hiding fetched rows, losing order or regressing
     createdAtUtc: new Date(seconds * 1000).toISOString(),
     revision,
     identity: {direction: 'Download',  source: 'SoulseekPeer' },
-    status: { canCancel: false, canRetry: false, attemptCount: 0, isTerminal: false, terminalOutcome: 'None', phase: 'QueuedLocally' },
+    status: { canCancel: false, canRetry: false, canTryNext: false, attemptCount: 0, isTerminal: false, terminalOutcome: 'None', phase: 'QueuedLocally' },
     progress: { totalBytes: -1, bytesTransferred: 0 }
   }) as TransferStateDto;
   const previous = [row('recent', 4), row('changed', 3, 4), row('removed', 2)];
@@ -554,14 +554,14 @@ it.each(['live', 'retained'])('renders planned nested paths for a custom directo
     transferId: 'nested',
     revision: 1,
     createdAtUtc: '2026-10-25T00:00:00Z',
-    identity: { source: 'SoulseekPeer', direction: 'Download', username: 'Peer', remotePath: 'Shares\\Album\\Artwork\\cover.jpg', groupRef: 'selection', groupDisplayPath: 'My selection', groupRelativePath: 'Artwork/cover.jpg' },
-    status: { canCancel: false, canRetry: false, attemptCount: 0, phase: 'Ended', terminalOutcome: 'Succeeded' as const, isTerminal: true },
+    identity: { source: 'SoulseekPeer', direction: 'Download', username: 'Peer', filename: 'Shares\\Album\\Artwork\\cover.jpg', groupRef: 'selection', groupDisplayPath: 'My selection', groupRelativePath: 'Artwork/cover.jpg' },
+    status: { canCancel: false, canRetry: false, canTryNext: false, attemptCount: 0, phase: 'Ended', terminalOutcome: 'Succeeded' as const, isTerminal: true },
     progress: { totalBytes: 10, bytesTransferred: 10 }
   } as TransferStateDto;
   const live = { createdAtUtc: '2026-09-10T00:00:00Z',  transferId: history.transferId, revision: 1,
-    identity: { direction: history.identity.direction, source: "SoulseekPeer", username: history.identity.username, remotePath: history.identity.remotePath,
+    identity: { direction: history.identity.direction, source: "SoulseekPeer", username: history.identity.username, filename: history.identity.filename,
       groupRef: history.identity.groupRef, groupDisplayPath: history.identity.groupDisplayPath, groupRelativePath: history.identity.groupRelativePath },
-    status: { canCancel: false, canRetry: false, phase: 'Ended', attemptCount: 1, isTerminal: true, terminalOutcome: 'Succeeded' },
+    status: { canCancel: false, canRetry: false, canTryNext: false, phase: 'Ended', attemptCount: 1, isTerminal: true, terminalOutcome: 'Succeeded' },
     progress: { totalBytes: 10, bytesTransferred: 10 }, scheduling: { requestedAtUtc: history.createdAtUtc },
   } as TransferStateDto;
   const folder = buildTransferGroups(source === 'retained' ? [history] : [], source === 'live' ? [live] : [], 'download')[0]!.items[0]!;
@@ -576,9 +576,9 @@ it.each(['live', 'retained'])('renders planned nested paths for a custom directo
 it('groups fallback providers independently and presents their titles without inventing peers', () => {
   const rows = ['Provider A', 'Provider B'].map((provider, index): TransferStateDto => ({
     transferId: String(index), revision: 1, createdAtUtc: new Date(index).toISOString(),
-    identity: { direction: 'Download', source: 'Fallback', username: null, remotePath: 'opaque-id',
+    identity: { direction: 'Download', source: 'Fallback', username: null, filename: 'opaque-id',
       fallback: { provider, title: 'Source title', reference: 'opaque-id' } },
-    status: { canCancel: false, canRetry: false, phase: 'Starting', isTerminal: false, attemptCount: 1 },
+    status: { canCancel: false, canRetry: false, canTryNext: false, phase: 'Starting', isTerminal: false, attemptCount: 1 },
     scheduling: { requestedAtUtc: new Date(0).toISOString(), startedAtUtc: new Date(0).toISOString() },
     progress: { bytesTransferred: 0, totalBytes: 0 },
   }));

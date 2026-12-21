@@ -75,11 +75,33 @@ jobs:
     - name: Restore and build
       run: |
         dotnet restore --locked-mode
-        dotnet build --no-restore --configuration Release --nologo -p:OpenApiGenerateDocuments=false
+        dotnet build --no-restore --configuration Release --nologo
     - name: Check generated files are current
       run: |
-        git add -- Sockseek.Cli/Help.Content.cs nix/settings.json
+        git add -- Sockseek.Cli/Help.Content.cs nix/settings.json docs/openapi.json
         git diff --cached --exit-code
+    # Stable endpoints break only in a new major version, from the final 4.0 release on
+    # (docs/pages/reference/api.md). The severity file fits oasdiff's rules to that promise.
+    - name: Check API compatibility with the last release
+      env:
+        OASDIFF: https://github.com/oasdiff/oasdiff/releases/download/v1.46.0/oasdiff_1.46.0_linux_amd64.tar.gz
+        OASDIFF_SHA256: f426537c8798109d096d2b72e63b02bfcc1de03f3b732c215032b872f76b39c9
+      run: |
+        tags=$(git ls-remote --tags --refs origin)
+        release=$(sed 's|.*refs/tags/||' <<< "$tags" | grep -xE 'v([4-9]|[1-9][0-9]+)\.[0-9]+\.[0-9]+' | sort -V | tail -1)
+        [ -n "$release" ] || { echo "No final release to compare with yet."; exit 0; }
+        git fetch --depth=1 --quiet origin "refs/tags/$release"
+        # Leave out what is experimental: endpoints, parameters and fields.
+        stable='def kept: (type == "object" and .["x-stability-level"] == "alpha") | not;
+          walk(if type == "object" then with_entries(select(.value | kept)) elif type == "array" then map(select(kept)) else . end)'
+        git show FETCH_HEAD:docs/openapi.json | jq "$stable" > "$RUNNER_TEMP/released-api.json"
+        jq "$stable" docs/openapi.json > "$RUNNER_TEMP/current-api.json"
+        curl -fsSL --retry 3 "$OASDIFF" -o "$RUNNER_TEMP/oasdiff.tar.gz"
+        echo "$OASDIFF_SHA256  $RUNNER_TEMP/oasdiff.tar.gz" | sha256sum -c --quiet
+        tar -xzf "$RUNNER_TEMP/oasdiff.tar.gz" -C "$RUNNER_TEMP" oasdiff
+        echo "Comparing with $release"
+        "$RUNNER_TEMP/oasdiff" breaking "$RUNNER_TEMP/released-api.json" "$RUNNER_TEMP/current-api.json" \
+          --severity-levels .github/api-compatibility.txt --fail-on MISSING-VERSION-BUMP
     - name: Publish and serve the embedded WebUI
       run: |
         dotnet publish Sockseek.Cli -c Release --use-current-runtime --no-self-contained -p:PublishSingleFile=true -p:OpenApiGenerateDocuments=false -o artifacts/ci-publish

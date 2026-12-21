@@ -29,6 +29,7 @@ namespace Sockseek.Core.Jobs;
         JobFailureReason FailureReason,
         string? FailureMessage,
         string? FailureDetail,
+        bool CanTryNext = false,
         long Revision = 0);
 
     public readonly record struct JobStateTransition(JobStateSnapshot Before, JobStateSnapshot After)
@@ -92,11 +93,12 @@ namespace Sockseek.Core.Jobs;
         public abstract JobSnapshotKind Kind { get; }
         internal virtual IReadOnlyList<Job> Children => [];
 
-        public void AssignWorkflow(Guid workflowId)
+        public void AssignSubmission(Guid workflowId, Guid submissionId)
         {
             WorkflowId = workflowId;
+            SubmissionId = submissionId;
             var children = Children;
-            for (int i = 0; i < children.Count; i++) children[i].AssignWorkflow(workflowId);
+            for (int i = 0; i < children.Count; i++) children[i].AssignSubmission(workflowId, submissionId);
         }
 
         public Guid WorkflowId { get; set; } = Guid.NewGuid();
@@ -242,9 +244,9 @@ namespace Sockseek.Core.Jobs;
         /// therefore waits in its peer's queue instead of going stale, keeps
         /// downloading a folder's other files after one fails, leaves an
         /// incomplete folder in place by default, and uses the selection layout.
+        /// An --interactive pick is deliberately not one: the user is at the prompt, so
+        /// it gives up on a stalled peer and returns to the picker for another choice.
         /// </summary>
-        // TODO [BEHAVIOUR]: Decide whether an --interactive pick is hand-picked. Today it is
-        // not (see ManualMusicExecution_CancellationRetiresButFailedAlbumCanRetry).
         public bool IsHandPicked => SelectionSource is not null;
         /// <summary>
         /// Search with Soulseek's wishlist message, which the server paces by its own
@@ -307,6 +309,9 @@ namespace Sockseek.Core.Jobs;
         public JobFailureReason FailureReason => StateSnapshot.FailureReason;
         public string? FailureMessage => StateSnapshot.FailureMessage;
         public string? FailureDetail => StateSnapshot.FailureDetail;
+
+        /// <summary>Another source is left if the user gives up on the one being downloaded from.</summary>
+        public bool CanTryNext => StateSnapshot.CanTryNext;
 
         public JobStateSnapshot StateSnapshot { get { lock (stateGate) return state; } }
 
@@ -378,8 +383,6 @@ namespace Sockseek.Core.Jobs;
 
         public void Fail(JobFailureReason reason, string? message = null, string? detail = null)
         {
-            if (reason == JobFailureReason.Cancelled)
-                throw new ArgumentException("Use SetCancelled(source) for cancellation terminal state.", nameof(reason));
             ApplyStateTransition(current => Terminal(current, JobTerminalOutcome.Failed) with
                 { FailureReason = reason, FailureMessage = message, FailureDetail = detail });
         }
@@ -391,23 +394,25 @@ namespace Sockseek.Core.Jobs;
             ApplyStateTransition(current => Terminal(current, JobTerminalOutcome.Cancelled) with
             {
                 CancellationSource = current.CancellationSource == JobCancellationSource.None ? source : current.CancellationSource,
-                FailureReason = JobFailureReason.Cancelled, FailureMessage = message, FailureDetail = detail,
+                FailureReason = JobFailureReason.None, FailureMessage = message, FailureDetail = detail,
             });
         }
 
-        public void UpdateActivity(JobActivityPhase phase, DateTimeOffset? untilUtc = null)
+        /// <param name="canTryNext">Left out, it is kept while the download goes on.</param>
+        public void UpdateActivity(JobActivityPhase phase, DateTimeOffset? untilUtc = null, bool? canTryNext = null)
             => ApplyStateTransition(current => current.LifecycleState == JobLifecycleState.Terminal ? current : current with
             {
                 LifecycleState = phase == JobActivityPhase.None || current.LifecycleState == JobLifecycleState.AwaitingSelection
                     ? current.LifecycleState : JobLifecycleState.Running,
                 ActivityPhase = phase, ActivityUntilUtc = phase == JobActivityPhase.None ? null : untilUtc,
+                CanTryNext = phase == JobActivityPhase.Downloading && (canTryNext ?? current.CanTryNext),
             });
 
         public void SetAwaitingSelection()
             => ApplyStateTransition(current => current.LifecycleState == JobLifecycleState.Terminal ? current : current with
             {
                 LifecycleState = JobLifecycleState.AwaitingSelection, ActivityPhase = JobActivityPhase.None,
-                ActivityUntilUtc = null, TerminalOutcome = JobTerminalOutcome.None, SkipReason = JobSkipReason.None,
+                ActivityUntilUtc = null, CanTryNext = false, TerminalOutcome = JobTerminalOutcome.None, SkipReason = JobSkipReason.None,
             });
 
         public virtual void SetDone()
@@ -440,7 +445,7 @@ namespace Sockseek.Core.Jobs;
             => current with
             {
                 LifecycleState = JobLifecycleState.Terminal, ActivityPhase = JobActivityPhase.None,
-                ActivityUntilUtc = null, TerminalOutcome = outcome, SkipReason = JobSkipReason.None,
+                ActivityUntilUtc = null, CanTryNext = false, TerminalOutcome = outcome, SkipReason = JobSkipReason.None,
             };
 
         // Subclasses declare their default; callers can override with CanBeSkippedOverride.

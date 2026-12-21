@@ -233,7 +233,7 @@ public class DaemonClientStoreTests
         {
             LifecycleState = JobLifecycleState.Running,
             TerminalOutcome = JobTerminalOutcome.None,
-            FailureReason = null,
+            FailureReason = JobFailureReason.None,
             FailureMessage = null,
             HasFailureDetail = false,
         };
@@ -259,7 +259,7 @@ public class DaemonClientStoreTests
         var current = store.GetJob(jobId);
         Assert.IsNotNull(current);
         Assert.AreEqual(JobLifecycleState.Running, current.Lifecycle.LifecycleState);
-        Assert.IsNull(current.Lifecycle.FailureReason);
+        Assert.AreEqual(JobFailureReason.None, current.Lifecycle.FailureReason);
         Assert.IsNull(current.Lifecycle.FailureMessage);
         Assert.IsFalse(current.Lifecycle.HasFailureDetail);
     }
@@ -363,8 +363,8 @@ public class DaemonClientStoreTests
             new TransferIdentityFieldsDto(
                 jobId,
                 workflowId,
-                "Download",
-                "SoulseekPeer",
+                TransferDirection.Download,
+                TransferSource.SoulseekPeer,
                 "user",
                 "music\\track.mp3",
                 "candidate"),

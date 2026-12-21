@@ -1,6 +1,6 @@
 import type { Schema } from '../../api/types';
 
-export function audioAttributes(file?: Partial<Pick<Schema<'FileMetadataDto'>, 'bitRate' | 'sampleRate' | 'bitDepth' | 'length'>> | null): AudioAttributes | undefined {
+export function audioAttributes(file?: Partial<Pick<Schema<'FileMetadataDto'>, 'bitrate' | 'sampleRate' | 'bitDepth' | 'length'>> | null): AudioAttributes | undefined {
   if (!file) return undefined;
   const optionalNumber = (value: number | null | undefined): number | undefined => {
     if (value == null) return undefined;
@@ -8,7 +8,7 @@ export function audioAttributes(file?: Partial<Pick<Schema<'FileMetadataDto'>, '
     return Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined;
   };
   const audio = {
-    bitrateKbps: optionalNumber(file.bitRate),
+    bitrateKbps: optionalNumber(file.bitrate),
     sampleRateHz: optionalNumber(file.sampleRate),
     bitDepth: optionalNumber(file.bitDepth),
     lengthSeconds: optionalNumber(file.length),
@@ -133,12 +133,20 @@ export function folderSources(files: readonly FolderItemFile[], filesComplete: b
   for (const member of files) {
     const source = member.transfer;
     peer ??= source?.target?.username ?? source?.record?.identity.username ?? undefined;
-    const remote = source?.target?.filename ?? source?.record?.identity.remotePath ?? member.sourcePath;
+    const remote = source?.target?.filename ?? source?.record?.identity.filename ?? member.sourcePath;
     if (remote == null) { complete = false; continue; }
     const separator = Math.max(remote.lastIndexOf('\\'), remote.lastIndexOf('/'));
     folders.add(separator < 0 ? '(peer root)' : remote.slice(0, separator) || remote.slice(0, 1));
   }
   return { folders: [...folders], peer, complete };
+}
+
+/** The job that can give up on a download's source for another: the album its folder belongs to, or else its own song. */
+export function nextSourceJob(transfer: TransferPresentation | undefined, of: 'album' | 'song'): string | undefined {
+  if (!transfer?.record?.status.canTryNext) return undefined;
+  const { groupRef, groupKind, jobId } = transfer.record.identity;
+  const album = groupKind === 'Directory' ? groupRef : null;
+  return (of === 'album' ? album : album ? null : jobId) ?? undefined;
 }
 
 /** Active without moving bytes: connecting to the peer, finalizing the output, or retrying. */

@@ -752,7 +752,7 @@
     ];
   }
   function fileResultMenu(file: Schema<'SearchViewFileDto'>, ref: string, parentRef?: string): MenuEntries {
-    return resultMenu({ target: { ref: parentRef ? [ref] : ref, parentRef }, username: file.peer.username, path: file.remoteFilename, folder: false, locked: file.visibility === 'Locked',
+    return resultMenu({ target: { ref: parentRef ? [ref] : ref, parentRef }, username: file.username, path: file.filename, folder: false, locked: file.visibility === 'Locked',
       selected: isselected(ref, parentRef), select: selected => parentRef ? ontoggle([ref], selected, parentRef) : ontoggle(ref, selected) });
   }
 
@@ -798,7 +798,7 @@
     const result: FolderItemFile = {
       id: file.ref,
       relativePath: path,
-      sourcePath: file.remoteFilename,
+      sourcePath: file.filename,
       locked: file.visibility === 'Locked',
       sizeBytes: Number(file.file.size),
       audio: audio(file.file),
@@ -841,7 +841,7 @@
   }
 
   function peerName(row: OrdinaryRow): string {
-    return row.value.peer.username;
+    return row.kind === 'file' ? row.value.username : row.value.ref.username;
   }
 
   function preference(row: OrdinaryRow): Schema<'SearchPreferenceTier'> {
@@ -955,9 +955,9 @@
 
 <svelte:window onkeydown={windowKeydown} onpointerdown={windowPointerDown} />
 
-{#snippet groupPeerSummary(peer: Schema<'PeerInfoDto'>, pattern: RegExp | undefined)}
+{#snippet groupPeerSummary(username: string, peer: Schema<'PeerInfoDto'>, pattern: RegExp | undefined)}
   <div class="group-peer-summary">
-    <span class="group-peer-username"><UsernameLink highlight={pattern} username={peer.username} actions={userActions} /></span>
+    <span class="group-peer-username"><UsernameLink highlight={pattern} {username} actions={userActions} /></span>
     <PeerStats {peer} />
   </div>
 {/snippet}
@@ -1001,12 +1001,12 @@
   {#if row.kind === 'track-group'}
     {@const representative = trackRepresentative(row.ref, row.value.representative)}
     <section class:selected={isselected(row.ref)} class="panel group-result-group skip-offscreen" data-keyboard-item={row.ref} data-range-disabled={representative.visibility === 'Locked' || undefined} tabindex="-1"
-      use:contextMenu={() => resultMenu({ target: { ref: row.ref }, username: representative.peer.username, path: representative.remoteFilename, folder: false,
+      use:contextMenu={() => resultMenu({ target: { ref: row.ref }, username: representative.username, path: representative.filename, folder: false,
         locked: representative.visibility === 'Locked', selected: isselected(row.ref), select: selected => ontoggle(row.ref, selected),
         more: [Number(row.value.optionCount) > 1 && { label: 'Choose another option…', onselect: () => onopenoptions(row.ref) }] })}>
       <header class="group-result-header">
         {@render groupHeaderToggle(row, selectionReadOnly || representative.visibility === 'Locked', `${isselected(row.ref) ? 'Deselect' : 'Select'} ${row.value.query.title ?? 'track'}`, isselected(row.ref))}
-        <div class="group-result-source">{@render groupPeerSummary(representative.peer, highlight)}</div>
+        <div class="group-result-source">{@render groupPeerSummary(representative.username, representative.peer, highlight)}</div>
         {@render groupOptionControls(row.ref, row.value.optionCount)}
       </header>
       {#if viewState.optionSteps.get(row.ref)?.error}<div class="resource-state-notice unavailable" role="alert">Could not load option: {viewState.optionSteps.get(row.ref)?.error?.message}</div>{/if}
@@ -1021,7 +1021,7 @@
           {#if viewState.chosenOptions.get(row.ref)?.stale}<button class="button" type="button" onclick={() => onopenoptions(row.ref)}>Choose another</button>{/if}
         </div>
       {/if}
-      <FileItemCard {highlight} path={representative.remoteFilename} sizeBytes={Number(representative.file.size)} audio={audio(representative.file)} locked={representative.visibility === 'Locked'} selected={isselected(row.ref)} selectable={!rowsReadOnly} onselect={(checked) => ontoggle(row.ref, checked)} />
+      <FileItemCard {highlight} path={representative.filename} sizeBytes={Number(representative.file.size)} audio={audio(representative.file)} locked={representative.visibility === 'Locked'} selected={isselected(row.ref)} selectable={!rowsReadOnly} onselect={(checked) => ontoggle(row.ref, checked)} />
     </section>
   {:else}
     {@const chosenDirectory = albumDirectory(row.ref, row.value.representative)}
@@ -1031,12 +1031,12 @@
     {@const totals = directoryTotals(directory)}
     {@const retrieval = viewState.retrievals.get(directory.ref.ref)}
     <section class:selected={albumFull(row.ref)} class:partial={albumPartial(row.ref)} class="panel group-result-group skip-offscreen" style:--files={files.length} data-keyboard-item={row.ref} data-range-disabled={directory.visibility === 'Locked' || undefined} tabindex="-1"
-      use:contextMenu={() => resultMenu({ target: { ref: row.ref }, username: directory.peer.username, path: directory.ref.folderPath, folder: true,
+      use:contextMenu={() => resultMenu({ target: { ref: row.ref }, username: directory.ref.username, path: directory.ref.folderPath, folder: true,
         locked: directory.visibility === 'Locked', selected: albumFull(row.ref), select: selected => ontoggle(row.ref, selected),
         more: [Number(row.value.optionCount) > 1 && { label: 'Choose another option…', onselect: () => onopenoptions(row.ref) }] })}>
       <header class="group-result-header">
         {@render groupHeaderToggle(row, selectionReadOnly || directory.visibility === 'Locked', `${albumFull(row.ref) ? 'Deselect' : 'Select'} ${row.value.query.album ?? 'album'}`, albumFull(row.ref), Number(directory.audioFileCount))}
-        <div class="group-result-source">{@render groupPeerSummary(directory.peer, highlight)}</div>
+        <div class="group-result-source">{@render groupPeerSummary(directory.ref.username, directory.peer, highlight)}</div>
         {@render groupOptionControls(row.ref, row.value.optionCount)}
       </header>
       {#if viewState.optionSteps.get(row.ref)?.error}<div class="resource-state-notice unavailable" role="alert">Could not load option: {viewState.optionSteps.get(row.ref)?.error?.message}</div>{/if}
@@ -1333,7 +1333,7 @@
                 {#if row.kind === 'file'}
                   <FileItemCard {highlight}
                     keyboardKey={row.ref} skipOffscreen
-                    path={row.value.remoteFilename}
+                    path={row.value.filename}
                     sizeBytes={Number(row.value.file.size)}
                     audio={audio(row.value.file)}
                     locked={row.value.visibility === 'Locked'}
@@ -1344,7 +1344,7 @@
                     menu={() => fileResultMenu(row.value, row.ref)}
                   >
                     {#snippet header()}
-                      <UsernameLink {highlight} username={row.value.peer.username} actions={userActions} />
+                      <UsernameLink {highlight} username={row.value.username} actions={userActions} />
                       <PeerStats peer={row.value.peer} />
                     {/snippet}
                   </FileItemCard>
@@ -1358,7 +1358,7 @@
             {@const first = group.rows[0]}
             {@const peer = first.value.peer}
             {@const noun = genericMode ? (group.rows.some(row => row.kind === 'directory' && !row.value.ref.folderPath) ? 'group' : 'directory') : 'result'}
-            <PeerItemGroup {highlight} {peer}
+            <PeerItemGroup {highlight} username={peerName(first)} {peer}
               cardCount={group.rows.length}
               fileCount={group.rows.reduce((count, row) => count + (row.kind === 'file' ? 1 : viewState.directoryFiles.get(row.ref)?.items.length ?? 1), 0)}
               itemNoun={noun}
@@ -1369,7 +1369,7 @@
                   {#if row.kind === 'file'}
                     <FileItemCard {highlight}
                       keyboardKey={row.ref} skipOffscreen
-                      path={row.value.remoteFilename}
+                      path={row.value.filename}
                       sizeBytes={Number(row.value.file.size)}
                       audio={audio(row.value.file)}
                       locked={row.value.visibility === 'Locked'}
@@ -1417,13 +1417,13 @@
                         selected: (path) => isfolderselected(row.ref, path, true) && !(path ? partialPaths.has(path) : partialPaths.size),
                         include: (path) => onselectfolder(row.ref, path, true, true),
                       } : undefined}
-                      menu={() => resultMenu({ target: { ref: row.ref }, username: row.value.peer.username, path: row.value.ref.folderPath, folder: true,
+                      menu={() => resultMenu({ target: { ref: row.ref }, username: row.value.ref.username, path: row.value.ref.folderPath, folder: true,
                         locked: row.value.visibility === 'Locked', selected: folderSelection.selected, select: selected => ontoggle(row.ref, selected),
                         more: [Boolean(row.value.ref.folderPath) && row.value.retrievalState !== 'Complete' && !retrieval?.loading
                           && { label: 'Load full contents', onselect: () => onretrievedirectory(row.ref) }] })}
                       folderMenu={(path, folder) => resultMenu({
                         target: genericMode ? { ref: folder.relativePath, parentRef: row.ref, folder: true } : { ref: folder.fileIds, parentRef: row.ref },
-                        username: row.value.peer.username, path: path ?? '', folder: true, locked: !folder.fileIds.length,
+                        username: row.value.ref.username, path: path ?? '', folder: true, locked: !folder.fileIds.length,
                         selected: folder.selected, select: folder.select })}
                       fileMenu={(file) => { const child = children?.items.find(child => child.file.ref === file.id)?.file ?? row.value.bestChild;
                         return child.ref === file.id ? fileResultMenu(child, file.id, row.ref) : []; }}
@@ -1434,7 +1434,7 @@
           {/each}
           {#if pending.length}
             <div class="peer-sizers" aria-hidden="true" inert>
-              {#each pending as group (group.key)}<PeerItemGroup sizer peer={group.rows[0].value.peer} {userActions} />{/each}
+              {#each pending as group (group.key)}<PeerItemGroup sizer username={peerName(group.rows[0])} peer={group.rows[0].value.peer} {userActions} />{/each}
             </div>
           {/if}
         </div>
@@ -1497,16 +1497,15 @@
           <EmptyState class="search-results-empty" title="No matching options" />
         {/if}
         {#each panel.items as option (option.ref)}
-          {@const peer = option.value.peer}
           <div class:current={(currentChoice(panel.groupRef)?.ref ?? panel.representativeRef) === option.ref} class="group-option">
             <div class="group-option-toolbar">
-              {@render groupPeerSummary(peer, optionHighlight)}
+              {@render groupPeerSummary(option.kind === 'track' ? option.value.username : option.value.ref.username, option.value.peer, optionHighlight)}
               <button type="button" class="button group-use-option" disabled={selectionReadOnly || option.value.visibility === 'Locked'} onclick={() => onchooseoption(panel.groupRef, option)}>Use this option</button>
             </div>
             <div class="group-option-card-wrap">
               {#if option.kind === 'track'}
-                <button type="button" class="group-option-card-picker" disabled={selectionReadOnly || option.value.visibility === 'Locked'} aria-label={`Use ${option.value.remoteFilename}`} onclick={() => onchooseoption(panel.groupRef, option)}></button>
-                <FileItemCard highlight={optionHighlight} path={option.value.remoteFilename} sizeBytes={Number(option.value.file.size)} audio={audio(option.value.file)} locked={option.value.visibility === 'Locked'} />
+                <button type="button" class="group-option-card-picker" disabled={selectionReadOnly || option.value.visibility === 'Locked'} aria-label={`Use ${option.value.filename}`} onclick={() => onchooseoption(panel.groupRef, option)}></button>
+                <FileItemCard highlight={optionHighlight} path={option.value.filename} sizeBytes={Number(option.value.file.size)} audio={audio(option.value.file)} locked={option.value.visibility === 'Locked'} />
               {:else}
                 {@const children = viewState.directoryFiles.get(option.ref)}
                 {@const directory = children?.directorySummary ?? option.value}

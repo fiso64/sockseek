@@ -6,7 +6,7 @@
   import RelativeTime from '../../components/RelativeTime.svelte';
   import { contextMenu, copyEntry, type MenuEntries } from '../../lib/menu.svelte';
   import { canDeleteSubmission } from './deletion';
-  import { runAgainEntry } from './job-menu';
+  import { runAgainEntry, tryNextEntry } from './job-menu';
   import { jobKindLabel, jobKindMark, jobName, jobTypeLine } from './kind';
   import { automaticJobCountStats, jobRowFact, jobRowProgressPercent, searchJobStats } from './list-stats';
   import { jobOutcomeDetail, jobStatusLabel, jobStatusClass } from './status';
@@ -106,6 +106,7 @@
       '-',
       copyEntry('Copy title', title),
       '-',
+      job && live && tryNextEntry(job),
       job && live && oncancel && job.lifecycle.canCancel && { label: 'Cancel', danger: true, onselect: () => oncancel(job) },
       ...(menuEnd?.() ?? []),
       !(job && live && oncancel && job.lifecycle.canCancel) && !remove && identity && live && ondelete && canDeleteSubmission(identity)

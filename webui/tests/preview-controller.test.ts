@@ -184,7 +184,7 @@ it('opens a small review and only the first structural page of a large review', 
   const controller = new PreviewController(new Api());
   let latest: PreviewState | undefined;
   controller.subscribe((state) => { latest = state; });
-  await controller.create({ job: { kind: 'Song', songQuery: { artist: null, title: 'Song', album: null, uri: null, length: null, artistMaybeWrong: false } } });
+  await controller.create({ job: { kind: 'Song', songQuery: { artist: null, title: 'Song', album: null, uri: null, length: null, artistMaybeWrong: false }, downloadAgain: false } });
   expect(reads).toEqual([null, 'root', 'list']);
   expect(latest?.branches.get('list')?.items[0]?.ref).toBe('song');
   await controller.create(request);

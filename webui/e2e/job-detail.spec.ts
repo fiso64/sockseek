@@ -8,7 +8,7 @@ import { basename, join } from 'node:path';
 test('opens a CLI print-results run as searchable results on navigation and reload', async ({ page, daemon }) => {
   await daemon.command('music-search');
   const response = await page.request.post('/api/jobs', { data: jobRequest('Song', {
-    songQuery: { title: 'Fixture song', artistMaybeWrong: false }, options: { downloadSettings: { printOption: 6 } },
+    songQuery: { title: 'Fixture song', artistMaybeWrong: false }, options: { downloadSettings: { runMode: 'SearchOnly' } },
   }) });
   expect(response.status()).toBe(202);
   const job = await response.json() as Schema<'JobSummaryDto'>;
@@ -175,21 +175,16 @@ test('removes a terminal user root from detail, preserving rejected actions and 
     if (route.request().method() !== 'DELETE' || !rejectDeletion) return route.continue();
     admitted();
     await released;
-    // Exercise the wire receipt failure path, not just a non-2xx request. The
-    // real daemon handles the successful retry below; this receipt is injected.
-    const rejected: Schema<'DeleteSubmissionResponseDto'> = {
-      submissionId: root.display.submissionId!, affectedSubmissionCount: 0,
-      affectedJobCount: 0, rejectedSubmissionCount: 1,
-      rejectionReasons: [{ reason: 'nonterminal-jobs', count: 1 }],
-    };
-    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rejected) });
+    // The real daemon handles the successful retry below; this refusal is injected.
+    const rejected: Schema<'ApiErrorDto'> = { error: 'The submission has jobs that have not finished.', code: 'submission-not-finished' };
+    return route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify(rejected) });
   });
   await remove.click();
   await admission;
   await expect(remove).toBeDisabled();
   release();
   const alert = page.getByRole('alert').filter({ hasText: 'Job action failed' });
-  await expect(alert).toContainText('nonterminal-jobs');
+  await expect(alert).toContainText('have not finished');
   await expect(page).toHaveURL(new RegExp(`/jobs/${root.jobId}$`));
   await expect(remove).toBeEnabled();
   await expect(page.locator('[data-testid="job-row"]')).toHaveCount(1);
@@ -223,8 +218,7 @@ test('does not navigate away from a new page when an earlier detail deletion fin
   await page.getByRole('button', { name: 'Overview', exact: true }).click();
   await expect(page).toHaveURL(/\/overview$/);
   release();
-  const receipt = await (await deletiond).json() as Schema<'DeleteSubmissionResponseDto'>;
-  expect(receipt.affectedSubmissionCount).toBe(1);
+  expect((await deletiond).status()).toBe(204);
   await expect(page).toHaveURL(/\/overview$/);
   await page.getByRole('button', { name: 'Downloads', exact: true }).click();
   await expect(page.locator('.search-history-row').filter({ hasText: 'Background deletion fixture' })).toHaveCount(0);
@@ -574,8 +568,8 @@ test('shows fallback stages and retained output without a fictitious peer or sta
       lifecycle: { lifecycleState: 'Running', activityPhase: 'SearchingFallback' } }),
     payload: { kind: 'Song', query: { artistMaybeWrong: false }, candidateCount: 1,
       fallback: { provider: 'Fixture provider', title: 'Source recording', reference: 'source-id' },
-      lastAttemptedFile: { peer: { username: 'Previous peer' }, target: { username: 'Previous peer', filename: 'old.flac', size: 128 } },
-      file: { reused: false, downloadPath: null, bytesTransferred: 64, fileSize: 128, progressPercent: 50 } },
+      lastAttemptedFile: { peer: {}, target: { username: 'Previous peer', filename: 'old.flac', size: 128 } },
+      file: { reused: false, downloadPath: null, bytesTransferred: 64, size: 128, progressPercent: 50 } },
     childCount: 0, sourceJobAvailable: false,
   };
   await page.route(`**/api/jobs/${jobId}`, route => route.fulfill({ json: detail }));
@@ -596,7 +590,7 @@ test('shows fallback stages and retained output without a fictitious peer or sta
   if (detail.payload?.kind !== 'Song') throw new Error('Expected song fixture');
   detail.payload.downloadSource = 'Fallback';
   detail.payload.file = { reused: false, downloadPath: '/music/actual.opus', bytesTransferred: 512,
-    fileSize: 512, progressPercent: 100 };
+    size: 512, progressPercent: 100 };
   await page.reload();
   await expect(card).toContainText('actual.opus');
   await expect(card.getByRole('button', { name: 'Complete', exact: true })).toBeVisible();

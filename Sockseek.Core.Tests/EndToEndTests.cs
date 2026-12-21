@@ -997,7 +997,7 @@ namespace Tests.EndToEnd
                 await app.RunAsync(CancellationToken.None);
 
                 var defaultFailedDir = Path.Combine(outputDir, "failed");
-                Assert.AreEqual(JobFailureReason.Cancelled, album.FailureReason);
+                Assert.AreEqual(JobTerminalOutcome.Cancelled, album.TerminalOutcome);
                 Assert.IsFalse(File.Exists(completedPath),
                     "Cancelling an incomplete album should move already-completed files out of the normal output location.");
                 Assert.IsTrue(Directory.GetFiles(defaultFailedDir, "*", SearchOption.AllDirectories)
@@ -2015,12 +2015,13 @@ namespace Tests.EndToEnd
             {
                 var engineSettings = new EngineSettings { Username = "test_user", Password = "test_pass" };
                 var record = new MemoryDownloadRecord();
-                async Task<SongJob> Run(string outputDir, bool skipExisting, string artist = "Some Artist")
+                async Task<SongJob> Run(string outputDir, bool skipExisting, string artist = "Some Artist", bool downloadAgain = false)
                 {
                     var settings = new DownloadSettings();
                     settings.Output.ParentDir = outputDir;
                     settings.Skip.SkipExisting = skipExisting;
                     var song = new SongJob(new SongQuery { Artist = artist, Title = "Some Song" });
+                    if (downloadAgain) song.CanBeSkippedOverride = false;
                     var client = LocalFilesSoulseekClient.FromLocalPaths(useTags: false, slowMode: false, failDownloads: 0, sourceRoot);
                     await using var app = new DownloadEngine(engineSettings, TestHelpers.CreateMockClientManager(client, engineSettings), record: record);
                     app.Enqueue(song, settings);
@@ -2047,6 +2048,13 @@ namespace Tests.EndToEnd
                 var forced = await Run(secondOutput, skipExisting: false);
                 Assert.IsTrue(forced.IsSuccessfulTerminal);
                 Assert.AreEqual(forced.DownloadPath, record.Rows.Values.Single().Path);
+
+                // So does a job that asks to be downloaded again, but it replaces no file.
+                File.WriteAllText(forced.DownloadPath!, "edited");
+                var requestedAgain = await Run(secondOutput, skipExisting: true, downloadAgain: true);
+                Assert.IsTrue(requestedAgain.IsSuccessfulTerminal && !requestedAgain.IsSkippedAlreadyExists);
+                Assert.IsTrue(File.Exists(requestedAgain.DownloadPath));
+                Assert.AreEqual("edited", File.ReadAllText(forced.DownloadPath!));
             }
             finally
             {

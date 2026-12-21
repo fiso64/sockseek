@@ -6,7 +6,8 @@ namespace Sockseek.Server;
 
 internal static class WebUiHosting
 {
-    public static bool Map(WebApplication app)
+    /// <summary>Serves the static files, and returns the shell to show on the web interface's own addresses, if there is one.</summary>
+    public static RequestDelegate? Map(WebApplication app)
     {
         var options = app.Services.GetRequiredService<IOptions<ServerOptions>>().Value;
         IFileProvider DirectoryFiles(string path)
@@ -44,7 +45,7 @@ internal static class WebUiHosting
         {
             if (options.WebUiDirectory != null)
                 app.Logger.LogError("Web interface unavailable: web-ui-dir {Directory} contains no index.html", options.WebUiDirectory);
-            return false;
+            return null;
         }
         using var reader = new StreamReader(index.CreateReadStream());
         string template = reader.ReadToEnd();
@@ -92,7 +93,19 @@ internal static class WebUiHosting
                 options.WebUiDirectory == null && context.Context.Request.Path.StartsWithSegments("/assets")
                     ? "public,max-age=31536000,immutable" : "no-cache",
         }));
-        app.MapFallback(Shell).AllowAnonymous().ExcludeFromDescription();
-        return true;
+        return Shell;
     }
+
+    /// <summary>
+    /// Shows the shell for addresses that match no route. A fallback route would
+    /// match every address, and hide that the API has the path but not the method
+    /// or content type.
+    /// </summary>
+    public static void UseShellFallback(this WebApplication app, RequestDelegate shell)
+        => app.Use((context, next) => context.GetEndpoint() is null
+            && (HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method))
+            && !context.Request.Path.StartsWithSegments("/api")
+            // A missing asset stays missing, but a page address can end in a username with a dot.
+            && (!Path.HasExtension(context.Request.Path.Value) || context.Request.Headers.Accept.ToString().Contains("text/html", StringComparison.OrdinalIgnoreCase))
+                ? shell(context) : next(context));
 }

@@ -10,6 +10,7 @@ internal static class UserProfileEndpoints
     public static void Map(WebApplication app)
     {
         app.MapGet("/api/users/{username}/profile", GetProfileAsync)
+            .WithName("getUserProfile")
             .MapErrors(Failure)
             .WithTags("User Browsing")
             .WithSummary("Gets a composite remote Soulseek user profile.")
@@ -19,6 +20,7 @@ internal static class UserProfileEndpoints
             .Produces<ApiErrorDto>(StatusCodes.Status503ServiceUnavailable);
 
         app.MapGet("/api/users/{username}/presence", GetPresenceAsync)
+            .WithName("getUserPresence")
             .MapErrors(Failure)
             .WithTags("User Browsing")
             .WithSummary("Observes a peer's presence without fetching profile details.")
@@ -28,6 +30,7 @@ internal static class UserProfileEndpoints
 
         app.MapGet("/api/users/history", async (PersistenceCoordinator persistence, CancellationToken ct) =>
                 (await History(persistence).ReadAsync(ct)).Select(entry => new UserHistoryEntryDto(entry.Username, entry.OpenedAt)).ToArray())
+            .WithName("listUserHistory")
             .WithTags("User Browsing")
             .WithSummary("Lists the users opened by name, newest first.")
             .WithDescription($"The history keeps the last {UserHistoryStore.Capacity} users.")
@@ -36,10 +39,11 @@ internal static class UserProfileEndpoints
         app.MapPut("/api/users/history/{username}", async (string username, PersistenceCoordinator persistence, TimeProvider time, CancellationToken ct) =>
             {
                 if (string.IsNullOrWhiteSpace(username) || username.Length > MaxUsernameLength)
-                    return Results.BadRequest(new ApiErrorDto("Enter a username.", "invalid-username"));
+                    return Results.BadRequest(new ApiErrorDto("Enter a username.", ApiErrorCodes.InvalidUsername));
                 await History(persistence).RecordAsync(username, time.GetUtcNow(), ct);
                 return Results.NoContent();
             })
+            .WithName("addUserToHistory")
             .WithTags("User Browsing")
             .WithSummary("Records a user opened by name, or moves them to the top of the history.")
             .Produces(StatusCodes.Status204NoContent)
@@ -47,13 +51,15 @@ internal static class UserProfileEndpoints
 
         app.MapDelete("/api/users/history/{username}", async (string username, PersistenceCoordinator persistence, CancellationToken ct) =>
                 await History(persistence).RemoveAsync(username, ct) ? Results.NoContent()
-                    : Results.NotFound(new ApiErrorDto("That user is not in the history.", "user-history-entry-not-found")))
+                    : Results.NotFound(new ApiErrorDto("That user is not in the history.", ApiErrorCodes.UserHistoryEntryNotFound)))
+            .WithName("removeUserFromHistory")
             .WithTags("User Browsing")
             .WithSummary("Removes a user from the history.")
             .Produces(StatusCodes.Status204NoContent)
             .Produces<ApiErrorDto>(StatusCodes.Status404NotFound);
 
         app.MapGet("/api/server/profile/picture", GetLocalPicture)
+            .WithName("getOwnProfilePicture")
             .WithTags("User Browsing")
             .WithSummary("Gets the profile picture this daemon shows to Soulseek peers.")
             .Produces<byte[]>(
@@ -64,6 +70,7 @@ internal static class UserProfileEndpoints
             .Produces<ApiErrorDto>(StatusCodes.Status404NotFound);
 
         app.MapGet("/api/users/{username}/picture", GetPictureAsync)
+            .WithName("getUserPicture")
             .MapErrors(Failure)
             .WithTags("User Browsing")
             .WithSummary("Gets a validated remote Soulseek user profile picture.")
@@ -155,7 +162,7 @@ internal static class UserProfileEndpoints
         {
             return Results.NotFound(new ApiErrorDto(
                 "The user has no available profile picture.",
-                "picture-unavailable"));
+                ApiErrorCodes.PictureUnavailable));
         }
 
         response.Headers.ETag = picture.ETag;
@@ -180,8 +187,7 @@ internal static class UserProfileEndpoints
         => exception switch
         {
             ArgumentException => Results.BadRequest(
-                new ApiErrorDto(exception.Message, "invalid-username")),
-            UserProfileUnavailableException or InvalidOperationException => Unavailable(),
+                new ApiErrorDto(ApiErrors.Text(exception), ApiErrorCodes.InvalidUsername)),
             _ => Unavailable(),
         };
 
@@ -193,7 +199,7 @@ internal static class UserProfileEndpoints
 
     private static IResult Unavailable()
         => Results.Json(
-            new ApiErrorDto("Soulseek profiles are unavailable.", "soulseek-unavailable"),
+            new ApiErrorDto("Soulseek profiles are unavailable.", ApiErrorCodes.SoulseekUnavailable),
             statusCode: StatusCodes.Status503ServiceUnavailable);
 
 }

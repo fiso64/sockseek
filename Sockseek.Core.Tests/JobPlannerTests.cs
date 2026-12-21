@@ -93,7 +93,7 @@ public sealed class JobPlannerTests
     public void SnapshotMetadataUsesFrozenSettingsAndReflectsLaterLiveEdits()
     {
         var settings = new DownloadSettings { PrintOption = PrintOption.Results | PrintOption.Full };
-        settings.AppliedProfiles.Add(new("frozen-profile", "automatic"));
+        settings.AppliedProfiles.Add(new("frozen-profile", ProfileSource.Automatic));
         var job = new SongJob(new SongQuery { Title = "Track" })
         {
             PlannedSettings = JobSettingsSnapshot.Capture(settings),
@@ -106,7 +106,7 @@ public sealed class JobPlannerTests
 
         job.Config.PrintOption = PrintOption.Jobs;
         job.Config.AppliedProfiles.Clear();
-        job.Config.AppliedProfiles.Add(new("live-profile", "automatic"));
+        job.Config.AppliedProfiles.Add(new("live-profile", ProfileSource.Automatic));
         var live = CoreSnapshotFactory.CreateJob(job, 2);
         Assert.AreEqual(PrintOption.Jobs, live.PrintOption);
         Assert.AreEqual(PrintOption.Jobs, CoreSnapshotFactory.CreateJobReference(job, 2).PrintOption);
@@ -121,7 +121,7 @@ public sealed class JobPlannerTests
     public void PendingJobSnapshotsStayCompactAndPreserveSettingsMetadata()
     {
         var settings = new DownloadSettings { PrintOption = PrintOption.Results | PrintOption.Full };
-        settings.AppliedProfiles.Add(new("fixture-profile", "automatic"));
+        settings.AppliedProfiles.Add(new("fixture-profile", ProfileSource.Automatic));
         var shared = JobSettingsSnapshot.Capture(settings);
         var jobs = Enumerable.Range(0, 10_000).Select(index => (Job)new SongJob(
             new SongQuery { Title = $"Track {index:D5}" }) { PlannedSettings = shared }).ToList();
@@ -207,7 +207,7 @@ public sealed class JobPlannerTests
         Assert.AreEqual(250, fromProfile.Search.NecessaryCond.MinBitrate);
         Assert.IsFalse(fromProfile.Search.PreferredCond.StrictTitle);
         Assert.AreNotEqual(777, fromProfile.Search.MaxStaleTime);
-        Assert.Contains(new AppliedProfile("lists", "inherited"), fromProfile.AppliedProfiles);
+        Assert.Contains(new AppliedProfile("lists", ProfileSource.Inherited), fromProfile.AppliedProfiles);
     }
 
     [TestMethod]

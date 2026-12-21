@@ -98,7 +98,7 @@ public sealed class ChatRooms : IDisposable
     }
 
     public async Task<PageDto<ChatRoomSummaryDto>> GetRoomSummariesAsync(
-        string? stateFilter,
+        ChatRoomFilter? stateFilter,
         string? cursor,
         int limit,
         CancellationToken cancellationToken)
@@ -808,7 +808,7 @@ public sealed class ChatRooms : IDisposable
         IReadOnlyCollection<string> operators)
         => new(
             user.Username,
-            user.Status.ToString(),
+            user.Status.ToServer(),
             owner is not null
                 && ChatIdentity.ValidateUsername(owner) == ChatIdentity.ValidateUsername(user.Username),
             operators.Any(item =>
@@ -901,17 +901,16 @@ public sealed class ChatRooms : IDisposable
         }
     }
 
-    private static Func<ChatRoomSummaryDto, bool> CreateRoomStateFilter(string? state)
-        => state?.Trim().ToLowerInvariant() switch
+    private static Func<ChatRoomSummaryDto, bool> CreateRoomStateFilter(ChatRoomFilter? state)
+        => state switch
         {
-            null or "" => static _ => true,
-            "desired" => static room => room.Desired,
-            // Rooms kept or occupied now, or whose join or leave failed; a left room stays known for its history.
-            "current" => static room => room.Desired || room.Phase is ChatRoomJoinPhase.Joined
+            null => static _ => true,
+            ChatRoomFilter.Desired => static room => room.Desired,
+            ChatRoomFilter.Current => static room => room.Desired || room.Phase is ChatRoomJoinPhase.Joined
                 or ChatRoomJoinPhase.Joining or ChatRoomJoinPhase.Leaving or ChatRoomJoinPhase.Failed,
-            "joined" => static room => room.Phase == ChatRoomJoinPhase.Joined,
-            "failed" => static room => room.Phase == ChatRoomJoinPhase.Failed,
-            "disconnected" => static room => room.Phase == ChatRoomJoinPhase.Disconnected,
+            ChatRoomFilter.Joined => static room => room.Phase == ChatRoomJoinPhase.Joined,
+            ChatRoomFilter.Failed => static room => room.Phase == ChatRoomJoinPhase.Failed,
+            ChatRoomFilter.Disconnected => static room => room.Phase == ChatRoomJoinPhase.Disconnected,
             _ => throw new ArgumentException("Invalid room state filter."),
         };
 

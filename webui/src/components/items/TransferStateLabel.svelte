@@ -69,7 +69,7 @@
     const peer = transfer.target?.username ?? row?.identity.username ?? group?.key.username ?? sources.peer;
     const terminal = job ? job.lifecycle.lifecycleState === 'Terminal' : row?.status.isTerminal;
     const bytes = row?.progress.bytesTransferred ?? file?.bytesTransferred ?? directory?.bytesTransferred ?? group?.transferredBytes;
-    const reportedTotal = file?.fileSize ?? (directory?.unknownFileSizeCount === 0 ? directory.totalKnownBytes : undefined) ?? row?.progress.totalBytes ?? (group && Number(group.unknownTotalCount) === 0 ? group.knownTotalBytes : sizeBytes);
+    const reportedTotal = file?.size ?? (directory?.unknownFileSizeCount === 0 ? directory.totalKnownBytes : undefined) ?? row?.progress.totalBytes ?? (group && Number(group.unknownTotalCount) === 0 ? group.knownTotalBytes : sizeBytes);
     const total = reportedTotal != null && Number(reportedTotal) >= 0 ? reportedTotal : undefined;
     const details: { title: string; fields: Field[] }[] = [
       { title: 'Transfer', fields: [
@@ -80,7 +80,7 @@
         ['Provider', fallback?.provider],
         ['Source title', fallback?.title ?? undefined],
         ['Source reference', fallback?.reference ?? undefined],
-        [files ? 'Folder' : 'Remote path', fallback ? undefined : files ? path : transfer.target?.filename ?? row?.identity.remotePath ?? path],
+        [files ? 'Folder' : 'Remote path', fallback ? undefined : files ? path : transfer.target?.filename ?? row?.identity.filename ?? path],
         [sources.complete ? remoteFolders.length === 1 ? 'Remote folder' : 'Remote folders' : 'Remote folders (loaded files)', remoteFolders.length ? remoteFolders.join('\n') : undefined],
         [job?.lifecycle.skipReason !== 'AlreadyExists' ? 'Local path'
           : (file?.existingFileSource ?? directory?.existingFileSource) === 'DownloadRecord' ? 'Downloaded to' : 'Existing path', localPath ?? undefined],
