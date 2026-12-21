@@ -225,6 +225,13 @@ button.menu-item.submenu-trigger { display: flex; align-items: center; justify-c
   box-shadow: var(--progress-shadow);
   transition: width 180ms ease-out;
 }
+/* Several outcomes in one track: each segment is a share, in its status's colour. */
+.progress-track.segmented { display: flex; gap: 2px; }
+.progress-track.segmented > i { flex: none; border-radius: 0; }
+.progress-track.segmented > .complete { background-color: var(--status-complete); }
+.progress-track.segmented > .skipped { background-color: var(--faint); }
+.progress-track.segmented > .failed { background-color: var(--status-failed); }
+.progress-track.segmented > .cancelled { background-color: var(--muted); }
 @media (prefers-reduced-motion: reduce) {
   .progress-track > :is(span, i) { transition: none; }
 }
@@ -415,5 +422,6 @@ mark.filter-match {
 /* For the heavy items of a long list: one outside the viewport is not laid out or painted, so a change
    costs the same however long the list is. `--offscreen-size` is the height it takes until it is first
    shown; with `auto`, its real height is remembered from then on. Whatever sticks out of the item is
-   clipped, and it cannot be a subgrid. */
+   clipped, and it cannot be a subgrid. Firefox still lays out such items when the list's width
+   changes, but skips a plain block (not a grid or flex) holding a group of them: wrap groups in one. */
 .skip-offscreen { content-visibility: auto; contain-intrinsic-block-size: var(--offscreen-size); }

@@ -14,6 +14,9 @@
     children?: Snippet;
     /** Only the header's text, invisible, so a peer not yet rendered already sizes the shared columns. */
     sizer?: boolean;
+    /** The cards and their file rows, to estimate the height of the cards while they are off screen. */
+    cardCount?: number;
+    fileCount?: number;
   }
 
   let {
@@ -24,6 +27,8 @@
     userActions,
     children,
     sizer = false,
+    cardCount = 1,
+    fileCount = 1,
   }: Props = $props();
 
   let collapsed = $state(false);
@@ -59,7 +64,7 @@
   </div>
 
   {#if !collapsed}
-    <div class="result-peer-items">
+    <div class="result-peer-items skip-offscreen" style:--cards={cardCount} style:--files={fileCount}>
       {@render children?.()}
     </div>
   {/if}

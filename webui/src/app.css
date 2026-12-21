@@ -1635,8 +1635,6 @@ body:has(.floating-selection-actions) .search-config-popover.docked { --docked-m
   background: var(--border);
   pointer-events: none;
 }
-.result-filter-control > :is(.edit-conditions-button, .result-sort-inline, .size-direction-button.inline)
-  + :is(.edit-conditions-button, .result-sort-inline, .size-direction-button.inline) { margin-left: -8px; }
 .result-filter-control > :is(.edit-conditions-button, .result-sort-inline, .size-direction-button.inline):is(:hover, :focus-within, .active) {
   color: var(--text);
   background: var(--surface-subtle);
@@ -1647,6 +1645,10 @@ body:has(.floating-selection-actions) .search-config-popover.docked { --docked-m
 @media (max-width: 640px) {
   .result-sort-control { display: none; }
   .result-sort-inline, .size-direction-button.inline { display: grid; }
+  /* Shown together only here, the segments sit flush. Elsewhere the sort segments are hidden,
+     and pulling the settings segment over the gap would put it under the clear button. */
+  .result-filter-control > :is(.edit-conditions-button, .result-sort-inline, .size-direction-button.inline)
+    + :is(.edit-conditions-button, .result-sort-inline, .size-direction-button.inline) { margin-left: -8px; }
   .result-sort-inline select { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 }
 
@@ -1770,11 +1772,10 @@ body:has(.floating-selection-actions) .search-config-popover.docked { --docked-m
 .peer-slot.unavailable { color: var(--danger); }
 .peer-result-count { min-width: 0; text-align: right; color: var(--muted); font-size: var(--font-xs); white-space: nowrap; }
 .result-peer-items {
-  display: grid;
-  gap: 20px;
   margin-top: 8px;
   padding-left: 26px;
 }
+.result-peer-items > * + * { margin-top: 20px; }
 /* Result cards draw their frame and row rules fainter than other surfaces:
    a long list of them should read as content, not as boxes. */
 .result-card {
@@ -1788,6 +1789,8 @@ body:has(.floating-selection-actions) .search-config-popover.docked { --docked-m
 /* Near enough for cards not shown yet: a heading and a row for each file. */
 .result-card { --offscreen-size: auto calc(51px + var(--files, 1) * 40px); }
 .group-result-group { --offscreen-size: auto calc(81px + var(--files, 1) * 40px); }
+/* A peer's cards together, with the gaps between them. The margin keeps their shadows. */
+.result-peer-items.skip-offscreen { --offscreen-size: auto calc(var(--cards) * 71px - 20px + var(--files) * 40px); overflow-clip-margin: 8px; }
 .result-card.preferred { border-color: var(--border-strong); }
 .result-card.selected { border-color: var(--accent); background-color: color-mix(in srgb, var(--accent-soft) 34%, var(--surface)); }
 .result-card.partial { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
@@ -1795,10 +1798,10 @@ body:has(.floating-selection-actions) .search-config-popover.docked { --docked-m
 /* A hovered card only hints at itself: in a long list the pointer is always over one. */
 .result-card:not(.preferred, .selected, .partial):hover { border-color: color-mix(in srgb, var(--border-strong) 45%, var(--result-frame)); }
 .result-card.selectable:not(.selected, .locked):hover { background-color: color-mix(in srgb, var(--surface-raised) 35%, var(--selectable-card-background)); }
-/* Hovering a file row highlights that row, not the whole card. */
-.result-card:not(.selected, .locked):has(.folder-files-table:hover) { background-color: var(--surface); }
+/* Hovering a file row, or a heading that opens details, highlights that part, not the whole card. */
+.result-card:not(.selected, .locked):has(.folder-files-table:hover, .folder-item-summary.opens-details:hover) { background-color: var(--surface); }
 .result-card.selectable:not(.selected, .locked):has(.folder-files-table:hover) { background-color: var(--selectable-card-background); }
-.result-card:not(.preferred, .selected, .partial):has(.folder-files-table:hover) { border-color: var(--result-frame); }
+.result-card:not(.preferred, .selected, .partial):is(:has(.folder-files-table:hover, .folder-item-summary.opens-details:hover), .opens-details:hover) { border-color: var(--result-frame); }
 .file-result-row {
   display: grid;
   grid-template-columns: 24px minmax(280px, 1fr) 92px minmax(190px, auto) 68px;
@@ -1854,6 +1857,10 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
 .folder-heading-path b { color: var(--text); font-weight: 600; }
 .folder-heading-actions { position: relative; flex: 0 0 auto; display: flex; align-items: center; gap: 8px; }
 .folder-heading-actions:empty { display: none; }
+/* In line with the one-line file rows' state labels, which keep a gap before their actions column. */
+@container item-card (width > 820px) {
+  .folder-heading-actions > .status-label:not(:has(~ .item-card-action)) { margin-inline-end: 8px; }
+}
 .folder-heading-meta { flex: 0 1 auto; min-width: 0; display: flex; justify-content: flex-end; align-items: baseline; gap: 12px; overflow: hidden; white-space: nowrap; margin-left: auto; color: var(--faint); font-size: var(--font-sm); }
 .folder-heading-meta > * { flex: none; }
 /* Speed and time left give way first when the details do not fit. */
@@ -2089,8 +2096,7 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
   justify-content: flex-end;
 }
 .transfer-card:hover { border-color: var(--border-strong); background-color: var(--surface); }
-.transfer-card .file-item-main,
-.transfer-card .folder-item-summary { cursor: default; }
+.transfer-card .folder-item-summary:not(.opens-details) { cursor: default; }
 .transfer-card .item-name-line { flex-wrap: wrap; }
 .file-transfer-footer { border-top: 1px solid var(--result-rule, var(--border)); }
 .transfer-card-footer { padding: 8px 12px 12px; }
@@ -2197,10 +2203,11 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
 }
 .transfer-details-actions .transfer-item-action-button::after { content: attr(data-text); font-size: var(--font-md); }
 .transfer-details-actions .transfer-item-action-button.danger { color: var(--danger); }
-.folder-file-row.has-transfer { cursor: pointer; }
-/* A click anywhere on the row opens the state's details, so the whole row underlines it;
-   its own action buttons do something else. */
-.folder-file-row.has-transfer:hover:not(:has(.folder-file-action:hover)) .status-label { text-decoration: underline; text-underline-offset: 3px; }
+/* A click anywhere on a transfer's row, job heading or file card opens its state's details,
+   so hovering it highlights it and underlines the state; its own buttons do something else. */
+.opens-details { cursor: pointer; }
+.opens-details:hover { background-color: var(--surface-subtle); }
+.opens-details:hover:not(:has(:is(button:not(.status-label), a):hover)) .status-label { text-decoration: underline; text-underline-offset: 3px; }
 .transfer-item-action-button.retry,
 .transfer-item-action-button:focus-visible { pointer-events: auto; opacity: 1; }
 .folder-item-summary .item-card-action .transfer-item-action-button.remove,
@@ -3530,21 +3537,30 @@ body:has(.floating-selection-actions) .app-notifications { bottom: calc(clamp(20
 .job-content-section > .result-card { margin: 0; }
 .job-child-list { --list-radius: 10px; display: grid; border: 1px solid var(--border); background: var(--surface); }
 .job-child-load-more { justify-self: center; min-height: 32px; padding: 4px 12px; border-radius: var(--radius-md); font-size: var(--font-xs); }
-.job-info-card { min-width: 0; display: grid; gap: 12px; padding: 16px 20px; border-radius: var(--radius-lg); }
-.job-info-card.warning { border-color: color-mix(in srgb, var(--warning) 30%, var(--border)); }
-.job-info-card.failed { border-color: color-mix(in srgb, var(--danger) 30%, var(--border)); }
-.job-info-heading { display: flex; align-items: center; gap: 12px; }
-.job-info-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.job-info-copy { min-width: 0; flex: 1; display: grid; gap: 6px; }
-.job-info-copy strong { font-size: var(--font-md); font-weight: 600; overflow-wrap: anywhere; }
-.job-info-counts { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--muted); font-size: var(--font-sm); font-variant-numeric: tabular-nums; }
-.job-info-counts > span + span::before { content: "·"; margin-right: 12px; color: var(--faint); }
-.job-info-progress { height: 5px; }
-.job-info-facts { display: grid; gap: 8px; margin: 0; }
-.job-info-facts > div { display: grid; grid-template-columns: 85px minmax(0, 1fr); gap: 12px; align-items: baseline; }
-.job-info-facts dt { color: var(--muted); font-size: var(--font-xs); }
-.job-info-facts dd { margin: 0; color: var(--text); font-size: var(--font-sm); overflow-wrap: anywhere; white-space: pre-wrap; }
-.job-info-note { margin: 0; color: var(--muted); font-size: var(--font-sm); }
+.job-detail-heading { grid-template-areas: "back back" "title actions" "meta actions" "outcome outcome"; }
+.job-outcome { grid-area: outcome; min-width: 0; display: grid; justify-items: start; gap: 8px; margin-top: 8px; }
+.job-outcome-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; }
+.job-outcome-line .status-label { position: relative; font-size: var(--font-base); line-height: inherit; gap: 5px; }
+/* Says the status opens its details. */
+.job-outcome-line .status-label > .app-icon { --app-icon-size: 14px; margin-block: -2px; }
+/* A text underline skips the icon, so the hover line is drawn under both. */
+.job-outcome-line button.status-label:hover { text-decoration: none; }
+.job-outcome-line button.status-label:hover::after { content: ""; position: absolute; inset: auto 0 -3px; height: 1px; background: currentColor; }
+.job-outcome-message { min-width: 0; color: var(--text); font-size: var(--font-base); overflow-wrap: anywhere; white-space: pre-wrap; }
+.job-outcome-progress { width: min(420px, 100%); height: 6px; }
+.job-outcome-counts { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--muted); font-size: var(--font-sm); font-variant-numeric: tabular-nums; }
+.job-outcome-counts > span { display: inline-flex; align-items: center; gap: 6px; }
+.job-outcome-swatch { width: 8px; height: 8px; border-radius: 2px; }
+.job-outcome-swatch.complete { background: var(--status-complete); }
+.job-outcome-swatch.skipped { background: var(--faint); }
+.job-outcome-swatch.failed { background: var(--status-failed); }
+.job-outcome-swatch.cancelled { background: var(--muted); }
+.job-outcome-facts { display: grid; gap: 4px; margin: 0; }
+.job-outcome-facts > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; }
+.job-outcome-facts dt { color: var(--muted); font-size: var(--font-sm); }
+.job-outcome-facts dd { min-width: 0; margin: 0; color: var(--text); font-size: var(--font-sm); overflow-wrap: anywhere; white-space: pre-wrap; }
+.job-outcome-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.job-outcome-note { margin: 0; color: var(--muted); font-size: var(--font-sm); }
 /* Why no result matched: one line per condition, in the job card and transfer details. */
 .rejection-list { margin: 0; padding-left: 20px; color: var(--muted); font-size: var(--font-sm); line-height: 1.5; }
 .empty-state { display: grid; justify-items: center; gap: 4px; color: var(--muted); text-align: center; }
@@ -3566,11 +3582,7 @@ body:has(.floating-selection-actions) .app-notifications { bottom: calc(clamp(20
   .new-job-segmented { width: 100%; }
   .new-job-segmented button { flex: 1; min-width: 0; padding-block: 4px; white-space: normal; }
   .new-job-footer-actions { flex-wrap: wrap; }
-  .job-info-card { padding: 12px; }
-  .job-info-facts > div { grid-template-columns: 1fr; gap: 2px; }
-  .job-info-heading { flex-wrap: wrap; }
-  /* Wrapped counts would start a line with a separator. */
-  .job-info-counts > span + span::before { content: none; }
+  .job-detail-heading { grid-template-areas: "back actions" "title title" "meta meta" "outcome outcome"; }
   .job-source-summary { flex-wrap: wrap; justify-content: flex-end; }
 }
 

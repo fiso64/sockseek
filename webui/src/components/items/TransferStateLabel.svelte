@@ -1,3 +1,13 @@
+<script module lang="ts">
+  import { insideModal } from '../../lib/keyboard';
+
+  /** A press on a transfer's row or card, outside its own controls, opens the details its state label opens. */
+  export function openTransferDetails(event: MouseEvent): void {
+    if ((event.target as Element).closest('button, a, input') || insideModal(event.target)) return;
+    (event.currentTarget as HTMLElement).querySelector<HTMLButtonElement>('.status-label')?.click();
+  }
+</script>
+
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { daemonApi } from '../../api/client';

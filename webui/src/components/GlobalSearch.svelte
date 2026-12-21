@@ -39,6 +39,7 @@
   let settings = $state<SearchSettingsButton>();
   let configurationError = $state<string | null>(null);
   let searchRoot: HTMLDivElement;
+  let field = $state<SearchField>();
   let searchEngaged = $state(false);
   // Until an index is chosen, the suggestion window asks which, with what each costs; then it shows the download.
   // A choice shows at once; the live state takes over when it reflects the choice.
@@ -135,12 +136,9 @@
     }[value.resultMode];
   }
 
-  function focusSearch(): void {
-    void tick().then(() => {
-      const bar = searchRoot?.querySelector('.search-bar');
-      if (!(document.activeElement instanceof HTMLInputElement && bar?.contains(document.activeElement)))
-        bar?.querySelector<HTMLInputElement>('input')?.focus();
-    });
+  /** Focuses the search field; `select` selects what it holds, so typing replaces it. */
+  function focusSearch(select = false): void {
+    void tick().then(() => field?.focus(select));
   }
 
   function submitDraft(download: boolean): void {
@@ -184,7 +182,7 @@
     }
     if (pressed(event, 'focusSearch') && !keyboardShortcutsBlocked(event)) {
       event.preventDefault();
-      focusSearch();
+      focusSearch(true);
     }
   }
 </script>
@@ -199,7 +197,7 @@
   <div class="search-controls-row">
     <div class="search-entry">
       <ModeIconToggle value={currentFamily} options={modes} current={searchModeOptions.find(mode => mode.value === value.resultMode)} toggle={groupToggle} ariaLabel="Search result mode" onchange={setFamily} onhelp={() => { settingsOpen = false; modeHelpOpen = true; }} bind:open={modeMenuOpen} onfocussearch={focusSearch} />
-      <SearchField id="global-search" {value} placeholder={placeholder()} {searchCompletions} engaged={searchEngaged} suppressed={settingsOpen || modeMenuOpen}
+      <SearchField bind:this={field} id="global-search" {value} placeholder={placeholder()} {searchCompletions} engaged={searchEngaged} suppressed={settingsOpen || modeMenuOpen}
         {busy} picker shortcut bind:showing={showCompletions} {onchange} ondownload={() => submit(true)} onkeydown={keydown} onintercept={linkTyped} />
 
     </div>

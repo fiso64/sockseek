@@ -567,6 +567,19 @@
     return Math.ceil(context.measureText(input.value).width);
   }
 
+  /** Focuses the field, unless focus is already in it; `select` selects all its text, in both split fields. */
+  export function focus(select = false): void {
+    if (document.activeElement instanceof HTMLInputElement && bar?.contains(document.activeElement)) return;
+    const input = inputOf(value.mode === 'split' ? 'title' : 'simple');
+    input?.focus();
+    if (!select || !input) return;
+    input.select();
+    const other = value.mode === 'split' ? inputOf('artist') : null;
+    if (!other?.value) return;
+    bothFieldsSelected = true;
+    other.style.setProperty('--selected-text-width', `${textWidth(other)}px`);
+  }
+
   function splitKeydown(event: KeyboardEvent, field: 'artist' | 'title'): void {
     if (event.isComposing) return;
     const input = event.currentTarget as HTMLInputElement;
@@ -583,6 +596,15 @@
       if (event.key === 'Backspace' || event.key === 'Delete') {
         event.preventDefault();
         clear();
+        return;
+      }
+      // The arrows collapse the selection to the start of the artist or the end of the title.
+      if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        event.preventDefault();
+        const target = inputOf(event.key === 'ArrowLeft' ? 'artist' : 'title');
+        const at = event.key === 'ArrowLeft' ? 0 : target?.value.length ?? 0;
+        target?.focus();
+        target?.setSelectionRange(at, at);
         return;
       }
       // Typing replaces both, as it replaces a selection.

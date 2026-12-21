@@ -1808,9 +1808,8 @@ test('retrieves complete folder contents with retry while preserving selection',
   expect((await all.json() as Schema<'PageDtoOfJobSummaryDto'>).items.some(job => job.jobId === retrieval.jobId)).toBe(true);
   await page.goto(`/jobs/${retrieval.jobId}`);
   const info = page.getByTestId('job-info-card');
-  const facts = info.locator('dl');
-  await expect(page.locator('.job-detail-heading-summary .search-status-badge')).toHaveCount(0);
-  await expect(info).toContainText('3 new files');
+  const facts = info.getByTestId('job-fact');
+  await expect(info.getByTestId('job-count')).toHaveText(['3 new files']);
   await expect(facts.locator('dt')).toHaveText(['From', 'Folder']);
   await expect(facts.locator('dd')).toHaveText(['fixture-peer', 'Fixture']);
   await page.reload();
@@ -2026,6 +2025,14 @@ test('navigates result pages by keyboard without stealing editing or modal contr
   await page.locator('.search-results-heading h1').click();
   await expect(groups.first()).not.toHaveClass(/keyboard-current/);
   await expect(groups.first()).toHaveClass(/selected/);
+  // Down from the results filter enters the results; Up from the first returns to it.
+  const resultsFilter = page.getByRole('textbox', { name: 'Filter search results', exact: true });
+  await resultsFilter.focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(groups.first()).toHaveClass(/keyboard-current/);
+  await page.keyboard.press('ArrowUp');
+  await expect(resultsFilter).toBeFocused();
+  await resultsFilter.blur();
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Tab');
   await expect(groups.first().locator('.group-header-select-button')).toBeFocused();

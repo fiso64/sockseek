@@ -89,6 +89,8 @@
     <path d="M20 12H4m6-6-6 6 6 6" />
   {:else if name === 'plus'}
     <path d="M12 5v14M5 12h14" />
+  {:else if name === 'pin'}
+    <path d="M12 16.5V21M9 4h6M10 4v5.5l-3.5 4v1.5h11v-1.5l-3.5-4V4" />
   {:else if name === 'x'}
     <path d="m7.5 7.5 9 9m0-9-9 9" />
   {:else if name === 'ban'}

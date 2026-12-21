@@ -123,9 +123,11 @@ export function keyboardList(root: HTMLElement, initial: KeyboardListOptions) {
     rangeMode = 'select';
   }
 
+  /** `rows` may hold hidden rows: only those inside the range are measured, so a step costs its range, not the list. */
   function extendTo(item: HTMLElement, rows: HTMLElement[], keyboard: boolean): void {
     if (!keyboard && rangeMode !== 'select') startAt(current);
-    if (!anchor || !rows.includes(anchor)) startAt(current && rows.includes(current) ? current : item);
+    const usable = (row: HTMLElement | null): row is HTMLElement => Boolean(row && rows.includes(row) && shown(row));
+    if (!usable(anchor)) startAt(usable(current) ? current : item);
     const origin = anchor ?? item;
     const start = rows.indexOf(origin), end = rows.indexOf(item);
     // From a checked edge, leave the new cursor checked as the block shrinks.
@@ -137,7 +139,7 @@ export function keyboardList(root: HTMLElement, initial: KeyboardListOptions) {
     const omit = rangeMode === 'shrink' ? item : rangeMode === 'clear' ? anchor : null;
     const range = rows.slice(Math.min(start, end), Math.max(start, end) + 1)
       .filter(row => row.hasAttribute('data-keyboard-item') && !row.hasAttribute('data-range-disabled')
-        && row !== omit);
+        && row !== omit && shown(row));
     if (!range.length && !applyRange) return;
     applyRange ??= options.beginRange?.(true);
     applyRange?.(range, rangeMode === 'select');
@@ -177,7 +179,7 @@ export function keyboardList(root: HTMLElement, initial: KeyboardListOptions) {
         event.target.checked = true;
         event.target.addEventListener('change', change => change.stopImmediatePropagation(), { once: true });
       }
-      extendTo(row, entries(), false);
+      extendTo(row, candidates(), false);
     } else {
       startAt(row);
       const target = event.target as Element;
@@ -225,8 +227,14 @@ export function keyboardList(root: HTMLElement, initial: KeyboardListOptions) {
   }
 
   const fieldElement = () => options.field ? document.getElementById(options.field) : null;
-  const firstRow = () => entries().find(row => row.dataset.keyboardItem !== undefined);
-  const lastRow = () => entries().reverse().find(row => row.dataset.keyboardItem !== undefined);
+  // Measure only from the end it starts at, as `neighbour` does: lists can hold thousands of rows.
+  const isRow = (row: HTMLElement) => row.dataset.keyboardItem !== undefined && shown(row);
+  const firstRow = () => candidates().find(isRow);
+  function lastRow(): HTMLElement | undefined {
+    const all = candidates();
+    for (let index = all.length - 1; index >= 0; index--) if (isRow(all[index]!)) return all[index];
+    return undefined;
+  }
 
   function keydown(event: KeyboardEvent): void {
     released = null;
@@ -276,11 +284,11 @@ export function keyboardList(root: HTMLElement, initial: KeyboardListOptions) {
       if (next.dataset.keyboardPage !== undefined) {
         if (pending || next.dataset.loading === 'true' || next.dataset.failed === 'true' || !current) return;
         pending = { item: current, page: next.dataset.keyboardPage, extend,
-          known: new Set(entries().flatMap(row => row.dataset.keyboardItem === undefined ? [] : [row.dataset.keyboardItem])) };
+          known: new Set(candidates().flatMap(row => row.dataset.keyboardItem === undefined ? [] : [row.dataset.keyboardItem])) };
         options.loadPage?.(pending.page);
       } else {
         pending = null;
-        if (extend) extendTo(next, entries(), true);
+        if (extend) extendTo(next, candidates(), true);
         else startAt(next);
         focus(next, found.first);
       }
@@ -378,7 +386,8 @@ export function resultList(root: HTMLElement, initial: ResultListOptions) {
   let text: string | null = null;
   let disposed = false;
   const field = () => document.getElementById(options.field) as HTMLInputElement | null;
-  const results = () => [...root.querySelectorAll<HTMLElement>('[data-result]')].filter(item => item.getClientRects().length > 0);
+  // Every result is shown: no layout is measured, whatever their number.
+  const results = () => [...root.querySelectorAll<HTMLElement>('[data-result]')];
 
   function show(item: HTMLElement | null): void {
     current?.classList.remove('result-current');

@@ -4,11 +4,10 @@
   import type { Snippet } from 'svelte';
   import Icon from '../Icon.svelte';
   import LockedIndicator from '../LockedIndicator.svelte';
-  import TransferStateLabel from './TransferStateLabel.svelte';
+  import TransferStateLabel, { openTransferDetails } from './TransferStateLabel.svelte';
   import TransferRate from './TransferRate.svelte';
   import TransferItemActionButton from './TransferItemActionButton.svelte';
   import RelativeTime from '../RelativeTime.svelte';
-  import { insideModal } from '../../lib/keyboard';
   import { contextMenu, copyEntry, type MenuEntries } from '../../lib/menu.svelte';
   import { folderItemIconPaths } from '../../app/icons';
   import type { FolderItemFile, TransferPresentation } from '../../domains/presentation/items';
@@ -147,6 +146,8 @@
     }
     return { audio, length, size, retry };
   });
+  // A job's heading carries its state label, which a press anywhere on the heading opens.
+  let summaryOpensDetails = $derived(Boolean(transfer?.job) && !(selectable && !locked));
   let activeTransfer = $derived(transfer && !isTerminalTransfer(transfer) ? transfer : undefined);
   let transferDirectionClass = $derived(transfer?.direction ? `transfer-${transfer.direction}` : '');
 
@@ -154,11 +155,6 @@
   function fileEntries(file: FolderItemFile, target: Element): MenuEntries {
     const label = file.transfer ? target.closest('.folder-file-row')?.querySelector<HTMLButtonElement>('.status-label') : null;
     return [label && { label: 'Details', testId: 'menu-transfer-details', onselect: () => label.click() }, ...(fileMenu?.(file) ?? [])];
-  }
-
-  function openTransferDetails(event: MouseEvent): void {
-    if ((event.target as Element).closest('button, a, input') || insideModal(event.target)) return;
-    (event.currentTarget as HTMLElement).querySelector<HTMLButtonElement>('.status-label')?.click();
   }
 
   // A transfer moving bytes shows its percentage in place of its state.
@@ -304,7 +300,10 @@
   class:transfer-card={Boolean(transfer)}
   use:contextMenu={() => menu?.() ?? []}
 >
-  <div class="folder-item-summary folder-result-summary" class:folder-transfer-summary={Boolean(transfer)}>
+  <!-- A tap on a job's heading opens the job's details, as its status label does; the label stays the keyboard path. -->
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+  <div class="folder-item-summary folder-result-summary" class:folder-transfer-summary={Boolean(transfer)} class:opens-details={summaryOpensDetails}
+    onclick={summaryOpensDetails ? openTransferDetails : undefined}>
     <div class="folder-heading-primary">
       {#if selectable && !locked}
         <label class="folder-summary-select-target clickable" data-range-toggle title={folderTitle('', selected)}>
@@ -415,6 +414,7 @@
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
         <svelte:element
           onclick={file.transfer && !(selectable && !file.locked) ? openTransferDetails : undefined}
+          class:opens-details={file.transfer && !(selectable && !file.locked)}
           this={selectable && !file.locked ? 'label' : 'div'}
           class:locked={file.locked}
           class:has-transfer={Boolean(file.transfer)}
