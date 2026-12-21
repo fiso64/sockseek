@@ -42,11 +42,14 @@ public static class Printing
         }
     }
 
+    /// 44100 as 44.1, 48000 as 48, 22050 as 22.05.
+    internal static string Kilohertz(int sampleRate) => (sampleRate / 1000.0).ToString("0.###");
+
     public static string DisplayString(SongQuery query, FileCandidate candidate,
         bool fullpath = false, string customPath = "",
         bool infoFirst = false, bool showUser = true, bool showSpeed = false, bool showConditions = false)
     {
-        string sampleRate = candidate.SampleRate is >= 0 ? $"{(candidate.SampleRate.Value / 1000.0).Normalize()}kHz" : "";
+        string sampleRate = candidate.SampleRate is >= 0 ? $"{Kilohertz(candidate.SampleRate.Value)}kHz" : "";
         string bitRate = candidate.BitRate is >= 0 ? $"{candidate.BitRate}kbps" : "";
         string fileSize = candidate.Target.Size.HasValue
             ? $"{candidate.Size / (float)(1024 * 1024):F1}MB" : "unknown size";
@@ -274,7 +277,7 @@ public static class Printing
             var firstCandidate = folder.Files[0].Candidate;
             string noSlot = firstCandidate.HasFreeUploadSlot == false ? ", no upload slots" : "";
             string speed = firstCandidate.UploadSpeed.HasValue
-                ? $"{firstCandidate.UploadSpeed.Value / (1024f * 1024f):F3}MB/s"
+                ? $"{firstCandidate.UploadSpeed.Value / 1024.0 / 1024.0:F2}MB/s"
                 : "unknown speed";
             string userInfo = $"{firstCandidate.Username} ({speed}{noSlot})";
             var (parents, propsList) = FolderInfo(folder.Files.Select(f => f.Candidate), folder.FolderPath);
@@ -282,7 +285,7 @@ public static class Printing
             string format     = propsList.FirstOrDefault() ?? "";
             string otherProps = propsList.Count > 1 ? " / " + string.Join(" / ", propsList.Skip(1)) : "";
 
-            Write($"User  : {userInfo}\nFolder: {PeerIdentityValidator.ToDisplayText(parents)}\nProps :[", ConsoleColor.White, force: force);
+            Write($"User  : {userInfo}\nFolder: {PeerIdentityValidator.ToDisplayText(parents)}\nProps : [", ConsoleColor.White, force: force);
             Write(format, GetFormatColor(format), force: force);
             WriteLine(otherProps + "]", ConsoleColor.White, force: force);
         }
@@ -343,7 +346,7 @@ public static class Printing
 
         List<string> propsList = new() { mostCommonExtension.ToUpper().Trim(), totalLengthFormatted };
         if (modeSampleRate.HasValue)
-            propsList.Add($"{(modeSampleRate.Value / 1000.0).Normalize()} kHz");
+            propsList.Add($"{Kilohertz(modeSampleRate.Value)} kHz");
         if (meanBitrate.HasValue)
             propsList.Add($"{(int)meanBitrate.Value} kbps");
         propsList.Add(fileList.Any(f => !f.Target.Size.HasValue) ? "unknown size" : $"{totalFileSizeInMB:F2} MB");

@@ -150,11 +150,6 @@ public static partial class Utils
         return parts.Length == 0 ? prefix : Path.Join([prefix, .. parts]);
     }
 
-    public static decimal Normalize(this double value)
-    {
-        return ((decimal)value) / 1.000000000000000000000000000000000m;
-    }
-
     public static int FileCountRecursive(string directory)
     {
         if (!Directory.Exists(directory))

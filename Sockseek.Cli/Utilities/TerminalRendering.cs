@@ -1143,7 +1143,7 @@ internal sealed class TerminalLiveRenderer : IDisposable
             if (metadata.BitRate is int bitRate && bitRate > 0)
                 parts.Add(compact ? $"{bitRate}k" : $"{bitRate:D4}k");
             else if (metadata.SampleRate is int sampleRate && sampleRate > 0)
-                parts.Add(FormatSampleRate(sampleRate));
+                parts.Add($"{Printing.Kilohertz(sampleRate)}k");
         }
         if (level <= 2 && metadata.BitDepth is int bitDepth && bitDepth > 0)
             parts.Add($"{bitDepth}b");
@@ -1343,11 +1343,6 @@ internal sealed class TerminalLiveRenderer : IDisposable
             ? $"{(int)time.TotalHours}:{time.Minutes:00}:{time.Seconds:00}"
             : $"{time.Minutes}:{time.Seconds:00}";
     }
-
-    private static string FormatSampleRate(int sampleRate)
-        => sampleRate % 1000 == 0
-            ? $"{sampleRate / 1000}k"
-            : $"{sampleRate / 1000.0:0.#}k";
 
     private static string FormatSpeed(long bytesPerSecond)
     {

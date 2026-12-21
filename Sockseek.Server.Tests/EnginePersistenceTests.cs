@@ -111,8 +111,8 @@ public sealed class EnginePersistenceTests
             offsets.Add(offset);
             bool firstPartial = interrupted && offsets.Count == 1;
             long announcedSize = firstPartial ? 16 : content.Length;
-            long expectedSize = (long)args[3]!;
-            if (expectedSize != announcedSize)
+            // Like Soulseek.NET, only a size we pass is checked.
+            if ((long?)args[3] is { } expectedSize && expectedSize != announcedSize)
                 throw new TransferSizeMismatchException(expectedSize, announcedSize);
             var options = (TransferOptions)args[6]!;
             var ct = (CancellationToken)args[7]!;
@@ -154,7 +154,7 @@ public sealed class EnginePersistenceTests
             await engine.RunAsync(CancellationToken.None);
 
             Assert.AreEqual(JobTerminalOutcome.Succeeded, job.TerminalOutcome);
-            CollectionAssert.AreEqual(interrupted ? changedSize ? new long[] { 0, 4, 0 } : [0, 4] : [0, 0], offsets);
+            CollectionAssert.AreEqual(interrupted ? changedSize ? new long[] { 0, 4, 0 } : [0, 4] : [0], offsets);
             CollectionAssert.AreEqual(content, await System.IO.File.ReadAllBytesAsync(job.DownloadPath!));
             Assert.IsFalse(System.IO.File.Exists(job.DownloadPath + ".incomplete"));
             var terminal = sink.Mutations.OfType<TransferTerminalPersistenceMutation>().Single();
@@ -175,7 +175,8 @@ public sealed class EnginePersistenceTests
             }).GroupBy(observation => observation.AttemptId)
                 .Select(attempt => attempt.Max(observation => observation.CumulativeBytes)).Order().ToArray();
             long[] expectedBytes = interrupted ? [4, changedSize ? remoteSize : remoteSize - 4] : [remoteSize];
-            if (changedSize) expectedBytes = [.. expectedBytes, 0]; // Rejected negotiation sends no file bytes.
+            // A resumed request that finds the file changed is rejected and sends no file bytes.
+            if (changedSize && interrupted) expectedBytes = [.. expectedBytes, 0];
             CollectionAssert.AreEqual(expectedBytes.Order().ToArray(), observations);
         }
         finally { System.IO.Directory.Delete(root, recursive: true); }

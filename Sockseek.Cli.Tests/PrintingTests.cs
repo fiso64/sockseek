@@ -48,6 +48,7 @@ public sealed class PrintingTests
         string header = output.ToString();
         StringAssert.Contains(header, expectedDuration);
         StringAssert.Contains(header, "320 kbps");
+        StringAssert.Contains(header, "/ 44.1 kHz /");
         Assert.IsFalse(header.Contains("-0", StringComparison.Ordinal));
         StringAssert.Contains(header, size.HasValue ? " MB" : "unknown size");
         string file = Printing.DisplayString(query, first, fullpath: true);

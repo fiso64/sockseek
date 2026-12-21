@@ -445,6 +445,40 @@ public sealed class ExactFileTransferRunnerTests
     }
 
     [TestMethod]
+    [DataRow(30_000)]
+    [DataRow(0)]
+    public async Task FreshRequest_TakesTheSizeThePeerSendsUnlessItIsZero(int publishedLength)
+    {
+        string root = CreateTempDirectory();
+        try
+        {
+            string source = Path.Combine(root, "published.bin");
+            string destination = Path.Combine(root, "received.bin");
+            byte[] published = Enumerable.Repeat((byte)2, publishedLength).ToArray();
+            await File.WriteAllBytesAsync(source, published);
+            var client = new MockSoulseekClient([]);
+            var (runner, _, _) = CreateRunner(client);
+            // The listing is older than the file the peer now shares.
+            var target = new PeerFileTarget(new PeerFileIdentity("local", source), 40_000, ".bin");
+            Task<ExactFileTransferOutcome> download = runner.DownloadFile(target, destination, new RemoteFileJob(target),
+                new TransferSettings { UnknownErrorRetries = 1 }, root, 30_000, publishToDuplicateCache: false);
+
+            if (publishedLength == 0)
+            {
+                await Assert.ThrowsExactlyAsync<TransferSizeMismatchException>(() => download);
+                Assert.IsFalse(File.Exists(destination));
+            }
+            else
+            {
+                Assert.AreEqual(ExactFileTransferStatus.Completed, (await download).Status);
+                CollectionAssert.AreEqual(published, await File.ReadAllBytesAsync(destination));
+            }
+            Assert.AreEqual(1, client.DownloadCallCount);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [TestMethod]
     public async Task HandPickedDownload_WaitsForAnOfflinePeerInsteadOfFailing()
     {
         const string username = "Peer";

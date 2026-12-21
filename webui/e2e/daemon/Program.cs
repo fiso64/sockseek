@@ -384,6 +384,30 @@ static async Task RunScenarioAsync(string distribution, ScenarioOptions scenario
                 if (finishSearch is { } finish) await finish.Task.WaitAsync(cancellationToken);
             }
         };
+        // Like a real peer, the fixture sends a file at the size it shares it at.
+        var listedSizes = new System.Collections.Concurrent.ConcurrentDictionary<(string Username, string Filename), long>();
+        void RememberSizes(string username, IEnumerable<Soulseek.File> files)
+        {
+            foreach (var file in files) listedSizes[(username, file.Filename)] = file.Size;
+        }
+        Soulseek.BrowseResponse RememberShares(string username, Soulseek.BrowseResponse shares)
+        {
+            foreach (var directory in shares.Directories.Concat(shares.LockedDirectories))
+                RememberSizes(username, directory.Files.Select(file => new Soulseek.File(
+                    file.Code, $@"{directory.Name}\{file.Filename}", file.Size, file.Extension, file.Attributes)));
+            return shares;
+        }
+        var search = peer.SearchHandler;
+        peer.SearchHandler = (query, receive, cancellationToken) => search(query, response =>
+        {
+            RememberSizes(response.Username, response.Files.Concat(response.LockedFiles));
+            receive(response);
+        }, cancellationToken);
+        var browse = peer.BrowseForPeer;
+        peer.BrowseForPeer = username => RememberShares(username, browse(username));
+        var browseAsync = peer.BrowseAsyncForPeer;
+        peer.BrowseAsyncForPeer = async (username, cancellationToken) =>
+            RememberShares(username, await browseAsync(username, cancellationToken));
         ReadOnlyMemory<byte> downloadChunk = new byte[64 * 1024];
         peer.DownloadHandler = async arguments =>
         {
@@ -393,7 +417,7 @@ static async Task RunScenarioAsync(string distribution, ScenarioOptions scenario
             if (Interlocked.Exchange(ref rejectNextDownload, 0) != 0)
                 throw new Soulseek.TransferRejectedException("Fixture rejects the first attempt only.");
             var streamFactory = (Func<Task<Stream>>)arguments[2]!;
-            long size = (long?)arguments[3] ?? 128;
+            long size = (long?)arguments[3] ?? (listedSizes.TryGetValue((username, filename), out long listed) ? listed : 128);
             var options = arguments.OfType<Soulseek.TransferOptions>().Single();
             var cancellationToken = arguments.OfType<CancellationToken>().LastOrDefault();
             Stream output = await streamFactory();

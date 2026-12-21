@@ -196,7 +196,7 @@ public sealed class ExactPeerFileTransferRunner
             disposeOutputStreamOnCompletion: false,
             stateChanged: (state) =>
             {
-                if (state.Transfer.Size is { } negotiatedSize && negotiatedSize >= 0)
+                if (state.Transfer.Size is { } negotiatedSize && negotiatedSize > 0)
                 {
                     totalBytes = negotiatedSize;
                     owner.FileSize = negotiatedSize;
@@ -372,10 +372,15 @@ public sealed class ExactPeerFileTransferRunner
                             {
                                 // Resume from the same peer to preserve progress. We accept that
                                 // a same-size replacement at this path can mix two revisions.
+                                long startOffset = output?.Stream.Position ?? 0;
+                                // Like Nicotine+, a fresh request takes the size the peer starts
+                                // sending with: Soulseek.NET rejects any other size without telling
+                                // the peer, which then holds its upload slot for us until it gives up.
+                                // A resumed request keeps the size its bytes belong to.
                                 return await client.DownloadAsync(target.Username, target.Filename,
                                     OpenOutputAsync,
-                                    target.Size,
-                                    startOffset: output?.Stream.Position ?? 0,
+                                    startOffset > 0 ? target.Size : null,
+                                    startOffset: startOffset,
                                     options: transferOptions,
                                     cancellationToken: requestToken);
                             }
@@ -406,6 +411,11 @@ public sealed class ExactPeerFileTransferRunner
                     requestSlot.Release();
                     if (completed.Size is { } completedSize && completedSize != target.Size)
                     {
+                        // Some peers announce a malformed zero size, of which nothing is read.
+                        if (completedSize <= 0 && target.Size > 0)
+                            throw new TransferSizeMismatchException(
+                                $"Transfer aborted: the remote size of {completedSize} does not match expected size {target.Size}",
+                                target.Size.Value, completedSize);
                         target = target.WithSize(completedSize);
                         owner.FileSize = totalBytes = completedSize;
                     }
@@ -479,8 +489,8 @@ public sealed class ExactPeerFileTransferRunner
 
                     if (correctSize)
                     {
-                        // Like Nicotine+, treat a positive negotiated size as newer
-                        // than the search/browse listing, and discard partial data:
+                        // A resumed request found the file changed. Like Nicotine+, treat
+                        // a positive negotiated size as newer and discard partial data:
                         // resuming it could mix two versions of the remote file.
                         // Soulseek.NET throws before opening the stream, so this
                         // needs a new request. Allow one correction independently
