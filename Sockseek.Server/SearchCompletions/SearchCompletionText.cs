@@ -58,7 +58,7 @@ internal static partial class SearchCompletionText
     public static List<string> Words(List<Term> terms) => terms.Select(term => term.Canonical).ToList();
 
     /// <summary>Whether a canonical word is a name of symbols alone.</summary>
-    public static bool IsSymbols(string word) => !char.IsLetterOrDigit(word, 0) && word[0] != '_';
+    public static bool IsSymbols(string word) => !char.IsLetterOrDigit(word, 0);
 
     /// <summary>The words with spellings and spacing aside, and stray symbols beside words, for comparing whole titles.</summary>
     public static string Key(List<string> words)
@@ -165,7 +165,8 @@ internal static partial class SearchCompletionText
 
     private static List<string> Split(string text) => WordRegex().Matches(text).Select(match => match.Value).ToList();
 
-    [GeneratedRegex(@"\w+")]
+    // The index splits names at underscores too, and refuses a word it would split.
+    [GeneratedRegex(@"[\w-[\p{Pc}]]+")]
     private static partial Regex WordRegex();
 
     [GeneratedRegex(@"\S+")]

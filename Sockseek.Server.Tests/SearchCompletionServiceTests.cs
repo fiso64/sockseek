@@ -32,7 +32,8 @@ public sealed class SearchCompletionServiceTests
                 ("Mogwai", "Rave Tapes Volume 04", 700, 8, 8),
                 ("!!!", "Myth Takes", 900, 10, 10),
                 ("Hi-Tek", "Beatbox Studios 2", 40, 10, 10),
-                ("Various Artists", "03-BEATBOX-002", 0, 8, 8));
+                ("Various Artists", "03-BEATBOX-002", 0, 8, 8),
+                ("fromis_9", "Unlock My World", 600, 10, 10));
             var service = new SearchCompletionService(NullLogger<SearchCompletionService>.Instance, directory);
 
             var artistOnly = await service.CompleteAsync(SearchCompletionKind.Album, "radiohead", null, covers: false, 0, CancellationToken.None);
@@ -57,7 +58,7 @@ public sealed class SearchCompletionServiceTests
             {
                 ("pink funhouse", "Funhouse"), ("p!nk", "Funhouse"), ("led zeppelin 4", "[Led Zeppelin IV]"),
                 ("nirvana never mind", "Nevermind"), ("rave tapes vol 4", "Rave Tapes Volume 04"), ("!!!", "Myth Takes"),
-                ("beatbox-002", "03-BEATBOX-002"),
+                ("beatbox-002", "03-BEATBOX-002"), ("fromis_9", "Unlock My World"), ("fromis 9 unlock", "Unlock My World"),
             })
             {
                 var spelled = await service.CompleteAsync(SearchCompletionKind.Album, text, null, covers: false, 0, CancellationToken.None);
