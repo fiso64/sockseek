@@ -6,7 +6,7 @@ public static class ShareCatalogVersions
 {
     // Raise it too when ShareAudioMetadata reads attributes differently: a
     // scan otherwise keeps those of unchanged files from the last catalog.
-    public const int Schema = 8;
+    public const int Schema = 9;
     public const int BrowseWire = 1;
 }
 

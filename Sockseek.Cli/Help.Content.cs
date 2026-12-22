@@ -702,10 +702,13 @@ Ranking and filtering
     results-full.
 
   Albums
-    For album downloads, conditions like format, bitrate and sample rate operate based on coverage:
-    A folder with 9 FLAC files and 1 MP3 is preferred over a mostly-MP3 folder, and the selected
-    folder is still downloaded as a whole. To require every audio file in the folder to satisfy the
-    conditions, turn on Every track must meet quality conditions (strict-album-quality).
+    For albums, required conditions on format, bitrate, sample rate and bit depth operate based on
+    coverage: With format = flac, a folder with 9 FLAC files and 1 MP3 is accepted and ranks above a
+    mostly-MP3 folder, and the selected folder is still downloaded as a whole. To require every
+    audio file in the folder to satisfy the conditions, turn on Every track must meet quality
+    conditions (strict-album-quality).
+    Preferred conditions like pref-format = flac only count for a folder when every audio file in it
+    satisfies them.
 
   Setting conditions
     See the options reference for all filtering and ranking options.
@@ -718,15 +721,14 @@ Ranking and filtering
     auto-profile with an input-type or a download-mode condition. See search defaults.
 
   Unknown metadata
-    Some info may be unavailable depending on the client used by the peer (like the bitrate). This
-    is why if you set a min-bitrate, Sockseek will still accept any file with unknown bitrate as a
-    precaution.
-    To reject all files where one or more of the checked properties is unknown, turn on Reject
-    unknown metadata (strict-conditions).
-    This flag should be used with care: It's easy to accidentally exclude all files from users with
-    certain clients. For example, because the SoulseekQt client does not broadcast the bitrate,
-    enabling strict-conditions and setting a min-bitrate will effectively exclude all files shared
-    by users with the standard client(!).
+    Some info may be unavailable depending on the client used by the peer. For example, SoulseekQt
+    and Nicotine+ send the bitrate only for lossy files like MP3, and the sample rate and bit depth
+    only for lossless files like FLAC. This is why if you set a min-bitrate, Sockseek will still
+    accept any file with unknown bitrate as a precaution.
+    To reject files when the bitrate, sample rate or bit depth you set a condition on is unknown,
+    turn on Reject unknown metadata (strict-conditions).
+    This flag should be used with care: Together with min-bitrate it excludes most FLAC files, and
+    together with min-samplerate most MP3 files.
 
   Strict-artist, strict-album, strict-title
     These check that the result filepaths contain what you searched for, as a whole name rather than
@@ -752,10 +754,11 @@ Ranking and filtering
     - Several artists separated by ; match if any one of them appears. Featured artists (feat.) are
       optional.
     - Self-titled songs and albums, where the album has the artist's name, would match every folder
-      of that artist. For these, the album folder must contain nothing but the name, apart from
-      bracketed text, years and punctuation. Led Zeppelin (Remaster) matches, but Led Zeppelin II
-      doesn't. Note that for Sockseek to be able to recognize that your input is self-titled in the
-      first place, you must fill in both the artist and album/song inputs when searching.
+      of that artist. For these, the album folder (or the file name, for songs) must contain nothing
+      but the name, apart from bracketed text, years and punctuation. Led Zeppelin (Remaster)
+      matches, but Led Zeppelin II doesn't. Note that for Sockseek to be able to recognize that your
+      input is self-titled in the first place, you must fill in both the artist and album/song
+      inputs when searching.
 
   Other ranking heuristics
     Sockseek uses other heuristics in addition to the pref-strict-* checks, most of which are not

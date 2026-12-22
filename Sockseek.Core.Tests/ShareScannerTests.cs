@@ -155,6 +155,21 @@ public sealed class ShareScannerTests
         Assert.AreEqual("Synthetic writer failure.", failure.Message);
     }
 
+    [TestMethod]
+    public void AudioMetadata_ConstantRateHeaderFrameWithAnotherBitRateIsNotTheAudios()
+    {
+        // As ffmpeg writes it: a 64 kbps frame that only holds the Info header, then ten seconds at 128 kbps.
+        byte[] header = [0xFF, 0xFB, 0x50, 0x00, .. new byte[204]], audio = [0xFF, 0xFB, 0x90, 0x00, .. new byte[413]];
+        // Sound data can look like a frame of its own.
+        header.AsSpan(0, 4).CopyTo(audio.AsSpan(100));
+        "Info"u8.CopyTo(header.AsSpan(36));
+        using var stream = new MemoryStream([.. header, .. Enumerable.Repeat(audio, 384).SelectMany(frame => frame)]);
+
+        CollectionAssert.AreEqual(
+            new ShareFileAttribute[] { new(0, 128), new(1, 10), new(2, 0), new(4, 44100) },
+            ShareAudioMetadata.Read("song.mp3", stream).ToArray());
+    }
+
     private sealed class RecordingWriter(string databasePath)
         : IShareCatalogGenerationWriter
     {

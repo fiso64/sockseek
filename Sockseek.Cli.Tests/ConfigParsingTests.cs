@@ -310,6 +310,12 @@ namespace Tests.ConfigParsingTests
             var config = Cfg("--strict-conditions", "some input");
             Assert.AreEqual(false, config.Search.NecessaryCond.AcceptMissingProps);
             Assert.AreEqual(false, config.Search.PreferredCond.AcceptMissingProps);
+
+            config = Cfg("--cond", "strict-conditions=true", "some input");
+            Assert.AreEqual(false, config.Search.NecessaryCond.AcceptMissingProps);
+            config = Cfg("--cond", "accept-missing=false", "some input");
+            Assert.AreEqual(false, config.Search.NecessaryCond.AcceptMissingProps);
+            Assert.Throws<Exception>(() => Cfg("--cond", "strict=true", "some input"));
         }
 
         [TestMethod]

@@ -90,8 +90,9 @@ public static class ConditionParser
                 case "acceptnolength":
                     cond.AcceptNoLength = bool.Parse(value);
                     break;
-                case "strict":
                 case "strictconditions":
+                    cond.AcceptMissingProps = !bool.Parse(value);
+                    break;
                 case "acceptmissing":
                 case "acceptmissingprops":
                     cond.AcceptMissingProps = bool.Parse(value);
