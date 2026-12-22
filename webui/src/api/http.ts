@@ -13,6 +13,12 @@ export class DaemonApiError extends Error {
   }
 }
 
+/** Nothing came from the daemon itself: the connection failed, or a proxy answered in its place. */
+function unreachable(cause: unknown): boolean {
+  return cause instanceof TypeError
+    || cause instanceof DaemonApiError && cause.code === null && [502, 503, 504].includes(cause.status);
+}
+
 function isJson(response: Response): boolean {
   return response.headers.get('content-type')?.toLowerCase().includes('json') ?? false;
 }
@@ -27,10 +33,17 @@ export function queryString(values: Record<string, string | number | boolean | n
 }
 
 export class DaemonHttpClient {
-  constructor(private readonly basePath = appPath('/api')) {}
+  private readonly basePath = appPath('/api');
 
-  get<T>(path: string, signal?: AbortSignal): Promise<T> {
-    return this.request<T>(path, { method: 'GET', signal });
+  /** `waits`: a read keeps trying while the daemon cannot be reached. Anything else fails at once. */
+  constructor(private readonly waits = false) {}
+
+  async get<T>(path: string, signal?: AbortSignal): Promise<T> {
+    for (let delay = 500; ; delay = Math.min(delay * 2, 4_000)) {
+      try { return await this.request<T>(path, { method: 'GET', signal }); }
+      catch (cause) { if (!this.waits || !unreachable(cause)) throw cause; }
+      await new Promise(resolve => setTimeout(resolve, delay));
+    }
   }
 
   post<T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
@@ -114,3 +127,6 @@ export class DaemonHttpClient {
     return await response.json() as T;
   }
 }
+
+/** The client of every view. A restart, or a device waking before its network, only delays what a view loads. */
+export const daemonHttp = new DaemonHttpClient(true);

@@ -26,6 +26,13 @@ test('retries unavailable transfer history without presenting it as empty', asyn
 
   } finally { releaseSnapshot(); }
   await expect(page.getByLabel('Connection status')).toContainText('Logged in');
+
+  // Back reaches the list from a page that was reloaded, so nothing has read it yet.
+  await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button', { name: 'Overview', exact: true }).click();
+  await page.reload();
+  await expect(page.getByLabel('Connection status')).toContainText('Logged in');
+  await page.goBack();
+  await expect(page.getByText(`No ${direction}s`, { exact: true })).toBeVisible();
 });
 
 test('retries one refused file from Downloads and from its job', async ({ page, daemon }) => {

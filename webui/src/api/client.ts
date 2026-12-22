@@ -1,4 +1,4 @@
-import { DaemonApiError, DaemonHttpClient, queryString } from './http';
+import { DaemonApiError, DaemonHttpClient, daemonHttp, queryString } from './http';
 import type { Schema } from './types';
 import type {
   CommitSearchViewSelectionResponseDto,
@@ -633,4 +633,6 @@ function searchDraftFromDetail(
   };
 }
 
-export const daemonApi = new DaemonApiClient();
+export const daemonApi = new DaemonApiClient(daemonHttp);
+/** For what an action reads first: it fails at once, as the action would, instead of acting once the daemon is back. */
+export const actionApi = new DaemonApiClient();

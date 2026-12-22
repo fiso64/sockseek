@@ -1,4 +1,4 @@
-import { test, expect, deferInitialDaemonSnapshot, selectByDragging } from './fixtures';
+import { test, expect, deferInitialDaemonSnapshot, selectByDragging, failedRead } from './fixtures';
 import { stat } from 'node:fs/promises';
 import type { Schema } from '../src/api/types';
 
@@ -350,7 +350,7 @@ test('filters shared files through the daemon and restores the tree when cleared
   // The cleared query settles before the next one is typed.
   await expect(page.locator('.shares-filter-count:visible')).toHaveCount(0);
   const filterRoute = '**/api/user-browses/*/search?**';
-  await page.route(filterRoute, (request) => request.abort());
+  await page.route(filterRoute, (request) => request.fulfill(failedRead));
   await filter.fill('Unselected');
   await expect(page.getByRole('alert')).toContainText('Share filter failed');
   await expect(page.locator('.shares-filter-count:visible')).toHaveCount(0);
@@ -606,7 +606,7 @@ test('retries a failed profile request and opens a conversation with that exact 
   const route = '**/api/users/*/profile?**';
   const releaseSnapshot = await deferInitialDaemonSnapshot(page);
   try {
-    await page.route(route, (request) => request.abort());
+    await page.route(route, (request) => request.fulfill(failedRead));
     await page.goto(`/users/${encodeURIComponent(username)}`);
     await expect(page.getByRole('alert')).toContainText('Profile unavailable');
     await expect(page.getByTestId('pending-username')).toHaveText(username);

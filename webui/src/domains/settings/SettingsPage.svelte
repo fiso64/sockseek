@@ -2,7 +2,7 @@
   import { keyboardList } from '../../lib/keyboard';
   import { onDestroy, tick, untrack } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
-  import { DaemonApiError, DaemonHttpClient } from '../../api/http';
+  import { DaemonApiError, daemonHttp } from '../../api/http';
   import type { Schema } from '../../api/types';
   import EmptyState from '../../components/EmptyState.svelte';
   import Icon from '../../components/Icon.svelte';
@@ -31,7 +31,6 @@
   const revision = $derived(daemon?.configuration?.revision ?? 0);
   // Whether stored changes are waiting for a restart.
   const restartPending = $derived(daemon?.configuration?.restartRequired ?? false);
-  const http = new DaemonHttpClient();
   let settings = $state<Schema<'DaemonSettingsDto'> | null>(null);
   let query = $state('');
   // The category picked among search results; clearing a search returns to the one being browsed.
@@ -50,7 +49,7 @@
     if (loading || settings?.revision === revision) return;
     loading = true;
     const requested = revision;
-    http.get<Schema<'DaemonSettingsDto'>>('/settings', abort.signal)
+    daemonHttp.get<Schema<'DaemonSettingsDto'>>('/settings', abort.signal)
       .then(result => { settings = result; loadError = null; disabled = false; })
       .catch(cause => {
         if (abort.signal.aborted) return;
@@ -222,7 +221,7 @@
     }
     pending.add(setting.name);
     try {
-      settings = await http.patch<Schema<'DaemonSettingsDto'>>('/settings', { changes: [{ name: setting.name, ...change }] });
+      settings = await daemonHttp.patch<Schema<'DaemonSettingsDto'>>('/settings', { changes: [{ name: setting.name, ...change }] });
       delete errors[setting.name];
       // Settings served in the page itself, such as the theme, apply without a reload.
       void refreshPageSettings().catch(() => {});

@@ -76,6 +76,9 @@ export async function expectFolderLayoutUnchanged(page: Page, scope = '.transfer
   expect(differences, 'Fetched row/card geometry must match ordinary rendering.').toEqual([]);
 }
 
+/** A read the daemon answers with an error. One that never reaches the daemon waits for it instead. */
+export const failedRead = { status: 500, json: { error: 'E2E read failure' } };
+
 /** Keep a manual-Retry assertion independent of startup's automatic recovery. */
 export async function deferInitialDaemonSnapshot(page: Page): Promise<() => void> {
   let release!: () => void;

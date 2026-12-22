@@ -25,6 +25,7 @@
     session: UserBrowserSession;
     view: UserBrowseView;
     liveStatus: LiveConnectionStatus;
+    soulseekReady: boolean;
     documentVisible: boolean;
     configurationRevision?: number;
     liveClient: DaemonLiveClient;
@@ -38,7 +39,7 @@
     lookup?: Snippet;
   }
 
-  let { session, view, liveStatus, documentVisible, configurationRevision, liveClient, onviewchange, onmessageuser, onopenjob, userActions, onleavelink, lookup }: Props = $props();
+  let { session, view, liveStatus, soulseekReady, documentVisible, configurationRevision, liveClient, onviewchange, onmessageuser, onopenjob, userActions, onleavelink, lookup }: Props = $props();
   // App keys this component by session. A new user starts a fresh lifetime;
   // ordinary navigation restores the saved view without keeping its DOM alive.
   const username = untrack(() => session.username);
@@ -59,7 +60,10 @@
   let lifetime = new AbortController();
   let browseTimer: ReturnType<typeof setTimeout> | null = null;
   let browsePollAttempts = 0;
-  let wasOffline = false;
+  const connected = $derived(liveStatus === 'connected');
+  // A restarted daemon answers before it has logged in to Soulseek, and until then no user can be asked for anything.
+  const reachesUsers = $derived(connected && soulseekReady);
+  let couldNotReachUsers = false;
   let browseStreamFailed = false;
   const activeBrowseId = $derived(view === 'shares' && browse
     && (browse.state === 'Queued' || browse.state === 'Running') ? browse.browseId : null);
@@ -88,25 +92,19 @@
   });
 
   $effect(() => {
-    if (liveStatus === 'offline') {
-      wasOffline = true;
+    if (!reachesUsers) {
+      couldNotReachUsers = true;
       return;
     }
-    if (liveStatus !== 'connected' || !wasOffline) return;
-    wasOffline = false;
+    if (!couldNotReachUsers) return;
+    couldNotReachUsers = false;
     if (view === 'user' && profileError && !profile && !profileLoading) void loadProfile(username);
-    if (view === 'shares' && browseError) {
-      if (!browse) void acquireBrowse(username);
-      else if (browse.state === 'Queued' || browse.state === 'Running') {
-        browseError = null;
-        void advanceBrowse();
-      }
-    }
+    // A failure of the user's own, such as being offline, has another code and stays.
+    if (view === 'shares' && browseError && (!browse || browse.failure?.code === 'browse-failed')) void acquireBrowse(username);
   });
 
   $effect(() => {
     const browseId = activeBrowseId;
-    const connected = liveStatus === 'connected';
     if (!browseId || !connected) {
       untrack(() => { void advanceBrowse(); });
       return;
@@ -267,7 +265,7 @@
       browseError = new Error(browse.failure?.error ?? `Browse ${browse.state.toLowerCase()}.`);
       return;
     }
-    if (liveStatus === 'connected' && !browseStreamFailed) return;
+    if (connected && !browseStreamFailed) return;
     const delay = browsePollAttempts++ === 0 ? 500 : 1_000;
     browseTimer = setTimeout(async () => {
       browseTimer = null;
@@ -331,17 +329,14 @@
   {/if}
   {#if view === 'user'}
     {#if profileError}
-      <div class={`resource-state-notice ${liveStatus === 'offline' ? 'offline' : 'unavailable'}`}
-        class:blocking={!profile} role="alert">
+      <div class="resource-state-notice unavailable" class:blocking={!profile} role="alert">
         <span class="resource-state-dot"></span>
         <span class="resource-state-copy">
-          <strong>{liveStatus === 'offline' ? 'Daemon unavailable' : 'Profile unavailable'}</strong>
-          <small>{liveStatus === 'offline' ? 'Profiles can’t be loaded while the daemon is offline.' : profileError.message}</small>
+          <strong>Profile unavailable</strong>
+          <small>{profileError.message}</small>
         </span>
-        {#if liveStatus !== 'offline'}
-          <button class="button" type="button" disabled={profileLoading}
-            onclick={() => void loadProfile(username)}>Retry</button>
-        {/if}
+        <button class="button" type="button" disabled={profileLoading}
+          onclick={() => void loadProfile(username)}>Retry</button>
       </div>
     {/if}
     {#if profileLoading && !profile && !profileError}
@@ -418,7 +413,7 @@
       {/if}
     {/if}
     {#if displayedBrowse}
-      <ShareBrowser {configurationRevision} fetchedAt={reusedBrowse ? displayedBrowse.updatedAtUtc : null} source={peerShareSource(displayedBrowse)} session={session.shares} connected={liveStatus === 'connected' && documentVisible} {onopenjob} {onleavelink} />
+      <ShareBrowser {configurationRevision} fetchedAt={reusedBrowse ? displayedBrowse.updatedAtUtc : null} source={peerShareSource(displayedBrowse)} session={session.shares} connected={connected && documentVisible} {onopenjob} {onleavelink} />
     {/if}
   {/if}
   </div>

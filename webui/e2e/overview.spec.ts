@@ -1,4 +1,4 @@
-import { test, expect, deferInitialDaemonSnapshot, jobRequest } from './fixtures';
+import { test, expect, deferInitialDaemonSnapshot, jobRequest, failedRead } from './fixtures';
 import type { Schema } from '../src/api/types';
 
 test.use({ timezoneId: 'UTC' });
@@ -50,7 +50,7 @@ test('retries analytics and never labels previous-range data as the selected ran
   const analytics = '**/api/transfers/analytics?*';
   const downloaded = page.getByTestId('overview-downloaded').locator('strong');
   try {
-    await page.route(analytics, route => route.abort());
+    await page.route(analytics, route => route.fulfill(failedRead));
     await page.goto('/overview');
     await expect(page.getByRole('alert')).toContainText('Overview analytics unavailable');
     await expect(downloaded).toHaveText('—');
@@ -72,7 +72,7 @@ test('retries analytics and never labels previous-range data as the selected ran
   const released = new Promise<void>(resolve => { release = resolve; });
   await page.route(analytics, async route => {
     await released;
-    await route.abort();
+    await route.fulfill(failedRead);
   });
   const metricsTop = (await page.locator('.overview-balance').boundingBox())!.y;
   const graphHeight = (await page.locator('.activity-panel').boundingBox())!.height;

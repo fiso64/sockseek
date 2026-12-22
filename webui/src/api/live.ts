@@ -6,7 +6,7 @@ import {
   type IRetryPolicy,
   LogLevel,
 } from '@microsoft/signalr';
-import { DaemonApiClient, daemonApi } from './client';
+import { DaemonApiClient } from './client';
 import { DaemonApiError } from './http';
 import { browserSession } from './session.svelte';
 import type { Schema } from './types';
@@ -172,7 +172,8 @@ export class DaemonLiveClient {
   private retryDelayMs = 1_000;
   private scopedSessions = new Map<string, ScopedSession>();
 
-  constructor(private readonly api: DaemonApiClient = daemonApi, private readonly detail: Schema<'DaemonStateDetail'> = 'Overview') {}
+  // Its reads do not wait: a failed one is how it knows that the daemon is offline.
+  constructor(private readonly api: DaemonApiClient = new DaemonApiClient(), private readonly detail: Schema<'DaemonStateDetail'> = 'Overview') {}
 
   private observe<T>(method: Schema<'LiveClientInvocation'>, args: unknown[], next: (update: T) => void,
     error: (error: Error) => void, complete: () => void): () => void {

@@ -4,7 +4,7 @@
   import SettingLink from '../../components/SettingLink.svelte';
   import type { Schema } from '../../api/types';
   import type { DaemonLiveClient, LiveConnectionStatus } from '../../api/live';
-  import { DaemonHttpClient } from '../../api/http';
+  import { daemonHttp } from '../../api/http';
   import { browserSession } from '../../api/session.svelte';
   import { formatBytes, formatCount, humanizeStateValue, soulseekStatusLabel } from '../../app/format';
   import { appPath } from '../../app/paths';
@@ -21,7 +21,6 @@
     liveStatus: LiveConnectionStatus;
     onloadingchange: (loading: boolean) => void;
   } = $props();
-  const http = new DaemonHttpClient();
   let info = $state<Schema<'ServerInfoDto'> | null>(null);
   let status = $state<Schema<'ServerStatusDto'> | null>(null);
   let diagnostics = $state<Schema<'ServerDiagnosticsDto'> | null>(null);
@@ -96,7 +95,7 @@
     const request = new AbortController();
     error = null;
     info = liveClient.serverInfo;
-    const read = <T,>(path: string, show: (value: T) => void) => http.get<T>(path, request.signal)
+    const read = <T,>(path: string, show: (value: T) => void) => daemonHttp.get<T>(path, request.signal)
       .then(value => { if (!request.signal.aborted) show(value); })
       .catch(cause => { if (!request.signal.aborted) error = cause instanceof Error ? cause.message : 'Status unavailable.'; });
     void read<Schema<'ServerStatusDto'>>('/server/status', value => status = value);

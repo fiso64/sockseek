@@ -11,7 +11,7 @@
   import { newJobStartFromRerun, type NewJobStart } from './submission';
   import TransferItemActionButton from '../../components/items/TransferItemActionButton.svelte';
   import { audioAttributes, basename, type TransferPresentation } from '../presentation/items';
-  import { daemonApi, defaultPageSize, jobPageSize } from '../../api/client';
+  import { actionApi, daemonApi, defaultPageSize, jobPageSize } from '../../api/client';
   import { DaemonApiError } from '../../api/http';
   import type { JobSummaryDto, Schema } from '../../api/types';
   import type { DaemonLiveClient, LiveConnectionStatus } from '../../api/live';
@@ -247,7 +247,7 @@
     const owner = jobId;
     retryBusy = true;
     try {
-      const start = newJobStartFromRerun(await daemonApi.getRerunDraft(owner), jobName(job));
+      const start = newJobStartFromRerun(await actionApi.getRerunDraft(owner), jobName(job));
       if (jobId === owner) oneditagain({ ...start, wrong });
     } catch (cause) {
       if (jobId === owner) actionError = new Error(String(cause));
@@ -262,7 +262,7 @@
     const owner = jobId;
     searchAgainBusy = true;
     try {
-      const draft = searchDraftFromJob(await daemonApi.getSearchDraft(owner));
+      const draft = searchDraftFromJob(await actionApi.getSearchDraft(owner));
       if (jobId === owner) onsearch(draft);
     } catch (cause) {
       if (jobId === owner) actionError = new Error(String(cause));

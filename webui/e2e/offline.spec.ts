@@ -165,7 +165,7 @@ test('reloads an open Jobs page when the daemon first becomes reachable', async 
   } finally { outage = false; release(); }
 });
 
-test('reopens a search deep link after a fresh offline read fails', async ({ page, daemon }) => {
+test('opens a search deep link once an unreachable daemon returns', async ({ page, daemon }) => {
   await daemon.command('directory-selection-search');
   await page.goto('/jobs');
   await chooseSearchMode(page, 'File Search');
@@ -179,16 +179,15 @@ test('reopens a search deep link after a fresh offline read fails', async ({ pag
   await page.route('**/api/**', (route) => unavailable && new URL(route.request().url()).pathname !== '/api/auth/session'
     ? route.abort('failed') : route.continue());
   await page.reload();
-  const offline = page.locator('.resource-state-notice.offline.blocking');
-  await expect(offline).toContainText('Daemon unavailable');
-  await expect(offline).toContainText('This can’t be loaded while the daemon is offline.');
+  await expect(page.getByLabel('Connection status').locator('strong')).toHaveText('Daemon disconnected');
+  await expect(page.getByRole('status', { name: 'Opening job', exact: true })).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(page.locator('.search-results-empty')).toHaveCount(0);
   unavailable = false;
   await page.clock.fastForward(2_000);
 
   await expect(page.getByLabel('Connection status').locator('strong'))
     .toContainText('Logged in', { timeout: 20_000 });
-  await expect(offline).toHaveCount(0);
   await expect(page.locator('.folder-item-card')).toHaveCount(1);
   await expect(page).toHaveURL(/\?results=generic$/);
 
@@ -207,16 +206,18 @@ test('recovers an open Chat list and disables sending during a fresh offline sta
   let unavailable = true;
   await page.route('**/api/**', (route) => unavailable && new URL(route.request().url()).pathname !== '/api/auth/session'
     ? route.abort('failed') : route.continue());
+  // A browser can remember that the page's code failed to load, so it must not be asked for yet.
+  await page.route(/\/assets\/ChatPage-[^/]+\.js$/, route => unavailable ? route.abort('failed') : route.continue());
   await page.goto('/chat');
-  const offline = page.locator('.chat-resource-state .resource-state-notice.offline');
-  await expect(offline).toContainText('Daemon unavailable');
+  await expect(page.getByLabel('Connection status').locator('strong')).toHaveText('Daemon disconnected');
+  await expect(page.getByRole('status', { name: 'Loading view', exact: true })).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveCount(0);
   unavailable = false;
   await page.clock.fastForward(2_000);
 
   await expect(page.getByLabel('Connection status').locator('strong'))
     .toContainText('Logged in', { timeout: 20_000 });
-  await expect(offline).toHaveCount(0);
   await expect(page.locator('.chat-messages')).toContainText('Retained hello');
   await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toBeEnabled();
 });

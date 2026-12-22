@@ -6,7 +6,7 @@
   import LoadingIndicator from './components/LoadingIndicator.svelte';
   import { browserSession } from './api/session.svelte';
 
-  const application = new ViewLoader(() => import('./App.svelte'));
+  const application = new ViewLoader(() => import('./App.svelte'), false);
 
   let loading = $state(true);
   let showLoading = $state(false);

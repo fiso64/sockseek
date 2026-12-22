@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { browserSession } from '../src/api/session.svelte';
-import { DaemonHttpClient } from '../src/api/http';
+import { DaemonHttpClient, daemonHttp } from '../src/api/http';
 
 afterEach(() => {
   browserSession.invalidate(null);
@@ -41,4 +41,27 @@ it('expires locally, aborts private reads, and ignores an old request after sign
   await rejected;
   expect(browserSession.data?.authenticated).toBe(true);
   expect(browserSession.headers(undefined, 'POST').get('X-CSRF-Token')).toBe('csrf');
+});
+
+it('waits for an unreachable daemon with reads only, and reports what the daemon itself answers', async () => {
+  vi.useFakeTimers();
+  const answers: (() => Response)[] = [];
+  const fetch = vi.fn(async () => answers.shift()!());
+  vi.stubGlobal('fetch', fetch);
+  const disconnected = () => { throw new TypeError('Failed to fetch'); };
+  const proxyError = () => new Response('Bad gateway', { status: 502 });
+
+  answers.push(disconnected, proxyError, () => json({ value: 1 }));
+  const read = daemonHttp.get('/settings');
+  await vi.advanceTimersByTimeAsync(1_500);
+  expect(await read).toEqual({ value: 1 });
+
+  answers.push(() => new Response(JSON.stringify({ error: 'No session', code: 'unavailable' }),
+    { status: 503, headers: { 'Content-Type': 'application/json' } }));
+  await expect(daemonHttp.get('/settings')).rejects.toMatchObject({ status: 503, code: 'unavailable' });
+  answers.push(disconnected);
+  await expect(daemonHttp.post('/jobs')).rejects.toBeInstanceOf(TypeError);
+  answers.push(disconnected);
+  await expect(new DaemonHttpClient().get('/server/info')).rejects.toBeInstanceOf(TypeError);
+  expect(fetch).toHaveBeenCalledTimes(6);
 });

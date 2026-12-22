@@ -1,7 +1,7 @@
 // A restart of the daemon, asked for from whichever notice offers it. It lasts until the
 // daemon has gone and is back, which the live connection shows: accepting the request
 // is only its beginning.
-import { DaemonHttpClient } from '../../api/http';
+import { daemonHttp } from '../../api/http';
 
 export const daemonRestart = $state({ active: false });
 let wentAway = false;
@@ -10,7 +10,7 @@ let wentAway = false;
 export async function restartDaemon(): Promise<void> {
   daemonRestart.active = true;
   wentAway = false;
-  try { await new DaemonHttpClient().post('/server/restart'); }
+  try { await daemonHttp.post('/server/restart'); }
   catch (cause) {
     daemonRestart.active = false;
     throw cause;

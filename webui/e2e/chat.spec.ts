@@ -1,4 +1,4 @@
-import { test, expect, deferInitialDaemonSnapshot } from './fixtures';
+import { test, expect, deferInitialDaemonSnapshot, failedRead } from './fixtures';
 import type { Schema } from '../src/api/types';
 import type { Request, WebSocketRoute } from '@playwright/test';
 
@@ -149,7 +149,7 @@ test('shows an unread room message while another chat is open and clears it on s
 });
 
 test('joins a typed room from the room list even when the list is unavailable', async ({ page }) => {
-  await page.route('**/api/chat/rooms/available*', route => route.fulfill({ status: 503, body: '' }));
+  await page.route('**/api/chat/rooms/available*', route => route.fulfill(failedRead));
   await page.goto('/chat');
   await page.locator('[data-action="browse-rooms"]').click();
   const browser = page.getByTestId('room-browser');
@@ -275,7 +275,7 @@ test('recovers failed conversation loading without losing a composed draft', asy
   const route = `**/api/chat/conversations/${message.targetId}/messages?**`;
   const releaseSnapshot = await deferInitialDaemonSnapshot(page);
   try {
-    await page.route(route, (request) => request.abort());
+    await page.route(route, (request) => request.fulfill(failedRead));
     await page.goto('/chat');
     await expect(page.getByRole('alert')).toContainText('Chat unavailable');
     await expect(page.locator('.chat-messages')).toContainText('Messages unavailable');

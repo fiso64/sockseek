@@ -1,5 +1,5 @@
 // What the user can ask of the daemon both on the System page and from the app menu.
-import { DaemonHttpClient } from '../../api/http';
+import { daemonHttp } from '../../api/http';
 import type { LiveConnectionStatus } from '../../api/live';
 import type { Schema } from '../../api/types';
 import { setupStep } from './setup';
@@ -23,7 +23,7 @@ export async function rescanShares(): Promise<void> {
   shareScan.requestedId = null;
   shareScan.error = null;
   try {
-    const started = await new DaemonHttpClient().post<Schema<'StartShareScanResponseDto'>>('/sharing/scans');
+    const started = await daemonHttp.post<Schema<'StartShareScanResponseDto'>>('/sharing/scans');
     shareScan.requestedId = started.scan.scanId;
   } finally { shareScan.pending = false; }
 }
@@ -37,5 +37,5 @@ export function soulseekSessionAction(daemon: Daemon, liveStatus: LiveConnection
 
 /** Rejects when the daemon refuses the change. */
 export async function changeSoulseekSession(action: 'login' | 'logout'): Promise<void> {
-  await new DaemonHttpClient().post(`/soulseek/${action}`);
+  await daemonHttp.post(`/soulseek/${action}`);
 }

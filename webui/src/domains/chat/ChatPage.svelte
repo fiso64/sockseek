@@ -210,12 +210,14 @@
     showThread();
   });
 
+  // Every status on the way back to the daemon would otherwise start another read that waits for it.
+  const connected = $derived(liveStatus === 'connected');
   $effect(() => {
     const currentTarget = target;
-    const status = liveStatus;
+    const live = connected;
     if (!currentTarget || currentTarget.kind === 'draft') return;
     const request = ++activation;
-    void activate(currentTarget, status === 'connected', request);
+    void activate(currentTarget, live, request);
     return () => { activation += 1; };
   });
 

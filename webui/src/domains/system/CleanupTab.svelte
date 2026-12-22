@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { DaemonHttpClient } from '../../api/http';
+  import { daemonHttp } from '../../api/http';
   import { daemonApi } from '../../api/client';
   import type { Schema } from '../../api/types';
   import { formatCount } from '../../app/format';
@@ -22,7 +22,6 @@
   let pending = $state(false);
   let error = $state<string | null>(null);
   let result = $state<string | null>(null);
-  const http = new DaemonHttpClient();
 
   async function remove(): Promise<void> {
     if (!confirming || pending) return;
@@ -32,7 +31,7 @@
     result = null;
     try {
       if ('category' in action) {
-        const receipt = await http.post<Schema<'DeleteCompletedJobsResponseDto'>>('/jobs/delete-completed', { category: action.category });
+        const receipt = await daemonHttp.post<Schema<'DeleteCompletedJobsResponseDto'>>('/jobs/delete-completed', { category: action.category });
         result = `${formatCount(receipt.deletedJobs)} jobs deleted from ${formatCount(receipt.deletedSubmissions)} submissions.${receipt.skippedSubmissions ? ` ${formatCount(receipt.skippedSubmissions)} submissions kept because they are still active.` : ''}`;
       } else {
         const receipt = await daemonApi.removeTransfers(action.direction, {});

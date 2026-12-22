@@ -1,4 +1,4 @@
-import { test, expect, selectByDragging, jobRequest, chooseSearchMode, openJobSetting } from './fixtures';
+import { test, expect, selectByDragging, jobRequest, chooseSearchMode, openJobSetting, failedRead } from './fixtures';
 import type { Page, Request } from '@playwright/test';
 import { readFile, stat } from 'node:fs/promises';
 import { basename, dirname, join, win32 } from 'node:path';
@@ -355,7 +355,7 @@ test('keeps previous results usable while a refinement loads and explicitly reco
   await page.route(pageRoute, async route => {
     entered = true;
     requested();
-    try { await released; await route.abort('failed'); }
+    try { await released; await route.fulfill(failedRead); }
     finally { finish(); }
   });
   try {

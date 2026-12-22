@@ -1,5 +1,5 @@
 import { daemonApi } from '../../api/client';
-import { DaemonHttpClient } from '../../api/http';
+import { daemonHttp } from '../../api/http';
 import type { Schema, UserBrowseDto } from '../../api/types';
 
 /** Both browsers use the same pages and filtering; only peer shares are selectable. */
@@ -38,7 +38,6 @@ export function peerShareSource(browse: UserBrowseDto): ShareBrowserSource {
 
 /** `account` reads the live login, which can change while the catalog stays. */
 export function localShareSource(generationId: string, totalBytes: number, account: () => string | null): ShareBrowserSource {
-  const http = new DaemonHttpClient();
   const base = `/sharing/catalogs/${encodeURIComponent(generationId)}`;
   const query = (values: Record<string, string | number | null>) => {
     const params = new URLSearchParams();
@@ -49,8 +48,8 @@ export function localShareSource(generationId: string, totalBytes: number, accou
     browseId: generationId, username: 'Your shares', totalFileBytes: totalBytes, local: true,
     // Others browse these shares under the account the daemon is logged in as.
     linkUsername: account,
-    directories: (parentId, cursor, limit, signal) => http.get(`${base}/directories${query({ parentId, cursor, limit })}`, signal),
-    files: (directoryId, cursor, limit, signal) => http.get(`${base}/directories/${directoryId}/files${query({ cursor, limit })}`, signal),
-    search: (text, cursor, limit, signal) => http.get(`${base}/search${query({ query: text, cursor, limit })}`, signal),
+    directories: (parentId, cursor, limit, signal) => daemonHttp.get(`${base}/directories${query({ parentId, cursor, limit })}`, signal),
+    files: (directoryId, cursor, limit, signal) => daemonHttp.get(`${base}/directories/${directoryId}/files${query({ cursor, limit })}`, signal),
+    search: (text, cursor, limit, signal) => daemonHttp.get(`${base}/search${query({ query: text, cursor, limit })}`, signal),
   };
 }

@@ -31,7 +31,7 @@
   import { systemTabs, type SystemTab } from './domains/system/tabs';
   import { DaemonLiveClient, type LiveConnectionStatus } from './api/live';
     import { updatedJob } from './api/state.svelte';
-  import { daemonApi, type SubmittedSearch } from './api/client';
+  import { actionApi, daemonApi, type SubmittedSearch } from './api/client';
   import { type JobSummaryDto, type Schema, type SearchViewRequest } from './api/types';
   import { SearchViewController, type SearchViewState } from './domains/search/controller';
   import { selectedSearchCount as countSearchSelection } from './domains/search/selection';
@@ -328,6 +328,7 @@
     if (root === 'downloads' || root === 'uploads' || root === 'overview') {
       activePage = root;
       deferCachedPage();
+      if (root !== 'overview') void transferTimeline.load(root === 'downloads' ? 'download' : 'upload', true);
       return;
     }
     activePage = 'overview';
@@ -386,8 +387,6 @@
     window.addEventListener('beforeunload', beforeunload);
     document.addEventListener('visibilitychange', visibilityChanged);
     visibilityChanged();
-    if (activePage === 'downloads' || activePage === 'uploads')
-      void transferTimeline.load(activePage === 'downloads' ? 'download' : 'upload', true);
     return () => {
       cancelDeferredRender();
       transferTimeline.stop();
@@ -515,7 +514,7 @@
     const origin = routeLocation();
     mutationError = null;
     try {
-      const submitted = await daemonApi.rerunSearch(job, view);
+      const submitted = await actionApi.rerunSearch(job, view);
       if (submitted.job.jobId) {
         searchModeByJob.set(submitted.job.jobId, submitted.draft.resultMode);
       }
@@ -802,7 +801,7 @@
   {/if}
   {#if activePage === 'jobs' && pendingJobId && jobRouteError}
     <section class="page page-search redesigned-search-page">
-      <div class={`resource-state-notice ${liveStatus === 'offline' ? 'offline' : 'unavailable'} blocking`} role="alert"><span class="resource-state-dot"></span><span class="resource-state-copy"><strong>{liveStatus === 'offline' ? 'Daemon unavailable' : 'Job unavailable'}</strong><small>{liveStatus === 'offline' ? 'This can’t be loaded while the daemon is offline.' : jobRouteError.message}</small></span>{#if liveStatus !== 'offline'}<button class="button" type="button" onclick={() => void openJobFromPath(pendingJobId!, routeLocation())}>Retry</button>{/if}<button class="button" type="button" onclick={backToJobs}>Back to jobs</button></div>
+      <div class="resource-state-notice unavailable blocking" role="alert"><span class="resource-state-dot"></span><span class="resource-state-copy"><strong>Job unavailable</strong><small>{jobRouteError.message}</small></span><button class="button" type="button" onclick={() => void openJobFromPath(pendingJobId!, routeLocation())}>Retry</button><button class="button" type="button" onclick={backToJobs}>Back to jobs</button></div>
     </section>
   {:else if activePage === 'jobs' && showingSearch && (deferredRender === 'search' || pendingJobId && searchState.job?.jobId !== pendingJobId)}
     <section class="page page-search redesigned-search-page">
@@ -967,7 +966,7 @@
       {#key userBrowser}
         <LazyView view={usersPage}>
           {#snippet children(UsersPage)}
-            <UsersPage {configurationRevision} session={userBrowser} {lookup} {documentVisible} view={userView} onviewchange={changeUserView} {liveStatus} {liveClient} onmessageuser={userActions.message} {userActions} onopenjob={(id) => void openJob(id)} onleavelink={leaveSharesLink} />
+            <UsersPage {configurationRevision} session={userBrowser} {lookup} {documentVisible} view={userView} onviewchange={changeUserView} {liveStatus} soulseekReady={liveState.daemon?.soulseekClient.isReady ?? false} {liveClient} onmessageuser={userActions.message} {userActions} onopenjob={(id) => void openJob(id)} onleavelink={leaveSharesLink} />
           {/snippet}
         </LazyView>
       {/key}

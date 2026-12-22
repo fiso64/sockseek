@@ -84,11 +84,12 @@ test('browses the served catalog and confirms cleanup without deleting active wo
   expect(requests.filter(path => path.includes('/auth/keys'))).toEqual([]);
   // A scan publishes several unrelated daemon updates. Status must render those
   // without fetching the same connection/storage details again.
+  const detailReads = () => requests.filter(path => path === 'GET /api/server/status' || path === 'GET /api/server/info').length;
+  const initialReads = detailReads();
   await page.getByRole('button', { name: 'Rescan shares', exact: true }).click();
   await expect(page.locator('.system-page .resource-state-notice[role=status] .notice-dismiss')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Rescan shares', exact: true })).toBeEnabled();
-  expect(requests.filter(path => path === 'GET /api/server/status')).toHaveLength(1);
-  expect(requests.filter(path => path === 'GET /api/server/info')).toHaveLength(1);
+  expect(detailReads()).toBe(initialReads);
   expect(requests.filter(path => path.includes('/sharing/catalogs/'))).toHaveLength(0);
 
   // Logging out of Soulseek holds until logging in again; the daemon stays reachable.

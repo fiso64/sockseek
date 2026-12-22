@@ -221,15 +221,13 @@
   </header>
 
   {#if error}
-    <div class={`resource-state-notice ${liveStatus === 'offline' ? 'offline' : 'unavailable'}`} class:blocking={!data} role="alert">
+    <div class="resource-state-notice unavailable" class:blocking={!data} role="alert">
       <span class="resource-state-dot"></span>
       <span class="resource-state-copy">
-        <strong>{liveStatus === 'offline' ? 'Daemon unavailable' : 'Overview analytics unavailable'}</strong>
-        <small>{liveStatus === 'offline' ? 'This can’t be loaded while the daemon is offline.' : error.message}</small>
+        <strong>Overview analytics unavailable</strong>
+        <small>{error.message}</small>
       </span>
-      {#if liveStatus !== 'offline'}
-        <button class="button" type="button" onclick={() => retryRevision++}>Retry</button>
-      {/if}
+      <button class="button" type="button" onclick={() => retryRevision++}>Retry</button>
     </div>
   {/if}
 

@@ -2,13 +2,12 @@
   import ManualLink from '../../components/ManualLink.svelte';
   import { copyText } from '../../lib/clipboard';
   import { onMount } from 'svelte';
-  import { DaemonHttpClient } from '../../api/http';
+  import { daemonHttp } from '../../api/http';
   import type { Schema } from '../../api/types';
   import LoadingIndicator from '../../components/LoadingIndicator.svelte';
   import EmptyState from '../../components/EmptyState.svelte';
   import Modal from '../../components/Modal.svelte';
 
-  const http = new DaemonHttpClient();
   let keys = $state<Schema<'ApiKeyDto'>[]>([]);
   let loading = $state(true);
   let pending = $state(false);
@@ -20,7 +19,7 @@
   let copyNotice = $state('');
   onMount(() => {
     const abort = new AbortController();
-    void http.get<Schema<'ApiKeyDto'>[]>('/auth/keys', abort.signal)
+    void daemonHttp.get<Schema<'ApiKeyDto'>[]>('/auth/keys', abort.signal)
       .then(result => { keys = result; })
       .catch(cause => { if (!abort.signal.aborted) error = message(cause); })
       .finally(() => { loading = false; });
@@ -35,7 +34,7 @@
     pending = true;
     error = null;
     try {
-      created = await http.post<Schema<'CreatedApiKeyDto'>>('/auth/keys', { name });
+      created = await daemonHttp.post<Schema<'CreatedApiKeyDto'>>('/auth/keys', { name });
       keys = [...keys, created.key];
       copyNotice = '';
     } catch (cause) { error = message(cause); }
@@ -47,7 +46,7 @@
     pending = true;
     error = null;
     try {
-      await http.delete(`/auth/keys/${revoking.id}`);
+      await daemonHttp.delete(`/auth/keys/${revoking.id}`);
       keys = keys.filter(key => key.id !== revoking!.id);
       revoking = null;
     } catch (cause) { error = message(cause); }

@@ -1,5 +1,5 @@
 import { jobSummary } from '../tests/job-fixture';
-import { test, expect, jobRequest, openJobSetting } from './fixtures';
+import { test, expect, jobRequest, openJobSetting, failedRead } from './fixtures';
 import type { Schema } from '../src/api/types';
 import type { Page, WebSocketRoute } from '@playwright/test';
 import { stat } from 'node:fs/promises';
@@ -502,7 +502,7 @@ test('shows the accepted remote-directory files and keeps them after completion'
   await expect(page.getByLabel('Connection status')).toContainText('Logged in');
 
   let manifestRead: 'failed' | 'missing' | 'ready' = 'failed';
-  await page.route(manifestPath, route => manifestRead === 'failed' ? route.abort('failed')
+  await page.route(manifestPath, route => manifestRead === 'failed' ? route.fulfill(failedRead)
     : manifestRead === 'missing' ? route.fulfill({ status: 404, contentType: 'application/json',
       body: JSON.stringify({ message: 'Accepted plan not retained' }) }) : route.continue());
   await page.reload();
