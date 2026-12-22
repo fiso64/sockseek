@@ -72,7 +72,7 @@ internal sealed class DiscoveryCoordinator
         }
         catch (OperationCanceledException) when (jobs.IsJobCancellationRequested(job, parentToken))
         {
-            return new(JobOutcome.Cancelled(jobs.CancellationSourceFor(job, parentToken)), null, null);
+            return new(JobOutcome.Cancelled(jobs.CancellationSourceFor(job)), null, null);
         }
         catch (Exception e)
         {
@@ -183,7 +183,7 @@ internal sealed class DiscoveryCoordinator
         }
         catch (OperationCanceledException) when (jobs.IsJobCancellationRequested(job, parentToken))
         {
-            var outcome = JobOutcome.Cancelled(jobs.CancellationSourceFor(job, parentToken));
+            var outcome = JobOutcome.Cancelled(jobs.CancellationSourceFor(job));
             JobOutcomeCommitter.Commit(job, outcome);
             return outcome;
         }
@@ -217,7 +217,7 @@ internal sealed class DiscoveryCoordinator
         {
             job.Discovery = new DiscoverySummary { RawResultCount = 0, LockedFileCount = 0 };
             job.RetrievalOutcome = FolderRetrievalOutcome.Cancelled;
-            var outcome = JobOutcome.Cancelled(jobs.CancellationSourceFor(job, parentToken));
+            var outcome = JobOutcome.Cancelled(jobs.CancellationSourceFor(job));
             JobOutcomeCommitter.Commit(job, outcome);
             context.Events.RaiseJobStatus(job, "cancelled");
             return outcome;
@@ -422,7 +422,7 @@ internal sealed class DiscoveryCoordinator
         return finalOutcome;
     }
 
-    static JobOutcome DeriveAlbumGroupsOutcome(AlbumGroupsJob job, JobList albumList)
+    JobOutcome DeriveAlbumGroupsOutcome(AlbumGroupsJob job, JobList albumList)
     {
         bool anySuccessful = job.Albums.Any(JobOrchestrator.IsSubtreeSuccessful);
         bool anyCancelled = job.Albums.Any(JobOrchestrator.HasCancelledDescendant);
@@ -431,10 +431,10 @@ internal sealed class DiscoveryCoordinator
         if (anySuccessful && (anyCancelled || anyUnsuccessful))
             return JobOutcome.PartialSuccess(
                 "Some generated albums completed and some failed or were cancelled.",
-                anyCancelled ? JobOrchestrator.CancellationSourceForDerivedCancellation(job, albumList) : JobCancellationSource.None);
+                anyCancelled ? jobs.CancellationSourceFor(job, albumList) : JobCancellationSource.None);
 
         if (job.Cts?.IsCancellationRequested == true || albumList.TerminalOutcome == JobTerminalOutcome.Cancelled || anyCancelled)
-            return JobOutcome.Cancelled(JobOrchestrator.CancellationSourceForDerivedCancellation(job, albumList));
+            return JobOutcome.Cancelled(jobs.CancellationSourceFor(job, albumList));
 
         var failedAlbum = job.Albums.FirstOrDefault(album => album.TerminalOutcome == JobTerminalOutcome.Failed);
         if (failedAlbum != null)
@@ -522,7 +522,7 @@ internal sealed class DiscoveryCoordinator
         {
             // Suppress upward exception so cancelling this retrieval job doesn't cancel its parent.
             rfJob.RetrievalOutcome = FolderRetrievalOutcome.Cancelled;
-            JobOutcomeCommitter.Commit(rfJob, JobOutcome.Cancelled(jobs.CancellationSourceFor(rfJob, parentJob.Cts!.Token)));
+            JobOutcomeCommitter.Commit(rfJob, JobOutcome.Cancelled(jobs.CancellationSourceFor(rfJob)));
             context.Events.RaiseJobStatus(rfJob, "cancelled");
             context.Events.RaiseJobMessage(
                 rfJob,

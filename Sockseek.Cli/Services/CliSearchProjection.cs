@@ -126,9 +126,9 @@ internal static class CliSearchProjectionMapper
         IReadOnlyList<FileCandidateDto> children,
         bool includeFiles)
         => new(
-            new AlbumFolderRefDto(directory.Ref.Username, directory.Ref.FolderPath),
-            directory.Ref.Username,
-            directory.Ref.FolderPath,
+            new AlbumFolderRefDto(directory.Username, directory.FolderPath),
+            directory.Username,
+            directory.FolderPath,
             directory.Peer,
             checked((int)(directory.PublicMatchingFileCount + directory.LockedMatchingFileCount)),
             children.Count(file => Utils.IsMusicFile(file.Filename)),

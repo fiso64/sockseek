@@ -11,10 +11,10 @@ internal sealed class RemoteDirectoryDownloadExecutor
     private readonly DownloadExecutionContext context;
     private readonly DirectoryTransferRunner transfers;
 
-    public RemoteDirectoryDownloadExecutor(DownloadExecutionContext context, DownloadExecutorCoordinator downloads)
+    public RemoteDirectoryDownloadExecutor(DownloadExecutionContext context, JobOrchestrator jobs, DownloadExecutorCoordinator downloads)
     {
         this.context = context;
-        transfers = new DirectoryTransferRunner(context, downloads);
+        transfers = new DirectoryTransferRunner(context, jobs, downloads);
     }
 
     public async Task<JobOutcome> Process(RemoteDirectoryJob job)

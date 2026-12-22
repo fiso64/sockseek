@@ -2203,7 +2203,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Retry one failed or interrupted download from its original peer. */
+        /**
+         * Retry one failed or interrupted download from its original peer.
+         * @description Answers with the job that downloads the file. For a file of an album or folder, that job covers the whole folder. Use listTransfers for the file's own outcome.
+         */
         post: operations["retryTransfer"];
         delete?: never;
         options?: never;
@@ -4308,7 +4311,7 @@ export interface components {
          */
         JobActivityPhase: "None" | "WaitingForSearchConcurrency" | "SearchRateLimited" | "Searching" | "ProcessingSearchResults" | "Extracting" | "Downloading" | "RetrievingFolder" | "RunningChildren" | "Organizing" | "RunningOnComplete" | "RunningFallback" | "SearchingFallback" | "DownloadingFallback" | "ProcessingFallback" | "SearchingWildcards";
         /**
-         * @description Who or what cancelled a job. None: The job is not cancelled, or the source was not assigned. UserRequestedJob: The user explicitly cancelled this single job. ParentJob: The job was cancelled because its parent job was cancelled. UserRequestedWorkflow: The user cancelled the workflow that owns this job. UserRequestedAllJobs: The user requested global cancellation of all engine jobs. InternalEngine: The engine cancelled the job internally, for example because an engine-owned timeout/watchdog caused a terminal cancellation.
+         * @description Who or what cancelled a job. None: The job is not cancelled, or the source was not assigned. UserRequestedJob: The user explicitly cancelled this single job. ParentJob: The job was cancelled because its parent job was cancelled. UserRequestedWorkflow: The user cancelled the workflow that owns this job. UserRequestedAllJobs: The user requested global cancellation of all engine jobs. InternalEngine: The engine stopped before the job finished.
          * @enum {unknown}
          */
         JobCancellationSource: "None" | "UserRequestedJob" | "ParentJob" | "UserRequestedWorkflow" | "UserRequestedAllJobs" | "InternalEngine";
@@ -5054,8 +5057,7 @@ export interface components {
                             /** @description Whether technical details about the failure can be read from failure-detail. */
                             hasFailureDetail: boolean;
                             /**
-                             * @description Who or what cancelled a job. None: The job is not cancelled, or the source was not assigned. UserRequestedJob: The user explicitly cancelled this single job. ParentJob: The job was cancelled because its parent job was cancelled. UserRequestedWorkflow: The user cancelled the workflow that owns this job. UserRequestedAllJobs: The user requested global cancellation of all engine jobs. InternalEngine: The engine cancelled the job internally, for example because an engine-owned
-                             *                 timeout/watchdog caused a terminal cancellation.
+                             * @description Who or what cancelled a job. None: The job is not cancelled, or the source was not assigned. UserRequestedJob: The user explicitly cancelled this single job. ParentJob: The job was cancelled because its parent job was cancelled. UserRequestedWorkflow: The user cancelled the workflow that owns this job. UserRequestedAllJobs: The user requested global cancellation of all engine jobs. InternalEngine: The engine stopped before the job finished.
                              * @enum {unknown}
                              */
                             cancellationSource: "None" | "UserRequestedJob" | "ParentJob" | "UserRequestedWorkflow" | "UserRequestedAllJobs" | "InternalEngine";
@@ -5236,8 +5238,7 @@ export interface components {
                         /** @description Whether technical details about the failure can be read from failure-detail. */
                         hasFailureDetail: boolean;
                         /**
-                         * @description Who or what cancelled a job. None: The job is not cancelled, or the source was not assigned. UserRequestedJob: The user explicitly cancelled this single job. ParentJob: The job was cancelled because its parent job was cancelled. UserRequestedWorkflow: The user cancelled the workflow that owns this job. UserRequestedAllJobs: The user requested global cancellation of all engine jobs. InternalEngine: The engine cancelled the job internally, for example because an engine-owned
-                         *                 timeout/watchdog caused a terminal cancellation.
+                         * @description Who or what cancelled a job. None: The job is not cancelled, or the source was not assigned. UserRequestedJob: The user explicitly cancelled this single job. ParentJob: The job was cancelled because its parent job was cancelled. UserRequestedWorkflow: The user cancelled the workflow that owns this job. UserRequestedAllJobs: The user requested global cancellation of all engine jobs. InternalEngine: The engine stopped before the job finished.
                          * @enum {unknown}
                          */
                         cancellationSource: "None" | "UserRequestedJob" | "ParentJob" | "UserRequestedWorkflow" | "UserRequestedAllJobs" | "InternalEngine";
@@ -6292,7 +6293,7 @@ export interface components {
          * @description The version tied to the generated live contract graph.
          * @enum {integer}
          */
-        LiveProtocolContractVersion: 28;
+        LiveProtocolContractVersion: 29;
         /** @enum {unknown} */
         LiveServerMessage: "stateUpdateBatch";
         /** @description The profile this daemon shows to Soulseek peers. PictureUrl changes with the picture, so clients can cache it; it is null when no picture is configured. */
@@ -7216,8 +7217,12 @@ export interface components {
         };
         /** @description A folder a search found files in. */
         SearchViewDirectoryDto: {
-            /** @description View-scoped opaque reference composed with the exact peer directory identity it resolves to in the bound revision. An empty FolderPath groups observed bare filenames; it cannot be used to retrieve a peer directory. */
-            ref: components["schemas"]["PeerDirectoryRefDto"];
+            /** @description Names the folder in selections of the same revision. */
+            ref: string;
+            /** @description The peer that shares the folder. */
+            username: string;
+            /** @description The folder's full path as the peer shares it, with backslashes. Empty for files shared without a folder, which cannot be read from the peer as one. */
+            folderPath: string;
             /** @description Whether files can be downloaded or the peer has locked them. */
             visibility: components["schemas"]["ShareVisibility"];
             /** @description Experimental: may change in any release. Preferred meets the preferred conditions; Other does not. */
@@ -8278,8 +8283,7 @@ export interface components {
                         /** @description Whether technical details about the failure can be read from failure-detail. */
                         hasFailureDetail: boolean;
                         /**
-                         * @description Who or what cancelled a job. None: The job is not cancelled, or the source was not assigned. UserRequestedJob: The user explicitly cancelled this single job. ParentJob: The job was cancelled because its parent job was cancelled. UserRequestedWorkflow: The user cancelled the workflow that owns this job. UserRequestedAllJobs: The user requested global cancellation of all engine jobs. InternalEngine: The engine cancelled the job internally, for example because an engine-owned
-                         *                 timeout/watchdog caused a terminal cancellation.
+                         * @description Who or what cancelled a job. None: The job is not cancelled, or the source was not assigned. UserRequestedJob: The user explicitly cancelled this single job. ParentJob: The job was cancelled because its parent job was cancelled. UserRequestedWorkflow: The user cancelled the workflow that owns this job. UserRequestedAllJobs: The user requested global cancellation of all engine jobs. InternalEngine: The engine stopped before the job finished.
                          * @enum {unknown}
                          */
                         cancellationSource: "None" | "UserRequestedJob" | "ParentJob" | "UserRequestedWorkflow" | "UserRequestedAllJobs" | "InternalEngine";
@@ -8460,8 +8464,7 @@ export interface components {
                     /** @description Whether technical details about the failure can be read from failure-detail. */
                     hasFailureDetail: boolean;
                     /**
-                     * @description Who or what cancelled a job. None: The job is not cancelled, or the source was not assigned. UserRequestedJob: The user explicitly cancelled this single job. ParentJob: The job was cancelled because its parent job was cancelled. UserRequestedWorkflow: The user cancelled the workflow that owns this job. UserRequestedAllJobs: The user requested global cancellation of all engine jobs. InternalEngine: The engine cancelled the job internally, for example because an engine-owned
-                     *                 timeout/watchdog caused a terminal cancellation.
+                     * @description Who or what cancelled a job. None: The job is not cancelled, or the source was not assigned. UserRequestedJob: The user explicitly cancelled this single job. ParentJob: The job was cancelled because its parent job was cancelled. UserRequestedWorkflow: The user cancelled the workflow that owns this job. UserRequestedAllJobs: The user requested global cancellation of all engine jobs. InternalEngine: The engine stopped before the job finished.
                      * @enum {unknown}
                      */
                     cancellationSource: "None" | "UserRequestedJob" | "ParentJob" | "UserRequestedWorkflow" | "UserRequestedAllJobs" | "InternalEngine";
@@ -9440,8 +9443,7 @@ export interface components {
                             /** @description Whether technical details about the failure can be read from failure-detail. */
                             hasFailureDetail: boolean;
                             /**
-                             * @description Who or what cancelled a job. None: The job is not cancelled, or the source was not assigned. UserRequestedJob: The user explicitly cancelled this single job. ParentJob: The job was cancelled because its parent job was cancelled. UserRequestedWorkflow: The user cancelled the workflow that owns this job. UserRequestedAllJobs: The user requested global cancellation of all engine jobs. InternalEngine: The engine cancelled the job internally, for example because an engine-owned
-                             *                 timeout/watchdog caused a terminal cancellation.
+                             * @description Who or what cancelled a job. None: The job is not cancelled, or the source was not assigned. UserRequestedJob: The user explicitly cancelled this single job. ParentJob: The job was cancelled because its parent job was cancelled. UserRequestedWorkflow: The user cancelled the workflow that owns this job. UserRequestedAllJobs: The user requested global cancellation of all engine jobs. InternalEngine: The engine stopped before the job finished.
                              * @enum {unknown}
                              */
                             cancellationSource: "None" | "UserRequestedJob" | "ParentJob" | "UserRequestedWorkflow" | "UserRequestedAllJobs" | "InternalEngine";
@@ -9622,8 +9624,7 @@ export interface components {
                         /** @description Whether technical details about the failure can be read from failure-detail. */
                         hasFailureDetail: boolean;
                         /**
-                         * @description Who or what cancelled a job. None: The job is not cancelled, or the source was not assigned. UserRequestedJob: The user explicitly cancelled this single job. ParentJob: The job was cancelled because its parent job was cancelled. UserRequestedWorkflow: The user cancelled the workflow that owns this job. UserRequestedAllJobs: The user requested global cancellation of all engine jobs. InternalEngine: The engine cancelled the job internally, for example because an engine-owned
-                         *                 timeout/watchdog caused a terminal cancellation.
+                         * @description Who or what cancelled a job. None: The job is not cancelled, or the source was not assigned. UserRequestedJob: The user explicitly cancelled this single job. ParentJob: The job was cancelled because its parent job was cancelled. UserRequestedWorkflow: The user cancelled the workflow that owns this job. UserRequestedAllJobs: The user requested global cancellation of all engine jobs. InternalEngine: The engine stopped before the job finished.
                          * @enum {unknown}
                          */
                         cancellationSource: "None" | "UserRequestedJob" | "ParentJob" | "UserRequestedWorkflow" | "UserRequestedAllJobs" | "InternalEngine";

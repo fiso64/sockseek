@@ -159,12 +159,13 @@ public sealed class PersistenceRuntimeSession(
             // Once a new transfer exists it owns its own outcome, including a peer refusal.
             var stoppedJobs = context.Jobs.Where(job =>
                 (job.LastRuntimeId == runtime.RuntimeId || job.LastRuntimeId == previousRuntime.Id)
-                && (job.FailureReason == "Interrupted"
-                    || (job.TerminalOutcome == "Cancelled" && job.CancellationSource == "InternalEngine")));
+                && job.FailureReason == "Interrupted");
             await context.Transfers.Where(original => original.TerminalOutcome == "Interrupted"
                     && original.RetryJobId != null && original.RemovedAtUtc == null
                     && stoppedJobs.Any(job => job.Id == original.RetryJobId)
-                    && !context.Transfers.Any(next => next.JobId == original.RetryJobId))
+                    && !context.Transfers.Any(next => next.JobId == original.RetryJobId)
+                    // The files of a folder belong to its child jobs.
+                    && !context.Transfers.Any(next => next.GroupRef == original.RetryJobId.Value.ToString().ToLower()))
                 .ExecuteUpdateAsync(setters => setters.SetProperty(t => t.RetryJobId, (Guid?)null)
                     .SetProperty(t => t.RecoveryPending, true)
                     .SetProperty(t => t.Revision, t => t.Revision + 1), cancellationToken);

@@ -250,7 +250,7 @@ public sealed class LidarrSearches(LidarrConnection connection, JobSubmissions s
             {
                 if (searchViews.GetDirectories(view.ViewId, view.Revision, cursor, ServerProtocol.DefaultPageSize, cancellationToken: ct)
                     is not { } page) yield break;
-                foreach (var folder in page.Items) yield return (folder, ReadFiles(folder.Ref.Ref));
+                foreach (var folder in page.Items) yield return (folder, ReadFiles(folder.Ref));
                 cursor = page.NextCursor;
             } while (cursor != null);
         }

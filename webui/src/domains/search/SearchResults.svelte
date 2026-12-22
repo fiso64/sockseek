@@ -284,7 +284,7 @@
     untrack(() => void requestRefinement(true));
   });
   let hasBareFileGroups = $derived(genericMode && viewState.rows.some(row =>
-    row.kind === 'directory' && row.value.ref.folderPath.length === 0));
+    row.kind === 'directory' && row.value.folderPath.length === 0));
   let selectionUsesEarlierRevision = $derived(usesEarlierRevision(viewState));
   // Rows keep their shape while a refinement runs (the page dims and ignores clicks
   // instead): reshaping every row on each filter change rebuilt the whole list twice.
@@ -558,9 +558,9 @@
       if (row.kind === 'directory') directory = row.value;
       else if (row.kind === 'album-group' && !choiceUnready(row.ref)) directory = albumDirectory(row.ref, row.value.representative);
       else continue;
-      directory = viewState.directoryFiles.get(directory.ref.ref)?.directorySummary ?? directory;
-      if (directory.ref.folderPath && directory.retrievalState !== 'Complete'
-        && !viewState.retrievals.get(directory.ref.ref)?.loading) onretrievedirectory(directory.ref.ref);
+      directory = viewState.directoryFiles.get(directory.ref)?.directorySummary ?? directory;
+      if (directory.folderPath && directory.retrievalState !== 'Complete'
+        && !viewState.retrievals.get(directory.ref)?.loading) onretrievedirectory(directory.ref);
     }
   }
 
@@ -841,7 +841,7 @@
   }
 
   function peerName(row: OrdinaryRow): string {
-    return row.kind === 'file' ? row.value.username : row.value.ref.username;
+    return row.value.username;
   }
 
   function preference(row: OrdinaryRow): Schema<'SearchPreferenceTier'> {
@@ -1025,18 +1025,18 @@
     </section>
   {:else}
     {@const chosenDirectory = albumDirectory(row.ref, row.value.representative)}
-    {@const children = viewState.directoryFiles.get(chosenDirectory.ref.ref)}
+    {@const children = viewState.directoryFiles.get(chosenDirectory.ref)}
     {@const directory = children?.directorySummary ?? chosenDirectory}
     {@const files = children ? children.items.map((child) => folderFile(child.file, child.relativePath)) : [folderFile(directory.bestChild)]}
     {@const totals = directoryTotals(directory)}
-    {@const retrieval = viewState.retrievals.get(directory.ref.ref)}
+    {@const retrieval = viewState.retrievals.get(directory.ref)}
     <section class:selected={albumFull(row.ref)} class:partial={albumPartial(row.ref)} class="panel group-result-group skip-offscreen" style:--files={files.length} data-keyboard-item={row.ref} data-range-disabled={directory.visibility === 'Locked' || undefined} tabindex="-1"
-      use:contextMenu={() => resultMenu({ target: { ref: row.ref }, username: directory.ref.username, path: directory.ref.folderPath, folder: true,
+      use:contextMenu={() => resultMenu({ target: { ref: row.ref }, username: directory.username, path: directory.folderPath, folder: true,
         locked: directory.visibility === 'Locked', selected: albumFull(row.ref), select: selected => ontoggle(row.ref, selected),
         more: [Number(row.value.optionCount) > 1 && { label: 'Choose another option…', onselect: () => onopenoptions(row.ref) }] })}>
       <header class="group-result-header">
         {@render groupHeaderToggle(row, selectionReadOnly || directory.visibility === 'Locked', `${albumFull(row.ref) ? 'Deselect' : 'Select'} ${row.value.query.album ?? 'album'}`, albumFull(row.ref), Number(directory.audioFileCount))}
-        <div class="group-result-source">{@render groupPeerSummary(directory.ref.username, directory.peer, highlight)}</div>
+        <div class="group-result-source">{@render groupPeerSummary(directory.username, directory.peer, highlight)}</div>
         {@render groupOptionControls(row.ref, row.value.optionCount)}
       </header>
       {#if viewState.optionSteps.get(row.ref)?.error}<div class="resource-state-notice unavailable" role="alert">Could not load option: {viewState.optionSteps.get(row.ref)?.error?.message}</div>{/if}
@@ -1052,13 +1052,13 @@
         </div>
       {/if}
       <FolderItemCard {highlight} keyboardChildren
-        contentsState={!directory.ref.folderPath ? undefined : retrieval?.loading ? 'retrieving' : retrieval?.error ? 'failed' : directory.retrievalState === 'Complete' ? 'complete' : 'partial'}
-        onloadfullcontents={() => onretrievedirectory(directory.ref.ref)}
-        path={directory.ref.folderPath || 'Files without a folder'}
+        contentsState={!directory.folderPath ? undefined : retrieval?.loading ? 'retrieving' : retrieval?.error ? 'failed' : directory.retrievalState === 'Complete' ? 'complete' : 'partial'}
+        onloadfullcontents={() => onretrievedirectory(directory.ref)}
+        path={directory.folderPath || 'Files without a folder'}
         sizeBytes={totals.bytes}
         {files}
         totalFileCount={totals.fileCount}
-        {...fileLoading(directory.ref.ref, children)}
+        {...fileLoading(directory.ref, children)}
         dataStateLabel={retrieval?.error?.message ?? children?.error?.message ?? (children?.loading && !children.refreshing ? 'Loading matching files…' : undefined)}
         locked={directory.visibility === 'Locked'}
         selected={albumFull(row.ref)}
@@ -1357,7 +1357,7 @@
           {#each groups as group (group.key)}
             {@const first = group.rows[0]}
             {@const peer = first.value.peer}
-            {@const noun = genericMode ? (group.rows.some(row => row.kind === 'directory' && !row.value.ref.folderPath) ? 'group' : 'directory') : 'result'}
+            {@const noun = genericMode ? (group.rows.some(row => row.kind === 'directory' && !row.value.folderPath) ? 'group' : 'directory') : 'result'}
             <PeerItemGroup {highlight} username={peerName(first)} {peer}
               cardCount={group.rows.length}
               fileCount={group.rows.reduce((count, row) => count + (row.kind === 'file' ? 1 : viewState.directoryFiles.get(row.ref)?.items.length ?? 1), 0)}
@@ -1392,9 +1392,9 @@
                     {@const retrieval = viewState.retrievals.get(row.ref)}
                     <FolderItemCard {highlight}
                       keyboardKey={row.ref} skipOffscreen
-                      contentsState={!row.value.ref.folderPath ? undefined : retrieval?.loading ? 'retrieving' : retrieval?.error ? 'failed' : row.value.retrievalState === 'Complete' ? 'complete' : 'partial'}
+                      contentsState={!row.value.folderPath ? undefined : retrieval?.loading ? 'retrieving' : retrieval?.error ? 'failed' : row.value.retrievalState === 'Complete' ? 'complete' : 'partial'}
                       onloadfullcontents={() => onretrievedirectory(row.ref)}
-                      path={row.value.ref.folderPath || 'Files without a folder'}
+                      path={row.value.folderPath || 'Files without a folder'}
                       sizeBytes={totals.bytes}
                       {files}
                       totalFileCount={totals.fileCount}
@@ -1417,13 +1417,13 @@
                         selected: (path) => isfolderselected(row.ref, path, true) && !(path ? partialPaths.has(path) : partialPaths.size),
                         include: (path) => onselectfolder(row.ref, path, true, true),
                       } : undefined}
-                      menu={() => resultMenu({ target: { ref: row.ref }, username: row.value.ref.username, path: row.value.ref.folderPath, folder: true,
+                      menu={() => resultMenu({ target: { ref: row.ref }, username: row.value.username, path: row.value.folderPath, folder: true,
                         locked: row.value.visibility === 'Locked', selected: folderSelection.selected, select: selected => ontoggle(row.ref, selected),
-                        more: [Boolean(row.value.ref.folderPath) && row.value.retrievalState !== 'Complete' && !retrieval?.loading
+                        more: [Boolean(row.value.folderPath) && row.value.retrievalState !== 'Complete' && !retrieval?.loading
                           && { label: 'Load full contents', onselect: () => onretrievedirectory(row.ref) }] })}
                       folderMenu={(path, folder) => resultMenu({
                         target: genericMode ? { ref: folder.relativePath, parentRef: row.ref, folder: true } : { ref: folder.fileIds, parentRef: row.ref },
-                        username: row.value.ref.username, path: path ?? '', folder: true, locked: !folder.fileIds.length,
+                        username: row.value.username, path: path ?? '', folder: true, locked: !folder.fileIds.length,
                         selected: folder.selected, select: folder.select })}
                       fileMenu={(file) => { const child = children?.items.find(child => child.file.ref === file.id)?.file ?? row.value.bestChild;
                         return child.ref === file.id ? fileResultMenu(child, file.id, row.ref) : []; }}
@@ -1499,7 +1499,7 @@
         {#each panel.items as option (option.ref)}
           <div class:current={(currentChoice(panel.groupRef)?.ref ?? panel.representativeRef) === option.ref} class="group-option">
             <div class="group-option-toolbar">
-              {@render groupPeerSummary(option.kind === 'track' ? option.value.username : option.value.ref.username, option.value.peer, optionHighlight)}
+              {@render groupPeerSummary(option.value.username, option.value.peer, optionHighlight)}
               <button type="button" class="button group-use-option" disabled={selectionReadOnly || option.value.visibility === 'Locked'} onclick={() => onchooseoption(panel.groupRef, option)}>Use this option</button>
             </div>
             <div class="group-option-card-wrap">
@@ -1510,16 +1510,16 @@
                 {@const children = viewState.directoryFiles.get(option.ref)}
                 {@const directory = children?.directorySummary ?? option.value}
                 {@const totals = directoryTotals(directory)}
-                {@const retrieval = viewState.retrievals.get(directory.ref.ref)}
-                <button type="button" class="group-option-card-picker" disabled={selectionReadOnly || option.value.visibility === 'Locked'} aria-label={`Use ${directory.ref.folderPath || 'Files without a folder'}`} onclick={() => onchooseoption(panel.groupRef, option)}></button>
+                {@const retrieval = viewState.retrievals.get(directory.ref)}
+                <button type="button" class="group-option-card-picker" disabled={selectionReadOnly || option.value.visibility === 'Locked'} aria-label={`Use ${directory.folderPath || 'Files without a folder'}`} onclick={() => onchooseoption(panel.groupRef, option)}></button>
                 <FolderItemCard highlight={optionHighlight}
-                  contentsState={!directory.ref.folderPath ? undefined : retrieval?.loading ? 'retrieving' : retrieval?.error ? 'failed' : directory.retrievalState === 'Complete' ? 'complete' : 'partial'}
-                  onloadfullcontents={() => onretrievedirectory(directory.ref.ref)}
-                  path={directory.ref.folderPath || 'Files without a folder'}
+                  contentsState={!directory.folderPath ? undefined : retrieval?.loading ? 'retrieving' : retrieval?.error ? 'failed' : directory.retrievalState === 'Complete' ? 'complete' : 'partial'}
+                  onloadfullcontents={() => onretrievedirectory(directory.ref)}
+                  path={directory.folderPath || 'Files without a folder'}
                   sizeBytes={totals.bytes}
                   files={children ? children.items.map((child) => folderFile(child.file, child.relativePath)) : [folderFile(directory.bestChild)]}
                   totalFileCount={totals.fileCount}
-                  {...fileLoading(directory.ref.ref, children)}
+                  {...fileLoading(directory.ref, children)}
                   dataStateLabel={retrieval?.error?.message ?? children?.error?.message ?? (children?.loading && !children.refreshing ? 'Loading matching files…' : undefined)}
                   locked={directory.visibility === 'Locked'}
                 />

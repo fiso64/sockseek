@@ -27,8 +27,7 @@ internal sealed class SongDownloadExecutor
     public async Task<JobOutcome> ProcessSongDownload(
         SongJob job,
         Job downloadOwner,
-        FileManager organizer,
-        CancellationToken parentToken)
+        FileManager organizer)
     {
         var config = job.Config;
 
@@ -37,7 +36,7 @@ internal sealed class SongDownloadExecutor
             job.Candidates = new List<FileCandidate> { job.ResolvedTarget };
 
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(job.Cts!.Token);
-        return await DownloadSong(job, downloadOwner, config, organizer, cts, () => jobs.CancellationSourceFor(job, parentToken));
+        return await DownloadSong(job, downloadOwner, config, organizer, cts, () => jobs.CancellationSourceFor(job));
     }
 
     public async Task<JobOutcome> CommitAndFinalizeSong(
@@ -115,7 +114,7 @@ internal sealed class SongDownloadExecutor
                 config,
                 organizer,
                 song.Cts,
-                () => CancellationSourceForEmbeddedSong(song, parentJob, groupCts));
+                () => jobs.CancellationSourceFor(song));
 
             if (cancelGroupOnFail && ShouldCancelGroupOnEmbeddedOutcome(outcome))
             {
@@ -146,7 +145,7 @@ internal sealed class SongDownloadExecutor
             && song.TerminalOutcome == JobTerminalOutcome.Cancelled)
         {
             // User cancelled only this embedded song; keep the album/group parent running.
-            return JobOutcome.Cancelled(JobOrchestrator.CancellationSourceForDerivedCancellation(song));
+            return JobOutcome.Cancelled(jobs.CancellationSourceFor(song));
         }
         catch (OperationCanceledException) when (!groupCts.IsCancellationRequested && cancelGroupOnFail)
         {
@@ -619,21 +618,6 @@ internal sealed class SongDownloadExecutor
         => outcome.TerminalOutcome is JobTerminalOutcome.Failed or JobTerminalOutcome.PartialSuccess
             || outcome.TerminalOutcome == JobTerminalOutcome.Skipped
                 && outcome.SkipReason != JobSkipReason.AlreadyExists;
-
-    private JobCancellationSource CancellationSourceForEmbeddedSong(
-        SongJob song,
-        Job parentJob,
-        CancellationTokenSource groupCts)
-    {
-        if (song.CancellationSource != JobCancellationSource.None)
-            return song.CancellationSource;
-        if (context.Runtime.IsCancellationRequested)
-            return JobCancellationSource.InternalEngine;
-        if (parentJob.Cts?.IsCancellationRequested == true || groupCts.IsCancellationRequested)
-            return JobCancellationSource.ParentJob;
-
-        return JobCancellationSource.InternalEngine;
-    }
 
     private static Job? DownloadParentFor(SongJob song, Job job)
         => ReferenceEquals(song, job) ? null : job;

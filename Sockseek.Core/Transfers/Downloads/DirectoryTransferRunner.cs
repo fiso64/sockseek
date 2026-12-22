@@ -15,12 +15,13 @@ internal sealed record DirectoryTransferWorkItem(
 internal sealed class DirectoryTransferRunner
 {
     private readonly DownloadExecutionContext context;
-
+    private readonly JobOrchestrator jobs;
     private readonly DownloadExecutorCoordinator downloads;
 
-    public DirectoryTransferRunner(DownloadExecutionContext context, DownloadExecutorCoordinator downloads)
+    public DirectoryTransferRunner(DownloadExecutionContext context, JobOrchestrator jobs, DownloadExecutorCoordinator downloads)
     {
         this.context = context;
+        this.jobs = jobs;
         this.downloads = downloads;
     }
 
@@ -62,7 +63,7 @@ internal sealed class DirectoryTransferRunner
         directory.UpdateActivity(JobActivityPhase.Downloading);
 
         await context.Runtime.Slots.ForEachFileAsync(work, item => item.Job, item => RunChild(directory, item));
-        return GroupOutcome(directory.FileJobs);
+        return GroupOutcome(jobs, directory, directory.FileJobs);
     }
 
     private async Task RunChild(
@@ -101,25 +102,22 @@ internal sealed class DirectoryTransferRunner
         }
     }
 
-    internal static JobOutcome GroupOutcome(IReadOnlyList<FileDownloadJob> children)
+    internal static JobOutcome GroupOutcome(JobOrchestrator jobs, Job directory, IReadOnlyList<FileDownloadJob> children)
     {
         int successful = children.Count(child => child.IsSuccessfulTerminal);
-        int cancelled = children.Count(child => child.TerminalOutcome == JobTerminalOutcome.Cancelled);
+        var cancelled = children.Where(child => child.TerminalOutcome == JobTerminalOutcome.Cancelled).ToArray<Job>();
         int unsuccessful = children.Count - successful;
 
         if (successful == children.Count)
             return JobOutcome.Done();
+
+        var source = cancelled.Length == 0 ? JobCancellationSource.None
+            : jobs.CancellationSourceFor(directory, cancelled);
         if (successful > 0)
-            return JobOutcome.PartialSuccess();
-        if (cancelled == children.Count)
-        {
-            var source = children
-                .Select(child => child.CancellationSource)
-                .FirstOrDefault(source => source != JobCancellationSource.None);
-            return JobOutcome.Cancelled(source == JobCancellationSource.None
-                ? JobCancellationSource.ParentJob
-                : source);
-        }
+            return JobOutcome.PartialSuccess(cancellationSource: source);
+        // A stop leaves files untried, so the ones that failed before it do not decide the outcome.
+        if (cancelled.Length == children.Count || source == JobCancellationSource.InternalEngine)
+            return JobOutcome.Cancelled(source);
 
         return JobOutcome.Failed(
             JobFailureReason.ChildJobsFailed,

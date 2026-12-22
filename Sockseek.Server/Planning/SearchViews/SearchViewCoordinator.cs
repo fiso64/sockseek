@@ -1298,7 +1298,9 @@ public sealed class SearchViewCoordinator : IHostedService, IAsyncDisposable
             _ => ShareVisibility.Locked,
         };
         return new(
-            new PeerDirectoryRefDto(row.Ref, row.Username, row.FolderPath),
+            row.Ref,
+            row.Username,
+            row.FolderPath,
             visibility,
             row.BestChild.PreferenceTier,
             row.BestChild.SatisfiedPreferredConditions.Select(condition => condition).ToArray(),

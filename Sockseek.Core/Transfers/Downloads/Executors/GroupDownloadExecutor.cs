@@ -34,7 +34,7 @@ internal sealed class GroupDownloadExecutor
         return DeriveGroupOutcome(job);
     }
 
-    private static JobOutcome DeriveGroupOutcome(SongGroupsJob job)
+    private JobOutcome DeriveGroupOutcome(SongGroupsJob job)
     {
         var songs = job.Songs;
         bool anySuccessful = songs.Any(JobOrchestrator.IsSubtreeSuccessful);
@@ -44,13 +44,13 @@ internal sealed class GroupDownloadExecutor
         if (anySuccessful && (anyCancelled || anyUnsuccessful))
             return JobOutcome.PartialSuccess(
                 "Some group songs completed and some failed or were cancelled.",
-                anyCancelled ? JobOrchestrator.CancellationSourceForDerivedCancellation(job, songs.Cast<Job>().ToArray()) : JobCancellationSource.None);
+                anyCancelled ? jobs.CancellationSourceFor(job, songs.Cast<Job>().ToArray()) : JobCancellationSource.None);
 
         if (job.Cts?.IsCancellationRequested == true)
-            return JobOutcome.Cancelled(JobOrchestrator.CancellationSourceForDerivedCancellation(job, songs.Cast<Job>().ToArray()));
+            return JobOutcome.Cancelled(jobs.CancellationSourceFor(job, songs.Cast<Job>().ToArray()));
 
         if (anyCancelled)
-            return JobOutcome.Cancelled(JobOrchestrator.CancellationSourceForDerivedCancellation(job, songs.Cast<Job>().ToArray()));
+            return JobOutcome.Cancelled(jobs.CancellationSourceFor(job, songs.Cast<Job>().ToArray()));
 
         var failedSong = songs.FirstOrDefault(song =>
             song.TerminalOutcome == JobTerminalOutcome.Failed);

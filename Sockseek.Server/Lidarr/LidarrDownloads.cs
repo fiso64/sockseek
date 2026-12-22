@@ -135,8 +135,7 @@ public sealed class LidarrDownloads(LidarrConnection connection, LidarrImports i
         }
     }
 
-    private static bool Interrupted(JobLifecycleFieldsDto lifecycle) => lifecycle.FailureReason == JobFailureReason.Interrupted
-        || lifecycle is { TerminalOutcome: JobTerminalOutcome.Cancelled, CancellationSource: JobCancellationSource.InternalEngine };
+    private static bool Interrupted(JobLifecycleFieldsDto lifecycle) => lifecycle.FailureReason == JobFailureReason.Interrupted;
 
     // A restart stops every download. The engine resumes only the files that had begun, which rarely makes
     // an album, so those of Lidarr are started again as a whole instead.

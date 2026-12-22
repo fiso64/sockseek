@@ -14,6 +14,8 @@ interface ShownMenu {
   at: MenuPlace;
   /** The element the menu was opened from, where it has one: a second press on it closes the menu. */
   trigger: HTMLElement | null;
+  /** At least as wide as the trigger. */
+  fill: boolean;
   /** Takes the keyboard back when Escape closes the menu. */
   focused: HTMLElement | null;
 }
@@ -33,13 +35,13 @@ function lines(entries: MenuEntries): (MenuEntry | '-')[] {
   return kept;
 }
 
-/** Opens the menu at a point or below an element; on the element it is already open from, closes it. */
-export function showMenu(entries: MenuEntries, at: HTMLElement | { x: number; y: number }): void {
+/** Opens the menu at a point or below an element, as wide as it with `fill`; on the element it is already open from, closes it. */
+export function showMenu(entries: MenuEntries, at: HTMLElement | { x: number; y: number }, fill = false): void {
   const trigger = at instanceof HTMLElement ? at : null;
   if (trigger && menu.shown?.trigger === trigger) { menu.shown = null; return; }
   const shown = lines(entries);
   const place = trigger ?? { getBoundingClientRect: () => new DOMRect((at as { x: number }).x, (at as { y: number }).y, 0, 0) };
-  menu.shown = shown.length ? { entries: shown, at: place, trigger, focused: document.activeElement instanceof HTMLElement ? document.activeElement : null } : null;
+  menu.shown = shown.length ? { entries: shown, at: place, trigger, fill, focused: document.activeElement instanceof HTMLElement ? document.activeElement : null } : null;
 }
 
 export function closeMenu(refocus = false): void {

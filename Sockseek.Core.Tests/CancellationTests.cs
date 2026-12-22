@@ -506,6 +506,50 @@ namespace Tests.Cancellation
         }
 
         [TestMethod]
+        [DataRow("workflow", JobCancellationSource.UserRequestedWorkflow, JobCancellationSource.ParentJob)]
+        [DataRow("list", JobCancellationSource.UserRequestedJob, JobCancellationSource.ParentJob)]
+        [DataRow("engine", JobCancellationSource.InternalEngine, JobCancellationSource.InternalEngine)]
+        public async Task CancelDuringFolderCheck_OnlyAnEngineStopIsRecordedAsOne(
+            string scope, JobCancellationSource listSource, JobCancellationSource albumSource)
+        {
+            string outputDir = System.IO.Directory.CreateTempSubdirectory("sockseek-folder-check-cancel-").FullName;
+            var client = new ClientTests.MockSoulseekClient(
+            [
+                new SearchResponse("peer", 1, true, 100_000, 0,
+                    [TestHelpers.CreateSlFile(@"Music\Artist\Album\01 - First.mp3", size: 128)]),
+            ]);
+            var settings = new DownloadSettings();
+            settings.Output.ParentDir = outputDir;
+            // Search results can leave out files, so an upper limit makes the engine check the whole folder.
+            settings.Search.NecessaryFolderCond.MaxTrackCount = 9;
+            var engineSettings = new EngineSettings { Username = "u", Password = "p" };
+            await using var engine = new DownloadEngine(engineSettings, TestHelpers.CreateMockClientManager(client, engineSettings));
+            var album = new AlbumJob(new AlbumQuery { Artist = "Artist", Album = "Album" });
+            var list = new JobList("albums", [album]);
+            using var stop = new CancellationTokenSource();
+            client.BrowseStarted = () =>
+            {
+                switch (scope)
+                {
+                    case "workflow": engine.CancelWorkflow(list.WorkflowId); break;
+                    case "list": engine.CancelJob(list.Id); break;
+                    default: stop.Cancel(); break;
+                }
+            };
+            try
+            {
+                engine.Enqueue(list, settings);
+                engine.CompleteEnqueue();
+                await IgnoreCancellation(engine.RunAsync(stop.Token).WaitAsync(TimeSpan.FromSeconds(5)));
+
+                Assert.AreEqual(1, client.BrowseCallCount);
+                Assert.AreEqual((JobTerminalOutcome.Cancelled, listSource), (list.TerminalOutcome, list.CancellationSource));
+                Assert.AreEqual((JobTerminalOutcome.Cancelled, albumSource), (album.TerminalOutcome, album.CancellationSource));
+            }
+            finally { System.IO.Directory.Delete(outputDir, recursive: true); }
+        }
+
+        [TestMethod]
         public async Task CancelWorkflow_CancelsOnlyMatchingWorkflowJobs()
         {
             var workflowId = Guid.NewGuid();

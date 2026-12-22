@@ -71,9 +71,9 @@ async function sortWithoutCreatingView(page: Page, value: string, order: Schema<
       const summary = await summaryResponse.json() as Schema<'SearchViewSummaryDto'>;
       const pageResponse = await page.request.get(`/api/search-views/${view.viewId}/directories?revision=${summary.revision}&limit=100`);
       const directories = await pageResponse.json() as Schema<'SearchViewPageDtoOfSearchViewDirectoryDto'>;
-      const bare = directories.items.find(item => item.ref.folderPath === '')!;
+      const bare = directories.items.find(item => item.folderPath === '')!;
       const retrieval = await page.request.post(`/api/search-views/${view.viewId}/directories/retrieve`, { data: {
-        revision: summary.revision, directory: bare.ref, idempotencyKey: randomUUID(),
+        revision: summary.revision, directory: { ref: bare.ref, username: bare.username, folderPath: bare.folderPath }, idempotencyKey: randomUUID(),
       } satisfies Schema<'RetrieveSearchViewDirectoryRequestDto'> });
       expect(retrieval.status(), await retrieval.text()).toBe(400);
       const settings = page.waitForResponse(response => response.request().method() === 'POST'

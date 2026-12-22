@@ -27,6 +27,11 @@ internal sealed class JobState
     internal int RunningJobCount { get; private set; }
     internal int PendingJobCount { get; private set; }
     internal JobPersistence? Persistence { get; set; }
+    /// <summary>
+    /// Set by the daemon. An engine that stops cancels what it still runs. To the daemon's clients and its
+    /// history that is an interruption, as after a crash; stopping a one-shot run cancels it.
+    /// </summary>
+    internal bool StopInterruptsJobs { get; set; }
     internal event Action<JobReadChange>? ReadChanged;
     internal event Action? ListChanged;
     internal IEnumerable<JobReadState> Published => PublishedJobs;
@@ -720,8 +725,24 @@ internal sealed class JobState
         }
     }
 
+    private JobSnapshotHeader InterruptIfStopped(JobSnapshotHeader job)
+        => StopInterruptsJobs && job is
+            {
+                TerminalOutcome: JobTerminalOutcome.Cancelled or JobTerminalOutcome.PartialSuccess,
+                CancellationSource: JobCancellationSource.InternalEngine,
+            }
+            ? job with
+            {
+                TerminalOutcome = JobTerminalOutcome.Failed,
+                FailureReason = JobFailureReason.Interrupted,
+                FailureMessage = "The daemon stopped before this job finished.",
+                CancellationSource = JobCancellationSource.None,
+            }
+            : job;
+
     private JobSnapshot StoreJob(JobSnapshotHeader snapshot)
     {
+        snapshot = InterruptIfStopped(snapshot);
         if (snapshot is JobExecutionSnapshot execution)
             return StoreExecution(execution);
         var job = (JobSnapshot)snapshot;
@@ -1309,7 +1330,7 @@ internal sealed class JobState
         => jobs.TryGetValue(snapshot.Id, out var current) && current.Revision > snapshot.Revision;
 
     private void PersistJob(JobSnapshotHeader snapshot, CoreChange change, PersistenceMutationPriority priority)
-        => Persistence?.WriteJob(snapshot, change,
+        => Persistence?.WriteJob(InterruptIfStopped(snapshot), change,
             snapshot.LifecycleState == JobLifecycleState.Terminal ? PersistenceMutationPriority.Terminal : priority,
             parentJobIds.GetValueOrDefault(snapshot.Id), sourceJobIds.TryGetValue(snapshot.Id, out var source) ? source : null,
             resultJobIds.TryGetValue(snapshot.Id, out var result) ? result : null);

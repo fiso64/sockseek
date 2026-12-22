@@ -24,6 +24,8 @@ public sealed class EngineStateStore
     internal EngineStateStore(bool persistenceOwnsJobRetirement) : this()
         => this.persistenceOwnsJobRetirement = persistenceOwnsJobRetirement;
 
+    internal bool StopInterruptsJobs { init => jobState.StopInterruptsJobs = value; }
+
     internal void SetTransferPersistence(TransferPersistence? writer)
     {
         lock (gate) transferState.Persistence = writer;

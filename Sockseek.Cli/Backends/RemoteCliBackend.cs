@@ -347,17 +347,17 @@ internal sealed class RemoteCliBackend : ICliBackend, IAsyncDisposable
     {
         directoryHandles[(
             view.SourceJobId,
-            directory.Ref.Username,
-            directory.Ref.FolderPath)] = new(
+            directory.Username,
+            directory.FolderPath)] = new(
                 view.ViewId,
                 view.Revision,
-                directory.Ref);
+                new(directory.Ref, directory.Username, directory.FolderPath));
         // The old CLI model exposes an audio count even when it omits children.
         // Read the revision-bound child pages to preserve that behavior while
         // the public whole-array contract is removed.
         List<FileCandidateDto> children = await ReadDirectoryFilesAsync(
             view,
-            directory.Ref.Ref,
+            directory.Ref,
             ct).ConfigureAwait(false);
         return CliSearchProjectionMapper.ToDto(directory, children, includeFiles);
     }

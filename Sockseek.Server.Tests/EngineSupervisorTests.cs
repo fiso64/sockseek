@@ -1970,7 +1970,7 @@ public class EngineSupervisorTests
         var stoppedJob = new TaskCompletionSource<JobSummaryDto>(TaskCreationOptions.RunContinuationsAsynchronously);
         supervisor.StateStore.JobUpserted += job =>
         {
-            if (job.Lifecycle.TerminalOutcome == JobTerminalOutcome.Cancelled)
+            if (job.Lifecycle.TerminalOutcome != JobTerminalOutcome.None)
                 stoppedJob.TrySetResult(job);
         };
         var running = supervisor.RunAsync(cancellation.Token);
@@ -1987,14 +1987,62 @@ public class EngineSupervisorTests
             Assert.IsTrue(stoppedJob.Task.IsCompletedSuccessfully,
                 "Terminal cancellation must reach the state owner before the engine detaches.");
             Assert.AreEqual(accepted.JobId, stoppedJob.Task.Result.JobId);
-            Assert.AreEqual(JobCancellationSource.InternalEngine,
-                stoppedJob.Task.Result.Lifecycle.CancellationSource);
+            Assert.AreEqual(JobFailureReason.Interrupted,
+                stoppedJob.Task.Result.Lifecycle.FailureReason);
         }
         finally
         {
             releaseCleanup.TrySetResult();
             cancellation.Cancel();
             await running.WaitAsync(TimeSpan.FromSeconds(5));
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public async Task Shutdown_InterruptsAFolderWhoseOtherFilesHaveEnded()
+    {
+        string root = Directory.CreateTempSubdirectory().FullName;
+        var source = new Soulseek.SearchResponse("user", 1, true, 100, 0,
+            [.. new[] { "1", "2", "3" }.Select(name => new Soulseek.File(1, $@"Folder\{name}.bin", 128, ".bin", []))]);
+        int started = 0;
+        var client = new Tests.ClientTests.MockSoulseekClient([source])
+        {
+            BeforeDownloadCompletesAsync = (_, _, ct) => Interlocked.Increment(ref started) == 1 ? Task.CompletedTask : Task.Delay(Timeout.Infinite, ct),
+        };
+        using var stop = new CancellationTokenSource();
+        Task run = Task.CompletedTask;
+        try
+        {
+            using var supervisor = CreateSupervisor(root, root, client: client);
+            JobLifecycleFieldsDto? ended = null;
+            run = supervisor.RunAsync(stop.Token);
+            using var changed = new TestSignal().Subscribe<TransferReadChange>(
+                handler => supervisor.StateStore.TransferReadChanged += handler, handler => supervisor.StateStore.TransferReadChanged -= handler)
+                .Subscribe<JobReadChange>(handler => supervisor.StateStore.JobReadChanged += handler, handler => supervisor.StateStore.JobReadChanged -= handler);
+            var entries = source.Files.Select(file => new DirectoryTransferEntryDto(new PeerFileTargetDto("user", file.Filename, file.Size, ".bin"), [])).ToArray();
+            var folder = await supervisor.Submissions.SubmitJobAsync(
+                new RemoteDirectoryJobDraftDto(Plan: new DirectoryTransferPlanDto("Folder", entries, 384)), null, CancellationToken.None);
+            supervisor.StateStore.JobUpserted += job =>
+            {
+                if (job.JobId == folder.JobId && job.Lifecycle.TerminalOutcome != JobTerminalOutcome.None) ended = job.Lifecycle;
+            };
+            TransferStateDto[] Running() => [.. supervisor.StateStore.GetCancellableTransferSnapshot()
+                .Where(transfer => transfer.Status.Phase is TransferPhase.InProgress or TransferPhase.QueuedRemotely)];
+            await changed.WaitUntilAsync(() => supervisor.StateStore.GetJobSummary(folder.JobId)?.Stats?.CompletedMemberCount == 1 && Running().Length == 2,
+                "One file should be done and two running.");
+            Assert.IsTrue(supervisor.TryCancelDownloadTransfer(Running()[0].TransferId));
+            await changed.WaitUntilAsync(() => Running().Length == 1, "The cancelled file should have ended.");
+
+            stop.Cancel();
+            await run.WaitAsync(TimeSpan.FromSeconds(5));
+
+            Assert.AreEqual((JobTerminalOutcome.Failed, JobFailureReason.Interrupted), (ended?.TerminalOutcome, ended?.FailureReason));
+        }
+        finally
+        {
+            stop.Cancel();
+            await run.WaitAsync(TimeSpan.FromSeconds(5));
             Directory.Delete(root, recursive: true);
         }
     }

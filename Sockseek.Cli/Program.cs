@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Threading.Channels;
 using Sockseek.Core;
 using Sockseek.Core.Jobs;
@@ -1421,9 +1422,20 @@ internal static partial class Program
             }) { IsBackground = true, Name = "daemon-parent-watch" }.Start();
         }
 
+        // A run that is ending in order to restart takes a stop signal as already obeyed.
+        using var signalled = new CancellationTokenSource();
+        void Stop(PosixSignalContext context)
+        {
+            context.Cancel = true;
+            signalled.Cancel();
+        }
+        using var terminate = PosixSignalRegistration.Create(PosixSignal.SIGTERM, Stop);
+        using var interrupt = PosixSignalRegistration.Create(PosixSignal.SIGINT, Stop);
+
         // A restart requested through the API runs the daemon again in this
         // process, from the configuration as it is then.
-        while (await RunDaemonOnceAsync(invocation, configFile, operatorSettings, parentGone.Token) && !parentGone.IsCancellationRequested)
+        while (await RunDaemonOnceAsync(invocation, configFile, operatorSettings, parentGone.Token, signalled.Token)
+            && !parentGone.IsCancellationRequested && !signalled.IsCancellationRequested)
         {
             configFile = ConfigManager.Load(ConfigManager.GetConfigPath(invocation));
             operatorSettings = ConfigManager.BindAll(configFile, invocation).Daemon;
@@ -1435,7 +1447,8 @@ internal static partial class Program
         ParsedInvocation invocation,
         ConfigFile configFile,
         DaemonSettings operatorSettings,
-        CancellationToken parentGone)
+        CancellationToken parentGone,
+        CancellationToken signalled)
     {
         // The data directory is the operator's: stored settings cannot move themselves.
         string storedPath = StoredSettings.PathFor(operatorSettings.DataDirectory);
@@ -1476,9 +1489,14 @@ internal static partial class Program
             logger.LogInformation("Standard input closed; stopping the daemon with its parent process");
             app.Lifetime.StopApplication();
         });
+        using var stopWithSignal = signalled.Register(app.Lifetime.StopApplication);
         try
         {
             await app.RunAsync();
+        }
+        catch (OperationCanceledException) when (parentGone.IsCancellationRequested || signalled.IsCancellationRequested)
+        {
+            // The stop came before the daemon had started.
         }
         finally
         {

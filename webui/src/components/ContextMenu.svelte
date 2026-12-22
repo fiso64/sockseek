@@ -95,6 +95,7 @@
 {#if menu.shown}
   {#key menu.shown}
     <div bind:this={panel} class="popover-panel row-menu context-menu" role="menu" data-testid="context-menu"
+      style:min-width={menu.shown.fill && menu.shown.trigger ? `${menu.shown.trigger.offsetWidth}px` : undefined}
       use:anchoredMenu={{ anchor: menu.shown.at, align: 'start', gap: menu.shown.trigger ? 5 : 0 }} use:menuKeys
       use:menuDismiss={{ root: undefined, trigger: menu.shown.trigger, close: closeMenu }}>
       <MenuItems entries={menu.shown.entries} close={() => closeMenu()} />

@@ -465,8 +465,25 @@ public sealed class SqliteInitializationTests
         await secondRuntime.StopAsync();
         // A previously clean publisher database can still contain a nonterminal upload.
         var oldUpload = Guid.NewGuid();
+        // A second stop returns a file to recovery only if the job that took it over had not requested any file yet.
+        var (untouched, replaced) = (Guid.NewGuid(), Guid.NewGuid());
         await using (var context = await database.Factory.CreateDbContextAsync())
         {
+            foreach (var (file, started) in new[] { (untouched, false), (replaced, true) })
+            {
+                var retry = JobRow(Guid.NewGuid(), reconciled.Runtime.RuntimeId, started ? 902 : 901, "Terminal", clock.GetUtcNow(), clock.GetUtcNow(), "Album");
+                (retry.TerminalOutcome, retry.FailureReason) = ("Failed", "Interrupted");
+                context.Jobs.Add(retry);
+                TransferEntity Transfer(Guid id, string group, string outcome) => new()
+                {
+                    Id = id, LastRuntimeId = reconciled.Runtime.RuntimeId, Direction = "Download", Source = "SoulseekPeer", Username = "owner",
+                    GroupRef = group, RemotePath = @"Album\1.flac", LocalPath = "/music/1.flac", State = "Ended", TerminalOutcome = outcome, CompletedAtUtc = 1,
+                };
+                var original = Transfer(file, "album", "Interrupted");
+                original.RetryJobId = retry.Id;
+                context.Transfers.Add(original);
+                if (started) context.Transfers.Add(Transfer(Guid.NewGuid(), retry.Id.ToString("D"), "Failed"));
+            }
             context.Transfers.Add(new TransferEntity
             {
                 Id = cleanStop, JobId = jobId, LastRuntimeId = reconciled.Runtime.RuntimeId,
@@ -490,7 +507,7 @@ public sealed class SqliteInitializationTests
         await using (var context = await database.Factory.CreateDbContextAsync())
         {
             Assert.AreEqual(2, cleanRestart.InterruptedTransferCount);
-            CollectionAssert.AreEquivalent(new[] { transferId, cleanStop },
+            CollectionAssert.AreEquivalent(new[] { transferId, cleanStop, untouched },
                 await context.Transfers.Where(t => t.RecoveryPending).Select(t => t.Id).ToArrayAsync());
             Assert.AreEqual("Interrupted", (await context.Transfers.SingleAsync(t => t.Id == oldUpload)).TerminalOutcome);
             Assert.AreEqual(2L, (await context.Transfers.SingleAsync(t => t.Id == transferId)).Revision);

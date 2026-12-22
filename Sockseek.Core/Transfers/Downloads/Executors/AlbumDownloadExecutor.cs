@@ -114,7 +114,7 @@ internal sealed class AlbumDownloadExecutor
         var completed = job.FolderJobs.Where(child => child.IsSuccessfulTerminal && child.DownloadPath != null).ToList();
         if (completed.Count > 0)
             job.DownloadPath = Utils.GreatestCommonDirectory(completed.Select(child => child.DownloadPath!));
-        var outcome = DirectoryTransferRunner.GroupOutcome(tracks.Count > 0 ? tracks : job.FolderJobs);
+        var outcome = DirectoryTransferRunner.GroupOutcome(jobs, job, tracks.Count > 0 ? tracks : job.FolderJobs);
         var placed = await context.OutputFinalizer.FinalizeAlbumPlacementAsync(job, organizer, completed,
             outcome, allowOverwrite: !job.Config.Skip.SkipExisting);
         outcome = DownloadExecutorCoordinator.OutcomeWithCurrentMetadata(job, placed.Outcome);
@@ -141,7 +141,7 @@ internal sealed class AlbumDownloadExecutor
             {
                 var downloadPath = Utils.GreatestCommonDirectory(completedAudio.Select(af => af.DownloadPath!));
                 outcome = cancelledTracks.Length == 0 ? JobOutcome.Done(downloadPath) : JobOutcome.PartialSuccess(
-                    cancellationSource: JobOrchestrator.CancellationSourceForDerivedCancellation(job, cancelledTracks),
+                    cancellationSource: jobs.CancellationSourceFor(job, cancelledTracks),
                     downloadPath: downloadPath);
                 job.DownloadPath = downloadPath;
                 ctx.IndexEditor?.NotifyJobDownloadPath(job.Id, downloadPath);
@@ -157,7 +157,7 @@ internal sealed class AlbumDownloadExecutor
             && audioResult.Outcome?.TerminalOutcome != JobTerminalOutcome.Cancelled)
         {
             // Candidates not got round to, or whose check was cut short, were not rejected.
-            outcome = JobOutcome.Cancelled(JobOrchestrator.CancellationSourceForDerivedCancellation(job));
+            outcome = JobOutcome.Cancelled(jobs.CancellationSourceFor(job));
         }
         else if (audioResult.Outcome != null)
         {
@@ -473,7 +473,7 @@ internal sealed class AlbumDownloadExecutor
 
             if (job.Cts != null && job.Cts.IsCancellationRequested)
             {
-                var outcome = JobOutcome.Cancelled(JobOrchestrator.CancellationSourceForDerivedCancellation(job, job.EnsureFolderJobs(chosenFolder).Cast<Job>().ToArray()));
+                var outcome = JobOutcome.Cancelled(jobs.CancellationSourceFor(job, job.EnsureFolderJobs(chosenFolder).Cast<Job>().ToArray()));
                 return new(false, new(false, outcome, null, state.LastChosenFolder));
             }
 
@@ -601,7 +601,7 @@ internal sealed class AlbumDownloadExecutor
         var tracks = job.EnsureFolderJobs(folder);
         if (job.Cts?.IsCancellationRequested == true)
         {
-            var source = JobOrchestrator.CancellationSourceForDerivedCancellation(job, tracks.Cast<Job>().ToArray());
+            var source = jobs.CancellationSourceFor(job, tracks.Cast<Job>().ToArray());
             MarkUnfinishedAlbumFilesCancelled(job, folder);
             return JobOutcome.Cancelled(source);
         }
@@ -613,7 +613,7 @@ internal sealed class AlbumDownloadExecutor
         var cancelledTracks = tracks.Where(IsCancelledTrack).ToArray<Job>();
         if (cancelledTracks.Length > 0 && !tracks.Any(child => child is SongJob && JobOrchestrator.IsSuccessfulTerminal(child)))
         {
-            var source = JobOrchestrator.CancellationSourceForDerivedCancellation(job, cancelledTracks);
+            var source = jobs.CancellationSourceFor(job, cancelledTracks);
             MarkUnfinishedAlbumFilesCancelled(job, folder);
             return JobOutcome.Cancelled(source);
         }

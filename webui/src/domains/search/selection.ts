@@ -461,7 +461,7 @@ export class SearchSelection {
     // File refs belong to one folder, so ticking them pins the folder shown: the representative unless another is chosen.
     const chosenOptions = this.currentChoice(groupRef)?.kind === 'album' ? this.state.chosenOptions
       : new Map(this.state.chosenOptions).set(groupRef, {
-        kind: 'album', ref: representative.ref.ref, position: 1, value: representative,
+        kind: 'album', ref: representative.ref, position: 1, value: representative,
         checkedAt: choiceRevisionKey(this.summary!), stale: false,
       });
     const wasSelected = this.isSelected(groupRef);

@@ -155,6 +155,7 @@ internal static class TransferEndpoints
                 return Results.Conflict(new ApiErrorDto(ex.Message, ApiErrorCodes.TransferNotRetryable));
             }
         }).WithName("retryTransfer").WithTags("Transfers").WithSummary("Retry one failed or interrupted download from its original peer.")
+            .WithDescription("Answers with the job that downloads the file. For a file of an album or folder, that job covers the whole folder. Use listTransfers for the file's own outcome.")
             .Produces<JobSummaryDto>(StatusCodes.Status202Accepted).Produces(StatusCodes.Status404NotFound)
             .Produces<ApiErrorDto>(StatusCodes.Status409Conflict)
             .Produces<ApiErrorDto>(StatusCodes.Status503ServiceUnavailable);

@@ -1,8 +1,8 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import EmptyState from '../../components/EmptyState.svelte';
   import type { Schema } from '../../api/types';
   import type { DaemonLiveClient, LiveConnectionStatus } from '../../api/live';
-  import { DaemonHttpClient } from '../../api/http';
   import { browserSession } from '../../api/session.svelte';
   import { formatCountWithNoun } from '../../app/format';
   import Icon from '../../components/Icon.svelte';
@@ -16,6 +16,7 @@
   import CleanupTab from './CleanupTab.svelte';
   import ConfigurationNotices from './ConfigurationNotices.svelte';
   import type { SystemTab } from './tabs';
+  import { canRescanShares, rescanShares, scanningShares, shareScan } from './actions.svelte';
   import SettingLink from '../../components/SettingLink.svelte';
 
   let { daemon, liveStatus, liveClient, tab, ontabchange, workActive }: {
@@ -27,26 +28,16 @@
     ontabchange: (tab: SystemTab) => void;
   } = $props();
   const sharing = $derived(daemon?.sharing);
-  const http = new DaemonHttpClient();
   const sharesSession: ShareBrowserSession = {};
   let statusLoading = $state(true);
-  let scanPending = $state(false);
-  let scanError = $state<string | null>(null);
-  let requestedScanId = $state<string | null>(null);
-  const scanning = $derived(scanPending || !!sharing?.activeScan);
-  const scanDisabled = $derived(scanning || !sharing || sharing.state === 'Disabled' || liveStatus !== 'connected');
-  const completedScan = $derived(sharing?.lastScan?.scanId === requestedScanId ? sharing.lastScan : null);
+  const scanning = $derived(scanningShares(daemon));
+  const completedScan = $derived(sharing?.lastScan?.scanId === shareScan.requestedId ? sharing.lastScan : null);
+  // An outcome is reported once, not on every later visit.
+  onDestroy(() => { shareScan.requestedId = null; shareScan.error = null; });
 
   async function rescan(): Promise<void> {
-    if (scanDisabled) return;
-    scanPending = true;
-    scanError = null;
-    requestedScanId = null;
-    try {
-      const result = await http.post<Schema<'StartShareScanResponseDto'>>('/sharing/scans');
-      requestedScanId = result.scan.scanId;
-    } catch (cause) { scanError = message(cause); }
-    finally { scanPending = false; }
+    try { await rescanShares(); }
+    catch (cause) { shareScan.error = message(cause); }
   }
 
   let signOutPending = $state(false);
@@ -73,7 +64,7 @@
     </div>
     <div class="page-heading-actions">
       <span class="page-loading">{#if tab === 'status' && statusLoading}<LoadingIndicator compact label="Loading system status" />{/if}</span>
-      <button class="button auth-button" onclick={() => void rescan()} disabled={scanDisabled}
+      <button class="button auth-button" onclick={() => void rescan()} disabled={!canRescanShares(daemon, liveStatus)}
         title={sharing?.state === 'Disabled' ? 'Add shared folders under Settings first.' : undefined}>
         <Icon name="refresh" spin={scanning} />{scanning ? 'Scanning…' : 'Rescan shares'}
       </button>
@@ -85,8 +76,8 @@
   <div role="tabpanel" id="system-tab-panel" aria-labelledby={`system-tab-${tab}`}>
   {#if signOutError}<Notice variant="unavailable" ondismiss={() => signOutError = null}>{signOutError}</Notice>{/if}
   <ConfigurationNotices {daemon} {workActive} />
-  {#if scanError}
-    <Notice variant="unavailable" ondismiss={() => scanError = null}>{scanError}</Notice>
+  {#if shareScan.error}
+    <Notice variant="unavailable" ondismiss={() => shareScan.error = null}>{shareScan.error}</Notice>
   {:else if sharing?.activeScan}
     <Notice variant="loading">
       <span>Scanning shares: {formatCountWithNoun(sharing.activeScan.filesDiscovered, 'file')} found.</span>
@@ -94,7 +85,7 @@
   {:else if completedScan}
     <Notice variant={completedScan.phase === 'Failed' ? 'unavailable'
       : Number(completedScan.errorCount) > 0 || completedScan.phase === 'Cancelled' ? 'degraded' : ''}
-      ondismiss={() => requestedScanId = null}>
+      ondismiss={() => shareScan.requestedId = null}>
       <span>{completedScan.phase === 'Failed' ? 'Share scan failed. Check the daemon log.'
         : completedScan.phase === 'Cancelled' ? 'Share scan cancelled.'
         : `Share scan complete: ${formatCountWithNoun(completedScan.filesDiscovered, 'file')}${Number(completedScan.errorCount) > 0 ? `, ${formatCountWithNoun(completedScan.errorCount, 'error')} (see daemon log)` : ''}.`}</span>

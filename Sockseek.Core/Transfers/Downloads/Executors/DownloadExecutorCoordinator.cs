@@ -26,7 +26,7 @@ internal sealed class DownloadExecutorCoordinator
         songDownloads = new SongDownloadExecutor(context, jobs);
         remoteFileDownloads = new RemoteFileDownloadExecutor(context);
         albumDownloads = new AlbumDownloadExecutor(context, jobs, songDownloads, this);
-        remoteDirectoryDownloads = new RemoteDirectoryDownloadExecutor(context, this);
+        remoteDirectoryDownloads = new RemoteDirectoryDownloadExecutor(context, jobs, this);
     }
 
     public async Task<JobOutcome> ProcessLeafDownload(Job job, JobContext ctx, CancellationToken parentToken, Job? parentJob)
@@ -50,7 +50,7 @@ internal sealed class DownloadExecutorCoordinator
                         config.Extraction,
                         context.LoggerFactory.CreateLogger<FileManager>(),
                         ctx.OutputScope);
-                    outcome = await songDownloads.ProcessSongDownload(sj, songParent, songOrganizer, parentToken);
+                    outcome = await songDownloads.ProcessSongDownload(sj, songParent, songOrganizer);
                     outcome = await songDownloads.CommitAndFinalizeSong(sj, songParent, outcome, ctx, songOrganizer, finalizePlacement: true, updateIndexes: true);
                     break;
 
@@ -113,7 +113,7 @@ internal sealed class DownloadExecutorCoordinator
         if (exception is OperationCanceledException
             && jobs.IsJobCancellationRequested(job, parentToken))
         {
-            return JobOutcome.Cancelled(jobs.CancellationSourceFor(job, parentToken));
+            return JobOutcome.Cancelled(jobs.CancellationSourceFor(job));
         }
 
         DownloadLogMessages.ComponentFailed(logger, exception, "file download", job.Id);

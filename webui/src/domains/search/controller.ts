@@ -612,8 +612,7 @@ export class SearchViewController {
       artist: row.value.query.artist ?? null,
       shareCount: Number(row.value.shareCount),
       optionCount: Number(row.value.optionCount),
-      representativeRef: row.kind === 'track-group'
-        ? row.value.representative.ref : row.value.representative.ref.ref,
+      representativeRef: row.value.representative.ref,
       revision, filterText,
       items: [], nextCursor: null, loading: false, error: null,
     };
@@ -643,7 +642,7 @@ export class SearchViewController {
       const position = Number(page.positions?.[index] ?? loaded + index + 1);
       return 'filename' in value
         ? { position, kind: 'track', ref: value.ref, value }
-        : { position, kind: 'album', ref: value.ref.ref, value };
+        : { position, kind: 'album', ref: value.ref, value };
     });
     return { items, nextCursor: page.nextCursor ?? null };
   }
@@ -696,7 +695,7 @@ export class SearchViewController {
     const summary = this.state.summary;
     const row = this.state.rows.find(item => item.ref === groupRef);
     if (!summary || !row || (row.kind !== 'track-group' && row.kind !== 'album-group') || this.state.optionSteps.get(groupRef)?.loading) return;
-    const representative = row.kind === 'track-group' ? row.value.representative.ref : row.value.representative.ref.ref;
+    const representative = row.value.representative.ref;
     const chosen = this.selection.value.chosenOptions.get(groupRef);
     const currentRef = this.selection.currentChoice(groupRef)?.ref ?? representative;
     const setStatus = (status: GroupOptionStep) => {
@@ -726,9 +725,9 @@ export class SearchViewController {
   private hasVisibleDirectory(ref: string): boolean {
     if (this.state.rows.some(row => row.kind === 'directory' && row.ref === ref)) return true;
     if (this.state.rows.some(row => row.kind === 'album-group'
-      && (row.value.representative.ref.ref === ref
+      && (row.value.representative.ref === ref
         || (this.selection.value.chosenOptions.get(row.ref)?.kind === 'album'
-          && (this.selection.value.chosenOptions.get(row.ref)?.value as Schema<'SearchViewDirectoryDto'>).ref.ref === ref)))) return true;
+          && (this.selection.value.chosenOptions.get(row.ref)?.value as Schema<'SearchViewDirectoryDto'>).ref === ref)))) return true;
     return this.state.groupOptions?.items.some(option => option.kind === 'album' && option.ref === ref) ?? false;
   }
 
@@ -740,7 +739,7 @@ export class SearchViewController {
       .map(row => this.selection.value.chosenOptions.get(row.ref)?.kind === 'album'
         ? this.selection.value.chosenOptions.get(row.ref)!.value as Schema<'SearchViewDirectoryDto'>
         : row.kind === 'album-group' ? row.value.representative : null)
-      .find(directory => directory?.ref.ref === ref);
+      .find(directory => directory?.ref === ref);
     const panelDirectory = this.state.groupOptions?.items.find(option => option.kind === 'album' && option.ref === ref);
     const directory = row?.kind === 'directory' ? row.value : groupDirectory
       ?? (panelDirectory?.kind === 'album' ? panelDirectory.value : null);
@@ -752,7 +751,7 @@ export class SearchViewController {
     const request = this.retrievalRequests.get(ref) ?? {
       viewId: summary.viewId,
       revision: summary.revision,
-      directory: directory.ref,
+      directory: { ref, username: directory.username, folderPath: directory.folderPath },
       idempotencyKey: randomUUID(),
     };
     this.retrievalRequests.set(ref, request);
@@ -902,7 +901,7 @@ export class SearchViewController {
     const row = this.state.rows.find(row => row.kind === 'album-group' && row.ref === groupRef);
     if (row?.kind !== 'album-group') return false;
     const choice = this.selection.currentChoice(groupRef);
-    const directoryRef = choice?.kind === 'album' ? choice.ref : row.value.representative.ref.ref;
+    const directoryRef = choice?.kind === 'album' ? choice.ref : row.value.representative.ref;
     const files = this.state.directoryFiles.get(directoryRef);
     const completeRefs = files && (!files.loading || files.refreshing) && !files.error && !files.nextCursor
       ? files.items.filter(file => file.file.visibility !== 'Locked').map(file => file.ref) : undefined;
@@ -1016,7 +1015,7 @@ export class SearchViewController {
         : await this.refreshDirectoryPages(summary, directories, request.signal);
       if (this.stopped || request.signal.aborted) return false;
       if (options?.resetSelection) this.selection.reset();
-      const visibleRoots = new Set(directories.map(directory => directory.ref.ref));
+      const visibleRoots = new Set(directories.map(directory => directory.ref));
       const rebase = replacing ? this.selection.prepareRebase(summary, visibleRoots) : null;
       let checked: Schema<'CountSearchViewSelectionResponseDto'> | undefined;
       if (rebase?.validation) {
@@ -1057,7 +1056,7 @@ export class SearchViewController {
       case 'generic':
       case 'album':
         return page(await this.api.getSearchViewDirectories(viewId, revision, cursor, searchDirectoryPageSize, sortOrder, signal),
-          value => ({ kind: 'directory', ref: value.ref.ref, value }));
+          value => ({ kind: 'directory', ref: value.ref, value }));
       case 'song-groups':
         return page(await this.api.getSearchViewTrackGroups(viewId, revision, cursor, searchFilePageSize, signal),
           value => ({ kind: 'track-group', ref: value.ref, value }));
@@ -1085,9 +1084,9 @@ export class SearchViewController {
           && (this.retrievalJobs.has(row.ref) || this.retrievalInFlight.has(row.ref)))
           retrievals.set(row.ref, { loading: true, error: null });
       } else if (row.kind === 'album-group') {
-        if (!directoryFiles.has(row.value.representative.ref.ref))
+        if (!directoryFiles.has(row.value.representative.ref))
           this.seedDirectoryPreview(row.value.representative, directoryFiles);
-        const ref = row.value.representative.ref.ref;
+        const ref = row.value.representative.ref;
         if (!retrievals.has(ref)
           && (this.retrievalJobs.has(ref) || this.retrievalInFlight.has(ref)))
           retrievals.set(ref, { loading: true, error: null });
@@ -1150,16 +1149,16 @@ export class SearchViewController {
         throw new Error('Chosen sources do not match the visible Search View revision.');
       const albums = resolved.items.flatMap(item => item.album
         && this.selection.value.chosenOptions.get(item.groupRef)?.ref === item.optionRef
-        && !this.state.directoryFiles.has(item.album.ref.ref) ? [item.album] : []);
+        && !this.state.directoryFiles.has(item.album.ref) ? [item.album] : []);
       const restored = await this.refreshDirectoryPages(summary, albums, request.signal);
       if (this.stopped || request.signal.aborted || this.choiceRequest !== request
         || this.state.summary?.viewId !== summary.viewId
         || !sameWireInteger(this.state.summary.revision, summary.revision)) return;
       const directoryFiles = new Map(this.state.directoryFiles);
       for (const album of this.selection.acceptChoices(summary, choices, resolved)) {
-        const files = restored.get(album.ref.ref);
+        const files = restored.get(album.ref);
         if (files) {
-          directoryFiles.set(album.ref.ref, files);
+          directoryFiles.set(album.ref, files);
           this.selection.rememberFiles(files.items);
         } else this.seedDirectoryPreview(album, directoryFiles);
       }
@@ -1184,7 +1183,7 @@ export class SearchViewController {
     const pending = new Map(this.state.directoryFiles);
     let loadingChanged = false;
     const reads = directories.map(async directory => {
-      const ref = directory.ref.ref;
+      const ref = directory.ref;
       const current = this.state.directoryFiles.get(ref);
       if (this.state.summary?.viewId === summary.viewId
         && sameWireInteger(this.state.summary.revision, summary.revision) && current && !current.error) {
@@ -1227,7 +1226,7 @@ export class SearchViewController {
   private seedDirectoryPreview(directory: Schema<'SearchViewDirectoryDto'>, target: Map<string, DirectoryFilesPage>): void {
     const preview = directory.initialFiles;
     if (!preview) return;
-    const ref = directory.ref.ref;
+    const ref = directory.ref;
     const previous = target.get(ref);
     if (previous && !previous.error) return;
     this.selection.rememberFiles(preview.items);

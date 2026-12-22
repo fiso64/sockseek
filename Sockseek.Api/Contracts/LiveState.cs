@@ -10,7 +10,7 @@ public static class LiveProtocol
     /// version to match: raise it whenever a response could no longer be read by an older
     /// client, including a new enum value.
     /// </summary>
-    public const int Version = 28;
+    public const int Version = 29;
     public const string HubPath = "api/events";
     public const string StateUpdateBatchMethod = "stateUpdateBatch";
     public const string SubscribeAllMethod = nameof(LiveClientInvocation.SubscribeAll);

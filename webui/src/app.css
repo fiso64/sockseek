@@ -111,15 +111,14 @@ input[type="number"]::-webkit-inner-spin-button { appearance: none; -webkit-appe
 }
 .sidebar-spacer { flex: 1; }
 
-.connection-status { padding: 12px 12px 0; border-top: 1px solid var(--border); }
-.connection-status > div {
-  min-width: 0; display: flex; align-items: center; gap: 6px;
-  padding: 4px 0; color: var(--muted); font-size: var(--font-sm);
+.connection-status { padding-top: 8px; border-top: 1px solid var(--border); }
+.connection-status > button {
+  width: 100%; min-width: 0; display: flex; align-items: center; gap: 6px;
+  padding: 8px 12px; border-radius: var(--radius-md); font-size: var(--font-sm); text-align: left;
 }
 .connection-status .status-dot { flex-shrink: 0; }
 .connection-status strong {
   min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  color: var(--muted);
   font-weight: 500;
   line-height: 1.2;
 }

@@ -499,7 +499,7 @@ public sealed class SearchViewCoordinatorTests
                 {
                     var page = (await api.GetSearchViewDirectoriesAsync(before.ViewId, before.Revision, cursor, 1, order))!;
                     Assert.AreEqual(before.ViewId, page.Revision.ViewId);
-                    peers.AddRange(page.Items.Select(item => item.Ref.Username));
+                    peers.AddRange(page.Items.Select(item => item.Username));
                     cursor = page.NextCursor;
                 }
                 else
@@ -802,11 +802,11 @@ public sealed class SearchViewCoordinatorTests
                 SearchViewAlbumGroupDto alpha = groups.Single(group => group.Query.Album == "Album Alpha");
                 SearchViewAlbumGroupDto beta = groups.Single(group => group.Query.Album == "Album Beta");
                 Assert.AreEqual(ShareVisibility.Mixed, alpha.Representative.Visibility);
-                var children = (views.GetDirectoryFiles(view.ViewId, alpha.Representative.Ref.Ref, view.Revision, null, 10, CancellationToken.None))!.Items;
+                var children = (views.GetDirectoryFiles(view.ViewId, alpha.Representative.Ref, view.Revision, null, 10, CancellationToken.None))!.Items;
                 Assert.AreEqual(3, children.Count);
                 string Ref(string path) => children.Single(child => child.File.Filename == path).Ref;
-                var chosen = new Dictionary<string, string> { [alpha.Ref] = alpha.Representative.Ref.Ref };
-                if (!allExcept) chosen[beta.Ref] = beta.Representative.Ref.Ref;
+                var chosen = new Dictionary<string, string> { [alpha.Ref] = alpha.Representative.Ref };
+                if (!allExcept) chosen[beta.Ref] = beta.Representative.Ref;
                 var files = new Dictionary<string, RefSelectionExpressionDto>
                 {
                     [alpha.Ref] = allExcept
@@ -1102,7 +1102,7 @@ public sealed class SearchViewCoordinatorTests
                 try
                 {
                     await views.StartDirectoryRetrievalAsync(original.ViewId,
-                        new(revision, page.Items.Single().Ref, Guid.NewGuid()), CancellationToken.None);
+                        new(revision, RefOf(page.Items.Single()), Guid.NewGuid()), CancellationToken.None);
                     await retrievalPublished.Completion.WaitAsync(TimeSpan.FromSeconds(5));
                 }
                 finally { retrievalPublished.Dispose(); }
@@ -1118,7 +1118,7 @@ public sealed class SearchViewCoordinatorTests
                 SearchViewUpdateDto updated = (await waiting)!;
                 Assert.IsTrue(updated.HasNewRevision);
                 var directories = (views.GetDirectories(refined.ViewId, updated.Summary.Revision, null, 10, cancellationToken: CancellationToken.None))!;
-                var files = (views.GetDirectoryFiles(refined.ViewId, directories.Items.Single().Ref.Ref, updated.Summary.Revision, null, 10, CancellationToken.None))!;
+                var files = (views.GetDirectoryFiles(refined.ViewId, directories.Items.Single().Ref, updated.Summary.Revision, null, 10, CancellationToken.None))!;
                 CollectionAssert.AreEquivalent(new[] { @"Folder\NewCached.txt", @"Folder\NewLate.txt" },
                     files.Items.Select(item => item.File.Filename).ToArray());
                 Assert.AreEqual(1, browseCount, "Replaying retained observations must not browse the peer again.");
@@ -1524,7 +1524,7 @@ public sealed class SearchViewCoordinatorTests
                 SearchViewProjectionKind.Files => views.GetFiles(flac.ViewId, completedView.Revision, null, 1, cancellationToken: CancellationToken.None)!.Items[0].Ref,
                 SearchViewProjectionKind.TrackGroups => views.GetTrackGroups(flac.ViewId, completedView.Revision, null, 1, CancellationToken.None)!.Items[0].Ref,
                 SearchViewProjectionKind.AlbumGroups => views.GetAlbumGroups(flac.ViewId, completedView.Revision, null, 1, CancellationToken.None)!.Items[0].Ref,
-                _ => views.GetDirectories(flac.ViewId, completedView.Revision, null, 1, cancellationToken: CancellationToken.None)!.Items[0].Ref.Ref,
+                _ => views.GetDirectories(flac.ViewId, completedView.Revision, null, 1, cancellationToken: CancellationToken.None)!.Items[0].Ref,
             };
             var committedSelection = new RefSelectionExpressionDto(RefSelectionMode.Only, [selectedRef]);
             var selectedOptions = new SubmissionOptionsDto(ProfileNames: ["download"]);
@@ -1572,6 +1572,9 @@ public sealed class SearchViewCoordinatorTests
         }
     }
 
+    private static PeerDirectoryRefDto RefOf(SearchViewDirectoryDto directory)
+        => new(directory.Ref, directory.Username, directory.FolderPath);
+
     private static string[] ConditionRowSnapshots(IEnumerable<SearchViewFileDto> files)
         => files.OrderBy(file => file.Ref, StringComparer.Ordinal)
             .Select(file => JsonSerializer.Serialize(file)).ToArray();
@@ -1609,7 +1612,7 @@ public sealed class SearchViewCoordinatorTests
         async Task<IEnumerable<SearchViewFileDto>> FolderFiles(SearchViewDirectoryDto folder)
             => (await Pages<SearchViewDirectoryFileDto>(async cursor =>
             {
-                var page = (views.GetDirectoryFiles(view.ViewId, folder.Ref.Ref, view.Revision, cursor, 1, CancellationToken.None))!;
+                var page = (views.GetDirectoryFiles(view.ViewId, folder.Ref, view.Revision, cursor, 1, CancellationToken.None))!;
                 return (page.Items, page.NextCursor);
             })).Select(row => row.File);
         if (view.Kind == SearchViewProjectionKind.Files)
@@ -1868,7 +1871,7 @@ public sealed class SearchViewCoordinatorTests
                     Assert.AreEqual(1L, summary.Counters.ProjectedFileCount);
                     SearchViewPageDto<SearchViewDirectoryDto> recoveredDirectories = (views.GetDirectories(fresh.ViewId, summary.Revision, null, 10, cancellationToken: CancellationToken.None))!;
                     Assert.AreEqual(1, recoveredDirectories.Items.Count);
-                    Assert.AreEqual(@"Music", recoveredDirectories.Items[0].Ref.FolderPath);
+                    Assert.AreEqual(@"Music", recoveredDirectories.Items[0].FolderPath);
                 }
                 finally
                 {
@@ -1974,10 +1977,10 @@ public sealed class SearchViewCoordinatorTests
             Assert.AreEqual(1L, firstDirectorySummary.Counters.TopLevelItemCount);
             SearchViewPageDto<SearchViewDirectoryDto> firstDirectories = (views.GetDirectories(directoryView.ViewId, firstDirectorySummary.Revision, null, 10, cancellationToken: CancellationToken.None))!;
             Assert.AreEqual(1, firstDirectories.Items.Count);
-            Assert.AreEqual(@"Music", firstDirectories.Items[0].Ref.FolderPath);
+            Assert.AreEqual(@"Music", firstDirectories.Items[0].FolderPath);
             Assert.AreEqual(1, firstDirectories.Items[0].InitialFiles?.Items.Count);
             Assert.IsNull(firstDirectories.Items[0].InitialFiles?.NextCursor);
-            SearchViewDirectoryFilePageDto firstChildren = (views.GetDirectoryFiles(directoryView.ViewId, firstDirectories.Items[0].Ref.Ref, firstDirectorySummary.Revision, null, 10, CancellationToken.None))!;
+            SearchViewDirectoryFilePageDto firstChildren = (views.GetDirectoryFiles(directoryView.ViewId, firstDirectories.Items[0].Ref, firstDirectorySummary.Revision, null, 10, CancellationToken.None))!;
             Assert.AreEqual("Track one.flac", firstChildren.Items.Single().RelativePath);
             Assert.AreEqual(firstDirectories.Items[0].Ref, firstChildren.DirectorySummary.Ref);
             Assert.AreEqual(firstDirectories.Items[0].PublicMatchingFileCount,
@@ -1994,7 +1997,7 @@ public sealed class SearchViewCoordinatorTests
             var retrievalPublished = ObserveNext(views, directoryView.ViewId);
             var retrievalRequest = new RetrieveSearchViewDirectoryRequestDto(
                 firstDirectorySummary.Revision,
-                firstDirectories.Items[0].Ref,
+                RefOf(firstDirectories.Items[0]),
                 Guid.NewGuid());
             await Assert.ThrowsExactlyAsync<ArgumentException>(() =>
                 views.StartDirectoryRetrievalAsync(directoryView.ViewId,
@@ -2030,12 +2033,12 @@ public sealed class SearchViewCoordinatorTests
             SearchViewDirectoryDto retrieved = (views.GetDirectories(directoryView.ViewId, retrievedSummary.Revision, null, 10, cancellationToken: CancellationToken.None))!.Items.Single();
             Assert.AreEqual(SearchViewDirectoryRetrievalState.Complete, retrieved.RetrievalState);
             Assert.AreEqual(2L, retrieved.RetrievedFileCount);
-            SearchViewDirectoryFilePageDto retrievedChildren = (views.GetDirectoryFiles(directoryView.ViewId, retrieved.Ref.Ref, retrievedSummary.Revision, null, 10, CancellationToken.None))!;
+            SearchViewDirectoryFilePageDto retrievedChildren = (views.GetDirectoryFiles(directoryView.ViewId, retrieved.Ref, retrievedSummary.Revision, null, 10, CancellationToken.None))!;
             Assert.AreEqual(2, retrievedChildren.Items.Count);
             Assert.AreEqual(retrieved.Ref, retrievedChildren.DirectorySummary.Ref);
             Assert.AreEqual(retrieved.RetrievedFileCount,
                 retrievedChildren.DirectorySummary.RetrievedFileCount);
-            SearchViewDirectoryFilePageDto originalChildren = (views.GetDirectoryFiles(directoryView.ViewId, retrieved.Ref.Ref, firstDirectorySummary.Revision, null, 10, CancellationToken.None))!;
+            SearchViewDirectoryFilePageDto originalChildren = (views.GetDirectoryFiles(directoryView.ViewId, retrieved.Ref, firstDirectorySummary.Revision, null, 10, CancellationToken.None))!;
             Assert.AreEqual(1, originalChildren.Items.Count,
                 "Retrieval must not mutate the issuing revision.");
             SearchViewUpdateDto preexistingUpdate = (await views.GetUpdatesAsync(
@@ -2059,7 +2062,7 @@ public sealed class SearchViewCoordinatorTests
             Assert.AreEqual(SearchViewDirectoryRetrievalState.Complete,
                 filteredDirectory.RetrievalState);
             Assert.AreEqual(1L, filteredDirectory.RetrievedFileCount);
-            SearchViewDirectoryFilePageDto filteredFiles = (views.GetDirectoryFiles(filteredSibling.ViewId, filteredDirectory.Ref.Ref, filteredSibling.Revision, null, 10, CancellationToken.None))!;
+            SearchViewDirectoryFilePageDto filteredFiles = (views.GetDirectoryFiles(filteredSibling.ViewId, filteredDirectory.Ref, filteredSibling.Revision, null, 10, CancellationToken.None))!;
             Assert.AreEqual("Track one.flac", filteredFiles.Items.Single().RelativePath);
 
             SearchViewSummaryDto unfilteredSibling = await CreateAndObserveAsync(
@@ -2073,11 +2076,11 @@ public sealed class SearchViewCoordinatorTests
             Assert.AreEqual(SearchViewDirectoryRetrievalState.Complete,
                 unfilteredDirectory.RetrievalState);
             Assert.AreEqual(2L, unfilteredDirectory.RetrievedFileCount);
-            Assert.AreEqual(2, (views.GetDirectoryFiles(unfilteredSibling.ViewId, unfilteredDirectory.Ref.Ref, unfilteredSibling.Revision, null, 10, CancellationToken.None))!.Items.Count);
+            Assert.AreEqual(2, (views.GetDirectoryFiles(unfilteredSibling.ViewId, unfilteredDirectory.Ref, unfilteredSibling.Revision, null, 10, CancellationToken.None))!.Items.Count);
             var firstDirectoryCount = (views.Selections.CountSelection(directoryView.ViewId, new CountSearchViewSelectionRequestDto(
                     firstDirectorySummary.Revision,
                     new RefSelectionExpressionDto(RefSelectionMode.Only,
-                        [firstDirectories.Items.Single().Ref.Ref])), CancellationToken.None))!;
+                        [firstDirectories.Items.Single().Ref])), CancellationToken.None))!;
             Assert.AreEqual(1L, firstDirectoryCount.PublicFileCount);
             Assert.AreEqual(0L, firstDirectoryCount.LockedFileCount);
             Assert.AreEqual(1L, firstDirectoryCount.SelectedItemCount);
@@ -2086,7 +2089,7 @@ public sealed class SearchViewCoordinatorTests
                 new CommitSearchViewSelectionRequestDto(
                     firstDirectorySummary.Revision,
                     new RefSelectionExpressionDto(RefSelectionMode.Only,
-                        [firstDirectories.Items.Single().Ref.Ref]),
+                        [firstDirectories.Items.Single().Ref]),
                     Guid.NewGuid()),
                 CancellationToken.None))!;
             var firstDirectorySubmission = await app.Services.GetRequiredService<PersistenceCoordinator>()
@@ -2101,7 +2104,7 @@ public sealed class SearchViewCoordinatorTests
             var hiddenIncluded = (views.Selections.CountSelection(directoryView.ViewId, new CountSearchViewSelectionRequestDto(
                     firstDirectorySummary.Revision,
                     new RefSelectionExpressionDto(RefSelectionMode.AllExcept,
-                        [firstDirectories.Items.Single().Ref.Ref]),
+                        [firstDirectories.Items.Single().Ref]),
                     IncludedFileRefs: ["not-in-this-view"]), CancellationToken.None))!;
             Assert.AreEqual(0L, hiddenIncluded.SelectedItemCount);
             var hiddenIncludedReceipt = (await views.Selections.CommitSelectionAsync(
@@ -2109,7 +2112,7 @@ public sealed class SearchViewCoordinatorTests
                 new CommitSearchViewSelectionRequestDto(
                     firstDirectorySummary.Revision,
                     new RefSelectionExpressionDto(RefSelectionMode.AllExcept,
-                        [firstDirectories.Items.Single().Ref.Ref]),
+                        [firstDirectories.Items.Single().Ref]),
                     Guid.NewGuid(), IncludedFileRefs: ["not-in-this-view"]),
                 CancellationToken.None))!;
             Assert.AreEqual(0L, hiddenIncludedReceipt.SubmittedCount);
@@ -2117,7 +2120,7 @@ public sealed class SearchViewCoordinatorTests
             Assert.ThrowsExactly<ArgumentException>(() => views.Selections.CountSelection(directoryView.ViewId, new CountSearchViewSelectionRequestDto(
                     firstDirectorySummary.Revision,
                     new RefSelectionExpressionDto(RefSelectionMode.Only,
-                        [firstDirectories.Items.Single().Ref.Ref]),
+                        [firstDirectories.Items.Single().Ref]),
                     ExcludedFileRefs: [firstChildren.Items.Single().File.Ref],
                     ExcludedFileIdentities: new Dictionary<string, FileCandidateRefDto>
                     {
@@ -2130,7 +2133,7 @@ public sealed class SearchViewCoordinatorTests
                 "A retrieved directory counts the children visible at its new revision, not only search matches.");
             var explicitlySelectedRetrievedCount = (views.Selections.CountSelection(directoryView.ViewId, new CountSearchViewSelectionRequestDto(
                     retrievedSummary.Revision,
-                    new RefSelectionExpressionDto(RefSelectionMode.Only, [retrieved.Ref.Ref])), CancellationToken.None))!;
+                    new RefSelectionExpressionDto(RefSelectionMode.Only, [retrieved.Ref])), CancellationToken.None))!;
             Assert.AreEqual(2L, explicitlySelectedRetrievedCount.PublicFileCount);
             Assert.AreEqual(firstDirectories.Items[0].Ref, originalChildren.DirectorySummary.Ref);
             Assert.AreEqual(firstDirectories.Items[0].PublicMatchingFileCount,
@@ -2185,7 +2188,7 @@ public sealed class SearchViewCoordinatorTests
             var reIncludedDirectoryFileCount = (views.Selections.CountSelection(directoryView.ViewId, new CountSearchViewSelectionRequestDto(
                     secondDirectorySummary.Revision,
                     new RefSelectionExpressionDto(RefSelectionMode.AllExcept,
-                        [firstDirectories.Items.Single().Ref.Ref]),
+                        [firstDirectories.Items.Single().Ref]),
                     IncludedFileRefs: [firstChildren.Items.Single().File.Ref]), CancellationToken.None))!;
             Assert.AreEqual(2L, reIncludedDirectoryFileCount.PublicFileCount);
             Assert.AreEqual(1L, reIncludedDirectoryFileCount.LockedFileCount);
@@ -2193,7 +2196,7 @@ public sealed class SearchViewCoordinatorTests
             var directoryDefaults = (views.Selections.ResolveSelectionSettings(directoryView.ViewId, new ResolveSearchViewSelectionSettingsRequestDto(
                     secondDirectorySummary.Revision,
                     new RefSelectionExpressionDto(RefSelectionMode.Only,
-                        [firstDirectories.Items.Single().Ref.Ref]),
+                        [firstDirectories.Items.Single().Ref]),
                     [firstChildren.Items.Single().File.Ref]), CancellationToken.None))!;
             CollectionAssert.AreEqual(new[] { ServerJobKind.RemoteDirectory },
                 directoryDefaults.Variants.Select(variant => variant.JobKind).ToArray(),
@@ -2201,7 +2204,7 @@ public sealed class SearchViewCoordinatorTests
             var mixedDefaults = (views.Selections.ResolveSelectionSettings(directoryView.ViewId, new ResolveSearchViewSelectionSettingsRequestDto(
                     secondDirectorySummary.Revision,
                     new RefSelectionExpressionDto(RefSelectionMode.AllExcept,
-                        [firstDirectories.Items.Single().Ref.Ref]),
+                        [firstDirectories.Items.Single().Ref]),
                     [firstChildren.Items.Single().File.Ref]), CancellationToken.None))!;
             CollectionAssert.AreEqual(new[] { ServerJobKind.RemoteFile, ServerJobKind.RemoteDirectory },
                 mixedDefaults.Variants.Select(variant => variant.JobKind).ToArray());
@@ -2232,7 +2235,7 @@ public sealed class SearchViewCoordinatorTests
                 "An exception for one peer must not affect another peer's directory.");
             var onlyDirectoryRequest = new CommitSearchViewSelectionRequestDto(
                 secondDirectorySummary.Revision,
-                new RefSelectionExpressionDto(RefSelectionMode.Only, [firstDirectories.Items.Single().Ref.Ref]),
+                new RefSelectionExpressionDto(RefSelectionMode.Only, [firstDirectories.Items.Single().Ref]),
                 Guid.NewGuid(),
                 [firstChildren.Items.Single().File.Ref]);
             var onlyDirectoryReceipt = (await views.Selections.CommitSelectionAsync(
@@ -2240,7 +2243,7 @@ public sealed class SearchViewCoordinatorTests
             Assert.AreEqual(1L, onlyDirectoryReceipt.SubmittedCount);
             var publicDirectoryRefs = (views.GetDirectories(directoryView.ViewId, secondDirectorySummary.Revision, null, 10, cancellationToken: CancellationToken.None))!.Items
                 .Where(item => item.Visibility != ShareVisibility.Locked)
-                .Select(item => item.Ref.Ref).ToArray();
+                .Select(item => item.Ref).ToArray();
             Assert.AreEqual(2, publicDirectoryRefs.Length);
             CommitSearchViewSelectionRequestDto WithOptions(DownloadSettingsPatchDto settings) => new(
                 secondDirectorySummary.Revision,
@@ -2264,7 +2267,7 @@ public sealed class SearchViewCoordinatorTests
                 directoryView.ViewId, onlyDirectoryRequest with { ExcludedFileRefs = [] }, CancellationToken.None));
             var reinclusionRequest = new CommitSearchViewSelectionRequestDto(
                 secondDirectorySummary.Revision,
-                new RefSelectionExpressionDto(RefSelectionMode.AllExcept, [firstDirectories.Items.Single().Ref.Ref]),
+                new RefSelectionExpressionDto(RefSelectionMode.AllExcept, [firstDirectories.Items.Single().Ref]),
                 Guid.NewGuid(), IncludedFileRefs: [firstChildren.Items.Single().File.Ref]);
             var reinclusionReceipt = (await views.Selections.CommitSelectionAsync(
                 directoryView.ViewId, reinclusionRequest, CancellationToken.None))!;
@@ -2482,13 +2485,13 @@ public sealed class SearchViewCoordinatorTests
             try
             {
                 await views.StartDirectoryRetrievalAsync(view.ViewId,
-                    new RetrieveSearchViewDirectoryRequestDto(before.Revision, root.Ref, Guid.NewGuid()),
+                    new RetrieveSearchViewDirectoryRequestDto(before.Revision, RefOf(root), Guid.NewGuid()),
                     CancellationToken.None);
                 await published.Completion.WaitAsync(TimeSpan.FromSeconds(5));
             }
             finally { published.Dispose(); }
             SearchViewSummaryDto after = (views.Get(view.ViewId, CancellationToken.None))!;
-            SearchViewDirectoryFilePageDto firstChildPage = (views.GetDirectoryFiles(view.ViewId, root.Ref.Ref, after.Revision, null, 1, CancellationToken.None))!;
+            SearchViewDirectoryFilePageDto firstChildPage = (views.GetDirectoryFiles(view.ViewId, root.Ref, after.Revision, null, 1, CancellationToken.None))!;
             Assert.IsNotNull(firstChildPage.NextCursor, "The client need not load later child pages.");
             // The page holds only Nested\Deep\Three.txt: Deep is complete, Nested goes on.
             SearchViewSubfolderTotalsDto cutOff = firstChildPage.PartialSubfolders!.Single();
@@ -2496,7 +2499,7 @@ public sealed class SearchViewCoordinatorTests
             Assert.AreEqual(3L, cutOff.FileCount);
             Assert.AreEqual(3 * firstChildPage.Items.Single().File.File.Size, cutOff.Size);
 
-            var nested = new SearchViewDirectoryPathRuleDto(root.Ref.Ref, "Nested", true);
+            var nested = new SearchViewDirectoryPathRuleDto(root.Ref, "Nested", true);
             var nestedSelection = new RefSelectionExpressionDto(RefSelectionMode.Only, []);
             CountSearchViewSelectionResponseDto count = (views.Selections.CountSelection(view.ViewId, new CountSearchViewSelectionRequestDto(after.Revision, nestedSelection,
                     DirectoryPathRules: [nested]), CancellationToken.None))!;
@@ -2519,9 +2522,9 @@ public sealed class SearchViewCoordinatorTests
                 @"Folder\Nested\Deep\Three.txt" },
                 plan.Entries.Select(entry => entry.Target.Filename).ToArray());
 
-            var rootSelection = new RefSelectionExpressionDto(RefSelectionMode.Only, [root.Ref.Ref]);
-            var nestedOff = new SearchViewDirectoryPathRuleDto(root.Ref.Ref, "Nested", false);
-            var deepOn = new SearchViewDirectoryPathRuleDto(root.Ref.Ref, "Nested/Deep", true);
+            var rootSelection = new RefSelectionExpressionDto(RefSelectionMode.Only, [root.Ref]);
+            var nestedOff = new SearchViewDirectoryPathRuleDto(root.Ref, "Nested", false);
+            var deepOn = new SearchViewDirectoryPathRuleDto(root.Ref, "Nested/Deep", true);
             CountSearchViewSelectionResponseDto nestedCount = (views.Selections.CountSelection(view.ViewId, new CountSearchViewSelectionRequestDto(after.Revision, rootSelection,
                     DirectoryPathRules: [nestedOff, deepOn]), CancellationToken.None))!;
             Assert.AreEqual(2L, nestedCount.PublicFileCount);
@@ -2537,7 +2540,7 @@ public sealed class SearchViewCoordinatorTests
             CollectionAssert.AreEquivalent(new[] { @"Folder\Root.txt", @"Folder\Nested\Deep\Three.txt" },
                 nestedPlan.Entries.Select(entry => entry.Target.Filename).ToArray());
 
-            SearchViewDirectoryFilePageDto allChildren = (views.GetDirectoryFiles(view.ViewId, root.Ref.Ref, after.Revision, null, 10, CancellationToken.None))!;
+            SearchViewDirectoryFilePageDto allChildren = (views.GetDirectoryFiles(view.ViewId, root.Ref, after.Revision, null, 10, CancellationToken.None))!;
             Assert.AreEqual(0, allChildren.PartialSubfolders!.Count);
             string deepRef = allChildren.Items.Single(item => item.RelativePath.EndsWith("Three.txt",
                 StringComparison.Ordinal)).File.Ref;

@@ -281,10 +281,7 @@ public enum JobCancellationSource
     UserRequestedWorkflow = 3,
     /// <summary>The user requested global cancellation of all engine jobs.</summary>
     UserRequestedAllJobs = 4,
-    /// <summary>
-    /// The engine cancelled the job internally, for example because an engine-owned
-    /// timeout/watchdog caused a terminal cancellation.
-    /// </summary>
+    /// <summary>The engine stopped before the job finished.</summary>
     InternalEngine = 5,
 }
 

@@ -1023,7 +1023,7 @@ public sealed class PersistenceDaemonTests
                     SearchViewPageDto<SearchViewDirectoryDto> historicalFolders = (views.GetDirectories(directoryViewId, directoryViewRevision, null, 10, cancellationToken: CancellationToken.None))!;
                     Assert.AreEqual(1, historicalFolders.Items.Count);
                     Assert.AreEqual(expectedFolder.Ref, historicalFolders.Items[0].Ref);
-                    SearchViewDirectoryFilePageDto historicalChildren = (views.GetDirectoryFiles(directoryViewId, expectedFolder.Ref.Ref, directoryViewRevision, null, 10, CancellationToken.None))!;
+                    SearchViewDirectoryFilePageDto historicalChildren = (views.GetDirectoryFiles(directoryViewId, expectedFolder.Ref, directoryViewRevision, null, 10, CancellationToken.None))!;
                     Assert.AreEqual(1, historicalChildren.Items.Count);
                     Assert.AreEqual(expectedFolder.BestChild.Ref, historicalChildren.Items[0].Ref);
 
@@ -1043,7 +1043,7 @@ public sealed class PersistenceDaemonTests
                         Guid.NewGuid(),
                         ChosenOptions: new Dictionary<string, string>
                         {
-                            [expectedAlbumGroup.Ref] = albumOptions.Items[0].Ref.Ref,
+                            [expectedAlbumGroup.Ref] = albumOptions.Items[0].Ref,
                         });
                     var chosenAlbumCount = (views.Selections.CountSelection(albumGroupViewId, new CountSearchViewSelectionRequestDto(
                             chosenAlbum.Revision, chosenAlbum.Selection,
@@ -1055,7 +1055,7 @@ public sealed class PersistenceDaemonTests
                     var albumChoiceReceipt = (await views.Selections.CommitSelectionAsync(
                         albumGroupViewId, chosenAlbum, CancellationToken.None))!;
                     Assert.AreEqual(1L, albumChoiceReceipt.SubmittedCount);
-                    var chosenAlbumFiles = (views.GetDirectoryFiles(albumGroupViewId, albumOptions.Items[0].Ref.Ref, albumGroupViewRevision, null, 10, CancellationToken.None))!;
+                    var chosenAlbumFiles = (views.GetDirectoryFiles(albumGroupViewId, albumOptions.Items[0].Ref, albumGroupViewRevision, null, 10, CancellationToken.None))!;
                     Assert.AreEqual(1, chosenAlbumFiles.Items.Count);
                     var oneAlbumFile = chosenAlbum with
                     {
@@ -1108,7 +1108,7 @@ public sealed class PersistenceDaemonTests
                         directoryViewId,
                         new RetrieveSearchViewDirectoryRequestDto(
                             directoryViewRevision,
-                            expectedFolder.Ref,
+                            new(expectedFolder.Ref, expectedFolder.Username, expectedFolder.FolderPath),
                             Guid.NewGuid()),
                         CancellationToken.None);
                     Assert.IsNotNull(retrieved);
@@ -1122,8 +1122,8 @@ public sealed class PersistenceDaemonTests
                     var albumDownload = (await supervisor.StartDownloadsAsync(
                         albumSearchJobId,
                         new JobResultSelectionDto(Folder: new AlbumFolderRefDto(
-                            expectedFolder.Ref.Username,
-                            expectedFolder.Ref.FolderPath)),
+                            expectedFolder.Username,
+                            expectedFolder.FolderPath)),
                         CancellationToken.None))?.SingleOrDefault();
                     Assert.IsNotNull(albumDownload);
                     Assert.AreEqual(albumSearchJobId, albumDownload.Relationships.SourceJobId);

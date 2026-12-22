@@ -93,7 +93,7 @@ public sealed class EngineSupervisor : IDisposable
         SharingSettingsValidator.NormalizeAndValidate(engineSettings, pathContext);
         ChatSettingsValidator.NormalizeAndValidate(engineSettings);
 
-        StateStore = new EngineStateStore(persistenceOwnsJobRetirement: persistence?.IsEnabled == true);
+        StateStore = new EngineStateStore(persistenceOwnsJobRetirement: persistence?.IsEnabled == true) { StopInterruptsJobs = true };
         transientResults = new(StateStore.RetireJobProjections);
         Runtime = new(this.options, engineSettings, StateStore, persistence, this.loggerFactory, () => restartCount);
         Submissions = new(this.options, engineSettings, persistence, StateStore, Runtime,

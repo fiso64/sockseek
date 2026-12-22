@@ -25,7 +25,7 @@ function page(viewId: string, revision = 1, nextCursor: string | null = null): S
 
 function directorySummary(ref: string, folderPath = 'Music'): Schema<'SearchViewDirectoryDto'> {
   return {
-    ref: { ref, username: 'peer', folderPath }, visibility: 'Public', preferenceTier: 'Preferred',
+    ref, username: 'peer', folderPath, visibility: 'Public', preferenceTier: 'Preferred',
     hasFilteredFiles: false, satisfiedPreferredConditions: [], publicMatchingFileCount: 1, lockedMatchingFileCount: 0,
     publicMatchingBytes: 1, lockedMatchingBytes: 0, retrievedFileCount: null, retrievedBytes: null, audioFileCount: 1,
     retrievalState: 'SearchResultsOnly', peer: {},
@@ -699,13 +699,13 @@ describe('Search View request isolation', () => {
       expect(controller.current().summary?.viewId).toBe('source');
       expect(controller.current().rows).toHaveLength(1);
       expect(controller.current().refining).toBe(true);
-      controller.toggle(mode === 'generic' ? folder.ref.ref : folder.bestChild.ref, true);
+      controller.toggle(mode === 'generic' ? folder.ref : folder.bestChild.ref, true);
       replacement.resolve(result('replacement') as SearchViewFilePageDto);
       await pending;
       expect(controller.current().summary?.viewId).toBe('replacement');
       expect(controller.current().rows).toHaveLength(1);
       expect(controller.current().refining).toBe(false);
-      expect(controller.isSelected(mode === 'generic' ? folder.ref.ref : folder.bestChild.ref)).toBe(true);
+      expect(controller.isSelected(mode === 'generic' ? folder.ref : folder.bestChild.ref)).toBe(true);
       expect(seen.every(state => state.rows === 1)).toBe(true);
       expect(pageReads).toBe(2);
     } finally {
@@ -1078,7 +1078,7 @@ describe('Search View request isolation', () => {
       override async getSearchViewDirectoryFiles(id: string, _ref: string, _revision: number,
         cursor?: string | null) {
         fetchedCursor = cursor;
-        return { revision: summary(id), directory: directory.ref, directorySummary: directory,
+        return { revision: summary(id), directory: directory, directorySummary: directory,
           items: [second], nextCursor: null };
       }
     }
@@ -1111,7 +1111,7 @@ describe('Search View request isolation', () => {
       override async getSearchViewDirectoryFiles(id: string, _ref: string, requested: number,
         cursor?: string | null, limit?: number) {
         reads.push({ revision: requested, cursor, limit });
-        return { revision: summary(id, Number(requested)), directory: directory.ref,
+        return { revision: summary(id, Number(requested)), directory: directory,
           directorySummary: directory, items: [child(Number(requested) === 1 ? 'second' : 'first')], nextCursor: null };
       }
       override async getSearchViewUpdate(id: string, requested: number) {
@@ -1148,7 +1148,7 @@ describe('Search View request isolation', () => {
     class Api extends DaemonApiClient {
       override async getSearchViewDirectories(id: string, requested: number) {
         return { revision: summary(id, Number(requested)), items: [folder, other].map(directory => ({
-          ...directory, initialFiles: { items: [child(`${directory.ref.ref}-${requested}`)], nextCursor: `preview-${requested}` },
+          ...directory, initialFiles: { items: [child(`${directory.ref}-${requested}`)], nextCursor: `preview-${requested}` },
         })), nextCursor: null };
       }
       override getSearchViewDirectoryFiles(id: string, _ref: string, requested: number,
@@ -1156,7 +1156,7 @@ describe('Search View request isolation', () => {
         reads.push({ revision: requested, cursor, limit });
         if (Number(requested) === 1) return oldPage.promise;
         if (Number(requested) === 3 && fail) { fail = false; return Promise.reject(new Error('Folder unavailable')); }
-        return Promise.resolve({ revision: summary(id, Number(requested)), directory: folder.ref,
+        return Promise.resolve({ revision: summary(id, Number(requested)), directory: folder,
           directorySummary: folder, items: [child(`continued-${requested}`)], nextCursor: null });
       }
       override async getSearchViewUpdate(id: string, requested: number) {
@@ -1174,7 +1174,7 @@ describe('Search View request isolation', () => {
       revision = 2;
       await controller.refresh();
       expect(controller.current().directoryFiles.get('folder')?.items.map(item => item.ref)).toEqual(['folder-2', 'continued-2']);
-      oldPage.resolve({ revision: summary('search'), directory: folder.ref, directorySummary: folder,
+      oldPage.resolve({ revision: summary('search'), directory: folder, directorySummary: folder,
         items: [child('stale')], nextCursor: null });
       await old;
       expect(controller.current().directoryFiles.get('folder')?.items.map(item => item.ref)).toEqual(['folder-2', 'continued-2']);
@@ -1217,7 +1217,7 @@ describe('Search View request isolation', () => {
       override getSearchViewDirectoryFiles(id: string, _ref: string, requested: number) {
         fileReads += 1;
         if (Number(requested) === 2) { filesStarted.resolve(); return nextFiles.promise; }
-        return Promise.resolve({ revision: summary(id), directory: folder.ref, directorySummary: folder,
+        return Promise.resolve({ revision: summary(id), directory: folder, directorySummary: folder,
           items: [child('continued-1')], nextCursor: null });
       }
       override async getSearchViewUpdate(id: string, requested: number) {
@@ -1248,7 +1248,7 @@ describe('Search View request isolation', () => {
       oldCount.resolve({ revision: 1, publicFileCount: 1, lockedFileCount: 0, selectedItemCount: 1 });
       await countDisplayed.promise;
       expect(observed.filter(state => state.revision === 1).every(state => state.selectedRevision !== 2)).toBe(true);
-      nextFiles.resolve({ revision: summary('search', 2), directory: folder.ref, directorySummary: folder,
+      nextFiles.resolve({ revision: summary('search', 2), directory: folder, directorySummary: folder,
         items: [child('continued-2')], nextCursor: null });
       await refresh;
       expect(controller.current().summary?.revision).toBe(2);
@@ -1282,7 +1282,7 @@ describe('Search View request isolation', () => {
       override async getSearchViewDirectoryFiles(id: string, ref: string, requested: number) {
         reads.push({ ref, revision: requested });
         const value = directory(ref, requested);
-        return { revision: summary(id, Number(requested)), directory: value.ref,
+        return { revision: summary(id, Number(requested)), directory: value,
           directorySummary: value, items: [{ ref: `${ref}-continued-${requested}`, relativePath: 'second.txt',
             file: { ...value.bestChild, ref: `${ref}-continued-${requested}` } }], nextCursor: null };
       }
@@ -1347,7 +1347,7 @@ describe('Search View request isolation', () => {
   it('keeps album-group file choices in browser state until commit and freezes retries', async () => {
     const requests: Parameters<DaemonApiClient['commitSearchView']>[] = [];
     const directory = (ref: string): Schema<'SearchViewDirectoryDto'> => ({
-      ref: { ref, username: ref, folderPath: `${ref}/album` }, visibility: 'Public', preferenceTier: 'Preferred',
+      ref, username: ref, folderPath: `${ref}/album`, visibility: 'Public', preferenceTier: 'Preferred',
       hasFilteredFiles: false, satisfiedPreferredConditions: [], publicMatchingFileCount: 2, lockedMatchingFileCount: 0,
       publicMatchingBytes: 256, lockedMatchingBytes: 0, retrievedFileCount: null, retrievedBytes: null, audioFileCount: 1,
       retrievalState: 'SearchResultsOnly', peer: {},
@@ -1693,7 +1693,7 @@ describe('Search View request isolation', () => {
 
   it('isolates retrieval status failures while another folder completes', async () => {
     const directories: Schema<'SearchViewDirectoryDto'>[] = ['first', 'second'].map(ref => ({
-      ref: { ref, username: 'peer', folderPath: ref }, visibility: 'Public', preferenceTier: 'Preferred',
+      ref, username: 'peer', folderPath: ref, visibility: 'Public', preferenceTier: 'Preferred',
       hasFilteredFiles: false, satisfiedPreferredConditions: [], publicMatchingFileCount: 1, lockedMatchingFileCount: 0,
       publicMatchingBytes: 1, lockedMatchingBytes: 0, retrievedFileCount: null, retrievedBytes: null, audioFileCount: 1,
       retrievalState: 'SearchResultsOnly', peer: {},
@@ -1714,7 +1714,7 @@ describe('Search View request isolation', () => {
       override async getSearchViewUpdate(id: string) { return { summary: summary(id), hasNewRevision: false }; }
       override async getSearchViewDirectoryFiles(id: string, ref: string, _revision: number, _cursor?: string | null, limit = 0) {
         return { revision: summary(id), directory: { ref, username: 'peer', folderPath: ref },
-          items: [], nextCursor: limit < 10_000 ? 'more' : null, directorySummary: directories.find(item => item.ref.ref === ref)! };
+          items: [], nextCursor: limit < 10_000 ? 'more' : null, directorySummary: directories.find(item => item.ref === ref)! };
       }
     }
     const controller = new SearchViewController(new Api(), 60_000);
@@ -1789,8 +1789,8 @@ describe('Search View request isolation', () => {
         return { summary: summary(id, revision), hasNewRevision: Number(requestedRevision) !== revision };
       }
       override async getSearchViewDirectoryFiles(id: string, ref: string) {
-        return { revision: summary(id, revision), directory: directories.find(item => item.ref.ref === ref)!.ref,
-          items: [], nextCursor: null, directorySummary: directories.find(item => item.ref.ref === ref)! };
+        return { revision: summary(id, revision), directory: directories.find(item => item.ref === ref)!,
+          items: [], nextCursor: null, directorySummary: directories.find(item => item.ref === ref)! };
       }
     }
     const controller = new SearchViewController(new Api(), 60_000);
@@ -2500,7 +2500,7 @@ describe('Search View read ordering', () => {
       }
       override async getSearchViewDirectoryFiles(id: string) {
         if (++childReads === 1) throw new Error('Child page temporarily unavailable');
-        return { revision: summary(id), directory: folder.ref, directorySummary: folder,
+        return { revision: summary(id), directory: folder, directorySummary: folder,
           items: [{ ref: 'second', relativePath: 'Second.txt', file: folder.bestChild }], nextCursor: null };
       }
     }
@@ -2508,16 +2508,16 @@ describe('Search View read ordering', () => {
     try {
       await controller.open({ job: jobSummary({ jobId: 'source' }), view: summary('source'),
         draft: { ...emptySearchDraft, resultMode: 'generic' } });
-      await controller.loadDirectoryFiles(folder.ref.ref);
-      const failed = controller.current().directoryFiles.get(folder.ref.ref)!;
+      await controller.loadDirectoryFiles(folder.ref);
+      const failed = controller.current().directoryFiles.get(folder.ref)!;
       expect(failed.error).not.toBeNull();
       expect(await controller.sort('DirectoryNameAscending')).toBe(true);
       expect(childReads).toBe(1);
-      expect(controller.current().directoryFiles.get(folder.ref.ref)).toEqual(failed);
-      await controller.loadDirectoryFiles(folder.ref.ref);
+      expect(controller.current().directoryFiles.get(folder.ref)).toEqual(failed);
+      await controller.loadDirectoryFiles(folder.ref);
       expect(childReads).toBe(2);
-      expect(controller.current().directoryFiles.get(folder.ref.ref)?.error).toBeNull();
-      expect(controller.current().directoryFiles.get(folder.ref.ref)?.items).toHaveLength(2);
+      expect(controller.current().directoryFiles.get(folder.ref)?.error).toBeNull();
+      expect(controller.current().directoryFiles.get(folder.ref)?.items).toHaveLength(2);
     } finally { controller.stop(); }
   });
 

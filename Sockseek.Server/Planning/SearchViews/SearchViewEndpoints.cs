@@ -233,7 +233,7 @@ internal static class SearchViewEndpoints
             request,
             cancellationToken).ConfigureAwait(false);
         return created == null
-            ? NotFound("The search job was not found.")
+            ? Results.NotFound(new ApiErrorDto("The search job was not found.", ApiErrorCodes.NotFound))
             : Results.Accepted($"/api/search-views/{created.ViewId}", created);
     }
 

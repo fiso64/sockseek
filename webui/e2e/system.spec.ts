@@ -96,7 +96,9 @@ test('browses the served catalog and confirms cleanup without deleting active wo
   await page.locator('#soulseek-session').click();
   await expect(page.locator('.status-dot')).toHaveClass(/warning/);
   expect(await session()).toMatchObject({ isReady: false, loggedOut: true });
-  await page.locator('#soulseek-session').click();
+  // The sidebar's connection status offers the same from any page.
+  await page.getByLabel('Connection status').click();
+  await page.getByTestId('app-menu-soulseek-session').click();
   await expect(page.locator('.status-dot')).not.toHaveClass(/warning/);
   expect(await session()).toMatchObject({ isReady: true, loggedOut: false });
 

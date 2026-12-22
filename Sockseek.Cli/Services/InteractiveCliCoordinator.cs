@@ -160,8 +160,7 @@ internal sealed class InteractiveCliCoordinator
         bool listening = true;
         void OnUpdate(DaemonClientUpdate update)
         {
-            if (!update.ChangedJobs.Any(row => row.JobId == summary.JobId
-                    && row.Lifecycle.TerminalOutcome == JobTerminalOutcome.Cancelled)) return;
+            if (!update.ChangedJobs.Any(row => row.JobId == summary.JobId && IsCancelled(row.Lifecycle))) return;
             lock (prompt)
             {
                 if (listening) prompt.Cancel();
@@ -190,7 +189,7 @@ internal sealed class InteractiveCliCoordinator
     private async Task HandleManualAlbumJobAsync(Guid albumJobId, CancellationToken ct)
     {
         var detail = await backend.GetJobDetailAsync(albumJobId, ct);
-        if (detail?.Summary.Lifecycle.TerminalOutcome == JobTerminalOutcome.Cancelled || detail?.Payload is not AlbumJobPayloadDto album)
+        if (IsCancelled(detail?.Summary.Lifecycle) || detail?.Payload is not AlbumJobPayloadDto album)
             return;
 
         var projection = await backend.GetFolderResultsAsync(
@@ -260,7 +259,7 @@ internal sealed class InteractiveCliCoordinator
     private async Task HandleManualAlbumGroupsJobAsync(Guid albumGroupsJobId, CancellationToken ct)
     {
         var detail = await backend.GetJobDetailAsync(albumGroupsJobId, ct);
-        if (detail?.Summary.Lifecycle.TerminalOutcome == JobTerminalOutcome.Cancelled || detail?.Payload is not AlbumGroupsJobPayloadDto albumGroups)
+        if (IsCancelled(detail?.Summary.Lifecycle) || detail?.Payload is not AlbumGroupsJobPayloadDto albumGroups)
             return;
 
         var projection = await backend.GetAlbumGroupResultsAsync(
@@ -329,7 +328,7 @@ internal sealed class InteractiveCliCoordinator
         if (IsCompleted(summary.Lifecycle.TerminalOutcome, summary.Lifecycle.SkipReason))
             return;
 
-        if (summary.Lifecycle.TerminalOutcome == JobTerminalOutcome.Cancelled)
+        if (IsCancelled(summary.Lifecycle))
             return;
 
         if (session.LastSelectedFolderKey != null)
@@ -569,6 +568,10 @@ internal sealed class InteractiveCliCoordinator
     private static bool IsCompleted(JobTerminalOutcome outcome, JobSkipReason skipReason = JobSkipReason.None)
         => outcome == JobTerminalOutcome.Succeeded
             || (outcome == JobTerminalOutcome.Skipped && skipReason == JobSkipReason.AlreadyExists);
+
+    // Another folder is not offered in place of one that the user cancelled or the daemon's stop cut off.
+    private static bool IsCancelled(JobLifecycleFieldsDto? lifecycle)
+        => lifecycle is { TerminalOutcome: JobTerminalOutcome.Cancelled } or { FailureReason: JobFailureReason.Interrupted };
 
     private enum InteractiveAlbumResultKind
     {

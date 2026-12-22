@@ -45,7 +45,7 @@ internal sealed class JobOrchestrator
                 }
                 catch (OperationCanceledException) when (IsJobCancellationRequested(rootJob, default))
                 {
-                    MarkCancelledIfActive(rootJob, CancellationSourceFor(rootJob, default));
+                    MarkCancelledIfActive(rootJob, CancellationSourceFor(rootJob));
                     context.Events.RaiseJobExecutionCompleted(rootJob);
                     return;
                 }
@@ -172,7 +172,7 @@ internal sealed class JobOrchestrator
         }
         catch (OperationCanceledException) when (IsJobCancellationRequested(job, parentToken))
         {
-            MarkCancelledIfActive(job, CancellationSourceFor(job, parentToken));
+            MarkCancelledIfActive(job, CancellationSourceFor(job));
         }
         finally
         {
@@ -191,19 +191,8 @@ internal sealed class JobOrchestrator
             || parentToken.IsCancellationRequested
             || job.Cts?.IsCancellationRequested == true;
 
-    internal JobCancellationSource CancellationSourceFor(Job job, CancellationToken parentToken)
-    {
-        if (job.CancellationSource != JobCancellationSource.None)
-            return job.CancellationSource;
-        if (context.Runtime.IsCancellationRequested)
-            return JobCancellationSource.InternalEngine;
-        if (parentToken.IsCancellationRequested)
-            return JobCancellationSource.ParentJob;
-
-        return JobCancellationSource.InternalEngine;
-    }
-
-    internal static JobCancellationSource CancellationSourceForDerivedCancellation(Job job, params Job?[] relatedJobs)
+    /// <summary>What cancelled a job, taken from the jobs it is made of when it has no source of its own.</summary>
+    internal JobCancellationSource CancellationSourceFor(Job job, params Job?[] relatedJobs)
     {
         if (job.CancellationSource != JobCancellationSource.None)
             return job.CancellationSource;
@@ -212,7 +201,8 @@ internal sealed class JobOrchestrator
         if (source != JobCancellationSource.None)
             return source;
 
-        return JobCancellationSource.InternalEngine;
+        // Cancelling a parent stops its jobs without marking them. InternalEngine always means that the engine stopped.
+        return context.Runtime.IsCancellationRequested ? JobCancellationSource.InternalEngine : JobCancellationSource.ParentJob;
     }
 
     static JobCancellationSource ChooseDerivedCancellationSource(IEnumerable<JobCancellationSource> sources)
@@ -234,10 +224,11 @@ internal sealed class JobOrchestrator
 
     static int DerivedCancellationSourceRank(JobCancellationSource source) => source switch
     {
+        // Whatever the user cancelled before, the stop is what ended the rest.
+        JobCancellationSource.InternalEngine => 60,
         JobCancellationSource.UserRequestedAllJobs => 50,
         JobCancellationSource.UserRequestedWorkflow => 40,
         JobCancellationSource.UserRequestedJob => 30,
-        JobCancellationSource.InternalEngine => 20,
         JobCancellationSource.ParentJob => 10,
         _ => 0,
     };
@@ -333,7 +324,7 @@ internal sealed class JobOrchestrator
         if (config.PrintJobs)
         {
             await ProcessChildren(jl, childParentJob);
-            SetJobListTerminalState(jl, parentToken);
+            SetJobListTerminalState(jl);
             return;
         }
 
@@ -492,7 +483,7 @@ internal sealed class JobOrchestrator
         {
         }
 
-        SetJobListTerminalState(jl, parentToken);
+        SetJobListTerminalState(jl);
         // Child lists can have their own editors. Settle the submission's
         // playlist with the final paths from all of its members.
         context.UpdateOutputs(jl, ctx);
@@ -530,7 +521,7 @@ internal sealed class JobOrchestrator
         context.Events.RaiseJobExecutionCompleted(job);
     }
 
-    void SetJobListTerminalState(JobList jobList, CancellationToken parentToken)
+    void SetJobListTerminalState(JobList jobList)
     {
         bool anySuccessful = jobList.Jobs.Any(IsSubtreeSuccessful);
         bool anyCancelled = jobList.Jobs.Any(HasCancelledDescendant);
@@ -539,7 +530,7 @@ internal sealed class JobOrchestrator
         if (anySuccessful && (anyCancelled || anyUnsuccessful))
         {
             var source = anyCancelled
-                ? CancellationSourceForDerivedCancellation(jobList, jobList)
+                ? CancellationSourceFor(jobList, jobList)
                 : JobCancellationSource.None;
             JobOutcomeCommitter.Commit(jobList, JobOutcome.PartialSuccess(cancellationSource: source));
             return;
@@ -548,8 +539,8 @@ internal sealed class JobOrchestrator
         if (jobList.Cts?.IsCancellationRequested == true || anyCancelled)
         {
             var source = jobList.Cts?.IsCancellationRequested == true
-                ? CancellationSourceFor(jobList, parentToken)
-                : CancellationSourceForDerivedCancellation(jobList, jobList);
+                ? CancellationSourceFor(jobList)
+                : CancellationSourceFor(jobList, jobList);
             JobOutcomeCommitter.Commit(jobList, JobOutcome.Cancelled(source));
             return;
         }

@@ -13,7 +13,7 @@
   import ProfilePicture from '../../components/ProfilePicture.svelte';
   import Icon from '../../components/Icon.svelte';
   import { dismissedUpdate } from './update.svelte';
-  import { setupStep } from './setup';
+  import { changeSoulseekSession, soulseekSessionAction } from './actions.svelte';
 
   let { daemon, liveStatus, liveClient, onloadingchange }: {
     liveClient: DaemonLiveClient;
@@ -104,12 +104,13 @@
     return () => request.abort();
   });
 
+  const sessionAction = $derived(soulseekSessionAction(daemon, liveStatus));
   let sessionPending = $state(false);
   let sessionError = $state<string | null>(null);
   async function changeSession(action: 'login' | 'logout'): Promise<void> {
     sessionPending = true;
     sessionError = null;
-    try { await http.post(`/soulseek/${action}`); }
+    try { await changeSoulseekSession(action); }
     catch (cause) { sessionError = cause instanceof Error ? cause.message : 'Request failed.'; }
     finally { sessionPending = false; }
   }
@@ -148,8 +149,8 @@
   <section class="panel dim summary-card status-card" aria-labelledby="soulseek-heading">
     <h2 id="soulseek-heading" class="summary-card-heading">Soulseek</h2>
     <dl>
-      <div><dt>Connection</dt><dd class:healthy={liveStatus === 'connected' && client?.isReady}>{soulseekStatusLabel(client, liveStatus)}{#if liveStatus === 'connected' && client && !client.loginFailed && setupStep(daemon) === null}{' · '}<button class="text-link" type="button" id="soulseek-session"
-        disabled={sessionPending} onclick={() => void changeSession(client.loggedOut ? 'login' : 'logout')}>{client.loggedOut ? 'Log in' : 'Log out'}</button>{/if}</dd></div>
+      <div><dt>Connection</dt><dd class:healthy={liveStatus === 'connected' && client?.isReady}>{soulseekStatusLabel(client, liveStatus)}{#if sessionAction}{' · '}<button class="text-link" type="button" id="soulseek-session"
+        disabled={sessionPending} onclick={() => void changeSession(sessionAction)}>{sessionAction === 'login' ? 'Log in' : 'Log out'}</button>{/if}</dd></div>
       <div><dt>Server</dt><dd>{connection?.serverAddress ? `${connection.serverAddress}:${connection.serverPort}` : '—'}</dd></div>
       <div><dt>Server address</dt><dd>{connection?.serverEndpoint ?? '—'}</dd></div>
       <div><dt>Incoming port <HelpPopover title="Incoming port" testId="incoming-port-help">Other Soulseek users connect to this port to download from you and to send you files. If it cannot be reached from the internet, transfers with peers who are also unreachable fail. <ManualLink topic="connectivity">Ports and connectivity</ManualLink></HelpPopover></dt><dd>{connection ? connection.listenPort ?? 'Disabled' : '—'}</dd></div>

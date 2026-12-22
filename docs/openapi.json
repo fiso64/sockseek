@@ -3,7 +3,7 @@
   "info": {
     "title": "Sockseek daemon API",
     "description": "HTTP API for the Sockseek daemon. Endpoints and fields marked experimental may change in any release. For the others, starting with the final 4.0 release, breaking changes only come with a new major version.",
-    "version": "4.0.0-beta.11"
+    "version": "4.0.0-beta.12"
   },
   "paths": {
     "/api/users/{username}/profile": {
@@ -11670,6 +11670,7 @@
           "Transfers"
         ],
         "summary": "Retry one failed or interrupted download from its original peer.",
+        "description": "Answers with the job that downloads the file. For a file of an album or folder, that job covers the whole folder. Use listTransfers for the file's own outcome.",
         "operationId": "retryTransfer",
         "parameters": [
           {
@@ -19219,7 +19220,7 @@
           "UserRequestedAllJobs",
           "InternalEngine"
         ],
-        "description": "Who or what cancelled a job. None: The job is not cancelled, or the source was not assigned. UserRequestedJob: The user explicitly cancelled this single job. ParentJob: The job was cancelled because its parent job was cancelled. UserRequestedWorkflow: The user cancelled the workflow that owns this job. UserRequestedAllJobs: The user requested global cancellation of all engine jobs. InternalEngine: The engine cancelled the job internally, for example because an engine-owned timeout/watchdog caused a terminal cancellation."
+        "description": "Who or what cancelled a job. None: The job is not cancelled, or the source was not assigned. UserRequestedJob: The user explicitly cancelled this single job. ParentJob: The job was cancelled because its parent job was cancelled. UserRequestedWorkflow: The user cancelled the workflow that owns this job. UserRequestedAllJobs: The user requested global cancellation of all engine jobs. InternalEngine: The engine stopped before the job finished."
       },
       "JobDeltaDto": {
         "required": [
@@ -21383,7 +21384,7 @@
                                 "UserRequestedAllJobs",
                                 "InternalEngine"
                               ],
-                              "description": "Who or what cancelled a job. None: The job is not cancelled, or the source was not assigned. UserRequestedJob: The user explicitly cancelled this single job. ParentJob: The job was cancelled because its parent job was cancelled. UserRequestedWorkflow: The user cancelled the workflow that owns this job. UserRequestedAllJobs: The user requested global cancellation of all engine jobs. InternalEngine: The engine cancelled the job internally, for example because an engine-owned\n            timeout/watchdog caused a terminal cancellation."
+                              "description": "Who or what cancelled a job. None: The job is not cancelled, or the source was not assigned. UserRequestedJob: The user explicitly cancelled this single job. ParentJob: The job was cancelled because its parent job was cancelled. UserRequestedWorkflow: The user cancelled the workflow that owns this job. UserRequestedAllJobs: The user requested global cancellation of all engine jobs. InternalEngine: The engine stopped before the job finished."
                             },
                             "canCancel": {
                               "type": "boolean",
@@ -21803,7 +21804,7 @@
                             "UserRequestedAllJobs",
                             "InternalEngine"
                           ],
-                          "description": "Who or what cancelled a job. None: The job is not cancelled, or the source was not assigned. UserRequestedJob: The user explicitly cancelled this single job. ParentJob: The job was cancelled because its parent job was cancelled. UserRequestedWorkflow: The user cancelled the workflow that owns this job. UserRequestedAllJobs: The user requested global cancellation of all engine jobs. InternalEngine: The engine cancelled the job internally, for example because an engine-owned\n            timeout/watchdog caused a terminal cancellation."
+                          "description": "Who or what cancelled a job. None: The job is not cancelled, or the source was not assigned. UserRequestedJob: The user explicitly cancelled this single job. ParentJob: The job was cancelled because its parent job was cancelled. UserRequestedWorkflow: The user cancelled the workflow that owns this job. UserRequestedAllJobs: The user requested global cancellation of all engine jobs. InternalEngine: The engine stopped before the job finished."
                         },
                         "canCancel": {
                           "type": "boolean",
@@ -24638,7 +24639,7 @@
       },
       "LiveProtocolContractVersion": {
         "enum": [
-          28
+          29
         ],
         "type": "integer",
         "description": "The version tied to the generated live contract graph."
@@ -27059,6 +27060,8 @@
       "SearchViewDirectoryDto": {
         "required": [
           "ref",
+          "username",
+          "folderPath",
           "visibility",
           "preferenceTier",
           "satisfiedPreferredConditions",
@@ -27074,8 +27077,16 @@
         "type": "object",
         "properties": {
           "ref": {
-            "description": "View-scoped opaque reference composed with the exact peer directory identity it resolves to in the bound revision. An empty FolderPath groups observed bare filenames; it cannot be used to retrieve a peer directory.",
-            "$ref": "#/components/schemas/PeerDirectoryRefDto"
+            "type": "string",
+            "description": "Names the folder in selections of the same revision."
+          },
+          "username": {
+            "type": "string",
+            "description": "The peer that shares the folder."
+          },
+          "folderPath": {
+            "type": "string",
+            "description": "The folder's full path as the peer shares it, with backslashes. Empty for files shared without a folder, which cannot be read from the peer as one."
           },
           "visibility": {
             "description": "Whether files can be downloaded or the peer has locked them.",
@@ -30010,7 +30021,7 @@
                             "UserRequestedAllJobs",
                             "InternalEngine"
                           ],
-                          "description": "Who or what cancelled a job. None: The job is not cancelled, or the source was not assigned. UserRequestedJob: The user explicitly cancelled this single job. ParentJob: The job was cancelled because its parent job was cancelled. UserRequestedWorkflow: The user cancelled the workflow that owns this job. UserRequestedAllJobs: The user requested global cancellation of all engine jobs. InternalEngine: The engine cancelled the job internally, for example because an engine-owned\n            timeout/watchdog caused a terminal cancellation."
+                          "description": "Who or what cancelled a job. None: The job is not cancelled, or the source was not assigned. UserRequestedJob: The user explicitly cancelled this single job. ParentJob: The job was cancelled because its parent job was cancelled. UserRequestedWorkflow: The user cancelled the workflow that owns this job. UserRequestedAllJobs: The user requested global cancellation of all engine jobs. InternalEngine: The engine stopped before the job finished."
                         },
                         "canCancel": {
                           "type": "boolean",
@@ -30430,7 +30441,7 @@
                         "UserRequestedAllJobs",
                         "InternalEngine"
                       ],
-                      "description": "Who or what cancelled a job. None: The job is not cancelled, or the source was not assigned. UserRequestedJob: The user explicitly cancelled this single job. ParentJob: The job was cancelled because its parent job was cancelled. UserRequestedWorkflow: The user cancelled the workflow that owns this job. UserRequestedAllJobs: The user requested global cancellation of all engine jobs. InternalEngine: The engine cancelled the job internally, for example because an engine-owned\n            timeout/watchdog caused a terminal cancellation."
+                      "description": "Who or what cancelled a job. None: The job is not cancelled, or the source was not assigned. UserRequestedJob: The user explicitly cancelled this single job. ParentJob: The job was cancelled because its parent job was cancelled. UserRequestedWorkflow: The user cancelled the workflow that owns this job. UserRequestedAllJobs: The user requested global cancellation of all engine jobs. InternalEngine: The engine stopped before the job finished."
                     },
                     "canCancel": {
                       "type": "boolean",
@@ -33018,7 +33029,7 @@
                                 "UserRequestedAllJobs",
                                 "InternalEngine"
                               ],
-                              "description": "Who or what cancelled a job. None: The job is not cancelled, or the source was not assigned. UserRequestedJob: The user explicitly cancelled this single job. ParentJob: The job was cancelled because its parent job was cancelled. UserRequestedWorkflow: The user cancelled the workflow that owns this job. UserRequestedAllJobs: The user requested global cancellation of all engine jobs. InternalEngine: The engine cancelled the job internally, for example because an engine-owned\n            timeout/watchdog caused a terminal cancellation."
+                              "description": "Who or what cancelled a job. None: The job is not cancelled, or the source was not assigned. UserRequestedJob: The user explicitly cancelled this single job. ParentJob: The job was cancelled because its parent job was cancelled. UserRequestedWorkflow: The user cancelled the workflow that owns this job. UserRequestedAllJobs: The user requested global cancellation of all engine jobs. InternalEngine: The engine stopped before the job finished."
                             },
                             "canCancel": {
                               "type": "boolean",
@@ -33438,7 +33449,7 @@
                             "UserRequestedAllJobs",
                             "InternalEngine"
                           ],
-                          "description": "Who or what cancelled a job. None: The job is not cancelled, or the source was not assigned. UserRequestedJob: The user explicitly cancelled this single job. ParentJob: The job was cancelled because its parent job was cancelled. UserRequestedWorkflow: The user cancelled the workflow that owns this job. UserRequestedAllJobs: The user requested global cancellation of all engine jobs. InternalEngine: The engine cancelled the job internally, for example because an engine-owned\n            timeout/watchdog caused a terminal cancellation."
+                          "description": "Who or what cancelled a job. None: The job is not cancelled, or the source was not assigned. UserRequestedJob: The user explicitly cancelled this single job. ParentJob: The job was cancelled because its parent job was cancelled. UserRequestedWorkflow: The user cancelled the workflow that owns this job. UserRequestedAllJobs: The user requested global cancellation of all engine jobs. InternalEngine: The engine stopped before the job finished."
                         },
                         "canCancel": {
                           "type": "boolean",

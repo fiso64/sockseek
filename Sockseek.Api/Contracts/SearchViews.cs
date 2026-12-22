@@ -166,6 +166,10 @@ public sealed record PeerDirectoryRefDto(
     string FolderPath);
 
 /// <summary>A folder a search found files in.</summary>
+/// <param name="Ref">Names the folder in selections of the same revision.</param>
+/// <param name="Username">The peer that shares the folder.</param>
+/// <param name="FolderPath">The folder's full path as the peer shares it, with backslashes. Empty for files
+/// shared without a folder, which cannot be read from the peer as one.</param>
 /// <param name="PublicMatchingFileCount">Files the search found here that can be downloaded.</param>
 /// <param name="LockedMatchingFileCount">Files the search found here that the peer has locked.</param>
 /// <param name="RetrievedFileCount">Files in the folder, once it was read from the peer.</param>
@@ -174,7 +178,9 @@ public sealed record PeerDirectoryRefDto(
 /// <param name="InitialFiles">The first files here, so that a short folder needs no second request.</param>
 /// <param name="HasFilteredFiles">Whether files here are left out by the conditions or the filter.</param>
 public sealed record SearchViewDirectoryDto(
-    PeerDirectoryRefDto Ref,
+    string Ref,
+    string Username,
+    string FolderPath,
     ShareVisibility Visibility,
     SearchPreferenceTier PreferenceTier,
     IReadOnlyList<SearchPreferenceCondition> SatisfiedPreferredConditions,

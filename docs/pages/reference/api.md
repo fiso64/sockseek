@@ -9,6 +9,11 @@ Maintainers: this page covers how to connect, what stays stable, and a few
 worked examples. Leave endpoint lists, fields and feature behavior to the
 OpenAPI document and the rest of the manual. Use only stable endpoints in the
 examples; Sockseek.Server/ApiDocument.cs lists them.
+
+Add a sentence only if most clients would go wrong without it. Leave out edge
+cases, single enum values and error codes, and anything a name or a response
+already tells. If a client does need such a detail, put it in the description of
+that endpoint or field, which the OpenAPI document shows.
 -->
 
 ## Connect
@@ -97,7 +102,7 @@ An `Extract` job ends when its source has been read. Follow the job in `summary.
 
 4. List the folders with `GET /api/search-views/{viewId}/directories`. The best ones come first.
 
-5. Download a folder with `POST /api/jobs/{jobId}/downloads`, using the `username` and `folderPath` from its `ref`. The answer lists the new jobs:
+5. Download a folder with `POST /api/jobs/{jobId}/downloads`, using its `username` and `folderPath`. The answer lists the new jobs:
 
    ```json
    { "folder": { "username": "peer", "folderPath": "Music\\OutKast\\Aquemini" } }
