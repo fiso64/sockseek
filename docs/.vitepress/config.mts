@@ -6,12 +6,6 @@ import { defineConfig } from 'vitepress'
 // website (SOCKSEEK_DOCS_SITE_URL, e.g. https://example.github.io/sockseek/) it
 // has one address, which search engines need for canonical links and a sitemap.
 const site = process.env.SOCKSEEK_DOCS_SITE_URL ? new URL(process.env.SOCKSEEK_DOCS_SITE_URL) : null
-// Shown on the website only, until 4.0 is the released version: remove with the beta.
-const betaNotice = site && {
-  text: 'These docs describe the 4.0 beta. Using 3.x?',
-  linkText: 'Read the 3.x manual',
-  link: 'https://github.com/fiso64/sockseek/blob/v3.1.0/README.md',
-}
 
 export default defineConfig({
   title: 'Sockseek',
@@ -25,7 +19,6 @@ export default defineConfig({
     return [['link', { rel: 'icon', type: 'image/svg+xml', href }]]
   },
   themeConfig: {
-    betaNotice,
     search: { provider: 'local' },
     socialLinks: [{ icon: 'github', link: 'https://github.com/fiso64/sockseek', ariaLabel: 'Sockseek on GitHub' }],
     sidebar: [

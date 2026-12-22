@@ -4,21 +4,27 @@ Notable changes in each Sockseek release. The format follows [Keep a Changelog](
 
 ## [Unreleased]
 
+## [4.0.0] - 2026-12-22
+
 Sockseek 4.0 turns the daemon into a full Soulseek client with a web interface! One-shot downloads from the CLI work as before. For config and script changes, see [Coming from 3.x](https://fiso64.github.io/sockseek/using-sockseek/coming-from-v3). 
 
 The docs now live at https://fiso64.github.io/sockseek/.
 
 ### Added
 
-- **Web interface.** Search, download and follow transfers in the browser. Every download-tool job, including albums, playlists, CSV and list files, is available under **New job**. The web interface works okay on phones.
-- **Search modes.** File, Track, Album, Song Groups and Album Groups searches, with live filtering, sorting, and ranking conditions you can adjust for each search.
-- **Browse users.** Browse a peer's shared folders, filter them, and download folders or files from the tree.
-- **Sharing and uploads.** Share folders with `--share`. Limit uploads with `--upload-slots` and `--upload-speed-limit-kib`, and block users or IP addresses with `--upload-blocked-user` and `--upload-blocked-ip`.
-- **Chat.** Private messages and chat rooms, with message history.
-- **Overview** with transfer history and statistics.
+- **Web interface.** Use Sockseek in the browser. Every download-tool job, including albums, playlists, CSV and list files, is available under **Automatic download**. Web interface can be secured behind a login screen.
+- **Everything you expect from a Soulseek client:**
+  - **Search.** Search for files, and filter and sort the results as they come in.
+  - **Downloads.** Download files or whole folders, follow their progress, and cancel or retry them.
+  - **Sharing and uploads.** Share your folders, limit upload slots and speed, and block users or IP addresses.
+  - **Browse users.** Browse a peer's shared folders, filter them, and download folders or files from the tree.
+  - **Chat.** Private messages and chat rooms, with message history.
+- **Search modes.** Besides files, search for tracks and albums, with ranking conditions you can adjust for each search. Group modes combine copies of the same album or song, so an artist search reads like a discography.
+- **Search completions.** The search bar suggests songs, albums and artists as you type. The suggestions come from an index stored on your server, so what you type stays private.
+- **Artist downloads.** Download an artist's albums, or all their songs.
 - **Wishlists.** Built-in wishlists can search (and optionally automatically download) tracks, albums, as well as follow artists and sync playlists.
-- **Sign-in.** Web interface login with `--web-password-hash` or `--web-password-file`, and API keys for the remote CLI with `--remote-api-key`.
-- **Install options.** An apt repository for Debian and Ubuntu, a NixOS module with a binary cache, and a Docker image.
+- **Settings in the browser.** Search and change almost every setting without editing a config file. Most changes apply without a restart.
+- **Install options.** An apt repository for Debian and Ubuntu, a NixOS module, and a Docker image.
 - **Stable API.** Other programs can use the daemon to search, download and follow transfers. From 4.0 on, stable endpoints stay compatible within a major version; anything marked experimental may still change. See the [API reference](https://fiso64.github.io/sockseek/reference/api).
 - **Lidarr (experimental).** Sockseek can be an indexer and download client for Lidarr, and keeps searching for the albums Lidarr is missing.
 
@@ -28,6 +34,7 @@ The docs now live at https://fiso64.github.io/sockseek/.
 - Album and song ranking is significantly better at picking the right folder or file.
 - "Aggregate" mode is now "Groups": `--aggregate` is `--group`, `--aggregate-length-tol` is `--group-length-tol`, and `--min-shares-aggregate` is `--min-group-shares`. The short flag `-g` is unchanged.
 - `--input-type soulseek` is now `--input-type soulseek-link`.
+- `--yt-dlp` is now `--yt-dlp-fallback`, and `--mock-files-no-read-tags` is `--no-mock-files-read-tags`.
 - **Album track counts from the source are enforced.** A folder must have exactly as many audio files as the source lists. Turn either limit off with `--no-extract-min-tracks` or `--no-extract-max-tracks`.
 - **No format or quality is preferred by default.** 3.x preferred MP3 files between 200 and 2500 kbps, up to 48 kHz.
 - Peers are downranked after 2 failed downloads and ignored after 3, instead of 1 and 2.
@@ -37,7 +44,13 @@ The docs now live at https://fiso64.github.io/sockseek/.
 ### Removed
 
 - `--extract-max-track-count`, which is now the default.
+- `--concurrent-jobs`. Use `--concurrent-searches` to pace a large download.
 - `--shared-files` and `--shared-folders`. The daemon reports the counts of the folders it actually shares.
+- `--skip-mode-output-dir` and `--skip-mode-music-dir`. Use `--skip-music-dir` with `--skip-match name|tag`.
+- `--skip-check-cond` and `--skip-check-pref-cond`. Use `--skip-check required` or `--skip-check preferred`.
+- `--album-art` and `--album-art-only`. Albums are downloaded with the images in their folder.
+- `--spotify-token`, and the Spotify login during a download. Log in once with `sockseek spotify-login`.
+- Some short option names, such as `--np` and `--nbf`. Use the full name.
 
 ## [3.1.0] - 2026-11-19
 
@@ -59,5 +72,6 @@ The docs now live at https://fiso64.github.io/sockseek/.
 - Fix `--album-art-only` so it ignores audio filters regardless of option order.
 - Fix the daemon exhausting Linux file watches when started from a directory with many files. By @hunortakacs in #217.
 
-[Unreleased]: https://github.com/fiso64/sockseek/compare/v3.1.0...HEAD
+[Unreleased]: https://github.com/fiso64/sockseek/compare/v4.0.0...HEAD
+[4.0.0]: https://github.com/fiso64/sockseek/releases/tag/v4.0.0
 [3.1.0]: https://github.com/fiso64/sockseek/releases/tag/v3.1.0

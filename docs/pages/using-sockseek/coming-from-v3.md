@@ -21,6 +21,8 @@ Your config file is read from the same place, and inputs, file conditions, name 
 | `--mock-files-no-read-tags` | `--no-mock-files-read-tags` |
 | `--yt-dlp` | `--yt-dlp-fallback` |
 
+Some short names are gone, such as `--np` and `--nbf`. Use the full name, such as `--no-progress` or `--no-browse-folder`.
+
 These options no longer exist:
 
 - **`--extract-max-track-count`**: this is now the default; see below.
@@ -55,4 +57,4 @@ Downloads no longer open a Spotify login in the browser, and `--spotify-token` i
 
 ## Found something else?
 
-4.0 is a beta. If a 3.x command or config no longer does what it did and this page does not say why, please [open an issue](https://github.com/fiso64/sockseek/issues).
+If a 3.x command or config no longer does what it did and this page does not say why, please [open an issue](https://github.com/fiso64/sockseek/issues).

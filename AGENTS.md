@@ -75,9 +75,8 @@ configured storage, and ordinary local administration are trusted.
   read a response, including a new enum value.
   Normalize old database representations once in a migration. While persistence is
   not yet deployed, database-breaking changes are also acceptable.
-* Until the final 4.0 release, prefer a breaking change in the API and document it in
-  BREAKING.md at repo root. From then on, only add to stable endpoints within a major
-  version, as `docs/pages/reference/api.md` promises to other programs. CI compares
+* Only add to stable API endpoints within a major version, as
+  `docs/pages/reference/api.md` promises to other programs. CI compares
   `docs/openapi.json` with the last release, but it cannot see behavior: do not change
   what an existing field, value or default means either. An endpoint is experimental
   unless `Sockseek.Server/ApiDocument.cs` lists it as stable; list one only once other
@@ -85,4 +84,3 @@ configured storage, and ordinary local administration are trusted.
   too, so list there the ones only our own clients need. Experimental parts can become
   stable later, but not the reverse. They and live updates may break in any release.
 
-Archived designs in `docs/design/archive` are context and rationale, not current requirements.

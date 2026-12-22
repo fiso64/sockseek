@@ -2,8 +2,8 @@
   "openapi": "3.2.0",
   "info": {
     "title": "Sockseek daemon API",
-    "description": "HTTP API for the Sockseek daemon. Endpoints and fields marked experimental may change in any release. For the others, starting with the final 4.0 release, breaking changes only come with a new major version.",
-    "version": "4.0.0-beta.12"
+    "description": "HTTP API for the Sockseek daemon. Endpoints and fields marked experimental may change in any release. For the others, breaking changes only come with a new major version.",
+    "version": "4.0.0"
   },
   "paths": {
     "/api/users/{username}/profile": {

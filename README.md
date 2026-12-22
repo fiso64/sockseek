@@ -38,10 +38,6 @@ Sockseek is a self-hosted Soulseek client. Run the daemon to search, download, s
 - If you already use Lidarr to manage your library, Sockseek can act as its indexer and download client.
 - Very configurable. For example, downloads can be organized into folders by a format you define.
 
-> [!NOTE]
-> This is the 4.0 beta. Its manual is published at [fiso64.github.io/sockseek](https://fiso64.github.io/sockseek/).
-> For the released 3.x version, see the [3.x README](https://github.com/fiso64/sockseek/blob/v3.1.0/README.md). [Coming from 3.x](https://fiso64.github.io/sockseek/using-sockseek/coming-from-v3) lists what changed.
-
 ## Getting started
 
 The [getting started guide](https://fiso64.github.io/sockseek/) covers both the daemon and the local CLI.

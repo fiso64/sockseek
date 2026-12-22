@@ -3,7 +3,7 @@ name: Docs
 # Publishes GitHub Pages: the manual, and the apt repository under /apt. Pages
 # is one site replaced on every deploy, so both are built here together. Doc
 # fixes go live from the branch without a release; a published release
-# refreshes the apt repository. Point `branches` at master once 4.0 is merged.
+# refreshes the apt repository.
 on:
   workflow_dispatch:
   release:

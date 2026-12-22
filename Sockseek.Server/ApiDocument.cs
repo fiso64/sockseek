@@ -325,7 +325,7 @@ internal static class ApiDocument
             {
                 Title = "Sockseek daemon API",
                 Version = ProductVersion.Release,
-                Description = "HTTP API for the Sockseek daemon. Endpoints and fields marked experimental may change in any release. For the others, starting with the final 4.0 release, breaking changes only come with a new major version."
+                Description = "HTTP API for the Sockseek daemon. Endpoints and fields marked experimental may change in any release. For the others, breaking changes only come with a new major version."
             };
             if (document.Tags?.FirstOrDefault(tag => tag.Name == "Workflows") is { } workflows)
                 workflows.Description = "A workflow groups the submissions and follow-up work of one client session, such as one CLI run.";

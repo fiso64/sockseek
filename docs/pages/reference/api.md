@@ -32,7 +32,7 @@ The OpenAPI document lists every endpoint, field and error code. A running daemo
 
 ## Stability
 
-Starting with the final 4.0 release, breaking changes to the API only come with a new major version. Other releases can add endpoints, optional request fields, response fields, enum values and error codes.
+Breaking changes to the API only come with a new major version. Other releases can add endpoints, optional request fields, response fields, enum values and error codes.
 
 This covers what a program needs to search, download, follow jobs and transfers, rescan the shares and check the daemon's status. The rest can change in any release:
 
