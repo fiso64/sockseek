@@ -11,6 +11,9 @@ export function humanizeStateValue(value: string): string {
   return normalized ? normalized[0]!.toUpperCase() + normalized.slice(1) : normalized;
 }
 
+/** A switch in words: what it does, or that it is off. */
+export const onOff = (on: boolean, name: string): string => on ? name : `${name} off`;
+
 const soulseekStates: Record<Schema<'SoulseekConnectionState'>, string> = {
   Disconnected: 'Disconnected', Connecting: 'Connecting', Connected: 'Connected',
   LoggingIn: 'Logging in', LoggedIn: 'Logged in', Disconnecting: 'Disconnecting',

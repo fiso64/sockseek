@@ -107,6 +107,8 @@ public sealed class WishlistTests
             var later = await client.AddWishlistItemAsync(searched.WishlistId,
                 new WishlistItemRequestDto(new SongJobDraftDto(new SongQueryDto("Artist", "Later Track"))));
             Assert.IsTrue(later is { Checking: false, LastCheckedAtUtc: null, Job: null, State: WishlistItemState.Waiting });
+            later = await client.UpdateWishlistItemAsync(later.ItemId, later.Request);
+            Assert.IsTrue(later is { Checking: false, LastCheckedAtUtc: null, Job: null, State: WishlistItemState.Waiting });
             // Only the schedule runs it once the wishlist is automatic; its results stay out of the search history too.
             await client.UpdateWishlistAsync(searched.WishlistId, searched.Settings with { SearchOnAdd = false, Automatic = true });
             later = await ItemAsync(searched.WishlistId, later.ItemId, item => item.State == WishlistItemState.Found);
@@ -217,11 +219,15 @@ public sealed class WishlistTests
             preview = (await client.GetJobPreviewAsync(preview.PreviewId, waitForCompletion: true))!;
             CollectionAssert.AreEqual(new[] { "0/result/1/result" },
                 (await client.GetWishlistItemExcludedPreviewRowsAsync(source.ItemId, preview.PreviewId, preview.Revision)).ToArray());
+            // Without searching on add, what it takes back waits for the next check.
+            await client.UpdateWishlistAsync(sourced.WishlistId, sourced.Settings with { SearchOnAdd = false });
             await client.UpdateWishlistItemAsync(source.ItemId, new WishlistItemRequestDto(draft), review: new WishlistReviewDto(
                 preview.PreviewId, preview.Revision, new RefSelectionExpressionDto(RefSelectionMode.AllExcept, []),
                 [new JobPreviewSelectionOverrideDto("0/result/2", false)]));
-            CollectionAssert.AreEqual(new[] { false, false, true },
-                (await client.GetWishlistItemMembersAsync(source.ItemId)).Select(member => member.Excluded).ToArray());
+            songs = await client.GetWishlistItemMembersAsync(source.ItemId);
+            CollectionAssert.AreEqual(new[] { false, false, true }, songs.Select(member => member.Excluded).ToArray());
+            Assert.IsTrue(songs[1] is { Checking: false, LastCheckedAtUtc: null, Job: null });
+            await client.UpdateWishlistAsync(sourced.WishlistId, sourced.Settings);
 
             // Added for what is new, a source leaves out all it lists at first.
             await client.DeleteWishlistItemAsync(source.ItemId);

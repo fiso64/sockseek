@@ -11,6 +11,7 @@
     SEARCH_CONFIG_FIELDS as fields,
     type SearchConfigTab as ConfigTab,
   } from '../domains/search/config-schema';
+  import { replaceConditionsSection } from '../domains/search/config-mapping';
   import type { SearchModeFamily, SearchResultMode } from '../domains/search/model';
   import { isGroupSearchMode, searchModeFamily } from '../domains/search/model';
   import { onDestroy, type ComponentProps, type Snippet } from 'svelte';
@@ -126,19 +127,8 @@
   onDestroy(() => resetRequest?.abort());
 
   function replaceTab(values: SearchConditions, tab: PanelTab): void {
-    // Copy resolved defaults: editing this panel must never mutate its baseline.
-    const next = JSON.parse(JSON.stringify(values)) as SearchConditions;
-    if (tab === 'conditions') {
-      next.ranking = conditions.ranking;
-      if (!singleItem) {
-        next.album.requiredTrackTitles = conditions.album.requiredTrackTitles;
-        next.track.expectedLength = conditions.track.expectedLength;
-      }
-      conditions = next;
-      requiredTrackTitle = '';
-    } else {
-      conditions.ranking = next.ranking;
-    }
+    conditions = replaceConditionsSection(conditions, tab === 'ranking' ? 'ranking' : 'filtering', values);
+    if (tab === 'conditions') requiredTrackTitle = '';
   }
 
   export function clearActiveTab(): void {
@@ -401,8 +391,8 @@
         {/if}
 
         {#if singleItem}
-          <div class="search-config-field" data-config-field="requiredTrackTitle">
-            <label for={`${panelId}-required-track-title`}>{fields.requiredTrackTitle.conditions.label}</label>
+          <div class="search-config-field" data-config-field="requiredTrackTitles">
+            <label for={`${panelId}-required-track-title`}>{fields.requiredTrackTitles.conditions.label}</label>
             <div class="required-track-row">
               <input class="field" id={`${panelId}-required-track-title`}
                 value={requiredTrackTitle}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createEmptySearchConditions } from '../src/domains/search/config-state';
 import { conditionPills, missedPreferences, rankingPills, visibleFormatPills } from '../src/domains/search/applied-conditions';
-import { readSearchConditions, rebaseSearchConditions, searchConditionsPatch, searchConditionsPatchForFamily, mergeSearchSettings, searchExpectedLength } from '../src/domains/search/config-mapping';
+import { readSearchConditions, rebaseEdits, replaceConditionsSection, searchConditionsPatch, searchConditionsPatchForFamily, mergeSearchSettings, searchExpectedLength } from '../src/domains/search/config-mapping';
 
 describe('resolved search configuration edits', () => {
   it('leaves untouched settings inherited and explicitly clears lists and booleans', () => {
@@ -73,6 +73,15 @@ describe('resolved search configuration edits', () => {
     expect(mergeSearchSettings({ searchTimeout: 5000, necessaryCond: { strictArtist: true } }, { necessaryCond: { formats: { replace: [] } } })).toEqual({ searchTimeout: 5000, necessaryCond: { strictArtist: true, formats: { replace: [] } } });
   });
 
+  it('resets a section to its defaults alone, without sharing them', () => {
+    const defaults = readSearchConditions({ necessaryCond: { minBitrate: 200 } }, 215);
+    const edited = readSearchConditions({ preferredCond: { minBitrate: 320 }, necessaryFolderCond: { minTrackCount: 3, requiredTrackTitles: { replace: ['One'] } } }, 180);
+    const reset = replaceConditionsSection(edited, 'filtering', defaults);
+    expect(reset).toEqual({ ...defaults, ranking: edited.ranking });
+    reset.common.minBitrate = null;
+    expect(defaults.common.minBitrate).toBe(200);
+  });
+
   it('maps mixed-source song and album controls through the shared sparse patch', () => {
     const before = readSearchConditions({});
     const after = structuredClone(before);
@@ -92,7 +101,7 @@ describe('resolved search configuration edits', () => {
     const edited = structuredClone(before);
     edited.common.formats = ['FLAC'];
     const next = readSearchConditions({ necessaryCond: { formats: { replace: ['ogg'] }, strictTitle: true } });
-    const rebased = rebaseSearchConditions(before, edited, next);
+    const rebased = rebaseEdits(before, edited, next);
     expect(rebased.common.formats).toEqual(['FLAC']);
     expect(rebased.track.strictTitle).toBe(true);
   });

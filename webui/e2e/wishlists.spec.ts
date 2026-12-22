@@ -78,11 +78,12 @@ test('adds an item to a wishlist, downloads it and searches again after a wrong 
   await expect(page.getByTestId('wishlist-add')).toBeHidden();
 });
 
-test('a wishlist shows what it changed from the defaults and lets go of what is reset', async ({ page, daemon }) => {
+test('a wishlist and its items mark what is edited, and let go of what is reset', async ({ page, daemon }) => {
   await daemon.command('music-search');
   // A setting the dialog does not show stays through every save.
   const created = await page.request.post('/api/wishlists', { data: { name: 'Lossless', onFound: 'Download', automatic: false, searchOnAdd: false,
-    downloadSettings: { output: { nameFormat: '{title}' }, search: { searchTimeout: 4321, necessaryCond: { formats: { replace: ['flac'] }, minBitrate: 250 } } } } });
+    downloadSettings: { output: { nameFormat: '{title}' }, search: { searchTimeout: 4321, necessaryCond: { formats: { replace: ['flac'] }, minBitrate: 250 },
+      necessaryFolderCond: { requiredTrackTitles: { replace: ['Fixture song'] } } } } } });
   expect(created.ok()).toBe(true);
   const settings = async () => ((await (await page.request.get('/api/wishlists')).json()) as Schema<'WishlistDto'>[])[0]!.settings.downloadSettings;
   const save = async () => {
@@ -91,6 +92,7 @@ test('a wishlist shows what it changed from the defaults and lets go of what is 
     expect((await saved).ok()).toBe(true);
   };
   const reset = (section: string) => page.getByTestId(`wishlist-settings-${section}-reset`);
+  const edited = page.locator('.settings-rows .settings-disclosure-customized');
 
   await page.goto('/wishlists');
   await page.getByTestId('wishlist-open').click();
@@ -98,6 +100,10 @@ test('a wishlist shows what it changed from the defaults and lets go of what is 
   await expect(reset('filtering')).toBeVisible();
   await expect(reset('download')).toBeVisible();
   await expect(reset('ranking')).toHaveCount(0);
+  // What was saved is named and there to reset, but was not edited here.
+  await expect(edited).toHaveCount(0);
+  await expect(page.getByTestId('wishlist-settings-filtering-changes')).toContainText('250');
+  await expect(page.getByTestId('wishlist-settings-ranking-changes')).toHaveCount(0);
 
   // Saving without a change keeps everything.
   const before = await settings();
@@ -107,9 +113,35 @@ test('a wishlist shows what it changed from the defaults and lets go of what is 
   await page.getByTestId('wishlist-settings-open').click();
   await reset('filtering').click();
   await expect(reset('filtering')).toHaveCount(0);
+  await expect(edited).toHaveCount(1);
   await reset('download').click();
   await save();
   expect(await settings()).toEqual({ search: { searchTimeout: 4321 } });
+
+  // An item inherits from its wishlist: only what it sets itself can be reset.
+  const { wishlistId } = await created.json() as Schema<'WishlistDto'>;
+  const updated = await page.request.put(`/api/wishlists/${wishlistId}`, { data: { name: 'Lossless', onFound: 'Download', automatic: false, searchOnAdd: false,
+    downloadSettings: { search: { necessaryCond: { minBitrate: 250 } } } } });
+  expect(updated.ok()).toBe(true);
+  const added = await page.request.post(`/api/wishlists/${wishlistId}/items`, { data: { item: { profileNames: [], job: { kind: 'Album',
+    albumQuery: { artist: 'Fixture artist', album: 'Fixture album', artistMaybeWrong: false }, downloadAgain: false,
+    downloadSettings: { search: { searchTimeout: 4321, necessaryFolderCond: { minTrackCount: 12, maxTrackCount: 12 } } } } } } });
+  expect(added.ok(), await added.text()).toBe(true);
+  await page.getByTestId('wishlist-item-menu').click();
+  await page.getByTestId('wishlist-item-edit').click();
+  await expect(page.getByTestId('new-job-filtering-reset')).toBeVisible();
+  await expect(page.getByTestId('new-job-filtering-changes')).toContainText('12');
+  await expect(page.getByTestId('new-job-ranking-reset')).toHaveCount(0);
+  await expect(page.getByTestId('new-job-download-reset')).toHaveCount(0);
+  await expect(edited).toHaveCount(0);
+  await page.getByTestId('new-job-filtering-reset').click();
+  await expect(page.getByTestId('new-job-filtering-reset')).toHaveCount(0);
+  await expect(edited).toHaveCount(1);
+  await openJobSetting(page, 'filtering');
+  await expect(page.getByLabel('Min bitrate kbps')).toHaveValue('250');
+  const saved = page.waitForResponse(response => response.request().method() === 'PUT' && /\/items\//.test(response.url()));
+  await page.getByTestId('wishlist-item-save').click();
+  expect(((await (await saved).json()) as Schema<'WishlistItemDto'>).request.job.downloadSettings).toEqual({ search: { searchTimeout: 4321 } });
 });
 
 test('notes are edited in place, and text that could not be saved is kept', async ({ page, daemon: _daemon }) => {

@@ -28,7 +28,7 @@ public enum WishlistItemState
 /// own settings apply over them.
 /// </summary>
 /// <param name="Automatic">Check items on the Soulseek server's wishlist interval. Off checks only on request.</param>
-/// <param name="SearchOnAdd">Search for an item as soon as it is added. Off leaves it for the next check.</param>
+/// <param name="SearchOnAdd">Search for an item as soon as it is added or changed. Off leaves it for the next check.</param>
 /// <param name="ExportPath">
 /// A file on the daemon's machine kept up to date with the notes and everything still wanted, as a
 /// list file. An existing file that is not such an export is refused, never overwritten.

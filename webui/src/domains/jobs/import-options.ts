@@ -1,4 +1,6 @@
 import type { Schema } from '../../api/types';
+import { onOff } from '../../app/format';
+import { changedOptions } from './download-options';
 
 export interface ImportOptions { maxTracks: string; offset: string; upgradeToAlbum: boolean }
 
@@ -6,15 +8,21 @@ export interface ImportOptions { maxTracks: string; offset: string; upgradeToAlb
  * Asked of an artist source only, so it is no import option: those apply to every source. */
 export type ArtistReleases = 'albums' | 'appearances' | 'songs';
 
-export function createImportOptions(): ImportOptions {
-  return { maxTracks: '', offset: '0', upgradeToAlbum: false };
+const wording: { [K in keyof ImportOptions]: (value: ImportOptions[K]) => string } = {
+  maxTracks: limit => limit ? `limit ${limit}` : 'no limit',
+  offset: offset => `offset ${offset || 0}`,
+  upgradeToAlbum: on => onOff(on, 'upgrade to albums'),
+};
+
+/** What the options change from the baseline, in words. */
+export function changedImportOptions(value: ImportOptions, baseline: ImportOptions): string[] {
+  const text = <K extends keyof ImportOptions>(field: K, options: ImportOptions) => wording[field](options[field]);
+  // An emptied offset is none, as is one of zero: they read the same.
+  return (Object.keys(wording) as (keyof ImportOptions)[]).filter(field => text(field, value) !== text(field, baseline)).map(field => text(field, value));
 }
 
-export function importOptionsCustomized(value: ImportOptions, baseline: ImportOptions = createImportOptions()): boolean {
-  return value.maxTracks !== baseline.maxTracks
-    || (value.offset || '0') !== (baseline.offset || '0')
-    || value.upgradeToAlbum !== baseline.upgradeToAlbum;
-}
+type CsvMapping = Schema<'CsvSettingsPatchDto'>;
+export const changedCsvMapping = (value: CsvMapping, baseline: CsvMapping): string[] => Object.keys(changedOptions(value, baseline)).length ? ['column mapping'] : [];
 
 function integer(value: string, name: string, minimum: number): number | undefined {
   if (!value.trim()) return undefined;
@@ -36,7 +44,7 @@ export function artistReleasesFromResolved(settings: Schema<'EffectiveDownloadSe
   return extraction?.requestedMode === 'Song' ? 'songs' : extraction?.appearances ? 'appearances' : 'albums';
 }
 
-export function buildImportPatch(value: ImportOptions, baseline: ImportOptions = createImportOptions()): Schema<'ExtractionSettingsPatchDto'> {
+export function buildImportPatch(value: ImportOptions, baseline: ImportOptions): Schema<'ExtractionSettingsPatchDto'> {
   return {
     ...(value.maxTracks !== baseline.maxTracks ? { maxTracks: integer(value.maxTracks, 'Item limit', 1) ?? 2147483647 } : {}),
     ...((value.offset || '0') !== (baseline.offset || '0') ? { offset: integer(value.offset, 'Offset', 0) ?? 0 } : {}),

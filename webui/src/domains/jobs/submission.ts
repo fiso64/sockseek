@@ -23,8 +23,8 @@ export function createNewJobDraft(): NewJobDraft {
   return { choice: 'song', artist: '', title: '', album: '', source: '', downloadAgain: false, spotifyInput: 'url', fileInput: 'upload', artifactId: null };
 }
 
-/** What the automatic download dialog opens with: an input, and settings that are
- * treated as its starting point rather than as edits. */
+/** What the automatic download dialog opens with: an input, and the settings it has of its own,
+ * which resetting a section there takes back. */
 export interface NewJobStart {
   draft: NewJobDraft;
   profileNames: string[];
@@ -138,9 +138,9 @@ export function buildJobPreviewRequest(draft: NewJobDraft, options?: Schema<'Sub
   return { job: buildJobDraft(draft, true), options };
 }
 
-/** Resolve settings for an editing draft without pretending an upload exists. */
+/** The job as far as its settings depend on it, without pretending an upload exists. A song's or album's words are left out: they decide no setting. */
 export function buildJobSettingsRequest(draft: NewJobDraft): Schema<'JobRequestDto'> {
-  return { job: buildJobDraft(draft, false) };
+  return { job: buildJobDraft({ ...draft, artist: '', title: '', album: '', expectedLength: undefined }, false) };
 }
 
 function buildJobDraft(draft: NewJobDraft, requireInput: boolean): Schema<'JobDraftDto'> {

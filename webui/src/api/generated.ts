@@ -2582,7 +2582,7 @@ export interface paths {
         get: operations["getWishlistItem"];
         /**
          * Replaces an item's query and settings.
-         * @description Experimental: may change in any release. An item not yet fulfilled is checked again at once. With a review of a source, the item excludes exactly what was not chosen there.
+         * @description Experimental: may change in any release. An item not yet fulfilled is checked again at once if the wishlist searches on add. With a review of a source, the item excludes exactly what was not chosen there.
          */
         put: operations["updateWishlistItem"];
         post?: never;
@@ -11080,7 +11080,7 @@ export interface components {
              */
             automatic: boolean;
             /**
-             * @description Search for an item as soon as it is added. Off leaves it for the next check.
+             * @description Search for an item as soon as it is added or changed. Off leaves it for the next check.
              * @default true
              */
             searchOnAdd: boolean;

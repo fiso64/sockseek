@@ -97,7 +97,7 @@ internal static class WishlistEndpoints
             WishlistService service, CancellationToken ct) => OkOrNotFound(await service.UpdateItemAsync(itemId, request, ct)))
             .WithName("updateWishlistItem")
             .WithSummary("Replaces an item's query and settings.")
-            .WithDescription("An item not yet fulfilled is checked again at once. With a review of a source, the item excludes exactly what was not chosen there.")
+            .WithDescription("An item not yet fulfilled is checked again at once if the wishlist searches on add. With a review of a source, the item excludes exactly what was not chosen there.")
             .Produces<WishlistItemDto>()
             .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest)
             .Produces(StatusCodes.Status404NotFound);

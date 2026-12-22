@@ -1322,20 +1322,20 @@ test('fills in a chosen album suggestion with its track counts', async ({ page, 
   const dialog = page.getByRole('dialog', { name: 'Automatic download', exact: true });
   await expect(dialog.locator('#new-job-search-artist')).toHaveValue('Radiohead');
   await expect(dialog.locator('#new-job-search-title')).toHaveValue('OK Computer');
-  // One chosen in the dialog is a change to its settings, which Reset takes back.
+  // One chosen in the dialog is a change made there. Reset takes it back, and what the search brought along.
   const field = dialog.locator('#new-job-search-title');
   const changed = dialog.locator('.settings-disclosure-customized');
   const reset = dialog.getByTestId('new-job-settings-reset');
+  await expect(changed).toHaveCount(0);
   for (let round = 0; round < 2; round++) {
-    await expect(changed).toHaveCount(0);
     await field.fill('');
     await field.fill('kid');
     await dialog.getByTestId('search-completions').getByRole('option').filter({ hasText: 'Kid A' }).first().click();
     await expect(field).toHaveValue('Kid A');
     await expect(changed).toHaveCount(1);
     await reset.click();
+    await expect(reset).toHaveCount(0);
   }
-  await expect(changed).toHaveCount(0);
 });
 
 test('manual-search auto-profiles set per-mode search defaults and leave automatic jobs at their configured defaults', async ({ page, daemon }) => {

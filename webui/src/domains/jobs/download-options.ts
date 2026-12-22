@@ -1,4 +1,6 @@
 import type { Schema } from '../../api/types';
+import { onOff } from '../../app/format';
+import { basename } from '../presentation/items';
 import { mergeSearchSettings } from '../search/config-mapping';
 
 export interface DownloadOptions {
@@ -17,6 +19,28 @@ export interface DownloadOptionCapabilities {
   libraryCheck?: boolean;
 }
 
+const wording: { [K in keyof DownloadOptions]: (value: DownloadOptions[K]) => string } = {
+  outputParentDir: path => `folder: ${basename(path.replace(/[\\/]+$/, '')) || path}`,
+  nameFormat: format => format ? `name format: ${format}` : 'default name format',
+  skipExisting: on => onOff(on, 'skip existing'),
+  loadFullAlbumFolder: on => onOff(on, 'load full folder'),
+  writePlaylist: on => onOff(on, 'create playlist'),
+};
+
+/** The options a kind of download has. */
+function offered(field: keyof DownloadOptions, capabilities: DownloadOptionCapabilities): boolean {
+  return field === 'loadFullAlbumFolder' ? capabilities.albumFolderEnrichment
+    : field === 'writePlaylist' ? capabilities.playlistOutput
+    : field === 'nameFormat' ? capabilities.nameFormat ?? true : true;
+}
+
+/** What the options change from the baseline, in words. */
+export function changedDownloadOptions(value: DownloadOptions, baseline: DownloadOptions, capabilities: DownloadOptionCapabilities): string[] {
+  const text = <K extends keyof DownloadOptions>(field: K) => wording[field](value[field]);
+  return (Object.keys(wording) as (keyof DownloadOptions)[])
+    .filter(field => offered(field, capabilities) && value[field] !== baseline[field]).map(text);
+}
+
 export function downloadOptionsFromResolved(settings: Schema<'EffectiveDownloadSettingsDto'>): DownloadOptions {
   const values = settings.values;
   const skipExisting = values.skip?.skipExisting;
@@ -33,24 +57,18 @@ export function downloadOptionsFromResolved(settings: Schema<'EffectiveDownloadS
 
 export function buildDownloadOptionsPatch(value: DownloadOptions, baseline: DownloadOptions, capabilities: DownloadOptionCapabilities, forceFields: ReadonlySet<keyof DownloadOptions> = new Set()): Schema<'SubmissionOptionsDto'> {
   const settings: Schema<'DownloadSettingsPatchDto'> = {};
-  if (value.skipExisting !== baseline.skipExisting || forceFields.has('skipExisting')) settings.skip = { skipExisting: value.skipExisting };
-  if (capabilities.albumFolderEnrichment && (value.loadFullAlbumFolder !== baseline.loadFullAlbumFolder || forceFields.has('loadFullAlbumFolder'))) {
-    settings.search = { noBrowseFolder: !value.loadFullAlbumFolder };
-  }
-  if ((capabilities.nameFormat ?? true) && (value.nameFormat !== baseline.nameFormat || forceFields.has('nameFormat'))) {
-    settings.output = { nameFormat: value.nameFormat };
-  }
-  if (capabilities.playlistOutput && (value.writePlaylist !== baseline.writePlaylist || forceFields.has('writePlaylist'))) {
-    settings.output = { ...settings.output, writePlaylist: value.writePlaylist };
-  }
+  const changed = (field: keyof DownloadOptions) => offered(field, capabilities) && (value[field] !== baseline[field] || forceFields.has(field));
+  if (changed('skipExisting')) settings.skip = { skipExisting: value.skipExisting };
+  if (changed('loadFullAlbumFolder')) settings.search = { noBrowseFolder: !value.loadFullAlbumFolder };
+  if (changed('nameFormat')) settings.output = { nameFormat: value.nameFormat };
+  if (changed('writePlaylist')) settings.output = { ...settings.output, writePlaylist: value.writePlaylist };
   return {
-    ...(value.outputParentDir !== baseline.outputParentDir || forceFields.has('outputParentDir') ? { outputParentDir: value.outputParentDir || null } : {}),
+    ...(changed('outputParentDir') ? { outputParentDir: value.outputParentDir || null } : {}),
     ...(Object.keys(settings).length ? { downloadSettings: settings } : {}),
   };
 }
 
-/** Move untouched fields to a new resolved baseline, retaining explicit edits. */
-/** Later edits win over an earlier patch, field by field within each section. */
+/** Later edits win over an earlier patch, field by field within each section, as the daemon combines patches. */
 export function mergeSettingsPatch(base: Schema<'DownloadSettingsPatchDto'> | undefined,
   edits: Schema<'DownloadSettingsPatchDto'>): Schema<'DownloadSettingsPatchDto'> {
   const result: Record<string, unknown> = { ...base };
@@ -72,6 +90,7 @@ export function mergeSettingsPatch(base: Schema<'DownloadSettingsPatchDto'> | un
   return result;
 }
 
+/** Move untouched fields to a new resolved baseline, retaining explicit edits. */
 export function rebaseOptions<T extends object>(previous: T | null, value: T, baseline: T, explicitFields?: ReadonlySet<keyof T>): T {
   if (!previous) return { ...baseline };
   const next = { ...baseline };
@@ -82,17 +101,4 @@ export function rebaseOptions<T extends object>(previous: T | null, value: T, ba
 
 export function changedOptions<T extends object>(value: T, baseline: T): Partial<T> {
   return Object.fromEntries(Object.entries(value).filter(([key, item]) => item !== baseline[key as keyof T])) as Partial<T>;
-}
-
-/** Section indicators include profile settings; request patches still compare against resolved values. */
-export function profileSettingsSections(provenance: Record<string, string>) {
-  const fields = Object.keys(provenance).filter(field => provenance[field] === 'profile');
-  const has = (...paths: string[]) => fields.some(field => paths.some(path => field === path || field.startsWith(`${path}.`)));
-  return {
-    filtering: has('Search.NecessaryCond', 'Search.NecessaryFolderCond', 'Search.StrictAlbumQuality'),
-    ranking: has('Search.PreferredCond', 'Search.PreferredFolderCond', 'Search.PreferCommonTrackCount'),
-    download: has('Skip', 'Output', 'Transfer', 'Search.NoBrowseFolder'),
-    import: has('Extraction.MaxTracks', 'Extraction.Offset', 'Extraction.UpgradeToAlbum'),
-    csv: has('Csv'),
-  };
 }

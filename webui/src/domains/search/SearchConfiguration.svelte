@@ -9,7 +9,7 @@
   import type { Schema } from '../../api/types';
   import { draftInMode, searchJobDraft, type SearchDraft } from './model';
   import type { SearchConditions } from './config-state';
-  import { nextConditionSession, editedSearchSettings, requiredFormatsSettings, searchExpectedLength, type ConditionSession } from './config-mapping';
+  import { nextEditSession, editedSearchSettings, mergeSearchSettings, readSearchConditions, requiredFormatsSettings, searchExpectedLength, type ConditionSession } from './config-mapping';
 
   let { draft, active, resolved = $bindable(false), customized = $bindable(false), onchange, onvalidation, onclose }: {
     draft: SearchDraft;
@@ -23,6 +23,8 @@
   // The settings a search gets when it sets none itself. The session holds what it sets on top.
   let defaultSettings: Schema<'SearchSettingsPatchDto'> | null = null;
   let session = $state<ConditionSession | null>(null);
+  const nextSession = (previous: ConditionSession | null, defaults: Schema<'SearchSettingsPatchDto'>) => nextEditSession(previous, readSearchConditions(defaults),
+    readSearchConditions(mergeSearchSettings(defaults, draft.searchSettings ?? {}), draft.expectedLength));
   const carriedBy = (from: Pick<SearchDraft, 'searchSettings' | 'expectedLength'>) => JSON.stringify([from.searchSettings, from.expectedLength]);
   /** What the draft carried when the session last took it in or wrote to it. */
   let carriedKey: string | null = null;
@@ -63,7 +65,7 @@
       if (controller.signal.aborted) return;
       defaultSettings = response.settings.values.search ?? null;
       if (!defaultSettings) throw new Error('The daemon did not return resolved search settings.');
-      session = nextConditionSession(null, defaultSettings, draft);
+      session = nextSession(null, defaultSettings);
       carriedKey = carriedBy(draft);
       appliedProfiles = response.appliedProfiles;
       displayedMode = snapshot.resultMode;
@@ -91,7 +93,7 @@
     untrack(() => {
       if (incoming === carriedKey) return;
       carriedKey = incoming;
-      session = nextConditionSession(session, defaultSettings!, draft);
+      session = nextSession(session, defaultSettings!);
     });
   });
 

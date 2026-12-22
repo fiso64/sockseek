@@ -34,7 +34,7 @@
   import SearchConfigPanel from '../../components/SearchConfigPanel.svelte';
   import { anchoredPopover, dockedPanel } from '../../lib/anchored-menu';
   import { dockedPanels } from '../../app/phone.svelte';
-  import { readSearchConditions, rebaseSearchConditions, editedSearchSettings, searchExpectedLength, searchConditionsPatch, mergeSearchSettings } from './config-mapping';
+  import { readSearchConditions, rebaseEdits, editedSearchSettings, searchExpectedLength, searchConditionsPatch, mergeSearchSettings } from './config-mapping';
   import { createEmptySearchConditions, type SearchConditions } from './config-state';
   import type { DownloadOptions } from '../jobs/download-options';
   import { buildSearchSelectionDownloadPatch, searchDownloadOptionDefaults, type SearchDownloadOptionDefaults } from './download-options';
@@ -449,7 +449,7 @@
         if (version !== refinementRequest) return;
         const settled = currentFingerprint() === fingerprint;
         const effective = viewConditions(definition);
-        conditions = rebaseSearchConditions(submitted, conditions, effective);
+        conditions = rebaseEdits(submitted, conditions, effective);
         baseline = definition;
         baselineConditions = effective;
         appliedProjectionFingerprint = projectionFingerprint(request.filterText ?? '', effective, request.profileNames ?? []);

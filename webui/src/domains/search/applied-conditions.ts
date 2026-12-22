@@ -1,12 +1,31 @@
 import type { Schema } from '../../api/types';
 import type { SearchConditions } from './config-state';
-import { SEARCH_SAMPLE_RATES } from './config-schema';
+import { SEARCH_CONFIG_FIELDS as fields, type SearchConfigFieldDefinition, type ShortWording } from './config-schema';
+import { onOff } from '../../app/format';
+import type { ConditionsSection } from './config-mapping';
 import { isGroupSearchMode, searchModeFamily, type SearchResultMode } from './model';
 
 // Matches Core's SearchDefaults.Formats, not the shorter format-button suggestions.
 // The real-daemon browser journey verifies that its music defaults stay hidden.
 const defaultMusicFormats = new Set(['mp3', 'flac', 'ogg', 'm4a', 'opus', 'wav', 'aac', 'alac']);
-const sampleRates = new Map<number, string>(SEARCH_SAMPLE_RATES.map(rate => [rate.value, rate.label]));
+
+function range({ value = String, unit = '' }: ShortWording, min: number | null, max: number | null): string {
+  if (min != null && max != null) return `${value(min)}–${value(max)}${unit}`;
+  return min != null ? `≥ ${value(min)}${unit}` : `≤ ${value(max ?? 0)}${unit}`;
+}
+
+function boundsText(short: ShortWording, min: number | null, max: number | null): string {
+  if (min == null && max == null) return short.none ?? `any ${short.name}`;
+  return min === max ? conditionText({ ...short, value: bound => `= ${(short.value ?? String)(bound)}` }, min) : `${short.name} ${range(short, min, max)}`;
+}
+
+/** A condition in words, also once it is turned off or emptied. */
+function conditionText({ name, value = String, unit = '', none = `any ${name}` }: ShortWording, now: boolean | number | string | readonly string[] | null): string {
+  if (typeof now === 'boolean') return onOff(now, name);
+  if (typeof now === 'number') return `${name} ${value(now)}${unit}`;
+  const text = typeof now === 'string' ? now.trim() : now?.join(', ');
+  return text ? `${name}: ${text}` : none;
+}
 
 export function visibleFormatPills(mode: SearchResultMode, formats: string[]): string[] {
   if (mode === 'generic') return formats;
@@ -29,8 +48,8 @@ export function conditionPills(mode: SearchResultMode, conditions: SearchConditi
   const { common, track, album, group } = conditions;
   const family = searchModeFamily(mode);
   const pills: ConditionPill[] = [];
-  function add(fields: string[], label: string, remove: () => void, removeLabel = `Remove ${label} filter`): void {
-    pills.push({ label, removeLabel, remove, tab: 'conditions', fields });
+  function add(targets: string[], label: string, remove: () => void, removeLabel = `Remove ${label} filter`): void {
+    pills.push({ label, removeLabel, remove, tab: 'conditions', fields: targets });
   }
 
   if (isGroupSearchMode(mode)) {
@@ -40,40 +59,60 @@ export function conditionPills(mode: SearchResultMode, conditions: SearchConditi
       add(['groupLengthTolerance'], `group ±${group.lengthTolerance}s`, () => { group.lengthTolerance = 3; }, 'Reset grouping tolerance');
   }
   for (const format of visibleFormatPills(mode, common.formats))
-    add(['formats'], `format: ${format}`, () => { common.formats = common.formats.filter(item => item !== format); }, `Remove ${format} format`);
+    add(['formats'], conditionText(fields.formats.conditions.short, [format]), () => { common.formats = common.formats.filter(item => item !== format); }, `Remove ${format} format`);
 
-  if (common.minBitrate) add(['minBitrate'], `bitrate ≥ ${common.minBitrate} kbps`, () => { common.minBitrate = null; });
-  if (common.maxBitrate) add(['maxBitrate'], `bitrate ≤ ${common.maxBitrate} kbps`, () => { common.maxBitrate = null; });
-  if (common.minSampleRate) add(['minSampleRate'], `sample rate ≥ ${sampleRates.get(common.minSampleRate) ?? common.minSampleRate}`, () => { common.minSampleRate = null; });
-  if (common.maxSampleRate) add(['maxSampleRate'], `sample rate ≤ ${sampleRates.get(common.maxSampleRate) ?? common.maxSampleRate}`, () => { common.maxSampleRate = null; });
-  if (common.minBitDepth) add(['minBitDepth'], `bit depth ≥ ${common.minBitDepth}-bit`, () => { common.minBitDepth = null; });
-  if (common.maxBitDepth) add(['maxBitDepth'], `bit depth ≤ ${common.maxBitDepth}-bit`, () => { common.maxBitDepth = null; });
-  if (family !== 'generic' && common.strictArtist) add(['strictArtist'], 'exact artist name', () => { common.strictArtist = false; });
-  if (common.rejectUnknownMetadata) add(['rejectUnknownMetadata'], 'reject unknown metadata', () => { common.rejectUnknownMetadata = false; });
+  for (const { conditions: { short } } of [fields.minBitrate, fields.minSampleRate, fields.minBitDepth]) {
+    const [min, max] = short.ends;
+    if (common[min]) add([min], boundsText(short, common[min], null), () => { common[min] = null; });
+    if (common[max]) add([max], boundsText(short, null, common[max]), () => { common[max] = null; });
+  }
+  if (family !== 'generic' && common.strictArtist) add(['strictArtist'], fields.strictArtist.conditions.short.name, () => { common.strictArtist = false; });
+  if (common.rejectUnknownMetadata) add(['rejectUnknownMetadata'], fields.rejectUnknownMetadata.conditions.short.name, () => { common.rejectUnknownMetadata = false; });
 
   if (family === 'track') {
-    if (track.strictTitle) add(['strictTitle'], 'exact title', () => { track.strictTitle = false; });
+    if (track.strictTitle) add(['strictTitle'], fields.strictTitle.conditions.short.name, () => { track.strictTitle = false; });
     // Without a required tolerance the length only ranks results; it filters nothing.
+    const tolerance = fields.lengthTolerance.conditions.short;
     if (track.expectedLength) add(['expectedLength', 'lengthTolerance'], track.lengthTolerance == null
-      ? `expected length ${track.expectedLength}s` : `length ${track.expectedLength}s ±${track.lengthTolerance}s`,
+      ? conditionText(fields.expectedLength.conditions.short, track.expectedLength)
+      : `${tolerance.name} ${track.expectedLength}s ${tolerance.value(track.lengthTolerance)}${tolerance.unit}`,
     () => { track.expectedLength = null; });
   } else if (family === 'album') {
-    if (album.strictAlbum) add(['strictAlbum'], 'exact album name', () => { album.strictAlbum = false; });
+    if (album.strictAlbum) add(['strictAlbum'], fields.strictAlbum.conditions.short.name, () => { album.strictAlbum = false; });
+    const tracks = fields.minTrackCount.conditions.short;
     if (album.minTrackCount != null && album.minTrackCount === album.maxTrackCount)
-      add(['trackCount', 'minTrackCount', 'maxTrackCount'], `tracks = ${album.minTrackCount}`, () => { album.minTrackCount = null; album.maxTrackCount = null; });
+      add(['trackCount', 'minTrackCount', 'maxTrackCount'], boundsText(tracks, album.minTrackCount, album.maxTrackCount), () => { album.minTrackCount = null; album.maxTrackCount = null; });
     else {
-      if (album.minTrackCount) add(['minTrackCount'], `tracks ≥ ${album.minTrackCount}`, () => { album.minTrackCount = null; });
-      if (album.maxTrackCount) add(['maxTrackCount'], `tracks ≤ ${album.maxTrackCount}`, () => { album.maxTrackCount = null; });
+      if (album.minTrackCount) add(['minTrackCount'], boundsText(tracks, album.minTrackCount, null), () => { album.minTrackCount = null; });
+      if (album.maxTrackCount) add(['maxTrackCount'], boundsText(tracks, null, album.maxTrackCount), () => { album.maxTrackCount = null; });
     }
     for (const title of album.requiredTrackTitles)
-      add(['requiredTrackTitle'], `contains: ${title}`, () => { album.requiredTrackTitles = album.requiredTrackTitles.filter(item => item !== title); });
-    if (album.strictAlbumQuality) add(['strictAlbumQuality'], 'all tracks meet quality', () => { album.strictAlbumQuality = false; });
+      add(['requiredTrackTitles'], conditionText(fields.requiredTrackTitles.conditions.short, [title]), () => { album.requiredTrackTitles = album.requiredTrackTitles.filter(item => item !== title); });
+    if (album.strictAlbumQuality) add(['strictAlbumQuality'], fields.strictAlbumQuality.conditions.short.name, () => { album.strictAlbumQuality = false; });
   }
 
-  if (common.excludeLocked) add(['excludeLocked'], 'hide locked', () => { common.excludeLocked = false; }, 'Remove locked files filter');
-  if (common.allowedUsers.trim()) add(['allowedUsers'], `allow: ${common.allowedUsers.trim()}`, () => { common.allowedUsers = ''; });
-  if (common.bannedUsers.trim()) add(['bannedUsers'], `ban: ${common.bannedUsers.trim()}`, () => { common.bannedUsers = ''; });
+  if (common.excludeLocked) add(['excludeLocked'], fields.excludeLocked.conditions.short.name, () => { common.excludeLocked = false; }, 'Remove locked files filter');
+  for (const field of ['allowedUsers', 'bannedUsers'] as const)
+    if (common[field].trim()) add([field], conditionText(fields[field].conditions.short, common[field]), () => { common[field] = ''; });
   return pills;
+}
+
+/** What a section of conditions changes from `defaults`, in words. */
+export function changedConditions(values: SearchConditions, defaults: SearchConditions, section: ConditionsSection): string[] {
+  const side = section === 'ranking' ? 'ranking' : 'conditions';
+  const held = (conditions: SearchConditions): Record<string, Parameters<typeof conditionText>[1]> => {
+    const { common, track, album } = side === 'ranking' ? conditions.ranking : conditions;
+    return { ...common, ...track, ...album, ...(side === 'ranking' ? { preferCommonTrackCount: conditions.ranking.preferCommonTrackCount } : {}) };
+  };
+  const now = held(values), was = held(defaults);
+  const changed = (field: string) => JSON.stringify(now[field]) !== JSON.stringify(was[field]);
+  return Object.entries<SearchConfigFieldDefinition>(fields).flatMap(([field, definition]) => {
+    const short = definition[side]?.short;
+    const [first, last] = short?.ends ?? [field, field];
+    // A range is named once, at its lower end.
+    if (!short || !(field in now) || field !== first || !changed(first) && !changed(last)) return [];
+    return [short.ends ? boundsText(short, now[first] as number | null, now[last] as number | null) : conditionText(short, now[field]!)];
+  });
 }
 
 export type PreferenceCondition = Schema<'SearchPreferenceCondition'>;
@@ -83,39 +122,38 @@ export type PreferenceCondition = Schema<'SearchPreferenceCondition'>;
 type RankingSlot = PreferenceCondition | 'PreferredUsers';
 const rankingOrder: RankingSlot[] = ['Username', 'Title', 'Album', 'Artist', 'Length', 'PreferredUsers', 'Format', 'Bitrate', 'SampleRate', 'BitDepth', 'ExcludeLocked'];
 
-/** The bounds of a range that are set: the fields its pill leads to. */
-function setBounds(bounds: Record<string, number | null>): string[] {
-  return Object.keys(bounds).filter(field => bounds[field] != null);
-}
-
-function range(min: number | null, max: number | null, label: (value: number) => string, unit = ''): string {
-  if (min != null && max != null) return `${label(min)}–${label(max)}${unit}`;
-  return min != null ? `≥ ${label(min)}${unit}` : `≤ ${label(max ?? 0)}${unit}`;
-}
-
-/** What a configured preferred condition is called, what missing it means, and how to turn it off. */
 /** A ranking preference's wording and setting; `set` is false once the preference is turned off here, before the results catch up. */
 function rankingPreference(condition: RankingSlot, conditions: SearchConditions): { pill: string; missed: string; remove: () => void; fields: string[]; set: boolean } {
   const { common, track, album } = conditions.ranking;
-  const rate = (value: number) => sampleRates.get(value) ?? String(value);
+  const exact = <K extends 'strictAlbum' | 'strictArtist' | 'strictTitle'>(values: Record<K, boolean>, field: K) => {
+    const { name } = fields[field].ranking.short;
+    return { set: values[field], fields: [field], pill: `prefer ${name}`, missed: `no ${name}`, remove: () => { values[field] = false; } };
+  };
+  const quality = ({ ranking: { short } }: typeof fields.minBitrate | typeof fields.minSampleRate | typeof fields.minBitDepth) => {
+    const [min, max] = short.ends;
+    const set = [min, max].filter(field => common[field] != null);
+    return { set: set.length > 0, fields: set, pill: `prefer ${range(short, common[min], common[max])}`, missed: `other ${short.name}`, remove: () => { common[min] = null; common[max] = null; } };
+  };
+  const users = (field: 'allowedUsers' | 'bannedUsers') => ({ set: Boolean(common[field].trim()), pill: conditionText(fields[field].ranking.short, common[field]),
+    missed: 'other users', remove: () => { common[field] = ''; } });
   switch (condition) {
-    case 'Album': return { set: album.strictAlbum, fields: ['strictAlbum'], pill: 'prefer exact album name', missed: 'no exact album name', remove: () => { album.strictAlbum = false; } };
-    case 'Artist': return { set: common.strictArtist, fields: ['strictArtist'], pill: 'prefer exact artist name', missed: 'no exact artist name', remove: () => { common.strictArtist = false; } };
-    case 'Title': return { set: track.strictTitle, fields: ['strictTitle'], pill: 'prefer exact title', missed: 'no exact title', remove: () => { track.strictTitle = false; } };
+    case 'Album': return exact(album, 'strictAlbum');
+    case 'Artist': return exact(common, 'strictArtist');
+    case 'Title': return exact(track, 'strictTitle');
     case 'Format': {
       const formats = common.formats.join('/');
       return { set: common.formats.length > 0, fields: ['formats'], pill: `prefer ${formats}`, missed: `not ${formats}`, remove: () => { common.formats = []; } };
     }
-    case 'Bitrate': return { set: common.minBitrate != null || common.maxBitrate != null, fields: setBounds({ minBitrate: common.minBitrate, maxBitrate: common.maxBitrate }), pill: `prefer ${range(common.minBitrate, common.maxBitrate, String, ' kbps')}`, missed: 'other bitrate',
-      remove: () => { common.minBitrate = null; common.maxBitrate = null; } };
-    case 'SampleRate': return { set: common.minSampleRate != null || common.maxSampleRate != null, fields: setBounds({ minSampleRate: common.minSampleRate, maxSampleRate: common.maxSampleRate }), pill: `prefer ${range(common.minSampleRate, common.maxSampleRate, rate)}`, missed: 'other sample rate',
-      remove: () => { common.minSampleRate = null; common.maxSampleRate = null; } };
-    case 'BitDepth': return { set: common.minBitDepth != null || common.maxBitDepth != null, fields: setBounds({ minBitDepth: common.minBitDepth, maxBitDepth: common.maxBitDepth }), pill: `prefer ${range(common.minBitDepth, common.maxBitDepth, String, '-bit')}`, missed: 'other bit depth',
-      remove: () => { common.minBitDepth = null; common.maxBitDepth = null; } };
-    case 'Length': return { set: track.lengthTolerance != null, fields: ['lengthTolerance'], pill: `prefer length ±${track.lengthTolerance ?? 0}s`, missed: 'other length', remove: () => { track.lengthTolerance = null; } };
-    case 'ExcludeLocked': return { set: common.excludeLocked, fields: ['excludeLocked'], pill: 'prefer unlocked', missed: 'locked', remove: () => { common.excludeLocked = false; } };
-    case 'Username': return { set: Boolean(common.bannedUsers.trim()), fields: ['bannedUsers', 'allowedUsers'], pill: `avoid: ${common.bannedUsers.trim()}`, missed: 'other users', remove: () => { common.bannedUsers = ''; } };
-    case 'PreferredUsers': return { set: Boolean(common.allowedUsers.trim()), fields: ['allowedUsers'], pill: `prefer: ${common.allowedUsers.trim()}`, missed: 'other users', remove: () => { common.allowedUsers = ''; } };
+    case 'Bitrate': return quality(fields.minBitrate);
+    case 'SampleRate': return quality(fields.minSampleRate);
+    case 'BitDepth': return quality(fields.minBitDepth);
+    case 'Length': {
+      const { short } = fields.lengthTolerance.ranking;
+      return { set: track.lengthTolerance != null, fields: ['lengthTolerance'], pill: `prefer ${conditionText(short, track.lengthTolerance ?? 0)}`, missed: `other ${short.name}`, remove: () => { track.lengthTolerance = null; } };
+    }
+    case 'ExcludeLocked': return { set: common.excludeLocked, fields: ['excludeLocked'], pill: `prefer ${fields.excludeLocked.ranking.short.name}`, missed: 'locked', remove: () => { common.excludeLocked = false; } };
+    case 'Username': return { ...users('bannedUsers'), fields: ['bannedUsers', 'allowedUsers'] };
+    case 'PreferredUsers': return { ...users('allowedUsers'), fields: ['allowedUsers'] };
   }
 }
 

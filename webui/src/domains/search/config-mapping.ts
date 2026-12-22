@@ -137,39 +137,28 @@ export function searchConditionsPatchForFamily(
 }
 
 /** Keep explicit UI edits when a new daemon baseline is resolved for the same intent. */
-export function rebaseSearchConditions(
-  previous: SearchConditions, edited: SearchConditions, baseline: SearchConditions,
-): SearchConditions {
+export function rebaseEdits<T>(previous: T, edited: T, baseline: T): T {
   const rebase = (before: unknown, current: unknown, next: unknown): unknown => {
     if (Array.isArray(next) || next === null || typeof next !== 'object') {
       return JSON.stringify(before) === JSON.stringify(current) ? next : current;
     }
-    const result: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(next)) {
-      result[key] = rebase(
-        (before as Record<string, unknown>)[key],
-        (current as Record<string, unknown>)[key], value);
-    }
-    return result;
+    const [was, is, will] = [before, current, next] as Record<string, unknown>[];
+    return Object.fromEntries([...new Set([...Object.keys(will!), ...Object.keys(is!)])]
+      .map(key => [key, rebase(was![key], is![key], will![key])]));
   };
-  return rebase(previous, edited, baseline) as SearchConditions;
+  return rebase(previous, edited, baseline) as T;
 }
 
 /**
- * Conditions being edited. `carried` is the defaults with what the search or job brings along, such as
- * a chosen suggestion's track counts; `values` adds the edits not yet in it. All that differs from the
- * defaults counts as changed.
+ * Settings being edited. `defaults` is what applies when the search, job or wishlist sets nothing itself;
+ * `carried` has what it brings along on top, such as its saved settings or a chosen suggestion's track
+ * counts; `values` adds the edits not yet in it. All that differs from the defaults can be reset.
  */
-export type ConditionSession = { defaults: SearchConditions; carried: SearchConditions; values: SearchConditions };
-/** The session after its resolved default settings or what it carries changed: edits are kept, the rest follows. */
-export function nextConditionSession(previous: ConditionSession | null, defaultSettings: Settings,
-  carries: { searchSettings?: Settings; expectedLength?: number }, defaultLength?: number): ConditionSession {
-  const carried = readSearchConditions(mergeSearchSettings(defaultSettings, carries.searchSettings ?? {}), carries.expectedLength);
-  return {
-    defaults: readSearchConditions(defaultSettings, defaultLength),
-    carried,
-    values: previous ? rebaseSearchConditions(previous.carried, previous.values, carried) : structuredClone(carried),
-  };
+export type EditSession<T> = { defaults: T; carried: T; values: T };
+export type ConditionSession = EditSession<SearchConditions>;
+/** The session after its defaults or what it carries changed: edits are kept, the rest follows. */
+export function nextEditSession<T>(previous: EditSession<T> | null, defaults: T, carried: T): EditSession<T> {
+  return { defaults, carried, values: previous ? rebaseEdits(previous.carried, previous.values, carried) : structuredClone(carried) };
 }
 
 export function searchExpectedLength(value: number | null): number | undefined {
@@ -231,22 +220,11 @@ export function editedSearchSettings(mode: SearchResultMode, saved: Settings | n
 export type ConditionsSection = 'filtering' | 'ranking';
 const sectionOf = (conditions: SearchConditions, section: ConditionsSection) => section === 'ranking' ? conditions.ranking
   : { common: conditions.common, track: conditions.track, album: conditions.album };
-export const conditionsSectionDiffers = (one: SearchConditions, other: SearchConditions, section: ConditionsSection): boolean =>
-  JSON.stringify(sectionOf(one, section)) !== JSON.stringify(sectionOf(other, section));
 /** The section holds any condition at all. */
 export const conditionsSectionSet = (conditions: SearchConditions, section: ConditionsSection): boolean =>
-  conditionsSectionDiffers(conditions, createEmptySearchConditions(), section);
-/**
- * `values` with one section taken from `from`. `mixed`: the conditions are a list's, whose songs'
- * expected titles and lengths name what to find and are not conditions of the section.
- */
-export function replaceConditionsSection(values: SearchConditions, section: ConditionsSection, from: SearchConditions, mixed: boolean): SearchConditions {
+  JSON.stringify(sectionOf(conditions, section)) !== JSON.stringify(sectionOf(createEmptySearchConditions(), section));
+/** `values` with one section taken from `from`, as a copy: editing it must never change `from`. */
+export function replaceConditionsSection(values: SearchConditions, section: ConditionsSection, from: SearchConditions): SearchConditions {
   const next = JSON.parse(JSON.stringify(from)) as SearchConditions;
-  if (section === 'ranking') return { ...values, ranking: next.ranking };
-  next.ranking = values.ranking;
-  if (mixed) {
-    next.album.requiredTrackTitles = values.album.requiredTrackTitles;
-    next.track.expectedLength = values.track.expectedLength;
-  }
-  return next;
+  return section === 'ranking' ? { ...values, ranking: next.ranking } : { ...next, ranking: values.ranking };
 }

@@ -150,6 +150,7 @@ test('Ctrl+Enter opens an automatic download with the current query and edited s
   const pending = new Promise<void>(resolve => { requested = resolve; });
   const holdSettings = async (route: import('@playwright/test').Route) => { requested(); await held; await route.continue(); };
   await page.route('**/api/jobs/effective-settings', holdSettings);
+  await dialog.getByTestId('new-job-filtering-reset').click();
   // Typing the delimiter splits the field into artist and title.
   await dialog.locator('#new-job-search-simple').fill('Latest artist - Fixture song');
   await expect(dialog.locator('#new-job-search-artist')).toHaveValue('Latest artist');
@@ -280,7 +281,7 @@ test('edits source settings before upload and rebases them when the artifact arr
 test('blocks stale settings after a failed refresh and retries the shared resolver', async ({ page }) => {
   await page.goto('/jobs');
   await page.getByTestId('new-job').click();
-  await page.getByTestId('job-type-song').click();
+  await page.getByTestId('job-type-youtube').click();
   await openJobSetting(page, 'download');
   await expect(page.getByLabel('Output directory', { exact: true })).toBeVisible();
   const output = page.getByLabel('Output directory', { exact: true });
@@ -297,7 +298,7 @@ test('blocks stale settings after a failed refresh and retries the shared resolv
     if (failing) await route.abort();
     else await route.continue();
   });
-  await page.getByPlaceholder('Song title…').fill('Retry settings fixture');
+  await page.getByLabel('URL', { exact: true }).fill('https://youtube.invalid/retry-settings-fixture');
   await pending;
   try {
     await expect(output).toBeVisible();
@@ -388,9 +389,8 @@ test('uploads and reviews a CSV with custom column mapping', async ({ page, daem
   await openJobSetting(page, 'import');
   await expect(page.getByLabel('Offset', { exact: true })).toHaveValue('2');
   await expect(page.getByLabel('Limit items', { exact: true })).toHaveValue('20');
-  await expect(page.locator('#new-job-options-import .settings-disclosure-customized')).toBeVisible();
-  await expect(page.locator('#new-job-options-download .settings-disclosure-customized')).toBeVisible();
-  await expect(page.locator('#new-job-options-ranking .settings-disclosure-customized')).toHaveCount(0);
+  // A profile's settings are what the job starts from, not edits.
+  await expect(page.locator('[id^="new-job-options-"] .settings-disclosure-customized')).toHaveCount(0);
 
   const defaultArtistColumn = await page.locator('.new-job-csv-grid').getByLabel('Artist', { exact: true }).inputValue();
   await page.getByLabel('Offset', { exact: true }).fill('0');

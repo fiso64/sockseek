@@ -1,11 +1,4 @@
 <script lang="ts">
-  // TODO [ARCHITECTURE]: This dialog keeps five separate baseline/value pairs
-  // (download, import, CSV and one per condition family), each rebased by hand
-  // when settings resolve, and then reassembles a settings patch from them in
-  // plan(). Settings it is opened with (`carriedSettings`) need a client-side
-  // merge that repeats the daemon's patch rules (mergeSettingsPatch). Hold one
-  // settings patch plus the resolved settings instead, and have every panel
-  // read and write that patch; do this before adding more options here.
   import ProfilePicker from '../../components/ProfilePicker.svelte';
   import LoadingIndicator from '../../components/LoadingIndicator.svelte';
   import { onMount, tick, untrack } from 'svelte';
@@ -13,12 +6,12 @@
   import Modal from '../../components/Modal.svelte';
   import DownloadOptionsPanel from '../../components/DownloadOptionsPanel.svelte';
   import SearchConfigPanel from '../../components/SearchConfigPanel.svelte';
-  import { createEmptySearchConditions, type SearchConditions } from '../search/config-state';
   import SettingsRows from '../../components/SettingsRows.svelte';
   import SearchField from '../../components/SearchField.svelte';
   import { searchModeFamily, type SearchDraft } from '../search/model';
-  import { conditionsSectionDiffers, conditionsSectionSet, nextConditionSession, replaceConditionsSection, searchConditionsPatchForFamily, searchExpectedLength, mergeSearchSettings, type ConditionSession } from '../search/config-mapping';
-  import { buildDownloadOptionsPatch, downloadOptionsFromResolved, mergeSettingsPatch, profileSettingsSections, rebaseOptions, changedOptions, type DownloadOptions } from './download-options';
+  import { searchExpectedLength } from '../search/config-mapping';
+  import { buildDownloadOptionsPatch, mergeSettingsPatch, type DownloadOptions } from './download-options';
+  import { clearSection, editedSettings, nextSettingsSessions, resetSection, resolveSettings, settingsRows, withoutSettings, type SettingsEdits, type SettingsSection, type SettingsSessions } from './settings-edits';
   import JobTypeNav, { jobChoiceMetadata } from './JobTypeNav.svelte';
   import JobInputs from './JobInputs.svelte';
   import HelpPopover from '../../components/HelpPopover.svelte';
@@ -28,7 +21,6 @@
   import IndexDownload from '../../components/IndexDownload.svelte';
   import CsvMapping from './CsvMapping.svelte';
   import ImportOptionsPanel from './ImportOptions.svelte';
-  import { artistReleasesFromResolved, buildArtistReleasesPatch, buildImportPatch, createImportOptions, importOptionsCustomized, importOptionsFromResolved, type ArtistReleases, type ImportOptions } from './import-options';
   import type { Schema } from '../../api/types';
   import { daemonApi } from '../../api/client';
   import { PreviewController, previewNeedsReview, type PreviewState } from './preview-controller';
@@ -75,9 +67,11 @@
   // The second screen is never shorter than the first was: the dialog does not shrink on the way in.
   let pickerHeight = $state(0);
   const initialChoice = untrack(() => draft.choice);
-  // Settings the dialog was opened with belong to that kind of job. They are
-  // its starting point: the panels show them, and edits are made on top.
-  let carriedSettings = $derived(draft.choice === initialChoice ? initial?.settings : undefined);
+  // Settings the dialog was opened with belong to that kind of job. It carries those
+  // that no section's Reset has taken back.
+  let keptSettings = $state.raw(initial?.settings);
+  let openedSettings = $derived(draft.choice === initialChoice ? initial?.settings : undefined);
+  let carriedSettings = $derived(draft.choice === initialChoice ? keptSettings : undefined);
   // The song or album as the search field holds it: one text, or artist and title apart.
   function searchField(from: NewJobDraft): SearchDraft {
     const subject = from.choice === 'album' ? from.album : from.title;
@@ -85,6 +79,11 @@
       ...(from.artist ? { mode: 'split', query: '', artist: from.artist, title: subject } : { mode: 'simple', query: subject, artist: '', title: '' }) };
   }
   let field = $state(searchField(initial?.draft ?? createNewJobDraft()));
+  let suggestion = $derived(draft.choice === 'song' || draft.choice === 'album' ? field.searchSettings : undefined);
+  // The job's own settings before the edits: what it was opened with, and a suggestion's.
+  let ownSettings = $derived(suggestion ? mergeSettingsPatch(carriedSettings, { search: suggestion }) : carriedSettings);
+  const openedLength = initialChoice === 'song' ? initial?.draft.expectedLength : undefined;
+  let expectedLength = $derived(draft.expectedLength);
   // The draft was replaced from elsewhere: the field shows it, keeping what it holds when that is the same text.
   function showDraftInField(): void {
     const next = searchField(draft);
@@ -106,24 +105,15 @@
   let choiceMetadata = $derived(jobChoiceMetadata(draft.choice));
   let profileNames = $state<string[]>([...(initial?.profileNames ?? [])]);
   let appliedProfiles = $state<Schema<'AppliedProfileDto'>[]>([]);
-  let profileSections = $state(profileSettingsSections({}));
-  let importBaseline = $state<ImportOptions | null>(null);
-  let csvBaseline = $state<Schema<'CsvSettingsPatchDto'> | null>(null);
-  type OptionsTab = 'import' | 'filtering' | 'ranking' | 'download';
-  let optionsTab = $state<OptionsTab | null>(null);
+  let optionsTab = $state<SettingsSection | null>(null);
   let preview = $state<PreviewState>({ summary: null, loading: false, branches: new Map(), error: null });
-  type ConditionFamily = 'track' | 'album' | 'mixed';
-  let conditionSessions = $state<Record<ConditionFamily, ConditionSession | null>>({ track: null, album: null, mixed: null });
+  type ConditionFamily = SettingsEdits['family'];
+  // Conditions are kept for each kind of job; the rest is shared by all.
+  let conditionSessions = $state<Record<ConditionFamily, SettingsSessions['conditions'] | null>>({ track: null, album: null, mixed: null });
   const conditionFingerprints = new Map<ConditionFamily, string>();
   let family = $derived<ConditionFamily>(draft.choice === 'song' ? 'track' : draft.choice === 'album' ? 'album' : 'mixed');
   let conditionSession = $derived(conditionSessions[family]);
-  let filteringCustomized = $derived(profileSections.filtering || Boolean(conditionSession && conditionsSectionDiffers(conditionSession.values, conditionSession.defaults, 'filtering')));
-  let rankingCustomized = $derived(profileSections.ranking || Boolean(conditionSession && conditionsSectionDiffers(conditionSession.values, conditionSession.defaults, 'ranking')));
-  // A section holds conditions at all: there is something to clear.
-  let filteringSet = $derived(Boolean(conditionSession && conditionsSectionSet(conditionSession.values, 'filtering')));
-  let rankingSet = $derived(Boolean(conditionSession && conditionsSectionSet(conditionSession.values, 'ranking')));
-  let downloadValues = $state<DownloadOptions | null>(null);
-  let downloadBaseline = $state<DownloadOptions | null>(null);
+  let sessions = $state<Omit<SettingsSessions, 'conditions'> | null>(null);
   let reviewedDownloadOptions: DownloadOptions | null = null;
   let settingsLoading = $state(false);
   let settingsReady: Promise<void> = Promise.resolve();
@@ -132,28 +122,19 @@
   let settingsError = $state<Error | null>(null);
   let settingsRetry = $state(0);
   let downloadCapabilities = $derived({ albumFolderEnrichment: draft.choice !== 'song' && draft.choice !== 'soulseek-link', playlistOutput: ['artist', 'spotify', 'youtube', 'soundcloud', 'bandcamp', 'musicbrainz', 'csv', 'list'].includes(draft.choice), nameFormat: true, libraryCheck: draft.choice !== 'soulseek-link' });
-  let downloadPatch = $derived(downloadValues && downloadBaseline ? buildDownloadOptionsPatch(downloadValues, downloadBaseline, downloadCapabilities) : {});
-  let downloadCustomized = $derived(profileSections.download || Object.keys(downloadPatch).length > 0);
-  let csvMapping = $state<Schema<'CsvSettingsPatchDto'>>({});
-  let importOptions = $state<ImportOptions>(createImportOptions());
   // The source is an artist, of whom there is a choice of what to get.
   let artistSource = $derived(draft.choice === 'artist' || draft.choice === 'musicbrainz' && /musicbrainz\.org\/artist\//i.test(draft.source));
+  let artistMode = $derived(sessions?.artistReleases.values ?? 'albums');
   const artistReleases = [['albums', 'Albums'], ['appearances', 'Albums and appearances'], ['songs', 'Songs']] as const;
-  // What to get of the artist. It is asked of an artist only, so it is not among the import
-  // options, which every source has: there it would reach sources that never showed it.
-  let artistMode = $state<ArtistReleases>('albums');
-  let artistModeBaseline = $state<ArtistReleases | null>(null);
   let hasImportOptions = $derived(['artist', 'spotify', 'youtube', 'soundcloud', 'bandcamp', 'musicbrainz', 'csv', 'list'].includes(draft.choice));
-  let optionTabs = $derived([
-    ...(hasImportOptions ? [{ id: 'import' as const, label: 'Import options',
-      customized: profileSections.import || importOptionsCustomized(importOptions, importBaseline ?? createImportOptions())
-        || draft.choice === 'csv' && (profileSections.csv || Object.keys(changedOptions(csvMapping, csvBaseline ?? {})).length > 0) }] : []),
-    ...(draft.choice !== 'soulseek-link' ? [
-      { id: 'filtering' as const, label: 'Filtering', customized: filteringCustomized, clearable: filteringSet },
-      { id: 'ranking' as const, label: 'Ranking', customized: rankingCustomized, clearable: rankingSet },
-    ] : []),
-    { id: 'download' as const, label: 'Download', customized: downloadCustomized },
-  ]);
+  // What to get of an artist is asked of an artist only, so it is not among the import
+  // options, which every source has: there it would reach sources that never showed it.
+  let edits = $derived<SettingsEdits>({ family, capabilities: downloadCapabilities, download: sessions?.download,
+    conditions: draft.choice !== 'soulseek-link' && conditionSession || undefined,
+    imports: hasImportOptions ? sessions?.imports : undefined, csv: draft.choice === 'csv' ? sessions?.csv : undefined,
+    artistReleases: artistSource ? sessions?.artistReleases : undefined });
+  let sections = $derived(settingsRows(edits, [...(hasImportOptions ? ['import' as const] : []),
+    ...(draft.choice !== 'soulseek-link' ? ['filtering' as const, 'ranking' as const] : []), 'download']));
   let fileName = $state('');
   let uploading = $state(false);
   let error = $state<Error | null>(null);
@@ -167,7 +148,7 @@
     : draft.choice === 'csv' || draft.choice === 'list' ? (draft.fileInput === 'path' ? Boolean(draft.source.trim()) : Boolean(draft.artifactId))
     : draft.choice === 'spotify' && draft.spotifyInput !== 'url' || Boolean(draft.source.trim()));
   let needsReview = $derived(previewNeedsReview(preview));
-  let busy = $derived(saving || uploading || !downloadBaseline || preparing || Boolean(settingsError) || preview.loading || (preview.summary?.state === 'Planning' && !needsReview) || Boolean(preview.committing));
+  let busy = $derived(saving || uploading || !sessions || preparing || Boolean(settingsError) || preview.loading || (preview.summary?.state === 'Planning' && !needsReview) || Boolean(preview.committing));
   $effect(() => oncommittingchange(Boolean(preview.committing)));
   // Adding an artist to a wishlist for later releases: what is listed now starts out excluded.
   let newOnly = $state(false);
@@ -217,13 +198,16 @@
     }
   }
 
+  // As text, so that the settings are only read again when what they depend on changed.
+  let settingsRequest = $derived(JSON.stringify(buildJobSettingsRequest(draft)));
   $effect(() => {
     settingsRetry;
-    const requestDraft = { ...draft };
+    const request = JSON.parse(settingsRequest) as Schema<'JobRequestDto'>;
+    const lengths = family === 'track' ? { opened: openedLength, carried: expectedLength } : {};
     const requestedProfiles = [...profileNames];
-    const carried = carriedSettings;
-    const suggestion = requestDraft.choice === 'song' || requestDraft.choice === 'album' ? field.searchSettings : undefined;
-    const requestFamily: ConditionFamily = requestDraft.choice === 'song' ? 'track' : requestDraft.choice === 'album' ? 'album' : 'mixed';
+    const opened = openedSettings;
+    const own = ownSettings;
+    const requestFamily = family;
     const abort = new AbortController();
     let settled!: () => void;
     settingsReady = new Promise<void>((resolve) => { settled = resolve; });
@@ -233,39 +217,19 @@
       // Refresh in the background; explicit actions await this request before planning.
       return setTimeout(async () => {
         try {
-          const resolved = await daemonApi.resolveEffectiveSettings({ ...buildJobSettingsRequest(requestDraft),
-            options: wishlistSettings
-              ? { profileNames: [...(wishlistSettings.profileNames ?? []), ...requestedProfiles],
-                  downloadSettings: mergeSettingsPatch(wishlistSettings.downloadSettings ?? undefined, carried ?? {}) }
-              : { profileNames: requestedProfiles, ...(carried ? { downloadSettings: carried } : {}) } }, abort.signal);
+          const resolved = await resolveSettings({ ...request,
+            options: { profileNames: [...(wishlistSettings?.profileNames ?? []), ...requestedProfiles],
+              downloadSettings: wishlistSettings?.downloadSettings } }, opened, own, abort.signal);
           if (abort.signal.aborted) return;
-          appliedProfiles = resolved.appliedProfiles;
-          profileSections = profileSettingsSections(resolved.provenance);
-          const nextImport = importOptionsFromResolved(resolved.settings);
-          importOptions = rebaseOptions(importBaseline, importOptions, nextImport);
-          importBaseline = nextImport;
-          const nextArtistMode = artistReleasesFromResolved(resolved.settings);
-          if (artistMode === artistModeBaseline || !artistModeBaseline) artistMode = nextArtistMode;
-          artistModeBaseline = nextArtistMode;
-          const nextCsv = resolved.settings.values.csv ?? {};
-          csvMapping = rebaseOptions(csvBaseline, csvMapping, nextCsv);
-          csvBaseline = nextCsv;
-          const baseline = downloadOptionsFromResolved(resolved.settings);
-          if (!resolved.settings.values.search) throw new Error('The daemon did not return resolved search settings.');
-          const resolvedSearch = resolved.settings.values.search;
-          const openedLength = requestDraft.choice !== 'song' ? requestDraft.expectedLength
-            : initialChoice === 'song' ? initial?.draft.expectedLength : undefined;
-          const resolvedFamily = requestFamily;
-          const nextConditions = nextConditionSession(conditionSessions[resolvedFamily], resolvedSearch,
-            { searchSettings: suggestion, expectedLength: requestDraft.expectedLength }, openedLength);
-          conditionFingerprints.set(resolvedFamily, JSON.stringify(nextConditions.values));
-          conditionSessions = { ...conditionSessions, [resolvedFamily]: nextConditions };
-          downloadValues = rebaseOptions(downloadBaseline, downloadValues ?? baseline, baseline);
-          downloadBaseline = baseline;
+          appliedProfiles = resolved.carried.appliedProfiles;
+          const { conditions, ...others } = nextSettingsSessions({ ...sessions, conditions: conditionSessions[requestFamily] ?? undefined }, resolved, lengths);
+          conditionFingerprints.set(requestFamily, JSON.stringify(conditions.values));
+          conditionSessions = { ...conditionSessions, [requestFamily]: conditions };
+          sessions = others;
         } catch (cause) {
           if (!abort.signal.aborted) settingsError = cause instanceof Error ? cause : new Error(String(cause));
         } finally { if (!abort.signal.aborted) settingsLoading = false; settled(); }
-      }, downloadBaseline ? 200 : 0);
+      }, sessions ? 200 : 0);
     });
     return () => { clearTimeout(timer); abort.abort(); settled(); };
   });
@@ -342,37 +306,21 @@
     showDraftInField();
   }
 
-  function resetSection(section: OptionsTab): void {
-    if (section === 'import') {
-      importOptions = { ...(importBaseline ?? createImportOptions()) };
-      if (draft.choice === 'csv') csvMapping = { ...(csvBaseline ?? {}) };
-      invalidatePreview();
-    } else if (section === 'download') {
-      if (downloadBaseline) downloadValues = { ...downloadBaseline };
-    } else if (conditionSession) {
-      const { defaults, carried, values } = conditionSession;
-      conditionSession.values = replaceConditionsSection(values, section, defaults, family === 'mixed');
-      // What a suggestion added goes too, so the next one chosen adds its own.
-      conditionSession.carried = replaceConditionsSection(carried, section, defaults, family === 'mixed');
-      if (family === 'mixed') return;
-      const searchSettings = { ...field.searchSettings };
-      for (const key of section === 'filtering' ? ['necessaryCond', 'necessaryFolderCond'] as const : ['preferredCond'] as const) delete searchSettings[key];
-      field = { ...field, searchSettings: Object.keys(searchSettings).length ? searchSettings : undefined };
-      if (section === 'filtering' && family === 'track') {
-        const expectedLength = defaults.track.expectedLength ?? undefined;
-        field = { ...field, expectedLength };
-        draft = { ...draft, expectedLength };
-      }
+  function reset(section: SettingsSection): void {
+    if (section === 'import') invalidatePreview();
+    const changes = resetSection(edits, section);
+    if (carriedSettings) keptSettings = withoutSettings(carriedSettings, changes);
+    // What a suggestion added goes too, so the next one chosen adds its own.
+    if (field.searchSettings) field = { ...field, searchSettings: withoutSettings({ search: field.searchSettings }, changes).search ?? undefined };
+    if (section === 'filtering' && draft.choice === 'song') {
+      field = { ...field, expectedLength: undefined };
+      draft = { ...draft, expectedLength: undefined };
     }
   }
-  function clearSection(section: OptionsTab): void {
-    if (conditionSession && (section === 'filtering' || section === 'ranking'))
-      conditionSession.values = replaceConditionsSection(conditionSession.values, section, createEmptySearchConditions(), family === 'mixed');
-  }
-  // Every section back to what the job started from. Profiles are a choice of their own, and stay.
-  let settingsCustomized = $derived(optionTabs.some(tab => tab.customized));
+  // Every section back to its defaults. Profiles are a choice of their own, and stay.
+  let settingsResettable = $derived(sections.some(section => section.resettable));
   function resetSettings(): void {
-    for (const tab of optionTabs) resetSection(tab.id);
+    for (const { id } of sections) reset(id);
   }
 
   function choose(choice: NewJobChoice): void {
@@ -428,27 +376,10 @@
     } finally { if (upload === request) uploading = false; }
   }
 
-  /** The settings as the dialog has them now: what it was opened with, and every edit made on top. */
-  function editedSettings(): Schema<'DownloadSettingsPatchDto'> {
-    const edits: Schema<'DownloadSettingsPatchDto'> = { ...downloadPatch.downloadSettings };
-    if (conditionSession && draft.choice !== 'soulseek-link') {
-      const searchEdits = searchConditionsPatchForFamily(family, conditionSession.defaults, conditionSession.values);
-      if (Object.keys(searchEdits).length) edits.search = mergeSearchSettings(edits.search ?? undefined, searchEdits);
-      if (family === 'mixed' && conditionSession.values.track.expectedLength !== conditionSession.defaults.track.expectedLength) {
-        throw new Error('Expected length belongs to each extracted song; it cannot be applied to every item in a mixed source.');
-      }
-    }
-    if (draft.choice === 'csv') edits.csv = changedOptions(csvMapping, csvBaseline ?? {});
-    if (hasImportOptions) edits.extraction = buildImportPatch(importOptions, importBaseline ?? createImportOptions());
-    if (artistSource) edits.extraction = { ...edits.extraction, ...buildArtistReleasesPatch(artistMode, artistModeBaseline ?? 'albums') };
-    return mergeSettingsPatch(carriedSettings, edits);
-  }
-
   /** The job as a wishlist item. Built when it is saved, not when it was reviewed: the download
    *  options do not end a review, and what they hold by then is what the item stores. */
   function wishlistItem(job: Schema<'JobDraftDto'>): Schema<'WishlistItemRequestDto'> {
-    const settings = editedSettings();
-    if (downloadPatch.outputParentDir != null) settings.output = { ...settings.output, parentDir: downloadPatch.outputParentDir };
+    const settings = editedSettings(ownSettings, edits);
     return { job: { ...job, downloadSettings: Object.keys(settings).length ? settings : null }, profileNames: [...profileNames] };
   }
 
@@ -460,9 +391,9 @@
       await tick();
       await settingsReady;
       if (stopped || settingsError || !valid) return;
-      const settings = editedSettings();
+      const settings = editedSettings(ownSettings, edits);
       error = null;
-      const request = buildJobPreviewRequest(draft, { ...downloadPatch, profileNames: [...profileNames], downloadSettings: settings });
+      const request = buildJobPreviewRequest(draft, { profileNames: [...profileNames], downloadSettings: settings });
       if (request.job.kind === 'Song' && conditionSession) {
         request.job.songQuery.length = searchExpectedLength(conditionSession.values.track.expectedLength) ?? null;
       }
@@ -477,7 +408,7 @@
       // A rebuilt source can contain different songs at the same positions.
       // Keep a shortlist unchecked until the user chooses from the new rows.
       review.begin((!needsReview || review.untouched) && !(asksNewOnly && newOnly));
-      reviewedDownloadOptions = downloadValues && { ...downloadValues };
+      reviewedDownloadOptions = sessions && { ...sessions.download.values };
       automaticStart = start && !target;
       void controller.create(request);
     } catch (cause) { error = cause instanceof Error ? cause : new Error(String(cause)); }
@@ -512,11 +443,11 @@
   }
 
   function startReviewed(): void {
-    if (!downloadValues || !reviewedDownloadOptions) return;
-    const changes = buildDownloadOptionsPatch(downloadValues, reviewedDownloadOptions, downloadCapabilities);
+    if (!sessions || !reviewedDownloadOptions) return;
+    const changes = buildDownloadOptionsPatch(sessions.download.values, reviewedDownloadOptions, downloadCapabilities);
     const settings = changes.downloadSettings ?? {};
     if ('outputParentDir' in changes)
-      settings.output = { ...settings.output, parentDir: changes.outputParentDir || downloadBaseline?.outputParentDir };
+      settings.output = { ...settings.output, parentDir: changes.outputParentDir || sessions.download.defaults.outputParentDir };
     void commit(review.choice.selection, review.choice.subtreeOverrides,
       Object.keys(settings).length ? settings : undefined);
   }
@@ -570,28 +501,28 @@
             <div class="new-job-settings-heading">
               <h3 id="new-job-settings-title" class="new-job-settings-title">Settings</h3>
               <div class="new-job-settings-actions quiet-buttons">
-                {#if settingsCustomized}<button class="button" type="button" data-testid="new-job-settings-reset" disabled={!downloadBaseline || Boolean(settingsError)} onclick={resetSettings}>Reset</button>{/if}
+                {#if settingsResettable}<button class="button" type="button" data-testid="new-job-settings-reset" disabled={!sessions || Boolean(settingsError)} onclick={resetSettings}>Reset</button>{/if}
                 <ProfilePicker value={profileNames} applied={appliedProfiles} disabled={Boolean(preview.committing)} onchange={selectProfiles} quiet />
               </div>
             </div>
-            <SettingsRows id="new-job-options" testId="new-job" sections={optionTabs} bind:open={optionsTab} disabled={!downloadBaseline || Boolean(settingsError)}
-              onreset={resetSection} onclear={clearSection}>
+            <SettingsRows id="new-job-options" testId="new-job" {sections} bind:open={optionsTab} disabled={!sessions || Boolean(settingsError)}
+              onreset={reset} onclear={(section) => clearSection(edits, section)}>
               {#snippet panel(section)}
-              {#if settingsLoading && !downloadBaseline}<LoadingIndicator label="Loading effective settings" />
+              {#if settingsLoading && !sessions}<LoadingIndicator label="Loading effective settings" />
               {:else if settingsError}<p role="alert">{settingsError.message}</p><button type="button" data-testid="new-job-settings-retry" onclick={() => settingsRetry++}>Retry settings</button>
-              {:else if section === 'import'}
+              {:else if section === 'import' && sessions}
                 <div class="config-sections">
-                  <ImportOptionsPanel value={importOptions} upgrade={!artistSource} onchange={(value) => { invalidatePreview(); importOptions = value; }} />
+                  <ImportOptionsPanel value={sessions.imports.values} upgrade={!artistSource} onchange={(value) => { invalidatePreview(); sessions!.imports.values = value; }} />
                   {#if draft.choice === 'csv'}
-                    <CsvMapping value={csvMapping} onchange={(value) => { invalidatePreview(); csvMapping = value; }} />
+                    <CsvMapping value={sessions.csv.values} onchange={(value) => { invalidatePreview(); sessions!.csv.values = value; }} />
                   {/if}
                 </div>
               {:else if (section === 'filtering' || section === 'ranking') && conditionSession}
                 <SearchConfigPanel showActions={false} mode={family === 'album' ? 'album' : 'track'} configurationFamily={family}
                   bind:conditions={conditionSession.values} loadDefaults={() => conditionSession!.defaults}
                   section={section === 'filtering' ? 'conditions' : 'ranking'} embedded automatic singleItem={family !== 'mixed'} />
-              {:else if section === 'download' && downloadValues}
-                <DownloadOptionsPanel bind:value={downloadValues} capabilities={downloadCapabilities} />
+              {:else if section === 'download' && sessions}
+                <DownloadOptionsPanel bind:value={sessions.download.values} capabilities={downloadCapabilities} />
               {/if}
               {/snippet}
             </SettingsRows>
@@ -676,8 +607,8 @@
   <div class="new-job-source-mode new-job-artist-releases">
     <div class="segmented-control new-job-segmented" role="group" aria-label="What to download of the artist">
       {#each artistReleases as [value, label] (value)}
-        <button type="button" data-testid={`artist-releases-${value}`} aria-pressed={artistMode === value} class:active={artistMode === value}
-          onclick={() => { invalidatePreview(); artistMode = value; }}>{label}</button>
+        <button type="button" data-testid={`artist-releases-${value}`} aria-pressed={artistMode === value} class:active={artistMode === value} disabled={!sessions}
+          onclick={() => { invalidatePreview(); sessions!.artistReleases.values = value; }}>{label}</button>
       {/each}
     </div>
     {#if asksNewOnly}<label class="config-check"><input type="checkbox" data-testid="artist-new-only" checked={newOnly}

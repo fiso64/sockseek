@@ -266,8 +266,9 @@ public sealed class WishlistService : BackgroundService
         }, ct);
         if (item == null) return null;
         await ExcludeAsync(item, reviewed, ct);
-        // Changed conditions are for the next search, which may as well be now.
-        if (item.IsSource || item.State != WishlistStore.Fulfilled) await StartOrLeaveWaitingAsync(wishlist, item, new(Waiting: true), ct);
+        // Searched for as an added item is. A source is read at once all the same: what it holds may have changed.
+        if (item.IsSource || wishlist.SearchOnAdd && item.State != WishlistStore.Fulfilled)
+            await StartOrLeaveWaitingAsync(wishlist, item, new(Waiting: wishlist.SearchOnAdd), ct);
         else await ChangedAsync();
         return await ReadDtoAsync(itemId, ct);
     }
