@@ -12,6 +12,12 @@ Sockseek can find and download the albums [Lidarr](https://lidarr.audio) wants. 
 
 This needs Sockseek running as a [server](../using-sockseek/daemon.md).
 
+## Indexer vs. wishlist
+
+Some tools pull the wanted albums from Lidarr, choose and download them by their own rules, and give Lidarr the finished files. Sockseek's Lidarr integration is an indexer instead: it offers Lidarr what it finds, and Lidarr chooses. So Lidarr's quality profiles decide what is downloaded and upgraded, downloads appear in Lidarr's queue and history, and only whole albums that Lidarr knows are downloaded.
+
+To have Sockseek choose by its own [ranking](../downloading/ranking-and-filtering.md), use a [wishlist](../downloading/wishlists.md). It works without Lidarr, and also takes songs, playlists and artists.
+
 ## Set up
 
 1. In Sockseek, set `lidarr-url` to Lidarr's address and `lidarr-api-key` to the key from **Settings → General** in Lidarr.
