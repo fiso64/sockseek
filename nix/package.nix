@@ -45,7 +45,7 @@ let
       ../webui
       ../docs/openapi.json
     ];
-    hash = "sha256-dBLjTUcsLu2Pieog9woFMXLg3lAs3VZIR4/sCUwsz7s=";
+    hash = "sha256-HDofZPsqpDgnEbI+pfZbNhsF/6oNcnJlRiVW8IBgSaA=";
     dist = "dist";
   };
   manual = assets {
@@ -54,7 +54,7 @@ let
       ../docs
       ../webui/public
     ];
-    hash = "sha256-2wWo84+lF1z8PlB8SpT13clli5vb2bxqz2OwbnyafjI=";
+    hash = "sha256-VY+fSyjNisZqcmkeJ8rmYdhDkTVYF3UaUml3oBli/zw=";
     dist = ".vitepress/dist";
   };
 in

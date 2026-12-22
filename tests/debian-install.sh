@@ -55,7 +55,7 @@ for ((i=0; i<45; i++)); do
     sleep 1
 done
 get "/api/jobs/$job" | jq -e '.summary.lifecycle.terminalOutcome == "Succeeded"' >/dev/null
-transfer=$(get '/api/transfers?direction=download' | jq -er '.items[0].transferId')
+transfer=$(get '/api/transfers?direction=Download' | jq -er '.items[0].transferId')
 test -d "$state/downloads"
 test -s "$state/data/sockseek.db"
 [[ $(stat -c %a "$state/data") == 700 && $(stat -c %a "$state") == 755 ]]
@@ -69,5 +69,5 @@ systemctl is-enabled --quiet sockseek
 cmp "$conf" "$work/expected.conf"
 login
 get "/api/jobs/$job" | jq -e '.summary.lifecycle.terminalOutcome == "Succeeded"' >/dev/null
-get '/api/transfers?direction=download' | jq -e --arg id "$transfer" '.items[0].transferId == $id' >/dev/null
+get '/api/transfers?direction=Download' | jq -e --arg id "$transfer" '.items[0].transferId == $id' >/dev/null
 runuser -u sockseek-media-test -- cmp "$media" "$fixture/Fixture Artist - Fixture Song.mp3"

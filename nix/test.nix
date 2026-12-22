@@ -86,7 +86,7 @@ testers.runNixOSTest {
     job = "/api/jobs/" + result["jobId"]
     machine.wait_until_succeeds("find /var/lib/sockseek/selected -name '*.mp3' -exec cmp '/run/sockseek-test/files/Fixture Artist - Fixture Song.mp3' {} \\; -print | grep -q mp3", timeout=45)
     machine.wait_until_succeeds(f"curl -fsS -b /tmp/cookies '{url}/api/jobs?terminalOutcome=Succeeded' | grep -qi '{result['jobId']}'", timeout=30)
-    transfer = json.loads(request("/api/transfers?direction=download"))["items"][0]["transferId"]
+    transfer = json.loads(request("/api/transfers?direction=Download"))["items"][0]["transferId"]
     pid_command = "systemctl show -p MainPID --value sockseek.service"
     pid = machine.succeed(pid_command).strip()
     switch = "/run/booted-system/specialisation"
@@ -101,7 +101,7 @@ testers.runNixOSTest {
     url = "http://127.0.0.1:5031"
     login()
     assert json.loads(request(job))["summary"]["jobId"] == result["jobId"]
-    assert json.loads(request("/api/transfers?direction=download"))["items"][0]["transferId"] == transfer
+    assert json.loads(request("/api/transfers?direction=Download"))["items"][0]["transferId"] == transfer
     machine.succeed("test -s /var/lib/sockseek/data/sockseek.db")
     assert machine.succeed("stat -c %a /var/lib/sockseek/data /var/lib/sockseek/downloads").split() == ["700", "755"]
   '';
