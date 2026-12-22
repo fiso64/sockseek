@@ -116,7 +116,7 @@ internal static class ApiDocument
     /// </summary>
     private static readonly HashSet<string> StableOperations =
     [
-        "getServerInfo", "getServerStatus", "listProfiles", "restartServer", "logInToSoulseek", "logOutOfSoulseek",
+        "getServerInfo", "getServerStatus", "listProfiles",
         "submitJob", "getJob", "listJobs", "cancelJob", "cancelAllJobs", "downloadJobResults", "deleteSubmission",
         "openSearchView", "getSearchView", "getSearchViewUpdates", "releaseSearchView",
         "listSearchViewFiles", "listSearchViewDirectories", "listSearchViewDirectoryFiles", "retrieveSearchViewDirectory",

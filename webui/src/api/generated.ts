@@ -975,7 +975,7 @@ export interface paths {
         put?: never;
         /**
          * Restarts the daemon in place so that settings which need a restart take effect.
-         * @description The process keeps running; connections drop and active transfers stop as they do on any restart. Refused while the configuration is invalid.
+         * @description Experimental: may change in any release. The process keeps running; connections drop and active transfers stop as they do on any restart. Refused while the configuration is invalid.
          */
         post: operations["restartServer"];
         delete?: never;
@@ -995,7 +995,7 @@ export interface paths {
         put?: never;
         /**
          * Logs the daemon out of Soulseek.
-         * @description The daemon stays logged out until a login or a restart. New searches and downloads wait for the next login; transfers already in progress continue.
+         * @description Experimental: may change in any release. The daemon stays logged out until a login or a restart. New searches and downloads wait for the next login; transfers already in progress continue.
          */
         post: operations["logOutOfSoulseek"];
         delete?: never;
@@ -1015,7 +1015,7 @@ export interface paths {
         put?: never;
         /**
          * Logs the daemon back in to Soulseek after a logout.
-         * @description Returns before the login completes. Follow the daemon state for its outcome.
+         * @description Experimental: may change in any release. Returns before the login completes. Follow the daemon state for its outcome.
          */
         post: operations["logInToSoulseek"];
         delete?: never;
