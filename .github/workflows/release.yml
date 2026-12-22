@@ -101,7 +101,7 @@ jobs:
           if draft=$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft); then
             [[ $draft == true ]] || { echo "Release $GITHUB_REF_NAME has already been published."; exit 1; }
           else
-            flags=(--draft --verify-tag)
+            flags=(--draft --verify-tag --title "$GITHUB_REF_NAME")
             if [[ $GITHUB_REF_NAME == *-* ]]; then
               changelog="https://github.com/$GH_REPO/blob/$GITHUB_REF_NAME/CHANGELOG.md#unreleased"
               flags+=(--prerelease --generate-notes --notes "Prerelease. See the [changelog]($changelog) for everything new since the last release.")
