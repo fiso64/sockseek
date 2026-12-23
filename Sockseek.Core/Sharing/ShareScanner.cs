@@ -552,49 +552,15 @@ public sealed class ShareScanner
         {
             try
             {
-                await using var opened = SafeSharedFileOpener.Open(
-                    candidate.Root.LocalPath,
-                    candidate.RelativePath);
-                IReadOnlyList<ShareFileAttribute> attributes = [];
-                // A file whose attributes could not be read last time is tried again.
-                if (candidate.Previous is { Attributes.Count: > 0 } known
-                    && known.SizeBytes == opened.Fingerprint.SizeBytes
-                    && known.ModifiedAtUtc == opened.Fingerprint.LastWriteTimeUtc)
-                {
-                    attributes = known.Attributes;
-                }
-                else if (Utils.IsMusicFile(candidate.RelativePath))
-                {
-                    try
-                    {
-                        attributes = ShareAudioMetadata.Read(
-                            candidate.RelativePath,
-                            opened.Stream);
-                    }
-                    catch (Exception ex) when (ex is not OperationCanceledException)
-                    {
-                        Interlocked.Increment(ref counters.MetadataFailures);
-                        Record(
-                            errors,
-                            "metadata",
-                            candidate.RelativePath,
-                            $"Metadata could not be read ({ex.GetType().Name}).");
-                    }
-                }
-
                 long fileId = Interlocked.Increment(ref counters.NextFileId);
-                var file = new ShareCatalogFile(
-                    fileId,
-                    candidate.Root.RootId,
-                    candidate.Directory.DirectoryId,
-                    candidate.RelativePath,
-                    candidate.RemotePath,
-                    candidate.RemotePathKey,
-                    opened.Fingerprint.SizeBytes,
-                    opened.Fingerprint.LastWriteTimeUtc,
-                    1,
-                    Path.GetExtension(candidate.RelativePath).TrimStart('.').ToLowerInvariant(),
-                    attributes);
+                ShareCatalogFile file = IsUnchanged(candidate)
+                    ? candidate.Previous! with
+                    {
+                        FileId = fileId,
+                        RootId = candidate.Root.RootId,
+                        DirectoryId = candidate.Directory.DirectoryId,
+                    }
+                    : await ReadFileAsync(candidate, fileId, counters, errors).ConfigureAwait(false);
                 await records.WriteAsync(
                     new FileRecord(file),
                     cancellationToken).ConfigureAwait(false);
@@ -607,6 +573,62 @@ public sealed class ShareScanner
                 RecordIo(counters, errors, candidate.RelativePath, ex);
             }
         }
+    }
+
+    // Compares without opening the file, which costs a round trip on a network
+    // share. Music without attributes is read again: that may have failed.
+    private static bool IsUnchanged(FileCandidate candidate)
+    {
+        if (candidate.Previous is not { } known
+            || known.Attributes.Count == 0 && Utils.IsMusicFile(candidate.RelativePath))
+            return false;
+        var info = new FileInfo(Path.Combine(candidate.Root.LocalPath, candidate.RelativePath));
+        return info.Exists
+            && info.Length == known.SizeBytes
+            && info.LastWriteTimeUtc == known.ModifiedAtUtc.UtcDateTime;
+    }
+
+    private static async ValueTask<ShareCatalogFile> ReadFileAsync(
+        FileCandidate candidate,
+        long fileId,
+        ScanCounters counters,
+        ConcurrentQueue<ShareScanError> errors)
+    {
+        await using var opened = SafeSharedFileOpener.Open(
+            candidate.Root.LocalPath,
+            candidate.RelativePath);
+        IReadOnlyList<ShareFileAttribute> attributes = [];
+        if (Utils.IsMusicFile(candidate.RelativePath))
+        {
+            try
+            {
+                attributes = ShareAudioMetadata.Read(
+                    candidate.RelativePath,
+                    opened.Stream);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Interlocked.Increment(ref counters.MetadataFailures);
+                Record(
+                    errors,
+                    "metadata",
+                    candidate.RelativePath,
+                    $"Metadata could not be read ({ex.GetType().Name}).");
+            }
+        }
+
+        return new ShareCatalogFile(
+            fileId,
+            candidate.Root.RootId,
+            candidate.Directory.DirectoryId,
+            candidate.RelativePath,
+            candidate.RemotePath,
+            candidate.RemotePathKey,
+            opened.Fingerprint.SizeBytes,
+            opened.Fingerprint.LastWriteTimeUtc,
+            1,
+            Path.GetExtension(candidate.RelativePath).TrimStart('.').ToLowerInvariant(),
+            attributes);
     }
 
     private static async Task WriteRecordsAsync(

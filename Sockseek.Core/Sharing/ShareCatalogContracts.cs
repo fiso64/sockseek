@@ -4,8 +4,9 @@ namespace Sockseek.Core.Sharing;
 
 public static class ShareCatalogVersions
 {
-    // Raise it too when ShareAudioMetadata reads attributes differently: a
-    // scan otherwise keeps those of unchanged files from the last catalog.
+    // Raise it too when a scan would fill in a ShareCatalogFile differently,
+    // such as its audio attributes or extension: an unchanged file otherwise
+    // keeps its whole entry from the last catalog.
     public const int Schema = 9;
     public const int BrowseWire = 1;
 }
