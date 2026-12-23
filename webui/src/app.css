@@ -2019,11 +2019,10 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
   padding-inline-end: clamp(16px, 2vw, 28px);
 }
 .search-results-empty { padding: 38px 20px; }
-/* Ctrl+A selected both split fields: the unfocused one shows its text selected too. */
-/* The other field's text looks selected, as the focused field's is. */
+/* Ctrl+A selected both split fields: the unfocused one shows its text selected too, in the paint of ::selection. */
 .search-bar.both-fields-selected .search-field input:not(:focus) {
-  background: linear-gradient(Highlight, Highlight) left center / min(var(--selected-text-width, 0px), 100%) 1.3em no-repeat content-box;
-  color: HighlightText;
+  background: linear-gradient(var(--accent-fill), var(--accent-fill)) left center / min(var(--selected-text-width, 0px), 100%) 1.3em no-repeat content-box;
+  color: white;
 }
 .search-empty-hint { display: block; margin-top: 4px; }
 .search-empty-hint .text-link { min-height: 0; padding: 0; color: inherit; }
