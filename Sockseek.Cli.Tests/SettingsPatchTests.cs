@@ -53,6 +53,20 @@ public class SettingsPatchTests
     }
 
     [TestMethod]
+    public void EveryInputType_KeepsItsValueOnTheWire()
+    {
+        foreach (var type in Enum.GetValues<ServerInputType>())
+        {
+            var wire = DownloadSettingsPatchDtoMapper.FromCore(new([new("Extraction.InputType", type.ToCore())]));
+            Assert.AreEqual(type, wire?.Extraction?.InputType);
+
+            var settings = new DownloadSettings();
+            DownloadSettingsPatchDtoMapper.ApplyTo(settings, wire);
+            Assert.AreEqual(type.ToCore(), settings.Extraction.InputType);
+        }
+    }
+
+    [TestMethod]
     public void ExplicitFalseZeroNullAndDefault_OverrideInheritedValues()
     {
         var settings = new DownloadSettings();
