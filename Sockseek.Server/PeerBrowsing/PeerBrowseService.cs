@@ -16,8 +16,12 @@ namespace Sockseek.Server.PeerBrowsing;
 /// </summary>
 public sealed class PeerBrowseService : IPeerDirectorySource, IAsyncDisposable
 {
-    public static readonly TimeSpan Freshness = TimeSpan.FromMinutes(5);
-    public const int DefaultNetworkConcurrency = 2;
+    // How long job retrieval reuses a peer's completed shares before asking the peer again.
+    public static readonly TimeSpan Freshness = TimeSpan.FromHours(1);
+    // One at a time while the transport materializes each peer's whole response in
+    // memory: about 0.6 GB per million shared files, so two large peers at once can
+    // exhaust a small host. Raise this once SoulseekPeerBrowseTransport can stream.
+    public const int DefaultNetworkConcurrency = 1;
 
     private readonly PeerBrowseArtifactStore store;
     private readonly IPeerBrowseTransport transport;
