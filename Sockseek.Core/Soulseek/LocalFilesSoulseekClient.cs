@@ -230,6 +230,8 @@ namespace Sockseek.Core.Services
             foreach (var user in index)
             {
                 ct.ThrowIfCancellationRequested();
+                if (scope?.Type == SearchScopeType.User && !scope.Subjects.Contains(user.Username))
+                    continue;
 
                 var matchingFiles = new List<Soulseek.File>();
 

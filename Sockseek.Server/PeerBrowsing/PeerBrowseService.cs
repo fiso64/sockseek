@@ -90,12 +90,11 @@ public sealed class PeerBrowseService : IPeerDirectorySource, IAsyncDisposable
         string username,
         bool refresh = false,
         CancellationToken cancellationToken = default)
-        => AcquireAsync(username, refresh, maximumAge: null, cancellationToken);
+        => AcquireAsync(username, refresh, cancellationToken);
 
     private async Task<PeerBrowseResource> AcquireAsync(
         string username,
         bool refresh,
-        TimeSpan? maximumAge,
         CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref disposeState) != 0, this);
@@ -138,25 +137,15 @@ public sealed class PeerBrowseService : IPeerDirectorySource, IAsyncDisposable
 
             if (!refresh)
             {
-                PeerBrowseResource? cached = await store.FindLatestAsync(
+                PeerBrowseResource? cached = await FindCachedAsync(
                     localAccount,
                     username,
-                    maximumAge,
+                    maximumAge: null,
                     cancellationToken).ConfigureAwait(false);
                 if (cached is not null)
-                {
-                    PeerBrowseTelemetry.RecordReuse("cached");
-                    PeerBrowseLogMessages.ReusedCached(
-                        logger,
-                        cached.BrowseId,
-                        peerHash,
-                        (long)(DateTimeOffset.UtcNow - (cached.CompletedAt ?? cached.UpdatedAt)).TotalMilliseconds);
                     return cached;
-                }
-                // Download jobs ask for fresh shares and retry a failed peer.
-                PeerBrowseResource? failed = maximumAge is null
-                    ? await store.FindLatestPeerFailureAsync(localAccount, username, cancellationToken).ConfigureAwait(false)
-                    : null;
+                PeerBrowseResource? failed = await store
+                    .FindLatestPeerFailureAsync(localAccount, username, cancellationToken).ConfigureAwait(false);
                 if (failed is not null)
                 {
                     PeerBrowseTelemetry.RecordReuse("failed");
@@ -199,6 +188,29 @@ public sealed class PeerBrowseService : IPeerDirectorySource, IAsyncDisposable
         {
             stateGate.Release();
         }
+    }
+
+    private async Task<PeerBrowseResource?> FindCachedAsync(
+        string localAccount,
+        string username,
+        TimeSpan? maximumAge,
+        CancellationToken cancellationToken)
+    {
+        PeerBrowseResource? cached = await store.FindLatestAsync(
+            localAccount,
+            username,
+            maximumAge,
+            cancellationToken).ConfigureAwait(false);
+        if (cached is not null)
+        {
+            PeerBrowseTelemetry.RecordReuse("cached");
+            PeerBrowseLogMessages.ReusedCached(
+                logger,
+                cached.BrowseId,
+                LogIdentity.PeerHash(username),
+                (long)(DateTimeOffset.UtcNow - (cached.CompletedAt ?? cached.UpdatedAt)).TotalMilliseconds);
+        }
+        return cached;
     }
 
     public Task<PeerBrowseResource?> GetAsync(
@@ -312,14 +324,12 @@ public sealed class PeerBrowseService : IPeerDirectorySource, IAsyncDisposable
             excludedDirectoryIds).ConfigureAwait(false);
     }
 
+    /// <summary>Browses the peer, or joins a browse of it already under way, and waits for the result.</summary>
     public async Task<PeerBrowseResource> WaitForCompletionAsync(
         string username,
-        bool refresh = false,
         CancellationToken cancellationToken = default)
     {
-        // Job retrieval needs a recent index, but shares the same acquisition
-        // and completed generations as manual browsing.
-        PeerBrowseResource resource = await AcquireAsync(username, refresh, Freshness, cancellationToken).ConfigureAwait(false);
+        PeerBrowseResource resource = await AcquireAsync(username, refresh: true, cancellationToken).ConfigureAwait(false);
         if (resource.State == PeerBrowseState.Complete)
             return resource;
         if (resource.State is PeerBrowseState.Failed or PeerBrowseState.Cancelled)
@@ -345,17 +355,31 @@ public sealed class PeerBrowseService : IPeerDirectorySource, IAsyncDisposable
         return terminal;
     }
 
+    public async Task<PeerDirectorySnapshot?> FindRecentDirectoryAsync(
+        PeerDirectoryIdentity directory,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(directory);
+        if (localAccountProvider() is not { } localAccount)
+            return null;
+        PeerBrowseResource? cached = await FindCachedAsync(
+            localAccount,
+            directory.Username,
+            Freshness,
+            cancellationToken).ConfigureAwait(false);
+        return cached is null
+            ? null
+            : await store.ReadDirectoryAsync(cached.BrowseId, directory, cancellationToken).ConfigureAwait(false);
+    }
+
     public async Task<PeerDirectorySnapshot> RetrieveDirectoryAsync(
         PeerDirectoryIdentity directory,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(directory);
         directory.RequireAdvertisedFolder();
-        // Keep the full-browse guarantee described by IPeerDirectorySource;
-        // a targeted directory reply may omit descendants without telling us.
         PeerBrowseResource resource = await WaitForCompletionAsync(
             directory.Username,
-            refresh: false,
             cancellationToken).ConfigureAwait(false);
         return await store.ReadDirectoryAsync(resource.BrowseId, directory, cancellationToken).ConfigureAwait(false);
     }

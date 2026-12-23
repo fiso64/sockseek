@@ -77,12 +77,13 @@ public sealed class PeerBrowseServiceTests
         Assert.AreEqual(1, fixture.Transport.CallCount);
 
         // The job path requires a recent index and publishes it to the same store.
+        Assert.IsNull(await fixture.Service.FindRecentDirectoryAsync(new("Peer", "Music")));
         var directory = await fixture.Service.RetrieveDirectoryAsync(new("Peer", "Music"));
         Assert.AreEqual(1, directory.Files.Count);
         PeerBrowseResource newer = await fixture.Service.StartAsync("Peer");
         Assert.AreNotEqual(first.BrowseId, newer.BrowseId);
         Assert.AreEqual(2, fixture.Transport.CallCount);
-        await fixture.Service.RetrieveDirectoryAsync(new("Peer", "Music"));
+        Assert.AreEqual(1, (await fixture.Service.FindRecentDirectoryAsync(new("Peer", "Music")))!.Files.Count);
         Assert.AreEqual(2, fixture.Transport.CallCount);
         Assert.IsNotNull(await fixture.Service.GetAsync(first.BrowseId));
     }
@@ -101,9 +102,9 @@ public sealed class PeerBrowseServiceTests
         await Assert.ThrowsExactlyAsync<TaskCanceledException>(async () => await waiter);
         Assert.IsFalse(fixture.Transport.CancellationObserved);
 
+        Task<PeerBrowseResource> joined = fixture.Service.WaitForCompletionAsync("Peer");
         fixture.Transport.Release.TrySetResult();
-        PeerBrowseResource completed = await fixture.Service.WaitForCompletionAsync("Peer");
-        Assert.AreEqual(PeerBrowseState.Complete, completed.State);
+        Assert.AreEqual(PeerBrowseState.Complete, (await joined).State);
         Assert.AreEqual(1, fixture.Transport.CallCount);
     }
 

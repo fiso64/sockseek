@@ -516,11 +516,12 @@ namespace Tests.Cancellation
             var client = new ClientTests.MockSoulseekClient(
             [
                 new SearchResponse("peer", 1, true, 100_000, 0,
-                    [TestHelpers.CreateSlFile(@"Music\Artist\Album\01 - First.mp3", size: 128)]),
+                    [TestHelpers.CreateSlFile(@"Music\Artist\Album\01 - First.mp3", size: 128),
+                     .. Enumerable.Range(0, 100).Select(page => TestHelpers.CreateSlFile($@"Music\Artist\Album\{page}.jpg", size: 1))]),
             ]);
             var settings = new DownloadSettings();
             settings.Output.ParentDir = outputDir;
-            // Search results can leave out files, so an upper limit makes the engine check the whole folder.
+            // Peers cut long answers short, so an upper limit makes the engine check the whole folder.
             settings.Search.NecessaryFolderCond.MaxTrackCount = 9;
             var engineSettings = new EngineSettings { Username = "u", Password = "p" };
             await using var engine = new DownloadEngine(engineSettings, TestHelpers.CreateMockClientManager(client, engineSettings));

@@ -1,5 +1,6 @@
 using Sockseek.Api;
 using Soulseek;
+using Sockseek.Core.PeerBrowsing;
 using Sockseek.Core.Services;
 using Tests.ClientTests;
 using System.Collections.Concurrent;
@@ -1182,6 +1183,124 @@ namespace Tests.Unit
 
             Assert.AreEqual(1, job.Results.Count);
             Assert.AreEqual("User1", job.Results[0].Username);
+        }
+
+        [TestMethod]
+        [DataRow("found-whole", "elo time", 0, 0)]
+        [DataRow("found-in-part", "twilight", 1, 0)]
+        [DataRow("found-too-many", "elo time", 1, 1)]
+        [DataRow("no-answer", "twilight", 1, 1)]
+        [DataRow("answer-lacks-known-file", "unrelated", 1, 1)]
+        [DataRow("recent-browse", "twilight", 0, 0)]
+        [DataRow("recent-browse-lacks-known-file", "twilight", 1, 0)]
+        [DataRow("only-recent-browse", "twilight", 1, 0)]
+        [DataRow("browsed-meanwhile", "twilight", 1, 0)]
+        [DataRow("search-fails", "twilight", 1, 1)]
+        [DataRow("nothing-known", "unrelated", 1, 0)]
+        public async Task RetrieveDirectory_BrowsesOnlyWithoutAnotherWholeAnswer(
+            string caseName, string query, int expectedPeerSearches, int expectedBrowses)
+        {
+            var directory = new PeerDirectoryIdentity("Peer", @"Music\ELO\Time");
+            var files = new List<Soulseek.File>
+            {
+                TestHelpers.CreateSlFile(@"Music\ELO\Time\CD1\01. Twilight.mp3", length: 209),
+                TestHelpers.CreateSlFile(@"Music\ELO\Time\CD2\01. Yours Truly 2095.mp3", length: 201),
+                TestHelpers.CreateSlFile(@"Music\ELO\Time\CD2\Scans\back.jpg"),
+                TestHelpers.CreateSlFile(@"Music\ELO\Time Remixes\01. Twilight.mp3", length: 209),
+            };
+            string[] expected = [.. files.Take(3).Select(file => file.Filename)];
+            if (caseName == "found-too-many")
+                files.AddRange(Enumerable.Range(0, 100).Select(i => TestHelpers.CreateSlFile($@"Music\ELO\Time Remixes\{i}.mp3")));
+            var other = new SearchResponse("Other", 1, true, 100, 0, [TestHelpers.CreateSlFile(@"Music\ELO\Time\Other.mp3")]);
+            var client = new MockSoulseekClient([other, new("Peer", 1, true, 100, 0, files)])
+            {
+                AnswersUserSearches = caseName is not ("no-answer" or "only-recent-browse" or "browsed-meanwhile"),
+            };
+            PeerDirectorySnapshot Listing(bool complete, params string[] names)
+                => new(directory, [.. names.Select(name => new PeerFileTarget(new("Peer", name), 1, null))], complete);
+            var source = new FakeDirectorySource(Listing(true, expected), caseName switch
+            {
+                "recent-browse" => [Listing(true, expected)],
+                "recent-browse-lacks-known-file" => [Listing(true, expected[1])],
+                "only-recent-browse" => [Listing(true, expected[1]), Listing(true, expected[1])],
+                "browsed-meanwhile" => [null, Listing(true, expected)],
+                _ => [],
+            });
+            using var searcher = new Searcher(client, TestHelpers.CreatePeerFailureTracker(), new DownloadEvents(), 10, 10, directorySource: source);
+            var job = new SearchJob(query);
+            await searcher.Search(job, new SearchSettings(), CancellationToken.None);
+            var found = caseName == "answer-lacks-known-file"
+                ? Listing(false, @"Music\ELO\Time\Gone.mp3")
+                : job.Session.FindDirectory(directory);
+            if (caseName == "only-recent-browse")
+                expected = [expected[1]];
+            if (caseName == "search-fails")
+                client.FailNextSearch();
+
+            var result = await searcher.RetrieveDirectory(directory, found, job, CancellationToken.None);
+
+            Assert.IsTrue(result.IsComplete);
+            CollectionAssert.AreEquivalent(expected, result.Files.Select(file => file.Filename).ToArray());
+            Assert.AreEqual(expectedPeerSearches, client.UserSearchCallCount);
+            Assert.AreEqual(expectedBrowses, source.BrowseCount);
+        }
+
+        [TestMethod]
+        public async Task RetrieveDirectory_SearchesForOneQueuedFolderAtATime()
+        {
+            var answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var client = new MockSoulseekClient([new("Peer", 1, true, 100, 0, [TestHelpers.CreateSlFile(@"Music\Album\One.mp3")])])
+            {
+                AnswersUserSearches = true,
+                BeforeSearchAsync = (_, _) => answer.Task,
+            };
+            using var searcher = new Searcher(client, TestHelpers.CreatePeerFailureTracker(), new DownloadEvents(), 10, 10);
+            var directory = new PeerDirectoryIdentity("Peer", @"Music\Album");
+            Task<PeerDirectorySnapshot> Retrieve(Job job)
+                => searcher.RetrieveDirectory(directory, new(directory, [], isComplete: false), job, CancellationToken.None);
+
+            var downloads = Enumerable.Range(0, 3)
+                .Select(_ => Retrieve(new RemoteDirectoryJob(new RemoteDirectorySource.PeerDirectory(directory)))).ToList();
+            Assert.AreEqual(1, client.UserSearchCallCount);
+            // Someone waiting to see a folder does not queue behind downloads.
+            var opened = Retrieve(new RetrieveFolderJob(directory));
+            Assert.AreEqual(2, client.UserSearchCallCount);
+
+            answer.SetResult();
+            var results = await Task.WhenAll([.. downloads, opened]);
+            Assert.IsTrue(results.All(result => result.Files.Count == 1));
+        }
+
+        private sealed class FakeDirectorySource(PeerDirectorySnapshot browsed, PeerDirectorySnapshot?[] recent) : IPeerDirectorySource
+        {
+            private readonly Queue<PeerDirectorySnapshot?> recent = new(recent);
+            public int BrowseCount { get; private set; }
+
+            public Task<PeerDirectorySnapshot?> FindRecentDirectoryAsync(PeerDirectoryIdentity directory, CancellationToken cancellationToken = default)
+                => Task.FromResult(recent.TryDequeue(out var listing) ? listing : null);
+
+            public Task<PeerDirectorySnapshot> RetrieveDirectoryAsync(PeerDirectoryIdentity directory, CancellationToken cancellationToken = default)
+            {
+                BrowseCount++;
+                return Task.FromResult(browsed);
+            }
+        }
+
+        [TestMethod]
+        [DataRow(@"@@abcde\Music\Guns N' Roses\(1987) Appetite, Disc 1", "music guns n roses 1987 appetite disc 1")]
+        [DataRow("Music/The Beatles/Café – Live", "music the *eatles café live")]
+        [DataRow("Musik\\Cafe\u0301 Musik", "musik")]
+        [DataRow("@@abcde", null)]
+        [DataRow(@"U\2", null)]
+        public void FolderSearch_UsesOnlyWordsEveryClientReadsAlike(string folderPath, string? expected)
+        {
+            var directory = new PeerDirectoryIdentity("Peer", folderPath);
+
+            var query = FolderSearch.QueryFor(directory);
+
+            Assert.AreEqual(expected, query?.SearchText);
+            if (query != null)
+                Assert.IsTrue(FolderSearch.AnyFindsWhole(directory, [query]));
         }
 
         [TestMethod]

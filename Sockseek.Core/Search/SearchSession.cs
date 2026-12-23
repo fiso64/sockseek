@@ -1,6 +1,7 @@
 using Sockseek.Api;
 using Sockseek.Core.Events;
 using Sockseek.Core.Models;
+using Sockseek.Core.PeerBrowsing;
 using Soulseek;
 
 namespace Sockseek.Core.Services;
@@ -14,6 +15,8 @@ public sealed class SearchSession
     private readonly List<SearchProjectionInput> rawResults = [];
     private readonly HashSet<(PeerPathKey Path, SearchResultVisibility Visibility)> resultKeys = [];
     private readonly HashSet<string> observedPeers = new(StringComparer.Ordinal);
+    // For each peer, the searches it answered with few enough files to have sent all of them.
+    private readonly Dictionary<string, List<SearchQuery>> wholeAnswers = new(StringComparer.Ordinal);
     private TimeProvider timeProvider;
     private int _revision;
     private int _publicFileCount;
@@ -74,7 +77,32 @@ public sealed class SearchSession
         }
     }
 
-    internal void AddResponse(SearchResponse response)
+    /// <summary>
+    /// The public files found in a peer's folder and its subfolders. Complete if one of the
+    /// peer's answers must have held them all.
+    /// </summary>
+    public PeerDirectorySnapshot FindDirectory(PeerDirectoryIdentity directory)
+    {
+        string root = directory.FolderPath.Replace('/', '\\');
+        lock (admissionGate)
+        {
+            var files = rawResults
+                .Where(result => result.Visibility == SearchResultVisibility.Public
+                    && result.Username == directory.Username
+                    && PeerBrowsePath.IsDescendant(result.Filename.Replace('/', '\\'), root))
+                .Select(result => result.ToFileCandidate().Target)
+                .ToArray();
+            bool whole = files.Length > 0
+                && wholeAnswers.TryGetValue(directory.Username, out var queries)
+                && FolderSearch.AnyFindsWhole(directory, queries);
+            return new(directory, files, whole);
+        }
+    }
+
+    internal void AddResponse(SearchResponse response) => AddResponse(response, unfilteredQuery: null);
+
+    /// <param name="unfilteredQuery">The search answered, if the response still has every file the peer sent.</param>
+    internal void AddResponse(SearchResponse response, SearchQuery? unfilteredQuery)
     {
         // Serialize result/completion notifications, including slow consumers,
         // independently of the short lock protecting readable session state.
@@ -88,6 +116,13 @@ public sealed class SearchSession
                     return;
                 if (response.Files.Count == 0 && response.LockedFiles.Count == 0)
                     return;
+
+                if (unfilteredQuery != null && response.FileCount + response.LockedFileCount < FolderSearch.WholeAnswerLimit)
+                {
+                    if (!wholeAnswers.TryGetValue(response.Username, out var queries))
+                        wholeAnswers[response.Username] = queries = [];
+                    queries.Add(unfilteredQuery);
+                }
 
                 revision = _revision;
                 // Use the same millisecond precision in live and retained facts.

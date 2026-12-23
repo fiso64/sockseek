@@ -445,7 +445,7 @@ internal sealed class LocalCliBackend
         if (sourceJobId.HasValue)
             stateStore.SetSourceJob(job.Id, sourceJobId.Value);
         job.EnsureDisplayId();
-        engine.Enqueue(job, settings, settingsAreFinal: settingsAreFinal);
+        engine.Enqueue(job, settings, sourceJobId, settingsAreFinal);
     }
 
     public Task<bool> CancelJobAsync(Guid jobId, CancellationToken ct = default)

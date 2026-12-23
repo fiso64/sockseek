@@ -98,18 +98,20 @@ public sealed class PeerBrowseProtocolException(string message, Exception? inner
     : IOException(message, innerException);
 
 /// <summary>
-/// Resolves one exact peer directory subtree. This requires a full peer browse:
-/// despite the protocol documentation, directory-content replies from clients
-/// including slskd and Sockseek contain only the named folder, with no inventory
-/// of child folders. Substituting GetDirectoryContentsAsync would silently omit
-/// descendants. Daemon execution reuses a shared artifact; local execution may
-/// retain only the requested subtree from the same full browse.
+/// Reads one exact peer directory subtree from the peer's full share list. Despite the
+/// protocol documentation, directory-content replies from clients including slskd and
+/// Sockseek contain only the named folder, with no inventory of child folders.
+/// Substituting GetDirectoryContentsAsync would silently omit descendants.
 /// </summary>
-// TODO: Investigate complete subtree discovery without a full browse, for example
-// through Soulseek searches targeted to one peer. Any alternative must preserve
-// complete subtree coverage and exact file identities.
 public interface IPeerDirectorySource
 {
+    /// <summary>The directory as of a recent browse, without asking the peer; null if there was none.</summary>
+    Task<PeerDirectorySnapshot?> FindRecentDirectoryAsync(
+        PeerDirectoryIdentity directory,
+        CancellationToken cancellationToken = default)
+        => Task.FromResult<PeerDirectorySnapshot?>(null);
+
+    /// <summary>Browses the peer.</summary>
     Task<PeerDirectorySnapshot> RetrieveDirectoryAsync(
         PeerDirectoryIdentity directory,
         CancellationToken cancellationToken = default);

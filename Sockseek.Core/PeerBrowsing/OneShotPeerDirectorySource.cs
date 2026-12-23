@@ -15,6 +15,8 @@ public sealed class OneShotPeerDirectorySource(IPeerBrowseTransport transport)
 {
     private readonly IPeerBrowseTransport transport = transport
         ?? throw new ArgumentNullException(nameof(transport));
+    // The transport holds a peer's whole share list in memory, as in PeerBrowseService.
+    private readonly SemaphoreSlim oneBrowse = new(1, 1);
 
     public async Task<PeerDirectorySnapshot> RetrieveDirectoryAsync(
         PeerDirectoryIdentity directory,
@@ -23,12 +25,15 @@ public sealed class OneShotPeerDirectorySource(IPeerBrowseTransport transport)
         ArgumentNullException.ThrowIfNull(directory);
         directory.RequireAdvertisedFolder();
         var sink = new RequestedDirectorySink(directory);
-        // A directory-content reply cannot establish complete subtree membership;
-        // see IPeerDirectorySource for the full-browse compatibility requirement.
-        await transport.ReceiveAsync(
-            directory.Username,
-            sink,
-            cancellationToken: cancellationToken).ConfigureAwait(false);
+        await oneBrowse.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await transport.ReceiveAsync(
+                directory.Username,
+                sink,
+                cancellationToken: cancellationToken).ConfigureAwait(false);
+        }
+        finally { oneBrowse.Release(); }
         return sink.Snapshot;
     }
 

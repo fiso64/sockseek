@@ -204,7 +204,8 @@ internal sealed class DiscoveryCoordinator
         {
             await context.ClientManager.WaitUntilReadyAsync(job.Cts!.Token);
             job.UpdateActivity(JobActivityPhase.RetrievingFolder);
-            job.Result = await context.Runtime.Searcher.RetrieveDirectory(job.Directory, job.Cts!.Token);
+            job.Result = await context.Runtime.Searcher.RetrieveDirectory(
+                job.Directory, FindInSearch(job, job.Directory) ?? new(job.Directory, [], isComplete: false), job, job.Cts!.Token);
             job.NewFilesFoundCount = job.ResultObserver?.Invoke(job.Result, job.Cts.Token)
                 ?? job.Result.Files.Count;
             job.RetrievalOutcome = FolderRetrievalOutcome.Completed;
@@ -498,16 +499,11 @@ internal sealed class DiscoveryCoordinator
         int count = 0;
         try
         {
-            async Task<int> CompleteFolder()
-            {
-                rfJob.UpdateActivity(JobActivityPhase.RetrievingFolder);
-                var snapshot = await context.Runtime.Searcher.RetrieveDirectory(rfJob.Directory, retrievalToken);
-                rfJob.Result = snapshot;
-                if (parentJob is SearchJob searchJob) searchJob.RecordRetrievedDirectory(snapshot);
-                return Searcher.ApplyDirectorySnapshot(folder, snapshot);
-            }
-
-            count = await context.Runtime.Slots.WithPeerRequestSlotAsync(retrievalToken, CompleteFolder);
+            var found = FindInSearch(parentJob, rfJob.Directory) is { IsComplete: true } whole ? whole : folder.Directory;
+            var snapshot = await context.Runtime.Searcher.RetrieveDirectory(rfJob.Directory, found, rfJob, retrievalToken);
+            rfJob.Result = snapshot;
+            if (parentJob is SearchJob searchJob) searchJob.RecordRetrievedDirectory(snapshot);
+            count = Searcher.ApplyDirectorySnapshot(folder, snapshot);
             rfJob.NewFilesFoundCount = count;
             rfJob.RetrievalOutcome = FolderRetrievalOutcome.Completed;
             JobOutcomeCommitter.Commit(rfJob, JobOutcome.Done());
@@ -549,6 +545,10 @@ internal sealed class DiscoveryCoordinator
             context.Events.RaiseJobExecutionCompleted(rfJob);
         }
     }
+
+    // The job's own search, or the search whose results it was started from.
+    private PeerDirectorySnapshot? FindInSearch(Job job, PeerDirectoryIdentity directory)
+        => (job.SearchObservationSession ?? context.Jobs.GetSource(job)?.SearchObservationSession)?.FindDirectory(directory);
 
     private JobOutcome CommitFolderRetrievalFailure(RetrieveFolderJob job, Exception exception)
     {

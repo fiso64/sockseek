@@ -29,6 +29,9 @@ internal sealed class DownloadJobTracker
         .OrderBy(job => job.DisplayId)
         .ToList();
 
+    /// <summary>The job whose results this one was started from, while both are here.</summary>
+    public Job? GetSource(Job job) => sourceJobIds.TryGetValue(job.Id, out var sourceId) ? GetJob(sourceId) : null;
+
     public void AssociateSource(Guid jobId, Guid sourceJobId)
         => sourceJobIds[jobId] = sourceJobId;
 

@@ -39,6 +39,9 @@ namespace Tests.ClientTests
         public int ConnectCallCount;
         public int SearchCallCount;
         public int DownloadCallCount;
+        public int UserSearchCallCount;
+        /// <summary>Whether peers answer searches sent to them alone. Without an answer, folders are browsed.</summary>
+        public bool AnswersUserSearches { get; set; }
         public int BrowseCallCount;
         public int DownloadCallCountAtFirstBrowse = -1;
         public Action? BrowseStarted;
@@ -259,7 +262,7 @@ namespace Tests.ClientTests
 
         public override async Task<Search> SearchAsync(SearchQuery query, Action<SearchResponse> responseHandler, SearchScope? scope = null, int? token = null, SearchOptions? options = null, CancellationToken? cancellationToken = null)
         {
-            if (SearchHandler != null)
+            if (SearchHandler != null && scope?.Type != SearchScopeType.User)
                 return await SearchHandler(query, responseHandler, options ?? new SearchOptions(), cancellationToken ?? CancellationToken.None);
 
             return (await SearchAsyncInternal(query, responseHandler, scope, token, options, cancellationToken)).Search;
@@ -267,7 +270,8 @@ namespace Tests.ClientTests
 
         private async Task<(Search Search, IReadOnlyCollection<SearchResponse> Responses)> SearchAsyncInternal(SearchQuery query, Action<SearchResponse>? responseHandler, SearchScope? scope = null, int? token = null, SearchOptions? options = null, CancellationToken? cancellationToken = null)
         {
-            Interlocked.Increment(ref SearchCallCount);
+            bool toOneUser = scope?.Type == SearchScopeType.User;
+            Interlocked.Increment(ref toOneUser ? ref UserSearchCallCount : ref SearchCallCount);
             if (BeforeSearchAsync != null)
                 await BeforeSearchAsync(query, cancellationToken ?? CancellationToken.None);
 
@@ -311,6 +315,8 @@ namespace Tests.ClientTests
             foreach (var user in index)
             {
                 ct.ThrowIfCancellationRequested();
+                if (toOneUser && (!AnswersUserSearches || !scope!.Subjects.Contains(user.Username)))
+                    continue;
 
                 var matchingFiles = new List<Soulseek.File>();
 

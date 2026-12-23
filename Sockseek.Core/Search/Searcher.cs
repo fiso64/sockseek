@@ -24,6 +24,7 @@ public partial class Searcher : IDisposable
     private readonly SearchEvents searchEvents;
     private readonly RateLimitedSemaphore rateSemaphore;
     private readonly SemaphoreSlim concurrencySemaphore;
+    private readonly SemaphoreSlim folderSearchTurn = new(1, 1);
     private readonly TimeProvider timeProvider;
     private readonly IPeerDirectorySource directorySource;
     private readonly ILoggerFactory loggerFactory;
@@ -67,6 +68,7 @@ public partial class Searcher : IDisposable
         client.StateChanged -= OnClientStateChanged;
         rateSemaphore.Dispose();
         concurrencySemaphore.Dispose();
+        folderSearchTurn.Dispose();
         GC.SuppressFinalize(this);
     }
 
@@ -159,11 +161,15 @@ public partial class Searcher : IDisposable
             try
             {
                 if (job.DefaultFileProjection == null && job.DefaultFolderProjection == null)
-                    await RunSearchAttempt(SearchQuery.FromText(job.QueryText), Options(search.SearchTimeout),
-                        session.AddResponse, ct, activityJob, onSearch);
+                {
+                    var query = SearchQuery.FromText(job.QueryText);
+                    await RunSearchAttempt(query, Options(search.SearchTimeout),
+                        response => session.AddResponse(response, query), ct, activityJob, onSearch);
+                }
                 else
                     await RunSearchAttempts(job.NetworkQuery, session, OptionsForAttempt,
-                        session.AddResponse, search, ct, activityJob, onSearch);
+                        (attempt, response) => session.AddResponse(response, attempt.WildcardMatch == null ? attempt.Query : null),
+                        search, ct, activityJob, onSearch);
             }
             finally { if (queued) concurrencySemaphore.Release(); }
 
@@ -254,7 +260,7 @@ public partial class Searcher : IDisposable
         await concurrencySemaphore.WaitAsync(ct);
         try
         {
-            await RunSearchAttempts(song.Query, session, OptionsForAttempt, OnSongResponse, search, ct, song, onSearch);
+            await RunSearchAttempts(song.Query, session, OptionsForAttempt, (_, response) => OnSongResponse(response), search, ct, song, onSearch);
         }
         finally
         {
@@ -334,7 +340,7 @@ public partial class Searcher : IDisposable
 
         job.UpdateActivity(JobActivityPhase.WaitingForSearchConcurrency);
         await concurrencySemaphore.WaitAsync(ct);
-        try { await RunSearchAttempts(job.Query, session, OptionsForAttempt, session.AddResponse, search, ct, ownerJob: job); }
+        try { await RunSearchAttempts(job.Query, session, OptionsForAttempt, (_, response) => session.AddResponse(response), search, ct, ownerJob: job); }
         finally
         {
             progress.Flush();
@@ -418,17 +424,70 @@ public partial class Searcher : IDisposable
     // ── folder browse ────────────────────────────────────────────────────────
 
     /// <summary>
-    /// Retrieves one exact peer directory into a Sockseek-owned snapshot. This
-    /// boundary deliberately creates no album query or search response.
+    /// Retrieves every public file in a peer's folder and its subfolders. A full browse
+    /// transfers the peer's whole share list, so it is the last resort after the search
+    /// that found the folder, shares browsed recently, and a search sent to that peer.
     /// </summary>
-    public Task<PeerDirectorySnapshot> RetrieveDirectory(
-        PeerDirectoryIdentity directory,
-        CancellationToken? ct = null)
+    /// <param name="found">What is known of the folder. An answer without all of these files is not used.</param>
+    /// <param name="job">The job that shows the progress.</param>
+    public async Task<PeerDirectorySnapshot> RetrieveDirectory(
+        PeerDirectoryIdentity directory, PeerDirectorySnapshot found, Job job, CancellationToken ct)
     {
-        ArgumentNullException.ThrowIfNull(directory);
-        return directorySource.RetrieveDirectoryAsync(
-            directory,
-            ct ?? CancellationToken.None);
+        const string fromRecentBrowse = "folder files taken from recently browsed shares";
+        directory.RequireAdvertisedFolder();
+        if (found.IsComplete)
+            return Retrieved(found, "folder files taken from the search results");
+        if (await directorySource.FindRecentDirectoryAsync(directory, ct) is { } recent && HasFoundFiles(recent))
+            return Retrieved(recent, fromRecentBrowse);
+
+        if (found.Files.Count < FolderSearch.WholeAnswerLimit && FolderSearch.QueryFor(directory) is { } query)
+        {
+            var searched = await SearchPeerForDirectory(directory, query, job, ct);
+            if (searched.IsComplete && HasFoundFiles(searched))
+                return Retrieved(searched, "folder files found by searching the peer");
+        }
+
+        // Shares browsed recently, perhaps by another job meanwhile, are not browsed again.
+        if (await directorySource.FindRecentDirectoryAsync(directory, ct) is { } listing)
+            return Retrieved(listing, fromRecentBrowse);
+        return Retrieved(await directorySource.RetrieveDirectoryAsync(directory, ct), "folder files found by browsing the peer");
+
+        bool HasFoundFiles(PeerDirectorySnapshot answer)
+            => answer.Files.Count > 0
+                && !found.Files.Select(file => file.Filename)
+                    .Except(answer.Files.Select(file => file.Filename), StringComparer.Ordinal).Any();
+
+        PeerDirectorySnapshot Retrieved(PeerDirectorySnapshot result, string decision)
+        {
+            DownloadLogMessages.JobDecision(logger, job.Id, decision, result.Files.Count);
+            return result;
+        }
+    }
+
+    /// <summary>What a search sent to the peer finds of a folder. A failed search finds nothing.</summary>
+    private async Task<PeerDirectorySnapshot> SearchPeerForDirectory(
+        PeerDirectoryIdentity directory, SearchQuery query, Job job, CancellationToken ct)
+    {
+        var answer = new SearchSession(job.Id, timeProvider);
+        // Folders to download take turns. All of them waiting for the server's rate limit at
+        // once would hold up every other search. Someone waiting to see a folder goes ahead.
+        bool queued = job is not RetrieveFolderJob { SemanticRole: JobSemanticRole.UserRoot };
+        if (queued)
+        {
+            job.UpdateActivity(JobActivityPhase.WaitingForSearchConcurrency);
+            await folderSearchTurn.WaitAsync(ct);
+        }
+        try
+        {
+            await RunSearchAttempt(query, FolderSearch.Options, response => answer.AddResponse(response, query), ct, job,
+                phase: JobActivityPhase.RetrievingFolder, scope: SearchScope.User(directory.Username));
+        }
+        catch (Exception exception) when (!ct.IsCancellationRequested)
+        {
+            DownloadLogMessages.FolderSearchFailed(logger, exception, job.Id);
+        }
+        finally { if (queued) folderSearchTurn.Release(); }
+        return answer.FindDirectory(directory);
     }
 
     /// <summary>
@@ -661,7 +720,7 @@ public partial class Searcher : IDisposable
 
     private async Task RunSearchAttempts(SongQuery query, SearchSession session,
         Func<SearchAttempt, SearchOptions> getSearchOptions,
-        Action<SearchResponse> responseHandler, SearchSettings search,
+        Action<SearchAttempt, SearchResponse> responseHandler, SearchSettings search,
         CancellationToken ct, Job ownerJob, Action? onSearch = null)
     {
         var batches = SearchAttemptPlanner.Create(query, search);
@@ -676,13 +735,14 @@ public partial class Searcher : IDisposable
             await Task.WhenAll(batches[i].Select(attempt => RunSearchAttempt(
                 attempt.Query,
                 getSearchOptions(attempt),
-                responseHandler, ct, ownerJob, onSearch,
+                response => responseHandler(attempt, response), ct, ownerJob, onSearch,
                 attempt.WildcardMatch == null ? JobActivityPhase.Searching : JobActivityPhase.SearchingWildcards)));
         }
     }
 
     private async Task RunSearchAttempt(SearchQuery query, SearchOptions options, Action<SearchResponse> responseHandler,
-        CancellationToken ct, Job ownerJob, Action? onSearch = null, JobActivityPhase phase = JobActivityPhase.Searching)
+        CancellationToken ct, Job ownerJob, Action? onSearch = null, JobActivityPhase phase = JobActivityPhase.Searching,
+        SearchScope? scope = null)
     {
         while (true)
         {
@@ -710,7 +770,7 @@ public partial class Searcher : IDisposable
             try
             {
                 await SoulseekSearchRunner.RunAsync(client, query, options, responseHandler, ct, logger,
-                    ownerJob.UseWishlistSearch ? SearchScope.Wishlist : null);
+                    scope ?? (ownerJob.UseWishlistSearch ? SearchScope.Wishlist : null));
             }
             catch (Exception) when (!ct.IsCancellationRequested && ConnectionWasLost(lossesBefore))
             {

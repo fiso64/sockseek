@@ -63,8 +63,12 @@ internal sealed class RemoteDirectoryDownloadExecutor
 
         job.BeginDirectoryResolution();
         job.UpdateActivity(JobActivityPhase.RetrievingFolder);
-        var snapshot = await context.Runtime.Slots.WithPeerRequestSlotAsync(job.Cts!.Token,
-            () => context.Runtime.Searcher.RetrieveDirectory(peer.Directory, job.Cts!.Token));
+        // An answer that spells the excluded files differently would download them.
+        var excluded = new PeerDirectorySnapshot(
+            peer.Directory,
+            [.. peer.ExcludedFilenames.Select(filename => new PeerFileTarget(new(peer.Directory.Username, filename), null, null))],
+            isComplete: false);
+        var snapshot = await context.Runtime.Searcher.RetrieveDirectory(peer.Directory, excluded, job, job.Cts!.Token);
         job.ResolvedDirectory = snapshot;
         // A complete directory with every file explicitly deselected is valid
         // empty work, not a failed download. Incomplete/empty peer responses still

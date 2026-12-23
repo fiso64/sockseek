@@ -92,8 +92,8 @@ internal sealed class WorkSlot(SemaphoreSlim pool) : IDisposable
 /// </para>
 /// <para>
 /// Peer-request slots bound what is being asked of peers at once: a file
-/// request until the peer accepts or queues it, and a folder listing. Nothing
-/// holds one while it waits in a peer's queue or receives a file. Peers pace
+/// request until the peer accepts or queues it. Nothing holds one while it
+/// waits in a peer's queue, receives a file or retrieves a folder. Peers pace
 /// that, as in other Soulseek clients. Files are asked for in the order they
 /// were started, so one chosen later is asked for after those before it.
 /// </para>
@@ -114,13 +114,6 @@ internal sealed class DownloadSlots(int concurrentJobs) : IDisposable
 
     /// <summary>Lists' passes over the disk take turns; they wait for no peer and no connection.</summary>
     public WorkSlot NewDiskPassSlot() => new(diskPasses);
-
-    public async Task<T> WithPeerRequestSlotAsync<T>(CancellationToken cancellationToken, Func<Task<T>> action)
-    {
-        using var slot = NewPeerRequestSlot();
-        await slot.AcquireAsync(cancellationToken).ConfigureAwait(false);
-        return await action().ConfigureAwait(false);
-    }
 
     /// <summary>
     /// Runs <paramref name="action"/> for every file of one folder at once, so

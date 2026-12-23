@@ -260,9 +260,9 @@ These apply when Sockseek searches for a song, album or list and picks the files
                                 Spotify/Bandcamp inputs automatically set album-track-count
                                 to n+.
 
---[no-]browse-folder            Automatically browse user shares to get all files in the
-                                selected album folder (default: on). When off, only the files
-                                found by the search are downloaded, and album track counts and
+--[no-]browse-folder            Automatically look up all files in the selected album folder
+                                (default: on). When off, only the files found by the search
+                                are downloaded, and album track counts and
                                 --strict-album-quality are checked against those files alone.
                                 A folder can then be rejected for too few tracks although it
                                 has enough, or accepted although it has too many.

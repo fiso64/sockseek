@@ -45,6 +45,9 @@ internal static partial class DownloadLogMessages
     [LoggerMessage(3023, LogLevel.Debug, "Search for job {JobId} repeats after a Soulseek connection loss")]
     internal static partial void SearchRepeatedAfterConnectionLoss(ILogger logger, Guid jobId);
 
+    [LoggerMessage(3025, LogLevel.Debug, "Searching the peer for a folder failed for job {JobId}")]
+    internal static partial void FolderSearchFailed(ILogger logger, Exception exception, Guid jobId);
+
     [LoggerMessage(3010, LogLevel.Error, "Remote folder completion failed for directory hash {DirectoryHash}")]
     internal static partial void FolderCompletionFailed(ILogger logger, Exception exception, string directoryHash);
 

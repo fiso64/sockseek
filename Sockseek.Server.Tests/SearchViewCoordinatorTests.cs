@@ -1093,7 +1093,7 @@ public sealed class SearchViewCoordinatorTests
             {
                 var supervisor = app.Services.GetRequiredService<EngineSupervisor>();
                 var views = app.Services.GetRequiredService<SearchViewCoordinator>();
-                JobSummaryDto job = await supervisor.Submissions.SubmitJobAsync(new SearchJobDraftDto("Folder"), null, CancellationToken.None);
+                JobSummaryDto job = await supervisor.Submissions.SubmitJobAsync(new SearchJobDraftDto("Folder txt"), null, CancellationToken.None);
                 Action<SearchResponse> receive = await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
                 SearchViewSummaryDto original = (await views.CreateAsync(job.JobId, new(), CancellationToken.None))!;
                 long revision = await PublishAsync(views, original.ViewId, () => receive(Response("peer", [File(@"Folder\Root.txt")])));
@@ -2471,7 +2471,7 @@ public sealed class SearchViewCoordinatorTests
             await app.StartAsync();
             EngineSupervisor supervisor = app.Services.GetRequiredService<EngineSupervisor>();
             JobSummaryDto job = await supervisor.Submissions.SubmitJobAsync(
-                new SearchJobDraftDto("Folder"), null, CancellationToken.None);
+                new SearchJobDraftDto("Folder txt"), null, CancellationToken.None);
             Action<SearchResponse> receive = await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
             SearchViewCoordinator views = app.Services.GetRequiredService<SearchViewCoordinator>();
             SearchViewSummaryDto view = (await views.CreateAsync(job.JobId,
@@ -2727,7 +2727,8 @@ internal class ControllableSearchClientProxy : DispatchProxy
     {
         Action<SearchResponse> handler = args.OfType<Action<SearchResponse>>().Single();
         CancellationToken cancellationToken = args.OfType<CancellationToken>().LastOrDefault();
-        if (Search != null)
+        // Peers leave searches sent to them alone unanswered, so folders are browsed.
+        if (Search != null && args.OfType<SearchScope>().SingleOrDefault()?.Type != SearchScopeType.User)
             await Search(handler, cancellationToken);
         return null!;
     }

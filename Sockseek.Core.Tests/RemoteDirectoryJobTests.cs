@@ -190,6 +190,33 @@ public sealed class RemoteDirectoryJobTests
     }
 
     [TestMethod]
+    [DataRow(true, 0)]
+    [DataRow(false, 1)]
+    public async Task RetrieveFolder_UsesTheResultsOfTheSearchItWasStartedFrom(bool startedFromSearch, int expectedPeerSearches)
+    {
+        var client = new MockSoulseekClient([new Soulseek.SearchResponse("Peer", 1, true, 100, 0,
+            [TestHelpers.CreateSlFile(@"Music\Album\CD1\One.mp3"), TestHelpers.CreateSlFile(@"Music\Album\CD2\Two.mp3")])])
+        { AnswersUserSearches = true };
+        var engineSettings = new EngineSettings { Username = "test", Password = "test" };
+        await using var engine = new DownloadEngine(engineSettings, TestHelpers.CreateMockClientManager(client, engineSettings));
+        var search = new SearchJob("album");
+        var searched = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        engine.Events.JobExecutionCompleted += change => { if (change.Job.Id == search.Id) searched.TrySetResult(); };
+        engine.Enqueue(search, new DownloadSettings());
+        Task running = engine.RunAsync(CancellationToken.None);
+        await searched.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var retrieval = new RetrieveFolderJob(new PeerDirectoryIdentity("Peer", @"Music\Album"));
+        engine.Enqueue(retrieval, new DownloadSettings(), startedFromSearch ? search.Id : null);
+        engine.CompleteEnqueue();
+        await running.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.AreEqual(2, retrieval.Result?.Files.Count);
+        Assert.AreEqual(expectedPeerSearches, client.UserSearchCallCount);
+        Assert.AreEqual(0, client.BrowseCallCount);
+    }
+
+    [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
     public async Task PeerDirectorySource_TransfersOnlyNonExcludedFiles(bool excludeAll)

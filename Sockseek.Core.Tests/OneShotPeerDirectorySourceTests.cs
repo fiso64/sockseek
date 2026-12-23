@@ -35,6 +35,39 @@ public sealed class OneShotPeerDirectorySourceTests
         Assert.AreEqual("Root/Mu\0sic/Sub\n\\song\u001B.mp3", snapshot.Files.Single().Filename);
     }
 
+    [TestMethod]
+    public async Task BrowsesOnePeerAtATime()
+    {
+        var transport = new GatedTransport();
+        var source = new OneShotPeerDirectorySource(transport);
+
+        Task first = source.RetrieveDirectoryAsync(new PeerDirectoryIdentity("First", "Music"));
+        Task second = source.RetrieveDirectoryAsync(new PeerDirectoryIdentity("Second", "Music"));
+        CollectionAssert.AreEqual(new[] { "First" }, transport.Started.ToArray());
+
+        transport.Release.SetResult();
+        await Task.WhenAll(first, second);
+        CollectionAssert.AreEqual(new[] { "First", "Second" }, transport.Started.ToArray());
+    }
+
+    private sealed class GatedTransport : IPeerBrowseTransport
+    {
+        public List<string> Started { get; } = [];
+        public TaskCompletionSource Release { get; } = new();
+
+        public async Task ReceiveAsync(
+            string username,
+            IPeerBrowseRowSink sink,
+            Action<PeerBrowseTransportProgress>? transportProgress = null,
+            Action<PeerBrowseIndexProgress>? indexProgress = null,
+            CancellationToken cancellationToken = default)
+        {
+            Started.Add(username);
+            await Release.Task;
+            await sink.CompleteAsync(cancellationToken);
+        }
+    }
+
     private sealed class FixtureTransport : IPeerBrowseTransport
     {
         public async Task ReceiveAsync(
