@@ -273,7 +273,7 @@ test('a filtered File Search subfolder includes filtered-out files independently
   await daemon.command('staged-search');
   await page.goto('/jobs');
   await chooseFileSearch(page);
-  await page.locator('#global-search-simple').fill('Fixture');
+  await page.locator('#global-search-simple').fill('Fixture txt');
   await page.locator('#global-search-simple').press('Enter');
   await expect(page.locator('.folder-file-row')).toHaveCount(2);
   await page.getByRole('button', { name: 'Load all files in this folder' }).click();
@@ -1746,7 +1746,7 @@ test('retrieves complete folder contents with retry while preserving selection',
   await page.goto('/jobs');
   expect(await page.evaluate(() => typeof crypto.randomUUID)).toBe('undefined');
   await chooseFileSearch(page);
-  await page.locator('#global-search-simple').fill('Fixture');
+  await page.locator('#global-search-simple').fill('Fixture txt');
   await page.locator('#global-search-simple').press('Enter');
   await expect(page.locator('.folder-file-row')).toHaveCount(2);
   expect(childPageRequests).toBe(0);
@@ -1834,7 +1834,7 @@ test('downloads a File Search subfolder with a path rule that follows live arriv
   });
   await page.goto('/jobs');
   await chooseFileSearch(page);
-  await page.locator('#global-search-simple').fill('Fixture');
+  await page.locator('#global-search-simple').fill('Fixture txt');
   await page.locator('#global-search-simple').press('Enter');
   await expect(page.locator('.folder-file-row')).toHaveCount(2);
   await page.getByRole('button', { name: 'Load all files in this folder', exact: true }).click();
@@ -2070,7 +2070,7 @@ test('retrieves selected folders with R and downloads only with Ctrl+Enter', asy
   await daemon.command('directory-selection-search');
   await page.goto('/jobs');
   await chooseFileSearch(page);
-  await page.locator('#global-search-simple').fill('Fixture');
+  await page.locator('#global-search-simple').fill('Fixture txt');
   await page.locator('#global-search-simple').press('Enter');
   const folder = page.locator('.folder-item-card');
   await expect(folder.locator('.folder-file-row')).toHaveCount(2);

@@ -179,7 +179,9 @@ public class SoulseekClientProxy : DispatchProxy
         LastSearchOptions = args.OfType<SearchOptions>().SingleOrDefault();
         var handler = args.OfType<Action<SearchResponse>>().Single();
         var cancellationToken = args.OfType<CancellationToken>().LastOrDefault();
-        if (SearchHandler is not null) await SearchHandler(args.OfType<SearchQuery>().Single().SearchText, handler, cancellationToken);
+        // Peers leave searches sent to them alone unanswered, so folders are browsed.
+        if (SearchHandler is not null && args.OfType<SearchScope>().SingleOrDefault()?.Type != SearchScopeType.User)
+            await SearchHandler(args.OfType<SearchQuery>().Single().SearchText, handler, cancellationToken);
         return null!;
     }
 
