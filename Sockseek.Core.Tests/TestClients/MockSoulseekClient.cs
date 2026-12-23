@@ -2,14 +2,13 @@ using Sockseek.Core;
 using System.Collections.Concurrent;
 using Sockseek.Core.Services;
 using Sockseek.Core.Models;
-using Sockseek.Core.PeerBrowsing;
 using Sockseek.Core.Sharing;
 using Soulseek;
 using Soulseek.Diagnostics;
 
 namespace Tests.ClientTests
 {
-    public class MockSoulseekClient : UnsupportedSoulseekClient, IPeerDirectorySource
+    public class MockSoulseekClient : UnsupportedSoulseekClient
     {
         public override IReadOnlyCollection<Transfer> Downloads => throw new NotImplementedException();
 
@@ -52,7 +51,6 @@ namespace Tests.ClientTests
 
         public Action<long, long>? AfterDownloadProgress;
         public Action<Stream>? DownloadStreamOpened;
-        public bool BrowseReturnsBasenames { get; set; }
         public BrowseResponse? BrowseResponseOverride { get; set; }
         public long? BrowseProgressSize { get; set; }
         public bool IsDisposed { get; private set; }
@@ -106,7 +104,23 @@ namespace Tests.ClientTests
             state = initialState;
         }
 
+        // Where the shared folder is on disk; empty when files are shared under their local paths.
+        private string sharedParent = "";
+
+        /// <summary>Shares a folder as peers do, under its own name rather than its local path.</summary>
+        public static MockSoulseekClient FromSharedFolder(string folder)
+            => FromLocalPaths(useTags: false, Path.GetDirectoryName(folder)!, [folder]);
+
+        /// <summary>The path a local file or folder is shared as.</summary>
+        public string SharedPath(string localPath) => ToSharedPath(sharedParent, localPath);
+
+        private static string ToSharedPath(string sharedParent, string localPath)
+            => (sharedParent.Length == 0 ? localPath : Path.GetRelativePath(sharedParent, localPath)).Replace('/', '\\');
+
         public static MockSoulseekClient FromLocalPaths(bool useTags, params string[] localPaths)
+            => FromLocalPaths(useTags, sharedParent: "", localPaths);
+
+        private static MockSoulseekClient FromLocalPaths(bool useTags, string sharedParent, string[] localPaths)
         {
             var files = localPaths.SelectMany(path =>
                 System.IO.Directory.Exists(path)
@@ -144,7 +158,7 @@ namespace Tests.ClientTests
 
                     return new Soulseek.File(
                         i + 1,
-                        path.Replace('/', '\\'),
+                        ToSharedPath(sharedParent, path),
                         new FileInfo(path).Length,
                         Path.GetExtension(path),
                         attributeList: attributes
@@ -163,7 +177,7 @@ namespace Tests.ClientTests
                 )
             };
 
-            return new MockSoulseekClient(index);
+            return new MockSoulseekClient(index) { sharedParent = sharedParent };
         }
 
 
@@ -228,7 +242,7 @@ namespace Tests.ClientTests
                     g.Key.Replace('/', '\\'), // Soulseek ALWAYS returns paths with separator \, regardless of OS.
                     g.Select(f => new Soulseek.File(
                         f.Code,
-                        BrowseReturnsBasenames ? Path.GetFileName(f.Filename.Replace('/', '\\')) : f.Filename.Replace('/', '\\'),
+                        f.Filename.Replace('/', '\\'),
                         f.Size,
                         f.Extension,
                         f.Attributes
@@ -236,16 +250,6 @@ namespace Tests.ClientTests
                 ));
 
             return new BrowseResponse(directories);
-        }
-
-        public async Task<PeerDirectorySnapshot> RetrieveDirectoryAsync(
-            PeerDirectoryIdentity directory,
-            CancellationToken cancellationToken = default)
-        {
-            var response = await BrowseAsync(
-                directory.Username,
-                cancellationToken: cancellationToken).ConfigureAwait(false);
-            return PeerDirectorySnapshotFactory.FromBrowseResponse(directory, response);
         }
 
         public override Task<(Search Search, IReadOnlyCollection<SearchResponse> Responses)> SearchAsync(SearchQuery query, SearchScope? scope = null, int? token = null, SearchOptions? options = null, CancellationToken? cancellationToken = null)
@@ -416,7 +420,7 @@ namespace Tests.ClientTests
             if (username == "local")
             {
                 // For local user, try to find the actual file in the filesystem
-                sourceFilePath = Path.GetFullPath(Utils.GetAsPathSlsk(remoteFilename));
+                sourceFilePath = Path.GetFullPath(Path.Combine(sharedParent, Utils.GetAsPathSlsk(remoteFilename)));
                 if (!System.IO.File.Exists(sourceFilePath))
                 {
                     throw new FileNotFoundException($"Local file {sourceFilePath} not found");

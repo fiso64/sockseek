@@ -49,7 +49,6 @@ public partial class Searcher : IDisposable
         this.searchEvents = searchEvents ?? new SearchEvents();
         this.timeProvider = timeProvider ?? TimeProvider.System;
         this.directorySource = directorySource
-            ?? client as IPeerDirectorySource
             ?? MissingPeerDirectorySource.Instance;
         this.loggerFactory = loggerFactory ?? NullLoggerFactory.Instance;
         logger = this.loggerFactory.CreateLogger<Searcher>();
@@ -432,50 +431,6 @@ public partial class Searcher : IDisposable
             ct ?? CancellationToken.None);
     }
 
-    // Appends any new files found in the remote folder to folder.Files.
-    // Returns the number of newly added files.
-    public async Task<int> CompleteFolder(AlbumFolder folder, CancellationToken? ct = null)
-    {
-        int newFiles = 0;
-        try
-        {
-            PeerDirectorySnapshot snapshot;
-            try
-            {
-                snapshot = await RetrieveDirectory(folder.DirectoryIdentity, ct);
-            }
-            catch (OperationCanceledException) { throw; }
-            catch (Exception e)
-            {
-                DownloadLogMessages.FolderCompletionFailed(
-                    logger,
-                    e,
-                    DirectoryHash(folder));
-                return 0;
-            }
-
-            newFiles = ApplyDirectorySnapshot(folder, snapshot);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            DownloadLogMessages.FolderCompletionFailed(
-                logger,
-                ex,
-                DirectoryHash(folder));
-        }
-        return newFiles;
-    }
-
-    private static string DirectoryHash(AlbumFolder folder)
-        => LogIdentity.Hash(
-            folder.DirectoryIdentity.Username
-            + "\0"
-            + folder.DirectoryIdentity.FolderPath);
-
     /// <summary>
     /// Associates a generic retrieval result back with an album candidate. The
     /// retrieval snapshot itself remains free of album evidence.
@@ -518,17 +473,6 @@ public partial class Searcher : IDisposable
 
         folder.IsFullyRetrieved = snapshot.IsComplete;
         return added;
-    }
-
-    internal static string GetBrowseFilePath(string dir, string filename)
-    {
-        string normalizedDir = dir.Replace('/', '\\').TrimEnd('\\');
-        string normalizedFilename = filename.Replace('/', '\\');
-
-        if (normalizedDir.Length == 0 || normalizedFilename.StartsWith(normalizedDir + "\\", StringComparison.Ordinal))
-            return normalizedFilename;
-
-        return normalizedDir + "\\" + normalizedFilename.TrimStart('\\');
     }
 
     // ── query inference ───────────────────────────────────────────────────────

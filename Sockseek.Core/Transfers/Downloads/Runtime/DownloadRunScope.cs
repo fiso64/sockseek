@@ -100,7 +100,6 @@ internal sealed class DownloadRunScope : IDisposable, IAsyncDisposable
         await clientManager.WaitUntilReadyAsync(ct);
         var client = clientManager.Client ?? throw new InvalidOperationException("Soulseek client is not available after login.");
         IPeerDirectorySource effectiveDirectorySource = directorySource
-            ?? client as IPeerDirectorySource
             ?? new OneShotPeerDirectorySource(new SoulseekPeerBrowseTransport(clientManager));
         searcher = new Searcher(
             client,

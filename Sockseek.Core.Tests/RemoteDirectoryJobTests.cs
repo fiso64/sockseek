@@ -167,9 +167,9 @@ public sealed class RemoteDirectoryJobTests
         Directory.CreateDirectory(nested);
         string sourceFile = Path.Combine(nested, "File.bin");
         await File.WriteAllBytesAsync(sourceFile, [1, 2, 3, 4]);
-        var client = MockSoulseekClient.FromLocalPaths(useTags: false, sourceRoot);
+        var client = MockSoulseekClient.FromSharedFolder(sourceRoot);
         var job = new RemoteDirectoryJob(new RemoteDirectorySource.PeerDirectory(
-            new PeerDirectoryIdentity("local", selected.Replace('/', '\\'))));
+            new PeerDirectoryIdentity("local", client.SharedPath(selected))));
 
         try
         {
@@ -204,11 +204,11 @@ public sealed class RemoteDirectoryJobTests
             string retained = Path.Combine(selected, "Retained.bin");
             await File.WriteAllBytesAsync(excluded, [1, 2]);
             await File.WriteAllBytesAsync(retained, [3, 4]);
-            var client = MockSoulseekClient.FromLocalPaths(useTags: false, sourceRoot);
-            var exclusions = new List<string> { excluded.Replace('/', '\\') };
-            if (excludeAll) exclusions.Add(retained.Replace('/', '\\'));
+            var client = MockSoulseekClient.FromSharedFolder(sourceRoot);
+            var exclusions = new List<string> { client.SharedPath(excluded) };
+            if (excludeAll) exclusions.Add(client.SharedPath(retained));
             var job = new RemoteDirectoryJob(new RemoteDirectorySource.PeerDirectory(
-                new PeerDirectoryIdentity("local", selected.Replace('/', '\\')), exclusions));
+                new PeerDirectoryIdentity("local", client.SharedPath(selected)), exclusions));
 
             await Run(job, client, output);
 

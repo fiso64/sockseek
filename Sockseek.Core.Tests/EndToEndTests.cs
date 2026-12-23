@@ -395,13 +395,13 @@ namespace Tests.EndToEnd
                 await File.WriteAllBytesAsync(Path.Combine(nestedFolder, "file.bin"), [4, 5, 6]);
                 await File.WriteAllBytesAsync(Path.Combine(musicRoot, "Test Artist - First Song.mp3"), TestHelpers.EmptyMp3Bytes);
                 await File.WriteAllTextAsync(csvPath, "artist,title\nTest Artist,First Song\n");
-                await File.WriteAllTextAsync(listPath, $"\"{csvPath}\"\n\"slsk://local/{remoteFile}\"\n\"slsk://local/{remoteFolder}/\"\n");
+                await File.WriteAllTextAsync(listPath, $"\"{csvPath}\"\n\"slsk://local/music/readme.txt\"\n\"slsk://local/music/Selected/\"\n");
 
                 var engineSettings = new EngineSettings { Username = "test_user", Password = "test_pass" };
                 var settings = new DownloadSettings { Output = { ParentDir = outputDir } };
                 for (int run = 0; run < 2; run++)
                 {
-                    var client = Tests.ClientTests.MockSoulseekClient.FromLocalPaths(useTags: false, musicRoot);
+                    var client = Tests.ClientTests.MockSoulseekClient.FromSharedFolder(musicRoot);
                     await using var app = new DownloadEngine(engineSettings, TestHelpers.CreateMockClientManager(client, engineSettings));
                     app.Enqueue(new JobList("batch", [new ExtractJob(listPath, InputType.List)]), settings);
                     app.CompleteEnqueue();

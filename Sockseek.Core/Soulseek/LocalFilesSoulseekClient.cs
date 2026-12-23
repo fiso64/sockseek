@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 using System.Net;
 using Soulseek;
 using Sockseek.Core.Models;
-using Sockseek.Core.PeerBrowsing;
 using Microsoft.Extensions.Logging.Abstractions;
 using Sockseek.Core.Diagnostics;
 using Sockseek.Core.Sharing;
@@ -10,7 +9,7 @@ using Sockseek.Core.Sharing;
 
 namespace Sockseek.Core.Services
 {
-    public class LocalFilesSoulseekClient : UnsupportedSoulseekClient, IPeerDirectorySource
+    public class LocalFilesSoulseekClient : UnsupportedSoulseekClient
     {
         public override IReadOnlyCollection<Transfer> Downloads => throw new NotImplementedException();
 
@@ -199,16 +198,6 @@ namespace Sockseek.Core.Services
                 ));
 
             return new BrowseResponse(directories);
-        }
-
-        public async Task<PeerDirectorySnapshot> RetrieveDirectoryAsync(
-            PeerDirectoryIdentity directory,
-            CancellationToken cancellationToken = default)
-        {
-            var response = await BrowseAsync(
-                directory.Username,
-                cancellationToken: cancellationToken).ConfigureAwait(false);
-            return PeerDirectorySnapshotFactory.FromBrowseResponse(directory, response);
         }
 
         public override Task<(Search Search, IReadOnlyCollection<SearchResponse> Responses)> SearchAsync(SearchQuery query, SearchScope? scope = null, int? token = null, SearchOptions? options = null, CancellationToken? cancellationToken = null)
