@@ -70,7 +70,7 @@ public sealed class PeerBrowseServiceTests
         var clock = new BrowseClock();
         await using var fixture = await Fixture.CreateAsync(clock: clock);
         PeerBrowseResource first = await fixture.Service.WaitForCompletionAsync("Peer");
-        clock.Advance(TimeSpan.FromMinutes(5));
+        clock.Advance(PeerBrowseService.Freshness);
 
         PeerBrowseResource manual = await fixture.Service.StartAsync("Peer");
         Assert.AreEqual(first.BrowseId, manual.BrowseId);
