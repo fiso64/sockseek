@@ -85,7 +85,7 @@ public sealed record IncompleteAlbumActionSettingsPatchDto(
 /// <param name="FastSearchMinUpSpeed">The upload speed a peer needs for that, in MiB/s (fast-search-min-up-speed).</param>
 /// <param name="NoRemoveSpecialChars">Send special characters in search terms as they are (no-remove-special-chars).</param>
 /// <param name="RemoveSingleCharSearchTerms">Leave single characters out of the search terms.</param>
-/// <param name="NoBrowseFolder">Download the files of an album folder that the search found, without reading the whole folder from the peer (no-browse-folder).</param>
+/// <param name="NoBrowseFolder">Download the files of an album folder that the search found, without reading the whole folder from the peer. Track counts and strict album quality are then checked against those files alone (no-browse-folder).</param>
 /// <param name="Relax">Match less strictly in group searches (relax-filtering).</param>
 /// <param name="StrictAlbumQuality">Every audio file of an album folder must meet the required quality conditions (strict-album-quality).</param>
 /// <param name="PreferCommonTrackCount">Prefer album folders that hold the number of tracks most of them have (pref-common-track-count).</param>

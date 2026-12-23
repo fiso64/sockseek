@@ -7079,7 +7079,7 @@ export interface components {
             noRemoveSpecialChars?: null | boolean;
             /** @description Experimental: may change in any release. Leave single characters out of the search terms. */
             removeSingleCharSearchTerms?: null | boolean;
-            /** @description Experimental: may change in any release. Download the files of an album folder that the search found, without reading the whole folder from the peer (no-browse-folder). */
+            /** @description Experimental: may change in any release. Download the files of an album folder that the search found, without reading the whole folder from the peer. Track counts and strict album quality are then checked against those files alone (no-browse-folder). */
             noBrowseFolder?: null | boolean;
             /** @description Experimental: may change in any release. Match less strictly in group searches (relax-filtering). */
             relax?: null | boolean;

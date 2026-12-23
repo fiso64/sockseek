@@ -993,201 +993,78 @@ namespace Tests.Eventing
         }
 
         [TestMethod]
-        public async Task AlbumTrackCount_BrowsesAndChecksRequiredCountsBeforeDownloadEvenWhenNoBrowseFolder()
+        [DataRow("min-unproven", true, 1, 3, 3, null, false, 1, 3)]
+        [DataRow("max-unproven", true, 2, 3, 2, 2, false, 1, 0)]
+        [DataRow("max-exceeded", true, 3, 3, null, 2, false, 0, 0)]
+        [DataRow("already-browsed", true, 2, 2, 2, 2, true, 0, 2)]
+        [DataRow("min-browsing-off", false, 1, 3, 3, null, false, 0, 0)]
+        [DataRow("max-browsing-off", false, 2, 3, 2, 2, false, 0, 2)]
+        public async Task AlbumTrackCount_IsCheckedBeforeDownloadAndBrowsesOnlyWhenNeededAndAllowed(
+            string caseName,
+            bool browseFolder,
+            int visibleCount,
+            int fullCount,
+            int? minTrackCount,
+            int? maxTrackCount,
+            bool alreadyBrowsed,
+            int expectedBrowses,
+            int expectedDownloads)
         {
-            async Task RunCase(
-                string caseName,
-                int visibleCount,
-                int fullCount,
-                int? minTrackCount,
-                int? maxTrackCount,
-                bool shouldDownload)
+            var outputDir = Path.Combine(Path.GetTempPath(), "slsk-track-count-" + caseName + "-" + Guid.NewGuid());
+            System.IO.Directory.CreateDirectory(outputDir);
+
+            try
             {
-                var outputDir = Path.Combine(Path.GetTempPath(), "slsk-track-count-precheck-" + caseName + "-" + Guid.NewGuid());
-                System.IO.Directory.CreateDirectory(outputDir);
-
-                try
+                var files = AlbumFiles(fullCount, $@"Music\Artist\{caseName}");
+                var response = new SearchResponse(
+                    username: caseName,
+                    token: 1,
+                    hasFreeUploadSlot: true,
+                    uploadSpeed: 100_000,
+                    queueLength: 0,
+                    fileList: files);
+                var folder = AlbumFolderFromSearch(response, files.Take(visibleCount));
+                folder.IsFullyRetrieved = alreadyBrowsed;
+                var album = new AlbumJob(new AlbumQuery { Artist = "Artist", Album = caseName })
                 {
-                    var files = AlbumFiles(fullCount, $@"Music\Artist\{caseName}");
-                    var response = new SearchResponse(
-                        username: caseName,
-                        token: 1,
-                        hasFreeUploadSlot: true,
-                        uploadSpeed: 100_000,
-                        queueLength: 0,
-                        fileList: files);
-                    var folder = AlbumFolderFromSearch(response, files.Take(visibleCount));
-                    var album = new AlbumJob(new AlbumQuery { Artist = "Artist", Album = caseName })
-                    {
-                        Results = [folder],
-                    };
+                    Results = [folder],
+                    ResolvedTarget = alreadyBrowsed ? folder : null,
+                };
 
-                    var engineSettings = new EngineSettings { Username = "test_user", Password = "test_pass" };
-                    var downloadSettings = AlbumDownloadSettings(outputDir);
-                    downloadSettings.Search.NoBrowseFolder = true;
-                    downloadSettings.Search.NecessaryFolderCond.MinTrackCount = minTrackCount;
-                    downloadSettings.Search.NecessaryFolderCond.MaxTrackCount = maxTrackCount;
+                var engineSettings = new EngineSettings { Username = "test_user", Password = "test_pass" };
+                var downloadSettings = AlbumDownloadSettings(outputDir);
+                downloadSettings.Search.NoBrowseFolder = !browseFolder;
+                downloadSettings.Search.NecessaryFolderCond.MinTrackCount = minTrackCount;
+                downloadSettings.Search.NecessaryFolderCond.MaxTrackCount = maxTrackCount;
 
-                    var client = new ClientTests.MockSoulseekClient([response]);
-                    var clientManager = TestHelpers.CreateMockClientManager(client, engineSettings);
-                    var engine = new DownloadEngine(engineSettings, clientManager);
-                    var downloadsStarted = 0;
-                    engine.Events.DownloadStarted += _ => Interlocked.Increment(ref downloadsStarted);
+                var client = new ClientTests.MockSoulseekClient([response]);
+                var clientManager = TestHelpers.CreateMockClientManager(client, engineSettings);
+                var engine = new DownloadEngine(engineSettings, clientManager);
 
-                    engine.Enqueue(album, downloadSettings);
-                    engine.CompleteEnqueue();
+                engine.Enqueue(album, downloadSettings);
+                engine.CompleteEnqueue();
 
-                    await engine.RunAsync(CancellationToken.None);
+                await engine.RunAsync(CancellationToken.None);
 
-                    Assert.AreEqual(1, client.BrowseCallCount, $"{caseName}: track-count verification must browse before download even with NoBrowseFolder enabled.");
-                    Assert.AreEqual(0, client.DownloadCallCountAtFirstBrowse, $"{caseName}: browse must happen before the first download attempt.");
-
-                    if (shouldDownload)
-                    {
-                        Assert.AreEqual(JobTerminalOutcome.Succeeded, album.TerminalOutcome, $"{caseName}: album should download after browse confirms the track count.");
-                        Assert.AreEqual(fullCount, downloadsStarted, $"{caseName}: browse should reveal and download the full matching folder.");
-                    }
-                    else
-                    {
-                        Assert.IsTrue(album.IsUnsuccessfulTerminal, $"{caseName}: album should fail track-count verification before any download starts.");
-                        Assert.AreEqual(0, downloadsStarted, $"{caseName}: failed track-count verification must prevent downloads.");
-                        Assert.AreEqual(0, client.DownloadCallCount, $"{caseName}: failed track-count verification must prevent download calls.");
-                    }
-                }
-                finally
-                {
-                    if (System.IO.Directory.Exists(outputDir))
-                        System.IO.Directory.Delete(outputDir, true);
-                }
+                Assert.AreEqual(expectedBrowses, client.BrowseCallCount);
+                if (expectedBrowses > 0)
+                    Assert.AreEqual(0, client.DownloadCallCountAtFirstBrowse, "The browse must happen before the first download.");
+                Assert.AreEqual(expectedDownloads, client.DownloadCallCount);
+                if (expectedDownloads > 0)
+                    Assert.AreEqual(JobTerminalOutcome.Succeeded, album.TerminalOutcome);
+                else
+                    Assert.IsTrue(album.IsUnsuccessfulTerminal);
             }
-
-            await RunCase(
-                caseName: "min-needs-browse",
-                visibleCount: 1,
-                fullCount: 3,
-                minTrackCount: 3,
-                maxTrackCount: null,
-                shouldDownload: true);
-
-            await RunCase(
-                caseName: "max-needs-browse",
-                visibleCount: 1,
-                fullCount: 3,
-                minTrackCount: null,
-                maxTrackCount: 2,
-                shouldDownload: false);
-        }
-
-        [TestMethod]
-        public async Task AlbumTrackCount_BrowsesBeforeDownloadOnlyWhenCurrentKnowledgeCannotProveCounts()
-        {
-            async Task RunCase(
-                string caseName,
-                int visibleCount,
-                int fullCount,
-                int? minTrackCount,
-                int? maxTrackCount,
-                bool markFullyRetrieved,
-                bool preselect,
-                bool expectBrowse,
-                bool shouldDownload)
+            finally
             {
-                var outputDir = Path.Combine(Path.GetTempPath(), "slsk-track-count-skip-browse-" + caseName + "-" + Guid.NewGuid());
-                System.IO.Directory.CreateDirectory(outputDir);
-
-                try
-                {
-                    var files = AlbumFiles(fullCount, $@"Music\Artist\{caseName}");
-                    var response = new SearchResponse(
-                        username: caseName,
-                        token: 1,
-                        hasFreeUploadSlot: true,
-                        uploadSpeed: 100_000,
-                        queueLength: 0,
-                        fileList: files);
-                    var folder = AlbumFolderFromSearch(response, files.Take(visibleCount));
-                    folder.IsFullyRetrieved = markFullyRetrieved;
-                    var album = new AlbumJob(new AlbumQuery { Artist = "Artist", Album = caseName })
-                    {
-                        Results = [folder],
-                        ResolvedTarget = preselect ? folder : null,
-                    };
-
-                    var engineSettings = new EngineSettings { Username = "test_user", Password = "test_pass" };
-                    var downloadSettings = AlbumDownloadSettings(outputDir);
-                    downloadSettings.Search.NoBrowseFolder = true;
-                    downloadSettings.Search.NecessaryFolderCond.MinTrackCount = minTrackCount;
-                    downloadSettings.Search.NecessaryFolderCond.MaxTrackCount = maxTrackCount;
-
-                    var client = new ClientTests.MockSoulseekClient([response]);
-                    var clientManager = TestHelpers.CreateMockClientManager(client, engineSettings);
-                    var engine = new DownloadEngine(engineSettings, clientManager);
-                    var downloadsStarted = 0;
-                    engine.Events.DownloadStarted += _ => Interlocked.Increment(ref downloadsStarted);
-
-                    engine.Enqueue(album, downloadSettings);
-                    engine.CompleteEnqueue();
-
-                    await engine.RunAsync(CancellationToken.None);
-
-                    Assert.AreEqual(expectBrowse ? 1 : 0, client.BrowseCallCount, $"{caseName}: unexpected pre-download browse count.");
-                    if (expectBrowse)
-                        Assert.AreEqual(0, client.DownloadCallCountAtFirstBrowse, $"{caseName}: browse must happen before downloading.");
-
-                    if (shouldDownload)
-                    {
-                        Assert.AreEqual(JobTerminalOutcome.Succeeded, album.TerminalOutcome, $"{caseName}: album should download.");
-                        Assert.AreEqual(visibleCount, downloadsStarted, $"{caseName}: NoBrowseFolder should keep download limited to the known files when no correctness browse is needed.");
-                    }
-                    else
-                    {
-                        Assert.IsTrue(album.IsUnsuccessfulTerminal, $"{caseName}: album should fail before download.");
-                        Assert.AreEqual(0, downloadsStarted, $"{caseName}: failed track-count verification must prevent downloads.");
-                    }
-                }
-                finally
-                {
-                    if (System.IO.Directory.Exists(outputDir))
-                        System.IO.Directory.Delete(outputDir, true);
-                }
+                if (System.IO.Directory.Exists(outputDir))
+                    System.IO.Directory.Delete(outputDir, true);
             }
-
-            await RunCase(
-                caseName: "known-min-passes",
-                visibleCount: 3,
-                fullCount: 3,
-                minTrackCount: 2,
-                maxTrackCount: null,
-                markFullyRetrieved: false,
-                preselect: false,
-                expectBrowse: false,
-                shouldDownload: true);
-
-            await RunCase(
-                caseName: "known-min-passes-but-max-may-fail",
-                visibleCount: 2,
-                fullCount: 3,
-                minTrackCount: 2,
-                maxTrackCount: 2,
-                markFullyRetrieved: false,
-                preselect: false,
-                expectBrowse: true,
-                shouldDownload: false);
-
-            await RunCase(
-                caseName: "already-browsed",
-                visibleCount: 2,
-                fullCount: 2,
-                minTrackCount: 2,
-                maxTrackCount: 2,
-                markFullyRetrieved: true,
-                preselect: true,
-                expectBrowse: false,
-                shouldDownload: true);
         }
 
         [TestMethod]
         [DataRow(false, false, false)]
+        [DataRow(false, true, false)]
         [DataRow(true, false, false)]
         [DataRow(true, true, false)]
         [DataRow(true, true, true)]
@@ -1250,6 +1127,12 @@ namespace Tests.Eventing
                     Assert.AreEqual(expand && !excludeRetrievedFile ? 2 : 1, client.DownloadCallCount);
                     Assert.IsTrue(album.FolderJobs.Any(track => AlbumJob.TargetOf(track).Filename.EndsWith(".mp3")), "The explicitly selected MP3 must survive FLAC-only discovery conditions.");
                 }
+                else if (!loadFullFolder)
+                {
+                    Assert.AreSame(badFolder, album.ResolvedTarget, "Without folder browsing, only the files the search found are checked.");
+                    Assert.AreEqual(0, client.BrowseCallCount);
+                    Assert.AreEqual(1, client.DownloadCallCount);
+                }
                 else
                 {
                     Assert.AreSame(goodFolder, album.ResolvedTarget, "Automatic selection must still reject hidden non-matching files and try the next folder.");
@@ -1287,7 +1170,6 @@ namespace Tests.Eventing
 
                 var engineSettings = new EngineSettings { Username = "test_user", Password = "test_pass" };
                 var downloadSettings = AlbumDownloadSettings(outputDir);
-                downloadSettings.Search.NoBrowseFolder = true;
                 downloadSettings.Search.NecessaryFolderCond.MaxTrackCount = 2;
 
                 var client = new ClientTests.MockSoulseekClient([cancelledResponse, matchingResponse]);
@@ -1426,7 +1308,6 @@ namespace Tests.Eventing
 
                 var engineSettings = new EngineSettings { Username = "test_user", Password = "test_pass" };
                 var downloadSettings = AlbumDownloadSettings(outputDir);
-                downloadSettings.Search.NoBrowseFolder = postDownloadBrowse ? false : true;
                 if (!postDownloadBrowse)
                     downloadSettings.Search.NecessaryFolderCond.MinTrackCount = 2;
 

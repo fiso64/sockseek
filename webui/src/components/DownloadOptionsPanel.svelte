@@ -48,7 +48,7 @@
     {#if capabilities.albumFolderEnrichment}
       <div class="config-check-with-help">
         <label class="config-check"><input type="checkbox" bind:checked={value.loadFullAlbumFolder} indeterminate={mixedFields.has('loadFullAlbumFolder')} onchange={() => onfieldchange?.('loadFullAlbumFolder')} /> Load full album folder before downloading{#if mixedFields.has('loadFullAlbumFolder')} <small>(mixed defaults)</small>{/if}</label>
-        <HelpPopover title="Load full album folder" testId="album-folder-help">For album folder downloads, loads files the search result may have omitted by browsing the user's shares. This guarantees that the downloaded folders are complete, but might result in undesired extra junk in rare cases.</HelpPopover>
+        <HelpPopover title="Load full album folder" testId="album-folder-help">For album folder downloads, loads files the search result may have omitted by browsing the user's shares. This guarantees that the downloaded folders are complete, but might result in undesired extra junk in rare cases. When off, track counts and album quality are checked only against the files found by the search, so a folder can be rejected for too few tracks although it has enough, or accepted although it has too many.</HelpPopover>
       </div>
     {/if}
     {#if capabilities.playlistOutput}

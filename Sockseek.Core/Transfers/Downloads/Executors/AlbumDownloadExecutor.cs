@@ -313,10 +313,13 @@ internal sealed class AlbumDownloadExecutor
 
         int KnownAudioCount() => chosenFolder.Files.Count(af => !af.IsNotAudio);
         int knownCount = KnownAudioCount();
-        bool mustBrowseBeforeDownload = ConditionSatisfactionPolicy.ShouldRetrieveFullAlbumForTrackCount(
-            folderCond,
-            knownCount,
-            chosenFolder.IsFullyRetrieved);
+        // With folder browsing off, the files the search found are all that is
+        // downloaded, so their count is the one to check.
+        bool mustBrowseBeforeDownload = !config.Search.NoBrowseFolder
+            && ConditionSatisfactionPolicy.ShouldRetrieveFullAlbumForTrackCount(
+                folderCond,
+                knownCount,
+                chosenFolder.IsFullyRetrieved);
 
         if (mustBrowseBeforeDownload && !state.RetrievedFolders.Contains(chosenFolder.FolderPath))
         {
@@ -382,7 +385,8 @@ internal sealed class AlbumDownloadExecutor
             return new(false, null);
 
         var chosenFolder = selection.Folder;
-        if (!chosenFolder.IsFullyRetrieved
+        if (!job.Config.Search.NoBrowseFolder
+            && !chosenFolder.IsFullyRetrieved
             && selection.RetrieveCurrent
             && !state.RetrievedFolders.Contains(chosenFolder.FolderPath))
         {

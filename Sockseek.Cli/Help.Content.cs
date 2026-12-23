@@ -248,7 +248,11 @@ Album Downloads
                                   to n+.
 
   --[no-]browse-folder            Automatically browse user shares to get all files in the
-                                  selected album folder (default: on)
+                                  selected album folder (default: on). When off, only the files
+                                  found by the search are downloaded, and album track counts and
+                                  --strict-album-quality are checked against those files alone.
+                                  A folder can then be rejected for too few tracks although it
+                                  has enough, or accepted although it has too many.
   --incomplete-album-action <a>   What to do with completed album files when the album
                                   does not complete. Values: 'move' to move to {configured
                                   output dir}/failed, 'move:<path>' to move to a custom path,

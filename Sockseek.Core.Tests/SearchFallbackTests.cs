@@ -173,6 +173,21 @@ public class SearchFallbackTests
     }
 
     [TestMethod]
+    [DataRow(false, 1)]
+    [DataRow(true, 0)]
+    public async Task Album_TrackHintKeepsShortFoldersOnlyWhenTheyCanBeBrowsed(bool noBrowseFolder, int expectedFolders)
+    {
+        using var searcher = CreateSearcher(new MockSoulseekClient([Response("Artist")]));
+        var album = new AlbumJob(new AlbumQuery { Artist = "Artist", SearchHint = "Song" });
+        var search = new SearchSettings { NoBrowseFolder = noBrowseFolder };
+        search.NecessaryFolderCond.MinTrackCount = 2;
+
+        await searcher.SearchAlbum(album, search, CancellationToken.None);
+
+        Assert.AreEqual(expectedFolders, album.Results.Count);
+    }
+
+    [TestMethod]
     public async Task FreeTextSearch_DoesNotAcquireArtistFallbacks()
     {
         var client = new MockSoulseekClient([]);

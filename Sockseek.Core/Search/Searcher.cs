@@ -292,7 +292,7 @@ public partial class Searcher : IDisposable
 
         job.UpdateActivity(JobActivityPhase.ProcessingSearchResults);
         job.Results = searchJob.GetAlbumFolders(
-            searchJob.DefaultFolderProjection! with { EnforceMinimumTrackCount = job.Config?.PrintResults == true },
+            searchJob.DefaultFolderProjection! with { EnforceMinimumTrackCount = SearchDecidesTrackCount(job, search) },
             search, includeLocked: job.Config?.PrintResults == true,
             peerFailureCounts: peerFailures.GetCounts(job.WorkflowId)).Items.ToList();
 
@@ -303,10 +303,15 @@ public partial class Searcher : IDisposable
             job.Discovery ??= new DiscoverySummary();
             SearchResultProjector.AlbumFolders(
                 ProjectionInputs(searchJob.Session, includeLocked: false), job.Query, search,
-                peerFailures.GetCounts(job.WorkflowId), enforceMinimumTrackCount: false,
+                peerFailures.GetCounts(job.WorkflowId), enforceMinimumTrackCount: SearchDecidesTrackCount(job, search),
                 rejections: job.Discovery.Rejections);
         }
     }
+
+    // A folder short of the minimum stays a candidate only when a browse can still
+    // find its other tracks.
+    private static bool SearchDecidesTrackCount(Job job, SearchSettings search)
+        => job.Config?.PrintResults == true || search.NoBrowseFolder;
 
     // ── group search ─────────────────────────────────────────────────────
 
@@ -361,7 +366,7 @@ public partial class Searcher : IDisposable
                 job.Query,
                 IgnoreStringSortConditions: true,
                 SortMode: FolderSortMode.DeterministicUnranked,
-                EnforceMinimumTrackCount: job.Config?.PrintResults == true),
+                EnforceMinimumTrackCount: SearchDecidesTrackCount(job, search)),
             search,
             includeLocked: job.Config?.PrintResults == true,
             peerFailureCounts: peerFailures.GetCounts(job.WorkflowId));
