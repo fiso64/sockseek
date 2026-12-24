@@ -15,11 +15,11 @@ public enum WishlistFoundAction
 [JsonConverter(typeof(JsonStringEnumConverter<WishlistItemState>))]
 public enum WishlistItemState
 {
-    /// <summary>Nothing found yet, or a source with items still missing.</summary>
+    /// <summary>Nothing found yet, or a source not read yet or with items still looked for.</summary>
     Waiting,
     /// <summary>Results were found and wait to be chosen from.</summary>
     Found,
-    /// <summary>Downloaded. A source is so while everything it lists is, and is read again all the same.</summary>
+    /// <summary>Downloaded. A source is so while everything it lists is downloaded or excluded, and is read again all the same.</summary>
     Fulfilled,
 }
 
@@ -98,9 +98,10 @@ public sealed record WishlistReviewDto(
 /// <param name="MemberCount">For a source, the songs and albums it lists that are wanted. Zero until it is read.</param>
 /// <param name="WaitingMemberCount">How many of those are not downloaded yet.</param>
 /// <param name="ExcludedMemberCount">How many it lists that are excluded.</param>
+/// <param name="RunningMemberCount">How many it lists that are being checked now, those waiting for their turn among them.</param>
 /// <param name="NewOnly">For a source, its next read excludes what it finds new. Off once that was read.</param>
 /// <param name="Checking">A check is running now.</param>
-/// <param name="HasNews">Something was found or downloaded since the wishlist was last looked at.</param>
+/// <param name="HasNews">Found or downloaded since it was last opened. A source has news while anything it lists does.</param>
 public sealed record WishlistItemDto(
     Guid ItemId,
     Guid WishlistId,
@@ -118,7 +119,8 @@ public sealed record WishlistItemDto(
     int WaitingMemberCount = 0,
     int ExcludedMemberCount = 0,
     string? Title = null,
-    bool NewOnly = false);
+    bool NewOnly = false,
+    int RunningMemberCount = 0);
 
 public sealed record MoveWishlistItemRequestDto([property: JsonRequired] Guid WishlistId);
 

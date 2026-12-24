@@ -59,7 +59,7 @@ public sealed class WishlistService : BackgroundService
     /// <param name="Member">This one, whose check is over even when the read could not start it.</param>
     private readonly record struct Wanted(bool New = false, bool Waiting = false, Guid? Member = null);
 
-    private sealed record Run(Guid ItemId, bool SearchOnly, bool Scheduled, long Started);
+    private sealed record Run(Guid ItemId, bool SearchOnly, bool Scheduled, long Started, Guid? SourceId = null);
 
     /// <summary>
     /// What is being checked now. An item has one check at a time: reserved while its job is
@@ -75,6 +75,8 @@ public sealed class WishlistService : BackgroundService
 
         public int Count => jobs.Count;
         public bool Has(Guid itemId) => jobs.ContainsKey(itemId);
+        /// <summary>How many of a source's members are being checked.</summary>
+        public int CountOf(Guid sourceId) => runs.Values.Count(run => run.SourceId == sourceId);
         public Guid? JobOf(Guid itemId) => jobs.TryGetValue(itemId, out Guid job) && job != Guid.Empty ? job : null;
         /// <summary>Whether the end of this job ends a check, or the checks of a list.</summary>
         public bool EndsWith(Guid jobId) => runs.ContainsKey(jobId) || lists.ContainsKey(jobId);
@@ -410,8 +412,8 @@ public sealed class WishlistService : BackgroundService
     /// <summary>A source's song or album follows the search that replaces its wrong download.</summary>
     internal async Task FollowAsync(Guid itemId, JobSummaryDto job, CancellationToken ct)
     {
-        if (await Store.ReadItemAsync(itemId, ct) is not { ParentId: not null } || !checks.Reserve(itemId, job.JobId)) return;
-        checks.Begin(job.JobId, new(itemId, false, false, Stopwatch.GetTimestamp()));
+        if (await Store.ReadItemAsync(itemId, ct) is not { ParentId: Guid sourceId } || !checks.Reserve(itemId, job.JobId)) return;
+        checks.Begin(job.JobId, new(itemId, false, false, Stopwatch.GetTimestamp(), sourceId));
         await Store.UpdateItemAsync(itemId, row => row with { JobId = job.JobId, SubmissionId = job.Display.SubmissionId }, ct);
         shownRuns[job.JobId] = itemId;
         // It may have ended before it was known as this item's run.
@@ -570,7 +572,7 @@ public sealed class WishlistService : BackgroundService
                                 started.Add((member.Id, leaf.Id));
                                 // What a read finds new is searched for as an added item is, not as a scheduled check.
                                 leaf.UseWishlistSearch = scheduled && !isNew;
-                                checks.Begin(leaf.Id, new(member.Id, false, scheduled, began));
+                                checks.Begin(leaf.Id, new(member.Id, false, scheduled, began, source.Id));
                                 if (member.SubmissionId is Guid old) replaced.Add(old);
                                 if (member.JobId is Guid shown) shownRuns.TryRemove(shown, out _);
                                 shownRuns[leaf.Id] = member.Id;
@@ -1081,11 +1083,12 @@ public sealed class WishlistService : BackgroundService
             // Results that were deleted from the searches are no longer there to choose from.
             if (itemState == WishlistItemState.Found && job == null) itemState = WishlistItemState.Waiting;
             var members = counts.GetValueOrDefault(item.Id);
-            // A source is fulfilled while everything it lists is. It is read again all the same.
-            if (members is { Wanted: > 0, Waiting: 0 }) itemState = WishlistItemState.Fulfilled;
+            // A source is fulfilled while everything it lists is downloaded or excluded. It is read again all the same.
+            if (members is { Waiting: 0 }) itemState = WishlistItemState.Fulfilled;
             return new WishlistItemDto(item.Id, item.WishlistId, ReadRequest(item), itemState, item.HasNews || members is { News: > 0 },
                 checks.Has(item.Id), item.AddedAt, item.LastCheckedAt, item.FoundAt, job,
-                item.ParentId, item.Excluded, members?.Wanted ?? 0, members?.Waiting ?? 0, members?.Excluded ?? 0, item.Title, item.NewOnly);
+                item.ParentId, item.Excluded, members?.Wanted ?? 0, members?.Waiting ?? 0, members?.Excluded ?? 0, item.Title, item.NewOnly,
+                item.IsSource ? checks.CountOf(item.Id) : 0);
         }).ToArray();
     }
 }

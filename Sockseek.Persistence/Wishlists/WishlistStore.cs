@@ -218,9 +218,9 @@ public sealed class WishlistStore(IDbContextFactory<SockseekDbContext> readers, 
         => WriteAsync("UPDATE wishlist_items SET wishlist_id = $wishlist WHERE id = $id OR parent_id = $id",
             [P("$id", id), P("$wishlist", wishlistId)], ct);
 
-    /// <summary>The item was opened: neither it nor its members are news.</summary>
+    /// <summary>The item was opened: it is no longer news.</summary>
     public Task<bool> MarkItemSeenAsync(Guid id, CancellationToken ct = default)
-        => WriteAsync("UPDATE wishlist_items SET has_news = 0 WHERE (id = $id OR parent_id = $id) AND has_news <> 0", [P("$id", id)], ct);
+        => WriteAsync("UPDATE wishlist_items SET has_news = 0 WHERE id = $id AND has_news <> 0", [P("$id", id)], ct);
 
     public Task<bool> MarkSeenAsync(Guid wishlistId, CancellationToken ct = default)
         => WriteAsync("UPDATE wishlist_items SET news_seen = 1 WHERE wishlist_id = $id AND has_news <> 0 AND news_seen = 0",

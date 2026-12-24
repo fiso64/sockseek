@@ -24,10 +24,10 @@ interface ShownMenu {
 export const menu = $state<{ shown: ShownMenu | null }>({ shown: null });
 
 /** Drops what is left out, and the rules that would then begin, end or double up. */
-function lines(entries: MenuEntries): (MenuEntry | '-')[] {
+export function menuLines(entries: MenuEntries): (MenuEntry | '-')[] {
   const kept: (MenuEntry | '-')[] = [];
   for (const entry of entries) {
-    if (!entry || (entry !== '-' && 'items' in entry && !lines(entry.items).length)) continue;
+    if (!entry || (entry !== '-' && 'items' in entry && !menuLines(entry.items).length)) continue;
     if (entry === '-' && (!kept.length || kept.at(-1) === '-')) continue;
     kept.push(entry);
   }
@@ -39,7 +39,7 @@ function lines(entries: MenuEntries): (MenuEntry | '-')[] {
 export function showMenu(entries: MenuEntries, at: HTMLElement | { x: number; y: number }, fill = false): void {
   const trigger = at instanceof HTMLElement ? at : null;
   if (trigger && menu.shown?.trigger === trigger) { menu.shown = null; return; }
-  const shown = lines(entries);
+  const shown = menuLines(entries);
   const place = trigger ?? { getBoundingClientRect: () => new DOMRect((at as { x: number }).x, (at as { y: number }).y, 0, 0) };
   menu.shown = shown.length ? { entries: shown, at: place, trigger, fill, focused: document.activeElement instanceof HTMLElement ? document.activeElement : null } : null;
 }
@@ -76,7 +76,7 @@ export function contextEntries(target: EventTarget | null): { entries: MenuEntri
   if (!(target instanceof Element)) return null;
   for (let node: Element | null = target; node; node = node.parentElement) {
     const entries = providers.get(node)?.(target);
-    if (entries && lines(entries).length) return { entries, owner: node as HTMLElement };
+    if (entries && menuLines(entries).length) return { entries, owner: node as HTMLElement };
   }
   return null;
 }

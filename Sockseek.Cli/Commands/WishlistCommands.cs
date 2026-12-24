@@ -80,8 +80,9 @@ internal static class WishlistCommands
                 if (!Json(args) && words.Count <= 3 && target.Notes.Length > 0) Console.Error.WriteLine($"{target.Notes}\n");
                 if (Json(args)) WriteJson(items);
                 else foreach (var item in items)
-                    Console.WriteLine($"{item.ItemId}\t{(item.Excluded ? "Excluded" : item.Checking ? "Searching" : item.State.ToString())}\t{Describe(item)}"
+                    Console.WriteLine($"{item.ItemId}\t{(item.Excluded ? "Excluded" : item.Checking ? "Searching" : item.RunningMemberCount > 0 ? "Running" : item.State.ToString())}\t{Describe(item)}"
                         + (item.MemberCount > 0 ? $"\t{item.MemberCount} items\t{item.WaitingMemberCount} remaining" : "")
+                        + (item.RunningMemberCount > 0 ? $"\t{item.RunningMemberCount} running" : "")
                         + (item.Job is { } shown ? $"\tjob {shown.Display.DisplayId} ({shown.JobId})" : ""));
                 // Shown is seen, as opening the wishlist in the WebUI.
                 if (words.Count <= 3 && target.NewCount > 0) await api.MarkWishlistSeenAsync(target.WishlistId, ct);

@@ -37372,12 +37372,12 @@
             "$ref": "#/components/schemas/WishlistItemRequestDto"
           },
           "state": {
-            "description": "Waiting: Nothing found yet, or a source with items still missing. Found: Results were found and wait to be chosen from. Fulfilled: Downloaded. A source is so while everything it lists is, and is read again all the same.",
+            "description": "Waiting: Nothing found yet, or a source not read yet or with items still looked for. Found: Results were found and wait to be chosen from. Fulfilled: Downloaded. A source is so while everything it lists is downloaded or excluded, and is read again all the same.",
             "$ref": "#/components/schemas/WishlistItemState"
           },
           "hasNews": {
             "type": "boolean",
-            "description": "Something was found or downloaded since the wishlist was last looked at."
+            "description": "Found or downloaded since it was last opened. A source has news while anything it lists does."
           },
           "checking": {
             "type": "boolean",
@@ -37454,6 +37454,12 @@
             "type": "boolean",
             "description": "For a source, its next read excludes what it finds new. Off once that was read.",
             "default": false
+          },
+          "runningMemberCount": {
+            "type": "integer",
+            "description": "How many it lists that are being checked now, those waiting for their turn among them.",
+            "format": "int32",
+            "default": 0
           }
         }
       },
@@ -37485,7 +37491,7 @@
           "Found",
           "Fulfilled"
         ],
-        "description": "Waiting: Nothing found yet, or a source with items still missing. Found: Results were found and wait to be chosen from. Fulfilled: Downloaded. A source is so while everything it lists is, and is read again all the same."
+        "description": "Waiting: Nothing found yet, or a source not read yet or with items still looked for. Found: Results were found and wait to be chosen from. Fulfilled: Downloaded. A source is so while everything it lists is downloaded or excluded, and is read again all the same."
       },
       "WishlistNotesRequestDto": {
         "required": [

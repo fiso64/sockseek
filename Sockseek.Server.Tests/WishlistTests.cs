@@ -233,6 +233,8 @@ public sealed class WishlistTests
             await client.DeleteWishlistItemAsync(source.ItemId);
             source = await client.AddWishlistItemAsync(sourced.WishlistId, new WishlistItemRequestDto(draft), newOnly: true);
             Assert.IsTrue((await client.GetWishlistItemMembersAsync(source.ItemId)) is { Count: 3 } left && left.All(member => member.Excluded && member.Job == null));
+            // With nothing left to look for, it is done.
+            Assert.AreEqual(WishlistItemState.Fulfilled, (await client.GetWishlistItemAsync(source.ItemId)).State);
             // Changed for what is new, it leaves out what it did not list before and keeps the rest as it was.
             await client.UpdateWishlistAsync(sourced.WishlistId, sourced.Settings with { SearchOnAdd = false });
             await client.SetWishlistItemExcludedAsync((await client.GetWishlistItemMembersAsync(source.ItemId))[1].ItemId, false);

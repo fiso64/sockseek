@@ -80,17 +80,14 @@
   let searchOnly = $derived(selected?.settings.onFound === 'SearchOnly');
   // What is new comes first, then what is still looked for, then what is done; each keeps
   // its newest-first order. Headed only when there is more than one kind to tell apart.
-  // What was new when the wishlist was opened stays under that heading while it is looked at:
-  // opening an item marks it seen, and the row should not jump away under the pointer.
-  let keptNew = $state.raw<{ wishlistId: string; ids: ReadonlySet<string> }>({ wishlistId: '', ids: new Set() });
-  // One whose download turned out wrong is looked for again, and is not new any more.
-  const isNew = (item: Item) => Boolean(item.hasNews) || (keptNew.ids.has(item.itemId) && item.state !== 'Waiting');
+  // An item keeps the section it was first shown in until the wishlist is opened again or the
+  // browser tab returned to: no row moves while it is looked at, whatever happens to its item.
+  type Section = 'new' | 'remaining' | 'done';
+  let placed = $state.raw<ReadonlyMap<string, Section>>(new Map());
+  const sectionOf = (item: Item): Section => placed.get(item.itemId) ?? (item.hasNews ? 'new' : item.state === 'Waiting' ? 'remaining' : 'done');
   let itemSections = $derived.by(() => {
-    const groups = [
-      { id: 'new', title: searchOnly ? 'New results' : 'Newly downloaded', rows: (rows ?? []).filter(isNew) },
-      { id: 'remaining', title: 'Remaining', rows: (rows ?? []).filter(item => !isNew(item) && item.state === 'Waiting') },
-      { id: 'done', title: searchOnly ? 'Found' : 'Downloaded', rows: (rows ?? []).filter(item => !isNew(item) && item.state !== 'Waiting') },
-    ].filter(group => group.rows.length);
+    const titles: [Section, string][] = [['new', searchOnly ? 'New results' : 'Newly downloaded'], ['remaining', 'Remaining'], ['done', searchOnly ? 'Found' : 'Done']];
+    const groups = titles.map(([id, title]) => ({ id, title, rows: (rows ?? []).filter(item => sectionOf(item) === id) })).filter(group => group.rows.length);
     return groups.map(group => ({ ...group, headed: groups.length > 1, count: group.rows.length }));
   });
   // A source opens into the songs and albums it lists, read while it is open.
@@ -125,7 +122,6 @@
     const next = new Map(opened);
     if (!next.delete(item.itemId)) next.set(item.itemId, memberPage);
     opened = next;
-    if (item.hasNews) void daemonApi.markWishlistItemSeen(item.itemId).catch(() => {});
   }
 
   /** How much of what a source lists is still looked for. */
@@ -134,7 +130,8 @@
   function sourceNote(item: Item): string | undefined {
     const count = item.memberCount ?? 0, waiting = item.waitingMemberCount ?? 0, excluded = item.excludedMemberCount ?? 0;
     if (!count && !excluded) return item.lastCheckedAtUtc ? 'no items' : 'not read yet';
-    return [...(!count ? [] : [waiting && waiting !== count ? `${formatCount(waiting)} of ${formatCount(count)} remaining` : `${formatCount(count)} ${count === 1 ? 'item' : 'items'}`]),
+    return [...(item.runningMemberCount ? [`${formatCount(item.runningMemberCount)} running`] : []),
+      ...(!count ? [] : [waiting && waiting !== count ? `${formatCount(waiting)} of ${formatCount(count)} remaining` : `${formatCount(count)} ${count === 1 ? 'item' : 'items'}`]),
       ...(excluded ? [`${formatCount(excluded)} excluded`] : [])].join(' · ');
   }
 
@@ -165,7 +162,7 @@
     const wishlist = selected!;
     const item: Item = { itemId: randomUUID(), wishlistId: wishlist.wishlistId, request, state: 'Waiting', hasNews: false,
       checking: wishlist.settings.searchOnAdd ?? true, addedAtUtc: new Date().toISOString(),
-      excluded: false, memberCount: 0, waitingMemberCount: 0, excludedMemberCount: 0, newOnly: false };
+      excluded: false, memberCount: 0, waitingMemberCount: 0, excludedMemberCount: 0, runningMemberCount: 0, newOnly: false };
     const settle = () => { added = added.filter(other => other.itemId !== item.itemId); };
     actionError = null;
     added = [item, ...added];
@@ -188,7 +185,7 @@
     });
   }
 
-  $effect(() => { selectedId; actionError = null; });
+  $effect(() => { selectedId; actionError = null; placed = new Map(); });
 
   function failed(cause: unknown): Error {
     return cause instanceof Error ? cause : new Error(String(cause));
@@ -216,9 +213,8 @@
     daemonApi.getWishlistItems(id, abort.signal).then(next => {
       if (abort.signal.aborted) return;
       items = { wishlistId: id, rows: next };
-      const kept = untrack(() => keptNew);
-      const fresh = next.filter(item => item.hasNews && !(kept.wishlistId === id && kept.ids.has(item.itemId))).map(item => item.itemId);
-      if (kept.wishlistId !== id || fresh.length) keptNew = { wishlistId: id, ids: new Set([...(kept.wishlistId === id ? kept.ids : []), ...fresh]) };
+      // Where a source belongs is only known once it was read.
+      placed = new Map(next.filter(item => !isSource(item) || hasMembers(item)).map(item => [item.itemId, sectionOf(item)]));
       itemsError = null;
     }, cause => { if (!abort.signal.aborted) itemsError = failed(cause); });
     return () => abort.abort();
@@ -289,7 +285,8 @@
     if (job && job.lifecycle.lifecycleState !== 'Terminal') return undefined;
     if (item.excluded) return { label: 'Excluded', tone: 'pending' };
     if (item.checking) return { label: isSource(item) ? 'Reading' : 'Searching', tone: 'searching' };
-    return !searchOnly && (item.state === 'Fulfilled' || item.hasNews) ? { label: 'Downloaded', tone: 'complete' } : null;
+    if (item.runningMemberCount) return { label: 'Running', tone: 'receiving' };
+    return !searchOnly && (item.state === 'Fulfilled' && (!isSource(item) || item.memberCount) || item.hasNews) ? { label: 'Downloaded', tone: 'complete' } : null;
   }
 
   // An uploaded file is kept as its text, which the dialog cannot show.
@@ -361,6 +358,8 @@
     if (running === id) running = null;
   }
 </script>
+
+<svelte:document onvisibilitychange={() => (placed = new Map())} />
 
 <section class="page list-detail-page wishlists-page">
   <!-- Without wishlists there is no list to show: the page is one invitation to create the first. -->
@@ -514,13 +513,13 @@
   <!-- With nothing found there is nothing to open: the row opens the item itself. -->
   <JobRow {job} transfer={runningJobs.transfer(job?.jobId)} separate
     entry={{ title, mark: itemMark(item), testId: member ? 'wishlist-member' : 'wishlist-item', state: item.excluded ? 'Excluded' : item.state, status: itemStatus(item, job),
-      unseen: item.hasNews, hideOutcome: searchOnly || item.state === 'Fulfilled' || Boolean(item.excluded), openable: source || editable(item),
+      unseen: item.hasNews, hideOutcome: searchOnly || (item.state === 'Fulfilled' && !source) || Boolean(item.excluded), openable: source || editable(item) || item.hasNews,
       note: source ? sourceNote(item) : undefined,
       open: () => {
         // A source shows a job only when it could not be read.
         if (source && !job && hasMembers(item)) { toggleSource(item); return; }
-        if (!job) { if (editable(item)) edit(item); return; }
         if (item.hasNews) void daemonApi.markWishlistItemSeen(item.itemId).catch(() => {});
+        if (!job) { if (editable(item)) edit(item); return; }
         onopenjob(job, selected!);
       } }}
     menu={() => itemMenu(item)} menuEnd={() => [member

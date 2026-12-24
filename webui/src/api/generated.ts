@@ -11011,9 +11011,9 @@ export interface components {
             wishlistId: string;
             /** @description What an item asks for: a job draft and its own profiles. The draft is a song, an album, or a source such as a playlist link, a list file or an artist. A source is read for its songs and albums, which are items of their own under it, and read again once a day. */
             request: components["schemas"]["WishlistItemRequestDto"];
-            /** @description Waiting: Nothing found yet, or a source with items still missing. Found: Results were found and wait to be chosen from. Fulfilled: Downloaded. A source is so while everything it lists is, and is read again all the same. */
+            /** @description Waiting: Nothing found yet, or a source not read yet or with items still looked for. Found: Results were found and wait to be chosen from. Fulfilled: Downloaded. A source is so while everything it lists is downloaded or excluded, and is read again all the same. */
             state: components["schemas"]["WishlistItemState"];
-            /** @description Something was found or downloaded since the wishlist was last looked at. */
+            /** @description Found or downloaded since it was last opened. A source has news while anything it lists does. */
             hasNews: boolean;
             /** @description A check is running now. */
             checking: boolean;
@@ -11059,6 +11059,12 @@ export interface components {
              * @default false
              */
             newOnly: boolean;
+            /**
+             * Format: int32
+             * @description How many it lists that are being checked now, those waiting for their turn among them.
+             * @default 0
+             */
+            runningMemberCount: number;
         };
         /** @description What an item asks for: a job draft and its own profiles. The draft is a song, an album, or a source such as a playlist link, a list file or an artist. A source is read for its songs and albums, which are items of their own under it, and read again once a day. */
         WishlistItemRequestDto: {
@@ -11067,7 +11073,7 @@ export interface components {
             profileNames?: null | string[];
         };
         /**
-         * @description Waiting: Nothing found yet, or a source with items still missing. Found: Results were found and wait to be chosen from. Fulfilled: Downloaded. A source is so while everything it lists is, and is read again all the same.
+         * @description Waiting: Nothing found yet, or a source not read yet or with items still looked for. Found: Results were found and wait to be chosen from. Fulfilled: Downloaded. A source is so while everything it lists is downloaded or excluded, and is read again all the same.
          * @enum {unknown}
          */
         WishlistItemState: "Waiting" | "Found" | "Fulfilled";
