@@ -647,9 +647,9 @@
             {#if (node.kind === 'Song' || node.kind === 'Album') && node.queryText != null}
               <small>{node.queryText ? `Searches for ${node.queryText}` : 'Search text is empty after cleanup'}</small>
             {/if}
+            {#if node.failureMessage}<small class="job-preview-error">{node.failureMessage}</small>{/if}
           </span>
-          <span class="job-preview-details" title={node.failureMessage ?? undefined}>
-            {#if node.failureMessage}<span class="job-preview-error">{node.failureMessage}</span><span>·</span>{/if}
+          <span class="job-preview-details">
             <!-- The mark says what a job is; an import also says what it reads. -->
             {#if node.kind === 'Extract'}<span>{previewNodeType(node)}</span>{/if}
             {#if node.kind === 'Extract' && Number(shown.directChildCount) > 0}<span>·</span>{/if}

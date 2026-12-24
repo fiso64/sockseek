@@ -74,6 +74,8 @@ namespace Sockseek.Core.Extractors;
             {
                 context.Log.Info("Retrieving artist discography..");
                 using var httpClient = new HttpClient();
+                // Bandcamp's API answers a client that does not name itself with a challenge page.
+                httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("Sockseek");
                 string response;
 
                 if (!string.IsNullOrEmpty(_bandcamp.HtmlFromFile))
@@ -94,7 +96,7 @@ namespace Sockseek.Core.Extractors;
 
                 var id = match.Groups[1].Value;
 
-                var address = $"http://bandcamp.com/api/mobile/24/band_details?band_id={id}";
+                var address = $"https://bandcamp.com/api/mobile/24/band_details?band_id={id}";
                 var responseString = await httpClient.GetStringAsync(address);
                 var jsonDocument = JsonDocument.Parse(responseString);
                 var root = jsonDocument.RootElement;

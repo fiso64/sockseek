@@ -3408,7 +3408,7 @@ body:has(.floating-selection-actions) .app-notifications { bottom: calc(clamp(20
 .job-preview-name small { color: var(--muted); overflow-wrap: anywhere; }
 .job-preview-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-sm); font-weight: 500; }
 .job-preview-details { display: flex; align-items: center; gap: 4px; min-width: 0; max-width: min(45vw, 360px); color: var(--muted); font-size: var(--font-xs); white-space: nowrap; }
-.job-preview-error { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--danger); }
+.job-preview-name .job-preview-error { color: var(--danger); }
 
 .automatic-history-row { grid-template-columns: minmax(0, 1fr) 48px; }
 .automatic-history-open { width: 100%; }
