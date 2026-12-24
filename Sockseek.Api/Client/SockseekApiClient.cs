@@ -694,6 +694,14 @@ public sealed class SockseekApiClient
             $"api/sharing/scans/{scanId}/cancel",
             ct);
 
+    /// <summary>What a job asked for, to change and run again.</summary>
+    public Task<JobRerunDraftDto> GetJobRerunDraftAsync(Guid jobId, CancellationToken ct = default)
+        => GetRequiredAsync<JobRerunDraftDto>($"api/jobs/{jobId}/rerun-draft", ct);
+
+    /// <param name="edited">The job's rerun draft, changed.</param>
+    public Task<JobSummaryDto> RunJobAgainAsync(Guid jobId, JobRerunDraftDto edited, CancellationToken ct = default)
+        => PostRequiredAsync<JobSummaryDto, JobRerunDraftDto>($"api/jobs/{jobId}/rerun", edited, ct);
+
     /// <param name="extractAgain">Read the job's source as it is now instead of replaying its saved items.</param>
     public Task<JobSummaryDto> RunJobAgainAsync(Guid jobId, CancellationToken ct = default, bool extractAgain = false)
         => PostWithoutBodyAsync<JobSummaryDto>($"api/jobs/{jobId}/rerun{(extractAgain ? "?extractAgain=true" : "")}", ct);
@@ -1161,7 +1169,7 @@ public sealed class SockseekApiClient
     public Task<RunWishlistResponseDto> RunWishlistItemAsync(Guid itemId, CancellationToken ct = default)
         => PostWithoutBodyAsync<RunWishlistResponseDto>($"api/wishlists/items/{itemId}/run", ct);
 
-    /// <summary>Searches again for an automatic download that fetched the wrong thing, without the peer it came from.</summary>
+    /// <summary>Forgets an automatic download that fetched the wrong thing, then searches for it again or gives it up.</summary>
     public Task<WrongDownloadResponseDto> MarkWrongDownloadAsync(Guid jobId, WrongDownloadRequestDto request, CancellationToken ct = default)
         => PostRequiredAsync<WrongDownloadResponseDto, WrongDownloadRequestDto>($"api/jobs/{jobId}/wrong-download", request, ct);
 

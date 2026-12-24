@@ -9,7 +9,9 @@
   import { SvelteMap } from 'svelte/reactivity';
   import TransferStateLabel from '../../components/items/TransferStateLabel.svelte';
   import SplitButton from '../../components/SplitButton.svelte';
-  import { newJobStartFromRerun, type NewJobStart } from './submission';
+  import type { NewJobStart, WishlistTarget } from './submission';
+  import { editJob } from './edit-job';
+  import type { Origin } from '../../app/origin';
   import TransferItemActionButton from '../../components/items/TransferItemActionButton.svelte';
   import { audioAttributes, basename, type TransferPresentation } from '../presentation/items';
   import { actionApi, daemonApi, defaultPageSize, jobPageSize } from '../../api/client';
@@ -36,7 +38,7 @@
   import UsernameLink from '../../components/UsernameLink.svelte';
   import type { UserLinkActions } from '../../app/navigation';
 
-  let { jobId, initialDetail = null, userActions, connected, liveStatus, visible, observeJobs, observeJobList, onback, backLabel, onopenjob, oneditagain, onsearch, ondelete, deletingSubmissions = new Set<string>(), deleteError = null }: {
+  let { jobId, initialDetail = null, userActions, connected, liveStatus, visible, observeJobs, observeJobList, origin, here, onback, listLabel, onopenjob, oncompose, onsearch, ondelete, deletingSubmissions = new Set<string>(), deleteError = null }: {
     jobId: string;
     initialDetail?: Schema<'JobDetailDto'> | null;
     userActions: UserLinkActions;
@@ -45,13 +47,17 @@
     visible: boolean;
     observeJobs: DaemonLiveClient['observeJobs'];
     observeJobList: DaemonLiveClient['observeJobList'];
+    /** Where this page was opened from. Without one its back link leads to the job's parent, or its list. */
+    origin: Origin | null;
+    /** This page, under its title, as the origin of what is opened from it. */
+    here: (title: string) => Origin;
     onback: () => void;
-    /** Names the list the back link returns to when the job has no parent. */
-    backLabel: string;
-    /** `replace` swaps the current history entry, for redirects that must not trap Back. */
-    onopenjob: (job: JobSummaryDto | string, detail?: Schema<'JobDetailDto'>, replace?: boolean) => void;
-    oneditagain: (start: NewJobStart) => void;
-    onsearch: (draft: SearchDraft) => void;
+    listLabel: string;
+    /** `from` is the opened page's origin: this page, or this page's own for a job that takes its place.
+     * `replace` swaps the current history entry, for redirects that must not trap Back. */
+    onopenjob: (job: JobSummaryDto | string, from: Origin | null, options?: { detail?: Schema<'JobDetailDto'>; replace?: boolean }) => void;
+    oncompose: (start: NewJobStart, wishlist?: WishlistTarget) => void;
+    onsearch: (draft: SearchDraft, from: Origin) => void;
     ondelete: (job: JobSummaryDto) => void;
     deletingSubmissions?: ReadonlySet<string>;
     deleteError?: Error | null;
@@ -198,7 +204,13 @@
     });
     return () => request.abort();
   });
-  let parentTitle = $derived(jobName(parent) ?? 'Parent job');
+  let backToParent = $derived(Boolean(parentJobId) && (!origin || origin.path === `/jobs/${encodeURIComponent(parentJobId!)}`));
+  let backLabel = $derived(origin?.label ?? (parentJobId ? jobName(parent) ?? 'Parent job' : listLabel));
+  function back(): void {
+    if (parentJobId && !origin) onopenjob(parent ?? parentJobId, null);
+    else onback();
+  }
+  const open = (opened: JobSummaryDto | string) => onopenjob(opened, here(title));
   // A song's album is context when no album job already supplies that breadcrumb.
   let albumContext = $derived(payload?.kind === 'Song' && payload.query.album
     && !ancestors.some(ancestor => ancestor.display.kind === 'Album'
@@ -244,12 +256,12 @@
   // Skipped because it is already there, or was downloaded before: the same search with skipping off gets it regardless.
   let skippedExisting = $derived(canBeWrong && job?.lifecycle.terminalOutcome === 'Skipped');
 
-  async function editAgain(wrong?: NewJobStart['wrong']) {
+  async function editAgain() {
     const owner = jobId;
     retryBusy = true;
     try {
-      const start = newJobStartFromRerun(await actionApi.getRerunDraft(owner), jobName(job));
-      if (jobId === owner) oneditagain({ ...start, wrong });
+      const { start, wishlist } = await editJob(job!, detail!.wishlistItem);
+      if (jobId === owner) oncompose(start, wishlist);
     } catch (cause) {
       if (jobId === owner) actionError = new Error(String(cause));
     } finally { retryBusy = false; }
@@ -264,7 +276,7 @@
     searchAgainBusy = true;
     try {
       const draft = searchDraftFromJob(await actionApi.getSearchDraft(owner));
-      if (jobId === owner) onsearch(draft);
+      if (jobId === owner) onsearch(draft, here(title));
     } catch (cause) {
       if (jobId === owner) actionError = new Error(String(cause));
     } finally { searchAgainBusy = false; }
@@ -275,7 +287,7 @@
     retryBusy = true;
     try {
       const next = await submit();
-      if (jobId === owner) onopenjob(next);
+      if (jobId === owner) onopenjob(next, origin);
     } catch (cause) {
       if (jobId === owner) actionError = new Error(String(cause));
     } finally { retryBusy = false; }
@@ -360,7 +372,7 @@
         if (completedExtract(next.summary)) {
           const result = await resolvePresentedJob(next, (resultId) => daemonApi.getJob(resultId, request.signal), request.signal);
           // A finished import is shown as the job it produced.
-          if (!request.signal.aborted) onopenjob(result.summary, result, true);
+          if (!request.signal.aborted) onopenjob(result.summary, origin, { detail: result, replace: true });
           return;
         }
         const lifecycleChanged = detail?.summary.lifecycle.lifecycleState !== next.summary.lifecycle.lifecycleState;
@@ -499,16 +511,16 @@
 
 <section class="page page-search redesigned-search-page automatic-job-detail">
   <header class="detail-heading job-detail-heading">
-    <button type="button" class="back-link" data-testid="detail-back" onclick={() => job?.relationships.parentJobId ? onopenjob(parent ?? job.relationships.parentJobId) : onback()}><Icon name="arrow-left" />{job?.relationships.parentJobId ? parentTitle : backLabel}</button>
+    <button type="button" class="back-link" data-testid="detail-back" onclick={back}><Icon name="arrow-left" />{backLabel}</button>
     <div class="detail-heading-title job-detail-title">
       <h1>{detail ? title : 'Job'}</h1>
     </div>
     {#if job}
       <div class="detail-heading-meta job-detail-meta">
-        <!-- The back link names the parent; only what lies above it needs a path. -->
-        {#each ancestors.slice(0, -1) as ancestor (ancestor.jobId)}
+        <!-- What the back link names does not need a path as well. -->
+        {#each backToParent ? ancestors.slice(0, -1) : ancestors as ancestor (ancestor.jobId)}
           {@const name = jobName(ancestor) ?? 'Parent job'}
-          <button type="button" title={name} onclick={() => onopenjob(ancestor)}>{name}</button><span aria-hidden="true">/</span>
+          <button type="button" title={name} onclick={() => onopenjob(ancestor, origin)}>{name}</button><span aria-hidden="true">/</span>
         {/each}
         <span>{requested ? jobKindLabel(job.display.kind) : jobTypeLine(job)}</span>
         <div class="detail-heading-facts job-detail-heading-summary">
@@ -536,7 +548,7 @@
         {#if skippedExisting}
           <button type="button" class="button quiet collapse-narrow" data-testid="download-anyway" aria-label="Download anyway"
             title="Search for it and download it although it was skipped" disabled={retryBusy}
-            onclick={() => repeat(async () => (await daemonApi.markWrongDownload(jobId, false)).job!)}><Icon name="download" /><span>Download anyway</span></button>
+            onclick={() => repeat(async () => (await daemonApi.markWrongDownload(jobId, { excludePeer: false })).job!)}><Icon name="download" /><span>Download anyway</span></button>
         {/if}
         {#if job.lifecycle.canTryNext}
           <button type="button" class="button quiet collapse-narrow" data-testid="try-next" aria-label="Try next source" title="Give up on this source and try the next one"
@@ -590,7 +602,7 @@
   {#if deleteError}<div class="resource-state-notice unavailable" role="alert"><strong>Job action failed</strong><span>{deleteError.message}</span></div>{/if}
   {#if payload?.kind === 'Extract' && payload.resultJobId && !showRelatedChildren}
     {@const resultId = payload.resultJobId}
-    <button type="button" class="button job-open-extracted" onclick={() => onopenjob(resultId)}>Open extracted job</button>
+    <button type="button" class="button job-open-extracted" onclick={() => open(resultId)}>Open extracted job</button>
   {/if}
   {#if selectedFile}
     {@const target = selectedFile.target}
@@ -638,7 +650,7 @@
       <header class="job-section-heading"><h2>{sourceJob?.display.kind === job?.display.kind ? 'Earlier attempt' : 'Started from'}</h2></header>
       <div class="job-child-list">
         {#if sourceJob}
-          <JobRow job={sourceJob} onopen={onopenjob} />
+          <JobRow job={sourceJob} onopen={open} />
         {:else if sourceRead}
           <div class="resource-state-notice unavailable" role="alert"><span>Source job unavailable: {sourceRead.error?.message ?? 'The source job was removed from history.'}</span><button class="button" type="button" onclick={() => sourceRetry++}>Retry</button></div>
         {:else}
@@ -657,7 +669,7 @@
           {@const child = entry.job}
           <JobRow job={child} root={entry.root} transfer={child.jobId ? liveTransfersByJob.get(child.jobId) : undefined}
             resultState={entry.error || entry.missingResultId ? 'unavailable' : undefined}
-            onopen={onopenjob} oncancel={job => void cancel(job.jobId)} />
+            onopen={open} oncancel={job => void cancel(job.jobId)} />
           {#if entry.error || entry.missingResultId}
             <div class="resource-state-notice unavailable" role="alert"><span>Extracted result unavailable: {entry.error?.message ?? 'The linked job was removed from history.'}</span></div>
           {/if}
@@ -675,7 +687,7 @@
 </section>
 
 {#if wrongDownload && job}
-  <WrongDownloadDialog {jobId} title={jobName(job) ?? 'This download'} wishlistItem={false} onclose={() => (wrongDownload = false)}
-    ondone={(response) => { wrongDownload = false; onopenjob(response.job!.jobId); }}
-    onedit={repeatOptions?.canEditAgain ? (deleteFiles) => { wrongDownload = false; void editAgain({ jobId, deleteFiles }); } : undefined} />
+  <WrongDownloadDialog {job} title={jobName(job) ?? 'This download'} item={detail?.wishlistItem} onclose={() => (wrongDownload = false)}
+    ondone={(response) => { wrongDownload = false; if (response.job) onopenjob(response.job, origin); else back(); }}
+    oncompose={(start, wishlist) => { wrongDownload = false; oncompose(start, wishlist); }} />
 {/if}

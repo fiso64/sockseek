@@ -148,7 +148,7 @@ public sealed partial class JobSubmissions
     /// run it with. Previews and saved plans are accepted the same way later on.
     /// </summary>
     /// <param name="commit">A caller's idempotency key and request fingerprint; the key becomes the submission id.</param>
-    /// <param name="prepare">Adjusts the runtime job before it is accepted. Not applied to a source.</param>
+    /// <param name="prepare">Adjusts the runtime job before it is accepted.</param>
     public async Task<JobSummaryDto> SubmitJobAsync(
         JobDraftDto job, SubmissionOptionsDto? options = null, CancellationToken ct = default,
         (Guid Key, string? Fingerprint)? commit = null, Action<Job>? prepare = null)
@@ -190,11 +190,11 @@ public sealed partial class JobSubmissions
         if (job is not ExtractJobDraftDto extract)
             return await SubmitDraftAsync(job, options, resolver, ct, prepare, commit: commit).ConfigureAwait(false);
         if (extract.InputText is not null)
-            return await SubmitInputTextAsync(extract, options, resolver, ct, commit, review).ConfigureAwait(false);
+            return await SubmitInputTextAsync(extract, options, resolver, ct, commit, prepare, review).ConfigureAwait(false);
         if (extract.ArtifactId is not null)
-            return await SubmitArtifactAsync(extract, extract.ArtifactId, options, resolver, ct, commit, review).ConfigureAwait(false);
+            return await SubmitArtifactAsync(extract, extract.ArtifactId, options, resolver, ct, commit, prepare, review).ConfigureAwait(false);
         return await SubmitDraftAsync(ResolveExtractInput(extract, options, resolver),
-            options, resolver, ct, commit: commit, review: review).ConfigureAwait(false);
+            options, resolver, ct, prepare, commit: commit, review: review).ConfigureAwait(false);
     }
 
     private Task<JobSummaryDto> SubmitDraftAsync(
@@ -232,7 +232,8 @@ public sealed partial class JobSubmissions
         SubmissionOptionsJobSettingsResolver resolver,
         CancellationToken ct,
         (Guid Key, string? Fingerprint)? commit,
-        Func<Job, CancellationToken, Task<bool>>? review = null)
+        Action<Job>? prepare,
+        Func<Job, CancellationToken, Task<bool>>? review)
     {
         if (draft.ArtifactId is not null)
             throw new ArgumentException("Supply either input text or an artifact, not both.");
@@ -248,7 +249,11 @@ public sealed partial class JobSubmissions
             return await SubmitDraftAsync(
                 draft with { Input = string.IsNullOrWhiteSpace(name) ? Path.GetFileName(path) : name, InputText = null },
                 WithoutSourceMutation(options), resolver, ct,
-                job => ((ExtractJob)job).ReadFromUpload(path), commit: commit, review: review).ConfigureAwait(false);
+                job =>
+                {
+                    ((ExtractJob)job).ReadFromUpload(path);
+                    prepare?.Invoke(job);
+                }, commit: commit, review: review).ConfigureAwait(false);
         }
         finally { File.Delete(path); }
     }
@@ -260,7 +265,8 @@ public sealed partial class JobSubmissions
         SubmissionOptionsJobSettingsResolver resolver,
         CancellationToken ct,
         (Guid Key, string? Fingerprint)? commit,
-        Func<Job, CancellationToken, Task<bool>>? review = null)
+        Action<Job>? prepare,
+        Func<Job, CancellationToken, Task<bool>>? review)
     {
         if (inputArtifacts == null)
             throw new InputArtifactUnavailableException(
@@ -280,6 +286,7 @@ public sealed partial class JobSubmissions
                     var extract = (ExtractJob)job;
                     extract.ReadFromUpload(lease.Path);
                     extract.PlannedSourceRevision = InputArtifactCoordinator.Revision(lease);
+                    prepare?.Invoke(job);
                 },
                 artifactId, (submissionId, commit?.Fingerprint), review).ConfigureAwait(false);
         }
@@ -489,7 +496,6 @@ public sealed partial class JobSubmissions
         Guid? submissionId = null,
         SubmissionSourceRevision? sourceRevision = null,
         string? artifactId = null,
-        Guid? rerunOfSubmissionId = null,
         Guid? previewId = null,
         string? commitFingerprint = null,
         Func<Job, CancellationToken, Task<bool>>? review = null)
@@ -514,7 +520,6 @@ public sealed partial class JobSubmissions
             job,
             sourceRevision is null || specification is null ? specification : specification with { SourceRevision = sourceRevision },
             submissionId,
-            rerunOfSubmissionId: rerunOfSubmissionId,
             previewId: previewId,
             artifactId: artifactId);
         activity?.AddEvent(new("captured"));
@@ -690,72 +695,73 @@ public sealed partial class JobSubmissions
     /// Read the job's source as it is now instead of replaying the items
     /// captured when it was accepted.
     /// </param>
+    /// <param name="edited">The job's <see cref="GetRerunDraftAsync">draft</see>, changed, to run instead.</param>
+    /// <param name="over">Settings that hold whatever the job or its draft says.</param>
     public async Task<JobSummaryDto?> RerunJobAsync(
         Guid sourceJobId,
         CancellationToken cancellationToken,
-        bool extractAgain = false)
+        bool extractAgain = false,
+        JobRerunDraftDto? edited = null,
+        DownloadSettingsPatchDto? over = null)
     {
+        var started = Stopwatch.StartNew();
+        if (edited != null) return await RunEditedAsync(sourceJobId, edited, over, started, cancellationToken).ConfigureAwait(false);
         if (persistence?.Submissions == null || persistence.JobHistory == null)
             throw new NotSupportedException("Search replay is unavailable because persistence is disabled or not started.");
-        var started = System.Diagnostics.Stopwatch.StartNew();
         if (await FindSubmissionAsync(sourceJobId, cancellationToken).ConfigureAwait(false) is not Guid submissionId)
             return null;
-        return await ReplayAsync(persistence.Submissions, submissionId, sourceJobId, started, cancellationToken, extractAgain)
+        return await ReplayAsync(persistence.Submissions, submissionId, sourceJobId, started, cancellationToken, extractAgain, over)
             .ConfigureAwait(false);
     }
 
     /// <summary>
-    /// Searches again for an automatic song or album download whose result was
-    /// wrong: the same job, not skipped as already downloaded, and without the
-    /// peer it came from.
+    /// Runs a job again as its <see cref="GetRerunDraftAsync">draft</see> was changed. It stays the entry
+    /// of the list it was in: saved to that list's folder and kept in its index.
     /// </summary>
-    public async Task<JobSummaryDto?> SearchAgainAsync(Guid sourceJobId, string? excludedUsername, CancellationToken cancellationToken)
+    private async Task<JobSummaryDto?> RunEditedAsync(Guid sourceJobId, JobRerunDraftDto edited, DownloadSettingsPatchDto? over,
+        Stopwatch started, CancellationToken cancellationToken)
     {
-        if (await ReadSearchAgainAsync(sourceJobId, cancellationToken).ConfigureAwait(false) is not var (submissionId, specification))
-            return null;
-        if (specification == null)
-            throw new ArgumentException("Only a song or album that was searched for and chosen automatically can be searched again.");
-        var (job, settings) = specification.Materialize(defaultDownloadSettings);
-        if (settings.NeedLogin && !CanAcceptLoginRequiredJobs())
-            throw new ArgumentException("This job requires Soulseek login, but the server is not configured for it.");
-        settings.Skip.SkipExisting = false;
-        if (excludedUsername != null && !settings.Search.NecessaryCond.BannedUsers.Contains(excludedUsername))
-            settings.Search.NecessaryCond.BannedUsers = [.. settings.Search.NecessaryCond.BannedUsers, excludedUsername];
-        // The changed settings are planned anew; the saved plan held the old ones.
-        job.PlannedSettings = null;
-        await AcceptRootAsync(job, settings, SettingsResolver, planned: null, static (summary, _) => summary,
-            cancellationToken, rerunOfSubmissionId: submissionId).ConfigureAwait(false);
-        return StateStore.GetJobSummary(job.Id) ?? ServerSnapshotMapper.ToSubmittedJobSummary(job);
+        if (await ReadSpecificationAsync(sourceJobId, cancellationToken).ConfigureAwait(false) is not { } saved) return null;
+        var entry = saved.Specification.ForEditing(sourceJobId)?.Command
+            ?? throw new ArgumentException($"Job {sourceJobId} has no matching planned command in its retained submission.");
+        var draft = edited.Job with { DownloadSettings = DownloadSettingsPatchDtoMapper.Combine(
+            DownloadSettingsPatchDtoMapper.Combine(edited.DownloadSettings, edited.Job.DownloadSettings), over) };
+        var job = await SubmitJobAsync(draft, new SubmissionOptionsDto(ProfileNames: edited.ProfileNames), cancellationToken, prepare: run =>
+        {
+            run.RerunOfSubmissionId = saved.SubmissionId;
+            run.InheritedFolders = entry.InheritedFolders;
+            run.EnablesIndexByDefault = entry.EnablesIndexByDefault;
+            run.ItemNumber = entry.ItemNumber;
+            run.LineNumber = entry.LineNumber;
+        }).ConfigureAwait(false);
+        ServerLogMessages.SubmissionRerunAccepted(logger, saved.SubmissionId, job.Display.SubmissionId!.Value, started.ElapsedMilliseconds);
+        return job;
     }
 
-    /// <summary>What the server's download record knows the job's song or album by; null when it can have no entry.</summary>
-    public async Task<string?> DownloadIdentityAsync(Guid sourceJobId, CancellationToken cancellationToken)
+    /// <summary>
+    /// The song or album of a job that searched for and chose its own source, so it can do so again. Null
+    /// for any other job, and when the job or its request is gone.
+    /// </summary>
+    internal async Task<Job?> ReadAutomaticDownloadAsync(Guid sourceJobId, CancellationToken cancellationToken)
     {
-        if (await ReadSearchAgainAsync(sourceJobId, cancellationToken).ConfigureAwait(false) is not { Specification: { } specification })
-            return null;
+        if ((await ReadSpecificationAsync(sourceJobId, cancellationToken).ConfigureAwait(false))?.Specification.ForJob(sourceJobId)
+            is not { Command: { Kind: JobSnapshotKind.Song or JobSnapshotKind.Album, CanRunAgain: true } } specification) return null;
         // The engine names the download after preprocessing, as it does before it looks one up.
         var (job, settings) = specification.Materialize(defaultDownloadSettings);
         Preprocessor.PreprocessJob(job, settings.Preprocess);
-        return DownloadIdentity.Of(job);
+        return job;
     }
 
-    /// <summary>The job searched for and chose its own source, so it can do so again.</summary>
-    public async Task<bool> CanSearchAgainAsync(Guid sourceJobId, CancellationToken cancellationToken)
-        => await ReadSearchAgainAsync(sourceJobId, cancellationToken).ConfigureAwait(false) is { Specification: not null };
-
-    // Null when the job or its saved request is gone; a null specification when it is not such a job.
-    private async Task<(Guid SubmissionId, SubmissionSpecification? Specification)?> ReadSearchAgainAsync(
+    // The saved request of the submission a job belongs to. Null when the job or its request is gone.
+    private async Task<(Guid SubmissionId, SubmissionSpecification Specification)?> ReadSpecificationAsync(
         Guid sourceJobId, CancellationToken cancellationToken)
     {
         if (persistence?.Submissions == null || persistence.JobHistory == null)
-            throw new NotSupportedException("Searching again is unavailable because persistence is disabled or not started.");
-        if (await FindSubmissionAsync(sourceJobId, cancellationToken).ConfigureAwait(false) is not Guid submissionId
-            || await persistence.Submissions.GetSpecificationJsonAsync(submissionId, cancellationToken)
-                .ConfigureAwait(false) is not { } retained)
-            return null;
-        var specification = SubmissionSpecificationCodec.Deserialize(retained).ForJob(sourceJobId);
-        return (submissionId, specification is { Command: { Kind: JobSnapshotKind.Song or JobSnapshotKind.Album, CanRunAgain: true } }
-            ? specification : null);
+            throw new NotSupportedException("Job history is unavailable because persistence is disabled or not started.");
+        return await FindSubmissionAsync(sourceJobId, cancellationToken).ConfigureAwait(false) is Guid submissionId
+            && await persistence.Submissions.GetSpecificationJsonAsync(submissionId, cancellationToken)
+                .ConfigureAwait(false) is { } retained
+            ? (submissionId, SubmissionSpecificationCodec.Deserialize(retained)) : null;
     }
 
     /// <summary>
@@ -764,13 +770,8 @@ public sealed partial class JobSubmissions
     /// </summary>
     public async Task<JobRerunDraftDto?> GetRerunDraftAsync(Guid sourceJobId, CancellationToken cancellationToken)
     {
-        if (persistence?.Submissions == null || persistence.JobHistory == null)
-            throw new NotSupportedException("Job history is unavailable because persistence is disabled or not started.");
-        if (await FindSubmissionAsync(sourceJobId, cancellationToken).ConfigureAwait(false) is not Guid submissionId
-            || await persistence.Submissions.GetSpecificationJsonAsync(submissionId, cancellationToken)
-                .ConfigureAwait(false) is not { } retained)
-            return null;
-        SubmissionSpecification specification = SubmissionSpecificationCodec.Deserialize(retained).ForRequest(sourceJobId)
+        if (await ReadSpecificationAsync(sourceJobId, cancellationToken).ConfigureAwait(false) is not { } saved) return null;
+        SubmissionSpecification specification = saved.Specification.ForEditing(sourceJobId)
             ?? throw new ArgumentException($"Job {sourceJobId} has no matching planned command in its retained submission.");
         JobDraftDto draft = JobRequestMapper.CreateEditableDraft(specification.Command)
             ?? throw new ArgumentException("This job was not entered as one source or query, so it cannot be edited.");
@@ -838,7 +839,7 @@ public sealed partial class JobSubmissions
 
     private async Task<JobSummaryDto?> ReplayAsync(
         ISubmissionStore submissions, Guid submissionId, Guid? selectedJobId, Stopwatch started,
-        CancellationToken cancellationToken, bool extractAgain = false)
+        CancellationToken cancellationToken, bool extractAgain = false, DownloadSettingsPatchDto? over = null)
     {
         // Accepted intent is committed before execution starts. Replaying it
         // requires neither terminal history handoffs nor mutable job counts.
@@ -864,18 +865,24 @@ public sealed partial class JobSubmissions
             specification = specification.WithFreshExtraction();
         }
         var (job, settings) = specification.Materialize(defaultDownloadSettings);
+        if (over != null)
+        {
+            DownloadSettingsPatchDtoMapper.ApplyTo(settings, over);
+            job.PlannedSettings = null;
+        }
         if (settings.NeedLogin && !CanAcceptLoginRequiredJobs())
             throw new ArgumentException("This retained submission requires Soulseek login, but the server is not configured for it.");
 
         long materializedMs = started.ElapsedMilliseconds;
-        // An exact replay keeps its saved plan; reading the source again plans anew,
-        // from what each job was asked for.
+        // An exact replay keeps its saved plan. Reading the source again, or with other settings, plans anew;
+        // the source's jobs from what each was asked for.
         if (extractAgain)
             foreach (Job item in Tree(job))
                 if ((ReferenceEquals(item, job) ? settings : item.PlannedSettings?.ReadSettings()) is { } saved)
                     SettingsResolver.SetJobOptions(item.Id, OptionsFrom(saved, item));
-        await AcceptRootAsync(job, settings, SettingsResolver, planned: extractAgain ? null : specification,
-            static (summary, _) => summary, cancellationToken, rerunOfSubmissionId: submissionId).ConfigureAwait(false);
+        job.RerunOfSubmissionId = submissionId;
+        await AcceptRootAsync(job, settings, SettingsResolver, planned: extractAgain || over != null ? null : specification,
+            static (summary, _) => summary, cancellationToken).ConfigureAwait(false);
         long durationMs = started.ElapsedMilliseconds;
         ServerLogMessages.SubmissionRerunAccepted(logger, submissionId, job.SubmissionId!.Value, durationMs);
         ServerLogMessages.SubmissionRerunTiming(logger, submissionId, job.SubmissionId.Value,

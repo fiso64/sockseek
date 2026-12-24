@@ -352,6 +352,8 @@ sockseek job rerun <id>             Run a job again, reading its source (link, f
 sockseek job retry-directory <id>   Download the files a folder job is still missing
 sockseek job wrong <id>             Search again for a wrong download, without the peer it came from
   --delete-files                    Delete the downloaded files
+  --no-search                       Do not search again: its wishlist item is removed, or excluded if
+                                    it came from a playlist, file or artist
 ```
 <!-- sockseek-help-topic:end -->
 

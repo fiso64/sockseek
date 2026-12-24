@@ -134,7 +134,7 @@ public static class ServerHost
         builder.Services.AddHostedService<EngineRuntimeHostedService>();
         builder.Services.AddSingleton<Wishlists.WishlistService>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<Wishlists.WishlistService>());
-        builder.Services.AddSingleton<WrongDownloads>();
+        builder.Services.AddSingleton<JobReruns>();
         builder.Services.AddSingleton<UpdateCheck>();
         string searchCompletions = Path.Combine(SockseekDataPaths.ResolveDataDirectory(options.Persistence.DataDirectory), "search-completions");
         var artistIndex = new SearchCompletions.ArtistIndex(searchCompletions);

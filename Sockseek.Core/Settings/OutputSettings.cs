@@ -50,6 +50,7 @@ public class OutputSettings
     [SettingOption("--wi", "--write-index")]
     public bool? WriteIndex { get; set; }
 
+    /// Null selects the default place. An empty path is no index: none is read or written.
     [SettingOption("--ip", "--index-path")]
     public string? IndexFilePath { get; set; }
 

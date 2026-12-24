@@ -354,13 +354,18 @@ public sealed record JobSummaryStatsDto(
 /// </summary>
 /// <param name="OutputPath">Where a song or file job's file, or an album or folder job's
 /// folder, was saved or found to exist; null until then and for other kinds.</param>
+/// <param name="WishlistItem">The wishlist item that shows this job as its run, once the job has ended.</param>
 public sealed record JobDetailDto(
     JobSummaryDto Summary,
     JobPayloadDto? Payload,
     int ChildCount,
     bool SourceJobAvailable = false,
     JobRepeatOptionsDto? RepeatOptions = null,
-    string? OutputPath = null);
+    string? OutputPath = null,
+    JobWishlistItemDto? WishlistItem = null);
+
+/// <param name="ParentItemId">The playlist, file or artist item that lists it, when it was not added by itself.</param>
+public sealed record JobWishlistItemDto(Guid WishlistId, Guid ItemId, Guid? ParentItemId, bool Excluded);
 
 /// <summary>
 /// Workflow list item summarizing related jobs submitted under one workflow id.

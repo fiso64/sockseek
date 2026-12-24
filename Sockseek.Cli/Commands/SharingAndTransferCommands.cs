@@ -22,15 +22,19 @@ internal static class SharingAndTransferCommands
             if (!Guid.TryParse(Positional(args, 2), out var id)
                 || !Equals(action, "rerun") && !Equals(action, "retry-directory") && !Equals(action, "wrong"))
                 return ConfiguredCommandDispatcher.Usage("Expected 'job rerun|retry-directory|wrong <id>'.");
-            if (args.Contains("--delete-files", StringComparer.OrdinalIgnoreCase) && !Equals(action, "wrong"))
-                return ConfiguredCommandDispatcher.Usage("--delete-files applies to 'job wrong'.");
+            bool deleteFiles = args.Contains("--delete-files", StringComparer.OrdinalIgnoreCase);
+            bool giveUp = args.Contains("--no-search", StringComparer.OrdinalIgnoreCase);
+            if ((deleteFiles || giveUp) && !Equals(action, "wrong"))
+                return ConfiguredCommandDispatcher.Usage("--delete-files and --no-search apply to 'job wrong'.");
             if (Equals(action, "wrong"))
             {
                 var wrong = await api.MarkWrongDownloadAsync(id,
-                    new WrongDownloadRequestDto(args.Contains("--delete-files", StringComparer.OrdinalIgnoreCase)), cancellationToken);
+                    new WrongDownloadRequestDto(deleteFiles, SearchAgain: !giveUp), cancellationToken);
                 if (Json(args)) Write(wrong, json: true);
-                else Console.WriteLine($"Searching again as job {wrong.Job!.Display.DisplayId} ({wrong.Job.JobId})"
-                    + (wrong.BannedUsername is null ? "." : $", without {wrong.BannedUsername}."));
+                else Console.WriteLine(wrong.Job is not { } again ? "It is not searched for again."
+                    : $"Searching again as job {again.Display.DisplayId} ({again.JobId})"
+                        + (wrong.BannedUsername is null ? "." : $", without {wrong.BannedUsername}."));
+                if (deleteFiles && !Json(args)) Console.WriteLine($"Deleted files: {wrong.DeletedFileCount}");
                 return Program.CliExitCode.Success;
             }
             bool exact = args.Contains("--exact", StringComparer.OrdinalIgnoreCase);
@@ -353,7 +357,7 @@ internal static class SharingAndTransferCommands
                     ],
                     StringComparer.OrdinalIgnoreCase)
                 : new HashSet<string>(
-                    Equals(args[0], "job") ? ["--json", "--exact", "--delete-files"] : ["--json"],
+                    Equals(args[0], "job") ? ["--json", "--exact", "--delete-files", "--no-search"] : ["--json"],
                     StringComparer.OrdinalIgnoreCase);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var positional = new List<string>();

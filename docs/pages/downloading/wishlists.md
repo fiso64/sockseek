@@ -39,9 +39,16 @@ Music the server has downloaded is not downloaded again, whichever wishlist or d
 
 ## Wrong downloads
 
-**Wrong download** puts an item back to waiting, then searches for it and downloads it again without the peer the download came from. The peer stays excluded for that item. You can delete the downloaded files at the same time.
+Use **Wrong download** on the item or on the page of its download:
 
-For a song or album of a playlist, file or artist, the peer is excluded for that one new download only.
+- **Download again** searches for it and downloads it without the peer the download came from. The peer stays excluded for that item. **Edit options first** lets you change its conditions before the search.
+- **Don't download again** removes the item from the wishlist. A song or album of a playlist, file or artist is excluded instead.
+
+You can delete the downloaded files at the same time.
+
+For a song or album of a playlist, file or artist, the excluded peer and the changed options apply to that one new download only.
+
+On the command line, use `sockseek job wrong <id>`, with `--no-search` to not download it again.
 
 ## From the command line
 

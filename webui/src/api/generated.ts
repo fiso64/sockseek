@@ -1680,7 +1680,7 @@ export interface paths {
         put?: never;
         /**
          * Runs one accepted job again using its saved command and settings.
-         * @description Experimental: may change in any release. A child runs independently of its siblings. The run a wishlist shows for a song or album is run again by the wishlist, which then shows the new one.
+         * @description Experimental: may change in any release. A child runs independently of its siblings. The run a wishlist shows for a song or album is run again by the wishlist, which then shows the new one. Give the job's rerun draft, changed, to run that instead: a wishlist's song or album that was added by itself is changed to it.
          */
         post: operations["rerunJob"];
         delete?: never;
@@ -1699,8 +1699,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Searches again for an automatic song or album download that fetched the wrong thing.
-         * @description Experimental: may change in any release. The peer it came from is excluded for the new search, and for later checks when the job is a wishlist's song or album item. Downloaded files are deleted only on request. With searchAgain off nothing is searched and only the files are deleted, for a download the caller runs again with other options. A download picked by hand has nothing to search again.
+         * Searches again for an automatic song or album download that fetched the wrong thing, or gives it up.
+         * @description Experimental: may change in any release. The download no longer counts as downloaded. The peer it came from is excluded for the new search, and for later checks when the job is a song or album added to a wishlist by itself. Downloaded files are deleted only on request. With searchAgain off nothing is searched, and a wishlist no longer wants the song or album. A download picked by hand has nothing to search again.
          */
         post: operations["reportWrongDownload"];
         delete?: never;
@@ -3134,7 +3134,7 @@ export interface components {
         ApiErrorDto: {
             /** @description What went wrong, for people. The wording may change. */
             error: string;
-            /** @description One of: invalid-request, authentication-required, forbidden, not-found, method-not-allowed, conflict, request-too-large, unsupported-media-type, rate-limited, internal-error, unavailable, request-failed, idempotency-conflict, feature-unavailable, history-unavailable, soulseek-unavailable, invalid-username, invalid-cursor, invalid-name-format-variable, invalid-credentials, login-rate-limited, origin-rejected, antiforgery-rejected, invalid-key-name, key-store-unavailable, settings-unavailable, settings-disabled, invalid-settings, settings-not-applied, restart-unavailable, soulseek-login-failed, job-not-cancellable, not-a-finished-download, directory-not-retryable, no-candidate-to-leave, submission-not-finished, selection-not-accepted, invalid-preview-request, preview-not-found, preview-conflict, preview-unavailable, invalid-artifact-id, artifact-unavailable, invalid-search-view-request, search-view-not-found, search-view-conflict, browse-not-ready, browse-expired, browse-failed, connection-lost, peer-unreachable, peer-timeout, peer-io-failed, peer-response-invalid, invalid-selection, invalid-remote-transfer-option, directory-not-found, picture-unavailable, user-history-entry-not-found, transfer-not-found, transfer-not-cancellable, transfer-not-finished, transfer-not-retryable, transfers-unavailable, sharing-unavailable, sharing-not-configured, share-catalog-changed, scan-not-found, scan-not-cancellable, scan-unavailable, completions-disabled, invalid-artist, cover-unavailable, index-unavailable. New codes may be added. */
+            /** @description One of: invalid-request, authentication-required, forbidden, not-found, method-not-allowed, conflict, request-too-large, unsupported-media-type, rate-limited, internal-error, unavailable, request-failed, idempotency-conflict, feature-unavailable, history-unavailable, soulseek-unavailable, invalid-username, invalid-cursor, invalid-name-format-variable, invalid-credentials, login-rate-limited, origin-rejected, antiforgery-rejected, invalid-key-name, key-store-unavailable, settings-unavailable, settings-disabled, invalid-settings, settings-not-applied, restart-unavailable, soulseek-login-failed, job-not-cancellable, not-a-finished-download, job-not-rerun, directory-not-retryable, no-candidate-to-leave, submission-not-finished, selection-not-accepted, invalid-preview-request, preview-not-found, preview-conflict, preview-unavailable, invalid-artifact-id, artifact-unavailable, invalid-search-view-request, search-view-not-found, search-view-conflict, browse-not-ready, browse-expired, browse-failed, connection-lost, peer-unreachable, peer-timeout, peer-io-failed, peer-response-invalid, invalid-selection, invalid-remote-transfer-option, directory-not-found, picture-unavailable, user-history-entry-not-found, transfer-not-found, transfer-not-cancellable, transfer-not-finished, transfer-not-retryable, transfers-unavailable, sharing-unavailable, sharing-not-configured, share-catalog-changed, scan-not-found, scan-not-cancellable, scan-unavailable, completions-disabled, invalid-artist, cover-unavailable, index-unavailable. New codes may be added. */
             code: string;
         };
         ApiKeyDto: {
@@ -4358,6 +4358,8 @@ export interface components {
             repeatOptions?: null | components["schemas"]["JobRepeatOptionsDto"];
             /** @description Where a song or file job's file, or an album or folder job's folder, was saved or found to exist; null until then and for other kinds. */
             outputPath?: null | string;
+            /** @description Experimental: may change in any release. */
+            wishlistItem?: null | components["schemas"]["JobWishlistItemDto"];
         };
         /** @description What a job's search has found. */
         JobDiscoveryFieldsDto: {
@@ -6268,6 +6270,18 @@ export interface components {
          * @enum {unknown}
          */
         JobTerminalOutcome: "None" | "Succeeded" | "Failed" | "Skipped" | "Cancelled" | "PartialSuccess";
+        JobWishlistItemDto: {
+            /** Format: uuid */
+            wishlistId: string;
+            /** Format: uuid */
+            itemId: string;
+            /**
+             * Format: uuid
+             * @description The playlist, file or artist item that lists it, when it was not added by itself.
+             */
+            parentItemId?: null | string;
+            excluded: boolean;
+        };
         JoinRoomRequestDto: {
             roomName: string;
             /** @default true */
@@ -6306,7 +6320,7 @@ export interface components {
          * @description The version tied to the generated live contract graph.
          * @enum {integer}
          */
-        LiveProtocolContractVersion: 29;
+        LiveProtocolContractVersion: 30;
         /** @enum {unknown} */
         LiveServerMessage: "stateUpdateBatch";
         /** @description The profile this daemon shows to Soulseek peers. PictureUrl changes with the picture, so clients can cache it; it is null when no picture is configured. */
@@ -6351,7 +6365,7 @@ export interface components {
             writeIndex?: null | boolean;
             /** @description Where the playlist is written (playlist-path). */
             m3uFilePath?: null | string;
-            /** @description Experimental: may change in any release. Where the index is written (index-path). */
+            /** @description Experimental: may change in any release. Where the index is written (index-path). Empty for none, read or written. */
             indexFilePath?: null | string;
             incompleteAlbumAction?: null | components["schemas"]["IncompleteAlbumActionSettingsPatchDto"];
             /** @description Experimental: may change in any release. */
@@ -11157,15 +11171,21 @@ export interface components {
              */
             deleteFiles: boolean;
             /**
-             * @description Off only deletes the files, for a download that is then run again with other options.
+             * @description Off gives the download up. A wishlist's song or album is then excluded, or removed when it was added by itself.
              * @default true
              */
             searchAgain: boolean;
+            edited?: null | components["schemas"]["JobRerunDraftDto"];
+            /**
+             * @description Off lets it come from the same peer again, for a download that is not wrong but no longer there.
+             * @default true
+             */
+            excludePeer: boolean;
         };
         /** @description What was deleted, and the new search if there is one. */
         WrongDownloadResponseDto: {
             job?: null | components["schemas"]["JobSummaryDto"];
-            /** @description The peer the download came from, now excluded for this job. */
+            /** @description The peer the download came from, excluded for the new search. */
             bannedUsername?: null | string;
             /** Format: int32 */
             deletedFileCount: number;
@@ -11173,7 +11193,7 @@ export interface components {
             wishlistId?: null | string;
             /**
              * Format: uuid
-             * @description The wishlist item this job belongs to, which keeps the exclusion.
+             * @description The wishlist item the job was run for. It follows the new search, or was given up.
              */
             wishlistItemId?: null | string;
         };
@@ -17674,6 +17694,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
             /** @description Service Unavailable */
             503: {
                 headers: {
@@ -17698,7 +17727,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": null | components["schemas"]["JobRerunDraftDto"];
+            };
+        };
         responses: {
             /** @description Accepted */
             202: {
@@ -17738,6 +17771,15 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

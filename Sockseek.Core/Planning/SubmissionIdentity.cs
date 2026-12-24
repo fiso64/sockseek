@@ -27,7 +27,6 @@ public static class SubmissionIdentity
         SubmissionSourceRevision? sourceRevision = null,
         Guid? submissionId = null,
         DateTimeOffset? submittedAtUtc = null,
-        Guid? rerunOfSubmissionId = null,
         Guid? previewId = null,
         string? artifactId = null)
         => AssignAccepted(
@@ -35,7 +34,6 @@ public static class SubmissionIdentity
             SubmissionSpecification.Create(root, effectiveSettings, sourceRevision),
             submissionId,
             submittedAtUtc,
-            rerunOfSubmissionId,
             previewId,
             artifactId);
 
@@ -44,7 +42,6 @@ public static class SubmissionIdentity
         SubmissionSpecification? specification,
         Guid? submissionId = null,
         DateTimeOffset? submittedAtUtc = null,
-        Guid? rerunOfSubmissionId = null,
         Guid? previewId = null,
         string? artifactId = null)
     {
@@ -55,7 +52,6 @@ public static class SubmissionIdentity
                 ?? throw new ArgumentNullException(nameof(specification))).BindAcceptedJobIds(root));
         AssignTree(root, root.WorkflowId, id, created, JobSemanticRole.UserRoot);
         root.SubmissionSpecificationJson = specificationJson;
-        root.RerunOfSubmissionId = rerunOfSubmissionId;
         root.PreviewId = previewId;
         root.ArtifactId = artifactId;
         return id;

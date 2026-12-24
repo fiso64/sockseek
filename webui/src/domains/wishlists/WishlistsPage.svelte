@@ -30,7 +30,8 @@
   import { randomUUID } from '../../app/uuid';
   import type { SearchesView } from '../../app/navigation';
   import { ARTIST_MARK, jobName } from '../jobs/kind';
-  import { createNewJobDraft, newJobStartFromRerun, requestArtistId, type NewJobStart, type WishlistTarget } from '../jobs/submission';
+  import { createNewJobDraft, requestArtistId, type NewJobStart, type WishlistTarget } from '../jobs/submission';
+  import { editWishlistItem } from '../jobs/edit-job';
 
   type Wishlist = Schema<'WishlistDto'>;
   type Item = Schema<'WishlistItemDto'>;
@@ -47,7 +48,7 @@
     onsearchesview: (view: SearchesView) => void;
     onopenjob: (job: JobSummaryDto, wishlist: Schema<'WishlistDto'>) => void;
     /** Opens the automatic download dialog to add an item or edit one. */
-    oncompose: (target: WishlistTarget, start: NewJobStart | null) => void;
+    oncompose: (start: NewJobStart | null, wishlist?: WishlistTarget) => void;
   } = $props();
 
   // A run of a whole wishlist changes many items in a moment: they are read together, not once per change.
@@ -155,7 +156,7 @@
   });
   function addArtist(): void {
     addModeChosen = { wishlistId: selectedId!, mode: 'artist' };
-    oncompose({ wishlist: selected! }, { draft: { ...createNewJobDraft(), choice: 'artist' }, profileNames: [] });
+    oncompose({ draft: { ...createNewJobDraft(), choice: 'artist' }, profileNames: [] }, { wishlist: selected! });
   }
 
   function addItem(request: Schema<'WishlistItemRequestDto'>): void {
@@ -296,9 +297,9 @@
   const canBeWrong = (item: Item) => !searchOnly && item.state === 'Fulfilled' && item.request.job.kind !== 'Extract'
     && item.job?.lifecycle.lifecycleState === 'Terminal';
 
-  function edit(item: Item, wrong?: NewJobStart['wrong']): void {
-    oncompose({ wishlist: selected!, itemId: item.itemId, newOnly: item.newOnly || (item.excludedMemberCount ?? 0) > (item.memberCount ?? 0) }, { ...newJobStartFromRerun({ job: item.request.job,
-      profileNames: [...(item.request.profileNames ?? [])], downloadSettings: item.request.job.downloadSettings }, item.title ?? jobName(item.job)), wrong });
+  function edit(item: Item): void {
+    const { start, wishlist } = editWishlistItem(selected!, item);
+    oncompose(start, wishlist);
   }
 
   async function act(action: () => Promise<unknown>): Promise<void> {
@@ -420,7 +421,7 @@
           {#if adding}
             <WishlistAddBar mode={addMode === 'track' ? 'track' : 'album'} {searchCompletions} disabled={!connected}
               onmode={(mode) => (addModeChosen = { wishlistId: selectedId!, mode })} onadd={addItem}
-              more={!searchOnly} onmore={(start) => { addingTo = null; oncompose({ wishlist: selected! }, start); }} onclose={() => (addingTo = null)} />
+              more={!searchOnly} onmore={(start) => { addingTo = null; oncompose(start, { wishlist: selected! }); }} onclose={() => (addingTo = null)} />
           {:else if rows?.length}
             <span class="wishlist-add-button">{@render add()}</span>
           {/if}
@@ -500,8 +501,8 @@
 
 {#if wrong}
   {@const item = wrong}
-  <WrongDownloadDialog jobId={item.job!.jobId} title={itemTitle(item)} wishlistItem onclose={() => (wrong = null)}
-    ondone={() => (wrong = null)} onedit={editable(item) ? (deleteFiles) => { edit(item, { jobId: item.job!.jobId, deleteFiles }); wrong = null; } : undefined} />
+  <WrongDownloadDialog job={item.job!} title={itemTitle(item)} {item} onclose={() => (wrong = null)} ondone={() => (wrong = null)}
+    oncompose={(start, wishlist) => { wrong = null; oncompose(start, wishlist); }} />
 {/if}
 
 <!-- One row for an item and for a song or album of a source: a source opens into those, which are excluded in place of removed. -->
@@ -562,6 +563,6 @@
       // An artist, playlists, files and lists are what the dialog adds; a search-only wishlist takes none of them.
       ...(searchOnly ? [] : [
         { id: 'artist', label: 'Artist', checked: addMode === 'artist', onselect: addArtist },
-        { id: 'more', label: 'More…', onselect: () => oncompose({ wishlist: selected! }, null) }]),
+        { id: 'more', label: 'More…', onselect: () => oncompose(null, { wishlist: selected! }) }]),
     ]} />
 {/snippet}

@@ -10,6 +10,7 @@
   import JobsList from './domains/jobs/JobsList.svelte';
   import { canDeleteSubmission } from './domains/jobs/deletion';
   import { completedExtract, showsSearchResults } from './domains/jobs/presentation';
+  import { jobName } from './domains/jobs/kind';
   import { JobListController, jobsTabQuery, type JobsTab } from './domains/jobs/job-list.svelte';
   import { JobRouteReader } from './domains/jobs/route-reader';
   import { createChatDrafts } from './domains/chat/messages';
@@ -39,6 +40,7 @@
   import { pageSettings } from './lib/page-settings.svelte';
   import { canReplaySearch } from './domains/search/replay';
   import type { DownloadsView, PageId, UserLinkActions, ViewId } from './app/navigation';
+  import { openedFromWishlist, originOf, type Origin } from './app/origin';
 
   const automaticDetail = new ViewLoader(() => import('./domains/jobs/AutomaticJobDetail.svelte'));
   const searchResults = new ViewLoader(() => import('./domains/search/SearchResults.svelte'));
@@ -57,11 +59,13 @@
   };
   let jobsTab = $state<JobsTab>('searches');
   let jobList = $derived(jobLists[jobsTab]);
+  const tabOf = (job: JobSummaryDto): JobsTab => job.display.kind === 'Search' ? 'searches' : 'downloads';
   const jobsListPath = () => jobsTab === 'downloads' ? '/jobs?tab=downloads' : '/jobs';
-  // A job opened from a wishlist item belongs to that wishlist: its page stays under
-  // Wishlists and leads back there.
-  let jobWishlist = $state<{ id: string; name: string } | null>(null);
-  const jobsListLabel = () => jobWishlist?.name ?? (jobsTab === 'downloads' ? 'All requests' : 'All searches');
+  const jobsListLabel = () => jobsTab === 'downloads' ? 'All requests' : 'All searches';
+  // Where the page shown was opened from: the history entry's, read with its path and written by setPath alone.
+  let origin = $state.raw<Origin | null>(null);
+  /** The page shown now, as the origin of what is opened from it. */
+  const here = (label: string): Origin => ({ path: routeLocation(), label, from: origin });
 
   const jobRoutes = new JobRouteReader(daemonApi, liveClient);
   const transferTimeline = new TransferTimelineController(daemonApi,
@@ -92,16 +96,18 @@
     }
     jobsTab = 'downloads';
     activePage = 'jobs';
-    backToJobs();
+    showJobsList();
   }
   // The Jobs subview survives a visit to another top-level page.
   let showingSearch = $state(false);
-  let composer = $state<{ start: NewJobStart | null; wishlist?: WishlistTarget } | null>(null);
+  // `from` is the origin of what it starts: that of the job page it runs again from.
+  let composer = $state.raw<{ start: NewJobStart | null; wishlist?: WishlistTarget; from: Origin | null } | null>(null);
   let wishlistId = $state<string | null>(null);
+  const wishlistPath = (id: string | null) => id ? `/wishlists/${encodeURIComponent(id)}` : '/wishlists';
 
   function showWishlist(id: string | null, replace = false): void {
     wishlistId = id;
-    setPath(id ? `/wishlists/${encodeURIComponent(id)}` : '/wishlists', replace);
+    setPath(wishlistPath(id), replace);
   }
   let composingJobCommitPending = $state(false);
   let automaticJobId = $state<string | null>(null);
@@ -240,10 +246,13 @@
   const reloadFailed = $derived(liveState.daemon?.configuration?.reloadFailed ?? false);
   $effect(() => { if (reloadFailed) return () => { daemonRestart.error = null; }; });
 
-  function setPath(path: string, replace = false): void {
+  /** `from` is where the page was opened from, for its back link. A replaced entry is still the page it was. */
+  function setPath(path: string, replace = false, from: Origin | null = replace ? origin : null): void {
     if (routeLocation() === path) return;
-    if (replace) window.history.replaceState(null, '', appPath(path));
-    else window.history.pushState(null, '', appPath(path));
+    origin = originOf(path, from);
+    const state = origin && { from: origin };
+    if (replace) window.history.replaceState(state, '', appPath(path));
+    else window.history.pushState(state, '', appPath(path));
   }
 
   function decodeSegment(value: string): string {
@@ -256,7 +265,7 @@
   // and Downloads "jobs". Derive the view from one parsed route value.
   function applyPath(pathname: string): void {
     composer = null;
-    jobWishlist = null;
+    origin = (window.history.state as { from?: Origin } | null)?.from ?? null;
     cancelDeferredRender();
     routeRequest?.abort();
     // A pasted link after the app's address, or after /shares/ or /users/
@@ -285,8 +294,10 @@
         if (searchState.job?.jobId !== pendingJobId || !searchState.draft
           || (requestedMode && requestedMode !== searchState.draft.resultMode))
           void openJobFromPath(pendingJobId, routeLocation());
-        else
+        else {
+          jobsTab = tabOf(searchState.job);
           deferCachedPage();
+        }
       }
       return;
     }
@@ -403,7 +414,6 @@
   function navigate(page: PageId): void {
     if (page === 'system') systemTab = 'status';
     if (composer && composingJobCommitPending) return;
-    jobWishlist = null;
     cancelDeferredRender();
     routeRequest?.abort();
     jobRouteError = null;
@@ -417,7 +427,7 @@
       activePage = 'jobs';
       mutationError = null;
       if (alreadyHere || !remembered) {
-        backToJobs();
+        showJobsList();
         return;
       }
       if (automaticJobId) {
@@ -440,7 +450,7 @@
     }
     activePage = page;
     if (page === 'chat') initialChatUsername = null;
-    setPath(page === 'users' ? userViewPath() : page === 'wishlists' && wishlistId ? `/wishlists/${encodeURIComponent(wishlistId)}`
+    setPath(page === 'users' ? userViewPath() : page === 'wishlists' ? wishlistPath(wishlistId)
       : page === 'settings' && settingsCategory ? `/settings/${encodeURIComponent(settingsCategory)}` : `/${page}`);
     if (page === 'downloads' || page === 'uploads') {
       deferCachedPage();
@@ -448,13 +458,12 @@
     }
   }
 
-  function openJobDraft(): void {
-    composer = { start: null };
+  function compose(start: NewJobStart | null, wishlist?: WishlistTarget, from: Origin | null = null): void {
+    if (!composingJobCommitPending) composer = { start, wishlist, from };
   }
 
   function composeSearchDownload(draft: SearchDraft): void {
-    if (composingJobCommitPending) return;
-    composer = { start: newJobStartFromSearch($state.snapshot(draft), liveState.daemon?.indexRelations?.ready ?? false) };
+    compose(newJobStartFromSearch($state.snapshot(draft), liveState.daemon?.indexRelations?.ready ?? false));
   }
 
   // The results page reads the view's definition (its filters and condition pills).
@@ -472,32 +481,33 @@
     return prefetched ?? daemonApi.getSearchViewDefinition(viewId);
   }
 
-  async function submit(next: SearchDraft): Promise<void> {
+  /** `from` is the job whose search this is, or the origin of the search it takes the place of; a search of its own leads back to all searches. */
+  async function submit(next: SearchDraft, from: Origin | null = null): Promise<void> {
     if (searchBusy) return;
     searchResults.load();
     searchBusy = true;
-    const origin = routeLocation();
+    const started = routeLocation();
     mutationError = null;
     try {
       const submitted = await daemonApi.submitSearch(next);
       if (submitted.job.jobId) {
         searchModeByJob.set(submitted.job.jobId, submitted.draft.resultMode);
       }
-      if (routeLocation() !== origin) return;
+      if (routeLocation() !== started) return;
       await openSearch(submitted);
-      if (routeLocation() !== origin) return;
+      if (routeLocation() !== started) return;
       jobsTab = 'searches';
       automaticJobId = null;
       automaticInitialDetail = null;
       activePage = 'jobs';
       showingSearch = true;
       pendingJobId = submitted.job.jobId ?? null;
-      if (pendingJobId) setPath(searchJobPath(pendingJobId, submitted.draft.resultMode));
+      if (pendingJobId) setPath(searchJobPath(pendingJobId, submitted.draft.resultMode), false, from);
     } catch (error) {
-      if (routeLocation() !== origin) return;
+      if (routeLocation() !== started) return;
       mutationError = asError(error);
       activePage = 'jobs';
-      backToJobs();
+      showJobsList();
     } finally {
       searchBusy = false;
     }
@@ -508,19 +518,19 @@
     const view = searchState.summary;
     if (!canRerunSearch || !job || !view || rerunningSearch) return;
     rerunningSearch = true;
-    const origin = routeLocation();
+    const started = routeLocation();
     mutationError = null;
     try {
       const submitted = await actionApi.rerunSearch(job, view);
       if (submitted.job.jobId) {
         searchModeByJob.set(submitted.job.jobId, submitted.draft.resultMode);
       }
-      if (routeLocation() !== origin) return;
+      if (routeLocation() !== started) return;
       await openSearch(submitted);
-      if (routeLocation() !== origin) return;
+      if (routeLocation() !== started) return;
       pendingJobId = submitted.job.jobId ?? null;
-      if (pendingJobId) setPath(searchJobPath(pendingJobId, submitted.draft.resultMode));
-    } catch (error) { if (routeLocation() === origin) mutationError = asError(error); }
+      if (pendingJobId) setPath(searchJobPath(pendingJobId, submitted.draft.resultMode), false, origin);
+    } catch (error) { if (routeLocation() === started) mutationError = asError(error); }
     finally { rerunningSearch = false; }
   }
 
@@ -530,7 +540,7 @@
 
   let routeRequest: AbortController | null = null;
 
-  async function openJobFromPath(jobId: string, route: string): Promise<void> {
+  async function openJobFromPath(jobId: string, route: string, from: Origin | null = origin): Promise<void> {
     routeRequest?.abort();
     jobRouteError = null;
     if (pendingJobId === jobId) showingSearch = true;
@@ -542,8 +552,8 @@
 
       // A link to an import shows the job it produced; that redirect replaces
       // the import's entry so Back leaves instead of redirecting again.
-      await openJob(detail.summary, detail, detail.summary.jobId !== jobId
-        && route.split('?')[0] === `/jobs/${encodeURIComponent(jobId)}`);
+      await openJob(detail.summary, from, { detail, replace: detail.summary.jobId !== jobId
+        && route.split('?')[0] === `/jobs/${encodeURIComponent(jobId)}` });
     } catch (error) {
       if (request.signal.aborted || routeLocation() !== route) return;
       jobRouteError = asError(error);
@@ -551,7 +561,7 @@
     }
   }
 
-  function openAutomaticJob(jobId: string, detail: Schema<'JobDetailDto'> | null = null, replace = false): void {
+  function openAutomaticJob(jobId: string, from: Origin | null, detail: Schema<'JobDetailDto'> | null = null, replace = false): void {
     routeRequest?.abort();
     jobRouteError = null;
     jobsTab = 'downloads';
@@ -563,32 +573,36 @@
     activePage = 'jobs';
     pendingJobId = jobId;
     mutationError = null;
-    setPath(`/jobs/${encodeURIComponent(jobId)}`, replace);
+    setPath(`/jobs/${encodeURIComponent(jobId)}`, replace, from);
   }
 
-  async function openJob(job: JobSummaryDto | string, detail?: Schema<'JobDetailDto'>, replace = false,
-    refinement?: Omit<SearchViewRequest, 'kind'>): Promise<void> {
+  /**
+   * `from` is what the job's back link leads to: `here()` for a job opened from the page shown, that page's own
+   * `origin` for one that takes its place, null for the job's parent or its list.
+   */
+  async function openJob(job: JobSummaryDto | string, from: Origin | null, { detail, replace = false, refinement }: {
+    detail?: Schema<'JobDetailDto'>; replace?: boolean; refinement?: Omit<SearchViewRequest, 'kind'> } = {}): Promise<void> {
     if (typeof job === 'string') {
-      await openJobFromPath(job, routeLocation());
+      await openJobFromPath(job, routeLocation(), from);
       return;
     }
     if (completedExtract(job)) {
-      const origin = routeLocation();
+      const started = routeLocation();
       routeRequest?.abort();
       const request = new AbortController();
       routeRequest = request;
       try {
         const source = detail ?? await jobRoutes.read(job.jobId, request.signal);
         const result = await jobRoutes.resolveDetail(source, request.signal);
-        if (request.signal.aborted || routeLocation() !== origin) return;
-        await openJob(result.summary, result, replace);
+        if (request.signal.aborted || routeLocation() !== started) return;
+        await openJob(result.summary, from, { detail: result, replace });
       } catch (cause) {
-        if (!request.signal.aborted && routeLocation() === origin) mutationError = asError(cause);
+        if (!request.signal.aborted && routeLocation() === started) mutationError = asError(cause);
       }
       return;
     }
     if (!showsSearchResults(job)) {
-      openAutomaticJob(job.jobId, detail, replace);
+      openAutomaticJob(job.jobId, from, detail, replace);
       return;
     }
     searchResults.load();
@@ -601,7 +615,7 @@
     mutationError = null;
     // The page it was opened from stays until the results can replace it.
     const leaveOpener = () => {
-      jobsTab = job.display.kind === 'Search' ? 'searches' : 'downloads';
+      jobsTab = tabOf(job);
       automaticJobId = null;
       automaticInitialDetail = null;
     };
@@ -618,7 +632,7 @@
       showingSearch = true;
       pendingJobId = job.jobId;
       setPath(searchJobPath(job.jobId, opened.draft.resultMode),
-        replace || route.split('?')[0] === `/jobs/${encodeURIComponent(job.jobId)}`);
+        replace || route.split('?')[0] === `/jobs/${encodeURIComponent(job.jobId)}`, from);
     } catch (error) {
       if (openingJobKey !== openKey || routeLocation() !== route) return;
       mutationError = asError(error);
@@ -662,8 +676,8 @@
   }
 
   async function deleteOpenedSubmission(job: JobSummaryDto): Promise<void> {
-    const origin = routeLocation();
-    if (await deleteSubmission(job) && routeLocation() === origin) backToJobs();
+    const started = routeLocation();
+    if (await deleteSubmission(job) && routeLocation() === started) goBack();
   }
 
 
@@ -754,21 +768,27 @@
     navigate('users');
   }
 
-  function backToJobs(): void {
+  /** Leaves a job page for where it was opened from, or for its list. */
+  function goBack(): void {
+    if (!origin) { showJobsList(); return; }
+    forgetJob();
+    setPath(origin.path, false, origin.from);
+    applyPath(routePathname());
+  }
+
+  function showJobsList(): void {
+    forgetJob();
+    setPath(jobsListPath());
+  }
+
+  // A job that was left by its back link is not what its navigation entry returns to.
+  function forgetJob(): void {
     routeRequest?.abort();
     automaticJobId = null;
     automaticInitialDetail = null;
     showingSearch = false;
     pendingJobId = null;
     jobRouteError = null;
-    if (jobWishlist) {
-      const { id } = jobWishlist;
-      jobWishlist = null;
-      activePage = 'wishlists';
-      showWishlist(id);
-      return;
-    }
-    setPath(jobsListPath());
   }
 
   function asError(error: unknown): Error {
@@ -782,7 +802,7 @@
 
 <svelte:document onclick={openSoulseekLink} />
 
-<AppShell activePage={navigationPage} markedPage={activePage === 'jobs' && jobWishlist ? 'wishlists' : navigationPage} wishlistOpen={Boolean(wishlistId)} {liveStatus} {liveState} {search} {searchBusy} onnavigate={navigate} onsearchchange={(value) => (search = value)} onsearchsubmit={(value) => { if (!searchBusy) search = { ...value }; void submit(value); }} ondownloadrequest={composeSearchDownload} onlink={continueLinkInUsers}>
+<AppShell activePage={navigationPage} markedPage={activePage === 'jobs' && openedFromWishlist(origin) ? 'wishlists' : navigationPage} wishlistOpen={Boolean(wishlistId)} {liveStatus} {liveState} {search} {searchBusy} onnavigate={navigate} onsearchchange={(value) => (search = value)} onsearchsubmit={(value) => { if (!searchBusy) search = { ...value }; void submit(value); }} ondownloadrequest={composeSearchDownload} onlink={continueLinkInUsers}>
   {#if showSetup}
     <div class="page setup-notice" id="setup-notice">
       <Notice variant={daemonRestart.active ? 'loading' : 'degraded'}>
@@ -798,7 +818,7 @@
   {/if}
   {#if activePage === 'jobs' && pendingJobId && jobRouteError}
     <section class="page page-search redesigned-search-page">
-      <div class="resource-state-notice unavailable blocking" role="alert"><span class="resource-state-dot"></span><span class="resource-state-copy"><strong>Job unavailable</strong><small>{jobRouteError.message}</small></span><button class="button" type="button" onclick={() => void openJobFromPath(pendingJobId!, routeLocation())}>Retry</button><button class="button" type="button" onclick={backToJobs}>Back to jobs</button></div>
+      <div class="resource-state-notice unavailable blocking" role="alert"><span class="resource-state-dot"></span><span class="resource-state-copy"><strong>Job unavailable</strong><small>{jobRouteError.message}</small></span><button class="button" type="button" onclick={() => void openJobFromPath(pendingJobId!, routeLocation())}>Retry</button><button class="button" type="button" onclick={goBack}>{origin ? `Back to ${origin.label}` : 'Back to jobs'}</button></div>
     </section>
   {:else if activePage === 'jobs' && showingSearch && (deferredRender === 'search' || pendingJobId && searchState.job?.jobId !== pendingJobId)}
     <section class="page page-search redesigned-search-page">
@@ -854,15 +874,15 @@
           onloadoptions={() => void searchController.loadMoreGroupOptions()}
           onchooseoption={(ref, option) => searchController.chooseGroupOption(ref, option)}
           ontogglealbumfile={(groupRef, fileRefs, selected) => searchController.toggleAlbumGroupFile(groupRef, fileRefs, selected)}
-          onopendownload={(id) => void openJob(id)}
-          onback={backToJobs} backLabel={jobsListLabel()}
+          onopendownload={(id) => void openJob(id, here(jobName(searchState.job) ?? 'Search results'))}
+          onback={goBack} backLabel={origin?.label ?? jobsListLabel()}
           onsearchagain={() => void rerunActiveSearch()}
-          onsearch={(draft) => void submit(draft)}
+          onsearch={(draft) => void submit(draft, origin)}
           onviewmode={(mode, refinement) => {
             const job = activeSearchJob;
             if (!job?.jobId) return;
-            setPath(searchJobPath(job.jobId, mode));
-            void openJob(job, undefined, false, refinement);
+            setPath(searchJobPath(job.jobId, mode), false, origin);
+            void openJob(job, origin, { refinement });
           }}
         />
       {/snippet}
@@ -875,7 +895,9 @@
             connected={liveStatus === 'connected' && documentVisible}
             {liveStatus} visible={documentVisible}
             {observeJobs} observeJobList={(scope, next, error) => liveClient.observeJobList(scope, next, error)}
-            onback={backToJobs} backLabel={jobsListLabel()} oneditagain={(start) => { if (!composingJobCommitPending) composer = { start }; }} onsearch={(draft) => void submit(draft)} onopenjob={(job, detail, replace) => void openJob(job, detail, replace)} ondelete={(job) => void deleteOpenedSubmission(job)}
+            {origin} {here} onback={goBack} listLabel={jobsListLabel()} oncompose={(start, wishlist) => compose(start, wishlist, origin)}
+            onsearch={(draft, from) => void submit(draft, from)} onopenjob={(job, from, options) => void openJob(job, from, options)}
+            ondelete={(job) => void deleteOpenedSubmission(job)}
             deletingSubmissions={deletingSubmissionIds} deleteError={mutationError} />
         {/snippet}
       </LazyView>
@@ -885,7 +907,7 @@
       tab={jobsTab} ondownloadsview={showDownloadsView} onsearchesview={(view) => { if (view === 'wishlists') navigate('wishlists'); }} position={jobList}
       connected={liveStatus === 'connected' && documentVisible}
       {observeJobs}
-      onnew={openJobDraft}
+      onnew={() => compose(null)}
       jobs={jobList.items}
       linkedResults={jobList.linkedResults}
       loading={jobList.loading || liveStatus === 'connecting' || liveStatus === 'reconnecting'}
@@ -894,7 +916,7 @@
       error={jobList.error ?? (liveStatus === 'offline' || liveStatus === 'failed' ? liveError : null)}
       actionError={mutationError}
       onretry={() => jobList.refresh()}
-      onopen={(job, detail) => void openJob(job, detail)}
+      onopen={(job, detail) => void openJob(job, null, { detail })}
       oncancel={(job) => void cancelJob(job)}
       ondelete={(job) => void deleteSubmission(job)}
       deletingSubmissions={deletingSubmissionIds}
@@ -963,7 +985,7 @@
       {#key userBrowser}
         <LazyView view={usersPage}>
           {#snippet children(UsersPage)}
-            <UsersPage {configurationRevision} session={userBrowser} {lookup} {documentVisible} view={userView} onviewchange={changeUserView} {liveStatus} soulseekReady={liveState.daemon?.soulseekClient.isReady ?? false} {liveClient} onmessageuser={userActions.message} {userActions} onopenjob={(id) => void openJob(id)} onleavelink={leaveSharesLink} />
+            <UsersPage {configurationRevision} session={userBrowser} {lookup} {documentVisible} view={userView} onviewchange={changeUserView} {liveStatus} soulseekReady={liveState.daemon?.soulseekClient.isReady ?? false} {liveClient} onmessageuser={userActions.message} {userActions} onopenjob={(id) => void openJob(id, here(userBrowser.username || 'Users'))} onleavelink={leaveSharesLink} />
           {/snippet}
         </LazyView>
       {/key}
@@ -990,8 +1012,8 @@
           connected={liveStatus === 'connected' && documentVisible} {observeJobs}
           searchCompletions={liveState.daemon?.searchCompletions ?? null}
           onselect={showWishlist} onsearchesview={(view) => { if (view === 'history') navigate('searches'); }}
-          onopenjob={(job, wishlist) => { jobWishlist = { id: wishlist.wishlistId, name: wishlist.settings.name }; void openJob(job); }}
-          oncompose={(wishlist, start) => { if (!composingJobCommitPending) composer = { start, wishlist }; }} />
+          onopenjob={(job, wishlist) => void openJob(job, { path: wishlistPath(wishlist.wishlistId), label: wishlist.settings.name, from: null })}
+          oncompose={compose} />
       {/snippet}
     </LazyView>
   {:else if activePage === 'chat'}
@@ -1023,8 +1045,10 @@
 {#if composer}
   {#key composer}
     <NewJobComposer connected={liveStatus === 'connected' && documentVisible} start={composer.start} wishlist={composer.wishlist} indexRelations={liveState.daemon?.indexRelations ?? null} searchCompletions={liveState.daemon?.searchCompletions ?? null}
-      onclose={() => composer = null} onsaved={() => composer = null}
+      onclose={() => composer = null}
+      onsaved={() => { composer = null; if (activePage === 'jobs') goBack(); }}
       oncommittingchange={(pending) => (composingJobCommitPending = pending)}
-      onstarted={(rootJobId) => { composingJobCommitPending = false; composer = null; openAutomaticJob(rootJobId); }} />
+      onstarted={(rootJobId) => openAutomaticJob(rootJobId, composer!.from)}
+      onreplaced={(job) => { const { from } = composer!; composer = null; if (activePage === 'jobs') void openJob(job, from); }} />
   {/key}
 {/if}

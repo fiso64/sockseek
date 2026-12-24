@@ -1,7 +1,8 @@
 import { test, expect, openJobSetting } from './fixtures';
+import type { Response } from '@playwright/test';
 import type { Schema } from '../src/api/types';
 
-test('adds an item to a wishlist, downloads it and searches again after a wrong download', async ({ page, daemon }, testInfo) => {
+test('adds an item to a wishlist, downloads it and deals with a wrong download there and on its page', async ({ page, daemon }, testInfo) => {
   await daemon.command('music-search');
   await page.goto('/wishlists');
   await page.getByTestId('wishlist-new').click();
@@ -27,17 +28,46 @@ test('adds an item to a wishlist, downloads it and searches again after a wrong 
   await expect(row).toHaveAttribute('data-state', 'Fulfilled');
   await expect(page.getByRole('navigation', { name: 'Primary navigation' }).locator('[data-page="wishlists"] .nav-count')).toHaveCount(0);
 
-  await row.getByTestId('wishlist-item-menu').click();
-  await page.getByTestId('wishlist-item-wrong').click();
+  // The download's page leads back to the wishlist, also once it is reloaded.
+  await row.getByTestId('wishlist-item-open').click();
+  await expect(page).toHaveURL(/\/jobs\//);
+  await page.reload();
+  await expect(page.getByTestId('detail-back')).toHaveText('Wanted');
+
+  // From there it is searched for again with changed options, and stays the wishlist's item.
+  await page.getByTestId('run-again-menu').click();
+  await page.getByTestId('run-again-wrong').click();
   await page.getByTestId('wrong-download-delete').check();
-  const marked = page.waitForResponse(response => /\/api\/jobs\/[^/]+\/wrong-download$/.test(new URL(response.url()).pathname));
-  await page.getByTestId('wrong-download-confirm').click();
+  await page.getByTestId('wrong-download-edit').click();
+  await openJobSetting(page, 'download');
+  await page.getByLabel('Output directory', { exact: true }).fill(testInfo.outputPath('edited'));
+  const isMarked = (response: Response) => /\/api\/jobs\/[^/]+\/wrong-download$/.test(new URL(response.url()).pathname);
+  const marked = page.waitForResponse(isMarked);
+  await page.getByTestId('wishlist-item-save').click();
   const wrong = await (await marked).json() as Schema<'WrongDownloadResponseDto'>;
   expect(wrong.bannedUsername).toBeTruthy();
   expect(wrong.deletedFileCount).toBe(1);
-  await expect(page.getByTestId('wrong-download-confirm')).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`/jobs/${wrong.job!.jobId}$`));
+  await page.getByTestId('detail-back').filter({ hasText: 'Wanted' }).click();
+  await expect(page).toHaveURL(new RegExp(`/wishlists/${wrong.wishlistId}$`));
+  // Downloads does not go back to the job that was just left.
+  await page.locator('[data-page="downloads"]').click();
+  await expect(page).toHaveURL(/\/jobs\?tab=downloads$/);
+  await page.locator('[data-page="wishlists"]').click();
+  // The fixture has one peer and filters nothing out, so the new search finds it once more.
+  await expect(row).toHaveAttribute('data-state', 'Fulfilled');
   const items = await (await page.request.get(`/api/wishlists/${wrong.wishlistId}/items`)).json() as Schema<'WishlistItemDto'>[];
   expect(items[0]!.request.job.downloadSettings?.search?.necessaryCond?.bannedUsers?.append).toContain(wrong.bannedUsername);
+  expect(items[0]!.request.job.downloadSettings?.output?.parentDir).toBe(testInfo.outputPath('edited'));
+
+  // Given up instead, it leaves the wishlist.
+  await row.getByTestId('wishlist-item-menu').click();
+  await page.getByTestId('wishlist-item-wrong').click();
+  await page.getByTestId('wrong-download-stop').click();
+  const given = page.waitForResponse(isMarked);
+  await page.getByTestId('wrong-download-confirm').click();
+  expect((await (await given).json() as Schema<'WrongDownloadResponseDto'>).job).toBeUndefined();
+  await expect(row).toHaveCount(0);
 
   // A search-only wishlist takes songs and albums only, and phones reach wishlists from Searches.
   await page.getByTestId('wishlist-new').click();

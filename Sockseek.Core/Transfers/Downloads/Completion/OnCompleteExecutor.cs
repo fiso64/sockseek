@@ -229,6 +229,10 @@ public static class OnCompleteExecutor
         return currentOutcome;
     }
 
+    // TODO: Let the server's download record remember an `update-index` command's `failed`, as an index
+    // does. Without an index it is forgotten: the next run finds the file the command left at its final
+    // path and reports "already exists" without running the command. It needs a name format that does not
+    // read the file; the default one does, so its files are downloaded and handed to the command again.
     internal static bool HasUnfinishedExport(Job job, SongJob? song, JobContext ctx)
     {
         if (!job.Config.HasOnComplete || ctx.IndexEditor is not { } index) return false;

@@ -154,7 +154,7 @@ internal static class ApiDocument
         ["listSearchViewFiles"] = ["sortOrder"],
         ["listSearchViewDirectories"] = ["sortOrder"],
         // Jobs.
-        ["JobDetailDto"] = ["payload", "sourceJobAvailable", "repeatOptions"],
+        ["JobDetailDto"] = ["payload", "sourceJobAvailable", "repeatOptions", "wishlistItem"],
         ["JobSummaryDto"] = ["stats"],
         ["JobDisplayFieldsDto"] = ["appliedProfiles", "role", "searchDefaultProjection", "searchGroupResults", "sourceDetail", "sourceArtist"],
         ["JobLifecycleFieldsDto"] = ["activityPhase", "activityUntilUtc", "hasFailureDetail", "cancellationSource", "canTryNext"],

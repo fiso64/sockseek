@@ -669,7 +669,7 @@ a.linkified { padding-block: 2px; }
 .setting-rows .wishlist-export-error { color: var(--danger); }
 .wishlist-settings-delete { margin-right: auto; }
 .wishlist-settings-confirm { flex: 1 1 0; min-width: 0; color: var(--muted); font-size: var(--font-sm); }
-.new-job-wrong-note { margin: 0; color: var(--muted); font-size: var(--font-sm); }
+.new-job-replace-note { margin: 0; color: var(--muted); font-size: var(--font-sm); }
 @media (max-width: 640px) {
   .wishlists-layout:not(.detail-open, .empty) .wishlist-items { display: none; }
   .wishlists-layout { padding-top: 0; }

@@ -83,6 +83,8 @@ public static class ApiErrorCodes
     public const string JobNotCancellable = "job-not-cancellable";
     /// <summary>The job is not a finished automatic download.</summary>
     public const string NotAFinishedDownload = "not-a-finished-download";
+    /// <summary>The job cannot run again now: its wishlist is still checking it, or has nothing to search for.</summary>
+    public const string JobNotRerun = "job-not-rerun";
     /// <summary>The folder download has nothing to retry.</summary>
     public const string DirectoryNotRetryable = "directory-not-retryable";
     /// <summary>The job is not downloading a candidate it could leave for the next one.</summary>

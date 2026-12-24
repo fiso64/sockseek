@@ -97,12 +97,13 @@ async function sortWithoutCreatingView(page: Page, value: string, order: Schema<
     expect(Number(receipt.submittedCount)).toBe(1);
     expect(Number(receipt.rejectedCount)).toBe(0);
     await page.locator('.floating-download-options-popover').getByRole('button', { name: 'Close download options', exact: true }).click();
-    // One job opens directly; returning to the list must not filter it.
+    // One job opens directly, and leads back to the search it was chosen from.
     await page.getByTestId('open-download-job').click();
     await expect(page).toHaveURL(new RegExp(`/jobs/${receipt.jobId}`));
     await page.getByTestId('detail-back').click();
-    await expect(page.getByRole('tab', { name: 'Requests', exact: true })).toHaveAttribute('aria-selected', 'true');
-    await expect(page).not.toHaveURL(/submission=/);
+    await expect(page.locator('.search-results-heading')).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/jobs/${view.sourceJobId}`));
+    await expect(page.locator('[data-page="searches"]')).toHaveAttribute('aria-current', 'page');
     await page.goBack();
     const sourceRow = page.locator('.job-related-section').getByTestId('job-row');
     await expect(sourceRow).toHaveAttribute('data-job-kind', 'Search');
@@ -1042,7 +1043,7 @@ test('opens several picked albums as one described batch whose jobs are told apa
   expect(new Set(shown.map(row => `${row.title} | ${row.type}`)).size).toBe(2);
 
   // In the Jobs list the batch is described by where it came from and what it holds.
-  await page.getByTestId('detail-back').click();
+  await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button', { name: 'Downloads', exact: true }).click();
   const batch = page.getByTestId('job-row').filter({ hasText: 'Search selection · 2 albums' });
   await expect(batch).toHaveCount(1);
   await expect(batch.locator('.search-history-query')).toHaveText('Fixture Album');

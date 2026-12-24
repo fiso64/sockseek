@@ -213,6 +213,13 @@ public sealed record SubmissionSpecification(
     }
 
     /// <summary>
+    /// What is changed when <paramref name="jobId"/> is edited: a song or album is that song or album,
+    /// also where a line of a source gave it. Anything else is what was <see cref="ForRequest">asked for</see>.
+    /// </summary>
+    public SubmissionSpecification? ForEditing(Guid jobId)
+        => FindCommand(jobId)?.Kind is JobSnapshotKind.Song or JobSnapshotKind.Album ? ForJob(jobId) : ForRequest(jobId);
+
+    /// <summary>
     /// The request holds items captured from a source that can be read again,
     /// so reading it now may give different items.
     /// </summary>
@@ -263,22 +270,30 @@ public sealed record SubmissionSpecification(
 
     private NormalizedJobCommand? FindCommand(Guid jobId)
     {
+        // Taken out of its list, a job keeps the list's folder and the index kept there.
         var folders = new List<string>(Command.InheritedFolders ?? []);
-        NormalizedJobCommand? Visit(NormalizedJobCommand node)
+        NormalizedJobCommand? Visit(NormalizedJobCommand node, bool indexed)
         {
             if (node.AcceptedJobId == jobId)
-                return ReferenceEquals(node, Command) || folders.Count == 0 ? node : node with { InheritedFolders = folders.ToArray() };
+                return ReferenceEquals(node, Command) ? node : node with
+                {
+                    InheritedFolders = folders.Count == 0 ? node.InheritedFolders : folders.ToArray(),
+                    EnablesIndexByDefault = node.EnablesIndexByDefault || indexed,
+                };
             bool addsFolder = node.Kind is JobSnapshotKind.JobList or JobSnapshotKind.SongGroups or JobSnapshotKind.AlbumGroups
                 && !string.IsNullOrWhiteSpace(node.ItemName);
             if (addsFolder) folders.Add(node.ItemName!);
-            if (node.ExtractedResult is { } result && Visit(result) is { } found) return found;
+            if (node.ExtractedResult is { } result && Visit(result, indexed || node.EnablesIndexByDefault) is { } found) return found;
             if (node.Children != null)
+            {
+                bool listIndexed = node.EnablesIndexByDefault || node.Children.Any(child => child.EnablesIndexByDefault);
                 foreach (var child in node.Children)
-                    if (Visit(child) is { } match) return match;
+                    if (Visit(child, listIndexed) is { } match) return match;
+            }
             if (addsFolder) folders.RemoveAt(folders.Count - 1);
             return null;
         }
-        return Visit(Command);
+        return Visit(Command, indexed: false);
     }
 
     public void Validate() => _ = ReadValidatedSettings();

@@ -67,7 +67,9 @@ public sealed partial class JobReadService(EngineStateStore live, EngineSupervis
             if (canRun && specification!.ForRequest(job.JobId) is { } request)
             {
                 canExtract = request.CanExtractAgain();
-                canEdit = JobRequestMapper.CreateEditableDraft(request.Command) != null;
+                // A song or album is edited as itself, whatever gave it.
+                canEdit = job.Display.Kind is ServerJobKind.Song or ServerJobKind.Album
+                    || JobRequestMapper.CreateEditableDraft(request.Command) != null;
             }
         }
         int missing = 0;
@@ -89,7 +91,12 @@ public sealed partial class JobReadService(EngineStateStore live, EngineSupervis
                 if (page.Items.FirstOrDefault() is { CanRetry: true } candidate) file = candidate.Id;
             }
         }
-        return detail with { RepeatOptions = new(canRun, missing, file, canExtract, canEdit) };
+        var item = canRun && persistence.Wishlists is { } wishlists ? await wishlists.FindItemByJobAsync(job.JobId, ct) : null;
+        return detail with
+        {
+            RepeatOptions = new(canRun, missing, file, canExtract, canEdit),
+            WishlistItem = item == null ? null : new(item.WishlistId, item.Id, item.ParentId, item.Excluded),
+        };
     }
 
     public async Task<DeleteCompletedJobsResponseDto> DeleteCompletedAsync(

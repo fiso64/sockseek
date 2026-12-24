@@ -231,7 +231,7 @@ public static class JobPreparer
         bool indexByDefault,
         Dictionary<(string, OutputFileKind, bool), DownloadOutputFile> editors, bool syntheticOwner, DownloadIndexStore indexes)
     {
-        if (job is RemoteFileJob or RemoteDirectoryJob)
+        if (job is RemoteFileJob or RemoteDirectoryJob || job.Config.Output.IndexFilePath is "")
             return;
         var config = job.Config;
         bool writeIndex = WillWriteIndex(config, indexByDefault);
@@ -291,7 +291,8 @@ public static class JobPreparer
 
     internal static string IndexPath(Job job, JobList owner, OutputScope scope, OutputSettings output)
         => output.IndexFilePath is { } path
-            ? path.Replace("{playlist-name}", (owner.ItemName ?? job.ItemNameOrSource()).ReplaceInvalidChars(" ").Trim())
+            ? path.Replace("{playlist-name}", (owner.ItemName ?? job.InheritedFolders?.LastOrDefault() ?? job.ItemNameOrSource())
+                .ReplaceInvalidChars(" ").Trim())
             : scope.ScopedPath(output, "_index.csv");
 
     // The index records what this input downloaded before; the music folders are

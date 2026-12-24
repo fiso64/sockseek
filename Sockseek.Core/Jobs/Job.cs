@@ -280,6 +280,7 @@ namespace Sockseek.Core.Jobs;
         public JobSemanticRole SemanticRole { get; set; } = JobSemanticRole.UserRoot;
         public DateTimeOffset? CreatedAtUtc { get; set; }
         public string? SubmissionSpecificationJson { get; set; }
+        /// <summary>The submission this job runs again, set before it is accepted.</summary>
         public Guid? RerunOfSubmissionId { get; set; }
         public Guid? PreviewId { get; set; }
         public string? ArtifactId { get; set; }

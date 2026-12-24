@@ -22,7 +22,7 @@ import { DaemonStateReducer, type ReplicatedDaemonState, type DaemonStateChanges
 export { DaemonStateReducer } from './state.svelte';
 export type { ReplicatedDaemonState } from './state.svelte';
 
-export const expectedLiveProtocolVersion = 29 satisfies Schema<'LiveProtocolContractVersion'>;
+export const expectedLiveProtocolVersion = 30 satisfies Schema<'LiveProtocolContractVersion'>;
 const stateUpdateBatchMessage = 'stateUpdateBatch' satisfies Schema<'LiveServerMessage'>;
 const subscribeAllMethod = 'SubscribeAll' satisfies Schema<'LiveClientInvocation'>;
 const subscribeChatMethod = 'SubscribeChat' satisfies Schema<'LiveClientInvocation'>;

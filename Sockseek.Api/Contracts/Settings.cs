@@ -45,7 +45,7 @@ public sealed record DownloadSettingsPatchDto(
 /// <param name="WritePlaylist">Write an m3u playlist of the downloads (write-playlist).</param>
 /// <param name="WriteIndex">Keep an index of what was downloaded for an input (write-index).</param>
 /// <param name="M3uFilePath">Where the playlist is written (playlist-path).</param>
-/// <param name="IndexFilePath">Where the index is written (index-path).</param>
+/// <param name="IndexFilePath">Where the index is written (index-path). Empty for none, read or written.</param>
 /// <param name="IncompleteAlbumAction">What happens to the finished files of an album that does not complete (incomplete-album-action).</param>
 /// <param name="OnComplete">Commands the daemon runs when a download ends (on-complete).</param>
 /// <param name="ClearWriteIndex">Let the input decide again whether to keep an index.</param>

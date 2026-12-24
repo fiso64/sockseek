@@ -75,6 +75,18 @@ public sealed class WishlistTests
                 item => item.State == WishlistItemState.Waiting && item.LastCheckedAtUtc > wanted.LastCheckedAtUtc && !item.Checking);
             CollectionAssert.Contains(wanted.Request.Job.DownloadSettings!.Search!.NecessaryCond!.BannedUsers!.Append!.ToArray(), "local");
 
+            // Given up instead, an item the user added is not wanted any more.
+            var unwanted = await client.AddWishlistItemAsync(downloads.WishlistId,
+                new WishlistItemRequestDto(new SongJobDraftDto(new SongQueryDto("Artist", "Later Track"))));
+            unwanted = await ItemAsync(downloads.WishlistId, unwanted.ItemId, item => item.State == WishlistItemState.Fulfilled);
+            Assert.AreEqual(new JobWishlistItemDto(downloads.WishlistId, unwanted.ItemId, null, false),
+                (await client.GetJobDetailAsync(unwanted.Job!.JobId))!.WishlistItem);
+            // It is edited as it was added, without what the wishlist adds to it.
+            Assert.IsNull((await client.GetJobRerunDraftAsync(unwanted.Job.JobId)).DownloadSettings);
+            wrong = await client.MarkWrongDownloadAsync(unwanted.Job.JobId, new WrongDownloadRequestDto(DeleteFiles: true, SearchAgain: false));
+            Assert.AreEqual((null, null, 1), (wrong.Job, wrong.BannedUsername, wrong.DeletedFileCount));
+            Assert.IsFalse((await client.GetWishlistItemsAsync(downloads.WishlistId)).Any(item => item.ItemId == unwanted.ItemId));
+
             // Search-only results are one search, opened from the item and replaced by the next check that finds something.
             var searched = await client.CreateWishlistAsync(new WishlistSettingsDto("Searched", WishlistFoundAction.SearchOnly, Automatic: false));
             var entry = await client.AddWishlistItemAsync(searched.WishlistId,
@@ -180,6 +192,32 @@ public sealed class WishlistTests
             }
             string[] Lines() => [.. File.ReadAllLines(export).Where(line => line.Length > 0)];
 
+            // A wrong download that is given up is excluded, and only looked for once it is included again.
+            var wrong = await client.MarkWrongDownloadAsync(songs[2].Job!.JobId, new WrongDownloadRequestDto(DeleteFiles: true, SearchAgain: false));
+            Assert.AreEqual((null, 1), (wrong.Job, wrong.DeletedFileCount));
+            var given = (await client.GetWishlistItemMembersAsync(source.ItemId))[2];
+            Assert.IsTrue(given is { Excluded: true, State: WishlistItemState.Waiting, Job: null });
+            await client.SetWishlistItemExcludedAsync(given.ItemId, false);
+            await client.RunWishlistItemAsync(given.ItemId);
+            songs = await MembersAsync(members => members[2] is { State: WishlistItemState.Fulfilled, Checking: false });
+            Assert.AreEqual(JobTerminalOutcome.Succeeded, songs[2].Job!.Lifecycle.TerminalOutcome);
+            // Edited first, it is searched for as edited, although it was downloaded and is excluded: the item follows that search.
+            await client.SetWishlistItemExcludedAsync(given.ItemId, true);
+            var edited = await client.GetJobRerunDraftAsync(songs[2].Job!.JobId);
+            edited = edited with { DownloadSettings = DownloadSettingsPatchDtoMapper.Combine(edited.DownloadSettings,
+                new DownloadSettingsPatchDto(Output: new OutputSettingsPatchDto(ParentDir: Path.Combine(output, "edited")))) };
+            wrong = await client.MarkWrongDownloadAsync(songs[2].Job!.JobId, new WrongDownloadRequestDto(Edited: edited));
+            Assert.AreEqual((source.ItemId, "local"), (songs[2].ParentItemId, wrong.BannedUsername));
+            Assert.AreEqual(songs[2].Job!.Display.SubmissionId,
+                (await client.GetSubmissionAsync(wrong.Job!.Display.SubmissionId!.Value))!.Summary.RerunOfSubmissionId);
+            songs = await MembersAsync(members => members[2] is { Excluded: false, State: WishlistItemState.Waiting, Checking: false });
+            // Its only peer is excluded for that one search. Run again as edited without that, it is downloaded to where the edit says.
+            await client.RunWishlistItemAsync(given.ItemId);
+            songs = await MembersAsync(members => members[2] is { State: WishlistItemState.Fulfilled, Checking: false });
+            var asEdited = await client.RunJobAgainAsync(songs[2].Job!.JobId, edited with { Job = (SongJobDraftDto)edited.Job with { DownloadAgain = true } });
+            songs = await MembersAsync(members => members[2].Job?.JobId == asEdited.JobId && !members[2].Checking);
+            StringAssert.StartsWith((await client.GetJobDetailAsync(asEdited.JobId))!.OutputPath, Path.Combine(output, "edited"));
+
             // Checking the missing one alone reads the source again and searches for nothing else.
             var unshared = songs[1];
             await client.RunWishlistItemAsync(unshared.ItemId);
@@ -228,6 +266,13 @@ public sealed class WishlistTests
             CollectionAssert.AreEqual(new[] { false, false, true }, songs.Select(member => member.Excluded).ToArray());
             Assert.IsTrue(songs[1] is { Checking: false, LastCheckedAtUtc: null, Job: null });
             await client.UpdateWishlistAsync(sourced.WishlistId, sourced.Settings);
+            // A downloaded song stays when the source no longer lists it, and then runs again by itself.
+            await client.UpdateWishlistItemAsync(source.ItemId, new WishlistItemRequestDto(
+                new ExtractJobDraftDto("songs.txt", ServerInputType.List, InputText: "s:\"Nobody - Absent Track\"\n")));
+            var unlisted = (await MembersAsync(members => members.All(member => !member.Checking))).Single(member => member is { State: WishlistItemState.Fulfilled, Excluded: false });
+            var alone = await client.RunJobAgainAsync(unlisted.Job!.JobId);
+            Assert.AreNotEqual(unlisted.Job.JobId, alone.JobId);
+            await MembersAsync(members => members.Any(member => member.ItemId == unlisted.ItemId && member.Job?.JobId == alone.JobId && !member.Checking));
 
             // Added for what is new, a source leaves out all it lists at first.
             await client.DeleteWishlistItemAsync(source.ItemId);
@@ -251,13 +296,70 @@ public sealed class WishlistTests
             // Until it could be read, a source added for what is new says so, and a review of it starts with nothing wanted.
             var unread = await client.AddWishlistItemAsync(sourced.WishlistId, new WishlistItemRequestDto(
                 new ExtractJobDraftDto(Path.Combine(output, "missing.txt"), ServerInputType.List)), newOnly: true);
-            Assert.IsTrue((await client.GetWishlistItemAsync(unread.ItemId)).NewOnly);
+            unread = await client.GetWishlistItemAsync(unread.ItemId);
+            Assert.IsTrue(unread.NewOnly);
             Assert.HasCount(3, await client.GetWishlistItemExcludedPreviewRowsAsync(unread.ItemId, preview.PreviewId, preview.Revision));
             Assert.IsEmpty(await client.GetWishlistItemExcludedPreviewRowsAsync(unread.ItemId, preview.PreviewId, preview.Revision, newOnly: false));
             Assert.IsFalse((await client.GetWishlistItemAsync(source.ItemId)).NewOnly);
+            // Run again it is read, and the job that could not read it goes, also with nothing to search for.
+            await File.WriteAllTextAsync(Path.Combine(output, "missing.txt"), "s:\"Nobody - Third\"\n");
+            var nothing = await Assert.ThrowsExactlyAsync<SockseekApiRequestException>(() => client.RunJobAgainAsync(unread.Job!.JobId));
+            Assert.AreEqual(ApiErrorCodes.JobNotRerun, nothing.Code);
+            Assert.IsNull((await client.GetWishlistItemAsync(unread.ItemId)).Job);
             // An item is read by itself as it is listed.
             Assert.AreEqual(source.ItemId, (await client.GetWishlistItemAsync(source.ItemId)).ItemId);
             Assert.AreEqual(sourced.WishlistId, (await client.GetWishlistAsync(sourced.WishlistId)).WishlistId);
+        });
+
+    [TestMethod]
+    public Task AWrongDownloadOfAPlaylist_IsCorrectedInThePlaylistsIndex_WhichAWishlistDoesNotRead()
+        => RunAsync(null, async (client, changed, output) =>
+        {
+            async Task<JobSummaryDto> SongAsync(JobSummaryDto job)
+            {
+                using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+                while (true)
+                {
+                    var song = (await client.GetJobsAsync(new JobQuery(null, null, ServerJobKind.Song, null, IncludeAll: true)))
+                        .FirstOrDefault(row => row.Display.WorkflowId == job.Display.WorkflowId && row.Lifecycle.LifecycleState == JobLifecycleState.Terminal);
+                    if (song != null) return song;
+                    await changed.WaitAsync(deadline.Token);
+                }
+            }
+            Task<JobSummaryDto> PlaylistAsync(bool? writeIndex = null) => client.SubmitJobAsync(new JobRequestDto(
+                new ExtractJobDraftDto("songs.csv", ServerInputType.CSV, InputText: "artist,title\nArtist,Wanted Track\n",
+                    DownloadSettings: new(Output: new(WriteIndex: writeIndex)))));
+            async Task<ServerExistingFileSource?> SkippedByAsync(JobSummaryDto skipped)
+                => ((SongJobPayloadDto)(await client.GetJobDetailAsync(skipped.JobId))!.Payload!).File.ExistingFileSource;
+            var song = await SongAsync(await PlaylistAsync());
+            Assert.AreEqual(JobTerminalOutcome.Succeeded, song.Lifecycle.TerminalOutcome);
+
+            // Its only peer is excluded, so nothing replaces it: the playlist still wants it.
+            var wrong = await client.MarkWrongDownloadAsync(song.JobId, new WrongDownloadRequestDto(DeleteFiles: true));
+            Assert.AreEqual(JobTerminalOutcome.Failed, (await SongAsync(wrong.Job!)).Lifecycle.TerminalOutcome);
+            song = await SongAsync(await PlaylistAsync());
+            Assert.AreEqual(JobTerminalOutcome.Succeeded, song.Lifecycle.TerminalOutcome);
+            // A request that is refused forgets nothing.
+            var unknown = (await client.GetJobRerunDraftAsync(song.JobId)) with { ProfileNames = ["missing"] };
+            await Assert.ThrowsExactlyAsync<SockseekApiRequestException>(() => client.MarkWrongDownloadAsync(song.JobId, new WrongDownloadRequestDto(Edited: unknown)));
+            var skipped = await SongAsync(await PlaylistAsync());
+            Assert.AreEqual(ServerExistingFileSource.DownloadRecord, await SkippedByAsync(skipped));
+            // Skipped although its file is gone, it is downloaded anyway, also from the same peer.
+            foreach (string file in Directory.GetFiles(output, "*.mp3", SearchOption.AllDirectories)) File.Delete(file);
+            var anyway = await client.MarkWrongDownloadAsync(skipped.JobId, new WrongDownloadRequestDto(ExcludePeer: false));
+            Assert.IsNull(anyway.BannedUsername);
+            Assert.AreEqual(JobTerminalOutcome.Succeeded, (await SongAsync(anyway.Job!)).Lifecycle.TerminalOutcome);
+            // Given up on a job that was skipped for it, the download itself is what goes. It stays out of the
+            // playlist, whose index is read also when it is not written, while a wishlist that asks for it gets it.
+            skipped = await SongAsync(await PlaylistAsync());
+            wrong = await client.MarkWrongDownloadAsync(skipped.JobId, new WrongDownloadRequestDto(DeleteFiles: true, SearchAgain: false));
+            Assert.AreEqual(1, wrong.DeletedFileCount);
+            Assert.AreEqual(ServerExistingFileSource.CompletionHistory, await SkippedByAsync(await SongAsync(await PlaylistAsync(writeIndex: false))));
+            var wishlist = await client.CreateWishlistAsync(new WishlistSettingsDto("Wanted", Automatic: false));
+            await client.AddWishlistItemAsync(wishlist.WishlistId, new WishlistItemRequestDto(
+                new ExtractJobDraftDto("songs.csv", ServerInputType.CSV, InputText: "artist,title\nArtist,Wanted Track\n")));
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            while (!Directory.EnumerateFiles(output, "*.mp3", SearchOption.AllDirectories).Any()) await changed.WaitAsync(deadline.Token);
         });
 
     private static async Task RunAsync(TimeSpan? checkInterval, Func<SockseekApiClient, SemaphoreSlim, string, Task> test)

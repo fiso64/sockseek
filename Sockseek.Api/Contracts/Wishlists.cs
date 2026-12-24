@@ -131,13 +131,16 @@ public sealed record RunWishlistResponseDto(int Started);
 public sealed record WishlistsStateDto(long Revision, int NewCount);
 
 /// <param name="DeleteFiles">Also delete the files the job downloaded.</param>
-/// <param name="SearchAgain">Off only deletes the files, for a download that is then run again with other options.</param>
-public sealed record WrongDownloadRequestDto(bool DeleteFiles = false, bool SearchAgain = true);
+/// <param name="SearchAgain">Off gives the download up. A wishlist's song or album is then excluded, or removed when it was added by itself.</param>
+/// <param name="Edited">What to search for instead: the job's rerun draft, changed. A song or an album.</param>
+/// <param name="ExcludePeer">Off lets it come from the same peer again, for a download that is not wrong but no longer there.</param>
+public sealed record WrongDownloadRequestDto(bool DeleteFiles = false, bool SearchAgain = true, JobRerunDraftDto? Edited = null,
+    bool ExcludePeer = true);
 
 /// <summary>What was deleted, and the new search if there is one.</summary>
 /// <param name="Job">The job now searching again. Null when no new search was asked for.</param>
-/// <param name="BannedUsername">The peer the download came from, now excluded for this job.</param>
-/// <param name="WishlistItemId">The wishlist item this job belongs to, which keeps the exclusion.</param>
+/// <param name="BannedUsername">The peer the download came from, excluded for the new search.</param>
+/// <param name="WishlistItemId">The wishlist item the job was run for. It follows the new search, or was given up.</param>
 public sealed record WrongDownloadResponseDto(
     JobSummaryDto? Job,
     string? BannedUsername,

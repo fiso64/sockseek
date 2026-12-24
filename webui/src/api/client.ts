@@ -234,15 +234,23 @@ export class DaemonApiClient {
   }
 
   /**
-   * Search again for an automatic download that fetched the wrong thing, without the peer it came from.
-   * `searchAgain: false` only deletes the files, for a download that is then run again with other options.
+   * Forgets an automatic download that fetched the wrong thing. It is searched for again without the peer it
+   * came from, as `edited` when that is given, or with `searchAgain: false` given up.
    */
-  markWrongDownload(jobId: string, deleteFiles: boolean, searchAgain = true): Promise<Schema<'WrongDownloadResponseDto'>> {
-    return this.http.post(`/jobs/${encodeURIComponent(jobId)}/wrong-download`, { deleteFiles, searchAgain });
+  markWrongDownload(jobId: string, request: Partial<Schema<'WrongDownloadRequestDto'>> = {}): Promise<Schema<'WrongDownloadResponseDto'>> {
+    return this.http.post(`/jobs/${encodeURIComponent(jobId)}/wrong-download`, request);
   }
 
   getWishlists(signal?: AbortSignal): Promise<Schema<'WishlistDto'>[]> {
     return this.http.get('/wishlists', signal);
+  }
+
+  getWishlist(wishlistId: string): Promise<Schema<'WishlistDto'>> {
+    return this.http.get(`/wishlists/${encodeURIComponent(wishlistId)}`);
+  }
+
+  getWishlistItem(itemId: string): Promise<Schema<'WishlistItemDto'>> {
+    return this.http.get(`/wishlists/items/${encodeURIComponent(itemId)}`);
   }
 
   createWishlist(settings: Schema<'WishlistSettingsDto'>): Promise<Schema<'WishlistDto'>> {
@@ -325,11 +333,16 @@ export class DaemonApiClient {
     return this.http.post(`/jobs/${encodeURIComponent(jobId)}/rerun${queryString({ extractAgain: extractAgain || undefined })}`);
   }
 
-  /** A job's request read back as a draft for the automatic download dialog. */
+  /** Run a job again as it was changed in the automatic download dialog. */
+  runEdited(jobId: string, edited: Schema<'JobRerunDraftDto'>): Promise<JobSummaryDto> {
+    return this.http.post(`/jobs/${encodeURIComponent(jobId)}/rerun`, edited);
+  }
+
   getSearchDraft(jobId: string): Promise<Schema<'JobSearchDraftDto'>> {
     return this.http.get(`/jobs/${encodeURIComponent(jobId)}/search-draft`);
   }
 
+  /** A job's request read back as a draft for the automatic download dialog. */
   getRerunDraft(jobId: string): Promise<Schema<'JobRerunDraftDto'>> {
     return this.http.get(`/jobs/${encodeURIComponent(jobId)}/rerun-draft`);
   }

@@ -83,52 +83,53 @@ internal static class JobEndpoints
         app.MapPost("/api/submissions/{submissionId:guid}/rerun", async (
             Guid submissionId,
             bool? extractAgain,
-            JobSubmissions submissions,
-            Sockseek.Server.Wishlists.WishlistService wishlists,
+            JobReruns reruns,
             CancellationToken cancellationToken) =>
         {
-            var submitted = await wishlists.RunAgainAsync(null, submissionId, cancellationToken)
-                ?? await submissions.RerunSubmissionAsync(submissionId, cancellationToken, extractAgain == true);
+            var submitted = await reruns.RunSubmissionAsync(submissionId, extractAgain == true, cancellationToken);
             return submitted == null
                 ? Results.NotFound()
                 : Results.Accepted($"/api/submissions/{submitted.Display.SubmissionId}", submitted);
         })
+            .MapErrors(NotRerun)
             .WithName("rerunSubmission")
             .WithTags("Submissions")
             .WithSummary("Reruns a submission from its retained normalized command and effective settings.")
             .WithDescription("Current credentials are rebound only for retained credential slots. Current defaults and profiles do not replace the retained root settings. With extractAgain, sources are read as they are now instead of replaying the items captured at acceptance.")
             .Produces<JobSummaryDto>(StatusCodes.Status202Accepted)
             .Produces(StatusCodes.Status404NotFound)
+            .Produces<ApiErrorDto>(StatusCodes.Status409Conflict)
             .Produces(StatusCodes.Status503ServiceUnavailable);
 
         app.MapPost("/api/jobs/{jobId:guid}/rerun", async (
             Guid jobId,
             bool? extractAgain,
-            JobSubmissions submissions,
-            Sockseek.Server.Wishlists.WishlistService wishlists,
+            JobRerunDraftDto? edited,
+            JobReruns reruns,
             CancellationToken cancellationToken) =>
         {
-            JobSummaryDto? submitted = await wishlists.RunAgainAsync(jobId, null, cancellationToken)
-                ?? await submissions.RerunJobAsync(jobId, cancellationToken, extractAgain == true);
+            var submitted = await reruns.RunAsync(jobId, edited, extractAgain == true, cancellationToken);
             return submitted == null
                 ? Results.NotFound()
                 : Results.Accepted($"/api/jobs/{submitted.JobId}", submitted);
         })
+            .MapErrors(NotRerun)
             .WithName("rerunJob")
             .WithTags("Job Submission")
             .WithSummary("Runs one accepted job again using its saved command and settings.")
-            .WithDescription("A child runs independently of its siblings. The run a wishlist shows for a song or album is run again by the wishlist, which then shows the new one.")
+            .WithDescription("A child runs independently of its siblings. The run a wishlist shows for a song or album is run again by the wishlist, which then shows the new one. Give the job's rerun draft, changed, to run that instead: a wishlist's song or album that was added by itself is changed to it.")
             .Produces<JobSummaryDto>(StatusCodes.Status202Accepted)
             .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest)
             .Produces(StatusCodes.Status404NotFound)
+            .Produces<ApiErrorDto>(StatusCodes.Status409Conflict)
             .Produces(StatusCodes.Status503ServiceUnavailable);
 
         app.MapPost("/api/jobs/{jobId:guid}/wrong-download", async (
-            Guid jobId, WrongDownloadRequestDto? request, WrongDownloads wrongDownloads, CancellationToken cancellationToken) =>
+            Guid jobId, WrongDownloadRequestDto? request, JobReruns reruns, CancellationToken cancellationToken) =>
         {
             try
             {
-                return await wrongDownloads.MarkAsync(jobId, request ?? new(), cancellationToken) is { } response
+                return await reruns.ReplaceWrongAsync(jobId, request ?? new(), cancellationToken) is { } response
                     ? Results.Accepted(response.Job is { } rerun ? $"/api/jobs/{rerun.JobId}" : null, response) : Results.NotFound();
             }
             catch (InvalidOperationException exception)
@@ -138,8 +139,8 @@ internal static class JobEndpoints
         })
             .WithName("reportWrongDownload")
             .WithTags("Job Submission")
-            .WithSummary("Searches again for an automatic song or album download that fetched the wrong thing.")
-            .WithDescription("The peer it came from is excluded for the new search, and for later checks when the job is a wishlist's song or album item. Downloaded files are deleted only on request. With searchAgain off nothing is searched and only the files are deleted, for a download the caller runs again with other options. A download picked by hand has nothing to search again.")
+            .WithSummary("Searches again for an automatic song or album download that fetched the wrong thing, or gives it up.")
+            .WithDescription("The download no longer counts as downloaded. The peer it came from is excluded for the new search, and for later checks when the job is a song or album added to a wishlist by itself. Downloaded files are deleted only on request. With searchAgain off nothing is searched, and a wishlist no longer wants the song or album. A download picked by hand has nothing to search again.")
             .Produces<WrongDownloadResponseDto>(StatusCodes.Status202Accepted)
             .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest)
             .Produces(StatusCodes.Status404NotFound)
@@ -157,9 +158,9 @@ internal static class JobEndpoints
             .Produces(StatusCodes.Status503ServiceUnavailable);
 
         app.MapGet("/api/jobs/{jobId:guid}/rerun-draft", async (
-            Guid jobId, JobSubmissions submissions, CancellationToken cancellationToken) =>
+            Guid jobId, JobReruns reruns, CancellationToken cancellationToken) =>
         {
-            return await submissions.GetRerunDraftAsync(jobId, cancellationToken) is { } draft
+            return await reruns.ReadDraftAsync(jobId, cancellationToken) is { } draft
                 ? Results.Ok(draft) : Results.NotFound();
         })
             .WithName("getJobRerunDraft")
@@ -493,4 +494,8 @@ internal static class JobEndpoints
             .Produces<CancelJobsResponseDto>(StatusCodes.Status202Accepted)
             .Produces(StatusCodes.Status404NotFound);
     }
+
+    // The daemon's state refuses it, not the request: a wishlist runs its items itself.
+    private static IResult? NotRerun(Exception exception)
+        => exception is InvalidOperationException ? Results.Conflict(new ApiErrorDto(exception.Message, ApiErrorCodes.JobNotRerun)) : null;
 }

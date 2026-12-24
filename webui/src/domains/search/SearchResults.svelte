@@ -94,7 +94,7 @@
     ontogglealbumfile: (groupRef: string, fileRefs: string[], selected: boolean) => void;
     onopendownload: (jobId: string) => void;
     onback: () => void;
-    /** Names the list the back link returns to. */
+    /** Names what the back link returns to. */
     backLabel: string;
     onsearchagain: () => void;
     /** Starts a new search from this one. */

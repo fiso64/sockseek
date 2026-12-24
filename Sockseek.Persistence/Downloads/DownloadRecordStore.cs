@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Sockseek.Core.Services;
@@ -14,6 +15,7 @@ public sealed class DownloadRecordStore(IDbContextFactory<SockseekDbContext> rea
 {
     // SQLite allows many more; a list's songs are still read in a handful of queries.
     private const int KeysPerQuery = 500;
+    private const string Columns = "key, artist, name, uri, path, username, job_id, downloaded_at_utc";
 
     public async Task<IReadOnlyDictionary<string, RecordedDownload>> FindAsync(IReadOnlyCollection<string> keys, CancellationToken ct = default)
     {
@@ -25,20 +27,23 @@ public sealed class DownloadRecordStore(IDbContextFactory<SockseekDbContext> rea
             var parameters = chunk.Select((key, index) => (object)new SqliteParameter($"$k{index}", key)).ToArray();
             string names = string.Join(',', chunk.Select((_, index) => $"$k{index}"));
             foreach (var row in await SqliteReadQuery.ReadAsync(db,
-                $"SELECT key, artist, name, uri, path, username, job_id, downloaded_at_utc FROM download_record WHERE key IN ({names})",
-                parameters,
-                row => new RecordedDownload(row.GetString(0), row.GetString(1), row.GetString(2), row.IsDBNull(3) ? null : row.GetString(3),
-                    row.GetString(4), row.IsDBNull(5) ? null : row.GetString(5), Guid.Parse(row.GetString(6)),
-                    DateTimeOffset.FromUnixTimeMilliseconds(row.GetInt64(7))), ct).ConfigureAwait(false))
+                $"SELECT {Columns} FROM download_record WHERE key IN ({names})", parameters, Read, ct).ConfigureAwait(false))
                 found[row.Key] = row;
         }
         return found;
     }
 
-    /// <summary>Forgets a download, so the next request for it is not skipped. False when it was not recorded.</summary>
-    public Task<bool> RemoveAsync(string key, CancellationToken ct = default)
-        => writes.ExecuteAsync(async (db, token) => await db.Database.ExecuteSqlRawAsync(
-            "DELETE FROM download_record WHERE key = $key", [new SqliteParameter("$key", key)], token).ConfigureAwait(false) != 0, ct);
+    /// <summary>Forgets a download, so the next request for it is not skipped.</summary>
+    /// <returns>What was recorded. Null when nothing was.</returns>
+    public Task<RecordedDownload?> RemoveAsync(string key, CancellationToken ct = default)
+        => writes.ExecuteAsync(async (db, token) => (await SqliteReadQuery.ReadAsync(db,
+            $"DELETE FROM download_record WHERE key = $key RETURNING {Columns}", [new SqliteParameter("$key", key)], Read, token)
+            .ConfigureAwait(false)).SingleOrDefault(), ct);
+
+    private static RecordedDownload Read(DbDataReader row)
+        => new(row.GetString(0), row.GetString(1), row.GetString(2), row.IsDBNull(3) ? null : row.GetString(3),
+            row.GetString(4), row.IsDBNull(5) ? null : row.GetString(5), Guid.Parse(row.GetString(6)),
+            DateTimeOffset.FromUnixTimeMilliseconds(row.GetInt64(7)));
 
     public Task AddAsync(RecordedDownload download, CancellationToken ct = default)
         => writes.ExecuteAsync(async (db, token) => await db.Database.ExecuteSqlRawAsync("""

@@ -22,7 +22,7 @@
   import IndexDownload from '../../components/IndexDownload.svelte';
   import CsvMapping from './CsvMapping.svelte';
   import ImportOptionsPanel from './ImportOptions.svelte';
-  import type { Schema } from '../../api/types';
+  import type { JobSummaryDto, Schema } from '../../api/types';
   import { daemonApi } from '../../api/client';
   import { PreviewController, previewNeedsReview, type PreviewState } from './preview-controller';
   import { ReviewSelection } from './review-selection.svelte';
@@ -32,7 +32,7 @@
   import { jobKindLabel, kindMark } from './kind';
   import { basename } from '../presentation/items';
 
-  let { connected, start = null, wishlist = null, searchCompletions = null, indexRelations = null, onclose, onstarted, onsaved, oncommittingchange }: {
+  let { connected, start = null, wishlist = null, searchCompletions = null, indexRelations = null, onclose, onstarted, onsaved, onreplaced, oncommittingchange }: {
     connected: boolean; onclose: () => void; start?: NewJobStart | null;
     /** The dialog adds an item to this wishlist, or edits one of its items, and starts nothing itself. */
     wishlist?: WishlistTarget | null;
@@ -40,7 +40,9 @@
     searchCompletions?: Schema<'SearchCompletionsStateDto'> | null;
     /** What the daemon knows of every artist's releases, which the artist choice needs: null while that is off. */
     indexRelations?: Schema<'IndexRelationsStateDto'> | null;
-    onstarted: (rootJobId: string) => void; onsaved?: () => void; oncommittingchange: (committing: boolean) => void;
+    onstarted: (rootJobId: string) => void; onsaved?: () => void;
+    /** The job the dialog was opened to replace runs again, as this one. */
+    onreplaced?: (job: JobSummaryDto) => void; oncommittingchange: (committing: boolean) => void;
   } = $props();
   // An item starts from its wishlist's settings and stores only what it changes.
   const target = untrack(() => wishlist);
@@ -49,19 +51,7 @@
   const heading = target ? target.itemId ? 'Edit wishlist item' : `Add to ${wishlistSettings!.name}` : 'Run an automatic download';
   let saving = $state(false);
   const initial = untrack(() => start);
-  // A wrong download this run or item replaces. A job only has its files to delete, before the
-  // new one starts; a wishlist item is marked once saved, and searches again as changed.
-  const wrong = initial?.wrong;
-  let wrongFilesDeleted = false;
-  async function commit(...request: Parameters<typeof controller.commit>): Promise<void> {
-    try {
-      if (wrong?.deleteFiles && !wrongFilesDeleted) {
-        await daemonApi.markWrongDownload(wrong.jobId, true, false);
-        wrongFilesDeleted = true;
-      }
-    } catch (cause) { error = cause instanceof Error ? cause : new Error(String(cause)); return; }
-    void controller.commit(...request);
-  }
+  const replaces = initial?.replaces;
   let draft = $state(initial ? { ...initial.draft } : createNewJobDraft());
   // The dialog has two screens: what to download, then that one job. Opened with a job, it starts on the second.
   let picking = $state(!initial);
@@ -152,7 +142,10 @@
     : draft.choice === 'spotify' && draft.spotifyInput !== 'url' || Boolean(draft.source.trim()));
   let needsReview = $derived(previewNeedsReview(preview));
   let busy = $derived(saving || uploading || !sessions || preparing || Boolean(settingsError) || preview.loading || (preview.summary?.state === 'Planning' && !needsReview) || Boolean(preview.committing));
-  $effect(() => oncommittingchange(Boolean(preview.committing)));
+  $effect(() => {
+    oncommittingchange(Boolean(preview.committing) || saving);
+    return () => oncommittingchange(false);
+  });
   // Wanting an artist's later releases only: what is listed now starts out excluded. Asked where it decides
   // something: of an artist being added, and of an item once it is changed to list something else.
   let newOnly = $state(target?.newOnly ?? false);
@@ -274,7 +267,7 @@
       });
       if (automaticStart && (state.summary?.state === 'Ready' || state.summary?.state === 'PartiallyReady')) {
         automaticStart = false;
-        void commit({ mode: 'AllExcept', refs: [] });
+        void controller.commit({ mode: 'AllExcept', refs: [] });
       }
       if (state.receipt?.rootJobId) onstarted(state.receipt.rootJobId);
     });
@@ -418,6 +411,7 @@
       if (request.job.kind === 'Song' && conditionSession) {
         request.job.songQuery.length = searchExpectedLength(conditionSession.values.track.expectedLength) ?? null;
       }
+      if (replaces) { await replaceJob(replaces, { job: request.job, profileNames: [...profileNames], downloadSettings: settings }); return; }
       if (target) {
         const item = wishlistItem(request.job);
         // Only a source has anything to review: what it lists, as the wishlist would read it.
@@ -439,19 +433,21 @@
 
   // The job a review was made of. Its item excludes exactly what the review leaves unchosen.
   let reviewedJob: Schema<'JobDraftDto'> | null = null;
-  // The item is saved and only marking the wrong download failed: saving again would add it twice.
-  let itemSaved = false;
   async function saveItem(item: Schema<'WishlistItemRequestDto'>,
     save: { review?: Schema<'WishlistReviewDto'>; newOnly?: boolean } = {}): Promise<void> {
     saving = true;
     try {
-      if (!itemSaved) {
-        await (target!.itemId ? daemonApi.updateWishlistItem(target!.itemId, item, save)
-          : daemonApi.addWishlistItem(target!.wishlist.wishlistId, item, save));
-        itemSaved = true;
-      }
-      if (wrong) await daemonApi.markWrongDownload(wrong.jobId, wrong.deleteFiles);
+      await (target!.itemId ? daemonApi.updateWishlistItem(target!.itemId, item, save)
+        : daemonApi.addWishlistItem(target!.wishlist.wishlistId, item, save));
       onsaved?.();
+    } finally { saving = false; }
+  }
+
+  async function replaceJob({ jobId, wrong }: NonNullable<NewJobStart['replaces']>, edited: Schema<'JobRerunDraftDto'>): Promise<void> {
+    saving = true;
+    try {
+      const job = wrong ? (await daemonApi.markWrongDownload(jobId, { ...wrong, edited })).job! : await daemonApi.runEdited(jobId, edited);
+      onreplaced?.(job);
     } finally { saving = false; }
   }
 
@@ -470,7 +466,7 @@
     const settings = changes.downloadSettings ?? {};
     if ('outputParentDir' in changes)
       settings.output = { ...settings.output, parentDir: changes.outputParentDir || sessions.download.defaults.outputParentDir };
-    void commit(review.choice.selection, review.choice.subtreeOverrides,
+    void controller.commit(review.choice.selection, review.choice.subtreeOverrides,
       Object.keys(settings).length ? settings : undefined);
   }
 
@@ -552,7 +548,7 @@
         </div>
         {#if error || preview.error || preview.summary?.state === 'Expired'}<p class="mutation-status rejected" role="alert">{(error ?? preview.error)?.message ?? 'This preview has expired. Review it again before starting.'}</p>{/if}
         {#if uploading}<p role="status">Uploading source file…</p>{/if}
-        {#if wrong}<p class="new-job-wrong-note" data-testid="new-job-wrong-note">{target ? 'Saving searches for this item again' : 'This replaces the wrong download'}{wrong.deleteFiles ? ', and deletes the files of the wrong download.' : '. Its files are kept.'}</p>{/if}
+        {#if replaces && (target || replaces.wrong)}<p class="new-job-replace-note" data-testid="new-job-replace-note">{target ? 'Saving searches for this item again' : 'This replaces the wrong download'}{!replaces.wrong ? '.' : replaces.wrong.deleteFiles ? ', and deletes the files of the wrong download.' : '. Its files are kept.'}</p>{/if}
       </div>
       {#if preview.summary}
         <!-- What the job would start, beside what it was made from. -->
@@ -603,7 +599,7 @@
         {:else}
           <span class="new-job-footer-status" role="status">{preview.loading ? 'Planning…' : ''}</span>
           <div class="new-job-footer-actions">
-            <button type="button" class="button" data-testid="new-job-review" disabled={!valid || busy} onclick={() => plan(false)}>Review</button>
+            {#if !replaces}<button type="button" class="button" data-testid="new-job-review" disabled={!valid || busy} onclick={() => plan(false)}>Review</button>{/if}
             <button type="button" class="button primary" aria-keyshortcuts="Control+Enter" disabled={!valid || busy} data-testid="new-job-start" onclick={() => plan(true)}><span>Start</span><kbd class="button-shortcut" aria-hidden="true">Ctrl+Enter</kbd></button>
           </div>
         {/if}
@@ -615,7 +611,7 @@
 
 {#snippet composerHeading()}
   <span class="new-job-heading">
-    {#if !picking}<button type="button" class="button quiet new-job-back" data-testid="new-job-back" aria-label="Choose another type" disabled={preparing || Boolean(preview.committing) || saving} onclick={() => (picking = true)}><Icon name="arrow-left" /></button>{/if}
+    {#if !picking && !replaces}<button type="button" class="button quiet new-job-back" data-testid="new-job-back" aria-label="Choose another type" disabled={preparing || Boolean(preview.committing) || saving} onclick={() => (picking = true)}><Icon name="arrow-left" /></button>{/if}
     <span>{heading}</span>
     {#if !picking}<span class="badge new-job-type-badge" data-testid="new-job-type">{choiceMetadata.label}</span>
           <!-- What the input needs, with the manual's section for it. -->

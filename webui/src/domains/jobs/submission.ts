@@ -29,8 +29,8 @@ export interface NewJobStart {
   draft: NewJobDraft;
   profileNames: string[];
   settings?: Schema<'DownloadSettingsPatchDto'>;
-  /** The wrong download this replaces, dealt with once the dialog starts or saves. */
-  wrong?: { jobId: string; deleteFiles: boolean };
+  /** The song or album job that runs again as changed here, in the place it has in its list or wishlist. */
+  replaces?: { jobId: string; /** Its download was wrong. */ wrong?: { deleteFiles: boolean } };
 }
 
 /** Where the dialog saves instead of starting a job: a new item of a wishlist, or one of its items. */
