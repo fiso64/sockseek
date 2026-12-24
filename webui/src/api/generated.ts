@@ -1680,7 +1680,7 @@ export interface paths {
         put?: never;
         /**
          * Runs one accepted job again using its saved command and settings.
-         * @description Experimental: may change in any release. A child runs independently of its siblings. The run a wishlist shows for a song or album is run again by the wishlist, which then shows the new one. Give the job's rerun draft, changed, to run that instead: a wishlist's song or album that was added by itself is changed to it.
+         * @description Experimental: may change in any release. A child runs independently of its siblings. The run a wishlist shows for a song or album is run again by the wishlist, which then shows the new one. Give the job's rerun draft, changed, to run that instead: a wishlist's song or album is changed to it.
          */
         post: operations["rerunJob"];
         delete?: never;
@@ -1700,7 +1700,7 @@ export interface paths {
         put?: never;
         /**
          * Searches again for an automatic song or album download that fetched the wrong thing, or gives it up.
-         * @description Experimental: may change in any release. The download no longer counts as downloaded. The peer it came from is excluded for the new search, and for later checks when the job is a song or album added to a wishlist by itself. Downloaded files are deleted only on request. With searchAgain off nothing is searched, and a wishlist no longer wants the song or album. A download picked by hand has nothing to search again.
+         * @description Experimental: may change in any release. The download no longer counts as downloaded. The peer it came from is excluded for the new search, and for later checks when the job is a wishlist's song or album. Downloaded files are deleted only on request. With searchAgain off nothing is searched, and a wishlist no longer wants the song or album. A download picked by hand has nothing to search again.
          */
         post: operations["reportWrongDownload"];
         delete?: never;
@@ -1738,7 +1738,7 @@ export interface paths {
         };
         /**
          * Reads one accepted job's request back as a draft to change and submit again.
-         * @description Experimental: may change in any release. Settings are given as selected profiles plus the difference from what they resolve to now. Edits made to individual items during review are not included.
+         * @description Experimental: may change in any release. Settings are given as selected profiles plus the difference from what they resolve to now. For the run of a wishlist item they are those of the item, without the wishlist's. Edits made to individual items during review are not included.
          */
         get: operations["getJobRerunDraft"];
         put?: never;
@@ -2582,7 +2582,7 @@ export interface paths {
         get: operations["getWishlistItem"];
         /**
          * Replaces an item's query and settings.
-         * @description Experimental: may change in any release. An item not yet fulfilled is checked again at once if the wishlist searches on add. With a review of a source, the item excludes exactly what was not chosen there.
+         * @description Experimental: may change in any release. An item not yet fulfilled is checked again at once if the wishlist searches on add. With a review of a source, the item excludes exactly what was not chosen there. A source's song or album keeps what was changed when the source is read again.
          */
         put: operations["updateWishlistItem"];
         post?: never;
@@ -11079,6 +11079,12 @@ export interface components {
              * @default 0
              */
             runningMemberCount: number;
+            sourceSettings?: null | components["schemas"]["DownloadSettingsPatchDto"];
+            /**
+             * @description For a song or album of a source, whether it was changed: it no longer asks for all that the source says of it.
+             * @default false
+             */
+            edited: boolean;
         };
         /** @description What an item asks for: a job draft and its own profiles. The draft is a song, an album, or a source such as a playlist link, a list file or an artist. A source is read for its songs and albums, which are items of their own under it, and read again once a day. */
         WishlistItemRequestDto: {

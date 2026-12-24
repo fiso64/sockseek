@@ -39,6 +39,8 @@ export interface WishlistTarget {
   itemId?: string;
   /** What "New releases only" starts as: the item excludes more than it wants, or its next read will exclude what it finds. */
   newOnly?: boolean;
+  /** A song or album of a playlist, file or artist: it stays what it is there. */
+  listed?: boolean;
 }
 
 /** `artistsReady`: the daemon knows every artist's releases (index relations are ready), which the artist choice needs. */

@@ -170,6 +170,9 @@ public sealed partial class JobSubmissions
         catch (Withdrawn) { return null; }
     }
 
+    /// <summary>Asks more of a job that was read from a source than of the others there. For a review: the job is not accepted yet.</summary>
+    internal void AddJobOptions(Job job, SubmissionOptionsDto own) => SettingsResolver.AddJobOptions(job, own);
+
     /// <summary>A review took everything out of a submission: nothing was accepted.</summary>
     private sealed class Withdrawn : Exception;
 

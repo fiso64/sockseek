@@ -172,6 +172,24 @@ test('a wishlist and its items mark what is edited, and let go of what is reset'
   const saved = page.waitForResponse(response => response.request().method() === 'PUT' && /\/items\//.test(response.url()));
   await page.getByTestId('wishlist-item-save').click();
   expect(((await (await saved).json()) as Schema<'WishlistItemDto'>).request.job.downloadSettings).toEqual({ search: { searchTimeout: 4321 } });
+
+  // A song of a list inherits from the list and its own line in it as well, and stays the list's when it is renamed.
+  const list = await page.request.post(`/api/wishlists/${wishlistId}/items`, { data: { item: { profileNames: [], job: { kind: 'Extract', input: 'songs.txt', inputType: 'List',
+    inputText: 's:"Fixture artist - Lsited song"  "bitrate>=192"\n', downloadSettings: { search: { necessaryCond: { maxBitrate: 320 } } } } } } });
+  expect(list.ok(), await list.text()).toBe(true);
+  await page.getByTestId('wishlist-source-toggle').click();
+  await page.getByTestId('wishlist-member-row').getByTestId('wishlist-item-menu').click();
+  await page.getByTestId('wishlist-item-edit').click();
+  await openJobSetting(page, 'filtering');
+  await expect(page.getByLabel('Min bitrate kbps')).toHaveValue('192');
+  await expect(page.getByLabel('Max bitrate kbps')).toHaveValue('320');
+  await expect(page.getByTestId('new-job-filtering-reset')).toHaveCount(0);
+  await page.locator('#new-job-search-title').fill('Listed song');
+  const renamed = page.waitForResponse(response => response.request().method() === 'PUT' && /\/items\//.test(response.url()));
+  await page.getByTestId('wishlist-item-save').click();
+  const member = await (await renamed).json() as Schema<'WishlistItemDto'>;
+  expect([member.edited, member.parentItemId, member.request.job.downloadSettings]).toEqual([true, (await list.json()).itemId, undefined]);
+  await expect(page.getByTestId('wishlist-member-row')).toContainText('Listed song');
 });
 
 test('notes are edited in place, and text that could not be saved is kept', async ({ page, daemon: _daemon }) => {

@@ -611,7 +611,7 @@
 
 {#snippet composerHeading()}
   <span class="new-job-heading">
-    {#if !picking && !replaces}<button type="button" class="button quiet new-job-back" data-testid="new-job-back" aria-label="Choose another type" disabled={preparing || Boolean(preview.committing) || saving} onclick={() => (picking = true)}><Icon name="arrow-left" /></button>{/if}
+    {#if !picking && !replaces && !target?.listed}<button type="button" class="button quiet new-job-back" data-testid="new-job-back" aria-label="Choose another type" disabled={preparing || Boolean(preview.committing) || saving} onclick={() => (picking = true)}><Icon name="arrow-left" /></button>{/if}
     <span>{heading}</span>
     {#if !picking}<span class="badge new-job-type-badge" data-testid="new-job-type">{choiceMetadata.label}</span>
           <!-- What the input needs, with the manual's section for it. -->

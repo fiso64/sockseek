@@ -19,6 +19,10 @@ public sealed record NormalizedJobCommand
             or JobSnapshotKind.Search or JobSnapshotKind.Song or JobSnapshotKind.Album
         && PeerFile == null && SelectedSong == null && SelectedAlbum == null && SelectedAlbumOption == null;
 
+    [JsonIgnore]
+    public bool HasExtractorConditions => ExtractorConditions != null || ExtractorPreferredConditions != null
+        || ExtractorFolderConditions != null || ExtractorPreferredFolderConditions != null;
+
     public required JobSnapshotKind Kind { get; init; }
     // Identifies a captured child before acceptance rebinds its runtime identity,
     // without relying on its position or re-running its parent extractor.

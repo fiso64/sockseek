@@ -35,7 +35,7 @@ internal sealed class WishlistExports(PathVariableContext pathVariables, ILogger
         if ((await store.ReadExportsAsync(ct)).FirstOrDefault(other => other.WishlistId != wishlist.Id && FullPath(other.Path) == full) is { } taken)
             throw new ArgumentException($"The wishlist '{taken.Name}' is already exported to this file.");
         foreach (var other in await store.ReadWishlistsAsync(ct))
-            if ((await store.ReadItemsAsync(other.Id, ct)).Any(item => item.IsSource && Reads(WishlistService.ReadRequest(item.RequestJson).Job, full)))
+            if ((await store.ReadItemsAsync(other.Id, ct)).Any(item => item.IsSource && Reads(WishlistService.ReadRequest(item).Job, full)))
                 throw new ArgumentException($"The wishlist '{other.Name}' reads this file. Choose another path to export to.");
         try { await WriteAsync(store, new(wishlist.Id, wishlist.Name, wishlist.Notes, path), ct); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -96,7 +96,7 @@ internal sealed class WishlistExports(PathVariableContext pathVariables, ILogger
 
     private async Task WriteAsync(WishlistStore store, WishlistExport export, CancellationToken ct)
         => WishlistExportFile.Write(FullPath(export.Path), WishlistExportFile.Render(export.Notes,
-            (await store.ReadWantedRequestsAsync(export.WishlistId, ct)).Select(request => WishlistService.ReadRequest(request).Job)));
+            (await store.ReadWantedAsync(export.WishlistId, ct)).Select(item => WishlistService.ReadRequest(item).Job)));
 
     private string FullPath(string path) => Path.GetFullPath(Utils.ExpandVariables(path, pathVariables));
 

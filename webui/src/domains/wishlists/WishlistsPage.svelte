@@ -163,7 +163,7 @@
     const wishlist = selected!;
     const item: Item = { itemId: randomUUID(), wishlistId: wishlist.wishlistId, request, state: 'Waiting', hasNews: false,
       checking: wishlist.settings.searchOnAdd ?? true, addedAtUtc: new Date().toISOString(),
-      excluded: false, memberCount: 0, waitingMemberCount: 0, excludedMemberCount: 0, runningMemberCount: 0, newOnly: false };
+      excluded: false, memberCount: 0, waitingMemberCount: 0, excludedMemberCount: 0, runningMemberCount: 0, newOnly: false, edited: false };
     const settle = () => { added = added.filter(other => other.itemId !== item.itemId); };
     actionError = null;
     added = [item, ...added];
@@ -290,15 +290,14 @@
     return !searchOnly && (item.state === 'Fulfilled' && (!isSource(item) || item.memberCount) || item.hasNews) ? { label: 'Downloaded', tone: 'complete' } : null;
   }
 
-  // An uploaded file is kept as its text, which the dialog cannot show.
-  // One of a source's is changed through the source.
-  const editable = (item: Item) => !item.parentItemId && !(item.request.job.kind === 'Extract' && item.request.job.inputText);
+  // An uploaded file is kept as its text, which the dialog cannot show. Of what a source lists, songs and albums can be changed.
+  const editable = (item: Item) => item.request.job.kind !== 'Extract' || !item.parentItemId && !item.request.job.inputText;
   // A wrong download is one this wishlist chose and fetched itself.
   const canBeWrong = (item: Item) => !searchOnly && item.state === 'Fulfilled' && item.request.job.kind !== 'Extract'
     && item.job?.lifecycle.lifecycleState === 'Terminal';
 
   function edit(item: Item): void {
-    const { start, wishlist } = editWishlistItem(selected!, item);
+    const { start, wishlist } = editWishlistItem(selected!, item, rows?.find(row => row.itemId === item.parentItemId));
     oncompose(start, wishlist);
   }
 
@@ -515,7 +514,7 @@
   <JobRow {job} transfer={runningJobs.transfer(job?.jobId)} separate
     entry={{ title, mark: itemMark(item), testId: member ? 'wishlist-member' : 'wishlist-item', state: item.excluded ? 'Excluded' : item.state, status: itemStatus(item, job),
       unseen: item.hasNews, hideOutcome: searchOnly || (item.state === 'Fulfilled' && !source) || Boolean(item.excluded), openable: source || editable(item) || item.hasNews,
-      note: source ? sourceNote(item) : undefined,
+      note: source ? sourceNote(item) : item.edited ? 'edited' : undefined,
       open: () => {
         // A source shows a job only when it could not be read.
         if (source && !job && hasMembers(item)) { toggleSource(item); return; }

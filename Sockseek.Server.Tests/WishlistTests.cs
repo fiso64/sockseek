@@ -146,7 +146,7 @@ public sealed class WishlistTests
             // A source is read for its songs, which are items of their own under it.
             var sourced = await client.CreateWishlistAsync(new WishlistSettingsDto("Sourced", Automatic: false));
             var source = await client.AddWishlistItemAsync(sourced.WishlistId, new WishlistItemRequestDto(
-                new ExtractJobDraftDto("songs.txt", ServerInputType.List, InputText: "s:\"Artist - Wanted Track\"\ns:\"Nobody - Absent Track\"\ns:\"Artist - Later Track\"\n")));
+                new ExtractJobDraftDto("songs.txt", ServerInputType.List, InputText: "s:\"Artist - Wanted Track\"\ns:\"Nobody - Absent Track\"\ns:\"artist=Artist, title=Later Track, artist-maybe-wrong=true\"  \"banned=someone\"\n")));
             async Task<IReadOnlyList<WishlistItemDto>> MembersAsync(Func<IReadOnlyList<WishlistItemDto>, bool> reached)
             {
                 using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
@@ -203,22 +203,38 @@ public sealed class WishlistTests
             await client.RunWishlistItemAsync(given.ItemId);
             songs = await MembersAsync(members => members[2] is { State: WishlistItemState.Fulfilled, Checking: false });
             Assert.AreEqual(JobTerminalOutcome.Succeeded, songs[2].Job!.Lifecycle.TerminalOutcome);
-            // Edited first, it is searched for as edited, although it was downloaded and is excluded: the item follows that search.
+            // Edited first, it is searched for as edited, although it was downloaded and is excluded.
             await client.SetWishlistItemExcludedAsync(given.ItemId, true);
+            // Refused, the request leaves the song as it was.
+            await client.UpdateWishlistAsync(sourced.WishlistId, sourced.Settings with { ProfileNames = ["missing"] });
+            await Assert.ThrowsExactlyAsync<SockseekApiRequestException>(() => client.MarkWrongDownloadAsync(songs[2].Job!.JobId, new WrongDownloadRequestDto()));
+            Assert.IsTrue((await client.GetWishlistItemMembersAsync(source.ItemId))[2] is { Excluded: true, Edited: false, State: WishlistItemState.Fulfilled });
+            await client.UpdateWishlistAsync(sourced.WishlistId, sourced.Settings);
             var edited = await client.GetJobRerunDraftAsync(songs[2].Job!.JobId);
-            edited = edited with { DownloadSettings = DownloadSettingsPatchDtoMapper.Combine(edited.DownloadSettings,
-                new DownloadSettingsPatchDto(Output: new OutputSettingsPatchDto(ParentDir: Path.Combine(output, "edited")))) };
+            Assert.IsNull(edited.DownloadSettings);
+            edited = edited with { DownloadSettings = new DownloadSettingsPatchDto(Output: new OutputSettingsPatchDto(ParentDir: Path.Combine(output, "edited"))) };
             wrong = await client.MarkWrongDownloadAsync(songs[2].Job!.JobId, new WrongDownloadRequestDto(Edited: edited));
             Assert.AreEqual((source.ItemId, "local"), (songs[2].ParentItemId, wrong.BannedUsername));
-            Assert.AreEqual(songs[2].Job!.Display.SubmissionId,
-                (await client.GetSubmissionAsync(wrong.Job!.Display.SubmissionId!.Value))!.Summary.RerunOfSubmissionId);
             songs = await MembersAsync(members => members[2] is { Excluded: false, State: WishlistItemState.Waiting, Checking: false });
-            // Its only peer is excluded for that one search. Run again as edited without that, it is downloaded to where the edit says.
+            // The song keeps the edit and stays without its only peer, whatever its line in the file says of peers.
+            Assert.IsTrue(songs[2].Edited && !songs[0].Edited);
+            CollectionAssert.AreEqual(new[] { "someone" }, songs[2].SourceSettings!.Search!.NecessaryCond!.BannedUsers!.Replace!.ToArray());
+            CollectionAssert.AreEqual(new[] { "local" }, songs[2].Request.Job.DownloadSettings!.Search!.NecessaryCond!.BannedUsers!.Append!.ToArray());
             await client.RunWishlistItemAsync(given.ItemId);
+            songs = await MembersAsync(members => members[2].LastCheckedAtUtc > songs[2].LastCheckedAtUtc && !members[2].Checking);
+            Assert.AreEqual(WishlistItemState.Waiting, songs[2].State);
+            // With the peer allowed again it is searched for at once, and saved to where the edit says.
+            await client.UpdateWishlistItemAsync(given.ItemId, songs[2].Request with { Job = songs[2].Request.Job with { DownloadSettings = edited.DownloadSettings } });
             songs = await MembersAsync(members => members[2] is { State: WishlistItemState.Fulfilled, Checking: false });
-            var asEdited = await client.RunJobAgainAsync(songs[2].Job!.JobId, edited with { Job = (SongJobDraftDto)edited.Job with { DownloadAgain = true } });
+            StringAssert.StartsWith((await client.GetJobDetailAsync(songs[2].Job!.JobId))!.OutputPath, Path.Combine(output, "edited"));
+            // Its run again is the item's as well, and what changes around it still reaches it.
+            await client.UpdateWishlistAsync(sourced.WishlistId, sourced.Settings with { DownloadSettings = new DownloadSettingsPatchDto(Output: new OutputSettingsPatchDto(NameFormat: "listed/{title}")) });
+            var asEdited = await client.RunJobAgainAsync(songs[2].Job!.JobId, edited with { Job = new SongJobDraftDto(new SongQueryDto("Artist", "Later Track"), DownloadAgain: true) });
             songs = await MembersAsync(members => members[2].Job?.JobId == asEdited.JobId && !members[2].Checking);
-            StringAssert.StartsWith((await client.GetJobDetailAsync(asEdited.JobId))!.OutputPath, Path.Combine(output, "edited"));
+            StringAssert.StartsWith((await client.GetJobDetailAsync(asEdited.JobId))!.OutputPath, Path.Combine(output, "edited", "listed"));
+            // What the source says besides the name stays, although the edit did not give it back.
+            Assert.IsTrue(((SongJobDraftDto)songs[2].Request.Job) is { DownloadAgain: true, SongQuery.ArtistMaybeWrong: true });
+            await client.UpdateWishlistAsync(sourced.WishlistId, sourced.Settings);
 
             // Checking the missing one alone reads the source again and searches for nothing else.
             var unshared = songs[1];
@@ -227,6 +243,18 @@ public sealed class WishlistTests
             Assert.AreEqual(songs[0].Job!.JobId, (await client.GetWishlistItemMembersAsync(source.ItemId))[0].Job!.JobId);
             // It found nothing again: the list read for it alone is not kept.
             Assert.IsNull(songs[1].Job);
+
+            // Its name can be corrected, and it is still the song the file lists.
+            var named = (SongJobDraftDto)unshared.Request.Job;
+            await client.UpdateWishlistItemAsync(unshared.ItemId, unshared.Request with { Job = named with { SongQuery = new SongQueryDto("Artist", "Wanted Track") } });
+            songs = await MembersAsync(members => members[1] is { State: WishlistItemState.Fulfilled, Checking: false });
+            await client.RunWishlistItemAsync(source.ItemId);
+            songs = await MembersAsync(members => members.All(member => !member.Checking));
+            Assert.AreEqual((3, unshared.ItemId, "Wanted Track", true),
+                (songs.Count, songs[1].ItemId, ((SongJobDraftDto)songs[1].Request.Job).SongQuery.Title, songs[1].Edited));
+            Assert.IsFalse((await client.UpdateWishlistItemAsync(unshared.ItemId, unshared.Request)).Edited);
+            await Assert.ThrowsExactlyAsync<SockseekApiRequestException>(() => client.UpdateWishlistItemAsync(unshared.ItemId,
+                new WishlistItemRequestDto(new AlbumJobDraftDto(new AlbumQueryDto("Artist", "Album")))));
 
             // An excluded song is neither wanted nor counted, and stays out when the source is read again.
             await client.SetWishlistItemExcludedAsync(unshared.ItemId, true);
@@ -275,6 +303,10 @@ public sealed class WishlistTests
             var alone = await client.RunJobAgainAsync(unlisted.Job!.JobId);
             Assert.AreNotEqual(unlisted.Job.JobId, alone.JobId);
             await MembersAsync(members => members.Any(member => member.ItemId == unlisted.ItemId && member.Job?.JobId == alone.JobId && !member.Checking));
+            // Called wrong, it is searched for by itself too, and keeps its peer excluded.
+            Assert.AreEqual("local", (await client.MarkWrongDownloadAsync(alone.JobId, new WrongDownloadRequestDto())).BannedUsername);
+            Assert.IsTrue((await MembersAsync(members => members.Any(member => member.ItemId == unlisted.ItemId && member.State == WishlistItemState.Waiting && !member.Checking)))
+                .Single(member => member.ItemId == unlisted.ItemId).Edited);
 
             // Added for what is new, a source leaves out all it lists at first.
             await client.DeleteWishlistItemAsync(source.ItemId);

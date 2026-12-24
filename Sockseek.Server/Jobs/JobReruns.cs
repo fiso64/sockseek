@@ -9,44 +9,46 @@ namespace Sockseek.Server;
 
 /// <summary>
 /// Runs a job again: as it was, as it was edited, or in place of a wrong download. This alone decides
-/// what that means for a wishlist: it runs its own items, and any other job runs by itself, followed by
-/// the song or album of a source that shows it.
+/// what that means for a wishlist: it runs its own items, and any other job runs by itself. So does the song
+/// or album of a source that cannot be read or no longer lists it; its item then follows that job.
 /// </summary>
 public sealed class JobReruns(JobSubmissions submissions, JobReadService jobs, PersistenceCoordinator persistence,
     WishlistService wishlists, ILogger<JobReruns> logger)
 {
-    /// <summary>What a job asked for, to change and give to <see cref="RunAsync"/>. An item the user added is changed as it was added.</summary>
+    /// <summary>What a job asked for, to change and give to <see cref="RunAsync"/>. A wishlist item says what it asks for itself.</summary>
     /// <returns>Null when the job or its saved request does not exist.</returns>
     public async Task<JobRerunDraftDto?> ReadDraftAsync(Guid jobId, CancellationToken ct)
-        => await wishlists.FindByRunAsync(jobId, ct) is { ParentId: null } item ? WishlistService.DraftOf(item)
-            : await submissions.GetRerunDraftAsync(jobId, ct);
+        => (await wishlists.FindByRunAsync(jobId, ct) is { } item ? WishlistService.DraftOf(item) : null)
+            ?? await submissions.GetRerunDraftAsync(jobId, ct);
 
-    /// <param name="edited">The job's rerun draft, changed. An item the user added is changed to it; one of a source's is only searched for so this once.</param>
+    /// <param name="edited">The job's rerun draft, changed. A wishlist item is changed to it.</param>
     /// <returns>Null when the job or its saved request does not exist.</returns>
     /// <exception cref="InvalidOperationException">Its wishlist cannot run it now.</exception>
     public async Task<JobSummaryDto?> RunAsync(Guid jobId, JobRerunDraftDto? edited, bool extractAgain, CancellationToken ct)
     {
         if (edited != null && extractAgain)
             throw new ArgumentException("An edited job reads its source anyway: leave out extractAgain.");
+        var item = await wishlists.FindByRunAsync(jobId, ct);
+        if (item != null && edited != null) item = await wishlists.EditAsync(item, edited, ct);
         // An excluded item is not wanted again by running its last job.
-        var item = await wishlists.FindByRunAsync(jobId, ct) is { Excluded: false } wanted ? wanted : null;
-        if (item != null && (edited == null || item.ParentId == null)
-            && await wishlists.RunAgainAsync(item, edited, ct) is { } run) return run;
+        if (item is { Excluded: false } && await wishlists.RunAgainAsync(item, ct) is { } run) return run;
         return await RunAloneAsync(jobId, item, edited, ct, extractAgain);
     }
 
     /// <returns>Null when the submission does not exist.</returns>
     /// <exception cref="InvalidOperationException">Its wishlist cannot run it now.</exception>
     public async Task<JobSummaryDto?> RunSubmissionAsync(Guid submissionId, bool extractAgain, CancellationToken ct)
-        => (await wishlists.FindBySubmissionAsync(submissionId, ct) is { } item ? await wishlists.RunAgainAsync(item, null, ct) : null)
+        => (await wishlists.FindBySubmissionAsync(submissionId, ct) is { } item ? await wishlists.RunAgainAsync(item, ct) : null)
             ?? await submissions.RerunSubmissionAsync(submissionId, ct, extractAgain);
 
     private async Task<JobSummaryDto?> RunAloneAsync(Guid jobId, StoredWishlistItem? item, JobRerunDraftDto? edited, CancellationToken ct,
-        bool extractAgain = false, DownloadSettingsPatchDto? over = null, bool wrong = false)
+        bool extractAgain = false, DownloadSettingsPatchDto? over = null)
     {
-        if (item != null) wishlists.EnsureNotChecked(item);
+        if (item is { Excluded: false }) wishlists.EnsureNotChecked(item);
+        // A source's song or album keeps its changes itself by now.
+        if (item is { ParentId: not null }) edited = await wishlists.DraftAloneAsync(item, ct);
         var job = await submissions.RerunJobAsync(jobId, ct, extractAgain, edited, over);
-        if (job != null && item != null) await wishlists.FollowAsync(item.Id, job, wrong);
+        if (job != null && item is { Excluded: false }) await wishlists.FollowAsync(item.Id, job);
         return job;
     }
 
@@ -91,6 +93,7 @@ public sealed class JobReruns(JobSubmissions submissions, JobReadService jobs, P
         catch
         {
             if (recorded != null) await persistence.DownloadRecord!.AddAsync(recorded, CancellationToken.None);
+            if (item != null) await wishlists.RestoreAsync(item);
             throw;
         }
         // Only once that is accepted: a refused request leaves the files alone.
@@ -106,9 +109,10 @@ public sealed class JobReruns(JobSubmissions submissions, JobReadService jobs, P
     {
         var over = withoutPeer == null ? null
             : new DownloadSettingsPatchDto(Search: new(NecessaryCond: new(BannedUsers: new(Append: [withoutPeer]))));
-        if (item is { ParentId: null }) return await wishlists.RetryWrongDownloadAsync(item, edited, over, ct);
+        if (item != null && await wishlists.RetryWrongDownloadAsync(item, edited, over, ct) is { } run) return run;
         // One song of a playlist or file is searched for alone, so the peer is not excluded for the others.
-        return await RunAloneAsync(jobId, item, edited, ct, wrong: true,
+        // Its item is wanted again by now.
+        return await RunAloneAsync(jobId, item == null ? null : item with { Excluded = false }, edited, ct,
                 over: DownloadSettingsPatchDtoMapper.Combine(new(Skip: new(SkipExisting: false)), over))
             ?? throw new InvalidOperationException("The job's saved request is no longer available.");
     }

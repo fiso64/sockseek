@@ -17,6 +17,13 @@ public sealed class SubmissionOptionsStore
     public void SetJobOptions(Guid jobId, SubmissionOptionsDto? options, IJobSettingsResolver? resolver = null)
         => jobOptions[jobId] = new OptionsEntry(options ?? new SubmissionOptionsDto(), resolver);
 
+    /// <summary>Asks more of a job, over what it or its source was submitted with.</summary>
+    public void AddJobOptions(Job job, SubmissionOptionsDto options)
+    {
+        var item = GetEntries(job).Item;
+        jobOptions[job.Id] = new OptionsEntry(Merge(item?.Options, options)!, item?.Resolver);
+    }
+
     public void Retire(IEnumerable<Guid> submissionIds, IEnumerable<Guid> jobIds)
     {
         foreach (Guid jobId in jobIds) jobOptions.TryRemove(jobId, out _);
@@ -161,11 +168,24 @@ public sealed class SubmissionOptionsJobSettingsResolver(
 
     public void ApplyManualSelectionOptions(Job source, Job selected, SubmissionOptionsDto? options)
     {
-        if (options == null || !SubmissionOptionsStore.HasSettingsOverrides(options))
-            return;
+        if (options != null && SubmissionOptionsStore.HasSettingsOverrides(options))
+            selected.PlannedSettings = JobSettingsSnapshot.Capture(ResolveOver(source, selected, options));
+    }
+
+    /// <summary>Plans a job that was read from a source again, with more asked of it than of the others there.</summary>
+    public void AddJobOptions(Job job, SubmissionOptionsDto options)
+    {
+        if (!SubmissionOptionsStore.HasSettingsOverrides(options)) return;
+        job.BindPlannedSettings(ResolveOver(job, job, options));
+        Options.AddJobOptions(job, options);
+    }
+
+    // The settings of a planned job with options over all that its source asks for, conditions included.
+    private DownloadSettings ResolveOver(Job source, Job job, SubmissionOptionsDto options)
+    {
         var settings = ResolveWithOptions(
-            selected.Config,
-            selected,
+            job.Config,
+            job,
             SubmissionOptionsStore.Merge(Options.GetOptions(source),
                 options with { DownloadSettings = options.DownloadSettings is { } asked ? asked with { Search = null } : null }),
             JobSettingsInheritance.SearchConstraints);
@@ -173,7 +193,7 @@ public sealed class SubmissionOptionsJobSettingsResolver(
         // What is asked for with the pick itself still wins over them.
         source.ApplyExtractorConditions(settings.Search);
         DownloadSettingsPatchDtoMapper.ApplyTo(settings.Search, options.DownloadSettings?.Search);
-        selected.PlannedSettings = JobSettingsSnapshot.Capture(settings);
+        return settings;
     }
 
     public JobSettingsCompositionResult ResolveDetailed(

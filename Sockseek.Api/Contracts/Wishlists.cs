@@ -101,6 +101,8 @@ public sealed record WishlistReviewDto(
 /// <param name="RunningMemberCount">How many it lists that are being checked now, those waiting for their turn among them.</param>
 /// <param name="NewOnly">For a source, its next read excludes what it finds new. Off once that was read.</param>
 /// <param name="Checking">A check is running now.</param>
+/// <param name="SourceSettings">For a song or album of a source, the settings the source gives it alone, such as the conditions of its line in a list file. Its request holds only what was changed over those.</param>
+/// <param name="Edited">For a song or album of a source, whether it was changed: it no longer asks for all that the source says of it.</param>
 /// <param name="HasNews">Found or downloaded since it was last opened. A source has news while anything it lists does.</param>
 public sealed record WishlistItemDto(
     Guid ItemId,
@@ -120,7 +122,9 @@ public sealed record WishlistItemDto(
     int ExcludedMemberCount = 0,
     string? Title = null,
     bool NewOnly = false,
-    int RunningMemberCount = 0);
+    int RunningMemberCount = 0,
+    DownloadSettingsPatchDto? SourceSettings = null,
+    bool Edited = false);
 
 public sealed record MoveWishlistItemRequestDto([property: JsonRequired] Guid WishlistId);
 

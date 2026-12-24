@@ -21,7 +21,9 @@ A song or album search can be put on a wishlist. It keeps the conditions of the 
 
 A playlist, file or artist is read as soon as it is added. Each song or album it lists becomes an item under it, searched for and downloaded like one you added yourself.
 
-A song or album can be excluded. It is not searched for, and stays excluded when the source is read again. **Review**, when adding or editing a playlist, file or artist, lists what it holds and sets which of them are excluded.
+A song or album can be edited like any other item, for example to correct its title. Its changes stay when the source is read again.
+
+It can also be excluded. It is not searched for, and stays excluded when the source is read again. **Review**, when adding or editing a playlist, file or artist, lists what it holds and sets which of them are excluded.
 
 **New releases only**, when adding an artist or changing what to get of one, excludes everything the artist has released so far.
 
@@ -45,8 +47,6 @@ Use **Wrong download** on the item or on the page of its download:
 - **Remove from wishlist** removes the item. A song or album of a playlist, file or artist has **Exclude from wishlist** instead.
 
 You can delete the downloaded files at the same time.
-
-For a song or album of a playlist, file or artist, use **Download again with options** instead. The excluded peer and the options apply to that one new download only.
 
 On the command line, use `sockseek job wrong <id>`, with `--no-search` to not download it again.
 

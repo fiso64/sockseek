@@ -85,9 +85,7 @@ public sealed class PlannedJobNode
     });
 
     private static NormalizedJobCommand CopyConditions(NormalizedJobCommand value)
-        => value.ExtractorConditions is null && value.ExtractorPreferredConditions is null
-            && value.ExtractorFolderConditions is null && value.ExtractorPreferredFolderConditions is null
-            ? value : value with
+        => !value.HasExtractorConditions ? value : value with
             {
                 ExtractorConditions = value.ExtractorConditions?.Clone(),
                 ExtractorPreferredConditions = value.ExtractorPreferredConditions?.Clone(),

@@ -23,8 +23,6 @@
   let error = $state<Error | null>(null);
   // What is excluded already is only here to be cleared away, so that is what the dialog accepts.
   let excluded = $derived(Boolean(item?.excluded));
-  // Only an item added by itself keeps the options; for any other download they are for this once.
-  let editsItem = $derived(Boolean(item && !item.parentItemId));
   // A skipped job stands for an earlier download. Only the server's record says who that came from and what
   // it left: a list's index or a music folder does not. Null until that is known.
   let recorded = $state(untrack(() => job.lifecycle.terminalOutcome === 'Skipped') ? null : true);
@@ -68,5 +66,5 @@
 {#snippet again()}
   <SplitButton label="Download again" look={excluded ? '' : 'primary'} accepts={!excluded} testId="wrong-download-again" disabled={busy}
     menuLabel="More ways to download again" onclick={() => void mark(true)}
-    items={[{ id: 'options', label: editsItem ? 'Edit options first…' : 'Download again with options…', onselect: () => void edit() }]} />
+    items={[{ id: 'options', label: item ? 'Edit options first…' : 'Download again with options…', onselect: () => void edit() }]} />
 {/snippet}

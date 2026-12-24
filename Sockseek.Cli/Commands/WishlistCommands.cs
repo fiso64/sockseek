@@ -83,6 +83,7 @@ internal static class WishlistCommands
                     Console.WriteLine($"{item.ItemId}\t{(item.Excluded ? "Excluded" : item.Checking ? "Searching" : item.RunningMemberCount > 0 ? "Running" : item.State.ToString())}\t{Describe(item)}"
                         + (item.MemberCount > 0 ? $"\t{item.MemberCount} items\t{item.WaitingMemberCount} remaining" : "")
                         + (item.RunningMemberCount > 0 ? $"\t{item.RunningMemberCount} running" : "")
+                        + (item.Edited ? "\tedited" : "")
                         + (item.Job is { } shown ? $"\tjob {shown.Display.DisplayId} ({shown.JobId})" : ""));
                 // Shown is seen, as opening the wishlist in the WebUI.
                 if (words.Count <= 3 && target.NewCount > 0) await api.MarkWishlistSeenAsync(target.WishlistId, ct);
@@ -140,7 +141,7 @@ internal static class WishlistCommands
                     var one = await api.RunWishlistItemAsync(await ItemAsync(api, target, words, ct), ct);
                     if (Json(args)) WriteJson(one);
                     else Console.WriteLine(one.Started > 0 ? $"Searching for 1 item of {target.Settings.Name}."
-                        : "Nothing started: the item is excluded or already being checked.");
+                        : "Nothing started: the item is excluded or already being checked, or its source could not be read or no longer lists it.");
                     return Program.CliExitCode.Success;
                 }
                 var run = await api.RunWishlistAsync(target.WishlistId, ct);
