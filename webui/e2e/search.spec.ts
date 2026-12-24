@@ -862,7 +862,13 @@ test('downloads only checked public files from a mixed chosen group album folder
   await album.locator('.folder-file-row').filter({ hasText: 'Intro.flac' }).click();
   await expect(intro).not.toBeChecked();
   await expect(finale).toBeChecked();
+  // From a row just cleared to a selected one, the range clears; from a selected row it selects.
   await finale.click({ modifiers: ['Shift'] });
+  await expect(finale).not.toBeChecked();
+  await expect(intro).not.toBeChecked();
+  await finale.click();
+  await intro.click({ modifiers: ['Shift'] });
+  await expect(intro).toBeChecked();
   await expect(finale).toBeChecked();
   await expect(page.getByRole('button', { name: 'Download 2', exact: true })).toBeEnabled();
   await expect(page.locator('.floating-selection-detail')).toHaveCount(0);

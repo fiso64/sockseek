@@ -26,6 +26,7 @@
   import { daemonApi } from '../../api/client';
   import { PreviewController, previewNeedsReview, type PreviewState } from './preview-controller';
   import { ReviewSelection } from './review-selection.svelte';
+  import { keyboardList } from '../../lib/keyboard';
   import { applyProfileInput, profileInputDefaults, buildJobPreviewRequest, buildJobSettingsRequest, createNewJobDraft, type NewJobChoice, type NewJobDraft, type NewJobStart, type WishlistTarget } from './submission';
   import { givesOtherItems, givesOtherReleases, isLastFormat, releaseFormats, releaseKinds, releaseTypesLabel, withReleaseType, type ArtistReleases, type ImportOptions } from './import-options';
   import { jobKindLabel, kindMark } from './kind';
@@ -167,6 +168,10 @@
     if (!asksNewOnly) return;
     if (!review.selectedCount) newOnly = true;
     else if (review.selectedCount === Number(preview.summary?.selectableNodeCount)) newOnly = false;
+  }
+  function beginReviewRange() {
+    const apply = review.beginRange();
+    return (rows: HTMLElement[], selected: boolean) => { apply(rows.map(row => row.dataset.keyboardItem!), selected); reviewChanged(); };
   }
   let previewReady = $derived(preview.summary?.state === 'Ready' || preview.summary?.state === 'PartiallyReady');
   let committable = $derived(connected && !needsReview && previewReady);
@@ -558,7 +563,11 @@
               <button class="button small" type="button" data-testid="new-job-selection-toggle" disabled={review.awaitingExcluded} onclick={() => { review.toggleAll(); reviewChanged(); }}>{review.all ? 'Deselect all' : 'Select all'}</button>
             </div>
           </header>
-          <section class="new-job-preview">
+          <section class="new-job-preview" use:keyboardList={{
+            scope: preview.summary.previewId, revision: preview.branches, contained: true,
+            beginRange: review.awaitingExcluded || preview.committing ? undefined : beginReviewRange,
+            loadPage: key => void controller.loadBranch(key === 'root' ? null : key),
+          }}>
             {@render branch(null, 0)}
           </section>
         </aside>
@@ -671,7 +680,7 @@
       {@const shown = read ?? node}
       {@const mark = kindMark(node.kind, node.sourceArtist || Boolean(read?.sourceArtist))}
       <div class="job-preview-node" style={`--job-preview-depth:${depth}`}>
-        <label class="job-preview-row">
+        <label class="job-preview-row" data-keyboard-item={node.ref} data-range-disabled={!count || undefined} tabindex="-1">
           <input type="checkbox" disabled={!count || review.awaitingExcluded} checked={selected === count && count > 0} indeterminate={selected > 0 && selected < count} onchange={(event) => { if (!preview.committing) { review.toggle(node.ref, event.currentTarget.checked); reviewChanged(); } }} />
           <span class="file-type-mark job-kind-mark" data-kind={mark?.tone} role="img" aria-label={previewNodeType(node)} title={previewNodeType(node)}>{mark?.word}</span>
           <span class="job-preview-name">
@@ -696,7 +705,9 @@
     {#if !needsReview}
       {#if page?.error}<p role="alert">{page.error.message}</p>{/if}
       {#if !page || page.nextCursor || page.error || page.loading}
-        <LoadMoreButton label={page?.error ? 'Retry' : 'Load more'} loading={page?.loading} disabled={preview.summary?.state === 'Planning'} onclick={() => void controller.loadBranch(parent)} />
+        <div data-keyboard-page={parent ?? 'root'} data-loading={Boolean(page?.loading)} data-failed={Boolean(page?.error)}>
+          <LoadMoreButton label={page?.error ? 'Retry' : 'Load more'} loading={page?.loading} disabled={preview.summary?.state === 'Planning'} onclick={() => void controller.loadBranch(parent)} />
+        </div>
       {/if}
     {/if}
   </div>

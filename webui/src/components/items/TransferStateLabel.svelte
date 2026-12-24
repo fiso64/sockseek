@@ -3,7 +3,7 @@
 
   /** A press on a transfer's row or card, outside its own controls, opens the details its state label opens. */
   export function openTransferDetails(event: MouseEvent): void {
-    if ((event.target as Element).closest('button, a, input') || insideModal(event.target)) return;
+    if ((event.target as Element).closest('button, a, input') || insideModal(event.target, event.currentTarget as Element)) return;
     (event.currentTarget as HTMLElement).querySelector<HTMLButtonElement>('.status-label')?.click();
   }
 </script>

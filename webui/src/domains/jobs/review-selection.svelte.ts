@@ -1,10 +1,16 @@
 import { daemonApi } from '../../api/client';
 import type { Schema } from '../../api/types';
+import { projectSelection, selectSubtrees } from '../../app/tree-selection';
 import type { PreviewState } from './preview-controller';
-import { projectPreviewSelection, toggleSubtree, type SubtreeRule } from './preview-selection';
 
 /** What a review chose, as both starting its jobs and saving it as a wishlist item take it. */
-export type ReviewChoice = { selection: Schema<'RefSelectionExpressionDto'>; subtreeOverrides: SubtreeRule[] };
+export type ReviewChoice = { selection: Schema<'RefSelectionExpressionDto'>; subtreeOverrides: Schema<'JobPreviewSelectionOverrideDto'>[] };
+
+/** A row's ref is its path in the review: its parent's, a slash and its place there. */
+function parentRef(ref: string): string | null {
+  const separator = ref.lastIndexOf('/');
+  return separator < 0 ? null : ref.slice(0, separator);
+}
 
 /**
  * The choice made in a review of a job preview: everything or nothing, and the rows that differ.
@@ -18,7 +24,8 @@ export class ReviewSelection {
   #itemId: () => string | undefined;
   #newOnly: () => boolean | undefined;
   #all = $state(true);
-  #rules = $state<SubtreeRule[]>([]);
+  #chosen = $state.raw<ReadonlySet<string>>(new Set());
+  #unchosen = $state.raw<ReadonlySet<string>>(new Set());
   // The rows the wishlist item excludes, and the preview they were read for.
   #excluded = $state<string[]>([]);
   #shown = $state<string | null>(null);
@@ -34,7 +41,8 @@ export class ReviewSelection {
   /** Rows an item excludes count as one each, loaded or not. */
   readonly counts = $derived.by(() => new Map([...this.#excluded.map((ref) => [ref, 1] as const),
     ...[...this.#preview().branches.values()].flatMap((page) => page.items.map((node) => [node.ref, Number(node.selectableSubtreeCount)] as const))]));
-  readonly #projection = $derived.by(() => projectPreviewSelection(Number(this.#preview().summary?.selectableNodeCount ?? 0), this.counts, this.#all, this.#rules));
+  readonly #projection = $derived.by(() => projectSelection(this.#chosen, this.#unchosen, parentRef,
+    ref => this.counts.get(ref) ?? 0, this.#all, Number(this.#preview().summary?.selectableNodeCount ?? 0)));
   /** The item's exclusions are still to be shown. */
   readonly awaitingExcluded = $derived.by(() => {
     const summary = this.#preview().summary;
@@ -48,28 +56,42 @@ export class ReviewSelection {
   }
   get selectedCount(): number { return this.#projection.total; }
   /** Nothing was unticked: everything is chosen as the review began. */
-  get untouched(): boolean { return this.#all && this.#rules.length === 0; }
+  get untouched(): boolean { return this.#all && !this.#chosen.size && !this.#unchosen.size; }
   selectedUnder(ref: string): number { return this.#projection.subtreeCount(ref); }
 
   get choice(): ReviewChoice {
-    return { selection: { mode: this.#all ? 'AllExcept' : 'Only', refs: [] }, subtreeOverrides: this.#rules };
+    return { selection: { mode: this.#all ? 'AllExcept' : 'Only', refs: [] },
+      subtreeOverrides: [...[...this.#chosen].map(ref => ({ ref, selected: true })), ...[...this.#unchosen].map(ref => ({ ref, selected: false }))] };
   }
 
   /** A new review, or none: rows of the last one mean nothing to it. */
   begin(all = true): void {
-    this.#all = all;
-    this.#rules = [];
+    this.#chooseAll(all);
     this.#excluded = [];
   }
 
-  toggle(ref: string, selected: boolean): void {
-    if (!this.awaitingExcluded) this.#rules = toggleSubtree(ref, selected, this.#all, this.#rules);
+  #chooseAll(all: boolean): void {
+    this.#all = all;
+    this.#chosen = new Set();
+    this.#unchosen = new Set();
+  }
+
+  toggle(ref: string, selected: boolean): void { this.beginRange()([ref], selected); }
+
+  /** Each range replaces the last from the choice as it is now, so that a range can also shrink. */
+  beginRange(): (refs: string[], selected: boolean) => void {
+    const chosen = this.#chosen, unchosen = this.#unchosen;
+    return (refs, selected) => {
+      if (this.awaitingExcluded) return;
+      const next = selectSubtrees(refs, selected, chosen, unchosen, parentRef, this.#all);
+      this.#chosen = next.included;
+      this.#unchosen = next.excluded;
+    };
   }
 
   toggleAll(): void {
     if (this.awaitingExcluded) return;
-    this.#all = !this.all;
-    this.#rules = [];
+    this.#chooseAll(!this.all);
   }
 
   /** Shows what the item excludes in a preview that is ready, once per preview. Rejects when that could not be read. */
@@ -81,7 +103,7 @@ export class ReviewSelection {
     if (this.#preview().summary?.previewId !== reviewed) return;
     this.#excluded = refs;
     // A review that began with nothing chosen has no exclusions to show.
-    if (this.#all) this.#rules = refs.map(ref => ({ ref, selected: false }));
+    if (this.#all) this.#unchosen = new Set(refs);
     this.#shown = reviewed;
   }
 }

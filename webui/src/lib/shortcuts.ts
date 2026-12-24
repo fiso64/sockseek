@@ -46,7 +46,7 @@ export const shortcuts = {
   listMove: { keys: ['↑', '↓'], description: 'Move through results, share trees and lists' },
   listExpand: { keys: ['←', '→'], description: 'Collapse or expand the current folder or group' },
   listSelect: { keys: ['Space'], description: 'Select the current row' },
-  listRange: { keys: ['Shift+↑', 'Shift+↓', 'Shift+click'], description: 'Select a range of rows' },
+  listRange: { keys: ['Shift+↑', 'Shift+↓', 'Shift+click'], description: 'Select a range of rows, or clear one that starts on an unselected row' },
   retrieveFolders: { keys: ['R'], description: 'In search results, retrieve the full contents of the selected folders', match: [{ key: 'r' }] },
 
   downloadSelection: { keys: ['Ctrl+Enter'], description: 'Download the selected files', aria: 'Control+Enter' },

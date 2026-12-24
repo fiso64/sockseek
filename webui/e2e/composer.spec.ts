@@ -542,7 +542,24 @@ test('pages a CSV Review and commits an item beyond the first preview page', asy
   await page.getByRole('button', { name: 'Load more', exact: true }).click();
   const tail = page.locator('.job-preview-row').filter({ hasText: lastTitle });
   await expect(tail).toHaveCount(1);
+  // Everything starts out selected: a range from a row just cleared clears the rows up to the next.
+  const jobs = page.locator('.job-preview-children .job-preview-row');
+  await jobs.nth(1).click();
+  await jobs.nth(4).click({ modifiers: ['Shift'] });
+  await expect(page.getByRole('button', { name: `Start ${total - 4} jobs` })).toBeEnabled();
+  await page.keyboard.press('Shift+ArrowDown');
+  await expect(page.getByRole('button', { name: `Start ${total - 5} jobs` })).toBeEnabled();
+  await jobs.nth(2).getByRole('checkbox').click({ modifiers: ['Shift'] });
+  await expect(page.getByRole('button', { name: `Start ${total - 2} jobs` })).toBeEnabled();
+  await expect(jobs.nth(2).getByRole('checkbox')).not.toBeChecked();
   await page.getByRole('button', { name: 'Deselect all' }).click();
+  await jobs.nth(3).click();
+  await jobs.nth(1).getByRole('checkbox').click({ modifiers: ['Shift'] });
+  await expect(page.getByRole('button', { name: 'Start 3 jobs' })).toBeEnabled();
+  await expect(jobs.nth(1).getByRole('checkbox')).toBeChecked();
+  await jobs.nth(1).click();
+  await jobs.nth(3).click({ modifiers: ['Shift'] });
+  await expect(page.getByTestId('new-job-start')).toBeDisabled();
   await tail.locator('input[type=checkbox]').check();
   await expect(tail.getByRole('checkbox')).toBeChecked();
   await expect(page.getByRole('button', { name: 'Start 1 job' })).toBeEnabled();

@@ -24,7 +24,7 @@
   import { fileTypeMark } from '../../components/items/FileTypeMark.svelte';
   import { matchedFileName } from '../../components/MatchedText.svelte';
   import { filteredTreeRows } from './filter-tree';
-  import { inheritedSelection, projectSelection, type SelectionSize } from '../../app/tree-selection';
+  import { inheritedSelection, projectSelection, selectSubtrees, type SelectionSize } from '../../app/tree-selection';
 
   import type { PageState, ShareBrowserPosition, ShareBrowserSession } from './session';
 
@@ -569,26 +569,11 @@
   }
 
   function setSelection(keys: string[], checked: boolean, included = selected, excluded = excludedSelection): void {
-    const next = new Set(included), exclusions = new Set(excluded);
-    const valid = keys.filter(key => !checked || selectionCount(key) > 0);
-    const folders = new Set(valid.filter(key => key.startsWith('d:')));
-    const noExclusions = new Set<string>();
-    const covered = (key: string) => folders.size > 0 && inheritedSelection(key, folders, noExclusions, selectionParent);
-    for (const rules of [next, exclusions]) {
-      for (const key of rules) if (covered(key)) rules.delete(key);
-    }
-    for (const key of valid) {
-      if (covered(key)) continue;
-      const inherited = inheritedSelection(key, next, exclusions, selectionParent);
-      next.delete(key);
-      exclusions.delete(key);
-      if (checked && !inherited) next.add(key);
-      if (!checked && inherited) exclusions.add(key);
-    }
-    selected = next;
-    excludedSelection = exclusions;
+    const next = selectSubtrees(keys.filter(key => !checked || selectionCount(key) > 0), checked, included, excluded, selectionParent);
+    selected = next.included;
+    excludedSelection = next.excluded;
     const retainedParents = new Map<string, string | null>();
-    for (const selectedKey of [...next, ...excludedSelection]) {
+    for (const selectedKey of [...selected, ...excludedSelection]) {
       let current: string | null = selectedKey;
       while (current !== null && !retainedParents.has(current)) {
         const parent: string | null = current.startsWith('d:')
@@ -598,7 +583,7 @@
       }
     }
     selectedParents = retainedParents;
-    selectedSizes = new Map([...next, ...exclusions].map(key => [key, selectionSize(key)]));
+    selectedSizes = new Map([...selected, ...excludedSelection].map(key => [key, selectionSize(key)]));
     lastRequest = undefined;
     requesting = false;
   }

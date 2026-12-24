@@ -3,7 +3,6 @@ import { daemonApi, jobPageSize, type DaemonApiClient } from '../../api/client';
 import { DaemonApiError } from '../../api/http';
 import type { Schema } from '../../api/types';
 import { sameWireInteger } from '../../api/types';
-import type { SubtreeRule } from './preview-selection';
 
 type Summary = Schema<'JobPreviewSummaryDto'>;
 type Node = Schema<'JobPreviewNodeDto'>;
@@ -92,7 +91,7 @@ export class PreviewController {
     }
   }
 
-  async commit(selection: Schema<'RefSelectionExpressionDto'>, subtreeOverrides?: readonly SubtreeRule[],
+  async commit(selection: Schema<'RefSelectionExpressionDto'>, subtreeOverrides?: readonly Schema<'JobPreviewSelectionOverrideDto'>[],
     downloadOverrides?: Schema<'DownloadSettingsPatchDto'>): Promise<void> {
     const summary = this.state.summary;
     const signal = this.lifetime.signal;

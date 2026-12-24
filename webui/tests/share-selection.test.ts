@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { inheritedSelection, projectSelection } from '../src/app/tree-selection';
+import { inheritedSelection, projectSelection, selectSubtrees } from '../src/app/tree-selection';
 import { formatSoulseekLink, parseSoulseekLink, soulseekLinkPath } from '../src/domains/users/soulseek-link';
 import { linkify } from '../src/lib/linkify';
 
@@ -26,6 +26,23 @@ test('counts nested exclusions once and restores explicitly re-included branches
   expect(inheritedSelection('f:4', included, excluded, parentOf)).toBe(true);
   excluded.delete('f:4');
   expect(projectSelection(included, excluded, parentOf, countOf).total).toBe(6);
+});
+
+test('selects and clears subtrees with rules only where a row differs from the one above it', () => {
+  const none = new Set<string>();
+  // Everything is selected by default, as in a review: clearing a branch keeps one row of it.
+  let rules = selectSubtrees(['d:2'], false, none, none, parentOf, true);
+  expect(rules).toEqual({ included: none, excluded: new Set(['d:2']) });
+  rules = selectSubtrees(['f:4'], true, rules.included, rules.excluded, parentOf, true);
+  expect(rules).toEqual({ included: new Set(['f:4']), excluded: new Set(['d:2']) });
+  expect(projectSelection(rules.included, rules.excluded, parentOf, countOf, true, 10).total).toBe(5);
+  // A range over the branch and rows in it is the branch, and drops what differed below it.
+  expect(selectSubtrees(['d:2', 'd:3', 'f:4'], false, rules.included, rules.excluded, parentOf, true))
+    .toEqual({ included: none, excluded: new Set(['d:2']) });
+  expect(selectSubtrees(['d:2', 'd:3'], true, rules.included, rules.excluded, parentOf, true)).toEqual({ included: none, excluded: none });
+  // Nothing is selected by default, as in shares.
+  expect(selectSubtrees(['d:3', 'd:1'], true, none, none, parentOf)).toEqual({ included: new Set(['d:1']), excluded: none });
+  expect(selectSubtrees(['f:4'], false, new Set(['f:4']), none, parentOf)).toEqual({ included: none, excluded: none });
 });
 
 test('does not count redundant descendants and gives exclusion precedence at one identity', () => {

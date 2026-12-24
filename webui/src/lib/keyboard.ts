@@ -10,10 +10,12 @@ function keyboardTargetIsEditing(target: EventTarget | null): boolean {
 
 /**
  * A modal may be rendered inside a list row. Its events bubble through that row,
- * but they belong to the modal: row handlers must not select, open or move on them.
+ * but they belong to the modal: the row's handlers must not select, open or move on them.
+ * A list that is itself in a modal still handles its own.
  */
-export function insideModal(target: EventTarget | null): boolean {
-  return target instanceof Element && Boolean(target.closest('.modal-layer'));
+export function insideModal(target: EventTarget | null, handler: Element): boolean {
+  const layer = target instanceof Element ? target.closest('.modal-layer') : null;
+  return layer !== null && handler.contains(layer);
 }
 
 function keyboardTargetUsesNativeActivation(target: EventTarget | null): boolean {
@@ -123,27 +125,33 @@ export function keyboardList(root: HTMLElement, initial: KeyboardListOptions) {
     rangeMode = 'select';
   }
 
-  /** `rows` may hold hidden rows: only those inside the range are measured, so a step costs its range, not the list. */
-  function extendTo(item: HTMLElement, rows: HTMLElement[], keyboard: boolean): void {
-    if (!keyboard && rangeMode !== 'select') startAt(current);
+  /**
+   * Returns whether the range selects its rows; otherwise it clears them.
+   * `rows` may hold hidden rows: only those inside the range are measured, so a step costs its range, not the list.
+   */
+  function extendTo(item: HTMLElement, rows: HTMLElement[], keyboard: boolean): boolean {
+    if (!keyboard && rangeMode === 'shrink') startAt(current);
     const usable = (row: HTMLElement | null): row is HTMLElement => Boolean(row && rows.includes(row) && shown(row));
     if (!usable(anchor)) startAt(usable(current) ? current : item);
     const origin = anchor ?? item;
     const start = rows.indexOf(origin), end = rows.indexOf(item);
-    // From a checked edge, leave the new cursor checked as the block shrinks.
-    // Entering checked rows from an unchecked cursor clears the rows visited.
-    if (!applyRange && keyboard && checked(item)) {
-      if (start === end) return; // First key only places the cursor on an already checked row.
-      rangeMode = checked(origin) ? 'shrink' : 'clear';
+    // Reaching a checked row from an unchecked one clears the rows between, as does a click that starts on one.
+    // From a checked edge, the keys leave the new cursor checked as the block shrinks.
+    if (!applyRange && checked(item)) {
+      if (keyboard && start === end) return true; // First key only places the cursor on an already checked row.
+      if (!checked(origin) || start === end) rangeMode = 'clear';
+      else if (keyboard) rangeMode = 'shrink';
     }
-    const omit = rangeMode === 'shrink' ? item : rangeMode === 'clear' ? anchor : null;
+    const selects = rangeMode === 'select';
+    const omit = rangeMode === 'shrink' ? item : rangeMode === 'clear' && !checked(origin) ? anchor : null;
     const range = rows.slice(Math.min(start, end), Math.max(start, end) + 1)
       .filter(row => row.hasAttribute('data-keyboard-item') && !row.hasAttribute('data-range-disabled')
         && row !== omit && shown(row));
-    if (!range.length && !applyRange) return;
+    if (!range.length && !applyRange) return selects;
     applyRange ??= options.beginRange?.(true);
-    applyRange?.(range, rangeMode === 'select');
-    if (rangeMode !== 'select' && start === end) startAt(item);
+    applyRange?.(range, selects);
+    if (!selects && start === end) startAt(item);
+    return selects;
   }
 
   function isPageControl(target: EventTarget | null): boolean {
@@ -152,7 +160,7 @@ export function keyboardList(root: HTMLElement, initial: KeyboardListOptions) {
 
   function clickRow(event: MouseEvent): HTMLElement | null {
     if (!options.beginRange || options.enabled === false || !(event.target instanceof Element) || !root.contains(event.target)
-      || insideModal(event.target)) return null;
+      || insideModal(event.target, root)) return null;
     const control = event.target.closest('input, button, label, a, select, textarea, [role="button"]');
     if (control && !control.matches('input[type="checkbox"], label, [data-range-toggle], [data-keyboard-disclosure]')) return null;
     const row = event.target.closest<HTMLElement>('[data-keyboard-item]');
@@ -164,7 +172,7 @@ export function keyboardList(root: HTMLElement, initial: KeyboardListOptions) {
   }
 
   function click(event: MouseEvent): void {
-    if (insideModal(event.target)) return;
+    if (insideModal(event.target, root)) return;
     pending = null;
     const row = clickRow(event);
     if (!row) {
@@ -173,13 +181,16 @@ export function keyboardList(root: HTMLElement, initial: KeyboardListOptions) {
     }
     const additive = event.ctrlKey || event.metaKey;
     if (event.shiftKey) {
-      if (event.target instanceof HTMLInputElement) {
+      const box = event.target instanceof HTMLInputElement ? event.target : null;
+      // The click has already flipped the box it is on: the range starts from the row as it was.
+      if (box) box.checked = !box.checked;
+      const selected = extendTo(row, candidates(), false);
+      if (box) {
         // A cancelled checkbox click rolls back checked *after* our render.
         // Accept its activation and consume the single-row change instead.
-        event.target.checked = true;
-        event.target.addEventListener('change', change => change.stopImmediatePropagation(), { once: true });
+        box.checked = selected;
+        box.addEventListener('change', change => change.stopImmediatePropagation(), { once: true });
       }
-      extendTo(row, candidates(), false);
     } else {
       startAt(row);
       const target = event.target as Element;

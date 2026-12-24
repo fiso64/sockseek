@@ -19,6 +19,34 @@ export function inheritedSelection(
   return selectedByDefault;
 }
 
+/**
+ * Selects or clears each key with everything below it. A key below another of them adds nothing,
+ * and only what differs from the nearest explicit ancestor stays a rule of its own.
+ */
+export function selectSubtrees(
+  keys: readonly string[],
+  selected: boolean,
+  included: ReadonlySet<string>,
+  excluded: ReadonlySet<string>,
+  parentOf: (key: string) => string | null,
+  selectedByDefault = false,
+): { included: Set<string>; excluded: Set<string> } {
+  const next = { included: new Set(included), excluded: new Set(excluded) };
+  const roots = new Set(keys), none = new Set<string>();
+  const covered = (key: string) => inheritedSelection(key, roots, none, parentOf);
+  for (const rules of [next.included, next.excluded]) {
+    for (const key of rules) if (covered(key)) rules.delete(key);
+  }
+  for (const key of roots) {
+    if (covered(key)) continue;
+    const inherited = inheritedSelection(key, next.included, next.excluded, parentOf, selectedByDefault);
+    next.included.delete(key);
+    next.excluded.delete(key);
+    if (selected !== inherited) (selected ? next.included : next.excluded).add(key);
+  }
+  return next;
+}
+
 export interface SelectionSize { count: number; bytes: number; }
 
 /** Count rule transitions, not expanded files. Nested exclusions are not
