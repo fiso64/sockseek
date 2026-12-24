@@ -113,7 +113,7 @@ public interface IUploadProtocolInvoker
 
     bool HasSession => true;
 
-    /// <summary>Tells a peer that a queued file failed, without offering it, so that it asks again. Never throws.</summary>
+    /// <summary>Tells a peer that a file failed, without offering it, so that it asks again. Never throws.</summary>
     Task ReportFailedAsync(string username, string remotePath, long sizeBytes) => Task.CompletedTask;
 
     /// <summary>The server's average upload speed for this account, in bytes per second; 0 while unknown.</summary>
@@ -144,7 +144,7 @@ public sealed class SoulseekUploadProtocolInvoker(
         }
         catch (Exception exception)
         {
-            logger?.LogDebug(exception, "Reported a queued upload as failed to its peer");
+            logger?.LogDebug(exception, "Reported an upload as failed to its peer");
         }
     }
 
@@ -972,8 +972,13 @@ public sealed class UploadCoordinator : IAsyncDisposable
         lock (sync)
             started = item.State == UploadTransferState.InProgress;
         Terminalize(item, UploadTransferState.Failed, UploadFailureReason.TimedOut, started
-            ? $"The peer stopped receiving data for {stallTimeout.TotalSeconds:0} seconds."
+            ? $"The upload stalled: no progress for {stallTimeout.TotalSeconds:0} seconds."
             : $"The transfer did not start within {startTimeout.TotalSeconds:0} seconds.");
+        // Soulseek.NET tells the peer that a cancelled upload was denied, which does
+        // not make it ask again. Like Nicotine+, also say that the upload failed.
+        // Not awaited: it must not hold this slot.
+        if (started)
+            _ = protocol.ReportFailedAsync(item.Request.Username, item.Request.RemotePath, item.Request.SizeBytes);
         return !started && item.Retry < ConnectRetries;
     }
 

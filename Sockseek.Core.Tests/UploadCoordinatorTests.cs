@@ -298,6 +298,8 @@ public sealed class UploadCoordinatorTests
         Assert.AreEqual(UploadCancellationSource.None, failed.CancellationSource);
         Assert.IsNotNull(lastByte);
         Assert.AreEqual(lastByte, failed.LastProgressAtUtc, "The library's final position report is not progress.");
+        Assert.AreEqual(@"Public\Track.bin", await protocol.ReportedFailed.Task.WaitAsync(TimeSpan.FromSeconds(5)),
+            "The peer asks again only for an upload that failed.");
     }
 
     [TestMethod]
@@ -574,6 +576,13 @@ public sealed class UploadCoordinatorTests
     private sealed class StallingProtocolInvoker : IUploadProtocolInvoker
     {
         public TaskCompletionSource Stalled { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource<string> ReportedFailed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task ReportFailedAsync(string username, string remotePath, long sizeBytes)
+        {
+            ReportedFailed.TrySetResult(remotePath);
+            return Task.CompletedTask;
+        }
 
         public async Task<UploadProtocolOutcome> UploadAsync(
             string username,
