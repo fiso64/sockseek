@@ -257,8 +257,8 @@ These apply when Sockseek searches for a song, album or list and picks the files
 -t, --interactive               Interactively select folders. See --help shortcuts.
 --album-track-count <num>       Specify the exact number of tracks in the album. Add a + or
                                 - for inequalities, e.g '5+' for five or more tracks.
-                                Spotify/Bandcamp inputs automatically set album-track-count
-                                to n+.
+                                Spotify and Bandcamp album inputs automatically set it to
+                                the album's exact track count.
 
 --[no-]browse-folder            Automatically look up all files in the selected album folder
                                 (default: on). When off, only the files found by the search

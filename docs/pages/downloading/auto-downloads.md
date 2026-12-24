@@ -74,6 +74,8 @@ Bandcamp inputs support:
 - Artist URLs, to download all albums by the artist.
 - Wishlist URLs, to download all albums on the wishlist.
 
+Artist and wishlist URLs show which releases are single tracks, but not how many tracks an album has. Sockseek can then pick a folder with more tracks than the album. To prevent that, set a maximum **Track count** (`max-album-track-count`) for the download.
+
 Extraction might fail due to Cloudflare; on the command line, download the HTML to a local file and point Sockseek to it using `--from-html` in case of issues.
 
 <!-- Uncomment if it gains more than one option: See [Bandcamp options](../reference/options.md#bandcamp) for all options. -->

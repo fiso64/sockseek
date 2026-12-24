@@ -244,8 +244,8 @@ Album Downloads
   -t, --interactive               Interactively select folders. See --help shortcuts.
   --album-track-count <num>       Specify the exact number of tracks in the album. Add a + or
                                   - for inequalities, e.g '5+' for five or more tracks.
-                                  Spotify/Bandcamp inputs automatically set album-track-count
-                                  to n+.
+                                  Spotify and Bandcamp album inputs automatically set it to
+                                  the album's exact track count.
 
   --[no-]browse-folder            Automatically look up all files in the selected album folder
                                   (default: on). When off, only the files found by the search
@@ -488,6 +488,9 @@ Automatic downloads and inputs
     - Album URLs
     - Artist URLs, to download all albums by the artist.
     - Wishlist URLs, to download all albums on the wishlist.
+    Artist and wishlist URLs show which releases are single tracks, but not how many tracks an album
+    has. Sockseek can then pick a folder with more tracks than the album. To prevent that, set a
+    maximum Track count (max-album-track-count) for the download.
     Extraction might fail due to Cloudflare; on the command line, download the HTML to a local file
     and point Sockseek to it using --from-html in case of issues.
 

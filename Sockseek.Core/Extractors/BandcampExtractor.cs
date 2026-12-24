@@ -61,10 +61,8 @@ namespace Sockseek.Core.Extractors;
                             if (artist.StartsWith("by ", StringComparison.OrdinalIgnoreCase))
                                 artist = artist.Substring(3).Trim();
 
-                            albumList.Add(new AlbumJob(new AlbumQuery { Album = album, Artist = artist })
-                            {
-                                ItemNumber = num++,
-                            });
+                            bool isSingleTrack = item.GetAttributeValue("data-itemtype", "") == "track";
+                            albumList.Add(ListedRelease(artist, album, isSingleTrack, num++, extraction));
                         }
                     }
                 }
@@ -112,10 +110,8 @@ namespace Sockseek.Core.Extractors;
                                       ?? item.GetProperty("band_name").GetString()
                                       ?? artistName;
 
-                    albumList.Add(new AlbumJob(new AlbumQuery { Album = albumTitle, Artist = albumArtist })
-                    {
-                        ItemNumber = num++,
-                    });
+                    bool isSingleTrack = item.TryGetProperty("item_type", out var type) && type.GetString() == "track";
+                    albumList.Add(ListedRelease(albumArtist, albumTitle, isSingleTrack, num++, extraction));
                 }
                 result = albumList;
             }
@@ -164,6 +160,18 @@ namespace Sockseek.Core.Extractors;
 
             return result;
         }
+
+        /// <summary>
+        /// A release on an artist or wishlist page. The page marks single tracks but gives no track counts
+        /// for albums, so albums get no limit and a folder with far more tracks is accepted. Their counts would
+        /// take a request per album (api/mobile/24/tralbum_details) each time the page is read.
+        /// </summary>
+        private static AlbumJob ListedRelease(string artist, string title, bool isSingleTrack, int number, ExtractionSettings extraction)
+            => new(new AlbumQuery { Album = title, Artist = artist })
+            {
+                ItemNumber = number,
+                ExtractorFolderCond = isSingleTrack ? extraction.AlbumTrackCountCondition(1) : null,
+            };
 
         /// <summary>The page to read: a saved copy when one is configured, otherwise the live page.</summary>
         private async Task<HtmlDocument> LoadPageAsync(string url)
