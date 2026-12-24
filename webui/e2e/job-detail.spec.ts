@@ -221,6 +221,7 @@ test('does not navigate away from a new page when an earlier detail deletion fin
   expect((await deletiond).status()).toBe(204);
   await expect(page).toHaveURL(/\/overview$/);
   await page.getByRole('button', { name: 'Downloads', exact: true }).click();
+  await expect(page).toHaveURL(/\/jobs\?tab=downloads$/);
   await expect(page.locator('.search-history-row').filter({ hasText: 'Background deletion fixture' })).toHaveCount(0);
 });
 

@@ -5,7 +5,7 @@
 
   /** A default action with further ways to do the same thing behind an arrow.
    * Without alternatives it is an ordinary button. */
-  let { label, icon, disabled = false, menuDisabled = disabled, onclick, menuLabel, items = [], tinted = false, menuAlign = 'end', testId, class: extraClass = '' }: {
+  let { label, icon, disabled = false, menuDisabled = disabled, onclick, menuLabel, items = [], look = '', accepts = false, menuAlign = 'end', testId, class: extraClass = '' }: {
     label: string;
     icon?: AppIconName;
     disabled?: boolean;
@@ -15,8 +15,10 @@
     menuLabel: string;
     /** Items that carry `checked` form a single choice; the current one is ticked. */
     items?: readonly { id: string; label: string; checked?: boolean; onselect: () => void }[];
-    /** Paints both halves as the page's main way in, rather than one action among several. */
-    tinted?: boolean;
+    /** Paints both halves as the page's main way in, or as the button that accepts a dialog. */
+    look?: 'tinted' | 'primary' | '';
+    /** The dialog's Ctrl+Enter presses it. */
+    accepts?: boolean;
     /** The side of the button the menu lines up with: a button at the left of its row opens to the right. */
     menuAlign?: 'start' | 'end';
     testId?: string;
@@ -39,12 +41,12 @@
 </script>
 
 <span class="split-button" bind:this={root}>
-  <button type="button" class={`button ${items.length ? 'split-button-main' : ''} ${extraClass}`} class:tinted data-testid={testId}
-    aria-label={label} title={label} {disabled} {onclick}>
+  <button type="button" class={`button ${items.length ? 'split-button-main' : ''} ${look} ${extraClass}`} data-testid={testId}
+    aria-label={label} title={label} aria-keyshortcuts={accepts ? 'Control+Enter' : undefined} {disabled} {onclick}>
     {#if icon}<Icon name={icon} />{/if}<span>{label}</span>
   </button>
   {#if items.length}
-    <button bind:this={toggle} type="button" class="button split-button-toggle" class:tinted data-testid={testId ? `${testId}-menu` : undefined}
+    <button bind:this={toggle} type="button" class={`button split-button-toggle ${look}`} data-testid={testId ? `${testId}-menu` : undefined}
       aria-label={menuLabel} aria-haspopup="menu" aria-expanded={open} disabled={menuDisabled} onclick={() => (open = !open)}>
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg>
     </button>

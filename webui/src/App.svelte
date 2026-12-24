@@ -1,5 +1,6 @@
 <script lang="ts">
   import { appPath, routePathname } from './app/paths';
+  import { canonicalAddress, chatPath, jobPath, jobsListPath, parseRoute, settingsPath, systemPath, userPath, wishlistPath } from './app/route';
   import LoadingIndicator, { RENDER_SPINNER_DELAY_MS } from './components/LoadingIndicator.svelte';
   import EmptyState from './components/EmptyState.svelte';
   import LazyView from './components/LazyView.svelte';
@@ -28,18 +29,16 @@
   import ConfigurationDialog from './domains/system/ConfigurationDialog.svelte';
   import Notice from './components/Notice.svelte';
   import { setupStep } from './domains/system/setup';
-  import type { SettingTarget } from './components/SettingLink.svelte';
-  import { systemTabs, type SystemTab } from './domains/system/tabs';
   import { DaemonLiveClient, type LiveConnectionStatus } from './api/live';
-    import { updatedJob } from './api/state.svelte';
+  import { updatedJob } from './api/state.svelte';
   import { actionApi, daemonApi, type SubmittedSearch } from './api/client';
   import { type JobSummaryDto, type Schema, type SearchViewRequest } from './api/types';
   import { SearchViewController, type SearchViewState } from './domains/search/controller';
   import { selectedSearchCount as countSearchSelection } from './domains/search/selection';
-  import { draftInMode, emptySearchDraft, networkQuery, parseSearchResultMode, searchJobPath, type SearchDraft, type SearchResultMode } from './domains/search/model';
+  import { draftInMode, emptySearchDraft, networkQuery, parseSearchResultMode, type SearchDraft, type SearchResultMode } from './domains/search/model';
   import { pageSettings } from './lib/page-settings.svelte';
   import { canReplaySearch } from './domains/search/replay';
-  import type { DownloadsView, PageId, UserLinkActions, ViewId } from './app/navigation';
+  import type { DownloadsView, PageId, UserLinkActions } from './app/navigation';
   import { openedFromWishlist, originOf, type Origin } from './app/origin';
 
   const automaticDetail = new ViewLoader(() => import('./domains/jobs/AutomaticJobDetail.svelte'));
@@ -57,15 +56,30 @@
     searches: new JobListController(daemonApi, (scope, next, error) => liveClient.observeJobList(scope, next, error), () => jobsTabQuery('searches')),
     downloads: new JobListController(daemonApi, (scope, next, error) => liveClient.observeJobList(scope, next, error), () => jobsTabQuery('downloads')),
   };
-  let jobsTab = $state<JobsTab>('searches');
-  let jobList = $derived(jobLists[jobsTab]);
-  const tabOf = (job: JobSummaryDto): JobsTab => job.display.kind === 'Search' ? 'searches' : 'downloads';
-  const jobsListPath = () => jobsTab === 'downloads' ? '/jobs?tab=downloads' : '/jobs';
-  const jobsListLabel = () => jobsTab === 'downloads' ? 'All requests' : 'All searches';
-  // Where the page shown was opened from: the history entry's, read with its path and written by setPath alone.
-  let origin = $state.raw<Origin | null>(null);
+
+  // The browser's history entry: its address, and where that was opened from. It alone says which page is
+  // shown. `go` changes it and loads its page; `setAddress` only changes it, for content that is loaded already.
+  const readEntry = () => ({ address: routeLocation(),
+    origin: (window.history.state as { from?: Origin } | null)?.from ?? null });
+  let entry = $state.raw(readEntry());
+  const route = $derived(parseRoute(entry.address));
+  const origin = $derived(entry.origin);
   /** The page shown now, as the origin of what is opened from it. */
-  const here = (label: string): Origin => ({ path: routeLocation(), label, from: origin });
+  const here = (label: string): Origin => ({ path: entry.address, label, from: origin });
+
+  // Whether a job belongs to Searches or Downloads is only known once it is read; until then this is the last one shown.
+  let jobsTab = $state<JobsTab>('searches');
+  const tabOf = (job: JobSummaryDto): JobsTab => job.display.kind === 'Search' ? 'searches' : 'downloads';
+  const jobsListLabel = $derived(jobsTab === 'downloads' ? 'All requests' : 'All searches');
+  const navigationPage = $derived<PageId>(route.page === 'job' ? jobsTab : route.page);
+  const listTab = $derived<JobsTab | null>(route.page === 'searches' ? 'searches'
+    : route.page === 'downloads' && route.view === 'requests' ? 'downloads' : null);
+  const transferDirection = $derived(route.page === 'uploads' ? 'upload' as const
+    : route.page === 'downloads' && route.view === 'files' ? 'download' as const : null);
+
+  // What a job's address has led to. Search results are the search controller's.
+  let openedDownload = $state.raw<{ jobId: string; detail: Schema<'JobDetailDto'> | null } | null>(null);
+  let jobError = $state.raw<{ jobId: string; error: Error } | null>(null);
 
   const jobRoutes = new JobRouteReader(daemonApi, liveClient);
   const transferTimeline = new TransferTimelineController(daemonApi,
@@ -74,47 +88,9 @@
     (id, next, error, complete) => liveClient.observeSearchView(id, next, error, complete));
   let documentVisible = $state(true);
 
-  let activePage = $state<ViewId>('overview');
-  // Searches and download requests are both job views; the navigation names
-  // the one being shown.
-  let navigationPage = $derived<PageId>(activePage === 'jobs' ? jobsTab : activePage);
-  // The Downloads entry returns to whichever of its views was used last.
-  let downloadsView = $state<DownloadsView>('files');
-  $effect(() => {
-    if (activePage === 'downloads') downloadsView = 'files';
-    else if (activePage === 'jobs' && jobsTab === 'downloads') downloadsView = 'requests';
-  });
-
-  function showDownloadsView(view: DownloadsView): void {
-    mutationError = null;
-    if (view === 'files') {
-      activePage = 'downloads';
-      deferCachedPage();
-      setPath('/downloads');
-      void transferTimeline.load('download', true);
-      return;
-    }
-    jobsTab = 'downloads';
-    activePage = 'jobs';
-    showJobsList();
-  }
-  // The Jobs subview survives a visit to another top-level page.
-  let showingSearch = $state(false);
   // `from` is the origin of what it starts: that of the job page it runs again from.
   let composer = $state.raw<{ start: NewJobStart | null; wishlist?: WishlistTarget; from: Origin | null } | null>(null);
-  let wishlistId = $state<string | null>(null);
-  const wishlistPath = (id: string | null) => id ? `/wishlists/${encodeURIComponent(id)}` : '/wishlists';
-
-  function showWishlist(id: string | null, replace = false): void {
-    wishlistId = id;
-    setPath(wishlistPath(id), replace);
-  }
   let composingJobCommitPending = $state(false);
-  let automaticJobId = $state<string | null>(null);
-  let automaticInitialDetail = $state<Schema<'JobDetailDto'> | null>(null);
-  let pendingJobId = $state<string | null>(null);
-  let jobRouteError = $state<Error | null>(null);
-  let openingJobKey = $state<string | null>(null);
   const searchModeByJob = new Map<string, SearchResultMode>();
   let search = $state<SearchDraft>({ ...emptySearchDraft,
     resultMode: parseSearchResultMode(pageSettings.searchMode ?? null) ?? emptySearchDraft.resultMode,
@@ -129,16 +105,10 @@
   // The Users page's field: its text is the user's own, kept while the page shows another user.
   let userLookup = $state('');
   let userLookupFocus = $state(false);
-  let systemTab = $state<SystemTab>('status');
-  let settingsCategory = $state<string | null>(null);
-  // A setting a link asked to show; the Settings page opens its category and scrolls to it.
-  let settingsFocus = $state<SettingTarget | null>(null);
-  let userBrowser = $state(loadUserBrowserSession());
-  let userView = $state<UserBrowseView>('user');
-  function showUserView(view: UserBrowseView): void {
-    userView = view;
-  }
-  let initialChatUsername = $state<string | null>(null);
+  const lastUser = loadUserBrowserSession();
+  let userBrowser = $state(lastUser);
+  // The page each navigation entry returns to, where that is not simply its own.
+  const returnTo: Partial<Record<PageId, string>> = { searches: jobsListPath('searches'), users: userPath('user', lastUser.username) };
   let searchBusy = $state(false);
   let rerunningSearch = $state(false);
   let mutationError = $state<Error | null>(null);
@@ -149,57 +119,47 @@
   const configurationRevision = $derived(Number(liveState.daemon?.configuration?.revision ?? 0));
   // The controller publishes replacement snapshots; result DTOs need no deep proxies.
   let searchState = $state.raw<SearchViewState>(searchController.current());
+  const searchShown = $derived(route.page === 'job' && jobError?.jobId !== route.jobId
+    && searchState.job?.jobId === route.jobId && searchState.draft !== null);
   let deletingSubmissionIds = $state(new Set<string>());
   // A view with many cached cards is expensive to mount. Holding its content
   // back lets the click that opened it paint first.
-  let deferredRender = $state<'search' | 'transfers' | null>(null);
+  let deferredRender = $state(false);
   let deferredRenderFrame: number | null = null;
 
   function cancelDeferredRender(): void {
     if (deferredRenderFrame !== null) cancelAnimationFrame(deferredRenderFrame);
     deferredRenderFrame = null;
-    deferredRender = null;
+    deferredRender = false;
   }
 
-  // Every way of reaching a page (tab, link, Back/Forward) goes through here once
-  // the page is chosen, so cached content never mounts in the same frame.
-  function deferCachedPage(): void {
-    if (activePage === 'downloads' || activePage === 'uploads') {
-      if (transferTimeline.timeline[activePage === 'downloads' ? 'download' : 'upload'].items.length)
-        renderCachedAfterPaint('transfers');
-    } else if (activePage === 'jobs' && showingSearch && searchState.draft && searchState.job?.jobId === pendingJobId)
-      renderCachedAfterPaint('search');
-  }
-
-  function renderCachedAfterPaint(view: 'search' | 'transfers'): void {
+  function renderCachedAfterPaint(): void {
     cancelDeferredRender();
-    deferredRender = view;
+    deferredRender = true;
     // The first frame paints the selected navigation item and the page frame
     // before the cached cards mount in the next one. Do not delay a first load
     // or a direct open, which have nothing cached to mount.
     deferredRenderFrame = requestAnimationFrame(() => {
       deferredRenderFrame = requestAnimationFrame(() => {
         deferredRenderFrame = null;
-        deferredRender = null;
+        deferredRender = false;
       });
     });
   }
 
   $effect(() => {
-    const active = documentVisible && jobsListVisible();
+    const tab = documentVisible ? listTab : null;
     const status = liveStatus;
-    const tab = jobsTab;
     untrack(() => {
-      jobLists.searches.setActive(active && tab === 'searches', status);
-      jobLists.downloads.setActive(active && tab === 'downloads', status);
+      jobLists.searches.setActive(tab === 'searches', status);
+      jobLists.downloads.setActive(tab === 'downloads', status);
     });
   });
 
   let observedSearchJob = $state.raw<Schema<'JobSummaryDto'> | null>(null);
   let searchJobError = $state<Error | null>(null);
   let searchJobRetry = $state(0);
-  let observedSearchId = $derived(activePage === 'jobs' && showingSearch && searchState.job?.relationships.parentJobId
-    ? searchState.job.jobId : null);
+  let observedSearchId = $derived(searchShown && searchState.job?.relationships.parentJobId ? searchState.job.jobId : null);
   $effect(() => {
     const id = observedSearchId;
     searchJobRetry;
@@ -232,120 +192,94 @@
   // A new installation can't connect until it has a Soulseek account and has restarted with it.
   // Say so on every page; the account step not on the page that sets it.
   const setup = $derived(setupStep(liveState.daemon));
-  const showSetup = $derived(setup === 'restart' || setup === 'account' && activePage !== 'settings');
+  const showSetup = $derived(setup === 'restart' || setup === 'account' && route.page !== 'settings');
   const downloadFolderMissing = $derived(liveState.daemon?.configuration?.setupNeeded?.includes('output-dir') ?? false);
   // A daemon restart interrupts these.
   const workActive = $derived(liveState.activitySummary.active + liveState.activitySummary.runningJobCount > 0);
-  const accountSettingsPath = '/settings/soulseek-account-and-session';
-  function openAccountSettings(): void {
-    setPath(accountSettingsPath);
-    applyPath(accountSettingsPath);
-  }
   $effect(() => followRestart(liveStatus === 'connected'));
   // Why a restart was refused no longer holds once the configuration loads again.
   const reloadFailed = $derived(liveState.daemon?.configuration?.reloadFailed ?? false);
   $effect(() => { if (reloadFailed) return () => { daemonRestart.error = null; }; });
 
-  /** `from` is where the page was opened from, for its back link. A replaced entry is still the page it was. */
-  function setPath(path: string, replace = false, from: Origin | null = replace ? origin : null): void {
-    if (routeLocation() === path) return;
-    origin = originOf(path, from);
-    const state = origin && { from: origin };
-    if (replace) window.history.replaceState(state, '', appPath(path));
-    else window.history.pushState(state, '', appPath(path));
-  }
-
-  function decodeSegment(value: string): string {
-    try { return decodeURIComponent(value); }
-    catch { return value; }
-  }
-
-  // TODO [ARCHITECTURE]: Navigation is a hand-written state machine over activePage, jobsTab,
-  // showingSearch, pendingJobId and automaticJobId, and still calls Searches
-  // and Downloads "jobs". Derive the view from one parsed route value.
-  function applyPath(pathname: string): void {
-    composer = null;
-    origin = (window.history.state as { from?: Origin } | null)?.from ?? null;
+  /** Shows the page the history entry names, and ends what was under way for the one before it. */
+  function showEntry(samePage = false): void {
+    opening?.end.abort();
+    opening = null;
     cancelDeferredRender();
-    routeRequest?.abort();
-    // A pasted link after the app's address, or after /shares/ or /users/
-    // (some proxies merge its '//').
-    const pasted = /^(?:\/(?:shares|users))?\/slsk:\/*(.*)$/i.exec(pathname);
-    const linked = pasted ? soulseekLinkPath(`slsk://${pasted[1]}`) : null;
-    if (linked) {
-      setPath(linked, true);
-      pathname = linked;
+    entry = readEntry();
+    if (samePage) return;
+    composer = null;
+    mutationError = null;
+  }
+
+  /** `from` is where the page was opened from, for its back link. A replaced entry is still the page it was. */
+  function setAddress(address: string, replace = false, from: Origin | null = replace ? origin : null): void {
+    if (routeLocation() !== address) {
+      const opener = originOf(address, from);
+      const state = opener && { from: opener };
+      if (replace) window.history.replaceState(state, '', appPath(address));
+      else window.history.pushState(state, '', appPath(address));
     }
-    const parts = pathname.replace(/\/+$/, '').split('/').filter(Boolean);
-    const root = parts[0];
-    if (root === 'jobs') {
-      automaticJobId = null;
-      automaticInitialDetail = null;
-      jobRouteError = null;
-      activePage = 'jobs';
-      showingSearch = Boolean(parts[1]);
-      pendingJobId = parts[1] ? decodeSegment(parts[1]) : null;
-      if (!pendingJobId) {
-        const params = new URLSearchParams(window.location.search);
-        jobsTab = params.get('tab') === 'downloads' ? 'downloads' : 'searches';
+    showEntry(replace);
+  }
+
+  function go(address: string, replace = false, from?: Origin | null): void {
+    // A page may call this from an effect, which must not follow what navigation reads.
+    untrack(() => {
+      setAddress(address, replace, from);
+      loadPage();
+    });
+  }
+
+  /** Shows what the browser itself went to: on load, and by Back and Forward. */
+  function arrive(): void {
+    showEntry();
+    const address = canonicalAddress(entry.address);
+    if (address !== entry.address) setAddress(address, true);
+    // The job may be gone by now, so it is read again.
+    if (route.page === 'job') openedDownload = null;
+    loadPage();
+  }
+
+  /** Loads what the address names, and notes what its navigation entry returns to. */
+  function loadPage(): void {
+    switch (route.page) {
+      case 'job': {
+        jobError = null;
+        const { jobId, results } = route;
+        if (openedDownload?.jobId === jobId) rememberTab('downloads');
+        else if (searchState.job?.jobId === jobId && searchState.draft && (!results || results === searchState.draft.resultMode)) {
+          rememberTab(tabOf(searchState.job));
+          renderCachedAfterPaint();
+        } else void openJob(jobId, origin);
+        return;
       }
-      if (pendingJobId) {
-        const requestedMode = parseSearchResultMode(new URLSearchParams(window.location.search).get('results'));
-        if (searchState.job?.jobId !== pendingJobId || !searchState.draft
-          || (requestedMode && requestedMode !== searchState.draft.resultMode))
-          void openJobFromPath(pendingJobId, routeLocation());
-        else {
-          jobsTab = tabOf(searchState.job);
-          deferCachedPage();
-        }
-      }
-      return;
+      case 'searches':
+      case 'downloads':
+        rememberTab(route.page);
+        break;
+      case 'users':
+        if (route.username) selectBrowseUser(route.username);
+        if (route.path) userBrowser.shares.focus = { path: route.path };
+        returnTo.users = userPath(route.view, userBrowser.username);
+        return;
+      case 'wishlists':
+      case 'settings':
+        returnTo[route.page] = entry.address;
+        return;
     }
-    if (root === 'users' || root === 'shares') {
-      activePage = 'users';
-      showUserView(root === 'shares' ? 'shares' : 'user');
-      if (parts[1]) selectBrowseUser(decodeSegment(parts[1]));
-      // /shares/user/folder/file shows that folder or file, as its link does.
-      if (userView === 'shares' && parts.length > 2)
-        userBrowser.shares.focus = { path: parts.slice(2).map(decodeSegment).join('\\') };
-      return;
-    }
-    if (root === 'wishlists') {
-      activePage = 'wishlists';
-      wishlistId = parts[1] ? decodeSegment(parts[1]) : null;
-      return;
-    }
-    if (root === 'chat') {
-      activePage = 'chat';
-      initialChatUsername = parts[1] === 'users' && parts[2] ? decodeSegment(parts[2]) : null;
-      return;
-    }
-    if (root === 'system') {
-      activePage = 'system';
-      systemTab = systemTabs.find(tab => tab === parts[1]) ?? 'status';
-      return;
-    }
-    if (root === 'settings') {
-      activePage = 'settings';
-      settingsCategory = parts[1] ? decodeSegment(parts[1]) : null;
-      const linked = new URLSearchParams(window.location.search);
-      const setting = linked.get('setting'), section = linked.get('section');
-      settingsFocus = setting ? { setting } : section ? { section } : null;
-      return;
-    }
-    if (root === 'downloads' || root === 'uploads' || root === 'overview') {
-      activePage = root;
-      deferCachedPage();
-      if (root !== 'overview') void transferTimeline.load(root === 'downloads' ? 'download' : 'upload', true);
-      return;
-    }
-    activePage = 'overview';
-    setPath('/overview', true);
+    if (!transferDirection) return;
+    if (transferTimeline.timeline[transferDirection].items.length) renderCachedAfterPaint();
+    void transferTimeline.load(transferDirection, true);
+  }
+
+  function rememberTab(tab: JobsTab): void {
+    jobsTab = tab;
+    returnTo[tab] = entry.address;
   }
 
   $effect(() => {
-    if (documentVisible && activePage === 'jobs' && showingSearch && searchState.job?.jobId === pendingJobId)
-      void searchController.resume();
+    if (documentVisible && searchShown) void searchController.resume();
     else searchController.pause();
   });
 
@@ -365,15 +299,10 @@
       transferTimeline.connected = status === 'connected';
       liveError = error;
       if (status !== 'connected') return;
-      if (activePage === 'jobs' && pendingJobId && jobRouteError)
-        void openJobFromPath(pendingJobId, routeLocation());
-      if (activePage === 'jobs' && showingSearch && searchState.phase === 'failed')
-        void searchController.refresh(true);
-      if (activePage === 'downloads' || activePage === 'uploads') {
-        const direction = activePage === 'downloads' ? 'download' : 'upload';
-        if (transferTimeline.timeline[direction].error)
-          void transferTimeline.load(direction, true);
-      }
+      if (jobError && route.page === 'job' && !opening) loadPage();
+      if (searchShown && searchState.phase === 'failed') void searchController.refresh(true);
+      if (transferDirection && transferTimeline.timeline[transferDirection].error)
+        void transferTimeline.load(transferDirection, true);
     });
     const searchSubscription = searchController.subscribe((state) => (searchState = state));
     const popstate = () => {
@@ -384,7 +313,7 @@
         window.history.forward();
         return;
       }
-      applyPath(routePathname());
+      arrive();
     };
     const beforeunload = (event: BeforeUnloadEvent) => {
       if (!composer || !composingJobCommitPending) return;
@@ -403,7 +332,7 @@
       searchSubscription();
       window.removeEventListener('popstate', popstate);
       window.removeEventListener('beforeunload', beforeunload);
-      routeRequest?.abort();
+      opening?.end.abort();
       searchController.stop();
       clearTimeout(hiddenTimer);
       document.removeEventListener('visibilitychange', visibilityChanged);
@@ -412,51 +341,20 @@
   });
 
   function navigate(page: PageId): void {
-    if (page === 'system') systemTab = 'status';
     if (composer && composingJobCommitPending) return;
-    cancelDeferredRender();
-    routeRequest?.abort();
-    jobRouteError = null;
-    composer = null;
-    if (page === 'searches' || page === 'downloads' && activePage !== 'downloads' && downloadsView === 'requests') {
-      // A job view remembered from this entry is restored; one that belongs
-      // to the other entry is not shown under this name.
-      const remembered = jobsTab === page;
-      const alreadyHere = activePage === 'jobs' && remembered;
-      jobsTab = page;
-      activePage = 'jobs';
-      mutationError = null;
-      if (alreadyHere || !remembered) {
-        showJobsList();
-        return;
-      }
-      if (automaticJobId) {
-        setPath(`/jobs/${encodeURIComponent(automaticJobId)}`);
-        return;
-      }
-      if (showingSearch && searchState.job?.jobId === pendingJobId && searchState.draft) {
-        pendingJobId = searchState.job.jobId;
-        deferCachedPage();
-        setPath(searchJobPath(pendingJobId, searchState.draft.resultMode));
-        return;
-      }
-      if (pendingJobId) {
-        setPath(`/jobs/${encodeURIComponent(pendingJobId)}`);
-        void openJobFromPath(pendingJobId, routeLocation());
-        return;
-      }
-      setPath(jobsListPath());
-      return;
-    }
-    activePage = page;
-    if (page === 'chat') initialChatUsername = null;
-    setPath(page === 'users' ? userViewPath() : page === 'wishlists' ? wishlistPath(wishlistId)
-      : page === 'settings' && settingsCategory ? `/settings/${encodeURIComponent(settingsCategory)}` : `/${page}`);
-    if (page === 'downloads' || page === 'uploads') {
-      deferCachedPage();
-      void transferTimeline.load(page === 'downloads' ? 'download' : 'upload', true);
-    }
+    // From a job, its own entry leads to the list it is in.
+    const address = route.page === 'job' && page === jobsTab ? jobsListPath(page) : returnTo[page] ?? `/${page}`;
+    // The job an entry returns to is under that entry, also while it is read again or when it is gone.
+    if (page === 'searches' || page === 'downloads') jobsTab = page;
+    go(address);
   }
+
+  // A wishlist can be created or deleted after its page was left.
+  function selectWishlist(id: string | null, replace?: boolean): void {
+    if (route.page === 'wishlists') go(wishlistPath(id), replace);
+  }
+
+  const showDownloadsView = (view: DownloadsView) => go(view === 'files' ? '/downloads' : jobsListPath('downloads'));
 
   function compose(start: NewJobStart | null, wishlist?: WishlistTarget, from: Origin | null = null): void {
     if (!composingJobCommitPending) composer = { start, wishlist, from };
@@ -481,33 +379,44 @@
     return prefetched ?? daemonApi.getSearchViewDefinition(viewId);
   }
 
+  // The job or search about to be shown. The page it was started from stays until its own page can replace it;
+  // leaving that page, or opening something else, ends it.
+  let opening: { jobId: string | null; end: AbortController } | null = null;
+  function beginOpening(jobId: string | null = null): AbortSignal {
+    opening?.end.abort();
+    opening = { jobId, end: new AbortController() };
+    mutationError = null;
+    return opening.end.signal;
+  }
+
+  async function showSearch(submitted: SubmittedSearch, signal: AbortSignal, from: Origin | null, replace = false): Promise<void> {
+    const { job, draft } = submitted;
+    searchModeByJob.set(job.jobId, draft.resultMode);
+    if (signal.aborted) return;
+    await openSearch(submitted);
+    if (signal.aborted) return;
+    setAddress(jobPath(job.jobId, draft.resultMode), replace, from);
+    rememberTab(tabOf(job));
+  }
+
+  function showDownload(jobId: string, from: Origin | null, detail: Schema<'JobDetailDto'> | null = null, replace = false): void {
+    openedDownload = { jobId, detail };
+    setAddress(jobPath(jobId), replace, from);
+    rememberTab('downloads');
+  }
+
   /** `from` is the job whose search this is, or the origin of the search it takes the place of; a search of its own leads back to all searches. */
   async function submit(next: SearchDraft, from: Origin | null = null): Promise<void> {
     if (searchBusy) return;
     searchResults.load();
     searchBusy = true;
-    const started = routeLocation();
-    mutationError = null;
+    const signal = beginOpening();
     try {
-      const submitted = await daemonApi.submitSearch(next);
-      if (submitted.job.jobId) {
-        searchModeByJob.set(submitted.job.jobId, submitted.draft.resultMode);
-      }
-      if (routeLocation() !== started) return;
-      await openSearch(submitted);
-      if (routeLocation() !== started) return;
-      jobsTab = 'searches';
-      automaticJobId = null;
-      automaticInitialDetail = null;
-      activePage = 'jobs';
-      showingSearch = true;
-      pendingJobId = submitted.job.jobId ?? null;
-      if (pendingJobId) setPath(searchJobPath(pendingJobId, submitted.draft.resultMode), false, from);
+      await showSearch(await daemonApi.submitSearch(next), signal, from);
     } catch (error) {
-      if (routeLocation() !== started) return;
+      if (signal.aborted) return;
+      go(jobsListPath('searches'));
       mutationError = asError(error);
-      activePage = 'jobs';
-      showJobsList();
     } finally {
       searchBusy = false;
     }
@@ -518,62 +427,11 @@
     const view = searchState.summary;
     if (!canRerunSearch || !job || !view || rerunningSearch) return;
     rerunningSearch = true;
-    const started = routeLocation();
-    mutationError = null;
+    const signal = beginOpening();
     try {
-      const submitted = await actionApi.rerunSearch(job, view);
-      if (submitted.job.jobId) {
-        searchModeByJob.set(submitted.job.jobId, submitted.draft.resultMode);
-      }
-      if (routeLocation() !== started) return;
-      await openSearch(submitted);
-      if (routeLocation() !== started) return;
-      pendingJobId = submitted.job.jobId ?? null;
-      if (pendingJobId) setPath(searchJobPath(pendingJobId, submitted.draft.resultMode), false, origin);
-    } catch (error) { if (routeLocation() === started) mutationError = asError(error); }
+      await showSearch(await actionApi.rerunSearch(job, view), signal, origin);
+    } catch (error) { if (!signal.aborted) mutationError = asError(error); }
     finally { rerunningSearch = false; }
-  }
-
-  function jobsListVisible(): boolean {
-    return activePage === 'jobs' && !showingSearch && !automaticJobId && !pendingJobId;
-  }
-
-  let routeRequest: AbortController | null = null;
-
-  async function openJobFromPath(jobId: string, route: string, from: Origin | null = origin): Promise<void> {
-    routeRequest?.abort();
-    jobRouteError = null;
-    if (pendingJobId === jobId) showingSearch = true;
-    const request = new AbortController();
-    routeRequest = request;
-    try {
-      const detail = await jobRoutes.resolve(jobId, request.signal);
-      if (request.signal.aborted || routeLocation() !== route) return;
-
-      // A link to an import shows the job it produced; that redirect replaces
-      // the import's entry so Back leaves instead of redirecting again.
-      await openJob(detail.summary, from, { detail, replace: detail.summary.jobId !== jobId
-        && route.split('?')[0] === `/jobs/${encodeURIComponent(jobId)}` });
-    } catch (error) {
-      if (request.signal.aborted || routeLocation() !== route) return;
-      jobRouteError = asError(error);
-      showingSearch = false;
-    }
-  }
-
-  function openAutomaticJob(jobId: string, from: Origin | null, detail: Schema<'JobDetailDto'> | null = null, replace = false): void {
-    routeRequest?.abort();
-    jobRouteError = null;
-    jobsTab = 'downloads';
-    automaticJobId = jobId;
-    automaticInitialDetail = detail;
-    openingJobKey = null;
-    showingSearch = false;
-    composer = null;
-    activePage = 'jobs';
-    pendingJobId = jobId;
-    mutationError = null;
-    setPath(`/jobs/${encodeURIComponent(jobId)}`, replace, from);
   }
 
   /**
@@ -582,66 +440,34 @@
    */
   async function openJob(job: JobSummaryDto | string, from: Origin | null, { detail, replace = false, refinement }: {
     detail?: Schema<'JobDetailDto'>; replace?: boolean; refinement?: Omit<SearchViewRequest, 'kind'> } = {}): Promise<void> {
-    if (typeof job === 'string') {
-      await openJobFromPath(job, routeLocation(), from);
-      return;
-    }
-    if (completedExtract(job)) {
-      const started = routeLocation();
-      routeRequest?.abort();
-      const request = new AbortController();
-      routeRequest = request;
-      try {
-        const source = detail ?? await jobRoutes.read(job.jobId, request.signal);
-        const result = await jobRoutes.resolveDetail(source, request.signal);
-        if (request.signal.aborted || routeLocation() !== started) return;
-        await openJob(result.summary, from, { detail: result, replace });
-      } catch (cause) {
-        if (!request.signal.aborted && routeLocation() === started) mutationError = asError(cause);
-      }
-      return;
-    }
-    if (!showsSearchResults(job)) {
-      openAutomaticJob(job.jobId, from, detail, replace);
-      return;
-    }
-    searchResults.load();
-    const route = routeLocation();
-    const openKey = `${job.jobId}|${route}`;
-    if (openingJobKey === openKey) {
-      return;
-    }
-    openingJobKey = openKey;
-    mutationError = null;
-    // The page it was opened from stays until the results can replace it.
-    const leaveOpener = () => {
-      jobsTab = tabOf(job);
-      automaticJobId = null;
-      automaticInitialDetail = null;
-    };
+    const jobId = typeof job === 'string' ? job : job.jobId;
+    if (opening?.jobId === jobId) return;
+    const signal = beginOpening(jobId);
+    jobError = null;
+    // At the job's own address already, what it shows takes that entry.
+    const addressed = route.page === 'job' && route.jobId === jobId ? route : null;
+    replace ||= addressed !== null;
     try {
-      const requestedMode = parseSearchResultMode(new URLSearchParams(window.location.search).get('results'))
-        ?? searchModeByJob.get(job.jobId);
-      const opened = await daemonApi.openSearchJob(job, undefined, detail, requestedMode, refinement);
-      if (openingJobKey !== openKey || routeLocation() !== route) return;
-      await openSearch(opened);
-      if (openingJobKey !== openKey || routeLocation() !== route) return;
-      searchModeByJob.set(job.jobId, opened.draft.resultMode);
-      leaveOpener();
-      activePage = 'jobs';
-      showingSearch = true;
-      pendingJobId = job.jobId;
-      setPath(searchJobPath(job.jobId, opened.draft.resultMode),
-        replace || route.split('?')[0] === `/jobs/${encodeURIComponent(job.jobId)}`, from);
+      let summary = typeof job === 'string' ? null : job;
+      if (!summary || completedExtract(summary)) {
+        // An import shows the job it produced.
+        detail = await jobRoutes.resolveDetail(detail ?? await jobRoutes.read(jobId, signal), signal);
+        signal.throwIfAborted();
+        summary = detail.summary;
+      }
+      if (!showsSearchResults(summary)) {
+        showDownload(summary.jobId, from, detail, replace);
+        return;
+      }
+      searchResults.load();
+      const mode = addressed?.results ?? searchModeByJob.get(summary.jobId);
+      await showSearch(await daemonApi.openSearchJob(summary, signal, detail, mode, refinement), signal, from, replace);
     } catch (error) {
-      if (openingJobKey !== openKey || routeLocation() !== route) return;
-      mutationError = asError(error);
-      leaveOpener();
-      showingSearch = false;
-      pendingJobId = null;
-      setPath(jobsListPath());
+      if (signal.aborted) return;
+      if (!addressed) setAddress(jobPath(jobId), replace, from);
+      jobError = { jobId, error: asError(error) };
     } finally {
-      if (openingJobKey === openKey) openingJobKey = null;
+      if (opening?.end.signal === signal) opening = null;
     }
   }
 
@@ -676,18 +502,18 @@
   }
 
   async function deleteOpenedSubmission(job: JobSummaryDto): Promise<void> {
-    const started = routeLocation();
-    if (await deleteSubmission(job) && routeLocation() === started) goBack();
+    const started = entry.address, tab = jobsTab;
+    if (!await deleteSubmission(job)) return;
+    if (entry.address === started) goBack();
+    else if (returnTo[tab] === started) returnTo[tab] = jobsListPath(tab);
   }
-
 
   // The transfer stream supplies its own snapshot. On a still-connected socket
   // it can refresh the visible rows while the daemon overview catches up.
   let transferStreamReady = $derived(documentVisible && (liveStatus === 'connected'
     || (liveStatus === 'connecting' && liveClient.canObserve)));
   $effect(() => {
-    if (transferStreamReady && (activePage === 'downloads' || activePage === 'uploads'))
-      return transferTimeline.observe(activePage === 'downloads' ? 'download' : 'upload');
+    if (transferStreamReady && transferDirection) return transferTimeline.observe(transferDirection);
     transferTimeline.stop();
   });
 
@@ -696,18 +522,6 @@
       userBrowser = userBrowserSession(username, true);
       saveUserBrowserUsername(username);
     }
-  }
-
-  function userViewPath(): string {
-    const root = userView === 'shares' ? '/shares' : '/users';
-    return userBrowser.username ? `${root}/${encodeURIComponent(userBrowser.username)}` : '/users';
-  }
-
-  function openUserView(mode: UserBrowseView, username: string): void {
-    selectBrowseUser(username);
-    activePage = 'users';
-    showUserView(mode);
-    setPath(userViewPath());
   }
 
   // Any slsk:// link in the app (chats, descriptions) opens its app address:
@@ -719,36 +533,21 @@
     const path = link ? soulseekLinkPath(link.getAttribute('href') ?? '') : null;
     if (!path) return;
     event.preventDefault();
-    setPath(path);
-    applyPath(path);
-  }
-
-  // Editing a linked filter leaves the link; the address drops its path without a history entry.
-  function leaveSharesLink(): void {
-    if (activePage === 'users' && userView === 'shares') setPath(userViewPath(), true);
+    go(path);
   }
 
   const userActions: UserLinkActions = {
-    profile: username => openUserView('user', username),
-    shares: username => openUserView('shares', username),
-    message: (username) => {
-      initialChatUsername = username;
-      activePage = 'chat';
-      setPath(`/chat/users/${encodeURIComponent(username)}`);
-    },
+    profile: username => go(userPath('user', username)),
+    shares: username => go(userPath('shares', username)),
+    message: username => go(chatPath(username)),
   };
 
-  function changeUserView(view: UserBrowseView): void {
-    showUserView(view);
-    navigate('users');
-  }
-
   /** A username opens in the view the page shows; a slsk:// link opens what it links to. */
-  function submitUserLookup(text: string): void {
+  function submitUserLookup(text: string, view: UserBrowseView): void {
     const query = text.trim();
     if (!isSoulseekLink(query)) {
       if (!query) return;
-      openUserView(userView, query);
+      go(userPath(view, query));
       return;
     }
     const path = soulseekLinkPath(query);
@@ -757,8 +556,7 @@
       return;
     }
     userLookup = parseSoulseekLink(query)!.username;
-    setPath(path);
-    applyPath(path);
+    go(path);
   }
 
   // A link typed into the search bar continues in the Users page's field.
@@ -768,27 +566,14 @@
     navigate('users');
   }
 
-  /** Leaves a job page for where it was opened from, or for its list. */
+  /** Leaves a job page for where it was opened from, or for its list. Its navigation entry no longer returns to it. */
   function goBack(): void {
-    if (!origin) { showJobsList(); return; }
-    forgetJob();
-    setPath(origin.path, false, origin.from);
-    applyPath(routePathname());
-  }
-
-  function showJobsList(): void {
-    forgetJob();
-    setPath(jobsListPath());
-  }
-
-  // A job that was left by its back link is not what its navigation entry returns to.
-  function forgetJob(): void {
-    routeRequest?.abort();
-    automaticJobId = null;
-    automaticInitialDetail = null;
-    showingSearch = false;
-    pendingJobId = null;
-    jobRouteError = null;
+    const list = jobsListPath(jobsTab);
+    returnTo[jobsTab] = list;
+    // A job it leads back to is read again, as it may have changed or be gone.
+    openedDownload = null;
+    if (origin) go(origin.path, false, origin.from);
+    else go(list);
   }
 
   function asError(error: unknown): Error {
@@ -797,12 +582,12 @@
 
   // Resolve the initial route before mounting a page. Deep links must not
   // briefly mount Overview and issue an analytics request only to abort it.
-  applyPath(routePathname());
+  arrive();
 </script>
 
 <svelte:document onclick={openSoulseekLink} />
 
-<AppShell activePage={navigationPage} markedPage={activePage === 'jobs' && openedFromWishlist(origin) ? 'wishlists' : navigationPage} wishlistOpen={Boolean(wishlistId)} {liveStatus} {liveState} {search} {searchBusy} onnavigate={navigate} onsearchchange={(value) => (search = value)} onsearchsubmit={(value) => { if (!searchBusy) search = { ...value }; void submit(value); }} ondownloadrequest={composeSearchDownload} onlink={continueLinkInUsers}>
+<AppShell activePage={navigationPage} markedPage={route.page === 'job' && openedFromWishlist(origin) ? 'wishlists' : navigationPage} wishlistOpen={route.page === 'wishlists' && route.wishlistId !== null} {liveStatus} {liveState} {search} {searchBusy} onnavigate={navigate} onsearchchange={(value) => (search = value)} onsearchsubmit={(value) => { if (!searchBusy) search = { ...value }; void submit(value); }} ondownloadrequest={composeSearchDownload} onlink={continueLinkInUsers}>
   {#if showSetup}
     <div class="page setup-notice" id="setup-notice">
       <Notice variant={daemonRestart.active ? 'loading' : 'degraded'}>
@@ -810,21 +595,30 @@
           <span>{daemonRestart.active ? 'Restarting Sockseek…' : setup !== 'account' ? `Restart Sockseek to connect to Soulseek.${downloadFolderMissing ? ' Also choose a download folder.' : ''}`
             : downloadFolderMissing ? 'Enter your Soulseek username and password, and choose a download folder.'
             : 'Enter your Soulseek username and password to connect.'}{#if setup === 'restart' && daemonRestart.error}{' '}{daemonRestart.error}{/if}</span>
-          {#if setup === 'account'}<button class="button" type="button" onclick={openAccountSettings}>Open settings</button>
+          {#if setup === 'account'}<button class="button" type="button" onclick={() => go(settingsPath('soulseek-account-and-session'))}>Open settings</button>
           {:else}<button class="button" id="setup-restart" type="button" disabled={daemonRestart.active} onclick={() => void restartDaemon()}>Restart</button>{/if}
         </span>
       </Notice>
     </div>
   {/if}
-  {#if activePage === 'jobs' && pendingJobId && jobRouteError}
+  {#if route.page === 'job' && jobError?.jobId === route.jobId}
     <section class="page page-search redesigned-search-page">
-      <div class="resource-state-notice unavailable blocking" role="alert"><span class="resource-state-dot"></span><span class="resource-state-copy"><strong>Job unavailable</strong><small>{jobRouteError.message}</small></span><button class="button" type="button" onclick={() => void openJobFromPath(pendingJobId!, routeLocation())}>Retry</button><button class="button" type="button" onclick={goBack}>{origin ? `Back to ${origin.label}` : 'Back to jobs'}</button></div>
+      <div class="resource-state-notice unavailable blocking" role="alert" data-testid="job-unavailable"><span class="resource-state-dot"></span><span class="resource-state-copy"><strong>Job unavailable</strong><small>{jobError.error.message}</small></span><button class="button" type="button" onclick={loadPage}>Retry</button><button class="button" type="button" onclick={goBack}>{origin ? `Back to ${origin.label}` : 'Back to jobs'}</button></div>
     </section>
-  {:else if activePage === 'jobs' && showingSearch && (deferredRender === 'search' || pendingJobId && searchState.job?.jobId !== pendingJobId)}
-    <section class="page page-search redesigned-search-page">
-      <LoadingIndicator label="Opening job" blocking delayMs={deferredRender === 'search' ? RENDER_SPINNER_DELAY_MS : 0} />
-    </section>
-  {:else if activePage === 'jobs' && showingSearch && searchState.draft}
+  {:else if route.page === 'job' && openedDownload?.jobId === route.jobId}
+    <LazyView view={automaticDetail}>
+      {#snippet children(AutomaticJobDetail)}
+        <AutomaticJobDetail jobId={route.jobId} initialDetail={openedDownload?.detail} {userActions}
+          connected={liveStatus === 'connected' && documentVisible}
+          {liveStatus} visible={documentVisible}
+          {observeJobs} observeJobList={(scope, next, error) => liveClient.observeJobList(scope, next, error)}
+          {origin} {here} onback={goBack} listLabel={jobsListLabel} oncompose={(start, wishlist) => compose(start, wishlist, origin)}
+          onsearch={(draft, from) => void submit(draft, from)} onopenjob={(job, from, options) => void openJob(job, from, options)}
+          ondelete={(job) => void deleteOpenedSubmission(job)}
+          deletingSubmissions={deletingSubmissionIds} deleteError={mutationError} />
+      {/snippet}
+    </LazyView>
+  {:else if searchShown && !deferredRender}
     <LazyView view={searchResults}>
       {#snippet children(SearchResults)}
         <SearchResults
@@ -875,117 +669,86 @@
           onchooseoption={(ref, option) => searchController.chooseGroupOption(ref, option)}
           ontogglealbumfile={(groupRef, fileRefs, selected) => searchController.toggleAlbumGroupFile(groupRef, fileRefs, selected)}
           onopendownload={(id) => void openJob(id, here(jobName(searchState.job) ?? 'Search results'))}
-          onback={goBack} backLabel={origin?.label ?? jobsListLabel()}
+          onback={goBack} backLabel={origin?.label ?? jobsListLabel}
           onsearchagain={() => void rerunActiveSearch()}
           onsearch={(draft) => void submit(draft, origin)}
           onviewmode={(mode, refinement) => {
             const job = activeSearchJob;
             if (!job?.jobId) return;
-            setPath(searchJobPath(job.jobId, mode), false, origin);
+            setAddress(jobPath(job.jobId, mode), false, origin);
             void openJob(job, origin, { refinement });
           }}
         />
       {/snippet}
     </LazyView>
-  {:else if activePage === 'jobs'}
-    {#if automaticJobId}
-      <LazyView view={automaticDetail}>
-        {#snippet children(AutomaticJobDetail)}
-          <AutomaticJobDetail jobId={automaticJobId!} initialDetail={automaticInitialDetail} {userActions}
-            connected={liveStatus === 'connected' && documentVisible}
-            {liveStatus} visible={documentVisible}
-            {observeJobs} observeJobList={(scope, next, error) => liveClient.observeJobList(scope, next, error)}
-            {origin} {here} onback={goBack} listLabel={jobsListLabel()} oncompose={(start, wishlist) => compose(start, wishlist, origin)}
-            onsearch={(draft, from) => void submit(draft, from)} onopenjob={(job, from, options) => void openJob(job, from, options)}
-            ondelete={(job) => void deleteOpenedSubmission(job)}
-            deletingSubmissions={deletingSubmissionIds} deleteError={mutationError} />
-        {/snippet}
-      </LazyView>
-    {:else}
-    {#key jobsTab}
-    <JobsList
-      tab={jobsTab} ondownloadsview={showDownloadsView} onsearchesview={(view) => { if (view === 'wishlists') navigate('wishlists'); }} position={jobList}
-      connected={liveStatus === 'connected' && documentVisible}
-      {observeJobs}
-      onnew={() => compose(null)}
-      jobs={jobList.items}
-      linkedResults={jobList.linkedResults}
-      loading={jobList.loading || liveStatus === 'connecting' || liveStatus === 'reconnecting'}
-      daemonOffline={liveStatus === 'offline'}
-      hasMore={Boolean(jobList.cursor)}
-      error={jobList.error ?? (liveStatus === 'offline' || liveStatus === 'failed' ? liveError : null)}
-      actionError={mutationError}
-      onretry={() => jobList.refresh()}
-      onopen={(job, detail) => void openJob(job, null, { detail })}
-      oncancel={(job) => void cancelJob(job)}
-      ondelete={(job) => void deleteSubmission(job)}
-      deletingSubmissions={deletingSubmissionIds}
-      onloadmore={() => jobList.loadMore()}
-    />
+  {:else if route.page === 'job'}
+    <section class="page page-search redesigned-search-page">
+      <LoadingIndicator label="Opening job" blocking delayMs={deferredRender ? RENDER_SPINNER_DELAY_MS : 0} />
+    </section>
+  {:else if transferDirection}
+    {#key transferDirection}
+      {@const direction = transferDirection}
+      {@const timeline = transferTimeline.timeline[direction]}
+      <TransfersPage
+        {direction}
+        totals={timeline.totals}
+        deferred={deferredRender}
+        ondownloadsview={direction === 'download' ? showDownloadsView : undefined}
+        readTransfer={transferTimeline.rows[direction].read}
+        items={timeline.items}
+        coverage={timeline.coverage}
+        summaries={timeline.summaries}
+        summaryCoverage={timeline.summaryCoverage}
+        summaryError={timeline.summaryError}
+        nextCursor={timeline.cursor}
+        loading={timeline.loading}
+        daemonOffline={liveStatus === 'offline'}
+        error={timeline.error}
+        onexpandgroup={(username, groupRef, shown) => transferTimeline.expandGroup(direction, username, groupRef, shown)}
+        expandingGroups={transferTimeline.expandingGroups[direction]}
+        onloadmore={() => void transferTimeline.load(direction)}
+        onchanged={() => transferTimeline.afterMutation(direction)}
+        onretrysummaries={() => transferTimeline.load(direction, true)}
+        filter={transferTimeline.filters[direction]}
+        appliedFilter={timeline.filterText}
+        onfilter={(text) => transferTimeline.setFilter(direction, text)}
+        {userActions}
+      />
     {/key}
-    {/if}
-  {:else if activePage === 'overview'}
-    <Overview liveStatus={liveStatus} terminalTransferCommitRevision={liveState.daemon?.terminalTransferCommitRevision ?? null} activity={liveState.activitySummary} {userActions} />
-  {:else if activePage === 'downloads'}
-    <TransfersPage
-      direction="download"
-      totals={transferTimeline.timeline.download.totals}
-      deferred={deferredRender === 'transfers'}
-      ondownloadsview={showDownloadsView}
-      readTransfer={transferTimeline.rows.download.read}
-      items={transferTimeline.timeline.download.items}
-      coverage={transferTimeline.timeline.download.coverage}
-      summaries={transferTimeline.timeline.download.summaries}
-      summaryCoverage={transferTimeline.timeline.download.summaryCoverage}
-      summaryError={transferTimeline.timeline.download.summaryError}
-      nextCursor={transferTimeline.timeline.download.cursor}
-      loading={transferTimeline.timeline.download.loading}
-      daemonOffline={liveStatus === 'offline'}
-      error={transferTimeline.timeline.download.error}
-      onexpandgroup={(username, groupRef, shown) => transferTimeline.expandGroup('download', username, groupRef, shown)}
-      expandingGroups={transferTimeline.expandingGroups.download}
-      onloadmore={() => void transferTimeline.load('download')}
-      onchanged={() => transferTimeline.afterMutation('download')}
-      onretrysummaries={() => transferTimeline.load('download', true)}
-      filter={transferTimeline.filters.download}
-      appliedFilter={transferTimeline.timeline.download.filterText}
-      onfilter={(text) => transferTimeline.setFilter('download', text)}
-      {userActions}
-    />
-  {:else if activePage === 'uploads'}
-    <TransfersPage
-      direction="upload"
-      totals={transferTimeline.timeline.upload.totals}
-      deferred={deferredRender === 'transfers'}
-      readTransfer={transferTimeline.rows.upload.read}
-      items={transferTimeline.timeline.upload.items}
-      coverage={transferTimeline.timeline.upload.coverage}
-      summaries={transferTimeline.timeline.upload.summaries}
-      summaryCoverage={transferTimeline.timeline.upload.summaryCoverage}
-      summaryError={transferTimeline.timeline.upload.summaryError}
-      nextCursor={transferTimeline.timeline.upload.cursor}
-      loading={transferTimeline.timeline.upload.loading}
-      daemonOffline={liveStatus === 'offline'}
-      error={transferTimeline.timeline.upload.error}
-      onexpandgroup={(username, groupRef, shown) => transferTimeline.expandGroup('upload', username, groupRef, shown)}
-      expandingGroups={transferTimeline.expandingGroups.upload}
-      onloadmore={() => void transferTimeline.load('upload')}
-      onchanged={() => transferTimeline.afterMutation('upload')}
-      onretrysummaries={() => transferTimeline.load('upload', true)}
-      filter={transferTimeline.filters.upload}
-      appliedFilter={transferTimeline.timeline.upload.filterText}
-      onfilter={(text) => transferTimeline.setFilter('upload', text)}
-      {userActions}
-    />
-  {:else if activePage === 'users'}
+  {:else if listTab}
+    {#key listTab}
+      {@const jobList = jobLists[listTab]}
+      <JobsList
+        tab={listTab} ondownloadsview={showDownloadsView} onsearchesview={(view) => { if (view === 'wishlists') navigate('wishlists'); }} position={jobList}
+        connected={liveStatus === 'connected' && documentVisible}
+        {observeJobs}
+        onnew={() => compose(null)}
+        jobs={jobList.items}
+        linkedResults={jobList.linkedResults}
+        loading={jobList.loading || liveStatus === 'connecting' || liveStatus === 'reconnecting'}
+        daemonOffline={liveStatus === 'offline'}
+        hasMore={Boolean(jobList.cursor)}
+        error={jobList.error ?? (liveStatus === 'offline' || liveStatus === 'failed' ? liveError : null)}
+        actionError={mutationError}
+        onretry={() => jobList.refresh()}
+        onopen={(job, detail) => void openJob(job, null, { detail })}
+        oncancel={(job) => void cancelJob(job)}
+        ondelete={(job) => void deleteSubmission(job)}
+        deletingSubmissions={deletingSubmissionIds}
+        onloadmore={() => jobList.loadMore()}
+      />
+    {/key}
+  {:else if route.page === 'users'}
+    {@const { view } = route}
+    {@const changeView = (next: UserBrowseView) => go(userPath(next, userBrowser.username))}
     {#snippet lookup()}
-      <UserLookup bind:value={userLookup} view={userView} focus={userLookupFocus} onfocused={() => (userLookupFocus = false)} onsubmit={submitUserLookup} />
+      <UserLookup bind:value={userLookup} {view} focus={userLookupFocus} onfocused={() => (userLookupFocus = false)} onsubmit={(text) => submitUserLookup(text, view)} />
     {/snippet}
     {#if userBrowser.username}
       {#key userBrowser}
         <LazyView view={usersPage}>
           {#snippet children(UsersPage)}
-            <UsersPage {configurationRevision} session={userBrowser} {lookup} {documentVisible} view={userView} onviewchange={changeUserView} {liveStatus} soulseekReady={liveState.daemon?.soulseekClient.isReady ?? false} {liveClient} onmessageuser={userActions.message} {userActions} onopenjob={(id) => void openJob(id, here(userBrowser.username || 'Users'))} onleavelink={leaveSharesLink} />
+            <UsersPage {configurationRevision} session={userBrowser} {lookup} {documentVisible} {view} onviewchange={changeView} {liveStatus} soulseekReady={liveState.daemon?.soulseekClient.isReady ?? false} {liveClient} onmessageuser={userActions.message} {userActions} onopenjob={(id) => void openJob(id, here(userBrowser.username || 'Users'))} onleavelink={() => go(userPath(view, userBrowser.username), true)} />
           {/snippet}
         </LazyView>
       {/key}
@@ -996,7 +759,7 @@
             <h1>Users</h1>
             <!-- What a looked-up user opens in, as on the page of a user. -->
             <div class="page-heading-tabs">
-              <PageTabs variant="segmented" id="user-view" label="User" value={userView} onchange={changeUserView}
+              <PageTabs variant="segmented" id="user-view" label="User" value={view} onchange={changeView}
                 items={[{ id: 'user', label: 'Profile' }, { id: 'shares', label: 'Files' }]} />
             </div>
             {@render lookup()}
@@ -1005,50 +768,52 @@
         <EmptyState title="No user selected" detail="Search for a user by name." />
       </section>
     {/if}
-  {:else if activePage === 'wishlists'}
+  {:else if route.page === 'wishlists'}
     <LazyView view={wishlistsPage}>
       {#snippet children(WishlistsPage)}
-        <WishlistsPage {wishlistId} revision={Number(liveState.daemon?.wishlists?.revision ?? 0)}
+        <WishlistsPage wishlistId={route.wishlistId} revision={Number(liveState.daemon?.wishlists?.revision ?? 0)}
           connected={liveStatus === 'connected' && documentVisible} {observeJobs}
           searchCompletions={liveState.daemon?.searchCompletions ?? null}
-          onselect={showWishlist} onsearchesview={(view) => { if (view === 'history') navigate('searches'); }}
+          onselect={selectWishlist} onsearchesview={(view) => { if (view === 'history') navigate('searches'); }}
           onopenjob={(job, wishlist) => void openJob(job, { path: wishlistPath(wishlist.wishlistId), label: wishlist.settings.name, from: null })}
           oncompose={compose} />
       {/snippet}
     </LazyView>
-  {:else if activePage === 'chat'}
+  {:else if route.page === 'chat'}
     <LazyView view={chatPage}>
       {#snippet children(ChatPage)}
-        <ChatPage drafts={chatDrafts} {liveClient} {liveStatus} runtime={liveState.daemon?.chat} {userActions} initialUsername={initialChatUsername} />
+        <ChatPage drafts={chatDrafts} {liveClient} {liveStatus} runtime={liveState.daemon?.chat} {userActions} initialUsername={route.username} />
       {/snippet}
     </LazyView>
-  {:else if activePage === 'settings'}
+  {:else if route.page === 'settings'}
     <LazyView view={settingsPage}>
       {#snippet children(SettingsPage)}
-        <SettingsPage daemon={liveState.daemon} {workActive} category={settingsCategory} focus={settingsFocus}
-          oncategorychange={slug => { settingsCategory = slug; settingsFocus = null; setPath(`/settings/${slug}`, true); }} />
+        <SettingsPage daemon={liveState.daemon} {workActive} category={route.category} focus={route.focus}
+          oncategorychange={category => go(settingsPath(category), true)} />
+      {/snippet}
+    </LazyView>
+  {:else if route.page === 'system'}
+    <LazyView view={systemPage}>
+      {#snippet children(SystemPage)}
+        <SystemPage daemon={liveState.daemon} {liveStatus} {liveClient} tab={route.tab}
+          {workActive} ontabchange={tab => go(systemPath(tab))} />
       {/snippet}
     </LazyView>
   {:else}
-    <LazyView view={systemPage}>
-      {#snippet children(SystemPage)}
-        <SystemPage daemon={liveState.daemon} {liveStatus} {liveClient} tab={systemTab}
-          {workActive} ontabchange={tab => { systemTab = tab; setPath(tab === 'status' ? '/system' : `/system/${tab}`); }} />
-      {/snippet}
-    </LazyView>
+    <Overview liveStatus={liveStatus} terminalTransferCommitRevision={liveState.daemon?.terminalTransferCommitRevision ?? null} activity={liveState.activitySummary} {userActions} />
   {/if}
 </AppShell>
 <ContextMenu />
 
-<ConfigurationDialog configuration={liveState.daemon?.configuration} epoch={liveState.epoch} {workActive} quietRestart={activePage === 'system' || activePage === 'settings' || setup !== null} />
+<ConfigurationDialog configuration={liveState.daemon?.configuration} epoch={liveState.epoch} {workActive} quietRestart={route.page === 'system' || route.page === 'settings' || setup !== null} />
 
 {#if composer}
   {#key composer}
     <NewJobComposer connected={liveStatus === 'connected' && documentVisible} start={composer.start} wishlist={composer.wishlist} indexRelations={liveState.daemon?.indexRelations ?? null} searchCompletions={liveState.daemon?.searchCompletions ?? null}
       onclose={() => composer = null}
-      onsaved={() => { composer = null; if (activePage === 'jobs') goBack(); }}
+      onsaved={() => { composer = null; if (route.page === 'job') goBack(); }}
       oncommittingchange={(pending) => (composingJobCommitPending = pending)}
-      onstarted={(rootJobId) => openAutomaticJob(rootJobId, composer!.from)}
-      onreplaced={(job) => { const { from } = composer!; composer = null; if (activePage === 'jobs') void openJob(job, from); }} />
+      onstarted={(rootJobId) => showDownload(rootJobId, composer!.from)}
+      onreplaced={(job) => { const { from } = composer!; composer = null; if (route.page === 'job') void openJob(job, from); }} />
   {/key}
 {/if}

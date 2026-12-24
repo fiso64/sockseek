@@ -2,7 +2,7 @@ import { jobSummary } from './job-fixture';
 import { expect, it, vi } from 'vitest';
 import { DaemonApiClient } from '../src/api/client';
 import { DaemonHttpClient } from '../src/api/http';
-import { albumQuery, defaultSortOrder, mergedSearchQuery, editableSearchDraft, emptySearchDraft, parseSearchResultMode, searchJobDraft, searchJobPath, songQuery, type SearchResultMode } from '../src/domains/search/model';
+import { albumQuery, defaultSortOrder, mergedSearchQuery, editableSearchDraft, emptySearchDraft, parseSearchResultMode, searchJobDraft, songQuery, type SearchResultMode } from '../src/domains/search/model';
 import { showsSearchResults } from '../src/domains/jobs/presentation';
 
 it.each([
@@ -32,8 +32,7 @@ it('merges split fields back with the delimiter that split them', () => {
   expect(mergedSearchQuery('', 'Track', ' - ')).toBe('Track');
 });
 
-it('keeps only known result modes in search-detail URLs', () => {
-  expect(searchJobPath('a/b', 'song-groups')).toBe('/jobs/a%2Fb?results=song-groups');
+it('reads only known result modes', () => {
   expect(parseSearchResultMode('song-groups')).toBe('song-groups');
   expect(parseSearchResultMode('album-groups')).toBe('album-groups');
   expect(parseSearchResultMode('unknown')).toBeNull();

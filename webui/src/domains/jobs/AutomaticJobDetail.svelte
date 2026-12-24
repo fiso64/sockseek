@@ -12,6 +12,7 @@
   import type { NewJobStart, WishlistTarget } from './submission';
   import { editJob } from './edit-job';
   import type { Origin } from '../../app/origin';
+  import { jobPath } from '../../app/route';
   import TransferItemActionButton from '../../components/items/TransferItemActionButton.svelte';
   import { audioAttributes, basename, type TransferPresentation } from '../presentation/items';
   import { actionApi, daemonApi, defaultPageSize, jobPageSize } from '../../api/client';
@@ -204,7 +205,7 @@
     });
     return () => request.abort();
   });
-  let backToParent = $derived(Boolean(parentJobId) && (!origin || origin.path === `/jobs/${encodeURIComponent(parentJobId!)}`));
+  let backToParent = $derived(Boolean(parentJobId) && (!origin || origin.path === jobPath(parentJobId!)));
   let backLabel = $derived(origin?.label ?? (parentJobId ? jobName(parent) ?? 'Parent job' : listLabel));
   function back(): void {
     if (parentJobId && !origin) onopenjob(parent ?? parentJobId, null);
@@ -542,7 +543,7 @@
               ...(repeatOptions.canExtractAgain
                 ? [{ id: 'exact', label: 'Run this exact list', onselect: () => void repeat(() => daemonApi.runAgain(jobId)) }] : []),
               ...(repeatOptions.canEditAgain ? [{ id: 'options', label: 'Run again with options…', onselect: () => void editAgain() }] : []),
-              ...(canBeWrong && !skippedExisting ? [{ id: 'wrong', label: 'Wrong download…', onselect: () => { wrongDownload = true; } }] : []),
+              ...(canBeWrong ? [{ id: 'wrong', label: 'Wrong download…', onselect: () => { wrongDownload = true; } }] : []),
             ]} />
         {/if}
         {#if skippedExisting}

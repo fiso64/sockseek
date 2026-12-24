@@ -1042,8 +1042,17 @@ test('opens several picked albums as one described batch whose jobs are told apa
   for (const row of shown) expect(row.type).toMatch(/^Album · \S/);
   expect(new Set(shown.map(row => `${row.title} | ${row.type}`)).size).toBe(2);
 
+  // Downloads returns to the batch, and leads on to its list even when the batch is gone by then.
+  const downloads = page.locator('[data-page="downloads"]');
+  await page.goBack();
+  await expect(page.locator('[data-page="searches"]')).toHaveAttribute('aria-current', 'page');
+  await page.route(`**/api/jobs/${receipt.jobId}`, route => route.fulfill({ status: 404, body: '{}' }));
+  await downloads.click();
+  await expect(page.getByTestId('job-unavailable')).toBeVisible();
+  await expect(downloads).toHaveAttribute('aria-current', 'page');
+
   // In the Jobs list the batch is described by where it came from and what it holds.
-  await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button', { name: 'Downloads', exact: true }).click();
+  await downloads.click();
   const batch = page.getByTestId('job-row').filter({ hasText: 'Search selection · 2 albums' });
   await expect(batch).toHaveCount(1);
   await expect(batch.locator('.search-history-query')).toHaveText('Fixture Album');

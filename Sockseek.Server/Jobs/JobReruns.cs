@@ -117,12 +117,13 @@ public sealed class JobReruns(JobSubmissions submissions, JobReadService jobs, P
     {
         if (persistence.TransferHistory is not { } history) return [];
         await persistence.WaitForJobHandoffAsync(jobId, ct, includeSearchResults: false);
+        // Cleared from the downloads list, a download is still where these came from.
         var files = new List<PersistedTransfer>();
         string? cursor = null;
         do
         {
             var page = await history.GetTransfersAsync(new(cursor, 500, jobId,
-                Direction: TransferDirection.Download, TerminalOutcome: TransferTerminalOutcome.Succeeded), ct);
+                Direction: TransferDirection.Download, TerminalOutcome: TransferTerminalOutcome.Succeeded, IncludeRemoved: true), ct);
             files.AddRange(page.Items);
             cursor = page.NextCursor;
         } while (cursor != null);

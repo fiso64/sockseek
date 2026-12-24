@@ -195,6 +195,19 @@ test('opens a search deep link once an unreachable daemon returns', async ({ pag
   await page.goto(page.url().replace('results=generic', 'results=album'));
   await expect(page.getByText('Album Search', { exact: true })).toBeVisible();
   await expect(page).toHaveURL(/\?results=album$/);
+
+  // One that cannot be opened says so at its own address, where it can be tried again.
+  await page.goto('/jobs');
+  const views = '**/api/jobs/*/search-views';
+  await page.route(views, route => route.fulfill({ status: 500, body: '{}' }));
+  await page.locator('.search-history-open').click();
+  await expect(page.getByTestId('job-unavailable')).toBeVisible();
+  await expect(page).toHaveURL(/\/jobs\/[^/?]+$/);
+  await page.unroute(views);
+  await page.getByTestId('job-unavailable').getByRole('button').first().click();
+  await expect(page.locator('.search-results-heading')).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/jobs$/);
 });
 
 test('recovers an open Chat list and disables sending during a fresh offline start', async ({ page }) => {

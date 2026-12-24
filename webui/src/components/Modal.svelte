@@ -138,14 +138,18 @@
   header { display: flex; flex-shrink: 0; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 20px; }
   h2 { min-width: 0; margin: 0; font-size: var(--font-xl); font-weight: 600; }
   h2:focus { outline: none; }
-  .modal-close { width: 32px; height: 32px; display: grid; place-items: center; padding: 0; border-radius: var(--radius-md); }
+  /* The cross itself, not the space around it, ends where the content does. */
+  .modal-close { width: 32px; height: 32px; margin-right: -8px; display: grid; place-items: center; padding: 0; border-radius: var(--radius-md); }
   .modal-close :global(.app-icon) { --app-icon-size: 16px; }
   .modal-body { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 16px; }
   .modal-error { flex: none; margin: 0; padding: 0 16px 16px; color: var(--danger); font-size: var(--font-md); overflow-wrap: anywhere; }
   .modal-actions { flex: none; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; padding: 0 16px 16px; }
-  /* A short dialog is a few lines of text, perhaps with a field. */
-  .compact .modal-body { display: grid; gap: 12px; }
+  /* A short dialog is a few lines of text, perhaps with a field. They line up with the title. */
+  .compact .modal-body { display: grid; gap: 12px; padding: 16px 20px 20px; }
+  .compact .modal-error { padding: 0 20px 16px; }
+  .compact .modal-actions { padding: 0 20px 20px; }
   .compact .modal-body > :global(p) { margin: 0; color: var(--muted); font-size: var(--font-md); overflow-wrap: anywhere; }
+  .compact .modal-body > :global(.config-check) { margin-top: 0; font-size: var(--font-md); }
   .compact .modal-body > :global(p > strong) { color: var(--text); font-weight: 600; }
   .wide .modal-body { flex: 1; padding: 0; overflow: hidden; }
   .modal.flush { height: auto; }
@@ -157,5 +161,5 @@
   .flush .modal-body { flex: 0 1 auto; display: flex; flex-direction: column; padding: 0; overflow: hidden; }
   @media (max-width: 980px) { .modal, .modal.wide { width: calc(100vw - 32px); max-height: calc(100dvh - 32px); } .modal.wide:not(.flush) { height: min(920px, calc(100dvh - 32px)); } }
   /* Phones: wide dialogs fill the screen; short ones stay centred cards. */
-  @media (max-width: 640px) { .modal:is(.wide, .flush) { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin-top: 0; border: 0; border-radius: 0; } .flush .modal-body { flex: 1; } }
+  @media (max-width: 640px) { .compact .modal-actions > :global(:is(.button, .split-button)), .compact .modal-actions :global(.split-button-main) { flex: 1 0 auto; } .modal:is(.wide, .flush) { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin-top: 0; border: 0; border-radius: 0; } .flush .modal-body { flex: 1; } }
 </style>

@@ -59,7 +59,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 }
 .button:is(.active, [aria-pressed="true"]):hover:not(:disabled) { border-color: var(--accent); background-color: color-mix(in srgb, var(--accent-soft) 85%, var(--surface-raised)); }
 .button.primary { background-color: var(--accent-fill); border-color: transparent; color: white; }
-.button.primary:hover:not(:disabled) { background-color: color-mix(in srgb, var(--accent-fill) 85%, #000); }
+.button.primary:is(:hover, [aria-expanded="true"]):not(:disabled) { background-color: color-mix(in srgb, var(--accent-fill) 85%, #000); }
 /* A page's own action, inviting but quieter than a primary button. */
 .button.tinted { border-color: color-mix(in srgb, var(--accent) 30%, var(--border)); background-color: var(--accent-soft); color: var(--accent-text); }
 .button.tinted:hover:not(:disabled) { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); background-color: color-mix(in srgb, var(--accent-soft) 85%, var(--accent)); }
@@ -74,8 +74,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .button.quiet { border-color: transparent; background-color: transparent; background-image: none; box-shadow: none; color: var(--muted); }
 .button.quiet:hover:not(:disabled, .active, [aria-expanded="true"], [aria-pressed="true"]) { background-color: var(--surface-subtle); color: var(--text); }
 .button.quiet:is(.active, [aria-pressed="true"]) { background-color: var(--accent-soft); color: var(--accent-text); }
-/* Open controls stay neutral; hovering alone keeps the raised face. */
-.button[aria-expanded="true"], .button[aria-expanded="true"]:hover:not(:disabled) {
+/* Open controls stay neutral, but for a primary button's; hovering alone keeps the raised face. */
+.button[aria-expanded="true"]:not(:where(.primary)), .button[aria-expanded="true"]:hover:not(:disabled, :where(.primary)) {
   background-color: var(--surface-subtle);
   background-image: none;
   color: var(--text);
@@ -369,6 +369,7 @@ mark.filter-match {
 .split-button .split-button-main { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .split-button-toggle {
   width: 31px;
+  min-width: 0;
   display: grid;
   place-items: center;
   height: 36px;
@@ -377,6 +378,8 @@ mark.filter-match {
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;
 }
+/* Without a border of its own to part them, a gap does. */
+.split-button-toggle.primary { margin-left: 1px; }
 .split-button-toggle svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .split-button-menu {
   position: fixed;

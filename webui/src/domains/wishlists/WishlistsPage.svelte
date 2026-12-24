@@ -555,7 +555,7 @@
 
 {#snippet add()}
   <!-- The button adds what was added last; its arrow offers the other kind and the full dialog. -->
-  <SplitButton label={addMode === 'artist' ? 'Add artist' : addMode === 'album' ? 'Add album' : 'Add track'} icon="plus" tinted testId="wishlist-add" disabled={!connected}
+  <SplitButton label={addMode === 'artist' ? 'Add artist' : addMode === 'album' ? 'Add album' : 'Add track'} icon="plus" look="tinted" testId="wishlist-add" disabled={!connected}
     onclick={() => { if (addMode === 'artist') addArtist(); else addingTo = selectedId; }} menuLabel="Choose what to add"
     items={[
       ...(['track', 'album'] as const).map(mode => ({ id: mode, label: mode === 'album' ? 'Album' : 'Track', checked: addMode === mode,

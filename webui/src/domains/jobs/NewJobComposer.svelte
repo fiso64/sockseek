@@ -548,7 +548,7 @@
         </div>
         {#if error || preview.error || preview.summary?.state === 'Expired'}<p class="mutation-status rejected" role="alert">{(error ?? preview.error)?.message ?? 'This preview has expired. Review it again before starting.'}</p>{/if}
         {#if uploading}<p role="status">Uploading source file…</p>{/if}
-        {#if replaces && (target || replaces.wrong)}<p class="new-job-replace-note" data-testid="new-job-replace-note">{target ? 'Saving searches for this item again' : 'This replaces the wrong download'}{!replaces.wrong ? '.' : replaces.wrong.deleteFiles ? ', and deletes the files of the wrong download.' : '. Its files are kept.'}</p>{/if}
+        {#if replaces && (target || replaces.wrong)}<p class="new-job-replace-note" data-testid="new-job-replace-note">{target ? 'Saving searches for this item again' : 'This replaces the wrong download'}{!replaces.wrong ? '.' : replaces.wrong.deleteFiles ? ', and deletes the files of the wrong download.' : '. Its files are kept.'}{target ? '' : ' These options apply to this download only.'}</p>{/if}
       </div>
       {#if preview.summary}
         <!-- What the job would start, beside what it was made from. -->

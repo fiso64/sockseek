@@ -50,10 +50,6 @@ export function parseSearchResultMode(value: string | null): SearchResultMode | 
   return searchModeOptions.find(option => option.value === value)?.value ?? null;
 }
 
-export function searchJobPath(jobId: string, mode: SearchResultMode): string {
-  return `/jobs/${encodeURIComponent(jobId)}?results=${encodeURIComponent(mode)}`;
-}
-
 export function directoryTotals(directory: Pick<Schema<'SearchViewDirectoryDto'>,
   'retrievedFileCount' | 'retrievedBytes' | 'publicMatchingFileCount' | 'lockedMatchingFileCount' | 'publicMatchingBytes' | 'lockedMatchingBytes'>): { fileCount: number; bytes: number } {
   return {

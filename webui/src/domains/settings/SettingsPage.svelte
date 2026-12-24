@@ -6,7 +6,8 @@
   import type { Schema } from '../../api/types';
   import EmptyState from '../../components/EmptyState.svelte';
   import Icon from '../../components/Icon.svelte';
-  import SettingLink, { type SettingTarget } from '../../components/SettingLink.svelte';
+  import SettingLink from '../../components/SettingLink.svelte';
+  import type { SettingTarget } from '../../app/route';
   import ConfigurationNotices from '../system/ConfigurationNotices.svelte';
   import { refreshPageSettings } from '../../lib/page-settings.svelte';
   import ManualLink, { manualUrl, type manualPages } from '../../components/ManualLink.svelte';

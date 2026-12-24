@@ -120,6 +120,8 @@
   strong { font-weight: 500; }
   small { display: block; margin-top: 4px; color: var(--muted); font-size: var(--font-sm); }
   .copy-notice { color: var(--muted); font-size: var(--font-md); }
+  /* Stays for screen readers to announce into, without the gap beside it. */
+  .copy-notice:empty { margin-right: -8px; }
   label { display: grid; gap: 6px; font-size: var(--font-md); }
   input { width: 100%; min-height: 36px; padding: 8px 12px; font-size: var(--font-base); }
   .error { margin: 0; color: var(--danger); }

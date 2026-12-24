@@ -38,7 +38,8 @@ test('adds an item to a wishlist, downloads it and deals with a wrong download t
   await page.getByTestId('run-again-menu').click();
   await page.getByTestId('run-again-wrong').click();
   await page.getByTestId('wrong-download-delete').check();
-  await page.getByTestId('wrong-download-edit').click();
+  await page.getByTestId('wrong-download-again-menu').click();
+  await page.getByTestId('wrong-download-again-options').click();
   await openJobSetting(page, 'download');
   await page.getByLabel('Output directory', { exact: true }).fill(testInfo.outputPath('edited'));
   const isMarked = (response: Response) => /\/api\/jobs\/[^/]+\/wrong-download$/.test(new URL(response.url()).pathname);
@@ -63,9 +64,8 @@ test('adds an item to a wishlist, downloads it and deals with a wrong download t
   // Given up instead, it leaves the wishlist.
   await row.getByTestId('wishlist-item-menu').click();
   await page.getByTestId('wishlist-item-wrong').click();
-  await page.getByTestId('wrong-download-stop').click();
   const given = page.waitForResponse(isMarked);
-  await page.getByTestId('wrong-download-confirm').click();
+  await page.getByTestId('wrong-download-stop').click();
   expect((await (await given).json() as Schema<'WrongDownloadResponseDto'>).job).toBeUndefined();
   await expect(row).toHaveCount(0);
 

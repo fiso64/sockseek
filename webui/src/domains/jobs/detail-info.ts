@@ -2,7 +2,7 @@ import type { JobSummaryDto, Schema } from '../../api/types';
 import { formatCountWithNoun, humanizeStateValue } from '../../app/format';
 import { formatLength } from '../presentation/items';
 import { automaticJobCountStats, type JobCount } from './list-stats';
-import { jobOutcomeDetail, jobSkipExplanation, jobStatusLabel, rejectionLines } from './status';
+import { jobOutcomeDetail, jobOutput, jobSkipExplanation, jobStatusLabel, rejectionLines } from './status';
 
 /** What a request asked for beyond its name, as the detail heading lists it when known. */
 export function jobRequestFacts(payload: Schema<'JobPayloadDto'> | null | undefined, album: string | null): string[] {
@@ -74,8 +74,7 @@ export function jobDetailInfo(job: JobSummaryDto, payload: Schema<'JobPayloadDto
     if (terminal && !succeeded && !countsKnown) info.note = 'Outcome totals are unavailable; the loaded jobs may be only part of this collection.';
   }
 
-  const output = payload?.kind === 'Song' || payload?.kind === 'RemoteFile' ? payload.file
-    : payload?.kind === 'Album' || payload?.kind === 'RemoteDirectory' ? payload.directory : null;
+  const output = jobOutput(payload);
   const skipped = terminal && job.lifecycle.terminalOutcome === 'Skipped';
   if (skipped) {
     info.message = jobSkipExplanation(job, output);

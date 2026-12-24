@@ -65,7 +65,9 @@ public sealed class WishlistTests
             var listed = (await client.GetWishlistsAsync()).Single();
             Assert.AreEqual((2, 1, 1), (listed.ItemCount, listed.WaitingCount, listed.NewCount));
 
-            // The only peer is excluded, so the item goes back to waiting and remembers why.
+            // The only peer is excluded, so the item goes back to waiting and remembers why. That the download was
+            // cleared from the downloads list since makes no difference.
+            await client.RemoveTransfersAsync(new RemoveTransfersRequestDto(TransferDirection.Download));
             var wrong = await client.MarkWrongDownloadAsync(wanted.Job.JobId, new WrongDownloadRequestDto(DeleteFiles: true));
             Assert.AreEqual("local", wrong.BannedUsername);
             Assert.AreEqual(1, wrong.DeletedFileCount);

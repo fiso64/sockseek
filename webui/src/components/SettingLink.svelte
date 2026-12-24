@@ -1,14 +1,7 @@
-<script lang="ts" module>
-  /** What a link shows on the Settings page: one setting, highlighted, or the section (card) holding a setting. */
-  export type SettingTarget = { setting: string } | { section: string };
-  export const settingPath = (target: SettingTarget): string => 'setting' in target
-    ? `/settings?setting=${encodeURIComponent(target.setting)}`
-    : `/settings?section=${encodeURIComponent(target.section)}`;
-</script>
-
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { appPath } from '../app/paths';
+  import { settingPath } from '../app/route';
 
   /**
    * A link to one setting, or to the section of the setting named by `section` when the reader has several to look at.

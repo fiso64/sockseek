@@ -156,6 +156,12 @@ export function jobStatusClass(job: JobSummaryDto, transfer?: TransferStateDto):
   }
 }
 
+/** The file or folder a job downloads. */
+export function jobOutput(payload: Schema<'JobDetailDto'>['payload']) {
+  return payload?.kind === 'Song' || payload?.kind === 'RemoteFile' ? payload.file
+    : payload?.kind === 'Album' || payload?.kind === 'RemoteDirectory' ? payload.directory : null;
+}
+
 /** Describe the execution decision, without claiming an occupied path has equivalent content. */
 export function jobSkipExplanation(job: JobSummaryDto | null | undefined,
   output?: { existingFileSource?: Schema<'ServerExistingFileSource'> | null; recordedAtUtc?: string | null } | null): string {

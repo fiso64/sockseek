@@ -19,10 +19,6 @@ export const navigationItems = [
 
 export type PageId = (typeof navigationItems)[number]['id'];
 
-/** What the app renders. Searches and download requests share the job views;
- * the Downloads entry also covers the per-peer file timeline. */
-export type ViewId = Exclude<PageId, 'searches'> | 'jobs';
-
 /** The two views of Downloads: what was asked for, and the files moving. */
 export type DownloadsView = 'requests' | 'files';
 export const downloadsViews = [

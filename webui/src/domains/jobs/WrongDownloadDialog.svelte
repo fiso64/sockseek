@@ -1,8 +1,11 @@
 <script lang="ts">
+  import { onMount, untrack } from 'svelte';
   import Modal from '../../components/Modal.svelte';
-  import { daemonApi } from '../../api/client';
+  import SplitButton from '../../components/SplitButton.svelte';
+  import { actionApi, daemonApi } from '../../api/client';
   import type { JobSummaryDto, Schema } from '../../api/types';
   import { editJob } from './edit-job';
+  import { jobOutput } from './status';
   import type { NewJobStart, WishlistTarget } from './submission';
 
   let { job, title, item = null, onclose, ondone, oncompose }: {
@@ -15,17 +18,21 @@
     /** Opens the options, to rule out other wrong matches before it is downloaded again. */
     oncompose: (start: NewJobStart, wishlist?: WishlistTarget) => void;
   } = $props();
-  // What is excluded already is only here to be cleared away.
-  // svelte-ignore state_referenced_locally
-  let again = $state(!item?.excluded);
   let deleteFiles = $state(false);
   let busy = $state(false);
   let error = $state<Error | null>(null);
-  let outcome = $derived(again
-    ? `It is searched for and downloaded again without the peer it came from.${item?.excluded ? ' The wishlist wants it again.' : ''}`
-    : !item ? 'Nothing is searched for. If it came from a playlist, running the playlist again skips it.'
-    : !item.parentItemId ? 'It is removed from the wishlist.'
-    : item.excluded ? 'It stays excluded from the wishlist.' : 'It is excluded from the wishlist.');
+  // What is excluded already is only here to be cleared away, so that is what the dialog accepts.
+  let excluded = $derived(Boolean(item?.excluded));
+  // Only an item added by itself keeps the options; for any other download they are for this once.
+  let editsItem = $derived(Boolean(item && !item.parentItemId));
+  // A skipped job stands for an earlier download. Only the server's record says who that came from and what
+  // it left: a list's index or a music folder does not. Null until that is known.
+  let recorded = $state(untrack(() => job.lifecycle.terminalOutcome === 'Skipped') ? null : true);
+
+  onMount(async () => {
+    if (recorded === null) recorded = await actionApi.getJob(job.jobId)
+      .then(detail => jobOutput(detail.payload)?.existingFileSource === 'DownloadRecord', () => false);
+  });
 
   async function act(action: () => Promise<void>): Promise<void> {
     busy = true;
@@ -34,24 +41,32 @@
     catch (cause) { error = cause instanceof Error ? cause : new Error(String(cause)); }
     finally { busy = false; }
   }
-  const confirm = () => act(async () => ondone(await daemonApi.markWrongDownload(job.jobId, { deleteFiles, searchAgain: again })));
+  const mark = (searchAgain: boolean) => act(async () => ondone(await daemonApi.markWrongDownload(job.jobId, { deleteFiles, searchAgain })));
   const edit = () => act(async () => {
     const { start, wishlist } = await editJob(job, item, { deleteFiles });
     oncompose(start, wishlist);
   });
 </script>
 
-<Modal title="Wrong download" compact locked={busy} error={error?.message} {onclose}>
-  <p><strong>{title}</strong></p>
-  <div class="segmented-control new-job-segmented" role="group" aria-label="What to do">
-    <button type="button" data-testid="wrong-download-again" class:active={again} aria-pressed={again} onclick={() => (again = true)}>Download again</button>
-    <button type="button" data-testid="wrong-download-stop" class:active={!again} aria-pressed={!again} onclick={() => (again = false)}>Don't download again</button>
-  </div>
-  <p>{outcome}</p>
-  <label class="config-check"><input type="checkbox" data-testid="wrong-download-delete" bind:checked={deleteFiles} /> Also delete the downloaded files</label>
-  {#snippet actions()}
-    <button type="button" class="button" disabled={busy} onclick={onclose}>Cancel</button>
-    {#if again}<button type="button" class="button" data-testid="wrong-download-edit" disabled={busy} onclick={() => void edit()}>Edit options first…</button>{/if}
-    <button type="button" class="button primary" data-testid="wrong-download-confirm" aria-keyshortcuts="Control+Enter" disabled={busy} onclick={() => void confirm()}>{again ? 'Download again' : 'Confirm'}</button>
-  {/snippet}
-</Modal>
+{#if recorded !== null}
+  <Modal title="Wrong download" compact locked={busy} error={error?.message} {onclose}>
+    <p><strong>{title}</strong></p>
+    <p>{recorded ? 'Downloading it again searches without the peer it came from' : 'The server has no record of this download, so downloading it again can find the same files'}{excluded ? ', and includes it in the wishlist again' : ''}.{#if !item}{' '}Otherwise, a playlist it came from will skip it.{/if}</p>
+    {#if recorded}<label class="config-check"><input type="checkbox" data-testid="wrong-download-delete" bind:checked={deleteFiles} /> Delete the downloaded files</label>{/if}
+    {#snippet actions()}
+      {#if excluded}{@render again()}{@render stop()}{:else}{@render stop()}{@render again()}{/if}
+    {/snippet}
+  </Modal>
+{/if}
+
+{#snippet stop()}
+  <button type="button" class="button" class:primary={excluded} data-testid="wrong-download-stop" disabled={busy}
+    aria-keyshortcuts={excluded ? 'Control+Enter' : undefined} onclick={() => void mark(false)}>
+    {!item ? "Don't download again" : excluded ? 'Keep excluded' : item.parentItemId ? 'Exclude from wishlist' : 'Remove from wishlist'}</button>
+{/snippet}
+
+{#snippet again()}
+  <SplitButton label="Download again" look={excluded ? '' : 'primary'} accepts={!excluded} testId="wrong-download-again" disabled={busy}
+    menuLabel="More ways to download again" onclick={() => void mark(true)}
+    items={[{ id: 'options', label: editsItem ? 'Edit options first…' : 'Download again with options…', onselect: () => void edit() }]} />
+{/snippet}
