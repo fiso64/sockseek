@@ -26,7 +26,7 @@
   import { PreviewController, previewNeedsReview, type PreviewState } from './preview-controller';
   import { ReviewSelection } from './review-selection.svelte';
   import { applyProfileInput, profileInputDefaults, buildJobPreviewRequest, buildJobSettingsRequest, createNewJobDraft, type NewJobChoice, type NewJobDraft, type NewJobStart, type WishlistTarget } from './submission';
-  import { changedImportOptions } from './import-options';
+  import { givesOtherItems } from './import-options';
   import { jobKindLabel, kindMark } from './kind';
   import { basename } from '../presentation/items';
 
@@ -156,7 +156,7 @@
   let newOnly = $state(target?.mostlyExcluded ?? false);
   let listsElse = $derived(draft.choice !== initialChoice || draft.artistId !== initial?.draft.artistId || draft.source !== initial?.draft.source
     || Boolean(sessions && (sessions.artistReleases.values !== sessions.artistReleases.opened
-      || changedImportOptions(sessions.imports.values, sessions.imports.opened).length)));
+      || givesOtherItems(sessions.imports.values, sessions.imports.opened))));
   let asksNewOnly = $derived(Boolean(target && artistSource && (!target.itemId || listsElse)));
   // Choosing everything in a review is not new releases only, and choosing nothing is. In between the rows
   // chosen are exceptions to it.
