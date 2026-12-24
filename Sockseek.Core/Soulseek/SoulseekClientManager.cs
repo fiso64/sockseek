@@ -695,8 +695,12 @@ public class SoulseekClientManager : IDisposable, IAsyncDisposable
         // connection wins while the indirect request is being written to the server,
         // cancellation can disconnect the whole session. Sockseek and slskd both
         // observed "Write error: A task was canceled." in Connection.WriteInternalAsync
-        // under peer load.
-        // TODO [UPSTREAM-BUG]: Track the upstream fix for cancellation of indirect connection requests.
+        // under peer load, but rarely.
+        // TODO [UPSTREAM-BUG]: Track the upstream fix for cancellation of indirect connection requests
+        // (as of 10.0.2, unchanged on master). Writing ConnectToPeerRequest to the server without the
+        // caller's cancellation token fixes it. A queue of more than 250 writes (writeQueueSize) also
+        // closes the connection, but that is unlikely in real use: it was only seen in an offline test
+        // answering 400 searches at once.
         // Verify the server stays connected under search-reply and queued-upload load after upgrading.
         var serverConnectionOptions = new ConnectionOptions(
             connectTimeout: settings.ConnectTimeout,
@@ -708,6 +712,14 @@ public class SoulseekClientManager : IDisposable, IAsyncDisposable
                 socket.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveInterval, 15);
             });
 
+        // TODO [UPSTREAM-BUG]: Report to Soulseek.NET (as of 10.0.2, unchanged on master): reads and
+        // writes both restart a connection's inactivity timer (Connection.ResetInactivityTime) without
+        // a lock. When they collide, System.Timers.Timer throws NullReferenceException. At the start of
+        // a read nothing reports it: the connection stays open but is never read again, so its transfers
+        // stall until they time out. Anywhere else the connection drops and loses messages in transit.
+        // Only seen in an offline test so far, downloading folders of 100 tiny files between two local
+        // daemons; it should be rarer with real peers, whose messages arrive further apart. Disabling
+        // the timeout would avoid it, but then we would never close idle peer connections.
         // The library reads the wait for a transfer response from this option.
         var peerConnectionOptions = new ConnectionOptions(
             inactivityTimeout: TransferResponseTimeoutMilliseconds);

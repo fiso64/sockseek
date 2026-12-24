@@ -32,6 +32,15 @@
     <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="3.53.3" />
   </ItemGroup>
 
+  <!-- TODO [UPSTREAM-BUG]: Revisit when upgrading .NET. Since .NET 11, idle thread-pool workers
+       spin much longer before they sleep (dotnet/runtime#132908). That is meant for servers with a
+       constant flood of small requests; here it was about a third of the CPU used by a download.
+       0 turns spinning off. dotnet/runtime#137494 reports the cost. dotnet/runtime#138808 would
+       make spinning adaptive, which may make this unnecessary, and changes the setting's unit. -->
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.Threading.ThreadPool.UnfairSemaphoreSpinLimit" Value="0" />
+  </ItemGroup>
+
   <ItemGroup>
     <!-- Setting descriptions shown by the settings API come from the reference pages. -->
     <EmbeddedResource Include="../docs/pages/reference/options.md" LogicalName="docs/reference/options.md" />

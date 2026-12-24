@@ -225,9 +225,10 @@ internal sealed class DownloadFileOperations : IDisposable
                 if (mode == FileMode.OpenOrCreate && output.Length != 0) output.SetLength(0);
             }
             catch { output.Dispose(); throw; }
-            // One managed buffer preserves cheap tiny writes; large async writes
-            // pass through WorkerStream onto these same owned I/O workers.
-            return new DownloadOutput(output.Name, new BufferedStream(new WorkerStream(output, this), 4096), this);
+            // Data mostly arrives a few KB at a time, and every write through WorkerStream
+            // is a handoff to these owned I/O workers. Collect it into one full chunk first.
+            return new DownloadOutput(output.Name,
+                new BufferedStream(new WorkerStream(output, this), SoulseekClientManager.TransferBufferBytes), this);
         }
         catch (Exception ex) when (DownloadDestinationException.IsFileError(ex) && ex is not DownloadPreparationException)
         {
