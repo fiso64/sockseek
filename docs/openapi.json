@@ -13726,7 +13726,7 @@
           "Wishlists"
         ],
         "summary": "Lists the rows of a job preview that a source item excludes.",
-        "description": "Experimental: may change in any release. A review of an item starts from these: its preview's rows for songs and albums the item excludes now.",
+        "description": "Experimental: may change in any release. A review of an item starts from these: its preview's rows for songs and albums the item excludes now. newOnly=true adds those it does not list yet, as saving it with newOnly would.",
         "operationId": "listWishlistItemExcludedRows",
         "parameters": [
           {
@@ -13757,6 +13757,14 @@
             "schema": {
               "type": "integer",
               "format": "int64"
+            }
+          },
+          {
+            "name": "newOnly",
+            "in": "query",
+            "description": "true also lists the rows of what the item does not list yet.",
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -26212,9 +26220,11 @@
             ]
           },
           "newOnly": {
-            "type": "boolean",
-            "description": "For a source being added: what it lists when first read is excluded, so only what later reads find new is wanted.",
-            "default": false
+            "type": [
+              "null",
+              "boolean"
+            ],
+            "description": "For a source being added, or changed to list something else: what its next read finds new is excluded, so only what later reads find new is wanted. A review says itself what is excluded."
           }
         },
         "description": "An item to add, or what an item is changed to."

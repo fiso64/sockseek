@@ -292,9 +292,9 @@ export class DaemonApiClient {
     return this.http.get(`/wishlists/items/${encodeURIComponent(itemId)}/members`, signal);
   }
 
-  /** The rows of a preview of a source item that it excludes now. */
-  getWishlistItemExcludedPreviewRows(itemId: string, previewId: string, revision: number | string): Promise<string[]> {
-    return this.http.get(`/wishlists/items/${encodeURIComponent(itemId)}/previews/${encodeURIComponent(previewId)}/excluded${queryString({ revision: String(revision) })}`);
+  /** The rows of a preview of a source item that it excludes now, and with `newOnly` those it does not list yet. */
+  getWishlistItemExcludedPreviewRows(itemId: string, previewId: string, revision: number | string, newOnly: boolean): Promise<string[]> {
+    return this.http.get(`/wishlists/items/${encodeURIComponent(itemId)}/previews/${encodeURIComponent(previewId)}/excluded${queryString({ revision: String(revision), newOnly: String(newOnly) })}`);
   }
 
   /** Leaves one of a source's songs or albums out, or wants it again. */
@@ -303,8 +303,9 @@ export class DaemonApiClient {
   }
 
   /** With a review of a source, the item excludes exactly what the review left unchosen. */
-  updateWishlistItem(itemId: string, item: Schema<'WishlistItemRequestDto'>, review?: Schema<'WishlistReviewDto'> | null): Promise<Schema<'WishlistItemDto'>> {
-    return this.http.put(`/wishlists/items/${encodeURIComponent(itemId)}`, { item, review });
+  updateWishlistItem(itemId: string, item: Schema<'WishlistItemRequestDto'>,
+    save: { review?: Schema<'WishlistReviewDto'> | null; newOnly?: boolean } = {}): Promise<Schema<'WishlistItemDto'>> {
+    return this.http.put(`/wishlists/items/${encodeURIComponent(itemId)}`, { item, ...save });
   }
 
   moveWishlistItem(itemId: string, wishlistId: string): Promise<Schema<'WishlistItemDto'>> {

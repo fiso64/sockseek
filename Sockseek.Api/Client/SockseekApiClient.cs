@@ -1132,9 +1132,9 @@ public sealed class SockseekApiClient
     public Task<IReadOnlyList<WishlistItemDto>> GetWishlistItemMembersAsync(Guid itemId, CancellationToken ct = default)
         => GetRequiredAsync<IReadOnlyList<WishlistItemDto>>($"api/wishlists/items/{itemId}/members", ct);
 
-    /// <summary>The rows of a preview of a source item that it excludes now.</summary>
-    public Task<IReadOnlyList<string>> GetWishlistItemExcludedPreviewRowsAsync(Guid itemId, Guid previewId, long revision, CancellationToken ct = default)
-        => GetRequiredAsync<IReadOnlyList<string>>($"api/wishlists/items/{itemId}/previews/{previewId}/excluded?revision={revision}", ct);
+    /// <summary>The rows of a preview of a source item that it excludes now, and with <paramref name="newOnly"/> those it does not list yet.</summary>
+    public Task<IReadOnlyList<string>> GetWishlistItemExcludedPreviewRowsAsync(Guid itemId, Guid previewId, long revision, bool newOnly = false, CancellationToken ct = default)
+        => GetRequiredAsync<IReadOnlyList<string>>($"api/wishlists/items/{itemId}/previews/{previewId}/excluded?revision={revision}&newOnly={(newOnly ? "true" : "false")}", ct);
 
     /// <summary>Excludes one of a source's songs or albums, or wants it again.</summary>
     public Task<WishlistItemDto> SetWishlistItemExcludedAsync(Guid itemId, bool excluded, CancellationToken ct = default)
@@ -1147,9 +1147,10 @@ public sealed class SockseekApiClient
         => PostRequiredAsync<WishlistItemDto, SaveWishlistItemRequestDto>($"api/wishlists/{wishlistId}/items", new(item, review, newOnly), ct);
 
     /// <param name="review">For a source: the item excludes exactly what this choice in a preview of it leaves out.</param>
+    /// <param name="newOnly">For a source: what the change makes it list is excluded.</param>
     public Task<WishlistItemDto> UpdateWishlistItemAsync(Guid itemId, WishlistItemRequestDto item, CancellationToken ct = default,
-        WishlistReviewDto? review = null)
-        => PutRequiredAsync<WishlistItemDto, SaveWishlistItemRequestDto>($"api/wishlists/items/{itemId}", new(item, review), ct);
+        WishlistReviewDto? review = null, bool? newOnly = null)
+        => PutRequiredAsync<WishlistItemDto, SaveWishlistItemRequestDto>($"api/wishlists/items/{itemId}", new(item, review, newOnly), ct);
 
     public Task<WishlistItemDto> MoveWishlistItemAsync(Guid itemId, Guid wishlistId, CancellationToken ct = default)
         => PostRequiredAsync<WishlistItemDto, MoveWishlistItemRequestDto>($"api/wishlists/items/{itemId}/move", new(wishlistId), ct);

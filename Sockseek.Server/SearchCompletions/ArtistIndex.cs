@@ -145,9 +145,10 @@ public sealed partial class ArtistIndex(string directory) : IArtistCatalogue
                 if (home?.Bootleg == true || !theirs && RemixNote().Match(title) is { Success: true } note
                     && !note.Value.Contains(artistName, StringComparison.OrdinalIgnoreCase))
                     continue;
+                int? year = reader.IsDBNull(4) ? null : reader.GetInt32(4);
                 if (request.Tracks)
-                    tracks.Add((new(reader.GetString(1), title, home?.Title, reader.IsDBNull(2) ? null : reader.GetInt32(2)),
-                        new(reader.GetBoolean(15), reader.GetInt64(3), reader.IsDBNull(4) ? null : reader.GetInt32(4))));
+                    tracks.Add((new(reader.GetString(1), title, home?.Title, year, reader.IsDBNull(2) ? null : reader.GetInt32(2)),
+                        new(reader.GetBoolean(15), reader.GetInt64(3), year)));
                 else if (!theirs && home!.Wanted(appearance: true))
                     appearances[home.Id] = home;
             }
@@ -158,7 +159,7 @@ public sealed partial class ArtistIndex(string directory) : IArtistCatalogue
 
     private static List<CatalogueAlbum> Catalogue(IEnumerable<Album> albums)
         => albums.OrderBy(album => album.Standing.Recent).ThenByDescending(album => album.Standing.Order)
-            .Select(album => new CatalogueAlbum(album.Artist == VariousArtists ? null : album.Artist, album.Title, album.MinTracks, album.MaxTracks))
+            .Select(album => new CatalogueAlbum(album.Artist == VariousArtists ? null : album.Artist, album.Title, album.Standing.Year, album.MinTracks, album.MaxTracks))
             .ToList();
 
     // The album's columns from first on; null where a track has no album.

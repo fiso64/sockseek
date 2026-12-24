@@ -26,6 +26,7 @@
   import { PreviewController, previewNeedsReview, type PreviewState } from './preview-controller';
   import { ReviewSelection } from './review-selection.svelte';
   import { applyProfileInput, profileInputDefaults, buildJobPreviewRequest, buildJobSettingsRequest, createNewJobDraft, type NewJobChoice, type NewJobDraft, type NewJobStart, type WishlistTarget } from './submission';
+  import { changedImportOptions } from './import-options';
   import { jobKindLabel, kindMark } from './kind';
   import { basename } from '../presentation/items';
 
@@ -139,7 +140,7 @@
   let uploading = $state(false);
   let error = $state<Error | null>(null);
   let automaticStart = false;
-  const review = new ReviewSelection(() => preview, () => target?.itemId);
+  const review = new ReviewSelection(() => preview, () => target?.itemId, () => asksNewOnly && newOnly);
   let upload: AbortController | null = null;
   const controller = new PreviewController();
   let valid = $derived(draft.choice === 'artist' ? Boolean(draft.artistId) && Boolean(indexRelations?.ready)
@@ -150,9 +151,19 @@
   let needsReview = $derived(previewNeedsReview(preview));
   let busy = $derived(saving || uploading || !sessions || preparing || Boolean(settingsError) || preview.loading || (preview.summary?.state === 'Planning' && !needsReview) || Boolean(preview.committing));
   $effect(() => oncommittingchange(Boolean(preview.committing)));
-  // Adding an artist to a wishlist for later releases: what is listed now starts out excluded.
-  let newOnly = $state(false);
-  let asksNewOnly = $derived(Boolean(target && !target.itemId && artistSource));
+  // Wanting an artist's later releases only: what is listed now starts out excluded. Asked where it decides
+  // something: of an artist being added, and of an item once it is changed to list something else.
+  let newOnly = $state(target?.mostlyExcluded ?? false);
+  let listsElse = $derived(draft.choice !== initialChoice || draft.artistId !== initial?.draft.artistId || draft.source !== initial?.draft.source
+    || Boolean(sessions && (sessions.artistReleases.values !== sessions.artistReleases.opened
+      || changedImportOptions(sessions.imports.values, sessions.imports.opened).length)));
+  let asksNewOnly = $derived(Boolean(target && artistSource && (!target.itemId || listsElse)));
+  // Choosing everything in a review is not new releases only, and choosing nothing is. In between the rows
+  // chosen are exceptions to it.
+  function reviewChanged(): void {
+    if (!review.selectedCount) newOnly = true;
+    else if (review.selectedCount === Number(preview.summary?.selectableNodeCount)) newOnly = false;
+  }
   let previewReady = $derived(preview.summary?.state === 'Ready' || preview.summary?.state === 'PartiallyReady');
   let committable = $derived(connected && !needsReview && previewReady);
   $effect(() => {
@@ -400,14 +411,15 @@
       if (target) {
         const item = wishlistItem(request.job);
         // Only a source has anything to review: what it lists, as the wishlist would read it.
-        if (start || request.job.kind !== 'Extract') { await saveItem(item, { newOnly: asksNewOnly && newOnly }); return; }
+        if (start || request.job.kind !== 'Extract') { await saveItem(item, asksNewOnly ? { newOnly } : {}); return; }
         reviewedJob = request.job;
         request.options = { profileNames: [...(wishlistSettings!.profileNames ?? []), ...profileNames],
           downloadSettings: mergeSettingsPatch(wishlistSettings!.downloadSettings ?? undefined, item.job.downloadSettings ?? {}) };
       }
       // A rebuilt source can contain different songs at the same positions.
       // Keep a shortlist unchecked until the user chooses from the new rows.
-      review.begin((!needsReview || review.untouched) && !(asksNewOnly && newOnly));
+      // An item that is edited says itself which rows start out excluded.
+      review.begin((!needsReview || review.untouched) && !(asksNewOnly && newOnly && !target?.itemId));
       reviewedDownloadOptions = sessions && { ...sessions.download.values };
       automaticStart = start && !target;
       void controller.create(request);
@@ -424,7 +436,7 @@
     saving = true;
     try {
       if (!itemSaved) {
-        await (target!.itemId ? daemonApi.updateWishlistItem(target!.itemId, item, save.review)
+        await (target!.itemId ? daemonApi.updateWishlistItem(target!.itemId, item, save)
           : daemonApi.addWishlistItem(target!.wishlist.wishlistId, item, save));
         itemSaved = true;
       }
@@ -538,7 +550,7 @@
           <header class="new-job-settings-heading">
             <h3 class="new-job-settings-title">Review</h3>
             <div class="new-job-settings-actions quiet-buttons">
-              <button class="button small" type="button" data-testid="new-job-selection-toggle" disabled={review.awaitingExcluded} onclick={() => review.toggleAll()}>{review.all ? 'Deselect all' : 'Select all'}</button>
+              <button class="button small" type="button" data-testid="new-job-selection-toggle" disabled={review.awaitingExcluded} onclick={() => { review.toggleAll(); reviewChanged(); }}>{review.all ? 'Deselect all' : 'Select all'}</button>
             </div>
           </header>
           <section class="new-job-preview">
@@ -628,7 +640,7 @@
       {@const mark = kindMark(node.kind, node.sourceArtist || Boolean(read?.sourceArtist))}
       <div class="job-preview-node" style={`--job-preview-depth:${depth}`}>
         <label class="job-preview-row">
-          <input type="checkbox" disabled={!count || review.awaitingExcluded} checked={selected === count && count > 0} indeterminate={selected > 0 && selected < count} onchange={(event) => { if (!preview.committing) review.toggle(node.ref, event.currentTarget.checked); }} />
+          <input type="checkbox" disabled={!count || review.awaitingExcluded} checked={selected === count && count > 0} indeterminate={selected > 0 && selected < count} onchange={(event) => { if (!preview.committing) { review.toggle(node.ref, event.currentTarget.checked); reviewChanged(); } }} />
           <span class="file-type-mark job-kind-mark" data-kind={mark?.tone} role="img" aria-label={previewNodeType(node)} title={previewNodeType(node)}>{mark?.word}</span>
           <span class="job-preview-name">
             <strong class="job-preview-title" title={previewNodeTitle(shown)}>{previewNodeTitle(shown)}</strong>

@@ -19,7 +19,7 @@ public sealed record StoredWishlist(
 /// <param name="Position">A member's place in its source's last read.</param>
 /// <param name="Title">What a source's last read named it: the playlist's or artist's name.</param>
 /// <param name="NewsSeen">The wishlist was opened since: the news no longer counts towards its badge.</param>
-/// <param name="NewOnly">A source added for what is new: its first read excludes what it lists.</param>
+/// <param name="NewOnly">A source added or changed for what is new: its next read excludes what it finds new.</param>
 /// <param name="JobId">The root job of the run the item shows: its download, or the search entry holding its results.</param>
 public sealed record StoredWishlistItem(
     Guid Id, Guid WishlistId, string RequestJson, bool IsSource, string State, bool HasNews,

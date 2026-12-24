@@ -73,13 +73,13 @@ public sealed record WishlistItemRequestDto(
 /// choice leaves out, and that stays so when the source is read again.
 /// </param>
 /// <param name="NewOnly">
-/// For a source being added: what it lists when first read is excluded, so only what later reads
-/// find new is wanted.
+/// For a source being added, or changed to list something else: what its next read finds new is excluded,
+/// so only what later reads find new is wanted. A review says itself what is excluded.
 /// </param>
 public sealed record SaveWishlistItemRequestDto(
     WishlistItemRequestDto Item,
     WishlistReviewDto? Review = null,
-    bool NewOnly = false);
+    bool? NewOnly = null);
 
 /// <summary>A job preview and the selection made in it, as a preview is committed with.</summary>
 public sealed record WishlistReviewDto(

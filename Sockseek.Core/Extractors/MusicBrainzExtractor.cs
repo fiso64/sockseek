@@ -96,7 +96,8 @@ namespace Sockseek.Core.Extractors;
             var artist = await catalogue.ReadAsync(artistId, new ArtistReleasesRequest(tracks, extraction.Appearances))
                 ?? throw new ArgumentException($"The index relations do not know the MusicBrainz artist {artistId}.");
             var queue = new JobList(artist.Name) { EnablesIndexByDefault = true };
-            foreach (var album in artist.Albums)
+            // Newest first, undated last, and best known first within a year.
+            foreach (var album in artist.Albums.OrderByDescending(album => album.Year))
                 queue.Add(new AlbumJob(new AlbumQuery { Artist = album.Artist ?? "", Album = album.Title })
                 {
                     ExtractorFolderCond = new FolderConditionPatch
@@ -105,7 +106,7 @@ namespace Sockseek.Core.Extractors;
                         MaxTrackCount = extraction.SetAlbumMaxTrackCount ? album.MaxTracks : null,
                     },
                 });
-            foreach (var track in artist.Tracks)
+            foreach (var track in artist.Tracks.OrderByDescending(track => track.Year))
                 queue.Add(new SongJob(new SongQuery
                 {
                     Artist = track.Artist, Title = track.Title, Album = track.Album ?? "", Length = track.LengthSeconds ?? -1,

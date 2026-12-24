@@ -237,10 +237,9 @@ public sealed class WishlistService : BackgroundService
             return existing.WishlistId == wishlistId && existing.ParentItemId == null ? existing
                 : throw new ArgumentException("This item ID is already in use.");
         var reviewed = await ReadReviewAsync(save, ct);
-        if (save.NewOnly && save.Item.Job is not ExtractJobDraftDto) throw new ArgumentException("Only a playlist, file or artist is added for what is new.");
         var request = await ValidateAsync(wishlist, save.Item, ct);
         var item = new StoredWishlistItem(itemId ?? Guid.NewGuid(), wishlistId, JsonSerializer.Serialize(request, Json),
-            request.Job is ExtractJobDraftDto, nameof(WishlistItemState.Waiting), false, DateTimeOffset.UtcNow, NewOnly: save.NewOnly);
+            request.Job is ExtractJobDraftDto, nameof(WishlistItemState.Waiting), false, DateTimeOffset.UtcNow, NewOnly: ExcludesNext(save));
         await Store.AddItemAsync(item, ct);
         await ExcludeAsync(item, reviewed, ct);
         // A source is read at once whatever the wishlist says, to list what it holds.
@@ -257,12 +256,11 @@ public sealed class WishlistService : BackgroundService
         if (current.ParentId != null) throw new ArgumentException("A song or album of a playlist, file or artist is changed by changing that.");
         if (save.Item?.Job is { } changed && current.IsSource != changed is ExtractJobDraftDto)
             throw new ArgumentException("An item stays what it is: a song or album, or a playlist, file or artist. Remove it and add the other.");
-        if (save.NewOnly) throw new ArgumentException("A playlist, file or artist is taken for what is new only when it is added.");
         var reviewed = await ReadReviewAsync(save, ct);
         var request = await ValidateAsync(wishlist, save.Item!, ct);
         var item = await Store.UpdateItemAsync(itemId, row => row with
         {
-            RequestJson = JsonSerializer.Serialize(request, Json), IsSource = request.Job is ExtractJobDraftDto,
+            RequestJson = JsonSerializer.Serialize(request, Json), IsSource = request.Job is ExtractJobDraftDto, NewOnly = ExcludesNext(save, row.NewOnly),
         }, ct);
         if (item == null) return null;
         await ExcludeAsync(item, reviewed, ct);
@@ -271,6 +269,13 @@ public sealed class WishlistService : BackgroundService
             await StartOrLeaveWaitingAsync(wishlist, item, new(Waiting: wishlist.SearchOnAdd), ct);
         else await ChangedAsync();
         return await ReadDtoAsync(itemId, ct);
+    }
+
+    // Whether the item's next read excludes what it finds new. A review has already said what is excluded.
+    private static bool ExcludesNext(SaveWishlistItemRequestDto save, bool current = false)
+    {
+        if (save.NewOnly == true && save.Item.Job is not ExtractJobDraftDto) throw new ArgumentException("Only a playlist, file or artist can be wanted for what is new.");
+        return save.Review == null && (save.NewOnly ?? current);
     }
 
     public async Task<WishlistItemDto?> MoveItemAsync(Guid itemId, Guid wishlistId, CancellationToken ct)
@@ -606,8 +611,8 @@ public sealed class WishlistService : BackgroundService
             shownBefore = row.SubmissionId;
             return row with { LastCheckedAt = read, JobId = failed ? job!.JobId : null, SubmissionId = failed ? submissionId : null,
                 Title = title ?? row.Title,
-                // Added for what is new: now that what it listed is left out, it is read like any other.
-                NewOnly = row.NewOnly && !listedAll };
+                // Now that what it listed is left out, it is read like any other, unless it was changed meanwhile.
+                NewOnly = row.NewOnly && !(newOnly && listedAll && row.RequestJson == source.RequestJson) };
         }, CancellationToken.None);
         // A member asked for that the read did not start is checked all the same: the schedule moves on.
         if (wanted.Member is Guid asked && started.All(run => run.Member != asked))
@@ -688,13 +693,13 @@ public sealed class WishlistService : BackgroundService
     /// The rows of a preview of a source item that stand for members it excludes, so a review of the item
     /// starts from what is excluded now. Null when the item or the preview is gone.
     /// </summary>
-    public async Task<IReadOnlyList<string>?> ListExcludedPreviewRowsAsync(Guid itemId, Guid previewId, long revision, CancellationToken ct)
+    /// <param name="newOnly">Also the rows of what it does not list yet.</param>
+    public async Task<IReadOnlyList<string>?> ListExcludedPreviewRowsAsync(Guid itemId, Guid previewId, long revision, bool newOnly, CancellationToken ct)
     {
         if (await Store.ReadItemAsync(itemId, ct) is null
             || await previews.ReadChoiceAsync(previewId, revision, null, null, ct) is not { } choice) return null;
-        var excluded = (await Store.ReadMembersAsync(itemId, ct)).Where(member => member.Excluded)
-            .Select(member => member.MemberKey!).ToHashSet(StringComparer.Ordinal);
-        return choice.Where(node => excluded.Contains(MemberKey(node.Command))).Select(node => node.Ref).ToArray();
+        var members = (await Store.ReadMembersAsync(itemId, ct)).ToDictionary(member => member.MemberKey!, member => member.Excluded, StringComparer.Ordinal);
+        return choice.Where(node => members.GetValueOrDefault(MemberKey(node.Command), newOnly)).Select(node => node.Ref).ToArray();
     }
 
     // A review says of each member it shows whether it is wanted: the item excludes exactly those it left out.

@@ -300,7 +300,7 @@
     && item.job?.lifecycle.lifecycleState === 'Terminal';
 
   function edit(item: Item, wrong?: NewJobStart['wrong']): void {
-    oncompose({ wishlist: selected!, itemId: item.itemId }, { ...newJobStartFromRerun({ job: item.request.job,
+    oncompose({ wishlist: selected!, itemId: item.itemId, mostlyExcluded: (item.excludedMemberCount ?? 0) > (item.memberCount ?? 0) }, { ...newJobStartFromRerun({ job: item.request.job,
       profileNames: [...(item.request.profileNames ?? [])], downloadSettings: item.request.job.downloadSettings }, item.title ?? jobName(item.job)), wrong });
   }
 

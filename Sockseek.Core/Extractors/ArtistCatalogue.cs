@@ -22,7 +22,9 @@ public sealed record ArtistReleasesRequest(bool Tracks = false, bool Appearances
 public sealed record ArtistReleases(string Name, IReadOnlyList<CatalogueAlbum> Albums, IReadOnlyList<CatalogueTrack> Tracks);
 
 /// <param name="Artist">As credited, or null for a release of various artists, which is searched for by title.</param>
+/// <param name="Year">When it first came out, where that is known.</param>
 /// <param name="MinTracks">The fewest and most tracks its usual editions have.</param>
-public sealed record CatalogueAlbum(string? Artist, string Title, int? MinTracks, int? MaxTracks);
+public sealed record CatalogueAlbum(string? Artist, string Title, int? Year, int? MinTracks, int? MaxTracks);
 
-public sealed record CatalogueTrack(string Artist, string Title, string? Album, int? LengthSeconds);
+/// <param name="Year">When it first came out, where that is known.</param>
+public sealed record CatalogueTrack(string Artist, string Title, string? Album, int? Year, int? LengthSeconds);

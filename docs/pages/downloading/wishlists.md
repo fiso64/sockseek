@@ -23,7 +23,7 @@ A playlist, file or artist is read as soon as it is added. Each song or album it
 
 A song or album can be excluded. It is not searched for, and stays excluded when the source is read again. **Review**, when adding or editing a playlist, file or artist, lists what it holds and sets which of them are excluded.
 
-**New releases only**, when adding an artist, excludes everything the artist has released so far.
+**New releases only**, when adding an artist or changing what to get of one, excludes everything the artist has released so far.
 
 With **Run automatically** on, the source is read again once a day. What it lists newly is added, and what it no longer lists is dropped unless it was downloaded or excluded.
 

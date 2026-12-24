@@ -233,6 +233,19 @@ public sealed class WishlistTests
             await client.DeleteWishlistItemAsync(source.ItemId);
             source = await client.AddWishlistItemAsync(sourced.WishlistId, new WishlistItemRequestDto(draft), newOnly: true);
             Assert.IsTrue((await client.GetWishlistItemMembersAsync(source.ItemId)) is { Count: 3 } left && left.All(member => member.Excluded && member.Job == null));
+            // Changed for what is new, it leaves out what it did not list before and keeps the rest as it was.
+            await client.UpdateWishlistAsync(sourced.WishlistId, sourced.Settings with { SearchOnAdd = false });
+            await client.SetWishlistItemExcludedAsync((await client.GetWishlistItemMembersAsync(source.ItemId))[1].ItemId, false);
+            async Task<string> ListingAsync(string text, bool? newOnly)
+            {
+                await client.UpdateWishlistItemAsync(source.ItemId, new WishlistItemRequestDto(new ExtractJobDraftDto("songs.txt", ServerInputType.List,
+                    InputText: string.Concat(text.Split(", ").Select(title => $"s:\"Nobody - {title}\"\n")))), newOnly: newOnly);
+                return string.Join(", ", (await client.GetWishlistItemMembersAsync(source.ItemId))
+                    .Where(member => ((SongJobDraftDto)member.Request.Job).SongQuery.Artist == "Nobody")
+                    .Select(member => (member.Excluded ? "-" : "+") + ((SongJobDraftDto)member.Request.Job).SongQuery.Title));
+            }
+            Assert.AreEqual("+Absent Track, -Second", await ListingAsync("Absent Track, Second", newOnly: true));
+            Assert.AreEqual("+Absent Track, -Second, +Third", await ListingAsync("Absent Track, Second, Third", newOnly: null));
             // An item is read by itself as it is listed.
             Assert.AreEqual(source.ItemId, (await client.GetWishlistItemAsync(source.ItemId)).ItemId);
             Assert.AreEqual(sourced.WishlistId, (await client.GetWishlistAsync(sourced.WishlistId)).WishlistId);

@@ -2645,7 +2645,7 @@ export interface paths {
         };
         /**
          * Lists the rows of a job preview that a source item excludes.
-         * @description Experimental: may change in any release. A review of an item starts from these: its preview's rows for songs and albums the item excludes now.
+         * @description Experimental: may change in any release. A review of an item starts from these: its preview's rows for songs and albums the item excludes now. newOnly=true adds those it does not list yet, as saving it with newOnly would.
          */
         get: operations["listWishlistItemExcludedRows"];
         put?: never;
@@ -6859,11 +6859,8 @@ export interface components {
             /** @description What an item asks for: a job draft and its own profiles. The draft is a song, an album, or a source such as a playlist link, a list file or an artist. A source is read for its songs and albums, which are items of their own under it, and read again once a day. */
             item: components["schemas"]["WishlistItemRequestDto"];
             review?: null | components["schemas"]["WishlistReviewDto"];
-            /**
-             * @description For a source being added: what it lists when first read is excluded, so only what later reads find new is wanted.
-             * @default false
-             */
-            newOnly: boolean;
+            /** @description For a source being added, or changed to list something else: what its next read finds new is excluded, so only what later reads find new is wanted. A review says itself what is excluded. */
+            newOnly?: null | boolean;
         };
         /** @description An album, track or artist suggested while typing a search. An artist suggestion has no title. */
         SearchCompletionDto: {
@@ -20808,6 +20805,8 @@ export interface operations {
             query: {
                 /** @description The view revision to read. Left out, the latest one is read; send it with a cursor. */
                 revision: number;
+                /** @description true also lists the rows of what the item does not list yet. */
+                newOnly?: boolean;
             };
             header?: never;
             path: {

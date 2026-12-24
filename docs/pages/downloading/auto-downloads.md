@@ -93,15 +93,15 @@ Downloading an artist needs a Sockseek server with `index-relations` on. The ser
 
 In the interface, use **Artist**. On the command line, give the artist's MusicBrainz link.
 
-- **Albums**, the default, downloads the artist's official studio albums and EPs, best known first.
+- **Albums**, the default, downloads the artist's official studio albums and EPs, newest first.
 - **Albums and appearances** (`--appearances`) also downloads the releases of other artists, such as compilations, that have a song of the artist's found on none of the artist's own releases.
-- **Songs** (`-s`) downloads the artist's songs, each once, wherever they were released. Remixes by others are left out.
+- **Songs** (`-s`) downloads the artist's songs, each once, wherever they were released, newest first. Remixes by others are left out.
 
 ```bash
 sockseek "https://musicbrainz.org/artist/a74b1b7f-71a5-4011-9441-d0b5e4122711" --appearances
 ```
 
-Set an item limit (`-n`) to download only the best known releases.
+Set an item limit (`-n`) to download only the newest releases.
 
 ## SoundCloud
 
