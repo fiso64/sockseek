@@ -3334,7 +3334,7 @@ body:has(.floating-selection-actions) .app-notifications { bottom: calc(clamp(20
 .new-job-artist-note .search-index-progress { width: 100%; }
 .new-job-config.unavailable { opacity: .45; }
 .new-job-source-mode.new-job-artist-releases { margin-top: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
-.new-job-artist-releases .config-check { margin-top: 0; }
+.new-job-release-types .app-icon { order: 1; }
 .new-job-config > .new-job-source-mode.new-job-artist-releases { margin-top: 0; }
 .new-job-config > label:not(.new-job-drop-zone) { min-width: 0; display: grid; gap: 4px; color: var(--muted); font-size: var(--font-xs); }
 .new-job-config > label:not(.new-job-drop-zone) > input {
@@ -3366,7 +3366,11 @@ body:has(.floating-selection-actions) .app-notifications { bottom: calc(clamp(20
   border-top: 1px solid var(--border);
   background: var(--surface);
 }
-.new-job-footer-status { min-width: 0; color: var(--muted); font-size: var(--font-xs); }
+.new-job-footer-status { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; color: var(--muted); font-size: var(--font-xs); }
+.new-job-footer-status .config-check { margin-top: 0; }
+/* A check keeps its words together: beside the buttons where it fits, else on a line above them. */
+.new-job-footer:has(.config-check) { flex-wrap: wrap; }
+.new-job-footer-status:has(.config-check) { flex: 1 1 130px; }
 .new-job-footer-actions { margin-left: auto; display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 
 .new-job-drop-zone {

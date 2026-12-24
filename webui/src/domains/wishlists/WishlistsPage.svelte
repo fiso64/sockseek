@@ -165,7 +165,7 @@
     const wishlist = selected!;
     const item: Item = { itemId: randomUUID(), wishlistId: wishlist.wishlistId, request, state: 'Waiting', hasNews: false,
       checking: wishlist.settings.searchOnAdd ?? true, addedAtUtc: new Date().toISOString(),
-      excluded: false, memberCount: 0, waitingMemberCount: 0, excludedMemberCount: 0 };
+      excluded: false, memberCount: 0, waitingMemberCount: 0, excludedMemberCount: 0, newOnly: false };
     const settle = () => { added = added.filter(other => other.itemId !== item.itemId); };
     actionError = null;
     added = [item, ...added];
@@ -300,7 +300,7 @@
     && item.job?.lifecycle.lifecycleState === 'Terminal';
 
   function edit(item: Item, wrong?: NewJobStart['wrong']): void {
-    oncompose({ wishlist: selected!, itemId: item.itemId, mostlyExcluded: (item.excludedMemberCount ?? 0) > (item.memberCount ?? 0) }, { ...newJobStartFromRerun({ job: item.request.job,
+    oncompose({ wishlist: selected!, itemId: item.itemId, newOnly: item.newOnly || (item.excludedMemberCount ?? 0) > (item.memberCount ?? 0) }, { ...newJobStartFromRerun({ job: item.request.job,
       profileNames: [...(item.request.profileNames ?? [])], downloadSettings: item.request.job.downloadSettings }, item.title ?? jobName(item.job)), wrong });
   }
 

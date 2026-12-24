@@ -116,6 +116,7 @@
   "random-login": {"type":"bool","description":"Sockseek's --random-login setting.","restartRequired":true},
   "regex": {"type":"list","description":"Remove a regexp from all track titles and artist names. Optionally specify a replacement regex after a semicolon. Add 'T:', 'A:' or 'L:' at the start to only apply this to the track title, artist, or album respectively. Prefix with '+ ' to append a regex rule instead of replacing prior rules."},
   "relax-filtering": {"type":"bool","description":"Slightly relax file filtering in group mode to include more results"},
+  "release-types": {"type":"list","description":"For an artist, the types of releases to download, as a comma-separated list (default: albums,eps): albums, eps, singles, remixes, live, compilations, demos, other or all"},
   "remote": {"type":"string","description":"Connect to the daemon at this URL (required unless configured)","restartRequired":true},
   "remote-api-key": {"type":"string","description":"Supply the API key inline","restartRequired":true},
   "remote-api-key-file": {"type":"string","description":"Read the API key from a file (preferred)","restartRequired":true},

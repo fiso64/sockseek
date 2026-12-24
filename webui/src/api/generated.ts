@@ -2645,7 +2645,7 @@ export interface paths {
         };
         /**
          * Lists the rows of a job preview that a source item excludes.
-         * @description Experimental: may change in any release. A review of an item starts from these: its preview's rows for songs and albums the item excludes now. newOnly=true adds those it does not list yet, as saving it with newOnly would.
+         * @description Experimental: may change in any release. A review of an item starts from these: its preview's rows for songs and albums the item excludes now. newOnly sets whether those it does not list yet count, as saving it with newOnly would.
          */
         get: operations["listWishlistItemExcludedRows"];
         put?: never;
@@ -3150,6 +3150,11 @@ export interface components {
             /** @description Why a profile applies to a job. Default: The configuration's default profile. Automatic: Its condition matched the job. Inherited: Its condition matched the list or album the job came from. Startup: Named when the daemon was started. Selected: Named in the request. */
             source: components["schemas"]["ProfileSource"];
         };
+        /**
+         * @description Types of an artist's releases. Albums, Eps, Singles and Other are formats; Remixes, Live, Compilations, Demos and Other are kinds. A release counts when its format and every kind it is of are chosen. Other is what no other type names, such as DJ mixes, interviews and broadcasts. All is every type.
+         * @enum {unknown}
+         */
+        ArtistReleaseType: "Albums" | "Eps" | "Singles" | "Remixes" | "Live" | "Compilations" | "Demos" | "Other" | "All";
         AvailableRoomDto: {
             name: string;
             /** Format: int32 */
@@ -3500,6 +3505,13 @@ export interface components {
             room?: null | components["schemas"]["ChatRoomSummaryDto"];
             messages: components["schemas"]["ChatMessageDto"][];
             hasEarlierMessages: boolean;
+        };
+        /** @description Changes a list: replaces it, adds to it, or both. */
+        CollectionPatchDtoOfArtistReleaseType: {
+            /** @description The list's new entries. An empty list clears it. */
+            replace?: null | components["schemas"]["ArtistReleaseType"][];
+            /** @description Entries to add to the list. */
+            append?: null | components["schemas"]["ArtistReleaseType"][];
         };
         /** @description Changes a list: replaces it, adds to it, or both. */
         CollectionPatchDtoOfRegexRuleDto: {
@@ -4106,6 +4118,7 @@ export interface components {
             clearRequestedMode?: null | boolean;
             /** @description For an artist, also download other artists' releases with a song of theirs that is on none of their own (appearances). */
             appearances?: null | boolean;
+            releaseTypes?: null | components["schemas"]["CollectionPatchDtoOfArtistReleaseType"];
         };
         ExtractionStartedActivityDto: {
             /** Format: int32 */
@@ -11041,6 +11054,11 @@ export interface components {
             excludedMemberCount: number;
             /** @description For a source, the name its last read gave it: a playlist's or an artist's. */
             title?: null | string;
+            /**
+             * @description For a source, its next read excludes what it finds new. Off once that was read.
+             * @default false
+             */
+            newOnly: boolean;
         };
         /** @description What an item asks for: a job draft and its own profiles. The draft is a song, an album, or a source such as a playlist link, a list file or an artist. A source is read for its songs and albums, which are items of their own under it, and read again once a day. */
         WishlistItemRequestDto: {
@@ -20805,7 +20823,7 @@ export interface operations {
             query: {
                 /** @description The view revision to read. Left out, the latest one is read; send it with a cursor. */
                 revision: number;
-                /** @description true also lists the rows of what the item does not list yet. */
+                /** @description true also lists the rows of what the item does not list yet, false leaves them out. Left out, the item's own newOnly decides. */
                 newOnly?: boolean;
             };
             header?: never;

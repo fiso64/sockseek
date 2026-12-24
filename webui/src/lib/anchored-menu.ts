@@ -70,6 +70,9 @@ export function anchoredMenu(node: HTMLElement, initial: AnchoredMenuOptions) {
 
   const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(schedule) : null;
   observer?.observe(node);
+  // A dialog that changes size moves the anchor in it.
+  const dialog = options.anchor instanceof Element && options.anchor.closest('[role="dialog"]');
+  if (dialog) observer?.observe(dialog);
   window.addEventListener('resize', schedule);
   window.addEventListener('scroll', schedule, true);
   placeMenu(node, options);
@@ -219,7 +222,7 @@ export function dockedPanel(node: HTMLElement): () => void {
 }
 
 const menuItemsOf = (node: HTMLElement) =>
-  [...node.querySelectorAll<HTMLElement>(':is([role="menuitem"], [role="menuitemradio"]):not(:disabled)')]
+  [...node.querySelectorAll<HTMLElement>(':is([role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]):not(:disabled)')]
     .filter(item => item.closest('[role="menu"]') === node);
 
 /** Moves the focus to a menu's first item, or its last. */

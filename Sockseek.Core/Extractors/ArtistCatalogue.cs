@@ -1,3 +1,6 @@
+using Sockseek.Api;
+using Sockseek.Core.Settings;
+
 namespace Sockseek.Core.Extractors;
 
 /// <summary>
@@ -16,7 +19,11 @@ public interface IArtistCatalogue
 /// Also the releases of others that hold a song of the artist's found on none of their own.
 /// Songs include these always: a song is the artist's wherever it came out.
 /// </param>
-public sealed record ArtistReleasesRequest(bool Tracks = false, bool Appearances = false);
+public sealed record ArtistReleasesRequest(bool Tracks = false, bool Appearances = false)
+{
+    /// <summary>The types of releases to list. Someone else's compilation is always one of them: that is what most appearances are.</summary>
+    public IReadOnlyCollection<ArtistReleaseType> Types { get; init; } = new ExtractionSettings().ReleaseTypes;
+}
 
 /// <summary>Best known first, then what came out since the index was built, newest first. Albums are set for an album request, tracks for a track request.</summary>
 public sealed record ArtistReleases(string Name, IReadOnlyList<CatalogueAlbum> Albums, IReadOnlyList<CatalogueTrack> Tracks);

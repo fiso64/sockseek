@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import type { Schema } from '../../api/types';
   import Notice from '../../components/Notice.svelte';
   import RestartDialog from './RestartDialog.svelte';
@@ -14,6 +15,8 @@
   const configuration = $derived(daemon?.configuration);
   let confirming = $state(false);
   const setup = $derived(setupStep(daemon));
+
+  onDestroy(() => { daemonRestart.error = null; });
 
   // Only a restart that would interrupt something asks first.
   function requestRestart(): void {

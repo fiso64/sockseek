@@ -693,13 +693,13 @@ public sealed class WishlistService : BackgroundService
     /// The rows of a preview of a source item that stand for members it excludes, so a review of the item
     /// starts from what is excluded now. Null when the item or the preview is gone.
     /// </summary>
-    /// <param name="newOnly">Also the rows of what it does not list yet.</param>
-    public async Task<IReadOnlyList<string>?> ListExcludedPreviewRowsAsync(Guid itemId, Guid previewId, long revision, bool newOnly, CancellationToken ct)
+    /// <param name="newOnly">Also the rows of what it does not list yet. Null as the item's next read would have it.</param>
+    public async Task<IReadOnlyList<string>?> ListExcludedPreviewRowsAsync(Guid itemId, Guid previewId, long revision, bool? newOnly, CancellationToken ct)
     {
-        if (await Store.ReadItemAsync(itemId, ct) is null
+        if (await Store.ReadItemAsync(itemId, ct) is not { } item
             || await previews.ReadChoiceAsync(previewId, revision, null, null, ct) is not { } choice) return null;
         var members = (await Store.ReadMembersAsync(itemId, ct)).ToDictionary(member => member.MemberKey!, member => member.Excluded, StringComparer.Ordinal);
-        return choice.Where(node => members.GetValueOrDefault(MemberKey(node.Command), newOnly)).Select(node => node.Ref).ToArray();
+        return choice.Where(node => members.GetValueOrDefault(MemberKey(node.Command), newOnly ?? item.NewOnly)).Select(node => node.Ref).ToArray();
     }
 
     // A review says of each member it shows whether it is wanted: the item excludes exactly those it left out.
@@ -1085,7 +1085,7 @@ public sealed class WishlistService : BackgroundService
             if (members is { Wanted: > 0, Waiting: 0 }) itemState = WishlistItemState.Fulfilled;
             return new WishlistItemDto(item.Id, item.WishlistId, ReadRequest(item), itemState, item.HasNews || members is { News: > 0 },
                 checks.Has(item.Id), item.AddedAt, item.LastCheckedAt, item.FoundAt, job,
-                item.ParentId, item.Excluded, members?.Wanted ?? 0, members?.Waiting ?? 0, members?.Excluded ?? 0, item.Title);
+                item.ParentId, item.Excluded, members?.Wanted ?? 0, members?.Waiting ?? 0, members?.Excluded ?? 0, item.Title, item.NewOnly);
         }).ToArray();
     }
 }

@@ -55,6 +55,8 @@
   function keydown(event: KeyboardEvent): void {
     if (event.defaultPrevented || openModals.at(-1) !== dialog) return;
     if (event.key === 'Escape') {
+      // A menu or popover open in the dialog takes it first.
+      if (dialog.querySelector(':popover-open')) return;
       event.preventDefault();
       dismiss();
     } else if (event.key === 'Tab') {

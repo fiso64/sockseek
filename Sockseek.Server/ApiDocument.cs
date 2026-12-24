@@ -106,7 +106,7 @@ internal static class ApiDocument
         // Wishlists and live state.
         ["addWishlistItem.itemId"] = "The ID the new item gets. Left out, the daemon chooses one.",
         ["addWishlistItem.search"] = "false leaves the item for the next check instead of searching for it at once.",
-        ["listWishlistItemExcludedRows.newOnly"] = "true also lists the rows of what the item does not list yet.",
+        ["listWishlistItemExcludedRows.newOnly"] = "true also lists the rows of what the item does not list yet, false leaves them out. Left out, the item's own newOnly decides.",
         ["detail"] = "Overview carries the jobs at the top and totals; Full also every live job and transfer.",
     };
 

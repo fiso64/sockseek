@@ -227,6 +227,7 @@ public sealed record PreprocessSettingsPatchDto(
 /// <param name="SetAlbumMaxTrackCount">Use the track count a source reports as the maximum (extract-max-tracks).</param>
 /// <param name="ClearRequestedMode">Let the input decide again.</param>
 /// <param name="Appearances">For an artist, also download other artists' releases with a song of theirs that is on none of their own (appearances).</param>
+/// <param name="ReleaseTypes">Which releases of an artist to download (release-types). Left out, albums and EPs.</param>
 public sealed record ExtractionSettingsPatchDto(
     string? Input = null,
     ServerInputType? InputType = null,
@@ -239,7 +240,8 @@ public sealed record ExtractionSettingsPatchDto(
     bool? SetAlbumMinTrackCount = null,
     bool? SetAlbumMaxTrackCount = null,
     bool? ClearRequestedMode = null,
-    bool? Appearances = null);
+    bool? Appearances = null,
+    CollectionPatchDto<ArtistReleaseType>? ReleaseTypes = null);
 
 /// <summary>How often downloads are tried.</summary>
 /// <param name="MaxDownloadRetries">The most files or folders to try for one song or album (max-retries).</param>
@@ -415,6 +417,25 @@ public enum ExtractionMode
     Song = 0,
     Album = 1,
     General = 2,
+}
+
+/// <summary>
+/// Types of an artist's releases. Albums, Eps, Singles and Other are formats; Remixes, Live, Compilations,
+/// Demos and Other are kinds. A release counts when its format and every kind it is of are chosen. Other is
+/// what no other type names, such as DJ mixes, interviews and broadcasts. All is every type.
+/// </summary>
+[JsonConverter(typeof(JsonStringEnumConverter<ArtistReleaseType>))]
+public enum ArtistReleaseType
+{
+    Albums = 0,
+    Eps = 1,
+    Singles = 2,
+    Remixes = 3,
+    Live = 4,
+    Compilations = 5,
+    Demos = 6,
+    Other = 7,
+    All = 8,
 }
 
 /// <summary>The defaults a job starts from: Music for songs and albums, Generic for any files.</summary>

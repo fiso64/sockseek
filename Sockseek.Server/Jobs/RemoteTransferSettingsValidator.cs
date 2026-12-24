@@ -44,7 +44,8 @@ public static class RemoteTransferSettingsValidator
                 || extraction.UpgradeToAlbum != null
                 || extraction.SetAlbumMinTrackCount != null
                 || extraction.SetAlbumMaxTrackCount != null
-                || extraction.Appearances != null))
+                || extraction.Appearances != null
+                || extraction.ReleaseTypes != null))
         {
             invalid.Add("Extraction");
         }

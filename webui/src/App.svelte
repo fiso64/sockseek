@@ -236,6 +236,9 @@
     applyPath(accountSettingsPath);
   }
   $effect(() => followRestart(liveStatus === 'connected'));
+  // Why a restart was refused no longer holds once the configuration loads again.
+  const reloadFailed = $derived(liveState.daemon?.configuration?.reloadFailed ?? false);
+  $effect(() => { if (reloadFailed) return () => { daemonRestart.error = null; }; });
 
   function setPath(path: string, replace = false): void {
     if (routeLocation() === path) return;

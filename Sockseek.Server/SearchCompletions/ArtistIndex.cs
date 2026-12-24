@@ -1,6 +1,8 @@
 using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
+using Sockseek.Api;
 using Sockseek.Core.Extractors;
+using Sockseek.Core.Services;
 
 namespace Sockseek.Server.SearchCompletions;
 
@@ -123,7 +125,7 @@ public sealed partial class ArtistIndex(string directory) : IArtistCatalogue
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
                 if (ReadAlbum(reader, 0) is { } read)
                     own[read.Id] = read;
-        List<Album> albums = own.Values.Where(item => item.Wanted(appearance: false)).ToList();
+        List<Album> albums = own.Values.Where(item => item.Wanted(request.Types, appearance: false)).ToList();
         if (!request.Tracks && !request.Appearances)
             return new(artistName, Catalogue(albums), []);
 
@@ -149,7 +151,7 @@ public sealed partial class ArtistIndex(string directory) : IArtistCatalogue
                 if (request.Tracks)
                     tracks.Add((new(reader.GetString(1), title, home?.Title, year, reader.IsDBNull(2) ? null : reader.GetInt32(2)),
                         new(reader.GetBoolean(15), reader.GetInt64(3), year)));
-                else if (!theirs && home!.Wanted(appearance: true))
+                else if (!theirs && home!.Wanted(request.Types, appearance: true))
                     appearances[home.Id] = home;
             }
         return request.Tracks
@@ -157,8 +159,12 @@ public sealed partial class ArtistIndex(string directory) : IArtistCatalogue
             : new(artistName, Catalogue(albums.Concat(appearances.Values)), []);
     }
 
+    // Downloads and wishlists know a release by its artist and title. Of those that share both the fullest
+    // stands, or the newer single of a title track would take its album's place.
     private static List<CatalogueAlbum> Catalogue(IEnumerable<Album> albums)
-        => albums.OrderBy(album => album.Standing.Recent).ThenByDescending(album => album.Standing.Order)
+        => albums.GroupBy(album => DownloadIdentity.Album(album.Artist, album.Title))
+            .SelectMany(same => same.Where(album => album.Fullness == same.Max(other => other.Fullness)))
+            .OrderBy(album => album.Standing.Recent).ThenByDescending(album => album.Standing.Order)
             .Select(album => new CatalogueAlbum(album.Artist == VariousArtists ? null : album.Artist, album.Title, album.Standing.Year, album.MinTracks, album.MaxTracks))
             .ToList();
 
@@ -188,12 +194,34 @@ public sealed partial class ArtistIndex(string directory) : IArtistCatalogue
     private sealed record Album(Guid Id, string Title, string Artist, string? Type, string? Secondary, bool Bootleg,
         int? MinTracks, int? MaxTracks, Standing Standing)
     {
-        /// <summary>
-        /// Official albums and EPs of new studio material: no live albums, remixes, demos or the artist's own
-        /// compilations. Someone else's compilation is what an appearance usually is.
-        /// </summary>
-        public bool Wanted(bool appearance)
-            => !Bootleg && Type is "Album" or "EP"
-                && (Secondary?.Split('+') ?? []).All(type => type == "Soundtrack" || appearance && type == "Compilation");
+        private ArtistReleaseType Format => Type switch
+        {
+            "Album" => ArtistReleaseType.Albums,
+            "EP" => ArtistReleaseType.Eps,
+            "Single" => ArtistReleaseType.Singles,
+            _ => ArtistReleaseType.Other,
+        };
+
+        // Soundtracks and mixtapes are albums like any other.
+        private IEnumerable<ArtistReleaseType> Kinds => (Secondary?.Split('+') ?? []).Where(kind => kind is not ("Soundtrack" or "Mixtape/Street"))
+            .Select(kind => kind switch
+            {
+                "Remix" => ArtistReleaseType.Remixes,
+                "Live" => ArtistReleaseType.Live,
+                "Compilation" => ArtistReleaseType.Compilations,
+                "Demo" => ArtistReleaseType.Demos,
+                _ => ArtistReleaseType.Other,
+            });
+
+        /// <summary>Albums before EPs before singles, then studio releases before any other kind.</summary>
+        public (int Format, bool Studio) Fullness => (-(int)Format, !Kinds.Any());
+
+        /// <summary>Official, and of the types asked for. Someone else's compilation is what an appearance usually is: it needs neither that kind nor its format chosen.</summary>
+        public bool Wanted(IReadOnlyCollection<ArtistReleaseType> types, bool appearance)
+        {
+            bool compilation = appearance && Kinds.Contains(ArtistReleaseType.Compilations);
+            return !Bootleg && (types.Contains(ArtistReleaseType.All) || (compilation || types.Contains(Format))
+                && Kinds.All(kind => types.Contains(kind) || compilation && kind == ArtistReleaseType.Compilations));
+        }
     }
 }

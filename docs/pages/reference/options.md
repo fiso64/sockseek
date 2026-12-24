@@ -346,6 +346,9 @@ Extractors read inputs such as playlists and CSV files.
 ### MusicBrainz
 
 ```
+--release-types <list>          For an artist, the types of releases to download, as a
+                                comma-separated list (default: albums,eps): albums, eps,
+                                singles, remixes, live, compilations, demos, other or all
 --appearances                   For an artist, also download the releases of others that have
                                 a song of the artist's found on none of their own. Use
                                 -s/--song to download the artist's songs.

@@ -98,6 +98,7 @@ public sealed record WishlistReviewDto(
 /// <param name="MemberCount">For a source, the songs and albums it lists that are wanted. Zero until it is read.</param>
 /// <param name="WaitingMemberCount">How many of those are not downloaded yet.</param>
 /// <param name="ExcludedMemberCount">How many it lists that are excluded.</param>
+/// <param name="NewOnly">For a source, its next read excludes what it finds new. Off once that was read.</param>
 /// <param name="Checking">A check is running now.</param>
 /// <param name="HasNews">Something was found or downloaded since the wishlist was last looked at.</param>
 public sealed record WishlistItemDto(
@@ -116,7 +117,8 @@ public sealed record WishlistItemDto(
     int MemberCount = 0,
     int WaitingMemberCount = 0,
     int ExcludedMemberCount = 0,
-    string? Title = null);
+    string? Title = null,
+    bool NewOnly = false);
 
 public sealed record MoveWishlistItemRequestDto([property: JsonRequired] Guid WishlistId);
 

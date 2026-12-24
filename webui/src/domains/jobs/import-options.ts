@@ -4,9 +4,15 @@ import { changedOptions } from './download-options';
 
 export interface ImportOptions { maxTracks: string; offset: string; reverse: boolean; upgradeToAlbum: boolean }
 
-/** What to get of an artist: their albums, those and others' releases they appear on, or their songs.
+export type ReleaseType = Exclude<Schema<'ArtistReleaseType'>, 'All'>;
+/** Every release has one of the formats; what is no plain studio release is of a kind as well. Other is both. */
+export const releaseFormats = [['Albums', 'Albums'], ['Eps', 'EPs'], ['Singles', 'Singles']] as const satisfies [ReleaseType, string][];
+export const releaseKinds = [['Remixes', 'Remixes'], ['Live', 'Live'], ['Compilations', 'Compilations'], ['Demos', 'Demos'], ['Other', 'Other']] as const satisfies [ReleaseType, string][];
+const releaseTypes: ReleaseType[] = [...releaseFormats, ...releaseKinds].map(([type]) => type);
+
+/** What to get of an artist: their songs, or their releases of some types, with or without others' releases they appear on.
  * Asked of an artist source only, so it is no import option: those apply to every source. */
-export type ArtistReleases = 'albums' | 'appearances' | 'songs';
+export interface ArtistReleases { songs: boolean; types: ReleaseType[]; appearances: boolean }
 
 const wording: { [K in keyof ImportOptions]: (value: ImportOptions[K]) => string } = {
   maxTracks: limit => limit ? `limit ${limit}` : 'no limit',
@@ -46,8 +52,29 @@ export function importOptionsFromResolved(settings: Schema<'EffectiveDownloadSet
 
 export function artistReleasesFromResolved(settings: Schema<'EffectiveDownloadSettingsDto'>): ArtistReleases {
   const extraction = settings.values.extraction;
-  return extraction?.requestedMode === 'Song' ? 'songs' : extraction?.appearances ? 'appearances' : 'albums';
+  const types = extraction?.releaseTypes?.replace ?? [];
+  return { songs: extraction?.requestedMode === 'Song', appearances: extraction?.appearances ?? false,
+    types: releaseTypes.filter(type => types.includes(type) || types.includes('All')) };
 }
+
+export const withReleaseType = (value: ArtistReleases, type: ReleaseType, on: boolean): ArtistReleases =>
+  ({ ...value, types: releaseTypes.filter(other => other === type ? on : value.types.includes(other)) });
+
+/** The only format left: without one no release would be chosen. */
+export const isLastFormat = (value: ArtistReleases, type: ReleaseType): boolean =>
+  value.types.filter(chosen => chosen === 'Other' || releaseFormats.some(([format]) => format === chosen)).join() === type;
+
+/** What is chosen, in a few words. */
+export function releaseTypesLabel(value: ArtistReleases): string {
+  const names = value.types.length === releaseTypes.length ? ['All types']
+    : [...releaseFormats, ...releaseKinds].filter(([type]) => value.types.includes(type)).map(([, label]): string => label);
+  if (value.appearances) names.push('Appearances');
+  return names.slice(0, 3).join(', ') + (names.length > 3 ? ` +${names.length - 3}` : '');
+}
+
+const sameTypes = (value: ArtistReleases, other: ArtistReleases): boolean => value.types.join() === other.types.join();
+export const givesOtherReleases = (value: ArtistReleases, baseline: ArtistReleases): boolean =>
+  value.songs !== baseline.songs || !value.songs && (value.appearances !== baseline.appearances || !sameTypes(value, baseline));
 
 export function buildImportPatch(value: ImportOptions, baseline: ImportOptions): Schema<'ExtractionSettingsPatchDto'> {
   return {
@@ -59,7 +86,9 @@ export function buildImportPatch(value: ImportOptions, baseline: ImportOptions):
 }
 
 export function buildArtistReleasesPatch(value: ArtistReleases, baseline: ArtistReleases): Schema<'ExtractionSettingsPatchDto'> {
-  if (value === baseline) return {};
-  return { appearances: value === 'appearances',
-    ...(value === 'songs' ? { requestedMode: 'Song' as const } : baseline === 'songs' ? { clearRequestedMode: true } : {}) };
+  return {
+    ...(sameTypes(value, baseline) ? {} : { releaseTypes: { replace: [...value.types] } }),
+    ...(value.appearances === baseline.appearances ? {} : { appearances: value.appearances }),
+    ...(value.songs === baseline.songs ? {} : value.songs ? { requestedMode: 'Song' as const } : { clearRequestedMode: true }),
+  };
 }

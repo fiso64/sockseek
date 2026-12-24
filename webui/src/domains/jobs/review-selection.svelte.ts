@@ -16,7 +16,7 @@ export type ReviewChoice = { selection: Schema<'RefSelectionExpressionDto'>; sub
 export class ReviewSelection {
   #preview: () => PreviewState;
   #itemId: () => string | undefined;
-  #newOnly: () => boolean;
+  #newOnly: () => boolean | undefined;
   #all = $state(true);
   #rules = $state<SubtreeRule[]>([]);
   // The rows the wishlist item excludes, and the preview they were read for.
@@ -24,8 +24,8 @@ export class ReviewSelection {
   #shown = $state<string | null>(null);
   #asked: string | null = null;
 
-  /** `newOnly`: the item also excludes what it does not list yet. */
-  constructor(preview: () => PreviewState, itemId: () => string | undefined, newOnly: () => boolean) {
+  /** `newOnly`: whether the item also excludes what it does not list yet. Undefined where that is not asked, and as it stands. */
+  constructor(preview: () => PreviewState, itemId: () => string | undefined, newOnly: () => boolean | undefined) {
     this.#preview = preview;
     this.#itemId = itemId;
     this.#newOnly = newOnly;

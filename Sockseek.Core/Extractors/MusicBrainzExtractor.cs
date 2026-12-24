@@ -93,7 +93,11 @@ namespace Sockseek.Core.Extractors;
             if (context.Artists is not { } catalogue)
                 throw new InvalidOperationException("A MusicBrainz artist is read from the index relations, which only a Sockseek server has.");
             bool tracks = extraction.RequestedMode == ExtractionMode.Song;
-            var artist = await catalogue.ReadAsync(artistId, new ArtistReleasesRequest(tracks, extraction.Appearances))
+            // Every release has a format, so kinds alone would list nothing.
+            if (!tracks && !extraction.ReleaseTypes.Any(type => type is ArtistReleaseType.Albums or ArtistReleaseType.Eps
+                    or ArtistReleaseType.Singles or ArtistReleaseType.Other or ArtistReleaseType.All))
+                throw new ArgumentException("An artist's release types need at least one of albums, eps, singles, other or all.");
+            var artist = await catalogue.ReadAsync(artistId, new ArtistReleasesRequest(tracks, extraction.Appearances) { Types = extraction.ReleaseTypes })
                 ?? throw new ArgumentException($"The index relations do not know the MusicBrainz artist {artistId}.");
             var queue = new JobList(artist.Name) { EnablesIndexByDefault = true };
             // Newest first, undated last, and best known first within a year.

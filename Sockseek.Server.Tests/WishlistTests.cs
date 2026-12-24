@@ -246,6 +246,13 @@ public sealed class WishlistTests
             }
             Assert.AreEqual("+Absent Track, -Second", await ListingAsync("Absent Track, Second", newOnly: true));
             Assert.AreEqual("+Absent Track, -Second, +Third", await ListingAsync("Absent Track, Second, Third", newOnly: null));
+            // Until it could be read, a source added for what is new says so, and a review of it starts with nothing wanted.
+            var unread = await client.AddWishlistItemAsync(sourced.WishlistId, new WishlistItemRequestDto(
+                new ExtractJobDraftDto(Path.Combine(output, "missing.txt"), ServerInputType.List)), newOnly: true);
+            Assert.IsTrue((await client.GetWishlistItemAsync(unread.ItemId)).NewOnly);
+            Assert.HasCount(3, await client.GetWishlistItemExcludedPreviewRowsAsync(unread.ItemId, preview.PreviewId, preview.Revision));
+            Assert.IsEmpty(await client.GetWishlistItemExcludedPreviewRowsAsync(unread.ItemId, preview.PreviewId, preview.Revision, newOnly: false));
+            Assert.IsFalse((await client.GetWishlistItemAsync(source.ItemId)).NewOnly);
             // An item is read by itself as it is listed.
             Assert.AreEqual(source.ItemId, (await client.GetWishlistItemAsync(source.ItemId)).ItemId);
             Assert.AreEqual(sourced.WishlistId, (await client.GetWishlistAsync(sourced.WishlistId)).WishlistId);

@@ -222,6 +222,7 @@ namespace Sockseek.Api;
 [JsonSerializable(typeof(DownloadBehaviorPolicyDto))]
 [JsonSerializable(typeof(DownloadBehavior))]
 [JsonSerializable(typeof(ExtractionMode))]
+[JsonSerializable(typeof(ArtistReleaseType))]
 [JsonSerializable(typeof(SearchDefaultProjectionKind))]
 [JsonSerializable(typeof(SearchViewProjectionKind))]
 [JsonSerializable(typeof(SearchResultVisibility))]
@@ -313,6 +314,7 @@ namespace Sockseek.Api;
 [JsonSerializable(typeof(BandcampSettingsPatchDto))]
 [JsonSerializable(typeof(CollectionPatchDto<string>))]
 [JsonSerializable(typeof(CollectionPatchDto<RegexRuleDto>))]
+[JsonSerializable(typeof(CollectionPatchDto<ArtistReleaseType>))]
 
 [JsonSerializable(typeof(RegexRuleDto))]
 [JsonSerializable(typeof(RegexFieldsDto))]

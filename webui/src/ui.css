@@ -170,6 +170,10 @@ select.field:hover:not(:disabled) { border-color: var(--border-strong); }
 .row-menu { position: fixed; inset: auto; margin: 0; z-index: 60; min-width: 150px; max-width: min(320px, calc(100vw - 16px)); padding: 4px; border-radius: var(--radius-md); }
 .row-menu:focus { outline: none; }
 .row-menu .menu-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px; font-size: var(--font-sm); text-align: left; --app-icon-size: 15px; }
+/* The mark of a line that can be on or off; its room is kept while off. */
+.menu-check { display: flex; flex-shrink: 0; width: 15px; color: var(--accent); visibility: hidden; --app-icon-size: 15px; }
+:is([aria-checked="true"] > .menu-check, input:checked + .menu-check) { visibility: visible; }
+.menu-item:has(> .menu-check) + .menu-item:has(> .menu-check) { margin-top: 2px; }
 .menu-separator { height: 1px; margin: 4px 8px; background: var(--border); }
 /* The span only groups the button with its menu for outside clicks. */
 .menu-button { display: contents; }

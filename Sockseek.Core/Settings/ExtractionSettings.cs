@@ -55,6 +55,14 @@ public class ExtractionSettings
     [SettingOption("--appearances", PerInvocation = true)]
     public bool Appearances { get; set; }
 
+    /// For an artist: which of the releases to get.
+    [SettingOption("--release-types", ListSyntax = OptionListSyntax.PlainCommaSeparated, Parser = nameof(ParseReleaseType), PerInvocation = true)]
+    public List<ArtistReleaseType> ReleaseTypes { get; set; } = [ArtistReleaseType.Albums, ArtistReleaseType.Eps];
+
+    private static ArtistReleaseType ParseReleaseType(string value, string flag)
+        => Enum.GetValues<ArtistReleaseType>().Cast<ArtistReleaseType?>().FirstOrDefault(type => type.ToString()!.Equals(value.Trim(), StringComparison.OrdinalIgnoreCase))
+            ?? throw new ArgumentException($"Input error: Option '{flag}' does not know '{value}'. The types are {string.Join(", ", Enum.GetNames<ArtistReleaseType>()).ToLowerInvariant()}.");
+
     [SettingOption("--extract-min-tracks")]
     public bool SetAlbumMinTrackCount { get; set; } = true;
 

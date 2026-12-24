@@ -13726,7 +13726,7 @@
           "Wishlists"
         ],
         "summary": "Lists the rows of a job preview that a source item excludes.",
-        "description": "Experimental: may change in any release. A review of an item starts from these: its preview's rows for songs and albums the item excludes now. newOnly=true adds those it does not list yet, as saving it with newOnly would.",
+        "description": "Experimental: may change in any release. A review of an item starts from these: its preview's rows for songs and albums the item excludes now. newOnly sets whether those it does not list yet count, as saving it with newOnly would.",
         "operationId": "listWishlistItemExcludedRows",
         "parameters": [
           {
@@ -13762,7 +13762,7 @@
           {
             "name": "newOnly",
             "in": "query",
-            "description": "true also lists the rows of what the item does not list yet.",
+            "description": "true also lists the rows of what the item does not list yet, false leaves them out. Left out, the item's own newOnly decides.",
             "schema": {
               "type": "boolean"
             }
@@ -15630,6 +15630,20 @@
         },
         "description": "A profile that applied to a job."
       },
+      "ArtistReleaseType": {
+        "enum": [
+          "Albums",
+          "Eps",
+          "Singles",
+          "Remixes",
+          "Live",
+          "Compilations",
+          "Demos",
+          "Other",
+          "All"
+        ],
+        "description": "Types of an artist's releases. Albums, Eps, Singles and Other are formats; Remixes, Live, Compilations, Demos and Other are kinds. A release counts when its format and every kind it is of are chosen. Other is what no other type names, such as DJ mixes, interviews and broadcasts. All is every type."
+      },
       "AvailableRoomDto": {
         "required": [
           "name",
@@ -16765,6 +16779,32 @@
             "type": "boolean"
           }
         }
+      },
+      "CollectionPatchDtoOfArtistReleaseType": {
+        "type": "object",
+        "properties": {
+          "replace": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ArtistReleaseType"
+            },
+            "description": "The list's new entries. An empty list clears it."
+          },
+          "append": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ArtistReleaseType"
+            },
+            "description": "Entries to add to the list."
+          }
+        },
+        "description": "Changes a list: replaces it, adds to it, or both."
       },
       "CollectionPatchDtoOfRegexRuleDto": {
         "type": "object",
@@ -18630,6 +18670,17 @@
               "boolean"
             ],
             "description": "For an artist, also download other artists' releases with a song of theirs that is on none of their own (appearances)."
+          },
+          "releaseTypes": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Which releases of an artist to download (release-types). Left out, albums and EPs.",
+                "$ref": "#/components/schemas/CollectionPatchDtoOfArtistReleaseType"
+              }
+            ]
           }
         },
         "description": "How an Extract job reads its input. The job's own input and inputType say what it reads."
@@ -37398,6 +37449,11 @@
               "string"
             ],
             "description": "For a source, the name its last read gave it: a playlist's or an artist's."
+          },
+          "newOnly": {
+            "type": "boolean",
+            "description": "For a source, its next read excludes what it finds new. Off once that was read.",
+            "default": false
           }
         }
       },

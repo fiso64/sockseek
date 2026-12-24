@@ -1,4 +1,5 @@
 <script lang="ts">
+  import MenuButton from '../../components/MenuButton.svelte';
   import ProfilePicker from '../../components/ProfilePicker.svelte';
   import LoadingIndicator from '../../components/LoadingIndicator.svelte';
   import { onMount, tick, untrack } from 'svelte';
@@ -26,7 +27,7 @@
   import { PreviewController, previewNeedsReview, type PreviewState } from './preview-controller';
   import { ReviewSelection } from './review-selection.svelte';
   import { applyProfileInput, profileInputDefaults, buildJobPreviewRequest, buildJobSettingsRequest, createNewJobDraft, type NewJobChoice, type NewJobDraft, type NewJobStart, type WishlistTarget } from './submission';
-  import { givesOtherItems } from './import-options';
+  import { givesOtherItems, givesOtherReleases, isLastFormat, releaseFormats, releaseKinds, releaseTypesLabel, withReleaseType, type ArtistReleases, type ImportOptions } from './import-options';
   import { jobKindLabel, kindMark } from './kind';
   import { basename } from '../presentation/items';
 
@@ -125,8 +126,8 @@
   let downloadCapabilities = $derived({ albumFolderEnrichment: draft.choice !== 'song' && draft.choice !== 'soulseek-link', playlistOutput: ['artist', 'spotify', 'youtube', 'soundcloud', 'bandcamp', 'musicbrainz', 'csv', 'list'].includes(draft.choice), nameFormat: true, libraryCheck: draft.choice !== 'soulseek-link' });
   // The source is an artist, of whom there is a choice of what to get.
   let artistSource = $derived(draft.choice === 'artist' || draft.choice === 'musicbrainz' && /musicbrainz\.org\/artist\//i.test(draft.source));
-  let artistMode = $derived(sessions?.artistReleases.values ?? 'albums');
-  const artistReleases = [['albums', 'Albums'], ['appearances', 'Albums and appearances'], ['songs', 'Songs']] as const;
+  let artistReleases = $derived(sessions?.artistReleases.values);
+  function chooseArtistReleases(value: ArtistReleases): void { invalidatePreview(); sessions!.artistReleases.values = value; }
   let hasImportOptions = $derived(['artist', 'spotify', 'youtube', 'soundcloud', 'bandcamp', 'musicbrainz', 'csv', 'list'].includes(draft.choice));
   // What to get of an artist is asked of an artist only, so it is not among the import
   // options, which every source has: there it would reach sources that never showed it.
@@ -140,7 +141,7 @@
   let uploading = $state(false);
   let error = $state<Error | null>(null);
   let automaticStart = false;
-  const review = new ReviewSelection(() => preview, () => target?.itemId, () => asksNewOnly && newOnly);
+  const review = new ReviewSelection(() => preview, () => target?.itemId, () => asksNewOnly ? newOnly : undefined);
   let upload: AbortController | null = null;
   const controller = new PreviewController();
   let valid = $derived(draft.choice === 'artist' ? Boolean(draft.artistId) && Boolean(indexRelations?.ready)
@@ -153,14 +154,17 @@
   $effect(() => oncommittingchange(Boolean(preview.committing)));
   // Wanting an artist's later releases only: what is listed now starts out excluded. Asked where it decides
   // something: of an artist being added, and of an item once it is changed to list something else.
-  let newOnly = $state(target?.mostlyExcluded ?? false);
+  let newOnly = $state(target?.newOnly ?? false);
+  // What decides the item's listing as the dialog opened. A profile chosen since changes it as an edit does.
+  let listedBy = $state.raw<{ releases: ArtistReleases; imports: ImportOptions } | null>(null);
   let listsElse = $derived(draft.choice !== initialChoice || draft.artistId !== initial?.draft.artistId || draft.source !== initial?.draft.source
-    || Boolean(sessions && (sessions.artistReleases.values !== sessions.artistReleases.opened
-      || givesOtherItems(sessions.imports.values, sessions.imports.opened))));
+    || Boolean(sessions && listedBy && (givesOtherReleases(sessions.artistReleases.values, listedBy.releases)
+      || givesOtherItems(sessions.imports.values, listedBy.imports))));
   let asksNewOnly = $derived(Boolean(target && artistSource && (!target.itemId || listsElse)));
   // Choosing everything in a review is not new releases only, and choosing nothing is. In between the rows
   // chosen are exceptions to it.
   function reviewChanged(): void {
+    if (!asksNewOnly) return;
     if (!review.selectedCount) newOnly = true;
     else if (review.selectedCount === Number(preview.summary?.selectableNodeCount)) newOnly = false;
   }
@@ -236,6 +240,7 @@
           const { conditions, ...others } = nextSettingsSessions({ ...sessions, conditions: conditionSessions[requestFamily] ?? undefined }, resolved, lengths);
           conditionFingerprints.set(requestFamily, JSON.stringify(conditions.values));
           conditionSessions = { ...conditionSessions, [requestFamily]: conditions };
+          listedBy ??= { releases: others.artistReleases.opened, imports: others.imports.opened };
           sessions = others;
         } catch (cause) {
           if (!abort.signal.aborted) settingsError = cause instanceof Error ? cause : new Error(String(cause));
@@ -564,15 +569,18 @@
           {@const left = Number(preview.summary.selectableNodeCount) - review.selectedCount}
           {@const later = artistSource ? 'new releases' : 'new additions'}
           <!-- Counts of a review still planning, failed or without the item's exclusions say nothing yet. -->
-          <span class="new-job-footer-status" data-testid="wishlist-review-status">{!previewReady || review.awaitingExcluded ? ''
-            : review.selectedCount ? `${review.selectedCount} wanted${left > 0 ? ` · ${left} excluded` : ''} · ${later} are added`
-            : artistSource ? 'New releases only' : 'New additions only'}</span>
+          <div class="new-job-footer-status">
+            {@render newOnlyChoice()}
+            <span data-testid="wishlist-review-status">{!previewReady || review.awaitingExcluded ? ''
+              : review.selectedCount ? `${review.selectedCount} wanted${left > 0 ? ` · ${left} excluded` : ''}${asksNewOnly ? '' : ` · ${later} are added`}`
+              : asksNewOnly ? '' : artistSource ? 'New releases only' : 'New additions only'}</span>
+          </div>
           <div class="new-job-footer-actions">
             <button type="button" class="button" disabled={!valid || busy} onclick={() => plan(false)}>Review again</button>
             <button type="button" class="button primary" data-testid="wishlist-item-save" aria-keyshortcuts="Control+Enter" disabled={!committable || busy || review.awaitingExcluded} onclick={() => void saveReviewed()}><span>{target.itemId ? 'Save' : 'Add to wishlist'}</span><kbd class="button-shortcut" aria-hidden="true">Ctrl+Enter</kbd></button>
           </div>
         {:else if target}
-          <span class="new-job-footer-status" role="status">{preview.loading ? 'Planning…' : ''}</span>
+          <div class="new-job-footer-status">{@render newOnlyChoice()}<span role="status">{preview.loading ? 'Planning…' : ''}</span></div>
           <div class="new-job-footer-actions">
             {#if draft.choice !== 'song' && draft.choice !== 'album'}<button type="button" class="button" data-testid="wishlist-item-review" disabled={!valid || busy} onclick={() => plan(false)}>Review</button>{/if}
             <button type="button" class="button primary" data-testid="wishlist-item-save" aria-keyshortcuts="Control+Enter" disabled={!valid || busy} onclick={() => plan(true)}><span>{target.itemId ? 'Save' : 'Add to wishlist'}</span><kbd class="button-shortcut" aria-hidden="true">Ctrl+Enter</kbd></button>
@@ -618,14 +626,38 @@
 {#snippet artistReleasesChoice()}
   <div class="new-job-source-mode new-job-artist-releases">
     <div class="segmented-control new-job-segmented" role="group" aria-label="What to download of the artist">
-      {#each artistReleases as [value, label] (value)}
-        <button type="button" data-testid={`artist-releases-${value}`} aria-pressed={artistMode === value} class:active={artistMode === value} disabled={!sessions}
-          onclick={() => { invalidatePreview(); sessions!.artistReleases.values = value; }}>{label}</button>
+      {#each [['releases', 'Releases'], ['songs', 'Songs']] as [mode, label] (mode)}
+        {@const active = Boolean(artistReleases?.songs) === (mode === 'songs')}
+        <button type="button" data-testid={`artist-${mode}`} aria-pressed={active} class:active disabled={!artistReleases}
+          onclick={() => chooseArtistReleases({ ...artistReleases!, songs: mode === 'songs' })}>{label}</button>
       {/each}
     </div>
-    {#if asksNewOnly}<label class="config-check"><input type="checkbox" data-testid="artist-new-only" checked={newOnly}
-      onchange={(event) => { invalidatePreview(); newOnly = event.currentTarget.checked; }} /> New releases only</label>{/if}
+    {#if artistReleases && !artistReleases.songs}
+      <MenuButton label="Release types" text={releaseTypesLabel(artistReleases)} icon="chevron-down" align="start" class="button new-job-release-types" testId="artist-release-types">
+        {#snippet children()}
+          {#each [releaseFormats, releaseKinds] as types}
+            {#each types as [type, label] (type)}
+              {@const chosen = artistReleases.types.includes(type)}
+              {@render releaseLine(`release-type-${type.toLowerCase()}`, label, chosen, () => chooseArtistReleases(withReleaseType(artistReleases, type, !chosen)), isLastFormat(artistReleases, type))}
+            {/each}
+            <div class="menu-separator" role="separator"></div>
+          {/each}
+          {@render releaseLine('artist-appearances', 'Appearances', artistReleases.appearances, () => chooseArtistReleases({ ...artistReleases, appearances: !artistReleases.appearances }),
+            false, 'Releases of other artists with a song of theirs found on none of their own')}
+        {/snippet}
+      </MenuButton>
+    {/if}
   </div>
+{/snippet}
+
+{#snippet newOnlyChoice()}
+  {#if asksNewOnly}<label class="config-check"><input type="checkbox" data-testid="artist-new-only" checked={newOnly}
+    onchange={(event) => { invalidatePreview(); newOnly = event.currentTarget.checked; }} /> New releases only</label>{/if}
+{/snippet}
+
+{#snippet releaseLine(testId: string, label: string, checked: boolean, toggle: () => void, disabled = false, title?: string)}
+  <button type="button" class="menu-item" role="menuitemcheckbox" aria-checked={checked} data-testid={testId} {disabled} {title} onclick={toggle}>
+    <span class="menu-check"><Icon name="check" /></span><span>{label}</span></button>
 {/snippet}
 
 {#snippet branch(parent: string | null, depth: number)}

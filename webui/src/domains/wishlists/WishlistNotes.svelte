@@ -55,6 +55,8 @@
     if (next === opened) return;
     saving = next;
     const saved = await onsave(next);
+    // A later save has taken over from this one.
+    if (saving !== next) return;
     saving = null;
     if (saved || left) return;
     // Opened again meanwhile, the field has its own text, which leaving it must still save.

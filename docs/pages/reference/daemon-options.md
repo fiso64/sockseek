@@ -392,7 +392,7 @@ sockseek wishlist add <wishlist> <input>
   --album <album> [--artist <name>] Add an album
   --profile <names>                 Use these profiles for the item
   <download options>                Use these download options for the item, such as
-                                    --appearances, -s or -n for an artist
+                                    --release-types, -s or -n for an artist
 sockseek wishlist move <wishlist> <item-id> <wishlist>
                                     Move an item to another wishlist
 sockseek wishlist remove <wishlist> <item-id>

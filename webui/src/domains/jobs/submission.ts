@@ -37,8 +37,8 @@ export interface NewJobStart {
 export interface WishlistTarget {
   wishlist: Schema<'WishlistDto'>;
   itemId?: string;
-  /** The item excludes more than it wants. */
-  mostlyExcluded?: boolean;
+  /** What "New releases only" starts as: the item excludes more than it wants, or its next read will exclude what it finds. */
+  newOnly?: boolean;
 }
 
 /** `artistsReady`: the daemon knows every artist's releases (index relations are ready), which the artist choice needs. */
