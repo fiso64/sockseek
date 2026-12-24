@@ -292,8 +292,8 @@
         {#if profiles}<ProfilePicker {...profiles} quiet />{/if}
         {#if showActions}
           <div class="search-config-actions quiet-buttons">
-            <button class="button secondary" type="button" data-testid="search-config-clear" disabled={resetting} onclick={clearActiveTab}>Clear</button>
-            <button class="button secondary" type="button" data-testid="search-config-reset" disabled={resetting} onclick={resetActiveTab}>Reset</button>
+            <button class="button small secondary" type="button" data-testid="search-config-clear" disabled={resetting} onclick={clearActiveTab}>Clear</button>
+            <button class="button small secondary" type="button" data-testid="search-config-reset" disabled={resetting} onclick={resetActiveTab}>Reset</button>
           </div>
         {/if}
       </div>
@@ -410,7 +410,7 @@
             {#if conditions.album.requiredTrackTitles.length}
               <div class="required-track-pills">
                 {#each conditions.album.requiredTrackTitles as trackTitle}
-                  <button class="button" type="button" onclick={() => removeRequiredTrackTitle(trackTitle)}>{trackTitle} ×</button>
+                  <button class="button small" type="button" onclick={() => removeRequiredTrackTitle(trackTitle)}>{trackTitle} ×</button>
                 {/each}
               </div>
             {/if}

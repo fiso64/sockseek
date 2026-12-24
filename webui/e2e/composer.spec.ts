@@ -275,7 +275,7 @@ test('edits source settings before upload and rebases them when the artifact arr
   await page.getByRole('button', { name: 'Review', exact: true }).click();
   const reviewed = (await request).postDataJSON() as Schema<'JobRequestDto'>;
   expect(reviewed.options?.downloadSettings?.search?.necessaryCond?.strictTitle).toBe(true);
-  await expect(page.locator('.new-job-start-button')).toBeEnabled();
+  await expect(page.getByTestId('new-job-start')).toBeEnabled();
 });
 
 test('blocks stale settings after a failed refresh and retries the shared resolver', async ({ page }) => {
@@ -304,7 +304,7 @@ test('blocks stale settings after a failed refresh and retries the shared resolv
     await expect(output).toBeVisible();
     expect(await originalControl!.evaluate(node => node.isConnected)).toBe(true);
     await output.fill('/tmp/edited-during-settings-refresh');
-    await expect(page.locator('.new-job-start-button')).toBeEnabled();
+    await expect(page.getByTestId('new-job-start')).toBeEnabled();
     await expect(page.getByTestId('new-job-download-reset')).toBeEnabled();
     await page.getByRole('button', { name: 'Review', exact: true }).click();
   } finally { release(); }
@@ -424,7 +424,7 @@ test('uploads and reviews a CSV with custom column mapping', async ({ page, daem
   const originalRequest = firstCreation.request().postDataJSON() as Schema<'JobRequestDto'>;
   expect(originalRequest.options?.profileNames).toEqual(['download-options']);
   expect(originalRequest.options?.downloadSettings?.extraction).toEqual({ offset: 0 });
-  await expect(page.locator('.new-job-start-button')).toBeEnabled();
+  await expect(page.getByTestId('new-job-start')).toBeEnabled();
   await expect(page.locator('.job-preview-row').first()).toContainText('browser-input');
   await expect(page.locator('.job-preview-details').first().locator(':scope > span')).toHaveText(['CSV', '·', '2 jobs']);
   // The real paged hierarchy expands automatically when the complete plan is small.
@@ -466,7 +466,7 @@ test('uploads and reviews a CSV with custom column mapping', async ({ page, daem
   const noJobs = await page.request.get('/api/jobs?includeAll=true');
   expect(noJobs.ok()).toBeTruthy();
   expect((await noJobs.json() as Schema<'PageDtoOfJobSummaryDto'>).items).toEqual([]);
-  await expect(page.locator('.new-job-start-button')).toBeDisabled();
+  await expect(page.getByTestId('new-job-start')).toBeDisabled();
   await page.setViewportSize({ width: 390, height: 900 });
   const rebuild = page.getByRole('button', { name: 'Review again', exact: true });
   await expect(rebuild).toBeEnabled();
@@ -480,7 +480,7 @@ test('uploads and reviews a CSV with custom column mapping', async ({ page, daem
   expect(rebuilding.request().postDataJSON()).toEqual(originalRequest);
   expect(uploads, 'Rebuilding a preview must reuse its uploaded artifact.').toBe(1);
   await expect(page.getByRole('alert')).toHaveCount(0);
-  await expect(page.locator('.new-job-start-button')).toBeDisabled();
+  await expect(page.getByTestId('new-job-start')).toBeDisabled();
   await expect(firstSong.getByRole('checkbox')).not.toBeChecked();
   expect({ uploads, plans, commits, settingsReads }).toEqual({ uploads: 1, plans: 2, commits: 1, settingsReads: resolvedSettingsReads });
   // A reviewed shortlist must not turn into a whole-playlist download.
@@ -491,7 +491,7 @@ test('uploads and reviews a CSV with custom column mapping', async ({ page, daem
   await page.getByRole('button', { name: 'Start 1 job', exact: true }).click();
   expect((await missing).status()).toBe(404);
   await expect(page.getByRole('alert')).toContainText('not found');
-  await expect(page.locator('.new-job-start-button')).toBeDisabled();
+  await expect(page.getByTestId('new-job-start')).toBeDisabled();
   const restored = page.waitForResponse(reply => reply.request().method() === 'POST'
     && new URL(reply.url()).pathname === '/api/job-previews');
   await page.getByRole('button', { name: 'Review again', exact: true }).click();
@@ -499,7 +499,7 @@ test('uploads and reviews a CSV with custom column mapping', async ({ page, daem
   const finalPreview = await restoring.json() as Schema<'CreateJobPreviewResponseDto'>;
   expect(finalPreview.preview.previewId).not.toBe(next.preview.previewId);
   expect(restoring.request().postDataJSON()).toEqual(originalRequest);
-  await expect(page.locator('.new-job-start-button')).toBeDisabled();
+  await expect(page.getByTestId('new-job-start')).toBeDisabled();
   expect({ uploads, plans, commits, settingsReads }).toEqual({ uploads: 1, plans: 3, commits: 2, settingsReads: resolvedSettingsReads });
   // Re-extraction may produce different nodes; old subtree choices cannot be
   // silently applied to this new preview. Choose the desired row again.
@@ -571,18 +571,18 @@ test('reviews and starts daemon CSV and list paths without uploading', async ({ 
     await page.getByTestId('new-job').click();
     await page.getByTestId(`job-type-${choice}`).click();
     await page.getByTestId('job-file-path').click();
-    await expect(page.locator('.new-job-start-button')).toBeDisabled();
+    await expect(page.getByTestId('new-job-start')).toBeDisabled();
     await page.getByTestId('job-file-path-input').fill(path);
     const planned = page.waitForResponse(reply => reply.request().method() === 'POST'
       && new URL(reply.url()).pathname === '/api/job-previews');
     const firstPage = page.waitForResponse(reply => new URL(reply.url()).pathname.endsWith('/nodes')
       && new URL(reply.url()).searchParams.get('parentRef') === '0/result');
-    await page.locator('.new-job-review-button').click();
+    await page.getByTestId('new-job-review').click();
     const response = await planned;
     expect(response.ok()).toBeTruthy();
     expect(response.request().postDataJSON().job).toEqual({ kind: 'Extract', input: path, inputType: choice === 'csv' ? 'CSV' : 'List' });
     await expect(page.locator('.job-preview-row').filter({ hasText: 'Fixture Song' }).last()).toBeVisible();
-    await expect(page.locator('.new-job-start-button')).toBeEnabled();
+    await expect(page.getByTestId('new-job-start')).toBeEnabled();
     const nodes = (await (await firstPage).json() as Schema<'PageDtoOfJobPreviewNodeDto'>).items;
     expect(nodes.map(node => node.kind)).toEqual(choice === 'csv'
       ? ['Song'] : ['Song', 'Album', 'RemoteDirectory', 'RemoteFile', 'Extract']);
@@ -598,7 +598,7 @@ test('reviews and starts daemon CSV and list paths without uploading', async ({ 
     }
     const committed = page.waitForResponse(reply => reply.request().method() === 'POST'
       && /\/api\/job-previews\/[^/]+\/commit$/.test(new URL(reply.url()).pathname));
-    await page.locator('.new-job-start-button').click();
+    await page.getByTestId('new-job-start').click();
     const accepted = await committed;
     expect(accepted.status()).toBe(202);
     expect(Number((await accepted.json()).submittedCount)).toBe(1);

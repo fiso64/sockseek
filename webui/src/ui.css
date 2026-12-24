@@ -19,17 +19,31 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 
 .loading-indicator.compact .resource-state-dot { border-color: var(--muted); border-right-color: transparent; }
 
-/* Shared visual primitives. Feature styles supply placement and dimensions;
-   these rules own paint and interaction states for every theme. */
+/* Shared visual primitives. These rules own size, paint and interaction states for
+   every theme. Feature styles supply placement, and a size only where their layout
+   fixes one, as for icon buttons. */
 .button {
+  --app-icon-size: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
   background-color: var(--surface);
   background-image: var(--control-image);
   box-shadow: var(--control-shadow);
   color: var(--text);
+  font-size: var(--font-md);
+  font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
 }
+/* For rows, toolbars and panel headers. A notice's buttons are always small. */
+.button:where(.small, .resource-state-notice *) { height: 28px; padding: 0 8px; font-size: var(--font-sm); }
+.button:where(.primary) { min-width: 76px; padding: 0 16px; font-weight: 600; }
 /* A keyboard shortcut shown inside the button it triggers. Phones have no keyboard. */
 .button-shortcut { font: inherit; font-weight: inherit; opacity: 0.7; }
 @media (max-width: 640px) { .button-shortcut { display: none; } }

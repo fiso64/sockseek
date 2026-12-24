@@ -2,7 +2,7 @@
   import { onMount, tick, type Snippet } from 'svelte';
   import Icon from './Icon.svelte';
 
-  let { title, heading: headingContent, label = title, closeLabel = 'Close dialog', wide = false, compact = false, flush = false, top = false, locked = false, focusField = true, onclose, children }: {
+  let { title, heading: headingContent, label = title, closeLabel = 'Close dialog', wide = false, compact = false, flush = false, top = false, locked = false, focusField = true, error, actions, onclose, children }: {
     title: string;
     /** Shown in place of the title, when the heading holds more than text. */
     heading?: Snippet;
@@ -17,6 +17,10 @@
     locked?: boolean;
     /** Opens in its first field. Off for a dialog that is not there to be typed into. */
     focusField?: boolean;
+    /** Why the dialog's action failed. */
+    error?: string | null;
+    /** The dialog's buttons, the one that accepts it last. They stay in reach while the content scrolls. */
+    actions?: Snippet;
     onclose: () => void;
     children: Snippet;
   } = $props();
@@ -115,6 +119,8 @@
       <button bind:this={closeButton} type="button" class="button quiet modal-close" aria-label={closeLabel} disabled={locked} onclick={dismiss}><Icon name="x" /></button>
     </header>
     <div class="modal-body">{@render children()}</div>
+    {#if error}<p class="modal-error" role="alert">{error}</p>{/if}
+    {#if actions}<footer class="modal-actions">{@render actions()}</footer>{/if}
   </div>
 </div>
 
@@ -133,11 +139,19 @@
   .modal-close { width: 32px; height: 32px; display: grid; place-items: center; padding: 0; border-radius: var(--radius-md); }
   .modal-close :global(.app-icon) { --app-icon-size: 16px; }
   .modal-body { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 16px; }
+  .modal-error { flex: none; margin: 0; padding: 0 16px 16px; color: var(--danger); font-size: var(--font-md); overflow-wrap: anywhere; }
+  .modal-actions { flex: none; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; padding: 0 16px 16px; }
+  /* A short dialog is a few lines of text, perhaps with a field. */
+  .compact .modal-body { display: grid; gap: 12px; }
+  .compact .modal-body > :global(p) { margin: 0; color: var(--muted); font-size: var(--font-md); overflow-wrap: anywhere; }
+  .compact .modal-body > :global(p > strong) { color: var(--text); font-weight: 600; }
   .wide .modal-body { flex: 1; padding: 0; overflow: hidden; }
   .modal.flush { height: auto; }
   .modal.top { align-self: start; margin-top: min(18dvh, 160px); max-height: calc(100dvh - min(18dvh, 160px) - 24px); }
   /* Room for the automatic download's longest setting on one line. */
   @media (min-width: 641px) { .modal.top:not(.wide) { width: min(42.5rem, calc(100vw - 48px)); } }
+  .flush .modal-error { padding: 12px 16px 0; }
+  .flush .modal-actions { padding: 12px 16px; border-top: 1px solid var(--panel-border); }
   .flush .modal-body { flex: 0 1 auto; display: flex; flex-direction: column; padding: 0; overflow: hidden; }
   @media (max-width: 980px) { .modal, .modal.wide { width: calc(100vw - 32px); max-height: calc(100dvh - 32px); } .modal.wide:not(.flush) { height: min(920px, calc(100dvh - 32px)); } }
   /* Phones: wide dialogs fill the screen; short ones stay centred cards. */

@@ -3,17 +3,18 @@
 // is only its beginning.
 import { daemonHttp } from '../../api/http';
 
-export const daemonRestart = $state({ active: false });
+export const daemonRestart = $state<{ active: boolean; error: string | null }>({ active: false, error: null });
 let wentAway = false;
 
-/** Rejects when the daemon refuses the restart. */
+/** Leaves an error when the daemon refuses the restart. */
 export async function restartDaemon(): Promise<void> {
   daemonRestart.active = true;
+  daemonRestart.error = null;
   wentAway = false;
   try { await daemonHttp.post('/server/restart'); }
   catch (cause) {
     daemonRestart.active = false;
-    throw cause;
+    daemonRestart.error = cause instanceof Error ? cause.message : 'Request failed.';
   }
 }
 

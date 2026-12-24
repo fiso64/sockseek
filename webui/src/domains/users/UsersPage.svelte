@@ -299,22 +299,22 @@
     </div>
     <div class="user-browser-actions quiet-buttons">
       {#if cancellable}
-        <button type="button" class="button danger action-button collapse-narrow" data-testid="cancel-peer-request" title="Cancel"
+        <button type="button" class="button danger collapse-narrow" data-testid="cancel-peer-request" title="Cancel"
           onclick={() => void cancelPeerRequest()}><Icon name="x"/><span>Cancel</span></button>
       {/if}
-      <button type="button" class="button action-button collapse-narrow" data-action="message-user" title={messageLabel}
+      <button type="button" class="button collapse-narrow" data-action="message-user" title={messageLabel}
         disabled={profile?.privateMessagesBlocked} onclick={() => onmessageuser(username)}>
         <Icon name="chat"/><span>{messageLabel}</span>
       </button>
-      <button type="button" class="button action-button collapse-narrow" data-action="copy-profile-link" title="Copy link"
+      <button type="button" class="button collapse-narrow" data-action="copy-profile-link" title="Copy link"
         onclick={() => void copySoulseekLink(formatSoulseekLink(username, '', view === 'shares'))}><Icon name="share" /><span>Copy link</span></button>
       {#if view === 'user'}
-        <button type="button" class="button action-button collapse-narrow" data-testid="refresh-user-profile" title="Refresh"
+        <button type="button" class="button collapse-narrow" data-testid="refresh-user-profile" title="Refresh"
           disabled={profileLoading} onclick={() => loadProfile(username, Boolean(profile))}>
           <Icon name="refresh"/><span>{profileLoading ? 'Refreshing…' : 'Refresh'}</span>
         </button>
       {:else}
-        <button type="button" class="button action-button collapse-narrow" data-testid="refresh-user-shares" title="Refresh"
+        <button type="button" class="button collapse-narrow" data-testid="refresh-user-shares" title="Refresh"
           disabled={browsePending} onclick={() => void acquireBrowse(username, true)}>
           <Icon name="refresh"/><span>{browsePending ? 'Refreshing…' : 'Refresh'}</span>
         </button>

@@ -4,18 +4,13 @@
 </script>
 
 <!-- A new tab, like every other link into the manual: the manual has no way back to the app. -->
-<a class="button auth-button quiet docs-link" href={manualUrl()} target="_blank" rel="noopener" aria-label="Documentation" title="Documentation">
+<a class="button quiet docs-link" href={manualUrl()} target="_blank" rel="noopener" aria-label="Documentation" title="Documentation">
   <Icon name="book" />
   <span class="full-label">Documentation</span><span class="short-label">Help</span>
 </a>
 
 <style>
   .docs-link {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    --app-icon-size: 16px;
     text-decoration: none;
   }
   .short-label { display: none; }

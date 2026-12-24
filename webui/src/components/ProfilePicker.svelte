@@ -43,7 +43,7 @@
 
 {#if names.length || error}
   <div class="profile-picker">
-    <button type="button" class="button profile-trigger" class:quiet data-testid="profile-picker" {disabled} popovertarget={id}
+    <button type="button" class="button small profile-trigger" class:quiet data-testid="profile-picker" {disabled} popovertarget={id}
       aria-label="Profiles" aria-expanded={open} onclick={positionPopout}>
       <Icon name="sliders" /><span class="profile-trigger-label">Profiles</span>
       {#if value.length || inherited.length}<i class="settings-disclosure-customized" aria-hidden="true"></i>{/if}
@@ -60,7 +60,7 @@
           <span class="profile-name">{name}</span>
         </label>
       {/each}
-      {#if error}<p role="alert">{error} <button class="button" type="button" disabled={loading} onclick={() => void load()}>Retry</button></p>{/if}
+      {#if error}<p role="alert">{error} <button class="button small" type="button" disabled={loading} onclick={() => void load()}>Retry</button></p>{/if}
       <div class="profile-help"><ManualLink topic="profiles" class="menu-item profile-help-link"><Icon name="book" />About profiles</ManualLink></div>
     </div>
   </div>
@@ -72,7 +72,6 @@
   .profile-help :global(.profile-help-link) { display: flex; align-items: center; gap: 8px; padding: 8px; color: var(--muted); font-size: var(--font-sm); text-decoration: none; }
   .profile-help :global(.profile-help-link:hover) { color: var(--text); }
   .profile-help :global(svg) { width: 15px; height: 15px; flex-shrink: 0; }
-  .profile-trigger { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 8px; border-radius: var(--radius-md); font-size: var(--font-sm); }
   .profile-trigger :global(svg) { width: 14px; height: 14px; }
   .profile-popout { position: fixed; inset: auto; width: min(250px, calc(100vw - 24px)); box-sizing: border-box; margin: 0; padding: 4px; overflow-y: auto; border-radius: var(--radius-md); color: var(--text); }
   .profile-option { position: relative; display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: var(--radius-md); cursor: pointer; font-size: var(--font-sm); }

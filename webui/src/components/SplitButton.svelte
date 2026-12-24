@@ -39,7 +39,7 @@
 </script>
 
 <span class="split-button" bind:this={root}>
-  <button type="button" class={`button action-button ${items.length ? 'split-button-main' : ''} ${extraClass}`} class:tinted data-testid={testId}
+  <button type="button" class={`button ${items.length ? 'split-button-main' : ''} ${extraClass}`} class:tinted data-testid={testId}
     aria-label={label} title={label} {disabled} {onclick}>
     {#if icon}<Icon name={icon} />{/if}<span>{label}</span>
   </button>

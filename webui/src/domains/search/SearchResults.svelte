@@ -968,7 +968,7 @@
   {@const position = choice ? choice.position : 1}
   <div class="group-result-stats">
     <button type="button" class="button quiet group-option-step" aria-label="Previous option" title="Previous option" disabled={selectionReadOnly || position === 1 || step?.loading} onclick={() => onstepoption(ref, -1)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12 5-5 5 5 5" /></svg></button>
-    <button type="button" class="button group-options-button" disabled={step?.loading} onclick={() => onopenoptions(ref)}>{position ? formatCount(position) : '—'} / {formatCount(count)} {Number(count) === 1 ? 'option' : 'options'}</button>
+    <button type="button" class="button small group-options-button" disabled={step?.loading} onclick={() => onopenoptions(ref)}>{position ? formatCount(position) : '—'} / {formatCount(count)} {Number(count) === 1 ? 'option' : 'options'}</button>
     <button type="button" class="button quiet group-option-step" aria-label="Next option" title="Next option" disabled={selectionReadOnly || position === Number(count) || step?.loading} onclick={() => onstepoption(ref, 1)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5" /></svg></button>
   </div>
 {/snippet}
@@ -1121,13 +1121,13 @@
       {/if}
       <button
         type="button"
-        class="button action-button collapse-narrow"
+        class="button collapse-narrow"
         disabled={!searchAgainAvailable || searchAgainPending}
         title={searchAgainAvailable ? 'Run this search again with the same settings' : 'Single-search replay is unavailable for this job'}
         onclick={onsearchagain}
       ><Icon name="search" /><span>{searchAgainPending ? 'Starting…' : 'Search again'}</span></button>
       {#if removeAction}
-        <button type="button" class="button quiet danger action-button collapse-narrow" disabled={removePending} aria-label={`${removeAction === 'cancel' ? 'Cancel' : 'Delete'} ${queryTitle()}`} title={removeAction === 'cancel' ? 'Cancel job' : 'Delete search'} onclick={onremove}>
+        <button type="button" class="button quiet danger collapse-narrow" disabled={removePending} aria-label={`${removeAction === 'cancel' ? 'Cancel' : 'Delete'} ${queryTitle()}`} title={removeAction === 'cancel' ? 'Cancel job' : 'Delete search'} onclick={onremove}>
           <Icon name={removeAction === 'cancel' ? 'x' : 'trash'} />
           <span>{removePending ? 'Working…' : removeAction === 'cancel' ? 'Cancel' : 'Delete'}</span>
         </button>
@@ -1500,7 +1500,7 @@
           <div class:current={(currentChoice(panel.groupRef)?.ref ?? panel.representativeRef) === option.ref} class="group-option">
             <div class="group-option-toolbar">
               {@render groupPeerSummary(option.value.username, option.value.peer, optionHighlight)}
-              <button type="button" class="button group-use-option" disabled={selectionReadOnly || option.value.visibility === 'Locked'} onclick={() => onchooseoption(panel.groupRef, option)}>Use this option</button>
+              <button type="button" class="button small group-use-option" disabled={selectionReadOnly || option.value.visibility === 'Locked'} onclick={() => onchooseoption(panel.groupRef, option)}>Use this option</button>
             </div>
             <div class="group-option-card-wrap">
               {#if option.kind === 'track'}

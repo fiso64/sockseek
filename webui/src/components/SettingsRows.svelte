@@ -46,8 +46,8 @@
         </button>
         <!-- Shown only while they would do something, open or not. -->
         <div class="settings-row-actions quiet-buttons">
-          {#if section.clearable && onclear}<button class="button" type="button" data-testid={`${testId}-${section.id}-clear`} {disabled} onclick={() => onclear(section.id)}>Clear</button>{/if}
-          {#if section.resettable}<button class="button" type="button" data-testid={`${testId}-${section.id}-reset`} {disabled} onclick={() => onreset(section.id)}>Reset</button>{/if}
+          {#if section.clearable && onclear}<button class="button small" type="button" data-testid={`${testId}-${section.id}-clear`} {disabled} onclick={() => onclear(section.id)}>Clear</button>{/if}
+          {#if section.resettable}<button class="button small" type="button" data-testid={`${testId}-${section.id}-reset`} {disabled} onclick={() => onreset(section.id)}>Reset</button>{/if}
         </div>
       </div>
       {#if shown}
@@ -66,7 +66,6 @@
   .settings-row-head { display: grid; grid-template-columns: minmax(0, 1fr) auto 36px; }
   .settings-row-head > * { grid-row: 1; }
   .settings-row-actions { grid-column: 2; display: flex; align-items: center; gap: 4px; }
-  .settings-row-actions > .button { min-height: 28px; padding: 2px 8px; border-radius: var(--radius-md); font-size: var(--font-sm); }
   .settings-row-toggle {
     grid-column: 1 / -1; min-height: 42px; display: grid; grid-template-columns: subgrid; align-items: center; padding: 0;
     border: 0; border-radius: 0; background: transparent; color: var(--text); font-size: var(--font-sm); font-weight: 600; text-align: left; cursor: pointer;

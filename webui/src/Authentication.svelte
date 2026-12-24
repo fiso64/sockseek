@@ -77,11 +77,11 @@
           <label>Username<input class="field" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required readonly={pending} bind:value={username} /></label>
           <label>Password<input class="field" name="password" type="password" autocomplete="current-password" required readonly={pending} bind:value={password} /></label>
           {#if error}<p class="login-error" role="alert">{error}</p>{/if}
-          <button class="button auth-button primary" type="submit" disabled={pending}>{pending ? 'Logging in…' : 'Log in'}</button>
+          <button class="button primary" type="submit" disabled={pending}>{pending ? 'Logging in…' : 'Log in'}</button>
         </form>
       {:else}
         {#if error}<p class="login-error" role="alert">{error}</p>{/if}
-        <button class="button auth-button" type="button" onclick={() => void bootstrap()}>Retry connection</button>
+        <button class="button" type="button" onclick={() => void bootstrap()}>Retry connection</button>
       {/if}
     </section>
   </main>

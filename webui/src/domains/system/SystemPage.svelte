@@ -64,12 +64,12 @@
     </div>
     <div class="page-heading-actions">
       <span class="page-loading">{#if tab === 'status' && statusLoading}<LoadingIndicator compact label="Loading system status" />{/if}</span>
-      <button class="button auth-button" onclick={() => void rescan()} disabled={!canRescanShares(daemon, liveStatus)}
+      <button class="button" onclick={() => void rescan()} disabled={!canRescanShares(daemon, liveStatus)}
         title={sharing?.state === 'Disabled' ? 'Add shared folders under Settings first.' : undefined}>
         <Icon name="refresh" spin={scanning} />{scanning ? 'Scanning…' : 'Rescan shares'}
       </button>
       {#if browserSession.data?.authenticationEnabled}
-        <button class="button auth-button" type="button" onclick={() => void signOut()} disabled={signOutPending}><Icon name="log-out" />Sign out</button>
+        <button class="button" type="button" onclick={() => void signOut()} disabled={signOutPending}><Icon name="log-out" />Sign out</button>
       {/if}
     </div>
   </header>

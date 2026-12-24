@@ -117,7 +117,7 @@
   function date(value: string | null | undefined): string { return value ? new Date(value).toLocaleString() : '—'; }
 </script>
 
-{#if error}<Notice variant="unavailable">{error}<button class="button auth-button" onclick={() => retry++}>Retry</button></Notice>{/if}
+{#if error}<Notice variant="unavailable">{error}<button class="button" onclick={() => retry++}>Retry</button></Notice>{/if}
 {#if sessionError}<Notice variant="unavailable" ondismiss={() => sessionError = null}>{sessionError}</Notice>{/if}
 {#if update}
   <div data-testid="update-notice"><Notice variant="info" ondismiss={() => dismissedUpdate.dismiss(update.version)}>Sockseek {update.version} is available. <a class="text-link" href={update.url} target="_blank" rel="noopener">Release notes</a></Notice></div>

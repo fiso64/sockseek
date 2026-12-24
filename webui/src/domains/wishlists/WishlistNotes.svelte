@@ -51,12 +51,15 @@
     if (!editing) return;
     editing = expanded = false;
     const next = draft.trim();
-    if (next === opened) { draft = ''; return; }
+    draft = '';
+    if (next === opened) return;
     saving = next;
     const saved = await onsave(next);
     saving = null;
-    if (saved) draft = '';
-    else if (!left) editing = true;
+    if (saved || left) return;
+    // Opened again meanwhile, the field has its own text, which leaving it must still save.
+    if (editing) opened = notes;
+    else { draft = next; editing = true; }
   }
   // Leaving the wishlist leaves the field too.
   let left = false;

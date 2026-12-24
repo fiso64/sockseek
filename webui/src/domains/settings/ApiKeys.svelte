@@ -62,7 +62,7 @@
   <section class="panel dim settings-section" aria-labelledby="keys-heading">
     <div class="section-heading key-heading">
       <div><h2 id="keys-heading">API keys</h2><p>Connect the remote CLI or other integrations. Each key grants full access. <ManualLink topic="remoteCli">Remote CLI</ManualLink></p></div>
-      <button class="button auth-button primary" disabled={loading || pending} onclick={() => { name = ''; created = null; error = null; creating = true; }}>Create API key</button>
+      <button class="button primary" disabled={loading || pending} onclick={() => { name = ''; created = null; error = null; creating = true; }}>Create API key</button>
     </div>
     {#if error && !creating && !revoking}<p class="error" role="alert">{error}</p>{/if}
     {#if loading}<LoadingIndicator />
@@ -70,36 +70,38 @@
       <ul aria-label="API keys">
         {#each keys as key (key.id)}
           <li><div><strong>{key.name}</strong><small>{new Date(key.createdAtUtc).toLocaleString()}</small></div>
-            <button class="button auth-button" disabled={pending} aria-label={`Revoke ${key.name}`} onclick={() => { error = null; revoking = key; }}>Revoke</button></li>
+            <button class="button" disabled={pending} aria-label={`Revoke ${key.name}`} onclick={() => { error = null; revoking = key; }}>Revoke</button></li>
         {/each}
       </ul>
     {:else if !error}<EmptyState class="inline-empty-state" title="No API keys yet" />{/if}
   </section>
 
 {#if creating}
-  <Modal title={created ? 'Save your API key' : 'Create API key'} compact locked={pending} onclose={() => { creating = false; created = null; error = null; }}>
+  <Modal title={created ? 'Save your API key' : 'Create API key'} compact locked={pending} {error} onclose={() => { creating = false; created = null; error = null; }}>
     {#if created}
-      <div class="key-secret">
-        <p>This key is shown only once. Save it before closing this dialog.</p>
-        <label>API key<input class="field auth-input" readonly value={created.secret} onfocus={event => event.currentTarget.select()} /></label>
-        <div class="key-actions"><button class="button auth-button" onclick={() => void copy()}>Copy key</button><span role="status">{copyNotice}</span></div>
-      </div>
+      <p>This key is shown only once. Save it before closing this dialog.</p>
+      <label>API key<input class="field auth-input" readonly value={created.secret} onfocus={event => event.currentTarget.select()} /></label>
     {:else}
-      <form onsubmit={create}>
+      <form id="create-api-key" onsubmit={create}>
         <label>Name<input class="field auth-input" required maxlength="200" placeholder="Laptop CLI" bind:value={name} /></label>
-        {#if error}<p class="error" role="alert">{error}</p>{/if}
-        <button class="button auth-button primary" type="submit" disabled={pending || !name.trim()} aria-keyshortcuts="Control+Enter">Create key</button>
       </form>
     {/if}
+    {#snippet actions()}
+      {#if created}
+        <span class="copy-notice" role="status">{copyNotice}</span>
+        <button class="button" onclick={() => void copy()}>Copy key</button>
+      {:else}
+        <button class="button primary" type="submit" form="create-api-key" disabled={pending || !name.trim()} aria-keyshortcuts="Control+Enter">Create key</button>
+      {/if}
+    {/snippet}
   </Modal>
 {/if}
 {#if revoking}
-  <Modal title="Revoke API key" compact locked={pending} onclose={() => { revoking = null; error = null; }}>
-    <div class="key-secret">
-      <p>Revoke “{revoking.name}”? Its clients will lose access.</p>
-      {#if error}<p class="error" role="alert">{error}</p>{/if}
-      <button class="button auth-button" disabled={pending} onclick={() => void revoke()} aria-keyshortcuts="Control+Enter">Revoke key</button>
-    </div>
+  <Modal title="Revoke API key" compact locked={pending} {error} onclose={() => { revoking = null; error = null; }}>
+    <p>Revoke “{revoking.name}”? Its clients will lose access.</p>
+    {#snippet actions()}
+      <button class="button primary danger" disabled={pending} onclick={() => void revoke()} aria-keyshortcuts="Control+Enter">Revoke key</button>
+    {/snippet}
   </Modal>
 {/if}
 
@@ -117,10 +119,7 @@
   li:last-child { padding-bottom: 0; }
   strong { font-weight: 500; }
   small { display: block; margin-top: 4px; color: var(--muted); font-size: var(--font-sm); }
-  form, .key-secret { display: grid; gap: 12px; font-size: var(--font-md); }
-  .key-secret p { margin: 0; }
-  form > button, .key-secret > button { justify-self: end; }
-  .key-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; color: var(--muted); }
+  .copy-notice { color: var(--muted); font-size: var(--font-md); }
   label { display: grid; gap: 6px; font-size: var(--font-md); }
   input { width: 100%; min-height: 36px; padding: 8px 12px; font-size: var(--font-base); }
   .error { margin: 0; color: var(--danger); }

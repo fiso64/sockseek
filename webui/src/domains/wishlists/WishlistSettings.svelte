@@ -101,7 +101,7 @@
   });
 </script>
 
-<Modal title={saved ? name.trim() || saved.name : 'New wishlist'} heading={saved ? title : undefined} top flush focusField={!saved} locked={busy} {onclose}>
+<Modal title={saved ? name.trim() || saved.name : 'New wishlist'} heading={saved ? title : undefined} top flush focusField={!saved} locked={busy} error={error?.message} {onclose}>
   <div class="wishlist-settings" class:new={!saved} data-testid="wishlist-settings">
     {#if !saved}
       <label class="wishlist-settings-name"><span>Name</span><input class="field" type="text" data-testid="wishlist-name" bind:value={name} use:focusOnMount /></label>
@@ -149,19 +149,17 @@
         </SettingsRows>
       {/if}
     </div>
-    <!-- Outside what scrolls, so that a refused save always says why. -->
-    {#if error}<p class="mutation-status rejected wishlist-settings-error" role="alert">{error.message}</p>{/if}
-    <footer class="wishlist-settings-footer">
-      {#if wishlist && confirmingDelete}
-        <span class="wishlist-settings-confirm">Delete this wishlist and its items?</span>
-        <button type="button" class="button action-button" disabled={busy} onclick={() => (confirmingDelete = false)}>Cancel</button>
-        <button type="button" class="button primary danger action-button" data-testid="wishlist-delete-confirm" disabled={busy} onclick={() => void remove()}>Delete wishlist</button>
-      {:else}
-        {#if wishlist}<button type="button" class="button quiet danger action-button" data-testid="wishlist-delete" disabled={busy} onclick={() => (confirmingDelete = true)}>Delete wishlist</button>{/if}
-        <button type="button" class="button primary action-button" data-testid="wishlist-save" aria-keyshortcuts="Control+Enter" disabled={busy || !name.trim()} onclick={() => void save()}>{wishlist ? 'Save' : 'Create wishlist'}</button>
-      {/if}
-    </footer>
   </div>
+  {#snippet actions()}
+    {#if wishlist && confirmingDelete}
+      <span class="wishlist-settings-confirm">Delete this wishlist and its items?</span>
+      <button type="button" class="button" disabled={busy} onclick={() => (confirmingDelete = false)}>Cancel</button>
+      <button type="button" class="button primary danger" data-testid="wishlist-delete-confirm" disabled={busy} onclick={() => void remove()}>Delete wishlist</button>
+    {:else}
+      {#if wishlist}<button type="button" class="button quiet danger wishlist-settings-delete" data-testid="wishlist-delete" disabled={busy} onclick={() => (confirmingDelete = true)}>Delete wishlist</button>{/if}
+      <button type="button" class="button primary" data-testid="wishlist-save" aria-keyshortcuts="Control+Enter" disabled={busy || !name.trim()} onclick={() => void save()}>{wishlist ? 'Save' : 'Create wishlist'}</button>
+    {/if}
+  {/snippet}
 </Modal>
 
 <!-- The switch is the keyboard control; the row is a larger target for the pointer. -->

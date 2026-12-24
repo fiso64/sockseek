@@ -26,17 +26,14 @@
   }
 </script>
 
-<Modal title="Wrong download" compact locked={busy} {onclose}>
-  <div class="wrong-download" data-testid="wrong-download">
-    <p><strong>{title}</strong> {wishlistItem ? 'goes back on the wishlist and is searched for and downloaded again.' : 'is searched for and downloaded again.'}</p>
-    <p class="wrong-download-note">The peer it came from is banned for this {wishlistItem ? 'item' : 'download'}.
-      {#if onedit}To rule out other wrong matches, edit {wishlistItem ? 'the item’s filtering' : 'the options'} first.{/if}</p>
-    <label class="config-check"><input type="checkbox" data-testid="wrong-download-delete" bind:checked={deleteFiles} /> Also delete the downloaded files</label>
-    {#if error}<p class="mutation-status rejected" role="alert">{error.message}</p>{/if}
-    <div class="wrong-download-actions">
-      <button type="button" class="button action-button" disabled={busy} onclick={onclose}>Cancel</button>
-      {#if onedit}<button type="button" class="button action-button" data-testid="wrong-download-edit" disabled={busy} onclick={() => onedit(deleteFiles)}>{wishlistItem ? 'Edit filtering first…' : 'Edit options first…'}</button>{/if}
-      <button type="button" class="button primary action-button" data-testid="wrong-download-confirm" aria-keyshortcuts="Control+Enter" disabled={busy} onclick={() => void searchAgain()}>Download again</button>
-    </div>
-  </div>
+<Modal title="Wrong download" compact locked={busy} error={error?.message} {onclose}>
+  <p><strong>{title}</strong> {wishlistItem ? 'goes back on the wishlist and is searched for and downloaded again.' : 'is searched for and downloaded again.'}</p>
+  <p>The peer it came from is banned for this {wishlistItem ? 'item' : 'download'}.
+    {#if onedit}To rule out other wrong matches, edit {wishlistItem ? 'the item’s filtering' : 'the options'} first.{/if}</p>
+  <label class="config-check"><input type="checkbox" data-testid="wrong-download-delete" bind:checked={deleteFiles} /> Also delete the downloaded files</label>
+  {#snippet actions()}
+    <button type="button" class="button" disabled={busy} onclick={onclose}>Cancel</button>
+    {#if onedit}<button type="button" class="button" data-testid="wrong-download-edit" disabled={busy} onclick={() => onedit(deleteFiles)}>{wishlistItem ? 'Edit filtering first…' : 'Edit options first…'}</button>{/if}
+    <button type="button" class="button primary" data-testid="wrong-download-confirm" aria-keyshortcuts="Control+Enter" disabled={busy} onclick={() => void searchAgain()}>Download again</button>
+  {/snippet}
 </Modal>

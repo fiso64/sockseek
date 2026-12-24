@@ -36,7 +36,7 @@
   const failed = (cause: unknown) => cause instanceof Error ? cause : new Error(String(cause));
 </script>
 
-<MenuButton label={added ? `Added to ${added}` : 'Add to a wishlist'} text={added ? 'Added' : 'Wishlist'} icon={added ? 'check' : 'bookmark'} class="button action-button collapse-narrow"
+<MenuButton label={added ? `Added to ${added}` : 'Add to a wishlist'} text={added ? 'Added' : 'Wishlist'} icon={added ? 'check' : 'bookmark'} class="button collapse-narrow"
   menuClass="add-to-wishlist-menu" testId="add-to-wishlist" {disabled} onopen={load}>
   {#snippet children(close)}
     {#if !wishlists}

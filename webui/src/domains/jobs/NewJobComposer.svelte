@@ -501,7 +501,7 @@
             <div class="new-job-settings-heading">
               <h3 id="new-job-settings-title" class="new-job-settings-title">Settings</h3>
               <div class="new-job-settings-actions quiet-buttons">
-                {#if settingsResettable}<button class="button" type="button" data-testid="new-job-settings-reset" disabled={!sessions || Boolean(settingsError)} onclick={resetSettings}>Reset</button>{/if}
+                {#if settingsResettable}<button class="button small" type="button" data-testid="new-job-settings-reset" disabled={!sessions || Boolean(settingsError)} onclick={resetSettings}>Reset</button>{/if}
                 <ProfilePicker value={profileNames} applied={appliedProfiles} disabled={Boolean(preview.committing)} onchange={selectProfiles} quiet />
               </div>
             </div>
@@ -538,7 +538,7 @@
           <header class="new-job-settings-heading">
             <h3 class="new-job-settings-title">Review</h3>
             <div class="new-job-settings-actions quiet-buttons">
-              <button class="button" type="button" data-testid="new-job-selection-toggle" disabled={review.awaitingExcluded} onclick={() => review.toggleAll()}>{review.all ? 'Deselect all' : 'Select all'}</button>
+              <button class="button small" type="button" data-testid="new-job-selection-toggle" disabled={review.awaitingExcluded} onclick={() => review.toggleAll()}>{review.all ? 'Deselect all' : 'Select all'}</button>
             </div>
           </header>
           <section class="new-job-preview">
@@ -556,26 +556,26 @@
             : review.selectedCount ? `${review.selectedCount} wanted${left > 0 ? ` · ${left} excluded` : ''} · ${later} are added`
             : artistSource ? 'New releases only' : 'New additions only'}</span>
           <div class="new-job-footer-actions">
-            <button type="button" class="button new-job-review-button" disabled={!valid || busy} onclick={() => plan(false)}>Review again</button>
-            <button type="button" class="button primary new-job-start-button" data-testid="wishlist-item-save" aria-keyshortcuts="Control+Enter" disabled={!committable || busy || review.awaitingExcluded} onclick={() => void saveReviewed()}><span>{target.itemId ? 'Save' : 'Add to wishlist'}</span><kbd class="button-shortcut" aria-hidden="true">Ctrl+Enter</kbd></button>
+            <button type="button" class="button" disabled={!valid || busy} onclick={() => plan(false)}>Review again</button>
+            <button type="button" class="button primary" data-testid="wishlist-item-save" aria-keyshortcuts="Control+Enter" disabled={!committable || busy || review.awaitingExcluded} onclick={() => void saveReviewed()}><span>{target.itemId ? 'Save' : 'Add to wishlist'}</span><kbd class="button-shortcut" aria-hidden="true">Ctrl+Enter</kbd></button>
           </div>
         {:else if target}
           <span class="new-job-footer-status" role="status">{preview.loading ? 'Planning…' : ''}</span>
           <div class="new-job-footer-actions">
-            {#if draft.choice !== 'song' && draft.choice !== 'album'}<button type="button" class="button new-job-review-button" data-testid="wishlist-item-review" disabled={!valid || busy} onclick={() => plan(false)}>Review</button>{/if}
-            <button type="button" class="button primary new-job-start-button" data-testid="wishlist-item-save" aria-keyshortcuts="Control+Enter" disabled={!valid || busy} onclick={() => plan(true)}><span>{target.itemId ? 'Save' : 'Add to wishlist'}</span><kbd class="button-shortcut" aria-hidden="true">Ctrl+Enter</kbd></button>
+            {#if draft.choice !== 'song' && draft.choice !== 'album'}<button type="button" class="button" data-testid="wishlist-item-review" disabled={!valid || busy} onclick={() => plan(false)}>Review</button>{/if}
+            <button type="button" class="button primary" data-testid="wishlist-item-save" aria-keyshortcuts="Control+Enter" disabled={!valid || busy} onclick={() => plan(true)}><span>{target.itemId ? 'Save' : 'Add to wishlist'}</span><kbd class="button-shortcut" aria-hidden="true">Ctrl+Enter</kbd></button>
           </div>
         {:else if preview.summary}
           <span class="new-job-footer-status">{review.selectedCount} selected</span>
           <div class="new-job-footer-actions">
-            <button type="button" class="button new-job-review-button" disabled={!valid || busy} onclick={() => plan(false)}>Review again</button>
-            <button type="button" class="button primary new-job-start-button" aria-keyshortcuts="Control+Enter" disabled={!committable || !review.selectedCount || busy} onclick={startReviewed}><span>{preview.committing ? 'Starting…' : `Start ${review.selectedCount} ${review.selectedCount === 1 ? 'job' : 'jobs'}`}</span><kbd class="button-shortcut" aria-hidden="true">Ctrl+Enter</kbd></button>
+            <button type="button" class="button" disabled={!valid || busy} onclick={() => plan(false)}>Review again</button>
+            <button type="button" class="button primary" aria-keyshortcuts="Control+Enter" disabled={!committable || !review.selectedCount || busy} data-testid="new-job-start" onclick={startReviewed}><span>{preview.committing ? 'Starting…' : `Start ${review.selectedCount} ${review.selectedCount === 1 ? 'job' : 'jobs'}`}</span><kbd class="button-shortcut" aria-hidden="true">Ctrl+Enter</kbd></button>
           </div>
         {:else}
           <span class="new-job-footer-status" role="status">{preview.loading ? 'Planning…' : ''}</span>
           <div class="new-job-footer-actions">
-            <button type="button" class="button new-job-review-button" disabled={!valid || busy} onclick={() => plan(false)}>Review</button>
-            <button type="button" class="button primary new-job-start-button" aria-keyshortcuts="Control+Enter" disabled={!valid || busy} onclick={() => plan(true)}><span>Start</span><kbd class="button-shortcut" aria-hidden="true">Ctrl+Enter</kbd></button>
+            <button type="button" class="button" data-testid="new-job-review" disabled={!valid || busy} onclick={() => plan(false)}>Review</button>
+            <button type="button" class="button primary" aria-keyshortcuts="Control+Enter" disabled={!valid || busy} data-testid="new-job-start" onclick={() => plan(true)}><span>Start</span><kbd class="button-shortcut" aria-hidden="true">Ctrl+Enter</kbd></button>
           </div>
         {/if}
       </footer>

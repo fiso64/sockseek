@@ -93,7 +93,7 @@
   loadPage: onloadmore,
 }}>
   {#snippet summaryLine()}{#if summary}<span class="page-summary" data-testid="page-summary">{summary}</span>{/if}{/snippet}
-  {#snippet newJob()}<button type="button" data-testid="new-job" class="button tinted action-button new-job-button" onclick={onnew}><span>+</span> Automatic download</button>{/snippet}
+  {#snippet newJob()}<button type="button" data-testid="new-job" class="button tinted new-job-button" onclick={onnew}><span>+</span> Automatic download</button>{/snippet}
   {#if tab === 'downloads'}
     <header class="page-heading jobs-list-heading">
       <div class="page-heading-title">

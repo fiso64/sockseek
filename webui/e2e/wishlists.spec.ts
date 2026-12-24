@@ -35,7 +35,7 @@ test('adds an item to a wishlist, downloads it and searches again after a wrong 
   const wrong = await (await marked).json() as Schema<'WrongDownloadResponseDto'>;
   expect(wrong.bannedUsername).toBeTruthy();
   expect(wrong.deletedFileCount).toBe(1);
-  await expect(page.getByTestId('wrong-download')).toHaveCount(0);
+  await expect(page.getByTestId('wrong-download-confirm')).toHaveCount(0);
   const items = await (await page.request.get(`/api/wishlists/${wrong.wishlistId}/items`)).json() as Schema<'WishlistItemDto'>[];
   expect(items[0]!.request.job.downloadSettings?.search?.necessaryCond?.bannedUsers?.append).toContain(wrong.bannedUsername);
 
@@ -173,6 +173,16 @@ test('notes are edited in place, and text that could not be saved is kept', asyn
   await field.press('Control+Enter');
   await expect(page.getByRole('alert')).toBeVisible();
   await expect(field).toHaveValue('kept');
+  // The field can be opened again before the daemon has answered, and keeps its text when it does.
+  let answer = () => {};
+  const answered = new Promise<void>(resolve => { answer = resolve; });
+  await page.route('**/api/wishlists/*/notes', async route => { await answered; await route.continue(); }, { times: 1 });
+  const saved = page.waitForResponse(response => response.url().endsWith('/notes'));
+  await field.press('Control+Enter');
+  await expect(notes).toHaveText('kept');
+  await notes.click();
+  answer();
+  await saved;
   await field.press('Control+Enter');
   await expect(notes).toHaveText('kept');
   // A field that was only opened does not put back what was changed elsewhere meanwhile.

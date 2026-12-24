@@ -406,7 +406,7 @@
       {:else if !wishlists.length}
         <div class="wishlist-invitation">
           <EmptyState class="" title="No wishlists yet" detail="A wishlist keeps looking for music that nobody shares yet, and gets it once someone does." />
-          <button type="button" class="button tinted action-button new-job-button" data-testid="wishlist-new" disabled={!connected}
+          <button type="button" class="button tinted new-job-button" data-testid="wishlist-new" disabled={!connected}
             onclick={() => (settings = { wishlist: null })}><span>+</span> New wishlist</button>
         </div>
       {:else if selected}
@@ -426,12 +426,12 @@
             <span class="wishlist-add-button">{@render add()}</span>
           {/if}
           <div class="wishlist-heading-actions quiet-buttons">
-            <button type="button" class="button action-button wishlist-run-button" data-testid="wishlist-run" disabled={!connected || running === selectedId || !selected.itemCount} onclick={() => void runNow()}>Run now</button>
+            <button type="button" class="button wishlist-run-button" data-testid="wishlist-run" disabled={!connected || running === selectedId || !selected.itemCount} onclick={() => void runNow()}>Run now</button>
             <!-- Pressing it leaves the focus in the field, which would otherwise close before the click and be opened again. -->
-            <button type="button" class="button action-button wishlist-settings-button" data-testid="wishlist-notes-edit" aria-label={selected.notes ? 'Edit notes' : 'Add notes'}
+            <button type="button" class="button wishlist-settings-button" data-testid="wishlist-notes-edit" aria-label={selected.notes ? 'Edit notes' : 'Add notes'}
               title={selected.notes ? 'Edit notes' : 'Add notes'} aria-pressed={editingNotes} disabled={!connected && !editingNotes}
               onmousedown={(event) => event.preventDefault()} onclick={() => notesEditor?.toggle()}><Icon name="pencil" /></button>
-            <button type="button" class="button action-button wishlist-settings-button" data-testid="wishlist-settings-open" aria-label="Wishlist settings" title="Wishlist settings"
+            <button type="button" class="button wishlist-settings-button" data-testid="wishlist-settings-open" aria-label="Wishlist settings" title="Wishlist settings"
               disabled={!connected} onclick={() => (settings = { wishlist: selected })}><Icon name="settings" /></button>
           </div>
         </header>

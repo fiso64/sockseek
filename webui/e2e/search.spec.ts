@@ -1365,7 +1365,7 @@ test('manual-search auto-profiles set per-mode search defaults and leave automat
     await expect(dialog.getByLabel('Min bitrate kbps'), type).toHaveValue('');
   }
   await dialog.getByPlaceholder('Album title…').fill('Fixture album');
-  await dialog.locator('.new-job-start-button').click();
+  await dialog.getByTestId('new-job-start').click();
   await daemon.command('wait-search-started');
   expect(daemon.logs()).toContain('E2E_METRIC search-timeout-ms=3200 response-limit=250');
 });

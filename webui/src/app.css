@@ -22,7 +22,6 @@ body { margin: 0; min-width: 320px; background: var(--bg); color: var(--text); }
 button, input, select, textarea { font: inherit; }
 button { color: inherit; }
 button, select { cursor: pointer; }
-.auth-button { min-height: 36px; padding: 6px 12px; border-radius: var(--radius-md); font-size: var(--font-md); font-weight: 600; }
 .auth-input { border-radius: var(--radius-md); }
 
 input[type="number"] { appearance: textfield; -moz-appearance: textfield; }
@@ -309,12 +308,7 @@ input[type="number"]::-webkit-inner-spin-button { appearance: none; -webkit-appe
   border-radius: var(--radius-md);
   font-size: var(--font-sm);
 }
-.chat-add-row button {
-  height: 32px;
-  padding: 0 8px;
-  border-radius: var(--radius-md);
-  font-size: var(--font-xs);
-}
+.chat-add-row button { height: 32px; }
 .list-detail-rows { display: grid; gap: 2px; }
 .chat-sidebar-empty { margin: 2px 8px 0; color: var(--faint); font-size: var(--font-sm); }
 .list-detail-row {
@@ -635,7 +629,7 @@ a.linkified { padding-block: 2px; }
 .wishlists-layout { padding-top: 30px; }
 .wishlists-layout.empty { grid-template-columns: minmax(0, 1fr); }
 .wishlists-layout.empty .list-detail-sidebar { display: none; }
-.wishlist-new-button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; margin-top: 6px; padding: 0 10px; border-radius: var(--radius-md); font-size: var(--font-sm); font-weight: 500; text-align: left; }
+.wishlist-new-button { justify-content: flex-start; gap: 8px; width: 100%; margin-top: 6px; padding: 0 10px; }
 /* The bar opens where its button was, beside the actions; its suggestions open over the items, as wide as it is. */
 .wishlist-add-bar { position: relative; z-index: 22; flex: 0 1 600px; min-width: 0; }
 .wishlist-add-bar .search-controls-row { height: 32px; border-radius: var(--radius-md); }
@@ -646,7 +640,7 @@ a.linkified { padding-block: 2px; }
 .wishlist-add-bar .search-settings-button::before { top: 7px; bottom: 7px; }
 .wishlist-add-bar .search-settings-button .settings-disclosure-customized { top: 5px; right: 5px; }
 .wishlist-add-button { flex: none; display: flex; }
-.wishlist-add-button .button { height: 32px; min-height: 32px; }
+.wishlist-add-button .button { height: 32px; }
 .wishlist-new-button > span { font-size: var(--font-lg); line-height: 1; }
 .wishlist-settings-button { width: 36px; padding: 0; --app-icon-size: 18px; }
 .wishlist-back-button, .wishlists-phone-heading, .searches-view-tabs { display: none; }
@@ -659,7 +653,6 @@ a.linkified { padding-block: 2px; }
 .wishlist-item-menu .submenu-panel .menu-item { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The settings scroll; the footer stays under them. */
 .wishlist-settings { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.wishlist-settings-error { flex: none; padding: 10px 16px 0; font-size: var(--font-sm); margin: 0; overflow-wrap: anywhere; }
 .wishlist-settings-name { flex: none; display: grid; gap: 6px; padding: 16px 16px 0; color: var(--muted); font-size: var(--font-sm); }
 .wishlist-settings-name .field { width: 100%; min-height: 36px; padding: 6px 12px; font-size: var(--font-md); }
 .wishlist-settings-panel { min-height: 0; overflow-y: auto; overscroll-behavior: contain; flex: 1; display: grid; grid-auto-rows: max-content; align-content: start; gap: 12px; padding: 16px; }
@@ -674,14 +667,9 @@ a.linkified { padding-block: 2px; }
 .wishlist-settings .setting-rows > .wishlist-export { grid-template-columns: minmax(0, 1fr); }
 .wishlist-export .field { width: 100%; min-height: 34px; padding: 4px 10px; }
 .setting-rows .wishlist-export-error { color: var(--danger); }
-.wishlist-settings-footer { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--panel-border); }
-.wishlist-settings-footer > .danger:first-child { margin-right: auto; }
-.wishlist-settings-confirm { margin-right: auto; color: var(--muted); font-size: var(--font-sm); }
-.wrong-download { display: grid; gap: 14px; padding: 0 4px 4px; }
-.wrong-download p { margin: 0; }
-.wrong-download-note, .new-job-wrong-note { color: var(--muted); }
-.new-job-wrong-note { margin: 0; font-size: var(--font-sm); }
-.wrong-download-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.wishlist-settings-delete { margin-right: auto; }
+.wishlist-settings-confirm { flex: 1 1 0; min-width: 0; color: var(--muted); font-size: var(--font-sm); }
+.new-job-wrong-note { margin: 0; color: var(--muted); font-size: var(--font-sm); }
 @media (max-width: 640px) {
   .wishlists-layout:not(.detail-open, .empty) .wishlist-items { display: none; }
   .wishlists-layout { padding-top: 0; }
@@ -690,7 +678,7 @@ a.linkified { padding-block: 2px; }
   .wishlists-page .wishlist-items { margin-right: 0; padding: 12px 12px 24px; }
   .wishlists-phone-heading { display: flex; margin: 4px 4px 12px; }
   .searches-view-tabs { display: flex; }
-  .wishlist-back-button { display: grid; flex: none; place-items: center; width: 36px; height: 36px; margin-left: -8px; padding: 0; }
+  .wishlist-back-button { display: grid; flex: none; place-items: center; width: 36px; height: 36px; margin-left: -8px; padding: 0; --app-icon-size: 20px; }
   /* The Wishlists entry is a view of Searches here, not a tab of its own. */
   .sidebar-nav [data-page="wishlists"] { display: none; }
   .wishlist-heading { flex-wrap: wrap; gap: 4px; }
@@ -971,7 +959,7 @@ a.linkified { padding-block: 2px; }
 .search-index-title small { font-variant-numeric: tabular-nums; }
 .search-index .config-check { margin-top: 0; }
 .search-index .config-check + p { margin: 2px 0 0 21px; }
-.search-index .button { justify-self: start; padding: 6px 12px; }
+.search-index .button { justify-self: start; }
 .search-index-progress { height: 6px; }
 @media (max-width: 640px) {
   .search-index-choices { grid-template-columns: minmax(0, 1fr); }
@@ -1015,8 +1003,10 @@ a.linkified { padding-block: 2px; }
 .search-condition-pill [data-action="remove-condition"] { position: relative; z-index: 1; }
 .search-condition-pill [data-action="remove-condition"]::before { content: ''; position: absolute; inset: -8px -9px -8px -7px; }
 .search-condition-pill button {
+  height: auto;
   border: 0;
   padding: 0;
+  font: inherit;
   line-height: 1;
 }
 
@@ -1110,8 +1100,7 @@ body:has(.floating-selection-actions) .search-config-popover.docked { --docked-m
 .search-config-flow .format-control-row { flex-wrap: wrap; gap: 2px; }
 .search-config-flow .format-buttons { display: contents; }
 .search-config-flow :is(.format-buttons button, .format-view-button) {
-  min-height: 28px; margin: 0; padding: 2px 8px; border-color: transparent; border-radius: var(--radius-md);
-  background: transparent; background-image: none; box-shadow: none; color: var(--muted); font-size: var(--font-sm);
+  margin: 0; border-color: transparent; background: transparent; background-image: none; box-shadow: none; color: var(--muted);
 }
 .search-config-flow :is(.format-buttons button, .format-view-button):hover:not(:disabled) { border-color: transparent; background: var(--surface-subtle); color: var(--text); }
 .search-config-flow .format-buttons button.active,
@@ -1125,13 +1114,6 @@ body:has(.floating-selection-actions) .search-config-popover.docked { --docked-m
   gap: 8px;
 }
 .format-buttons { display: flex; flex: 1; flex-wrap: wrap; gap: 4px; }
-.format-buttons button,
-.format-view-button {
-  min-height: 32px; padding: 4px 8px;
-  border-radius: var(--radius-md);
-  font-size: var(--font-sm);
-  white-space: nowrap;
-}
 .format-view-button { margin-left: auto; }
 .custom-format-row,
 .required-track-row {
@@ -1151,12 +1133,6 @@ body:has(.floating-selection-actions) .search-config-popover.docked { --docked-m
   min-height: 36px; font-size: var(--font-md);
 }
 .config-grid select { padding-right: 30px; }
-.custom-format-row button,
-.required-track-row button {
-  padding: 0 12px;
-  border-radius: var(--radius-md);
-  font-size: var(--font-sm);
-}
 .config-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1198,21 +1174,13 @@ body:has(.floating-selection-actions) .search-config-popover.docked { --docked-m
   gap: 4px;
   margin-top: 6px;
 }
-.required-track-pills button {
-  padding: 4px 8px;
-  border-radius: 999px;
-  font-size: var(--font-sm);
-}
+/* Long titles wrap. */
+.required-track-pills button { height: auto; min-height: 28px; border-radius: 999px; white-space: normal; }
 .config-stack { display: grid; gap: 8px; width: 100%; }
 .config-stack label { width: 100%; }
 .config-stack input { margin-left: 0; }
 .search-config-header-tools { display: flex; align-items: center; justify-content: flex-end; margin-inline-start: auto; }
 .search-config-actions { display: flex; }
-.search-config-header-tools .button {
-  min-height: 32px; padding: 6px 8px;
-  border-radius: var(--radius-md);
-  font-size: var(--font-sm);
-}
 
 
 @media (max-width: 640px) {
@@ -1226,7 +1194,6 @@ body:has(.floating-selection-actions) .search-config-popover.docked { --docked-m
 .overview-page { padding-bottom: 48px; }
 .overview-range-control { display: flex; align-items: center; gap: 8px; }
 .page-heading-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.page-heading-actions > .button { display: inline-flex; align-items: center; gap: 6px; --app-icon-size: 16px; }
 @media (max-width: 640px) {
   .page-heading-actions { gap: 6px; }
   .page-heading-actions > .button { padding-inline: 6px; gap: 4px; }
@@ -1450,7 +1417,7 @@ body:has(.floating-selection-actions) .search-config-popover.docked { --docked-m
   justify-self: center;
   display: grid;
   place-items: center;
-  border-radius: var(--radius-md);
+  padding: 0;
 }
 /* Row actions recede until the row is in play, like transfer row actions. */
 @media (hover: hover) {
@@ -1519,26 +1486,12 @@ body:has(.floating-selection-actions) .search-config-popover.docked { --docked-m
   .detail-heading-title h1 { font-size: var(--font-2xl); }
   .detail-heading-actions { gap: 4px; }
 }
-/* Icon-and-label actions in page and card headers share one size across tabs.
-   `collapse-narrow` keeps only the icon on phones. */
-.action-button {
-  --app-icon-size: 16px;
-  height: 36px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 0 12px;
-  border-radius: var(--radius-md);
-  font-size: var(--font-sm);
-  font-weight: 500;
-  white-space: nowrap;
-}
 .icon-button {
   width: 36px;
   height: 36px;
   display: grid;
   place-items: center;
+  padding: 0;
   border-radius: var(--radius-md);
 }
 .back-button { width: 36px; height: 36px; }
@@ -1581,7 +1534,7 @@ body:has(.floating-selection-actions) .search-config-popover.docked { --docked-m
   height: 36px;
   display: grid;
   place-items: center;
-  border-radius: var(--radius-md);
+  padding: 0;
 }
 .size-direction-button svg { transition: transform 120ms ease; }
 .size-direction-button svg:not(.ascending) { transform: rotate(180deg); }
@@ -1696,7 +1649,7 @@ body:has(.floating-selection-actions) .search-config-popover.docked { --docked-m
 }
 .result-tier-misses { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; color: var(--text); }
 .result-tier-misses li { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.result-tier-misses button { flex: none; padding: 2px; color: var(--faint); --app-icon-size: 15px; }
+.result-tier-misses button { flex: none; height: auto; padding: 2px; color: var(--faint); --app-icon-size: 15px; }
 .result-tier-misses button:hover { color: var(--text); }
 
 
@@ -2036,8 +1989,9 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
 }
 
 @media (max-width: 640px) {
-  .action-button.collapse-narrow > span { display: none; }
-  .action-button.collapse-narrow { width: 36px; padding: 0; }
+  /* Icon-and-label actions keep only the icon. */
+  .button.collapse-narrow > span { display: none; }
+  .button.collapse-narrow { width: 36px; padding: 0; }
   /* The number and the status stack at the right of the title and its line. */
   .search-history-open {
     display: grid; grid-template-columns: 45px minmax(0, 1fr) auto; gap: 2px 12px; padding-left: 12px;
@@ -2925,7 +2879,7 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
 .resource-state-notice.expired .resource-state-dot,
 .resource-state-notice.pruned .resource-state-dot,
 .resource-state-notice.offline .resource-state-dot { background: var(--danger); }
-.resource-state-notice button { margin-left: auto; min-height: 28px; padding: 0 8px; border-radius: var(--radius-md); }
+.resource-state-notice button { margin-left: auto; }
 .resource-state-notice.blocking {
   width: min(520px, 100%);
   display: grid;
@@ -2948,7 +2902,6 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
 .resource-state-notice.blocking button { margin-left: 0; }
 
 .load-more-row { display: flex; justify-content: center; padding: 12px 0 4px; }
-.load-more-row button { min-height: 32px; padding: 0 12px; border-radius: var(--radius-md); font-size: var(--font-sm); }
 
 .app-notifications {
   position: fixed;
@@ -3190,13 +3143,6 @@ body:has(.floating-selection-actions) .app-notifications { bottom: calc(clamp(20
 .group-option-step { width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border-radius: var(--radius-md); }
 .group-option-step svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .group-option-step:disabled { opacity: .4; }
-.group-options-button {
-  min-height: 28px;
-  padding: 4px 8px;
-  border-radius: var(--radius-md);
-  font-size: var(--font-xs);
-  font-weight: 500;
-}
 .group-options-modal {
   position: fixed;
   inset: 0;
@@ -3242,7 +3188,7 @@ body:has(.floating-selection-actions) .app-notifications { bottom: calc(clamp(20
   height: 32px;
   display: grid;
   place-items: center;
-  border-radius: var(--radius-md);
+  padding: 0;
   font-size: var(--font-lg);
 }
 .group-options-list {
@@ -3268,14 +3214,7 @@ body:has(.floating-selection-actions) .app-notifications { bottom: calc(clamp(20
 }
 .group-option-toolbar .group-peer-summary { justify-content: flex-start; }
 .group-option-toolbar .group-peer-username { max-width: 260px; }
-.group-use-option {
-  min-height: 32px;
-  margin-left: auto;
-  padding: 4px 12px;
-  border-radius: var(--radius-md);
-  font-size: var(--font-xs);
-  font-weight: 600;
-}
+.group-use-option { margin-left: auto; }
 .group-option-card-wrap {
   position: relative;
   min-width: 0;
@@ -3414,7 +3353,6 @@ body:has(.floating-selection-actions) .app-notifications { bottom: calc(clamp(20
 .new-job-settings-title { margin: 10px 0 8px; font-size: var(--font-base); font-weight: 600; }
 .new-job-settings-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .new-job-settings-actions { display: flex; align-items: center; gap: 4px; }
-.new-job-settings-actions > .button { min-height: 32px; padding: 4px 8px; border-radius: var(--radius-md); font-size: var(--font-sm); }
 .search-config-header .search-config-close { margin-left: 0; }
 .new-job-footer {
   flex-shrink: 0;
@@ -3430,18 +3368,6 @@ body:has(.floating-selection-actions) .app-notifications { bottom: calc(clamp(20
 }
 .new-job-footer-status { min-width: 0; color: var(--muted); font-size: var(--font-xs); }
 .new-job-footer-actions { margin-left: auto; display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
-.new-job-review-button {
-  min-height: 36px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 6px 16px;
-  border-radius: var(--radius-md);
-  font-size: var(--font-md);
-  white-space: nowrap;
-}
-.new-job-review-button { font-weight: 600; }
 
 .new-job-drop-zone {
   border-style: dashed;
@@ -3483,18 +3409,6 @@ body:has(.floating-selection-actions) .app-notifications { bottom: calc(clamp(20
 .job-preview-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-sm); font-weight: 500; }
 .job-preview-details { display: flex; align-items: center; gap: 4px; min-width: 0; max-width: min(45vw, 360px); color: var(--muted); font-size: var(--font-xs); white-space: nowrap; }
 .job-preview-error { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--danger); }
-.new-job-start-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 36px;
-  min-width: 76px;
-  padding: 6px 16px;
-  border-radius: var(--radius-md);
-  font-size: var(--font-md);
-  font-weight: 600;
-}
 
 .automatic-history-row { grid-template-columns: minmax(0, 1fr) 48px; }
 .automatic-history-open { width: 100%; }
@@ -3536,7 +3450,7 @@ body:has(.floating-selection-actions) .app-notifications { bottom: calc(clamp(20
 .job-source-summary .available { color: var(--success); }
 .job-content-section > .result-card { margin: 0; }
 .job-child-list { --list-radius: 10px; display: grid; border: 1px solid var(--border); background: var(--surface); }
-.job-child-load-more { justify-self: center; min-height: 32px; padding: 4px 12px; border-radius: var(--radius-md); font-size: var(--font-xs); }
+.job-open-extracted { justify-self: center; }
 .job-detail-heading { grid-template-areas: "back back" "title actions" "meta actions" "outcome outcome"; }
 .job-outcome { grid-area: outcome; min-width: 0; display: grid; justify-items: start; gap: 8px; margin-top: 8px; }
 .job-outcome-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; }
@@ -3685,15 +3599,15 @@ body:has(.floating-selection-actions) .app-notifications { bottom: calc(clamp(20
   .page-heading .page-heading-tabs { order: 3; flex: 1 1 100%; height: auto; }
   .user-browser-heading .user-lookup { order: 4; flex: 1 1 100%; }
   /* Bulk transfer actions keep to icons so they share the title row. */
-  .transfer-bulk-actions .action-button > span { display: none; }
-  .transfers-heading-actions > .action-button > span { display: none; }
-  .transfers-heading-actions > .action-button { width: 36px; padding: 0; }
+  .transfer-bulk-actions .button > span { display: none; }
+  .transfers-heading-actions > .button > span { display: none; }
+  .transfers-heading-actions > .button { width: 36px; padding: 0; }
   /* On a phone the open filter sits beside the view tabs, or alone below the title. */
   .transfers-heading-actions { display: contents; }
   .transfers-heading-actions > * { order: 2; }
   .transfers-heading .page-heading-tabs { flex: none; }
   .transfers-heading-actions > .transfers-filter { order: 3; flex: 1 1 8rem; width: auto; }
-  .transfer-bulk-actions .action-button { width: 36px; padding: 0; }
+  .transfer-bulk-actions .button:not(.split-button-toggle) { width: 36px; padding: 0; }
 }
 
 /* Phones: the search bar is one slim field (mode and settings inside it), shown

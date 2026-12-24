@@ -1,11 +1,13 @@
 <script lang="ts">
   import type { Schema } from '../../api/types';
-  import Modal from '../../components/Modal.svelte';
+  import RestartDialog from './RestartDialog.svelte';
 
-  // The System page shows the restart notice itself, with the button to act on it.
-  let { configuration, epoch, quietRestart = false }: {
+  // The System and Settings pages show the restart notice themselves, with the button to act on it.
+  let { configuration, epoch, workActive, quietRestart = false }: {
     configuration: Schema<'ConfigurationStatusDto'> | null | undefined;
     epoch: string | null;
+    /** Whether searches or transfers are running, which a restart interrupts. */
+    workActive: boolean;
     quietRestart?: boolean;
   } = $props();
   const restartDismissalKey = 'sockseek.dismissedRestart';
@@ -31,6 +33,8 @@
     if (!configuration.reloadFailed) dismissedFailure = false;
     if (!configuration.restartRequired && dismissedRestart !== null) rememberRestart(null);
   });
+  // The daemon refuses to restart with a configuration it cannot load.
+  const restartOffered = $derived(Boolean(configuration?.restartRequired && configuration.canRestart && !configuration.reloadFailed));
   const visible = $derived(configuration && (
     (configuration.reloadFailed && !dismissedFailure)
     || (configuration.restartRequired && !quietRestart && epoch && dismissedRestart !== epoch)));
@@ -42,22 +46,16 @@
 </script>
 
 {#if visible && configuration}
-  <Modal title={configuration.reloadFailed ? 'Configuration reload failed' : 'Daemon restart required'} compact onclose={dismiss}>
-    <div class="configuration-message">
-      {#if configuration.reloadFailed}
-        <p role="alert">{configuration.errorLine ? `Line ${configuration.errorLine}: ` : ''}{configuration.error ?? 'Configuration could not be reloaded.'}</p>
-        <p>{configuration.watching
-          ? 'Correct the configuration file to retry automatically.'
-          : 'Configuration watching stopped. Restart the daemon to resume automatic reloading.'}</p>
-      {/if}
-      {#if configuration.restartRequired}
-        <p>Some configuration changes require a daemon restart. Those settings will keep their current values until then.</p>
-      {/if}
-    </div>
-  </Modal>
+  <RestartDialog title={configuration.reloadFailed ? 'Configuration reload failed' : 'Daemon restart required'}
+    offered={restartOffered} interrupts={workActive} onclose={dismiss}>
+    {#if configuration.reloadFailed}
+      <p role="alert">{configuration.errorLine ? `Line ${configuration.errorLine}: ` : ''}{configuration.error ?? 'Configuration could not be reloaded.'}</p>
+      <p>{configuration.watching
+        ? 'Correct the configuration file to retry automatically.'
+        : 'Configuration watching stopped. Restart the daemon to resume automatic reloading.'}</p>
+    {/if}
+    {#if configuration.restartRequired}
+      <p>Some configuration changes require a daemon restart. Those settings will keep their current values until then.</p>
+    {/if}
+  </RestartDialog>
 {/if}
-
-<style>
-  .configuration-message { display: grid; gap: 12px; }
-  p { margin: 0; color: var(--muted); font-size: var(--font-md); line-height: 1.5; overflow-wrap: anywhere; }
-</style>

@@ -228,18 +228,12 @@
   const setup = $derived(setupStep(liveState.daemon));
   const showSetup = $derived(setup === 'restart' || setup === 'account' && activePage !== 'settings');
   const downloadFolderMissing = $derived(liveState.daemon?.configuration?.setupNeeded?.includes('output-dir') ?? false);
-  let setupError = $state<string | null>(null);
   // A daemon restart interrupts these.
   const workActive = $derived(liveState.activitySummary.active + liveState.activitySummary.runningJobCount > 0);
   const accountSettingsPath = '/settings/soulseek-account-and-session';
   function openAccountSettings(): void {
     setPath(accountSettingsPath);
     applyPath(accountSettingsPath);
-  }
-  async function restartToConnect(): Promise<void> {
-    setupError = null;
-    try { await restartDaemon(); }
-    catch (cause) { setupError = cause instanceof Error ? cause.message : 'Request failed.'; }
   }
   $effect(() => followRestart(liveStatus === 'connected'));
 
@@ -792,9 +786,9 @@
         <span class="notice-action">
           <span>{daemonRestart.active ? 'Restarting Sockseek…' : setup !== 'account' ? `Restart Sockseek to connect to Soulseek.${downloadFolderMissing ? ' Also choose a download folder.' : ''}`
             : downloadFolderMissing ? 'Enter your Soulseek username and password, and choose a download folder.'
-            : 'Enter your Soulseek username and password to connect.'}{#if setupError}{' '}{setupError}{/if}</span>
+            : 'Enter your Soulseek username and password to connect.'}{#if setup === 'restart' && daemonRestart.error}{' '}{daemonRestart.error}{/if}</span>
           {#if setup === 'account'}<button class="button" type="button" onclick={openAccountSettings}>Open settings</button>
-          {:else}<button class="button" id="setup-restart" type="button" disabled={daemonRestart.active} onclick={() => void restartToConnect()}>Restart</button>{/if}
+          {:else}<button class="button" id="setup-restart" type="button" disabled={daemonRestart.active} onclick={() => void restartDaemon()}>Restart</button>{/if}
         </span>
       </Notice>
     </div>
@@ -1021,7 +1015,7 @@
 </AppShell>
 <ContextMenu />
 
-<ConfigurationDialog configuration={liveState.daemon?.configuration} epoch={liveState.epoch} quietRestart={activePage === 'system' || activePage === 'settings' || setup !== null} />
+<ConfigurationDialog configuration={liveState.daemon?.configuration} epoch={liveState.epoch} {workActive} quietRestart={activePage === 'system' || activePage === 'settings' || setup !== null} />
 
 {#if composer}
   {#key composer}

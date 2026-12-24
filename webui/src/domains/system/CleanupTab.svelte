@@ -63,15 +63,12 @@
 </section>
 
 {#if confirming}
-  <Modal title={`${confirming.title}?`} compact locked={pending} onclose={() => confirming = null}>
-    <div class="confirmation">
-      <p>Includes failed, cancelled and interrupted entries.{#if 'direction' in confirming}{' '}Files and statistics are kept.{/if}</p>
-      {#if error}<Notice variant="unavailable">{error}</Notice>{/if}
-      <div class="confirmation-actions">
-        <button class="button auth-button" disabled={pending} onclick={() => confirming = null}>Cancel</button>
-        <button class="button primary danger auth-button" data-testid="cleanup-confirm" disabled={pending} onclick={() => void remove()} aria-keyshortcuts="Control+Enter">{pending ? 'Working…' : 'category' in confirming ? 'Delete' : 'Remove'}</button>
-      </div>
-    </div>
+  <Modal title={`${confirming.title}?`} compact locked={pending} {error} onclose={() => confirming = null}>
+    <p>Includes failed, cancelled and interrupted entries.{#if 'direction' in confirming}{' '}Files and statistics are kept.{/if}</p>
+    {#snippet actions()}
+      <button class="button" disabled={pending} onclick={() => confirming = null}>Cancel</button>
+      <button class="button primary danger" data-testid="cleanup-confirm" disabled={pending} onclick={() => void remove()} aria-keyshortcuts="Control+Enter">{pending ? 'Working…' : confirming && 'category' in confirming ? 'Delete' : 'Remove'}</button>
+    {/snippet}
   </Modal>
 {/if}
 
@@ -81,11 +78,8 @@
   .cleanup-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
   .cleanup-groups > section { min-width: 0; }
   .cleanup-action-buttons { display: grid; gap: 8px; }
-  .cleanup-action { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px 16px; text-align: left; font-size: var(--font-md); }
+  .cleanup-action { justify-content: flex-start; gap: 8px; height: auto; min-height: 40px; padding: 8px 16px; text-align: left; white-space: normal; }
   .cleanup-action span { min-width: 0; }
-  .cleanup-action :global(.app-icon) { --app-icon-size: 16px; flex-shrink: 0; }
-  .confirmation { display: grid; gap: 12px; }
-  .confirmation p { margin: 0; color: var(--muted); font-size: var(--font-md); line-height: 1.5; }
-  .confirmation-actions { display: flex; justify-content: flex-end; gap: 8px; }
+  .cleanup-action :global(.app-icon) { flex-shrink: 0; }
   @media (max-width: 640px) { .cleanup-groups { grid-template-columns: minmax(0, 1fr); } }
 </style>

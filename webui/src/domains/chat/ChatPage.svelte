@@ -933,7 +933,7 @@
                 if (event.key === 'Enter') submitAdd();
                 else if (event.key === 'Escape') adding = null;
               }}/>
-            <button class="button" type="button" disabled={!addDraft.trim()} onclick={submitAdd}>Open</button>
+            <button class="button small" type="button" disabled={!addDraft.trim()} onclick={submitAdd}>Open</button>
           </div>
         {/if}
         {#if !shownConversations.length && !shownNewChats.length && adding !== 'user'}

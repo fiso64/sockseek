@@ -3,6 +3,7 @@
   import WrongDownloadDialog from './WrongDownloadDialog.svelte';
   import JobRow from './JobRow.svelte';
   import LoadingIndicator from '../../components/LoadingIndicator.svelte';
+  import LoadMoreButton from '../../components/LoadMoreButton.svelte';
   import EmptyState from '../../components/EmptyState.svelte';
   import { untrack } from 'svelte';
   import { SvelteMap } from 'svelte/reactivity';
@@ -533,18 +534,18 @@
             ]} />
         {/if}
         {#if skippedExisting}
-          <button type="button" class="button quiet action-button collapse-narrow" data-testid="download-anyway" aria-label="Download anyway"
+          <button type="button" class="button quiet collapse-narrow" data-testid="download-anyway" aria-label="Download anyway"
             title="Search for it and download it although it was skipped" disabled={retryBusy}
             onclick={() => repeat(async () => (await daemonApi.markWrongDownload(jobId, false)).job!)}><Icon name="download" /><span>Download anyway</span></button>
         {/if}
         {#if job.lifecycle.canTryNext}
-          <button type="button" class="button quiet action-button collapse-narrow" data-testid="try-next" aria-label="Try next source" title="Give up on this source and try the next one"
+          <button type="button" class="button quiet collapse-narrow" data-testid="try-next" aria-label="Try next source" title="Give up on this source and try the next one"
             onclick={() => void run(signal => daemonApi.tryNextSource(jobId, signal))}><Icon name="next" /><span>Try next source</span></button>
         {/if}
         {#if job.lifecycle.canCancel}
-          <button type="button" class="button quiet danger action-button collapse-narrow" aria-label="Cancel" title="Cancel job" onclick={() => void cancel()}><Icon name="x" /><span>Cancel</span></button>
+          <button type="button" class="button quiet danger collapse-narrow" aria-label="Cancel" title="Cancel job" onclick={() => void cancel()}><Icon name="x" /><span>Cancel</span></button>
         {:else if canDeleteSubmission(job)}
-          <button type="button" class="button quiet danger action-button collapse-narrow" data-testid="delete-submission" aria-label="Delete submission" title="Delete submission from history" disabled={deletingSubmissions.has(job.display.submissionId!)} onclick={() => ondelete(job)}><Icon name="trash" /><span>Delete submission</span></button>
+          <button type="button" class="button quiet danger collapse-narrow" data-testid="delete-submission" aria-label="Delete submission" title="Delete submission from history" disabled={deletingSubmissions.has(job.display.submissionId!)} onclick={() => ondelete(job)}><Icon name="trash" /><span>Delete submission</span></button>
         {/if}
       </div>
     {/if}
@@ -569,7 +570,7 @@
         {#if info.rejections.length}<ul class="rejection-list" data-testid="job-rejections">{#each info.rejections as line}<li>{line}</li>{/each}</ul>{/if}
         {#if canSearchAgain}
           <div class="job-outcome-actions">
-            <button type="button" class="button action-button" data-testid="job-search-again" disabled={!connected || searchAgainBusy} onclick={searchAgain}
+            <button type="button" class="button" data-testid="job-search-again" disabled={!connected || searchAgainBusy} onclick={searchAgain}
               title="Run this job's search with its conditions, and remove conditions there to see what they rejected">
               <Icon name="search" /><span>Search for this</span>
             </button>
@@ -589,7 +590,7 @@
   {#if deleteError}<div class="resource-state-notice unavailable" role="alert"><strong>Job action failed</strong><span>{deleteError.message}</span></div>{/if}
   {#if payload?.kind === 'Extract' && payload.resultJobId && !showRelatedChildren}
     {@const resultId = payload.resultJobId}
-    <button type="button" class="button job-child-load-more" onclick={() => onopenjob(resultId)}>Open extracted job</button>
+    <button type="button" class="button job-open-extracted" onclick={() => onopenjob(resultId)}>Open extracted job</button>
   {/if}
   {#if selectedFile}
     {@const target = selectedFile.target}
@@ -667,8 +668,7 @@
         {/each}
       </div>
       {#if relatedList?.cursor}
-        <button type="button" class="button job-child-load-more"
-          disabled={relatedList.loading} onclick={() => relatedList?.loadMore()}>Load more</button>
+        <LoadMoreButton loading={relatedList.loading} onclick={() => relatedList?.loadMore()} />
       {/if}
     </section>
   {/if}
