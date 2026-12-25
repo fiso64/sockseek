@@ -1,8 +1,34 @@
+<!--
+Only list what users truly care about: new features, changes they will notice, and fixes for problems
+they may have run into. Leave out small UI tweaks, edge cases and internals. Keep entries short.
+Changes to behavior that was intentional go under Changed, not Fixed.
+Write options as `option-name`, and as `--option-name` only for what is specific to the command line.
+-->
+
 # Changelog
 
 Notable changes in each Sockseek release. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/) (kinda).
 
 ## [Unreleased]
+
+### Added
+
+- Release types for artist downloads. Choose which of an artist's releases to download, such as albums, EPs, singles, remixes or live (`release-types`).
+- The individual songs and albums inside a wishlisted playlist or artist can now be edited, for example to correct a title.
+
+### Changed
+
+- Artist downloads are now sorted newest first instead of best known first. With an item limit, you get the newest releases.
+- Album downloads use much less memory, because Sockseek rarely needs a peer's whole share list anymore. With @danielfaktor in #235, fixes #234.
+- Reduce CPU use while downloading and when idle.
+- Share rescans are much faster on network drives.
+- Turning off `browse-folder` now also applies when a maximum track count is set.
+
+### Fixed
+
+- Fix Bandcamp artist URLs failing.
+- Fix `--input-type soulseek-link` crashing.
+- Various small fixes to wishlists and the web interface.
 
 ## [4.0.0] - 2026-12-22
 
