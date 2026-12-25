@@ -36,32 +36,6 @@ public sealed class SafeSharedFileOpenerTests
     }
 
     [TestMethod]
-    public async Task Open_DoesNotRequireNativeIdentityForOrdinaryFilesystems()
-    {
-        using var fixture = new FileFixture();
-        const string relative = "track.flac";
-        string originalPath = fixture.CreateFile(relative, [1, 2, 3, 4]);
-
-        SharedFileFingerprint expected;
-        using (var original = SafeSharedFileOpener.Open(fixture.Root, relative))
-            expected = original.Fingerprint;
-
-        string retainedOriginal = Path.Combine(fixture.Root, "original-retained.flac");
-        File.Move(originalPath, retainedOriginal);
-        File.WriteAllBytes(originalPath, [9, 8, 7, 6]);
-        File.SetLastWriteTimeUtc(originalPath, expected.LastWriteTimeUtc.UtcDateTime);
-
-        await using var replacement = SafeSharedFileOpener.Open(
-            fixture.Root,
-            relative,
-            expected);
-        var bytes = new byte[4];
-        _ = await replacement.Stream.ReadAsync(bytes);
-
-        CollectionAssert.AreEqual(new byte[] { 9, 8, 7, 6 }, bytes);
-    }
-
-    [TestMethod]
     public void Open_RejectsLinkWhoseFinalTargetEscapesRoot()
     {
         using var fixture = new FileFixture();

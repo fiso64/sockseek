@@ -7,8 +7,6 @@ public enum SharedFileOpenFailureReason
     LinkOrReparsePoint,
     NotRegularFile,
     MissingOrInaccessible,
-    SizeChanged,
-    LastWriteTimeChanged,
 }
 
 public sealed class SharedFileOpenException(
@@ -30,6 +28,7 @@ public sealed class OpenedSharedFile(
 {
     public FileStream Stream { get; } = stream;
     public SharedFileFingerprint Fingerprint { get; } = fingerprint;
+    public long SizeBytes => Fingerprint.SizeBytes;
     public void Dispose() => Stream.Dispose();
     public ValueTask DisposeAsync() => Stream.DisposeAsync();
 }
@@ -43,8 +42,7 @@ public static class SafeSharedFileOpener
 {
     public static OpenedSharedFile Open(
         string canonicalRoot,
-        string relativePath,
-        SharedFileFingerprint? expected = null)
+        string relativePath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(canonicalRoot);
         ArgumentException.ThrowIfNullOrWhiteSpace(relativePath);
@@ -72,13 +70,10 @@ public static class SafeSharedFileOpener
                 FileOptions.Asynchronous | FileOptions.SequentialScan);
 
             // Ask the open handle for length, rather than trusting a path-only
-            // FileInfo result. Last-write time is advisory and catches common
-            // edits; a local mutation race is not a reason to reject a mount.
+            // FileInfo result.
             var fingerprint = new SharedFileFingerprint(
                 stream.Length,
                 new DateTimeOffset(File.GetLastWriteTimeUtc(candidate), TimeSpan.Zero));
-            if (expected is not null)
-                ValidateExpected(fingerprint, expected);
             return new OpenedSharedFile(stream, fingerprint);
         }
         catch (SharedFileOpenException)
@@ -143,24 +138,6 @@ public static class SafeSharedFileOpener
                     SharedFileOpenFailureReason.LinkOrReparsePoint,
                     "Shared paths cannot traverse links or reparse points.");
             }
-        }
-    }
-
-    private static void ValidateExpected(
-        SharedFileFingerprint actual,
-        SharedFileFingerprint expected)
-    {
-        if (actual.SizeBytes != expected.SizeBytes)
-        {
-            throw Failure(
-                SharedFileOpenFailureReason.SizeChanged,
-                "Shared file size changed after catalog publication.");
-        }
-        if (actual.LastWriteTimeUtc != expected.LastWriteTimeUtc)
-        {
-            throw Failure(
-                SharedFileOpenFailureReason.LastWriteTimeChanged,
-                "Shared file modification time changed after catalog publication.");
         }
     }
 

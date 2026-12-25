@@ -78,8 +78,8 @@ public sealed class ShareScannerTests
         var file = writer.Files.Single();
         Assert.AreEqual(relative, file.RelativePath);
         Assert.AreEqual(@"Music\[testing] Artist\[testing] Album\01 - [testing] Track.txt", file.RemotePath);
-        await using var opened = SafeSharedFileOpener.Open(writer.Roots.Single().LocalPath, file.RelativePath,
-            new SharedFileFingerprint(file.SizeBytes, file.ModifiedAtUtc));
+        await using var opened = SafeSharedFileOpener.Open(writer.Roots.Single().LocalPath, file.RelativePath);
+        Assert.AreEqual(new SharedFileFingerprint(file.SizeBytes, file.ModifiedAtUtc), opened.Fingerprint);
         using var reader = new StreamReader(opened.Stream);
         Assert.AreEqual("shared file contents", await reader.ReadToEndAsync());
     }

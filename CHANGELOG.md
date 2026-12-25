@@ -23,6 +23,7 @@ Notable changes in each Sockseek release. The format follows [Keep a Changelog](
 - Reduce CPU use while downloading and when idle.
 - Share rescans are much faster on network drives.
 - Turning off `browse-folder` now also applies when a maximum track count is set.
+- Shared files you edited since the last rescan are now uploaded instead of refused.
 
 ### Fixed
 

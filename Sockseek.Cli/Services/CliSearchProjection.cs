@@ -160,7 +160,7 @@ internal static class CliSearchProjectionMapper
             new PeerFileTarget(
                 new PeerFileIdentity(candidate.Username, candidate.Filename),
                 candidate.File.Size < 0 ? null : candidate.File.Size,
-                candidate.File.Extension ?? Path.GetExtension(candidate.Filename),
+                candidate.File.Extension ?? Utils.GetExtensionSlsk(candidate.Filename),
                 candidate.File.Bitrate,
                 candidate.File.BitDepth,
                 candidate.File.SampleRate,

@@ -720,6 +720,10 @@ public class SoulseekClientManager : IDisposable, IAsyncDisposable
         // Only seen in an offline test so far, downloading folders of 100 tiny files between two local
         // daemons; it should be rarer with real peers, whose messages arrive further apart. Disabling
         // the timeout would avoid it, but then we would never close idle peer connections.
+        // TODO [UPSTREAM-BUG]: Soulseek.NET 10.0.2 decompresses search, folder and browse responses before
+        // checking that they were asked for, up to 2 GB each. Master limits search and folder responses to
+        // 128 MiB (3f1a9349 and 968debb3), so upgrade once that is released. It still does not check first,
+        // which is left to report: Nicotine+ drops responses it did not ask for without decompressing them.
         // The library reads the wait for a transfer response from this option.
         var peerConnectionOptions = new ConnectionOptions(
             inactivityTimeout: TransferResponseTimeoutMilliseconds);

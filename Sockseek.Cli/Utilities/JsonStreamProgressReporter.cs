@@ -316,7 +316,7 @@ public class JsonStreamProgressReporter
 
     private static string? GetExtension(string filename)
     {
-        var ext = Path.GetExtension(filename);
+        var ext = Utils.GetExtensionSlsk(filename);
         return string.IsNullOrEmpty(ext) ? null : ext.TrimStart('.').ToLower();
     }
 }

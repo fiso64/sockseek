@@ -187,25 +187,45 @@ public sealed class UploadCoordinatorTests
     }
 
     [TestMethod]
-    [DataRow(false)]
-    [DataRow(true)]
-    public async Task QueuedFileChangesFailOnlyTheAffectedUpload(bool deleted)
+    public async Task ChangedFile_IsUploadedAtItsCurrentSize()
+    {
+        await using var fixture = await CatalogFixture.CreateAsync(("Active.bin", "active"), ("Changed.bin", "changed"));
+        var protocol = new BlockingProtocolInvoker();
+        await using var coordinator = CreateCoordinator(fixture, protocol, slots: 1);
+        var file = (await fixture.ResolveFileAsync(RemotePathKey.Create(@"Public\Changed.bin")))!;
+        string path = Path.Combine(file.Root.LocalPath, file.File.RelativePath);
+        await coordinator.AdmitAsync("alice", null, @"Public\Active.bin");
+        await protocol.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        // Changed since the scan, and again while it waits for a slot.
+        await File.WriteAllTextAsync(path, "retagged since the scan");
+        var admission = await coordinator.AdmitAsync("bob", null, @"Public\Changed.bin");
+        Assert.AreEqual(23, coordinator.GetTransfer(admission.TransferId!.Value)!.SizeBytes);
+        await File.WriteAllTextAsync(path, "retagged");
+
+        protocol.Release.TrySetResult();
+        var completed = await WaitForStateAsync(coordinator, admission.TransferId.Value, UploadTransferState.Completed);
+        Assert.AreEqual(8, completed.SizeBytes);
+        Assert.AreEqual(8, completed.File!.Size);
+        Assert.AreEqual(8, completed.BytesTransferred);
+    }
+
+    [TestMethod]
+    public async Task DeletedQueuedFile_FailsOnlyTheAffectedUpload()
     {
         await using var fixture = await CatalogFixture.CreateAsync(
-            ("Active.bin", "active"), ("Changed.bin", "changed"), ("Healthy.bin", "healthy"));
+            ("Active.bin", "active"), ("Deleted.bin", "deleted"), ("Healthy.bin", "healthy"));
         var protocol = new BlockingProtocolInvoker();
         await using var coordinator = CreateCoordinator(fixture, protocol, slots: 1);
         await coordinator.AdmitAsync("alice", null, @"Public\Active.bin");
         await protocol.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        var changed = await coordinator.AdmitAsync("bob", null, @"Public\Changed.bin");
+        var deleted = await coordinator.AdmitAsync("bob", null, @"Public\Deleted.bin");
         var healthy = await coordinator.AdmitAsync("carol", null, @"Public\Healthy.bin");
-        var file = (await fixture.ResolveFileAsync(RemotePathKey.Create(@"Public\Changed.bin")))!;
-        string path = Path.Combine(file.Root.LocalPath, file.File.RelativePath);
-        if (deleted) File.Delete(path);
-        else await File.WriteAllTextAsync(path, "replacement has a different size");
+        var file = (await fixture.ResolveFileAsync(RemotePathKey.Create(@"Public\Deleted.bin")))!;
+        File.Delete(Path.Combine(file.Root.LocalPath, file.File.RelativePath));
 
         protocol.Release.TrySetResult();
-        var failed = await WaitForStateAsync(coordinator, changed.TransferId!.Value, UploadTransferState.Failed);
+        var failed = await WaitForStateAsync(coordinator, deleted.TransferId!.Value, UploadTransferState.Failed);
         await WaitForStateAsync(coordinator, healthy.TransferId!.Value, UploadTransferState.Completed);
 
         Assert.AreEqual(UploadFailureReason.Unavailable, failed.FailureReason);
@@ -213,9 +233,9 @@ public sealed class UploadCoordinatorTests
         Assert.AreEqual(0, failed.BytesTransferred);
         // The peer is never contacted for it, and asking again is declined
         // until a rescan catches up.
-        CollectionAssert.DoesNotContain(protocol.RemotePaths.ToArray(), @"Public\Changed.bin");
+        CollectionAssert.DoesNotContain(protocol.RemotePaths.ToArray(), @"Public\Deleted.bin");
         Assert.IsEmpty(protocol.ReportedFailed);
-        var again = await coordinator.AdmitAsync("bob", null, @"Public\Changed.bin");
+        var again = await coordinator.AdmitAsync("bob", null, @"Public\Deleted.bin");
         Assert.AreEqual(UploadAdmissionRejection.NotShared, again.Rejection);
         Assert.IsNull(again.TransferId);
     }

@@ -248,6 +248,10 @@ namespace Tests.Extractors
             var remote = (RemoteFileJob)result;
             Assert.AreEqual("myuser", remote.Target.Username);
             Assert.AreEqual(@"Music\folder\track.mp3", remote.Target.Filename);
+
+            // The dot of a folder does not start an extension.
+            var bare = (RemoteFileJob)await extractor.ExtractAsync("slsk://myuser/Music/Vol.1/track", config.Extraction);
+            Assert.IsTrue(string.IsNullOrEmpty(bare.Target.Extension), bare.Target.Extension);
         }
 
         [TestMethod]

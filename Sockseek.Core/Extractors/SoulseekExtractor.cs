@@ -112,7 +112,7 @@ namespace Sockseek.Core.Extractors;
             => new(
                 new PeerFileIdentity(username, path),
                 size: null,
-                extension: Path.GetExtension(path));
+                extension: Utils.GetExtensionSlsk(path));
 
         private static (string Username, string Path) ParseSoulseekUri(string uri)
         {

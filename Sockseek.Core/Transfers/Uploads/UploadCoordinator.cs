@@ -440,11 +440,13 @@ public sealed class UploadCoordinator : IAsyncDisposable
             }
             if (!IsShared(resolved))
                 return Rejected(UploadAdmissionRejection.NotShared, peerHash);
-            // The catalog keeps a deleted or changed file until the next rescan.
+            // The catalog keeps a deleted file until the next rescan.
             // "File not shared." stops the peer asking again for it.
+            long sizeBytes;
             try
             {
-                OpenShared(resolved).Dispose();
+                using OpenedSharedFile file = OpenShared(resolved);
+                sizeBytes = file.SizeBytes;
             }
             catch (SharedFileOpenException)
             {
@@ -460,10 +462,10 @@ public sealed class UploadCoordinator : IAsyncDisposable
                 // against the exact filename it requested on the wire.
                 remotePath,
                 pathKey,
-                resolved.File.SizeBytes,
+                sizeBytes,
                 DateTimeOffset.UtcNow);
             string directoryPath = ContainingDirectory(resolved.File.RemotePath);
-            TransferFileMetadataSnapshot fileMetadata = ToTransferFileMetadata(resolved.File);
+            TransferFileMetadataSnapshot fileMetadata = ToTransferFileMetadata(resolved.File, sizeBytes);
             Work? item = null;
             UploadAdmissionResult admitted;
             lock (sync)
@@ -484,7 +486,6 @@ public sealed class UploadCoordinator : IAsyncDisposable
                     item = new Work(
                         request,
                         endpoint,
-                        resolved.File.ModifiedAtUtc,
                         fileMetadata,
                         groupRef,
                         directoryPath)
@@ -753,28 +754,31 @@ public sealed class UploadCoordinator : IAsyncDisposable
             ShareCatalogResolvedFile? current = await ResolveCurrentAsync(
                 item.Request.RemotePathKey,
                 stall.Token).ConfigureAwait(false);
-            EnsureSameFile(item, current);
-            if (!IsShared(current!))
+            if (current is null || !IsShared(current))
                 throw new UploadDomainException(UploadFailureReason.NotShared);
             // Like Nicotine+, open the file before contacting the peer: a file
             // that fails only after the peer connected makes it queue the file again.
             try
             {
-                opened = OpenShared(current!);
+                opened = OpenShared(current);
             }
-            catch (SharedFileOpenException) when (IsFolderUnavailable(current!))
+            catch (SharedFileOpenException) when (IsFolderUnavailable(current))
             {
                 // The peer asks again, and admission then answers that it can
                 // retry later. Not awaited: it must not hold this slot.
-                _ = protocol.ReportFailedAsync(item.Request.Username, item.Request.RemotePath, item.Request.SizeBytes);
+                _ = protocol.ReportFailedAsync(item.Request.Username, item.Request.RemotePath, item.SizeBytes);
                 throw;
             }
             OpenedSharedFile file = opened;
+            // Like Nicotine+, offer the size the file has now: it may have changed
+            // since the scan, or while the upload was queued.
+            lock (sync)
+                item.File = item.File with { Size = file.SizeBytes };
 
             UploadProtocolOutcome outcome = await protocol.UploadAsync(
                 item.Request.Username,
                 item.Request.RemotePath,
-                item.Request.SizeBytes,
+                item.SizeBytes,
                 startOffset => Task.FromResult(UploadStream(item, file, startOffset)),
                 () => SetInProgress(item),
                 (bytes, speed) => SetProgress(item, bytes, speed),
@@ -783,8 +787,8 @@ public sealed class UploadCoordinator : IAsyncDisposable
             bool peerHasFile;
             lock (sync)
             {
-                bool resumedAtEnd = item.Request.SizeBytes > 0
-                    && item.Attempt is { BytesTransferred: 0 } attempt && attempt.StartOffset >= item.Request.SizeBytes;
+                bool resumedAtEnd = item.SizeBytes > 0
+                    && item.Attempt is { BytesTransferred: 0 } attempt && attempt.StartOffset >= item.SizeBytes;
                 peerHasFile = outcome == UploadProtocolOutcome.PeerHasFile
                     || outcome == UploadProtocolOutcome.Completed && resumedAtEnd;
                 if (peerHasFile)
@@ -898,14 +902,11 @@ public sealed class UploadCoordinator : IAsyncDisposable
         => ShareScanner.ProbeRoot(file.Root.LocalPath) is not null;
 
     private static OpenedSharedFile OpenShared(ShareCatalogResolvedFile current)
-        => SafeSharedFileOpener.Open(
-            current.Root.LocalPath,
-            current.File.RelativePath,
-            new SharedFileFingerprint(current.File.SizeBytes, current.File.ModifiedAtUtc));
+        => SafeSharedFileOpener.Open(current.Root.LocalPath, current.File.RelativePath);
 
     private Stream UploadStream(Work item, OpenedSharedFile opened, long startOffset)
     {
-        if (startOffset < 0 || startOffset > item.Request.SizeBytes)
+        if (startOffset < 0 || startOffset > item.SizeBytes)
             throw new UploadDomainException(UploadFailureReason.InvalidOffset);
         opened.Stream.Position = startOffset;
         lock (sync)
@@ -913,7 +914,7 @@ public sealed class UploadCoordinator : IAsyncDisposable
             if (item.Attempt is not null)
                 item.Attempt.StartOffset = startOffset;
         }
-        return new ExactLengthReadStream(opened.Stream, item.Request.SizeBytes);
+        return new ExactLengthReadStream(opened.Stream, item.SizeBytes);
     }
 
     private async ValueTask<ShareCatalogResolvedFile?> ResolveCurrentAsync(
@@ -926,17 +927,6 @@ public sealed class UploadCoordinator : IAsyncDisposable
             return await lease.Reader.ResolveFileAsync(path, cancellationToken).ConfigureAwait(false);
     }
 
-    private static void EnsureSameFile(Work item, ShareCatalogResolvedFile? current)
-    {
-        if (current is null)
-            throw new UploadDomainException(UploadFailureReason.NotShared);
-        if (current.File.SizeBytes != item.Request.SizeBytes
-            || current.File.ModifiedAtUtc != item.ExpectedModifiedAtUtc)
-        {
-            throw new UploadDomainException(UploadFailureReason.Unavailable);
-        }
-    }
-
     private void SetInProgress(Work item)
     {
         lock (sync)
@@ -946,7 +936,7 @@ public sealed class UploadCoordinator : IAsyncDisposable
             item.State = UploadTransferState.InProgress;
             item.Revision++;
             // Resuming at the end sends nothing; the library settles that case.
-            if ((item.Attempt?.StartOffset ?? 0) < item.Request.SizeBytes)
+            if ((item.Attempt?.StartOffset ?? 0) < item.SizeBytes)
                 ArmStallTimer(item);
         }
         Publish(item);
@@ -978,7 +968,7 @@ public sealed class UploadCoordinator : IAsyncDisposable
         // not make it ask again. Like Nicotine+, also say that the upload failed.
         // Not awaited: it must not hold this slot.
         if (started)
-            _ = protocol.ReportFailedAsync(item.Request.Username, item.Request.RemotePath, item.Request.SizeBytes);
+            _ = protocol.ReportFailedAsync(item.Request.Username, item.Request.RemotePath, item.SizeBytes);
         return !started && item.Retry < ConnectRetries;
     }
 
@@ -1034,20 +1024,20 @@ public sealed class UploadCoordinator : IAsyncDisposable
         {
             if (IsTerminal(item.State))
                 return;
-            reachedEnd = item.BytesTransferred < item.Request.SizeBytes && bytes >= item.Request.SizeBytes;
+            reachedEnd = item.BytesTransferred < item.SizeBytes && bytes >= item.SizeBytes;
             // The library also reports the start offset, and the position again
             // when a transfer fails: neither is data sent.
             if (bytes > Math.Max(item.BytesTransferred, item.Attempt?.StartOffset ?? 0))
             {
                 item.LastProgressAtUtc = DateTimeOffset.UtcNow;
-                if (bytes >= item.Request.SizeBytes)
+                if (bytes >= item.SizeBytes)
                     // Every byte is written; the peer closing the connection is
                     // left to the library's own completion handling.
                     item.Stall?.CancelAfter(Timeout.InfiniteTimeSpan);
                 else
                     ArmStallTimer(item);
             }
-            item.BytesTransferred = Math.Clamp(bytes, 0, item.Request.SizeBytes);
+            item.BytesTransferred = Math.Clamp(bytes, 0, item.SizeBytes);
             item.BytesPerSecond = double.IsFinite(speed) ? Math.Max(0, speed) : 0;
             if (item.Attempt is not null)
             {
@@ -1156,7 +1146,7 @@ public sealed class UploadCoordinator : IAsyncDisposable
                 item.Revision,
                 item.Request.Username,
                 item.Request.RemotePath,
-                item.Request.SizeBytes,
+                item.SizeBytes,
                 item.Request.RequestedAtUtc,
                 item.State,
                 item.FailureReason,
@@ -1182,14 +1172,15 @@ public sealed class UploadCoordinator : IAsyncDisposable
     }
 
     private static TransferFileMetadataSnapshot ToTransferFileMetadata(
-        ShareCatalogFile file)
+        ShareCatalogFile file,
+        long sizeBytes)
     {
         int? Attribute(int type)
             => file.Attributes.FirstOrDefault(attribute => attribute.Type == type)?.Value;
 
         return new TransferFileMetadataSnapshot(
             FileName(file.RemotePath),
-            file.SizeBytes,
+            sizeBytes,
             file.Extension,
             Attribute((int)FileAttributeType.BitRate),
             Attribute((int)FileAttributeType.BitDepth),
@@ -1357,15 +1348,15 @@ public sealed class UploadCoordinator : IAsyncDisposable
     private sealed class Work(
         UploadAdmissionRequest request,
         IPEndPoint? endpoint,
-        DateTimeOffset expectedModifiedAtUtc,
         TransferFileMetadataSnapshot file,
         string groupRef,
         string groupDisplayPath)
     {
         public UploadAdmissionRequest Request { get; } = request;
         public IPEndPoint? Endpoint { get; } = endpoint;
-        public DateTimeOffset ExpectedModifiedAtUtc { get; } = expectedModifiedAtUtc;
-        public TransferFileMetadataSnapshot File { get; } = file;
+        public TransferFileMetadataSnapshot File { get; set; } = file;
+        /// <summary>The size offered to the peer. The one in <see cref="Request"/> is from when it was queued.</summary>
+        public long SizeBytes => File.Size;
         public string GroupRef { get; } = groupRef;
         public string GroupDisplayPath { get; } = groupDisplayPath;
         public CancellationTokenSource Cancellation { get; } = new();
@@ -1412,7 +1403,6 @@ public sealed class UploadCoordinator : IAsyncDisposable
         UploadFailureReason.Denied => "Upload access was denied.",
         UploadFailureReason.InvalidOffset => "The peer requested an invalid resume offset.",
         UploadFailureReason.NotShared => "The file is no longer shared.",
-        UploadFailureReason.Unavailable => "The shared file changed or is unavailable.",
         _ => "The upload failed.",
     })
     {
