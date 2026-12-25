@@ -199,7 +199,7 @@ internal sealed class AlbumDownloadExecutor
             TrackCountRetries = trackCountRetries;
         }
 
-        public HashSet<string> RetrievedFolders { get; } = new();
+        public HashSet<PeerDirectoryIdentity> RetrievedFolders { get; } = new();
         public string? FilterText { get; set; }
         public int Index { get; set; }
         public int Tried { get; set; }
@@ -321,12 +321,12 @@ internal sealed class AlbumDownloadExecutor
                 knownCount,
                 chosenFolder.IsFullyRetrieved);
 
-        if (mustBrowseBeforeDownload && !state.RetrievedFolders.Contains(chosenFolder.FolderPath))
+        if (mustBrowseBeforeDownload && !state.RetrievedFolders.Contains(chosenFolder.DirectoryIdentity))
         {
             var retrieval = await jobs.ProcessFolderRetrieval(chosenFolder, job,
                 "Verifying album track count.\n    Retrieving full folder contents...");
             if (retrieval.RetrievalCompleted)
-                state.RetrievedFolders.Add(chosenFolder.FolderPath);
+                state.RetrievedFolders.Add(chosenFolder.DirectoryIdentity);
             else
             {
                 Info(job, $"album track count verification was {(retrieval.RetrievalCancelled ? "cancelled" : "not possible: the folder could not be retrieved")}; skipping folder");
@@ -388,12 +388,12 @@ internal sealed class AlbumDownloadExecutor
         if (!job.Config.Search.NoBrowseFolder
             && !chosenFolder.IsFullyRetrieved
             && selection.RetrieveCurrent
-            && !state.RetrievedFolders.Contains(chosenFolder.FolderPath))
+            && !state.RetrievedFolders.Contains(chosenFolder.DirectoryIdentity))
         {
             var retrieval = await jobs.ProcessFolderRetrieval(chosenFolder, job,
                 "Verifying strict album quality.\n    Retrieving full folder contents...");
             if (retrieval.RetrievalCompleted)
-                state.RetrievedFolders.Add(chosenFolder.FolderPath);
+                state.RetrievedFolders.Add(chosenFolder.DirectoryIdentity);
             else
             {
                 Info(job, $"strict album quality verification was {(retrieval.RetrievalCancelled ? "cancelled" : "not possible: the folder could not be retrieved")}; skipping folder");
@@ -437,11 +437,11 @@ internal sealed class AlbumDownloadExecutor
         if (!config.Search.NoBrowseFolder
             && selection.RetrieveCurrent
             && !chosenFolder.IsFullyRetrieved
-            && !state.RetrievedFolders.Contains(chosenFolder.FolderPath))
+            && !state.RetrievedFolders.Contains(chosenFolder.DirectoryIdentity))
         {
             var retrieval = await jobs.ProcessFolderRetrieval(chosenFolder, job);
             if (retrieval.RetrievalCompleted)
-                state.RetrievedFolders.Add(chosenFolder.FolderPath);
+                state.RetrievedFolders.Add(chosenFolder.DirectoryIdentity);
         }
 
         if (job.ExcludedFilenames is { Count: > 0 } excluded

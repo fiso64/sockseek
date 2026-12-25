@@ -157,9 +157,7 @@ internal static class AuthSetup
             bool apiKey = context.User.Identity?.AuthenticationType == ApiKeyScheme;
             // SignalR browser transports use origin checks; native clients authenticate with a header.
             bool hub = context.Request.Path.StartsWithSegments("/api/events");
-            bool browser = context.User.Identity?.AuthenticationType == CookieScheme || origin.Count > 0
-                || context.Request.Headers.ContainsKey("Sec-Fetch-Site");
-            if (!safeMethod && !apiKey && !hub && (browser || context.Request.Path == "/api/auth/login"))
+            if (!safeMethod && !apiKey && !hub && (IsBrowser(context) || context.Request.Path == "/api/auth/login"))
             {
                 try { await context.RequestServices.GetRequiredService<IAntiforgery>().ValidateRequestAsync(context); }
                 catch (AntiforgeryValidationException)
@@ -173,6 +171,15 @@ internal static class AuthSetup
         app.UseAuthorization();
         app.UseRateLimiter();
     }
+
+    private static bool IsBrowser(HttpContext context)
+        => context.User.Identity?.AuthenticationType == CookieScheme || context.Request.Headers.Origin.Count > 0
+            || context.Request.Headers.ContainsKey("Sec-Fetch-Site");
+
+    /// <summary>What sent a request, as a log names it.</summary>
+    internal static string DescribeClient(HttpContext context)
+        => context.User.Identity is { AuthenticationType: ApiKeyScheme } key ? $"API key {key.Name}"
+            : IsBrowser(context) ? "the web interface" : "an API client";
 
     internal static Task Reject(HttpContext context, int status, string code)
     {

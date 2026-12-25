@@ -138,7 +138,8 @@ describe('Search View request isolation', () => {
       } finally { controller.stop(); }
     });
 
-  it('downloads one row alone and keeps the selection', async () => {
+  it('clears a downloaded selection, but keeps it when one row is downloaded alone or nothing was accepted', async () => {
+    let submittedCount = 1;
     const commits: Schema<'CommitSearchViewSelectionRequestDto'>[] = [];
     class Api extends DaemonApiClient {
       override async getSearchViewDirectories(id: string) {
@@ -150,7 +151,7 @@ describe('Search View request isolation', () => {
       }
       override async commitSearchView(_id: string, request: Schema<'CommitSearchViewSelectionRequestDto'>) {
         commits.push(request);
-        return { viewRevision: request.revision } as Schema<'CommitSearchViewSelectionResponseDto'>;
+        return { viewRevision: request.revision, submittedCount } as Schema<'CommitSearchViewSelectionResponseDto'>;
       }
     }
     const controller = new SearchViewController(new Api(), 60_000);
@@ -161,14 +162,19 @@ describe('Search View request isolation', () => {
       expect(commits[0]).toMatchObject({ selection: { mode: 'Only', refs: ['alone'] } });
       expect(controller.isSelected('kept')).toBe(true);
       expect(controller.isSelected('alone')).toBe(false);
+      submittedCount = 0;
       await controller.commit();
-      expect(commits[1]).toMatchObject({ selection: { mode: 'Only', refs: ['kept'] } });
+      expect(controller.isSelected('kept')).toBe(true);
+      submittedCount = 1;
+      await controller.commit();
+      expect(commits[2]).toMatchObject({ selection: { mode: 'Only', refs: ['kept'] } });
+      expect(controller.selectedCount()).toBe(0);
 
       await controller.open({ job: jobSummary({ jobId: 'folders' }), view: { ...summary('folders'), kind: 'GenericDirectories' },
         draft: { ...emptySearchDraft, resultMode: 'generic' } });
       controller.toggleDirectoryPath('folder', 'kept', true);
       expect(await controller.commitOnly({ ref: 'alone', parentRef: 'folder', folder: true })).toHaveProperty('receipt');
-      expect(commits[2]).toMatchObject({ selection: { mode: 'Only', refs: [] },
+      expect(commits[3]).toMatchObject({ selection: { mode: 'Only', refs: [] },
         directoryPathRules: [{ directoryRef: 'folder', relativePath: 'alone', selected: true, includeFilteredFiles: false }] });
       expect(controller.current().directoryPathRules.map(rule => rule.relativePath)).toEqual(['kept']);
     } finally { controller.stop(); }

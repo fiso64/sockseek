@@ -468,9 +468,8 @@ internal sealed class DiscoveryCoordinator
         {
             WorkflowId = parentJob.WorkflowId,
             Config = parentJob.Config,
+            ItemName = Utils.GetBaseNameSlsk(folder.FolderPath),
         };
-        if (parentJob is AlbumJob album && !string.IsNullOrWhiteSpace(album.Query.Album))
-            rfJob.ItemName = $"Retrieve {album.Query.Album}";
 
         if (folder.IsFullyRetrieved)
         {

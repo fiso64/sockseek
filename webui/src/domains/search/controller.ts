@@ -909,7 +909,14 @@ export class SearchViewController {
   }
 
   /** Resolves with the outcome to report, or null when nothing was sent or the view changed meanwhile. */
-  async commit(options?: Schema<'SubmissionOptionsDto'>): Promise<{ receipt: CommitSearchViewSelectionResponseDto } | { error: Error } | null> {
+  async commit(options?: Schema<'SubmissionOptionsDto'>): ReturnType<SearchViewController['send']> {
+    const outcome = await this.send(options);
+    // What was requested is done with: left selected, the next download would request it again.
+    if (outcome && 'receipt' in outcome && Number(outcome.receipt.submittedCount) > 0) this.selectAll(false);
+    return outcome;
+  }
+
+  private async send(options?: Schema<'SubmissionOptionsDto'>): Promise<{ receipt: CommitSearchViewSelectionResponseDto } | { error: Error } | null> {
     const summary = this.state.summary;
     if (!summary || this.state.committing) return null;
     const generation = this.generation;
@@ -950,7 +957,7 @@ export class SearchViewController {
     if (folder && parentRef && typeof ref === 'string') this.selection.toggleDirectoryPath(parentRef, ref, true);
     else this.selection.toggle(ref, true, parentRef, parentRef ? this.state.directoryFiles.get(parentRef)?.items : undefined);
     // The command is captured before the first wait, so the selection can go straight back.
-    const outcome = this.commit(options);
+    const outcome = this.send(options);
     restore();
     this.state = { ...this.state };
     this.emit();

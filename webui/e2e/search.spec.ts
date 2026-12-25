@@ -96,7 +96,9 @@ async function sortWithoutCreatingView(page: Page, value: string, order: Schema<
     const receipt = await commitResponse.json() as Schema<'CommitSearchViewSelectionResponseDto'>;
     expect(Number(receipt.submittedCount)).toBe(1);
     expect(Number(receipt.rejectedCount)).toBe(0);
-    await page.locator('.floating-download-options-popover').getByRole('button', { name: 'Close download options', exact: true }).click();
+    // What was downloaded is no longer selected, and its options close with it.
+    await expect(page.locator('.folder-item-card input[type=checkbox]:checked')).toHaveCount(0);
+    await expect(page.locator('.floating-download-options-popover')).toHaveCount(0);
     // One job opens directly, and leads back to the search it was chosen from.
     await page.getByTestId('open-download-job').click();
     await expect(page).toHaveURL(new RegExp(`/jobs/${receipt.jobId}`));

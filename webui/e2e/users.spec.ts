@@ -502,6 +502,8 @@ test('filters Unicode share names without changing the selected download identit
   await page.getByRole('button', { name: 'Download 1', exact: true }).click();
   expect((await submitted).postDataJSON().options.profileNames).toEqual(['download-preset']);
   await expect(page.locator('.app-notification')).toContainText('1 download requested');
+  await expect(page.locator('.share-tree-row input[type=checkbox]:checked')).toHaveCount(0);
+  await expect(page.locator('.floating-download-options-popover')).toHaveCount(0);
   await page.goto('/downloads');
   const file = page.locator('.folder-item-card');
   await expect(file).toHaveCount(1);

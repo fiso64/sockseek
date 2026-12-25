@@ -701,7 +701,10 @@
           ? { label: response.workflow.display.kind === 'JobList' ? 'View download jobs' : 'View download job',
             testId: 'open-download-job', run: () => onopenjob(response.workflow.jobId!) } : undefined,
       });
-      lastRequest = undefined;
+      if (resolved) {
+        clearSelection();
+        optionsOpen = false;
+      } else lastRequest = undefined;
     } catch (cause) {
       if (signal.aborted || browse?.browseId !== browseId || retryKey !== requestId) return;
       const error = browseError(cause);

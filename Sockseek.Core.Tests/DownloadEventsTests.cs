@@ -1076,15 +1076,16 @@ namespace Tests.Eventing
 
             try
             {
+                // Two peers can share the same path; each has its own folder.
                 var badFiles = new List<Soulseek.File>
                 {
-                    TestHelpers.CreateSlFile(@"Music\Artist\bad-quality\01. Artist - Track 01.flac", bitrate: 950, length: 181),
-                    TestHelpers.CreateSlFile(@"Music\Artist\bad-quality\02. Artist - Track 02.mp3", bitrate: 320, length: 182),
+                    TestHelpers.CreateSlFile(@"Music\Artist\Album\01. Artist - Track 01.flac", bitrate: 950, length: 181),
+                    TestHelpers.CreateSlFile(@"Music\Artist\Album\02. Artist - Track 02.mp3", bitrate: 320, length: 182),
                 };
                 var goodFiles = new List<Soulseek.File>
                 {
-                    TestHelpers.CreateSlFile(@"Music\Artist\good-quality\01. Artist - Track 01.flac", bitrate: 950, length: 181),
-                    TestHelpers.CreateSlFile(@"Music\Artist\good-quality\02. Artist - Track 02.flac", bitrate: 950, length: 182),
+                    TestHelpers.CreateSlFile(@"Music\Artist\Album\01. Artist - Track 01.flac", bitrate: 950, length: 181),
+                    TestHelpers.CreateSlFile(@"Music\Artist\Album\02. Artist - Track 02.flac", bitrate: 950, length: 182),
                 };
                 var badResponse = new SearchResponse("bad-user", 1, true, 100_000, 0, badFiles);
                 var goodResponse = new SearchResponse("good-user", 1, true, 100_000, 0, goodFiles);

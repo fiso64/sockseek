@@ -234,6 +234,15 @@ public static class ServerHost
         if (webUiShell is not null)
             app.UseShellFallback(webUiShell);
         app.UseOperatorAuthentication();
+        // Which client asked for what. Logs do not name peers, so a path that does is logged as its route.
+        app.Use(async (context, next) =>
+        {
+            await next(context);
+            if (HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method)) return;
+            app.Logger.LogDebug("{Method} {Path} from {Client}: {StatusCode}", context.Request.Method,
+                context.Request.RouteValues.ContainsKey("username") ? (context.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText : context.Request.Path,
+                AuthSetup.DescribeClient(context), context.Response.StatusCode);
+        });
         app.Use(async (context, next) =>
         {
             if (!context.Request.Path.StartsWithSegments("/" + LiveProtocol.HubPath))
