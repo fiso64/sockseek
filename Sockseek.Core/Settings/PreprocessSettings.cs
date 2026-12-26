@@ -11,10 +11,10 @@ public class PreprocessSettings
     [SettingOption("--rb", "--remove-brackets")]
     public bool RemoveBrackets { get; set; }
 
-    [SettingOption("--ea", "--extract-artist")]
+    [SettingOption("--ea", "--extract-artist", PerInvocation = true)]
     public bool ExtractArtist { get; set; }
 
-    [SettingOption("--parse-title")]
+    [SettingOption("--parse-title", PerInvocation = true)]
     public string? ParseTitleTemplate { get; set; }
 
     [SettingOption("--re", "--regex", ListSyntax = OptionListSyntax.SingleItem, Parser = nameof(ParseRegex))]

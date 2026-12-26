@@ -48,7 +48,7 @@ public class ExtractionSettings
     // When true, song-shaped extractor results are converted into album jobs where possible.
     // This is deliberately separate from RequestedMode: --album controls ambiguous string
     // interpretation, while --upgrade-to-album opts into source-result conversion.
-    [SettingOption("--uta", "--upgrade-to-album")]
+    [SettingOption("--uta", "--upgrade-to-album", PerInvocation = true)]
     public bool UpgradeToAlbum { get; set; }
 
     /// For an artist: also the releases of others that hold a song of theirs found on none of their own.
@@ -154,6 +154,6 @@ public class YouTubeSettings
     public bool GetDeleted { get; set; }
 
     /// When true, only return deleted tracks (skip live ones).
-    [SettingOption("--do", "--deleted-only")]
+    [SettingOption("--do", "--deleted-only", PerInvocation = true)]
     public bool DeletedOnly { get; set; }
 }

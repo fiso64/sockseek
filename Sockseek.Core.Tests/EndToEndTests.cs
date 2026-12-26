@@ -451,6 +451,7 @@ namespace Tests.EndToEnd
             settings.Extraction.InputType = InputType.List;
             settings.Output.ParentDir = outputDir;
             settings.Output.NameFormat = "{filename}";
+            settings.Output.WritePlaylist = true;
 
             async Task RunAsync(LocalFilesSoulseekClient client)
             {
@@ -468,6 +469,10 @@ namespace Tests.EndToEnd
                 var csvIndexPath = Path.Combine(outputDir, "list", "songs", "_index.csv");
                 Assert.IsTrue(File.Exists(listIndexPath), "The outer list should auto-create an index file.");
                 Assert.IsTrue(File.Exists(csvIndexPath), "The nested CSV should auto-create an index file.");
+                // Each list has one playlist and one index, and the inputs they were read from have none.
+                CollectionAssert.AreEquivalent(
+                    new[] { listIndexPath, csvIndexPath, Path.Combine(outputDir, "list", "_list.m3u8"), Path.Combine(outputDir, "list", "songs", "_songs.m3u8") },
+                    Directory.GetFiles(outputDir, "_*", SearchOption.AllDirectories));
 
                 var firstRunCsvIndex = File.ReadAllLines(csvIndexPath).Where(line => line.Length > 0).ToArray();
                 Assert.AreEqual("filepath,artist,album,title,length,tracktype,state,failurereason", firstRunCsvIndex[0]);

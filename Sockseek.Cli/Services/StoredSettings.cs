@@ -74,6 +74,12 @@ public static partial class StoredSettings
         option.Names[^1].StartsWith("--", StringComparison.Ordinal) && Roots.Contains(option.RootType)
         && !option.PerInvocation && !option.Shorthand && !option.CredentialFile).ToList();
 
+    /// Why a setting cannot be stored, whatever its value; null for one that can.
+    public static string? NotStorable(string name)
+        => ConfigManager.FindOption(name) is not { } found ? $"Unknown setting '{name}'."
+            : (found.Positive ?? found) is { OperatorOnly: false } option && Options.Contains(option) ? null
+            : $"'{name}' can only be set in the configuration file or on the command line.";
+
     public static DaemonConfiguration Resolve(ConfigFile file, ParsedInvocation invocation, string storedText)
     {
         // The policy is the operator's: read it before stored settings exist.
@@ -101,8 +107,7 @@ public static partial class StoredSettings
                 if (profile) throw new ArgumentException("Stored settings cannot define profiles.");
                 var parsed = ConfigManager.ParseConfigText(FileName, entry);
                 foreach (string name in Values(parsed).Keys)
-                    if (ConfigManager.FindOption(name) is not { OperatorOnly: false } option || !Options.Contains(option))
-                        throw new ArgumentException($"'{name}' cannot be stored.");
+                    if (NotStorable(name) is { } reason) throw new ArgumentException(reason);
                 kept.Append(entry).Append('\n');
             }
             catch (Exception exception) when (exception is ArgumentException or FormatException
@@ -112,7 +117,8 @@ public static partial class StoredSettings
                 exception.Data.Remove("ConfigLine");
                 if (strict) throw;
                 string setting = entry.TrimStart().Split('\n')[0].Split('=')[0].Trim();
-                ignored.Add($"'{setting}' {RemovedOptions.Explain($"--{setting}") ?? "is not valid."}");
+                ignored.Add(RemovedOptions.Explain($"--{setting}") is { } explanation ? $"'{setting}' {explanation}"
+                    : NotStorable(setting) ?? $"The value of '{setting}' is not valid.");
             }
         }
         return (ConfigManager.ParseConfigText(FileName, kept.ToString()), ignored);
@@ -175,7 +181,7 @@ public static partial class StoredSettings
                 option = positive;
             }
             if (!Options.Contains(option))
-                throw new ArgumentException($"Unknown setting '{change.Name}'.");
+                throw new ArgumentException(NotStorable(change.Name));
             values.Remove(option.Name);
             if (change.Unset) continue;
             if (Locked(option, sources, current.Policy) is { } reason)

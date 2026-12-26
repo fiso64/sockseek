@@ -467,9 +467,6 @@ namespace Sockseek.Core.Jobs;
         public string DefaultPlaylistName()
         {
             var name = ItemName ?? ToString(noInfo: true);
-            if (this is ExtractJob source && (source.InputType is InputType.CSV or InputType.List
-                || Path.IsPathFullyQualified(name)))
-                name = Path.GetFileName(name);
             return Utils.FitPathComponent($"_{name.ReplaceInvalidChars(" ").Trim()}.m3u8");
         }
 

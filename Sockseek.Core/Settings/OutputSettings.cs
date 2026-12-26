@@ -43,7 +43,7 @@ public class OutputSettings
     [SettingOption("--wp", "--write-playlist")]
     public bool WritePlaylist { get; set; }
 
-    [SettingOption("--pp", "--playlist-path")]
+    [SettingOption("--pp", "--playlist-path", PerInvocation = true)]
     public string? M3uFilePath { get; set; }
 
     /// Null selects the default for the input; an explicit path also enables indexing.

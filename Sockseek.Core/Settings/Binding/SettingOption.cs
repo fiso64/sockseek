@@ -33,8 +33,8 @@ public sealed class SettingOptionAttribute(params string[] names) : Attribute
     public bool CredentialFile { get; init; }
     /// Only the configuration file and command line may set this; stored settings may not.
     public bool OperatorOnly { get; init; }
-    /// Describes one invocation (its input, mode or console output), not a
-    /// standing default: a profile may set it, stored settings may not.
+    /// Describes one invocation or input (its mode, how its titles are written, console
+    /// output), not a standing default: a profile may set it, stored settings may not.
     public bool PerInvocation { get; init; }
     /// Only a shorter way to write settings that are also listed one by one:
     /// the configuration file accepts it, settings pages leave it out.

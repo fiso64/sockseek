@@ -106,7 +106,7 @@ internal static class SettingsCommands
         var option = ConfigManager.FindOption(name);
         string listed = (option?.Positive ?? option)?.Name ?? name;
         return settings.Settings.FirstOrDefault(setting => setting.Name == name || setting.Name == listed)
-            ?? throw new ArgumentException($"Unknown setting '{name}'.");
+            ?? throw new ArgumentException(StoredSettings.NotStorable(name) ?? $"Unknown setting '{name}'.");
     }
 
     private static void Print(IEnumerable<SettingDto> settings, bool json)

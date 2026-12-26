@@ -137,7 +137,7 @@ public sealed class DaemonConfigWatcherTests
             // Options that describe one invocation, or repeat another, are not daemon settings.
             await Assert.ThrowsExactlyAsync<ArgumentException>(() => fixture.Store("input-type", "csv"));
             var names = fixture.Watcher.Read().Settings.Select(setting => setting.Name).ToHashSet();
-            Assert.IsFalse(names.Overlaps(["input", "print-json", "album", "password-file", "cond", "pref", "album-track-count", "desperate", "verbose"]));
+            Assert.IsFalse(names.Overlaps(["input", "print-json", "album", "playlist-path", "password-file", "cond", "pref", "album-track-count", "desperate", "verbose"]));
             Assert.IsTrue(names.IsSupersetOf(["skip-existing", "password", "trace", "listen"]));
 
             // A new installation is told what it still has to set, wherever it gets set.
@@ -175,14 +175,15 @@ public sealed class DaemonConfigWatcherTests
         // Stored settings apply from startup, and to the defaults of new jobs. One that can no
         // longer be stored, such as a renamed option or a value now invalid, is skipped alone.
         await using (var fixture = new Fixture("chat-room = a\nchat-room = +\n  - b\n", [],
-            stored: "web-theme = \"2009\"\nyt-dlp = true\nuser-description = |2-\n  one\n\n  two\nupload-slots = many\npref-format = flac\n"))
+            stored: "web-theme = \"2009\"\nyt-dlp = true\nuser-description = |2-\n  one\n\n  two\nupload-slots = many\nextract-artist = true\npref-format = flac\n"))
         {
             Assert.AreEqual("one\n\ntwo", fixture.Setting("user-description").Value!.Text);
             // The status says what was skipped until a change, even an empty one, removes it.
             Assert.IsTrue(await fixture.Watcher.ReloadAsync(force: true));
             var ignored = fixture.Supervisor.GetStatus().Configuration!.IgnoredSettings!;
-            Assert.AreEqual(2, ignored.Count);
+            Assert.AreEqual(3, ignored.Count);
             StringAssert.Contains(ignored[0], RemovedOptions.Explain("--yt-dlp")!);
+            Assert.AreEqual(StoredSettings.NotStorable("extract-artist"), ignored[2]);
             await fixture.Watcher.UpdateAsync(new([]), CancellationToken.None);
             Assert.IsNull(fixture.Supervisor.GetStatus().Configuration!.IgnoredSettings);
             await fixture.Store("web-theme", "soft");

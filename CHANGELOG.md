@@ -24,6 +24,7 @@ Notable changes in each Sockseek release. The format follows [Keep a Changelog](
 - Share rescans are much faster on network drives.
 - Turning off `browse-folder` now also applies when a maximum track count is set.
 - Shared files you edited since the last rescan are now uploaded instead of refused.
+- The Settings page no longer has options that only make sense for one kind of input: `playlist-path`, `parse-title`, `extract-artist`, `artist-maybe-wrong`, `upgrade-to-album` and `deleted-only`. If you set one there, add it to your config file instead, for example in a profile.
 
 ### Removed
 
@@ -36,6 +37,7 @@ Notable changes in each Sockseek release. The format follows [Keep a Changelog](
 - Fix Bandcamp artist URLs failing.
 - Fix `--input-type soulseek-link` crashing.
 - Fix downloads getting stuck at 100% CPU while checking for albums you already have. #238
+- Fix `write-playlist` creating a second playlist named after the input file or link.
 - Various small fixes to wishlists and the web interface.
 
 ## [4.0.0] - 2026-12-22

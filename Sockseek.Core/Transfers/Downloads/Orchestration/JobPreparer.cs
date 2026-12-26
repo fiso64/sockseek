@@ -166,7 +166,7 @@ public static class JobPreparer
         ctx.EnablesIndexByDefault = job.EnablesIndexByDefault;
 
         SetupIndexEditor(job, ctx, ownerList, indexByDefault, editors, syntheticOwner, indexes);
-        SetupPlaylistEditor(job, ctx, ownerList, editors, syntheticOwner);
+        SetupPlaylistEditor(job, ctx, ownerList, childScope, editors, syntheticOwner);
 
         contexts[job.Id] = ctx;
 
@@ -229,7 +229,8 @@ public static class JobPreparer
         bool indexByDefault,
         Dictionary<(string, OutputFileKind, bool), DownloadOutputFile> editors, bool syntheticOwner, DownloadIndexStore indexes)
     {
-        if (job is RemoteFileJob or RemoteDirectoryJob || job.Config.Output.IndexFilePath is "")
+        if (job is RemoteFileJob or RemoteDirectoryJob || job.Config.Output.IndexFilePath is ""
+            || job.InheritedFolders is not { Count: > 0 } && NamedAfterInput(job, ownerList, job.Config.Output.IndexFilePath))
             return;
         var config = job.Config;
         bool writeIndex = WillWriteIndex(config, indexByDefault);
@@ -255,12 +256,18 @@ public static class JobPreparer
         }
     }
 
-    private static void SetupPlaylistEditor(Job job, JobContext ctx, JobList ownerList,
+    // An input's own text does not name a file. What is read from it has a name, and gets the
+    // file instead; an input in a named list shares that list's.
+    private static bool NamedAfterInput(Job job, JobList owner, string? path)
+        => job is ExtractJob && owner.ItemName == null && (path == null || path.Contains("{playlist-name}"));
+
+    private static void SetupPlaylistEditor(Job job, JobContext ctx, JobList ownerList, OutputScope scope,
         Dictionary<(string, OutputFileKind, bool), DownloadOutputFile> editors, bool syntheticOwner)
     {
         var config = job.Config;
         // A playlist records what an automatic download found, not files picked by hand.
-        if (!config.Output.WritePlaylist || job.IsHandPicked) return;
+        if (!config.Output.WritePlaylist || job.IsHandPicked
+            || NamedAfterInput(job, ownerList, config.Output.M3uFilePath)) return;
 
         string m3uPath;
         if (config.Output.M3uFilePath != null)
@@ -271,7 +278,7 @@ public static class JobPreparer
         else
         {
             string playlistFileName = ownerList.ItemName != null ? ownerList.DefaultPlaylistName() : job.DefaultPlaylistName();
-            m3uPath = ctx.OutputScope.ScopedPath(config.Output, playlistFileName);
+            m3uPath = scope.ScopedPath(config.Output, playlistFileName);
         }
 
         var key = (m3uPath, OutputFileKind.Playlist, false);

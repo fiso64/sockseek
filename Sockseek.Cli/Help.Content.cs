@@ -58,6 +58,10 @@ Downloads
                                   See `--help name-format`
   --on-complete <command>         Run a command when a download completes. See `--help
                                   on-complete`
+  --write-playlist                Create an m3u playlist file for automatic downloads in the
+                                  output directory
+  --playlist-path <path>          Override default path for m3u playlist file. Use
+                                  {playlist-name} for the name of the playlist or other input.
 
   --invalid-replace-str <str>     Replacement string for invalid path characters (default: space)
   --[no-]incomplete-ext           Download to a temporary file and move it into place when
@@ -89,7 +93,8 @@ Skipping Existing Files
                                   in an earlier run
   --[no-]write-index              Create/update the Sockseek index, the record of what was
                                   downloaded for an input (default when using compatible inputs)
-  --index-path <path>             Override default path for Sockseek index
+  --index-path <path>             Override default path for Sockseek index. Use
+                                  {playlist-name} for the name of the playlist or other input.
 
 Search
   These apply to the searches Sockseek sends to the Soulseek network.
@@ -228,11 +233,6 @@ Automatic Downloads
                                     {savepath-noext}.
                                     Note that -x causes yt-dlp to download webms in case ffmpeg
                                     is unavailable.
-
-  Playlist File
-
-    --write-playlist                Create an m3u playlist file in the output directory
-    --playlist-path <path>          Override default path for m3u playlist file
 
 Album Downloads
 

@@ -214,7 +214,7 @@ public class SearchSettings
 
     /// When true, the artist field of a query is treated as potentially incorrect.
     /// Affects how the Searcher relaxes matching and builds fallback queries.
-    [SettingOption("--amw", "--artist-maybe-wrong")]
+    [SettingOption("--amw", "--artist-maybe-wrong", PerInvocation = true)]
     public bool ArtistMaybeWrong { get; set; }
 
     // ── Grouped search ──────────────────────────────────────────────────────
