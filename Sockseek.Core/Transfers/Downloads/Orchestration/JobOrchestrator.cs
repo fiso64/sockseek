@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using Soulseek;
 using Sockseek.Core.Models;
+using Sockseek.Core.Planning;
 using Sockseek.Core.Transfers.Downloads;
 using Sockseek.Core.Jobs;
 using Sockseek.Core.Services;
@@ -178,6 +179,11 @@ internal sealed class JobOrchestrator
         {
             if (job.Config != null)
                 await MaybeRemoveFromSource(job, job.Config);
+
+            // The rest of the request can run for days. A manual job may still choose
+            // again, and a search or print job was run for its results.
+            if (job.IsTerminal && job.Retention == JobRetention.History && job.DownloadBehavior != DownloadBehavior.Manual)
+                job.ReleaseSearchResults();
 
             RaiseJobExecutionCompleted();
 

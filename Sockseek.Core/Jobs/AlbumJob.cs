@@ -39,6 +39,15 @@ namespace Sockseek.Core.Jobs;
 
         // Populated after search. Each element is one candidate folder version.
         public List<AlbumFolder> Results { get; set; } = new();
+        private int releasedResultCount;
+        internal int ResultCount => Results is { Count: > 0 } results ? results.Count : releasedResultCount;
+
+        internal override void ReleaseSearchResults()
+        {
+            releasedResultCount = ResultCount;
+            Results = [];
+            base.ReleaseSearchResults();
+        }
 
         // Non-empty only for album jobs produced by upgrading song jobs. Used to safely
         // deduplicate playlist tracks from the same album without merging explicit album jobs.

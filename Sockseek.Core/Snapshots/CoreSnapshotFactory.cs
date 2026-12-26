@@ -320,7 +320,7 @@ public static class CoreSnapshotFactory
         {
             AlbumJob album => new AlbumJobSnapshotPayload(
                 CreateAlbumQuery(album.Query),
-                album.Results.Count,
+                album.ResultCount,
                 album.ResolvedTarget == null ? null : CreateAlbumFolder(album.ResolvedTarget, includeFiles: false),
                 SnapshotCollections.Freeze(album.FolderJobs.Select(child => CreateJob(child, 0, visited))),
                 CreateDirectoryDownloadState(album),
@@ -374,7 +374,7 @@ public static class CoreSnapshotFactory
                 search.Definition),
             SongJob song => new SongJobSnapshotPayload(
                 CreateSongQuery(song.Query),
-                song.Candidates?.Count,
+                song.CandidateCount,
                 song.ResolvedTarget == null ? null : CreateFileCandidate(song.ResolvedTarget),
                 song.ExactTarget,
                 song.DownloadSource,
@@ -391,7 +391,7 @@ public static class CoreSnapshotFactory
                 remoteFile.OutputPath,
                 CreateFileDownloadState(remoteFile)),
             AlbumJob album => new AlbumExecutionPayload(
-                CreateAlbumQuery(album.Query), album.Results.Count,
+                CreateAlbumQuery(album.Query), album.ResultCount,
                 album.ResolvedTarget == null ? null : CreateAlbumFolderSummary(album.ResolvedTarget),
                 CreateDirectoryDownloadState(album), album.ExecutedSearchDefinition, CreateRejections(album)),
             RemoteDirectoryJob directory => CreateRemoteDirectoryExecution(directory),

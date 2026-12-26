@@ -1904,7 +1904,7 @@ export interface paths {
         put?: never;
         /**
          * Starts new downloads from files or a folder among a job's results.
-         * @description The new jobs join the source job's workflow and take their settings from the request options. To answer a job that is awaiting a selection, post to its selection instead.
+         * @description The new jobs join the source job's workflow and take their settings from the request options. A search keeps its results; an automatic download drops them when it ends. To answer a job that is awaiting a selection, post to its selection instead.
          */
         post: operations["downloadJobResults"];
         delete?: never;

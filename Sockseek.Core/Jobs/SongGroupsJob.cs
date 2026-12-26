@@ -23,6 +23,13 @@ namespace Sockseek.Core.Jobs;
         }
         internal JobOutcomeSummary MemberOutcomes => members.Summary;
 
+        // Songs you already have are skipped without running, so they are released here.
+        internal override void ReleaseSearchResults()
+        {
+            foreach (var song in Songs.Where(song => song.IsTerminal)) song.ReleaseSearchResults();
+            base.ReleaseSearchResults();
+        }
+
         public SongGroupsJob(SongQuery query)
         {
             Query = query;

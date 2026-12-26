@@ -292,6 +292,13 @@ namespace Sockseek.Core.Jobs;
         public SearchDefinition? ExecutedSearchDefinition { get; internal set; }
         public SearchSession? SearchObservationSession { get; internal set; }
 
+        /// <summary>
+        /// Drops everything the search found, for a job that has ended and cannot choose again. What
+        /// is still shown of it stays: its chosen source, <see cref="Discovery"/> with the reasons
+        /// results were refused, and how many could be used.
+        /// </summary>
+        internal virtual void ReleaseSearchResults() => SearchObservationSession = null;
+
         public DownloadBehaviorPolicy DownloadBehaviorPolicy { get; set; } = new();
         public DownloadBehavior DownloadBehavior => DownloadBehaviorPolicy.For(this);
 

@@ -300,7 +300,7 @@ internal static class JobEndpoints
             .WithName("downloadJobResults")
             .WithTags("Jobs")
             .WithSummary("Starts new downloads from files or a folder among a job's results.")
-            .WithDescription("The new jobs join the source job's workflow and take their settings from the request options. To answer a job that is awaiting a selection, post to its selection instead.")
+            .WithDescription("The new jobs join the source job's workflow and take their settings from the request options. A search keeps its results; an automatic download drops them when it ends. To answer a job that is awaiting a selection, post to its selection instead.")
             .Produces<IReadOnlyList<JobSummaryDto>>(StatusCodes.Status202Accepted)
             .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest)
             .Produces<ApiErrorDto>(StatusCodes.Status404NotFound);

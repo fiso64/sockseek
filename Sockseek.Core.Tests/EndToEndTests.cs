@@ -246,6 +246,7 @@ namespace Tests.EndToEnd
                 CollectionAssert.AreEqual(
                     new[] { new ResultRejectionCount(ResultRejection.Format, 2), new ResultRejectionCount(ResultRejection.Bitrate, 1) },
                     payload.Rejections!.ToArray());
+                Assert.IsNull(song.SearchObservationSession, "A song that ended must not keep its search results.");
             }
             finally
             {
@@ -594,6 +595,7 @@ namespace Tests.EndToEnd
                 Assert.AreEqual(JobFailureReason.NoMatchingResults, album.FailureReason);
                 var rejections = ((AlbumJobSnapshotPayload)CoreSnapshotFactory.CreateJob(album, 0).Payload!).Rejections;
                 CollectionAssert.AreEqual(new[] { new ResultRejectionCount(ResultRejection.FolderQuality, 1) }, rejections!.ToArray());
+                Assert.IsNull(album.SearchObservationSession, "An album that ended must not keep its search results.");
                 Assert.AreEqual(0, Directory.GetFiles(outputDir, "*", SearchOption.AllDirectories).Count(Utils.IsMusicFile));
             }
             finally
@@ -1345,11 +1347,12 @@ namespace Tests.EndToEnd
                 Assert.AreEqual(JobTerminalOutcome.Succeeded, albumJob.TerminalOutcome);
                 Assert.IsNotNull(albumJob.ResolvedTarget, "The album job should resolve to the one folder satisfying both conditions.");
                 Assert.AreEqual("both-pass", albumJob.ResolvedTarget!.Username,
-                    $"Wrong album source selected. Candidates: {string.Join(", ", albumJob.Results.Select(r => $"{r.Username}:{r.FolderPath}"))}");
+                    "Wrong album source selected.");
                 Assert.AreEqual("Artist\\Album 1", albumJob.ResolvedTarget.FolderPath.Replace('/', '\\'),
-                    $"Wrong album folder selected. Candidates: {string.Join(", ", albumJob.Results.Select(r => r.FolderPath))}");
-                Assert.AreEqual(1, albumJob.Results.Count,
-                    $"Folders satisfying only one condition should be filtered or rejected before download. Candidates: {string.Join(", ", albumJob.Results.Select(r => $"{r.Username}:{r.FolderPath}"))}");
+                    "Wrong album folder selected.");
+                Assert.AreEqual(1, albumJob.ResultCount,
+                    "Folders satisfying only one condition should be filtered or rejected before download.");
+                Assert.AreEqual(0, albumJob.Results.Count, "An album that ended keeps the number of folders found, not the folders.");
                 Assert.AreEqual(10, downloadedFiles.Count,
                     $"Expected exactly the ten tracks from the folder satisfying both conditions. Downloaded: {string.Join(", ", downloadedFiles)}");
                 Assert.IsTrue(downloadedFiles.All(f => Path.GetFileName(f).Contains("Both Pass")),

@@ -106,12 +106,13 @@ public class SearchDownloadIntegrationTests
         _ => throw new ArgumentOutOfRangeException(nameof(mode)),
     };
 
+    // A download keeps its chosen source once it has ended; a print job keeps its results.
     private static int ResultTrackCount(Job job) => job switch
     {
-        SongJob song => song.Candidates?.Count > 0 ? 1 : 0,
-        AlbumJob album => album.Results.First().Files.Count,
+        SongJob song => song.ResolvedTarget != null || song.Candidates?.Count > 0 ? 1 : 0,
+        AlbumJob album => (album.ResolvedTarget ?? album.Results.First()).Files.Count,
         SongGroupsJob group => group.Songs.Count,
-        AlbumGroupsJob group => group.Albums.Sum(album => album.Results.First().Files.Count),
+        AlbumGroupsJob group => group.Albums.Sum(ResultTrackCount),
         _ => throw new ArgumentOutOfRangeException(nameof(job)),
     };
 }

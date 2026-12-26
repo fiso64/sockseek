@@ -33,6 +33,15 @@ namespace Sockseek.Core.Jobs;
 
         // Populated after search; ordered best-first. Null = not yet searched.
         public List<FileCandidate>? Candidates { get; set; }
+        private int? releasedCandidateCount;
+        internal int? CandidateCount => Candidates?.Count ?? releasedCandidateCount;
+
+        internal override void ReleaseSearchResults()
+        {
+            releasedCandidateCount = CandidateCount;
+            Candidates = null;
+            base.ReleaseSearchResults();
+        }
 
         // Pre-set download target. When non-null the search phase is skipped.
         // After download this holds the chosen candidate.

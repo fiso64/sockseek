@@ -20,6 +20,7 @@ Notable changes in each Sockseek release. The format follows [Keep a Changelog](
 
 - Artist downloads are now sorted newest first instead of best known first. With an item limit, you get the newest releases.
 - Album downloads use much less memory, because Sockseek rarely needs a peer's whole share list anymore. With @danielfaktor in #235, fixes #234.
+- Long playlists and large download queues use much less memory, because search results are no longer kept after a download ends. #240
 - Reduce CPU use while downloading and when idle.
 - Share rescans are much faster on network drives.
 - Turning off `browse-folder` now also applies when a maximum track count is set.
