@@ -814,6 +814,13 @@ public sealed class PeerBrowseArtifact : IDisposable
 
     internal static byte[] SearchBytes(string folded)
     {
+        // Most names are printable ASCII with single spaces: only the case changes.
+        if (!folded.AsSpan().ContainsAnyExceptInRange(' ', '~') && !folded.Contains("  ", StringComparison.Ordinal))
+        {
+            var upper = new byte[folded.Length];
+            Ascii.ToUpper(folded, upper, out _);
+            return upper;
+        }
         char[] map = OrdinalUpper.Value;
         var target = new char[folded.Length];
         int length = 0;

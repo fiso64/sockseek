@@ -57,12 +57,21 @@ public sealed class SoulseekPeerBrowseTransport(
             response.LockedDirectories,
             PeerShareVisibility.Locked).ConfigureAwait(false);
         response = null;
+        // Soulseek.NET runs us inside the task that holds the response, so it stays
+        // alive until this stack unwinds.
+        await Task.Yield();
+        // Return the response before the sink needs memory of its own, then what the
+        // sink used: an idle daemon may not collect again for hours and would keep the
+        // grown heap meanwhile. The live heap left to compact is small both times.
+        ReturnMemory();
         await sink.CompleteAsync(cancellationToken).ConfigureAwait(false);
-        // The response is now garbage, but an idle daemon may not collect again for
-        // hours and keeps the grown heap committed meanwhile: gigabytes for an
-        // enormous share. Return it now; the live heap left to compact is small.
-        if (files >= LargeResponseFiles)
-            GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+        ReturnMemory();
+
+        void ReturnMemory()
+        {
+            if (files >= LargeResponseFiles)
+                GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+        }
 
         async Task WriteDirectoriesAsync(
             IReadOnlyCollection<Soulseek.Directory> browseDirectories,

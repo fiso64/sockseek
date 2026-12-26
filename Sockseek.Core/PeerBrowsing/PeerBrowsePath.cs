@@ -50,35 +50,23 @@ public static class PeerBrowsePath
         ArgumentException.ThrowIfNullOrEmpty(directoryIdentity);
         ArgumentException.ThrowIfNullOrEmpty(directoryWirePath);
         path = default;
-        if (string.IsNullOrEmpty(fileWireName))
+        // The folder's path was validated when the folder was listed.
+        if (string.IsNullOrEmpty(fileWireName) || !PeerIdentityValidator.IsValidRemotePath(fileWireName))
             return false;
 
-        string normalizedFilename = fileWireName.Replace('/', '\\');
-        string identityFilename;
-        string wireFilename;
-        if (normalizedFilename.Contains('\\'))
+        string name = fileWireName.Replace('/', '\\');
+        int separator = name.LastIndexOf('\\');
+        if (separator < 0)
         {
-            // Some peers list a file by its full path rather than its name.
-            string prefix = directoryIdentity + "\\";
-            if (!normalizedFilename.StartsWith(prefix, StringComparison.Ordinal)
-                || normalizedFilename[prefix.Length..].Contains('\\'))
-            {
-                return false;
-            }
-            identityFilename = normalizedFilename;
-            wireFilename = fileWireName;
-        }
-        else
-        {
-            identityFilename = directoryIdentity + "\\" + normalizedFilename;
-            wireFilename = directoryWirePath + "\\" + fileWireName;
+            path = new PeerBrowseFilePath(name, null);
+            return true;
         }
 
-        if (!PeerIdentityValidator.IsValidRemotePath(wireFilename)
-            || !PeerIdentityValidator.IsValidRemotePath(identityFilename))
+        // Some peers list a file by its full path rather than its name.
+        if (separator != directoryIdentity.Length || !name.StartsWith(directoryIdentity, StringComparison.Ordinal))
             return false;
-        string leaf = identityFilename[(identityFilename.LastIndexOf('\\') + 1)..];
-        path = new PeerBrowseFilePath(identityFilename, wireFilename, leaf);
+        string leaf = name[(separator + 1)..];
+        path = new PeerBrowseFilePath(leaf, fileWireName == directoryWirePath + "\\" + leaf ? null : fileWireName);
         return true;
     }
 
@@ -108,7 +96,8 @@ public static class PeerBrowsePath
         => new($"The peer returned an invalid browse response: invalid {detail}.");
 }
 
-public readonly record struct PeerBrowseFilePath(
-    string IdentityFilename,
-    string WireFilename,
-    string LeafName);
+/// <summary>
+/// A file's name in its folder, and the exact spelling the peer listed when that
+/// is not simply the folder's wire path and the name.
+/// </summary>
+public readonly record struct PeerBrowseFilePath(string LeafName, string? WireOverride);

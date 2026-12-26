@@ -8,6 +8,10 @@ namespace Sockseek.Persistence.PeerBrowsing;
 /// <summary>Validates one browse generation as it streams in and durably publishes its immutable facts.</summary>
 public sealed class PeerBrowseArtifactWriter : IPeerBrowseRowSink
 {
+    // Every ancestor is kept with its full path, so depth multiplies what a listing
+    // costs. Real folders are rarely more than a dozen deep.
+    private const int MaxDirectoryDepth = 256;
+
     private readonly PeerBrowseArtifactStore store;
     private readonly PeerBrowseResource resource;
     private readonly string stagingPath;
@@ -57,6 +61,7 @@ public sealed class PeerBrowseArtifactWriter : IPeerBrowseRowSink
         var directories = builder.Directories;
         // A folder listed twice keeps its first listing. Files only in the second are lost.
         skippingDirectory = !PeerBrowsePath.TryNormalizeDirectoryIdentity(wirePath, out string? identity)
+            || identity.AsSpan().Count('\\') >= MaxDirectoryDepth
             || directoryIds.TryGetValue(identity, out int listed) && !directories[listed - 1].Synthetic;
         if (skippingDirectory)
         {
@@ -69,8 +74,9 @@ public sealed class PeerBrowseArtifactWriter : IPeerBrowseRowSink
         string prefix = "";
         for (int index = 0; index < components.Length; index++)
         {
-            prefix = index == 0 ? components[index] : prefix + "\\" + components[index];
             bool synthetic = index != components.Length - 1;
+            // The folder's own path is usually the string already kept as its wire path.
+            prefix = !synthetic ? identity : index == 0 ? components[index] : prefix + "\\" + components[index];
             if (directoryIds.TryGetValue(prefix, out int id))
             {
                 var existing = directories[id - 1];
@@ -163,11 +169,7 @@ public sealed class PeerBrowseArtifactWriter : IPeerBrowseRowSink
                 duplicateFiles++;
             return ValueTask.CompletedTask;
         }
-        // Usually the wire filename is exactly the declared directory plus its
-        // raw leaf. Retain an override only when the peer used different spelling.
-        string? wireOverride = StringComparer.Ordinal.Equals(filePath.WireFilename, directoryWirePath + "\\" + filePath.LeafName)
-            ? null : filePath.WireFilename;
-        if (builder.AddFile(directoryId, filePath.LeafName, wireOverride, size, extension, code, attributes.WrittenSpan, locked))
+        if (builder.AddFile(directoryId, filePath.LeafName, filePath.WireOverride, size, extension, code, attributes.WrittenSpan, locked))
         {
             fileCount++;
             totalBytes = PeerBrowseArtifact.Sum(totalBytes, size);
@@ -182,12 +184,13 @@ public sealed class PeerBrowseArtifactWriter : IPeerBrowseRowSink
         EnsureWritable(cancellationToken);
         if (file is not null)
             throw Invalid("the response ended before the current file ended");
+        directoryIds.Clear();
+        directoryIds.TrimExcess();
         builder.Complete(cancellationToken);
         builder.Dispose();
         await store.PromoteAsync(resource, stagingPath,
             new(directoryCount, fileCount, totalBytes), Issues.UnreadableFileCount, cancellationToken).ConfigureAwait(false);
         completed = true;
-        directoryIds.Clear();
     }
 
     public ValueTask DisposeAsync()

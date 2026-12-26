@@ -15,7 +15,7 @@ public sealed record PeerBrowseWireFile(
     string Extension,
     int AttributeCount);
 
-public sealed record PeerBrowseWireAttribute(int Type, int Value);
+public readonly record struct PeerBrowseWireAttribute(int Type, int Value);
 
 /// <summary>First valid scalar values from ordered Soulseek file attributes.</summary>
 public readonly record struct PeerBrowseFileMetadata(int? BitRate, int? BitDepth, int? SampleRate, int? Length)

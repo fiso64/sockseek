@@ -29,6 +29,9 @@ public static class PeerIdentityValidator
     public static string ToDisplayText(string value)
     {
         ArgumentNullException.ThrowIfNull(value);
+        // Printable ASCII, as most names are, needs no look at each character.
+        if (!value.AsSpan().ContainsAnyExceptInRange(' ', '~'))
+            return value;
         StringBuilder? result = null;
         int offset = 0;
         foreach (Rune rune in value.EnumerateRunes())
@@ -77,6 +80,9 @@ public static class PeerIdentityValidator
     private static string? FirstInvalid(string value, bool allowControls)
     {
         ReadOnlySpan<char> remaining = value.AsSpan();
+        // Only an unpaired surrogate can make text invalid.
+        if (allowControls && !remaining.ContainsAnyInRange('\ud800', '\udfff'))
+            return null;
         while (!remaining.IsEmpty)
         {
             var status = Rune.DecodeFromUtf16(remaining, out Rune rune, out int consumed);

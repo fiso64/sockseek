@@ -24,7 +24,7 @@ internal sealed class PeerBrowseArtifactBuilder : IDisposable
     public List<Directory> Directories { get; } = [];
 
     private readonly string path;
-    private readonly Spill files, nameEnds, searchEnds, attributeEnds, fileOrder, names, search, attributes;
+    private readonly Spill files, nameEnds, searchEnds, attributeEnds, fileOrder, names, search, attributes, strings;
     private readonly Dictionary<string, int> extensionIds = new(StringComparer.Ordinal);
     private readonly List<string> extensions = [];
     private readonly List<(int File, string? RawName, string? WireOverride)> exceptions = [];
@@ -55,6 +55,7 @@ internal sealed class PeerBrowseArtifactBuilder : IDisposable
             names = Open("names");
             search = Open("search");
             attributes = Open("attributes");
+            strings = Open("strings");
         }
         catch
         {
@@ -187,18 +188,17 @@ internal sealed class PeerBrowseArtifactBuilder : IDisposable
         var directoryOrder = Enumerable.Range(0, count).ToArray();
         directoryOrder.AsSpan().Sort(Order);
 
-        var strings = new ArrayBufferWriter<byte>();
         TextRef Add(string? value)
         {
             if (value is null)
                 return TextRef.Null;
-            long offset = strings.WrittenCount;
-            int length = checked((int)Encoding.UTF8.GetBytes(value, strings));
-            return new(offset, length);
+            text.Clear();
+            Encoding.UTF8.GetBytes(value, text);
+            return AddBytes(text.WrittenSpan);
         }
         TextRef AddBytes(ReadOnlySpan<byte> value)
         {
-            long offset = strings.WrittenCount;
+            long offset = strings.Length;
             strings.Write(value);
             return new(offset, value.Length);
         }
@@ -270,7 +270,7 @@ internal sealed class PeerBrowseArtifactBuilder : IDisposable
             Put(Section.Names, names.CopyTo);
             Put(Section.Search, search.CopyTo);
             Put(Section.Attributes, attributes.CopyTo);
-            Put(Section.Strings, stream => stream.Write(strings.WrittenSpan));
+            Put(Section.Strings, strings.CopyTo);
 
             var header = new byte[HeaderSize];
             Magic.CopyTo(header);
@@ -295,7 +295,7 @@ internal sealed class PeerBrowseArtifactBuilder : IDisposable
 
     public void Dispose()
     {
-        foreach (var spill in new[] { files, nameEnds, searchEnds, attributeEnds, fileOrder, names, search, attributes })
+        foreach (var spill in new[] { files, nameEnds, searchEnds, attributeEnds, fileOrder, names, search, attributes, strings })
             spill.Dispose();
         // The writer may outlive its build; it must not keep the directory list alive.
         Directories.Clear();

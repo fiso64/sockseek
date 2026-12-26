@@ -97,7 +97,7 @@ public sealed class OneShotPeerDirectorySource(IPeerBrowseTransport transport)
                     currentDirectoryWirePath,
                     file.Filename,
                     out currentFilePath)
-                || !files.Add(currentFilePath.IdentityFilename))
+                || !files.Add(currentDirectoryIdentity + "\\" + currentFilePath.LeafName))
                 return ValueTask.CompletedTask;
 
             collectingFile = true;
@@ -134,7 +134,8 @@ public sealed class OneShotPeerDirectorySource(IPeerBrowseTransport transport)
                 throw Invalid("a file contained fewer attributes than declared");
 
             targets.Add(new PeerFileTarget(
-                new PeerFileIdentity(identity.Username, currentFilePath.WireFilename),
+                new PeerFileIdentity(identity.Username,
+                    currentFilePath.WireOverride ?? currentDirectoryWirePath + "\\" + currentFilePath.LeafName),
                 Math.Max(0, currentFile.Size),
                 currentExtension,
                 metadata.BitRate,
