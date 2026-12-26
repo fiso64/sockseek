@@ -7,7 +7,7 @@ Write options as `option-name`, and as `--option-name` only for what is specific
 
 # Changelog
 
-Notable changes in each Sockseek release. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/) (kinda).
+Notable changes in each Sockseek release. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions loosely follow [Semantic Versioning](https://semver.org/): settings and command-line options can be renamed or removed in a minor version. The [stable API](https://fiso64.github.io/sockseek/reference/api#stability) only has breaking changes in a major version.
 
 ## [Unreleased]
 
