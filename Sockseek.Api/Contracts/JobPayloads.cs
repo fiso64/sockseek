@@ -56,7 +56,7 @@ public sealed record DirectoryManifestPageDto(
     IReadOnlyList<DirectoryManifestEntryDto> Items,
     int? NextOrdinal);
 
-/// <summary>What said that a file or folder exists already.</summary>
+/// <summary>What said that a file or folder exists already. Library is a match in a music folder, which only jobs from before 4.1 have.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<ServerExistingFileSource>))]
 public enum ServerExistingFileSource { CompletionHistory, Library, Destination, DownloadRecord }
 

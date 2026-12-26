@@ -17,7 +17,7 @@ public static partial class Utils
         ".aif", ".aiff", ".ape", ".wv", ".wma", ".dsf", ".mka", ".mpc",
     };
 
-    public static readonly string[] imageExtensions = new string[] { ".jpg", ".png", ".jpeg", ".gif", ".webp" };
+    public static readonly string[] imageExtensions = new string[] { ".jpg", ".png", ".jpeg", ".gif", ".webp", ".jfif", ".tif", ".tiff" };
 
     // Matching, naming and sharing need tags and audio properties. Cover art can stay on disk.
     internal const TagLib.ReadStyle AudioMetadataReadStyle = TagLib.ReadStyle.Average | TagLib.ReadStyle.PictureLazy;

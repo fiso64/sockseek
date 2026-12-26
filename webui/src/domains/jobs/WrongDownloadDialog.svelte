@@ -24,7 +24,7 @@
   // What is excluded already is only here to be cleared away, so that is what the dialog accepts.
   let excluded = $derived(Boolean(item?.excluded));
   // A skipped job stands for an earlier download. Only the server's record says who that came from and what
-  // it left: a list's index or a music folder does not. Null until that is known.
+  // it left: a list's index does not. Null until that is known.
   let recorded = $state(untrack(() => job.lifecycle.terminalOutcome === 'Skipped') ? null : true);
 
   onMount(async () => {

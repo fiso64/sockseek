@@ -108,8 +108,8 @@ export class DaemonApiClient {
     return this.http.post('/jobs/effective-settings', request, signal);
   }
 
-  getSearchViewLibraryMatches(viewId: string, request: Schema<'SearchViewLibraryMatchesRequestDto'>, signal: AbortSignal): Promise<string[]> {
-    return this.http.post(`/search-views/${encodeURIComponent(viewId)}/library-matches`, request, signal);
+  getSearchViewDownloadedGroups(viewId: string, request: Schema<'SearchViewDownloadedGroupsRequestDto'>, signal: AbortSignal): Promise<string[]> {
+    return this.http.post(`/search-views/${encodeURIComponent(viewId)}/downloaded-groups`, request, signal);
   }
 
   resolveSearchViewSelectionSettings(viewId: string, request: Schema<'ResolveSearchViewSelectionSettingsRequestDto'>, signal?: AbortSignal): Promise<Schema<'ResolveSearchViewSelectionSettingsResponseDto'>> {
@@ -391,7 +391,7 @@ export class DaemonApiClient {
     return this.http.post('/search-completions/index/retry');
   }
 
-  /** Stores one daemon setting, as the Settings page does. */
+  /** Stores daemon settings, as the Settings page does. Saved settings that no longer apply go with any change, even none. */
   changeSettings(changes: { name: string; text: string }[]): Promise<Schema<'DaemonSettingsDto'>> {
     return this.http.patch('/settings', { changes });
   }

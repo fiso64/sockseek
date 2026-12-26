@@ -20,7 +20,4 @@ internal readonly record struct ConditionFile(
             file.Properties.AudioBitrate,
             file.Properties.AudioSampleRate,
             file.Properties.BitsPerSample);
-
-    public static ConditionFile From(SimpleFile file)
-        => new(file.Path, file.Length, file.Bitrate, file.Samplerate, file.Bitdepth);
 }

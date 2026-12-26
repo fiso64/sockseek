@@ -870,6 +870,20 @@ public sealed class PersistenceDaemonTests
                     trackGroupViewRevision = trackGroupView.Revision;
                     expectedTrackGroup = trackGroups.Items[0];
 
+                    // A download is recorded under the name its preprocessing settings give it.
+                    supervisor.Submissions.ReloadProfiles(new ProfileCatalog { DefaultProfile = new SettingsProfile
+                    {
+                        Name = "default", Download = new SettingsPatch([new("Preprocess.Regex",
+                            new List<RegexRule> { new(new() { Title = " One$" }, new()) })]),
+                    } });
+                    var marks = new SearchViewDownloadedGroupsRequestDto(trackGroupViewRevision, [expectedTrackGroup.Ref]);
+                    Assert.AreEqual(0, (await views.Selections.DownloadedGroupsAsync(trackGroupViewId, marks, CancellationToken.None))!.Length);
+                    await persistence.DownloadRecord!.AddAsync(new(Sockseek.Core.Services.DownloadIdentity.Song("Artist", "Track")!,
+                        "Artist", "Track", null, outputDirectory, null, Guid.NewGuid(), DateTimeOffset.UtcNow));
+                    CollectionAssert.AreEqual(new[] { expectedTrackGroup.Ref },
+                        await views.Selections.DownloadedGroupsAsync(trackGroupViewId, marks, CancellationToken.None));
+                    supervisor.Submissions.ReloadProfiles(options.Profiles);
+
                     var albumSearch = await supervisor.Submissions.SubmitJobAsync(
                         new AlbumSearchJobDraftDto(new AlbumQueryDto("Artist", "Album")), null,
                         CancellationToken.None);

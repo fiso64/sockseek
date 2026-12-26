@@ -338,8 +338,8 @@ public sealed record SearchViewDirectoryPathRuleDto(
     bool Selected,
     bool IncludeFilteredFiles = false);
 
-/// <summary>Asks which of these groups the library already holds, under the given download settings.</summary>
-public sealed record SearchViewLibraryMatchesRequestDto(long Revision, IReadOnlyList<string> GroupRefs, SubmissionOptionsDto? Options = null);
+/// <summary>Asks which of these groups the server has downloaded before.</summary>
+public sealed record SearchViewDownloadedGroupsRequestDto(long Revision, IReadOnlyList<string> GroupRefs);
 
 /// <summary>Read-only effective defaults for the job kinds in a client-owned selection.</summary>
 public sealed record ResolveSearchViewSelectionSettingsRequestDto(

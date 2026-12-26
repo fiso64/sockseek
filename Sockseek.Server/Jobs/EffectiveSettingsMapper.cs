@@ -66,8 +66,6 @@ internal static class EffectiveSettingsMapper
             Skip: new SkipSettingsPatchDto(
                 settings.Skip.SkipExisting,
                 settings.Skip.SkipNotFound,
-                new CollectionPatchDto<string>(Replace: settings.Skip.SkipMusicDirs),
-                settings.Skip.SkipMatch,
                 settings.Skip.SkipCheck),
             Preprocess: new PreprocessSettingsPatchDto(
                 settings.Preprocess.RemoveFt,

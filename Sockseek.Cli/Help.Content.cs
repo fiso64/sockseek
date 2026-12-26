@@ -71,17 +71,13 @@ Downloads
                                   queue or can't be reached.
 
 Skipping Existing Files
-  Before downloading a song or album, Sockseek checks whether you already have it: in the index of
-  inputs that keep one, and in the folders listed with --skip-music-dir.
+  Before downloading a song or album, Sockseek checks whether it was downloaded before. Inputs that
+  keep an index are checked against it.
   A server also keeps a record of every song and album it has downloaded, and checks it first. A
   song is recognized by its artist and title, an album by its artist and name. Downloading with
   --no-skip-existing replaces what the record holds.
 
-  --[no-]skip-existing            Skip items that are already downloaded (default: on)
-  --skip-music-dir <path>         Also skip items found in this folder. Prefix with '+ ' to
-                                  append.
-  --skip-match <mode>             How files in --skip-music-dir are matched: name|tag
-                                  (default: name)
+  --[no-]skip-existing            Skip songs and albums downloaded before (default: on)
   --skip-check <check>            Conditions an existing file must meet to be skipped:
                                   off|required|preferred (default: off). With off, a record
                                   of the download is enough, even if the file was moved or

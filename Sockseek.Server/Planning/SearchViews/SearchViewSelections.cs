@@ -20,14 +20,16 @@ public sealed class SearchViewSelections
     private readonly JobSubmissions submissions;
     private readonly SearchViewCache cache;
     private readonly SubmissionCommitCoordinator commits;
+    private readonly PersistenceCoordinator persistence;
     private readonly ILogger logger;
 
     internal SearchViewSelections(JobSubmissions submissions, SearchViewCache cache,
-        SubmissionCommitCoordinator commits, ILogger logger)
+        SubmissionCommitCoordinator commits, PersistenceCoordinator persistence, ILogger logger)
     {
         this.submissions = submissions;
         this.cache = cache;
         this.commits = commits;
+        this.persistence = persistence;
         this.logger = logger;
     }
 
@@ -92,7 +94,8 @@ public sealed class SearchViewSelections
             cancellationToken).ConfigureAwait(false);
     }
 
-    public async Task<string[]?> LibraryMatchesAsync(Guid viewId, SearchViewLibraryMatchesRequestDto request,
+    /// <summary>The groups the server's record holds, whatever became of their files since.</summary>
+    public async Task<string[]?> DownloadedGroupsAsync(Guid viewId, SearchViewDownloadedGroupsRequestDto request,
         CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(request.GroupRefs);
@@ -100,44 +103,29 @@ public sealed class SearchViewSelections
         if (snapshot == null) return null;
         var kind = snapshot.View.ProjectionKind;
         if (kind is not (SearchViewProjectionKind.TrackGroups or SearchViewProjectionKind.AlbumGroups))
-            throw new ArgumentException("Library matches require song or album groups.");
+            throw new ArgumentException("Downloaded groups require song or album groups.");
 
+        if (persistence.DownloadRecord is not { } record) return [];
+
+        // A download is recorded under its name after preprocessing, or as it was found when it was picked from a group job.
         Job sample = kind == SearchViewProjectionKind.TrackGroups ? new SongJob(new()) : new AlbumJob(new());
-        var config = submissions.PrepareSearchViewSelectionJob(sample, request.Options, submissions.SettingsResolver);
-        var ctx = new JobContext();
-        JobPreparer.SetupSkippers(config, ctx);
-        var search = config.ResolveSearchSettings();
-        if (kind == SearchViewProjectionKind.TrackGroups)
+        var preprocess = submissions.PrepareSearchViewSelectionJob(sample, options: null, submissions.SettingsResolver).Preprocess;
+        var identities = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        foreach (var reference in request.GroupRefs)
         {
-            // A history entry within this view's duration tolerance belongs to the same song group.
-            search.GroupResults = true;
-            search.GroupLengthTol = snapshot.View.Definition.ResolveSettings().GroupLengthTol;
-        }
-        var context = TrackSkipperContext.From(ctx, config.Skip, search);
-        context.checkFileExists = true;
-        var indexes = new Dictionary<string, DownloadOutputFile>();
-        var owner = new JobList();
-        List<string> matches = [];
-        foreach (var reference in request.GroupRefs.Distinct(StringComparer.Ordinal))
-        {
-            token.ThrowIfCancellationRequested();
-            var item = SearchViewSnapshot.TopItem(snapshot, kind, reference);
-            Job job = item switch
+            Job job = SearchViewSnapshot.TopItem(snapshot, kind, reference) switch
             {
                 { TrackGroup: { } song } => new SongJob(song.Query),
                 { AlbumGroup: { } album } => new AlbumJob(album.Query),
                 _ => throw new ArgumentException("Unknown group reference."),
             };
-            job.Config = config;
-            var path = JobPreparer.IndexPath(job, owner, ctx.OutputScope, config.Output);
-            if (!indexes.TryGetValue(path, out var index))
-                indexes[path] = index = new DownloadOutputFile(path, owner, OutputFileKind.Index, true, readOnly: true);
-            context.indexEditor = index;
-            var match = await SkipEvaluationCoordinator.FindExistingAsync(ctx, job, context, token);
-            if (match != null && (job is SongJob || Directory.Exists(match.Path)))
-                matches.Add(reference);
+            string? found = DownloadIdentity.Of(job);
+            Preprocessor.PreprocessJob(job, preprocess);
+            identities[reference] = new[] { found, DownloadIdentity.Of(job) }.OfType<string>().ToArray();
         }
-        return matches.ToArray();
+        var recorded = await record.FindAsync(identities.Values.SelectMany(keys => keys).ToHashSet(StringComparer.Ordinal), token)
+            .ConfigureAwait(false);
+        return identities.Where(pair => pair.Value.Any(recorded.ContainsKey)).Select(pair => pair.Key).ToArray();
     }
 
     public ResolveSearchViewSelectionSettingsResponseDto? ResolveSelectionSettings(Guid viewId, ResolveSearchViewSelectionSettingsRequestDto request, CancellationToken cancellationToken)

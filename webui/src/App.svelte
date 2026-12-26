@@ -194,6 +194,14 @@
   const setup = $derived(setupStep(liveState.daemon));
   const showSetup = $derived(setup === 'restart' || setup === 'account' && route.page !== 'settings');
   const downloadFolderMissing = $derived(liveState.daemon?.configuration?.setupNeeded?.includes('output-dir') ?? false);
+  // Settings saved here that an update no longer knows. Dismissing the notice removes them.
+  const ignoredSettings = $derived(liveState.daemon?.configuration?.ignoredSettings ?? []);
+  let ignoredSettingsError = $state<string | null>(null);
+  async function removeIgnoredSettings(): Promise<void> {
+    ignoredSettingsError = null;
+    try { await actionApi.changeSettings([]); }
+    catch (error) { ignoredSettingsError = error instanceof Error ? error.message : String(error); }
+  }
   // A daemon restart interrupts these.
   const workActive = $derived(liveState.activitySummary.active + liveState.activitySummary.runningJobCount > 0);
   $effect(() => followRestart(liveStatus === 'connected'));
@@ -588,9 +596,14 @@
 <svelte:document onclick={openSoulseekLink} />
 
 <AppShell activePage={navigationPage} markedPage={route.page === 'job' && openedFromWishlist(origin) ? 'wishlists' : navigationPage} wishlistOpen={route.page === 'wishlists' && route.wishlistId !== null} {liveStatus} {liveState} {search} {searchBusy} onnavigate={navigate} onsearchchange={(value) => (search = value)} onsearchsubmit={(value) => { if (!searchBusy) search = { ...value }; void submit(value); }} ondownloadrequest={composeSearchDownload} onlink={continueLinkInUsers}>
-  {#if showSetup}
+  {#if showSetup || ignoredSettings.length > 0}
     <div class="page setup-notice" id="setup-notice">
-      <Notice variant={daemonRestart.active ? 'loading' : 'degraded'}>
+      {#if ignoredSettings.length > 0}
+        <Notice variant="degraded" ondismiss={() => void removeIgnoredSettings()}>
+          Some of your saved settings no longer apply. {ignoredSettings.join(' ')}{#if ignoredSettingsError}{' '}{ignoredSettingsError}{/if}
+        </Notice>
+      {/if}
+      {#if showSetup}<Notice variant={daemonRestart.active ? 'loading' : 'degraded'}>
         <span class="notice-action">
           <span>{daemonRestart.active ? 'Restarting Sockseek…' : setup !== 'account' ? `Restart Sockseek to connect to Soulseek.${downloadFolderMissing ? ' Also choose a download folder.' : ''}`
             : downloadFolderMissing ? 'Enter your Soulseek username and password, and choose a download folder.'
@@ -598,7 +611,7 @@
           {#if setup === 'account'}<button class="button" type="button" onclick={() => go(settingsPath('soulseek-account-and-session'))}>Open settings</button>
           {:else}<button class="button" id="setup-restart" type="button" disabled={daemonRestart.active} onclick={() => void restartDaemon()}>Restart</button>{/if}
         </span>
-      </Notice>
+      </Notice>{/if}
     </div>
   {/if}
   {#if route.page === 'job' && jobError?.jobId === route.jobId}
@@ -651,7 +664,7 @@
           onselectall={(selected) => searchController.selectAll(selected)}
           ondownload={(options) => searchController.commit(options)}
           ondownloadonly={(target, options) => searchController.commitOnly(target, options)}
-          onlibrarymatches={(id, request, signal) => daemonApi.getSearchViewLibraryMatches(id, request, signal)}
+          ondownloadedgroups={(id, request, signal) => daemonApi.getSearchViewDownloadedGroups(id, request, signal)}
           onresolvesettings={(options) => searchController.resolveSelectionSettings(options)}
           oncheckrevision={(id, revision, signal) => daemonApi.getSearchViewRevisionLifetime(id, revision, signal)}
           onloaddefinition={loadDefinition}

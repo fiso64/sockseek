@@ -111,7 +111,8 @@ public static partial class StoredSettings
                 // A line number here would be read as a line of the operator's file.
                 exception.Data.Remove("ConfigLine");
                 if (strict) throw;
-                ignored.Add(entry.TrimStart().Split('\n')[0].Split('=')[0].Trim());
+                string setting = entry.TrimStart().Split('\n')[0].Split('=')[0].Trim();
+                ignored.Add($"'{setting}' {RemovedOptions.Explain($"--{setting}") ?? "is not valid."}");
             }
         }
         return (ConfigManager.ParseConfigText(FileName, kept.ToString()), ignored);

@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Sockseek.Api;
 using Sockseek.Core.Models;
 using Sockseek.Core.Jobs;
@@ -680,7 +681,6 @@ namespace Tests.ConfigParsingTests
                     "output-dir = {configdir}/downloads",
                     "playlist-path = {configdir}/playlists/out.m3u",
                     "index-path = {configdir}/indexes/index.json",
-                    "skip-music-dir = {configdir}/skip",
                     "incomplete-album-action = move:{configdir}/failed",
                     "log-file = {configdir}/logs/sockseek.log",
                     "mock-files-dir = {configdir}/mock"));
@@ -692,7 +692,6 @@ namespace Tests.ConfigParsingTests
                 Assert.AreEqual(Path.GetFullPath(Path.Join(tempDir, "downloads")), download.Output.ParentDir);
                 Assert.AreEqual(Path.GetFullPath(Path.Join(tempDir, "playlists", "out.m3u")), download.Output.M3uFilePath);
                 Assert.AreEqual(Path.GetFullPath(Path.Join(tempDir, "indexes", "index.json")), download.Output.IndexFilePath);
-                CollectionAssert.AreEqual(new[] { Path.GetFullPath(Path.Join(tempDir, "skip")) }, download.Skip.SkipMusicDirs);
                 Assert.AreEqual(IncompleteAlbumActionKind.Move, download.Output.IncompleteAlbumAction.Kind);
                 Assert.AreEqual(Path.GetFullPath(Path.Join(tempDir, "failed")), download.Output.IncompleteAlbumAction.Path);
                 Assert.AreEqual(Path.GetFullPath(Path.Join(tempDir, "logs", "sockseek.log")), engine.LogFilePath);
@@ -1033,6 +1032,23 @@ namespace Tests.ConfigParsingTests
             Assert.AreEqual(
                 "Input error: Unknown argument: --this-flag-does-not-exist",
                 ex.Message);
+        }
+
+        [TestMethod]
+        public void RemovedOption_FailsWithItsExplanation()
+        {
+            foreach (var (flag, (_, explanation)) in RemovedOptions.All)
+            {
+                Assert.IsNull(ConfigManager.FindOption(flag[2..]), $"{flag} is an option again.");
+                foreach (Match mentioned in Regex.Matches(explanation, "'--([a-z-]+)"))
+                    Assert.IsNotNull(ConfigManager.FindOption(mentioned.Groups[1].Value), $"{flag} points to {mentioned.Value}, which does not exist.");
+            }
+
+            string expected = RemovedOptions.Explain("--skip-music-dir")!;
+            var argument = Assert.ThrowsExactly<Exception>(() => Bind("some input", "--skip-music-dir=/music"));
+            var config = Assert.ThrowsExactly<Exception>(() => ConfigManager.ParseConfigText("test.conf", "skip-music-dir =\n  - /music\n"));
+            StringAssert.Contains(argument.Message, expected);
+            StringAssert.Contains(config.Message, expected);
         }
 
         [TestMethod]

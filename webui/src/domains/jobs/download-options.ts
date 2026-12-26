@@ -15,8 +15,8 @@ export interface DownloadOptionCapabilities {
   albumFolderEnrichment: boolean;
   playlistOutput: boolean;
   nameFormat?: boolean;
-  /** The download searches, so skipping also checks the index and music folders, not only the destination. */
-  libraryCheck?: boolean;
+  /** The download searches, so skipping also checks what was downloaded before, not only the destination. */
+  recordCheck?: boolean;
 }
 
 const wording: { [K in keyof DownloadOptions]: (value: DownloadOptions[K]) => string } = {

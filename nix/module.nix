@@ -30,12 +30,22 @@ let
     let
       allowed = lib.filterAttrs (_: entry: !(forProfile && (entry.defaultOnly or false))) catalog;
       fields = lib.mapAttrs (
-        _: entry:
-        mkOption {
-          type = types.nullOr valueTypes.${entry.type};
-          default = null;
-          description = entry.description;
-        }
+        name: entry:
+        if entry ? removed then
+          mkOption {
+            type = types.anything;
+            default = null;
+            visible = false;
+            apply =
+              value:
+              if value == null then null else throw "services.sockseek: the setting '${name}' ${entry.removed}";
+          }
+        else
+          mkOption {
+            type = types.nullOr valueTypes.${entry.type};
+            default = null;
+            description = entry.description;
+          }
       ) allowed;
     in
     mkOption {

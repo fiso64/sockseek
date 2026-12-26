@@ -71,7 +71,7 @@ public sealed class SearchViewCoordinator : IHostedService, IAsyncDisposable
         clock = timeProvider ?? TimeProvider.System;
         Cache = new(clock);
         recentResults = new(clock);
-        Selections = new(supervisor.Submissions, Cache, commits, logger);
+        Selections = new(supervisor.Submissions, Cache, commits, persistence, logger);
     }
 
     private static readonly TimeSpan IdleKernelRetention = TimeSpan.FromMinutes(2);

@@ -498,7 +498,7 @@ public sealed class DownloadOutputFile
         string? path = SongPath(candidate);
         var displaced = path == null ? null : indexData.SongsByPath.GetValueOrDefault(path);
         if (displaced == value) displaced = null;
-        // Finding a recording through library matching does not replace the file.
+        // Skipping a song downloaded before does not replace the file.
         if (displaced != null && candidate.State == JobStateOld.AlreadyExists) return;
         if (value is not null)
         {

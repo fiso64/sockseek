@@ -826,7 +826,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/search-views/{viewId}/library-matches": {
+    "/api/search-views/{viewId}/downloaded-groups": {
         parameters: {
             query?: never;
             header?: never;
@@ -836,10 +836,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Returns song or album group references with a matching local copy.
+         * Returns the song or album group references that were downloaded before.
          * @description Experimental: may change in any release.
          */
-        post: operations["findSearchViewLibraryMatches"];
+        post: operations["findSearchViewDownloadedGroups"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3643,6 +3643,8 @@ export interface components {
             canRestart: boolean;
             /** @description Settings a new installation still has to set before it can work: username, password, output-dir. */
             setupNeeded?: null | string[];
+            /** @description What happened to each setting saved on this server that no longer applies. The next settings change removes them. */
+            ignoredSettings?: null | string[];
         };
         ConversationSummaryDto: {
             /** Format: uuid */
@@ -4862,6 +4864,8 @@ export interface components {
                         canRestart: boolean;
                         /** @description Settings a new installation still has to set before it can work: username, password, output-dir. */
                         setupNeeded?: null | string[];
+                        /** @description What happened to each setting saved on this server that no longer applies. The next settings change removes them. */
+                        ignoredSettings?: null | string[];
                     };
                     /** @description A release newer than the running daemon, and the page that describes it. */
                     update?: {
@@ -7335,6 +7339,12 @@ export interface components {
          * @enum {unknown}
          */
         SearchViewDirectoryRetrievalState: "SearchResultsOnly" | "Complete" | "Incomplete";
+        /** @description Asks which of these groups the server has downloaded before. */
+        SearchViewDownloadedGroupsRequestDto: {
+            /** Format: int64 */
+            revision: number;
+            groupRefs: string[];
+        };
         /** @description A file a search found. */
         SearchViewFileDto: {
             /** @description Names the file in selections of the same revision. */
@@ -7357,13 +7367,6 @@ export interface components {
             peer: components["schemas"]["PeerInfoDto"];
             /** @description Presentation-safe facts about a file leaf. This is not a remote identity; resource-specific DTOs retain their own references. */
             file: components["schemas"]["FileMetadataDto"];
-        };
-        /** @description Asks which of these groups the library already holds, under the given download settings. */
-        SearchViewLibraryMatchesRequestDto: {
-            /** Format: int64 */
-            revision: number;
-            groupRefs: string[];
-            options?: null | components["schemas"]["SubmissionOptionsDto"];
         };
         /** @description A page of a search view. */
         SearchViewPageDtoOfSearchViewAlbumGroupDto: {
@@ -7799,16 +7802,12 @@ export interface components {
         };
         /** @enum {unknown} */
         SkipCheck: "Off" | "Required" | "Preferred" | null;
-        /** @enum {unknown} */
-        SkipMatch: "Name" | "Tag" | null;
         /** @description Whether something that was already downloaded is skipped. */
         SkipSettingsPatchDto: {
             /** @description Skip what was already downloaded (skip-existing). */
             skipExisting?: null | boolean;
             /** @description Skip songs an earlier run did not find (skip-not-found). */
             skipNotFound?: null | boolean;
-            skipMusicDirs?: null | components["schemas"]["CollectionPatchDtoOfstring"];
-            skipMatch?: null | components["schemas"]["SkipMatch"];
             skipCheck?: null | components["schemas"]["SkipCheck"];
         };
         /**
@@ -8097,6 +8096,8 @@ export interface components {
                     canRestart: boolean;
                     /** @description Settings a new installation still has to set before it can work: username, password, output-dir. */
                     setupNeeded?: null | string[];
+                    /** @description What happened to each setting saved on this server that no longer applies. The next settings change removes them. */
+                    ignoredSettings?: null | string[];
                 };
                 /** @description A release newer than the running daemon, and the page that describes it. */
                 update?: {
@@ -9257,6 +9258,8 @@ export interface components {
                         canRestart: boolean;
                         /** @description Settings a new installation still has to set before it can work: username, password, output-dir. */
                         setupNeeded?: null | string[];
+                        /** @description What happened to each setting saved on this server that no longer applies. The next settings change removes them. */
+                        ignoredSettings?: null | string[];
                     };
                     /** @description A release newer than the running daemon, and the page that describes it. */
                     update?: {
@@ -14174,7 +14177,7 @@ export interface operations {
             };
         };
     };
-    findSearchViewLibraryMatches: {
+    findSearchViewDownloadedGroups: {
         parameters: {
             query?: never;
             header?: never;
@@ -14186,7 +14189,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SearchViewLibraryMatchesRequestDto"];
+                "application/json": components["schemas"]["SearchViewDownloadedGroupsRequestDto"];
             };
         };
         responses: {

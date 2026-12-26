@@ -1181,10 +1181,6 @@ public class RemoteCliBackendTests
                     ParentDir = outputDir,
                     NameFormat = "{filename}",
                 },
-                Skip =
-                {
-                    SkipMusicDirs = [outputDir],
-                },
             },
             Profiles = ProfileCatalog.Empty,
         }, url);

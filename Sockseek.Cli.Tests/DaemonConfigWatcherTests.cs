@@ -178,6 +178,13 @@ public sealed class DaemonConfigWatcherTests
             stored: "web-theme = \"2009\"\nyt-dlp = true\nuser-description = |2-\n  one\n\n  two\nupload-slots = many\npref-format = flac\n"))
         {
             Assert.AreEqual("one\n\ntwo", fixture.Setting("user-description").Value!.Text);
+            // The status says what was skipped until a change, even an empty one, removes it.
+            Assert.IsTrue(await fixture.Watcher.ReloadAsync(force: true));
+            var ignored = fixture.Supervisor.GetStatus().Configuration!.IgnoredSettings!;
+            Assert.AreEqual(2, ignored.Count);
+            StringAssert.Contains(ignored[0], RemovedOptions.Explain("--yt-dlp")!);
+            await fixture.Watcher.UpdateAsync(new([]), CancellationToken.None);
+            Assert.IsNull(fixture.Supervisor.GetStatus().Configuration!.IgnoredSettings);
             await fixture.Store("web-theme", "soft");
             string stored = File.ReadAllText(fixture.StoredPath);
             Assert.IsFalse(stored.Contains("yt-dlp") || stored.Contains("upload-slots"), stored);

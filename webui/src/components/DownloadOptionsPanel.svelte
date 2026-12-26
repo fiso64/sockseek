@@ -1,7 +1,6 @@
 <script lang="ts">
   import ManualLink from './ManualLink.svelte';
   import HelpPopover from './HelpPopover.svelte';
-  import SettingLink from './SettingLink.svelte';
   import type { DownloadOptionCapabilities, DownloadOptions } from '../domains/jobs/download-options';
 
   interface Props {
@@ -38,8 +37,8 @@
     <div class="config-check-with-help">
       <label class="config-check"><input type="checkbox" bind:checked={value.skipExisting} indeterminate={mixedFields.has('skipExisting')} onchange={() => onfieldchange?.('skipExisting')} /> Skip existing downloads{#if mixedFields.has('skipExisting')} <small>(mixed defaults)</small>{/if}</label>
       <HelpPopover title="Skip existing downloads" testId="skip-existing-help">
-        {#if capabilities.libraryCheck}
-          <span>Skips songs and albums this server has downloaded before, wherever their files are now, and items found in your <SettingLink section="skip-music-dir">music folders</SettingLink>. A file already at its download location is also kept. When off, everything is downloaded and existing files are replaced.</span>
+        {#if capabilities.recordCheck}
+          <span>Skips songs and albums this server has downloaded before, wherever their files are now. A file already at its download location is also kept. When off, everything is downloaded and existing files are replaced.</span>
         {:else}
           <span>Keeps a file that is already at its download location instead of downloading it again. When off, the file is downloaded and replaces it.</span>
         {/if}

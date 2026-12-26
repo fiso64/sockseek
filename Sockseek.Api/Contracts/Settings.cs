@@ -191,14 +191,10 @@ public sealed record FolderConditionsPatchDto(
 /// <summary>Whether something that was already downloaded is skipped.</summary>
 /// <param name="SkipExisting">Skip what was already downloaded (skip-existing).</param>
 /// <param name="SkipNotFound">Skip songs an earlier run did not find (skip-not-found).</param>
-/// <param name="SkipMusicDirs">Folders to look for existing files in (skip-music-dir).</param>
-/// <param name="SkipMatch">How those files are matched (skip-match).</param>
 /// <param name="SkipCheck">Which conditions an existing file must meet (skip-check).</param>
 public sealed record SkipSettingsPatchDto(
     bool? SkipExisting = null,
     bool? SkipNotFound = null,
-    CollectionPatchDto<string>? SkipMusicDirs = null,
-    SkipMatch? SkipMatch = null,
     SkipCheck? SkipCheck = null);
 
 /// <summary>Changes to titles and artists before they are searched for.</summary>
@@ -375,14 +371,6 @@ public enum IncompleteAlbumActionKind
     Move,
     Delete,
     Keep,
-}
-
-/// <summary>How files in a music folder are matched against what would be downloaded.</summary>
-[JsonConverter(typeof(JsonStringEnumConverter<SkipMatch>))]
-public enum SkipMatch
-{
-    Name = 0,
-    Tag = 1,
 }
 
 /// <summary>Which conditions an existing file must meet to count as already downloaded.</summary>

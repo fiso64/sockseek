@@ -114,7 +114,7 @@
   let stopped = false;
   let settingsError = $state<Error | null>(null);
   let settingsRetry = $state(0);
-  let downloadCapabilities = $derived({ albumFolderEnrichment: draft.choice !== 'song' && draft.choice !== 'soulseek-link', playlistOutput: ['artist', 'spotify', 'youtube', 'soundcloud', 'bandcamp', 'musicbrainz', 'csv', 'list'].includes(draft.choice), nameFormat: true, libraryCheck: draft.choice !== 'soulseek-link' });
+  let downloadCapabilities = $derived({ albumFolderEnrichment: draft.choice !== 'song' && draft.choice !== 'soulseek-link', playlistOutput: ['artist', 'spotify', 'youtube', 'soundcloud', 'bandcamp', 'musicbrainz', 'csv', 'list'].includes(draft.choice), nameFormat: true, recordCheck: draft.choice !== 'soulseek-link' });
   // The source is an artist, of whom there is a choice of what to get.
   let artistSource = $derived(draft.choice === 'artist' || draft.choice === 'musicbrainz' && /musicbrainz\.org\/artist\//i.test(draft.source));
   let artistReleases = $derived(sessions?.artistReleases.values);

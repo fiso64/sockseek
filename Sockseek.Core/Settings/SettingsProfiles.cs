@@ -189,7 +189,6 @@ public static class SettingsNormalizer
             dl.Output.M3uFilePath = Utils.GetFullPath(Utils.ExpandVariables(dl.Output.M3uFilePath, pathContext));
         if (dl.Output.IndexFilePath != null)
             dl.Output.IndexFilePath = Utils.GetFullPath(Utils.ExpandVariables(dl.Output.IndexFilePath, pathContext));
-        dl.Skip.SkipMusicDirs = dl.Skip.SkipMusicDirs.Select(dir => Utils.GetFullPath(Utils.ExpandVariables(dir, pathContext))).ToArray();
 
         if (dl.Output.IncompleteAlbumAction.Path != null)
             dl.Output.IncompleteAlbumAction.Path = Utils.GetFullPath(Utils.ExpandVariables(dl.Output.IncompleteAlbumAction.Path, pathContext));

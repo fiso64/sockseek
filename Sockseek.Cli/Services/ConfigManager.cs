@@ -360,7 +360,9 @@ public static partial class ConfigManager
 
     internal static ProfileEntry ParseProfileTokens(IReadOnlyList<string> tokens) => ParseInvocation(tokens).Profile;
 
-    private static Exception UnknownArgument(string flag) => new Exception($"Input error: Unknown argument: {flag}");
+    private static Exception UnknownArgument(string flag) => new Exception(RemovedOptions.Explain(flag) is { } explanation
+        ? $"Input error: '{flag}' {explanation}"
+        : $"Input error: Unknown argument: {flag}");
 
     private readonly record struct NormalizedArg(
         string Value,

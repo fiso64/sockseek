@@ -3,7 +3,10 @@ using Sockseek.Core.Models;
 
 namespace Sockseek.Core.Jobs;
 
-/// <summary>What says a skipped item exists: a list's index, the server's record of its downloads, a music folder, or the destination.</summary>
+/// <summary>
+/// What says a skipped item exists: a list's index, the server's record of its downloads, or the destination.
+/// Library is only read from stored jobs: versions before 4.1 could look for music in folders.
+/// </summary>
 public enum ExistingFileSource { CompletionHistory, Library, Destination, DownloadRecord }
 
 // JobOutcome describes the job state transition produced by execution.

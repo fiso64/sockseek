@@ -365,8 +365,7 @@ internal sealed class JobOrchestrator
 
                 if (songConfig.Skip.SkipExisting
                     && song.LifecycleState == JobLifecycleState.Pending
-                    && await context.SkipEvaluation.TrySetAlreadyExistsAsync(batchOwner, song,
-                        TrackSkipperContext.From(songCtx, songConfig.Skip, songConfig.ResolveSearchSettings()) with { recorded = recorded }))
+                    && await context.SkipEvaluation.TrySetAlreadyExistsAsync(batchOwner, song, songConfig, songCtx.IndexEditor, recorded))
                 {
                     existing.Add(song);
                 }

@@ -74,12 +74,6 @@ To ban lossy files altogether, use `--format` instead of `--pref-format`. Note t
 
 For multi-item inputs like YouTube or Spotify playlists and CSV or list files, Sockseek automatically writes an index file next to the downloads, which means that **successfully downloaded tracks and albums will be skipped on next runs**. If you want a shared index, use the `--index-path` option or config field.
 
-Sockseek can also skip items found in a music library or in the download folder, without any pre-existing index files:
-
-```bash
-sockseek "playlist.csv" --skip-music-dir "path/to/music"
-```
-
 ## More examples
 
 ### Given a playlist of songs, download the albums
@@ -109,16 +103,6 @@ YouTube inputs support the experimental `--get-deleted` option, which attempts t
 ```bash
 sockseek "https://youtube.com/playlist/id" --get-deleted
 ```
-
-### Show artist songs which you don't have
-
-[Song Groups](../downloading/download-modes.md#song-groups) mode can be used in combination with `--skip-music-dir` to show all songs by an artist on Soulseek which are not in your music library:
-
-```bash
-sockseek "artist=MC MENTAL" -s -g --skip-music-dir "path/to/music" --print results
-```
-
-Remove the `--print results` part to download those songs.
 
 ### Create an automatic wishlist downloader
 

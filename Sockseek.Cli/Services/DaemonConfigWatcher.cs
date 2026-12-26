@@ -331,14 +331,15 @@ internal sealed partial class DaemonConfigWatcher : BackgroundService, IDaemonSe
     /// The configuration status the UI shows; an error marks the last reload as failed.
     private void PublishStatus(string? error = null, int? errorLine = null)
         => supervisor.StateStore.UpdateConfigurationStatus(new(watching, restartRequired, error != null,
-            error, errorLine, revision, CanRestart, StoredSettings.SetupNeeded(Volatile.Read(ref current), invocation)));
+            error, errorLine, revision, CanRestart, StoredSettings.SetupNeeded(Volatile.Read(ref current), invocation),
+            Volatile.Read(ref current).Ignored is { Count: > 0 } ignored ? ignored : null));
 
     private void ReportIgnored(DaemonConfiguration configuration)
     {
-        if (configuration.Ignored.Count > 0) StoredSettingsIgnored(logger, string.Join(", ", configuration.Ignored));
+        if (configuration.Ignored.Count > 0) StoredSettingsIgnored(logger, string.Join(" ", configuration.Ignored));
     }
 
-    [LoggerMessage(5016, LogLevel.Warning, "Stored settings that can no longer be stored were skipped: {Settings}. The next settings change removes them")]
+    [LoggerMessage(5016, LogLevel.Warning, "Stored settings were ignored: {Settings} The next settings change removes them")]
     private static partial void StoredSettingsIgnored(ILogger logger, string settings);
     [LoggerMessage(5010, LogLevel.Information, "Configuration reloaded: {ProfileCount} profiles; restart required: {RestartRequired}")]
     private static partial void Reloaded(ILogger logger, int profileCount, bool restartRequired);

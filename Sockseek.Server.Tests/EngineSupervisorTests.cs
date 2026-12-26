@@ -1516,7 +1516,7 @@ public class EngineSupervisorTests
                     [new RemoteFileJobDraftDto(
                         target,
                         DownloadSettings: new DownloadSettingsPatchDto(
-                            Skip: new SkipSettingsPatchDto(SkipMatch: SkipMatch.Tag)))]), null,
+                            Skip: new SkipSettingsPatchDto(SkipCheck: SkipCheck.Required)))]), null,
                 CancellationToken.None));
         }
         finally
@@ -1887,7 +1887,7 @@ public class EngineSupervisorTests
         var originalSettings = interrupted.PlannedSettings!;
         var invalidSettings = originalSettings.ReadSettings();
         invalidSettings.Skip.SkipExisting = true;
-        invalidSettings.Skip.SkipCheck = (SkipCheck)(-1);
+        invalidSettings.Output.IndexFilePath = "\0";
         interrupted.PlannedSettings = JobSettingsSnapshot.Capture(invalidSettings);
 
         var completed = accepted.ToDictionary(job => job.JobId,

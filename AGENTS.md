@@ -75,6 +75,10 @@ configured storage, and ordinary local administration are trusted.
   read a response, including a new enum value.
   Normalize old database representations once in a migration. While persistence is
   not yet deployed, database-breaking changes are also acceptable.
+* Tell users what happened to an option you rename or remove. It stops working, without a
+  compatibility layer, but add every name it had to `Sockseek.Cli/Services/RemovedOptions.cs`:
+  what replaced it, or why it is gone and what to do. The NixOS module shows the same text.
+  The changelog entry for a removed feature also says why.
 * Only add to stable API endpoints within a major version, as
   `docs/pages/reference/api.md` promises to other programs. CI compares
   `docs/openapi.json` with the last release, but it cannot see behavior: do not change

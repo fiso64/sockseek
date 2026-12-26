@@ -74,8 +74,8 @@ public sealed class HistoricalSongPayloadTests
     }
 
     // Settings retained in a specification are a JSON string. Migrations that rewrite
-    // them run on the daemon's SQLite, which must keep them a string; this rewrites the
-    // skip settings into a list of folders and drops the album art settings.
+    // them run on the daemon's SQLite, which must keep them a string; these rewrite the
+    // skip settings, drop the music folders from them and drop the album art settings.
     [TestMethod]
     public async Task SpecificationsStoredWithOldSkipAndAlbumArtSettingsAreReadableAfterMigration()
     {
@@ -111,8 +111,7 @@ public sealed class HistoricalSongPayloadTests
             string migrated = await context.Database.SqlQuery<string>(
                 $"SELECT specification_json AS Value FROM submission_specifications").SingleAsync();
             var restored = Sockseek.Core.Planning.SubmissionSpecificationCodec.Deserialize(migrated).MaterializeSettings();
-            CollectionAssert.AreEqual(new[] { "/library", "/downloads" }, restored.Skip.SkipMusicDirs);
-            Assert.AreEqual(SkipMatch.Tag, restored.Skip.SkipMatch);
+            Assert.IsTrue(restored.Skip.SkipExisting);
             Assert.AreEqual(SkipCheck.Preferred, restored.Skip.SkipCheck);
         }
         finally

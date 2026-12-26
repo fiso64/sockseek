@@ -18,6 +18,9 @@ foreach (var option in ConfigManager.ConfigurationOptions)
     if (option.DefaultProfileOnly) entry["defaultOnly"] = true;
     entries.Add(name.TrimStart('-'), JsonSerializer.Serialize(entry, jsonOptions));
 }
+// The module still knows the names it once had, to say what happened to them. It came with 4.0.
+foreach (var (name, removed) in RemovedOptions.All.Where(option => option.Value.Version != "4.0"))
+    entries.Add(name.TrimStart('-'), JsonSerializer.Serialize(new { removed = removed.Explanation }, jsonOptions));
 
 string json = "{\n" + string.Join(",\n", entries.Select(pair => $"  {JsonSerializer.Serialize(pair.Key)}: {pair.Value}")) + "\n}\n";
 const string output = "nix/settings.json";

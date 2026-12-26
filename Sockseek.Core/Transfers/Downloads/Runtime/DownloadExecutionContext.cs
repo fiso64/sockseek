@@ -24,7 +24,6 @@ internal sealed record ReceivedTransfer(
 
 internal sealed class DownloadExecutionContext
 {
-    private readonly ConcurrentDictionary<Guid, byte> musicDirectoryIndexBuildLoggedByWorkflow = new();
 
     public DownloadExecutionContext(
         EngineSettings engineSettings,
@@ -180,8 +179,6 @@ internal sealed class DownloadExecutionContext
             PreparationOwner = inherited.PreparationOwner,
             IndexEditor = inherited.IndexEditor,
             PlaylistEditor = inherited.PlaylistEditor,
-            IndexSkipper = inherited.IndexSkipper,
-            MusicFolderSkippers = inherited.MusicFolderSkippers,
             OutputScope = inherited.OutputScope,
             EnablesIndexByDefault = inherited.EnablesIndexByDefault,
             PreprocessTracks = false,
@@ -213,20 +210,11 @@ internal sealed class DownloadExecutionContext
 
     public void RetireWorkflow(Guid workflowId, IReadOnlyCollection<Guid> jobIds)
     {
-        musicDirectoryIndexBuildLoggedByWorkflow.TryRemove(workflowId, out _);
         foreach (Guid jobId in jobIds)
             TransfersAwaitingPlacement.TryRemove(jobId, out _);
         AutoProfiles.Retire(workflowId);
     }
 
-    internal (int WorkflowDiagnostics, int TransfersAwaitingPlacement, int AutoProfileWorkflows) RetainedStateCounts
-        => (musicDirectoryIndexBuildLoggedByWorkflow.Count,
-            TransfersAwaitingPlacement.Count,
-            AutoProfiles.RetainedWorkflowCount);
-
-    public void RaiseBuildingMusicDirectoryIndex(Job job)
-    {
-        if (musicDirectoryIndexBuildLoggedByWorkflow.TryAdd(job.WorkflowId, 0))
-            Events.RaiseWorkflowMessage(job.WorkflowId, LogLevel.Information, null, "Building music directory index..");
-    }
+    internal (int TransfersAwaitingPlacement, int AutoProfileWorkflows) RetainedStateCounts
+        => (TransfersAwaitingPlacement.Count, AutoProfiles.RetainedWorkflowCount);
 }

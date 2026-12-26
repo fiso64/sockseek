@@ -587,20 +587,15 @@ static async Task RunScenarioAsync(string distribution, ScenarioOptions scenario
                     };
                     break;
                 }
-                case "local-group-library":
+                case "downloaded-groups":
                 {
-                    string library = Path.Combine(temporary, "library");
-                    string album = Path.Combine(library, "Fixture", "Fixture Album");
-                    Directory.CreateDirectory(album);
-                    File.WriteAllBytes(Path.Combine(album, "Fixture Alpha.mp3"), [1]);
-                    app.Services.GetRequiredService<EngineSupervisor>().Submissions.ReloadProfiles(new ProfileCatalog
+                    var record = app.Services.GetRequiredService<Sockseek.Server.Persistence.PersistenceCoordinator>().DownloadRecord!;
+                    foreach (var (key, name) in new[]
                     {
-                        DefaultProfile = new SettingsProfile
-                        {
-                            Name = "defaults",
-                            Download = new SettingsPatch([new("Skip.SkipMusicDirs", new[] { library })]),
-                        },
-                    });
+                        (Sockseek.Core.Services.DownloadIdentity.Song("Fixture", "Fixture Alpha")!, "Fixture Alpha"),
+                        (Sockseek.Core.Services.DownloadIdentity.Album("Fixture Album", "Fixture Album")!, "Fixture Album"),
+                    })
+                        await record.AddAsync(new(key, "Fixture", name, null, Path.Combine(temporary, "moved"), null, Guid.NewGuid(), DateTimeOffset.UtcNow));
                     break;
                 }
                 case "manual-search-profiles":

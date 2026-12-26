@@ -75,7 +75,7 @@
     ondownload: (options?: Schema<'SubmissionOptionsDto'>) => Promise<{ receipt: Schema<'CommitSearchViewSelectionResponseDto'> } | { error: Error } | null>;
     /** Downloads rows alone, leaving the selection as it is. */
     ondownloadonly: (target: SearchDownloadTarget, options?: Schema<'SubmissionOptionsDto'>) => ReturnType<Props['ondownload']>;
-    onlibrarymatches: (id: string, request: Schema<'SearchViewLibraryMatchesRequestDto'>, signal: AbortSignal) => Promise<string[]>;
+    ondownloadedgroups: (id: string, request: Schema<'SearchViewDownloadedGroupsRequestDto'>, signal: AbortSignal) => Promise<string[]>;
     onresolvesettings: (options?: Schema<'SubmissionOptionsDto'>) => Promise<Schema<'ResolveSearchViewSelectionSettingsResponseDto'>>;
     oncheckrevision: (viewId: string, revision: number, signal: AbortSignal) => Promise<Schema<'SearchViewRevisionLifetimeDto'>>;
     onloaddefinition: (viewId: string) => Promise<Schema<'SearchViewDefinitionDto'>>;
@@ -126,7 +126,7 @@
     onselectall,
     ondownload,
     ondownloadonly,
-    onlibrarymatches,
+    ondownloadedgroups,
     onresolvesettings,
     oncheckrevision,
     onloaddefinition,
@@ -661,31 +661,30 @@
   });
   let downloadCustomized = $derived(Boolean(downloadPatch && Object.keys(downloadPatch).length));
 
-  let libraryMatches = $state<ReadonlySet<string>>(new Set());
-  let libraryStatus = $state('');
-  let libraryRetry = $state(0);
+  let downloadedRefs = $state<ReadonlySet<string>>(new Set());
+  let downloadedStatus = $state('');
+  let downloadedRetry = $state(0);
   let resultRows = $derived(viewState.rows);
-  let libraryRows = $derived(resultRows[0]?.kind === 'track-group' || resultRows[0]?.kind === 'album-group' ? resultRows : []);
-  let libraryViewId = $derived(viewState.summary?.viewId);
-  let libraryRevision = $derived(viewState.summary?.revision);
+  let groupResultRows = $derived(resultRows[0]?.kind === 'track-group' || resultRows[0]?.kind === 'album-group' ? resultRows : []);
+  let groupViewId = $derived(viewState.summary?.viewId);
+  let groupRevision = $derived(viewState.summary?.revision);
   $effect(() => {
-    configurationRevision;
-    libraryRetry;
-    const id = libraryViewId;
-    const revision = libraryRevision;
-    const rows = libraryRows;
-    libraryMatches = new Set();
-    libraryStatus = '';
-    if (!connected || !id || revision == null || !rows.length || downloadOptionsOpen) return;
+    downloadedRetry;
+    const id = groupViewId;
+    const revision = groupRevision;
+    const rows = groupResultRows;
+    downloadedRefs = new Set();
+    downloadedStatus = '';
+    if (!connected || !id || revision == null || !rows.length) return;
 
     const controller = new AbortController();
-    onlibrarymatches(id, { revision, groupRefs: rows.map(row => row.ref), options: downloadPatch }, controller.signal)
-      .then(matches => {
+    ondownloadedgroups(id, { revision, groupRefs: rows.map(row => row.ref) }, controller.signal)
+      .then(refs => {
         if (controller.signal.aborted) return;
-        libraryMatches = new Set(matches);
-        libraryStatus = '';
+        downloadedRefs = new Set(refs);
+        downloadedStatus = '';
       }).catch(() => {
-        if (!controller.signal.aborted) libraryStatus = 'Library check unavailable';
+        if (!controller.signal.aborted) downloadedStatus = 'Download record unavailable';
       });
     return () => controller.abort();
   });
@@ -976,10 +975,10 @@
 {#snippet groupIdentity(row: Extract<SearchRow, { kind: 'track-group' | 'album-group' }>, trackCount?: number)}
   <span class="group-result-title">
     <strong>{@render matchedText(row.kind === 'track-group' ? row.value.query.title ?? 'Untitled track' : row.value.query.album ?? 'Untitled album', highlight)}</strong>
-    {#if libraryMatches.has(row.ref)}
-      <span id={`library-${row.ref}`} class="status-label complete" title={row.kind === 'track-group'
-        ? 'A matching song was found locally. Download requests this peer’s file.'
-        : 'A matching album was found locally. Download requests the selected files from this peer.'}>In library</span>
+    {#if downloadedRefs.has(row.ref)}
+      <span id={`downloaded-${row.ref}`} class="status-label complete" title={row.kind === 'track-group'
+        ? 'This song was downloaded before. Download requests this peer’s file.'
+        : 'This album was downloaded before. Download requests the selected files from this peer.'}>Downloaded before</span>
     {/if}
   </span>
   {#if row.value.query.artist || trackCount != null}
@@ -991,7 +990,7 @@
   {@const toggle = () => { if (!disabled) ontoggle(row.ref, !pressed); }}
   <!-- Not a <button>: its title and artist stay selectable text. -->
   <div role="button" tabindex={disabled ? -1 : 0} class="group-header-select-button group-result-identity" data-range-toggle
-    aria-disabled={disabled || undefined} aria-describedby={libraryMatches.has(row.ref) ? `library-${row.ref}` : undefined}
+    aria-disabled={disabled || undefined} aria-describedby={downloadedRefs.has(row.ref) ? `downloaded-${row.ref}` : undefined}
     aria-label={label} aria-pressed={pressed} onclick={toggle} onkeydown={(event) => activateOnKey(event, toggle)}>
     {@render groupIdentity(row, trackCount)}
   </div>
@@ -1293,9 +1292,9 @@
       </EmptyState>
     {/if}
   {:else if viewState.draft?.resultMode === 'song-groups' || viewState.draft?.resultMode === 'album-groups'}
-    {#if libraryStatus}
-      <div class="resource-state-notice" role="status">{libraryStatus}
-        {#if libraryStatus === 'Library check unavailable'}<button class="button" onclick={() => libraryRetry++}>Retry library check</button>{/if}
+    {#if downloadedStatus}
+      <div class="resource-state-notice" role="status">{downloadedStatus}
+        {#if downloadedStatus === 'Download record unavailable'}<button class="button" onclick={() => downloadedRetry++}>Retry</button>{/if}
       </div>
     {/if}
     <div class="group-results-list">

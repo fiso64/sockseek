@@ -25,10 +25,17 @@ Notable changes in each Sockseek release. The format follows [Keep a Changelog](
 - Turning off `browse-folder` now also applies when a maximum track count is set.
 - Shared files you edited since the last rescan are now uploaded instead of refused.
 
+### Removed
+
+- `skip-music-dir` and `skip-match`. They were made for one-shot downloads and had to scan your whole music folder to see what you already have. On a server that checks wishlists all day, scans of a large library piled up and blocked downloads (#239), and there is no good fix for that yet. Keeping them only for one-shot downloads would have made the command line and the server skip different things.
+  - Downloads recorded by the server or in an index file are still skipped. Music you got elsewhere is no longer recognized.
+  - Remove both options from your config file before updating, or Sockseek won't start. If you set them in the web interface, Sockseek starts without them, and wishlists may download music you already have in those folders.
+
 ### Fixed
 
 - Fix Bandcamp artist URLs failing.
 - Fix `--input-type soulseek-link` crashing.
+- Fix downloads getting stuck at 100% CPU while checking for albums you already have. #238
 - Various small fixes to wishlists and the web interface.
 
 ## [4.0.0] - 2026-12-22

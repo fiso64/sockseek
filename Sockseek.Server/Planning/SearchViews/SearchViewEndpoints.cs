@@ -190,11 +190,11 @@ internal static class SearchViewEndpoints
             .Produces<ApiErrorDto>(StatusCodes.Status404NotFound)
             .Produces<ApiErrorDto>(StatusCodes.Status503ServiceUnavailable);
 
-        app.MapPost("/api/search-views/{viewId:guid}/library-matches", LibraryMatches)
-            .WithName("findSearchViewLibraryMatches")
+        app.MapPost("/api/search-views/{viewId:guid}/downloaded-groups", DownloadedGroups)
+            .WithName("findSearchViewDownloadedGroups")
             .MapErrors(Failure)
             .WithTags("Search Views")
-            .WithSummary("Returns song or album group references with a matching local copy.")
+            .WithSummary("Returns the song or album group references that were downloaded before.")
             .Produces<string[]>()
             .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest)
             .Produces<ApiErrorDto>(StatusCodes.Status404NotFound)
@@ -251,11 +251,11 @@ internal static class SearchViewEndpoints
             : Results.Accepted($"/api/submissions/{receipt.SubmissionId}", receipt);
     }
 
-    private static async Task<IResult> LibraryMatches(Guid viewId, SearchViewLibraryMatchesRequestDto request,
+    private static async Task<IResult> DownloadedGroups(Guid viewId, SearchViewDownloadedGroupsRequestDto request,
         SearchViewCoordinator coordinator, CancellationToken cancellationToken)
     {
-        var matches = await coordinator.Selections.LibraryMatchesAsync(viewId, request, cancellationToken);
-        return matches == null ? NotFound() : Results.Ok(matches);
+        var groups = await coordinator.Selections.DownloadedGroupsAsync(viewId, request, cancellationToken);
+        return groups == null ? NotFound() : Results.Ok(groups);
     }
 
     private static async Task<IResult> ResolveSelectionSettings(

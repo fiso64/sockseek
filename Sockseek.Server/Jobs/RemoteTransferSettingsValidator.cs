@@ -21,10 +21,8 @@ public static class RemoteTransferSettingsValidator
         if (patch.Skip is { } skip)
         {
             // Exact remote jobs support only path-based skip-existing. The
-            // remaining options depend on music indexes, search, or tags.
+            // remaining options depend on an index, search, or tags.
             if (skip.SkipNotFound != null) invalid.Add("Skip.SkipNotFound");
-            if (skip.SkipMusicDirs != null) invalid.Add("Skip.SkipMusicDirs");
-            if (skip.SkipMatch != null) invalid.Add("Skip.SkipMatch");
             if (skip.SkipCheck != null) invalid.Add("Skip.SkipCheck");
         }
         if (patch.Preprocess != null) invalid.Add("Preprocess");

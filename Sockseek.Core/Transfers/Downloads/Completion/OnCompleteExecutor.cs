@@ -520,11 +520,12 @@ public static class OnCompleteExecutor
         Reporter reporter)
     {
         TagLib.File? audio = null;
-        if (FileManager.HasTagVariables(commandTemplate))
+        var tagSourcePath = ctx.TagSourcePath ?? ctx.Variables.DownloadPath;
+        // [UPSTREAM-BUG] TagLibSharp 2.3.0 can loop forever when two images are read at once (#238).
+        if (FileManager.HasTagVariables(commandTemplate) && !Utils.IsImageFile(tagSourcePath ?? ""))
         {
             try
             {
-                var tagSourcePath = ctx.TagSourcePath ?? ctx.Variables.DownloadPath;
                 if (!string.IsNullOrEmpty(tagSourcePath) && System.IO.File.Exists(tagSourcePath))
                     audio = TagLib.File.Create(tagSourcePath, Utils.AudioMetadataReadStyle);
                 else

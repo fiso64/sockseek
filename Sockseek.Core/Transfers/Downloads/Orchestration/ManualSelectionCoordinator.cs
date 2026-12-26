@@ -300,8 +300,6 @@ internal sealed class ManualSelectionCoordinator
             PreparationOwner = parentCtx.PreparationOwner,
             IndexEditor = parentCtx.IndexEditor,
             PlaylistEditor = parentCtx.PlaylistEditor,
-            IndexSkipper = parentCtx.IndexSkipper,
-            MusicFolderSkippers = parentCtx.MusicFolderSkippers,
             OutputScope = parentCtx.OutputScope,
             PreprocessTracks = false,
         }, songGroupsJob);

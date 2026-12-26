@@ -694,7 +694,7 @@ test.describe('live album conditions', () => {
 });
 
 test('keeps a grouped track choice and all-except plan through live group reordering', async ({ page, daemon }, testInfo) => {
-  await daemon.command('local-group-library');
+  await daemon.command('downloaded-groups');
   await daemon.command('staged-rich-group-search');
   await page.goto('/jobs');
   await chooseSearchMode(page, 'Song Groups');
@@ -713,8 +713,8 @@ test('keeps a grouped track choice and all-except plan through live group reorde
   await expect(groups.first().locator('.group-options-button')).toContainText('2 options');
   const alpha = groups.filter({ hasText: 'Fixture Alpha' });
   const beta = groups.filter({ hasText: 'Fixture Beta' });
-  await expect(alpha.getByText('In library', { exact: true })).toBeVisible();
-  await expect(beta.getByText('In library', { exact: true })).toHaveCount(0);
+  await expect(alpha.getByText('Downloaded before', { exact: true })).toBeVisible();
+  await expect(beta.getByText('Downloaded before', { exact: true })).toHaveCount(0);
   const alternatives = page.waitForResponse(response => response.ok()
     && new URL(response.url()).pathname.endsWith('/options'));
   await alpha.locator('.group-options-button').click();
@@ -821,7 +821,7 @@ test('downloads only checked public files from a mixed chosen group album folder
     if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/jobs')
       searchSubmissions.push(request.url());
   });
-  await daemon.command('local-group-library');
+  await daemon.command('downloaded-groups');
   await daemon.command('mixed-album-group-search');
   await page.goto('/jobs');
   await chooseSearchMode(page, 'Album Groups');
@@ -829,7 +829,7 @@ test('downloads only checked public files from a mixed chosen group album folder
   await page.locator('#global-search-simple').press('Enter');
   await expect(page.locator('.search-results-summary')).toContainText('4 files');
   await expect(page.locator('.search-results-summary')).toContainText('2 locked');
-  await expect(page.locator('.group-result-group').getByText('In library', { exact: true })).toBeVisible();
+  await expect(page.locator('.group-result-group').getByText('Downloaded before', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Filtering', exact: true }).click();
   const config = page.getByRole('region', { name: "This search's settings" });
   await config.getByLabel('Hide locked files', { exact: true }).check();

@@ -167,8 +167,6 @@ public static class JobPreparer
 
         SetupIndexEditor(job, ctx, ownerList, indexByDefault, editors, syntheticOwner, indexes);
         SetupPlaylistEditor(job, ctx, ownerList, editors, syntheticOwner);
-        if (job is not (RemoteFileJob or RemoteDirectoryJob) && job.Config.Skip.SkipExisting)
-            SetupSkippers(job.Config, ctx);
 
         contexts[job.Id] = ctx;
 
@@ -289,26 +287,11 @@ public static class JobPreparer
         }
     }
 
-    internal static string IndexPath(Job job, JobList owner, OutputScope scope, OutputSettings output)
+    private static string IndexPath(Job job, JobList owner, OutputScope scope, OutputSettings output)
         => output.IndexFilePath is { } path
             ? path.Replace("{playlist-name}", (owner.ItemName ?? job.InheritedFolders?.LastOrDefault() ?? job.ItemNameOrSource())
                 .ReplaceInvalidChars(" ").Trim())
             : scope.ScopedPath(output, "_index.csv");
-
-    // The index records what this input downloaded before; the music folders are
-    // scanned. Both are checked whenever existing items are skipped.
-    internal static void SetupSkippers(DownloadSettings config, JobContext ctx)
-    {
-        bool checkConditions = config.Skip.SkipCheck switch
-        {
-            SkipCheck.Off => false,
-            SkipCheck.Required or SkipCheck.Preferred => true,
-            _ => throw new ArgumentException($"Invalid skip-check '{config.Skip.SkipCheck}'."),
-        };
-        ctx.IndexSkipper = IndexSkipper.Create(checkConditions);
-        ctx.MusicFolderSkippers = config.Skip.SkipMusicDirs
-            .Select(folder => MusicFolderScans.Get(folder, config.Skip.SkipMatch, checkConditions)).ToArray();
-    }
 
     // This is an owner-list property. Compute it at each traversal boundary,
     // rather than scanning every sibling for each leaf (quadratic on large lists).
@@ -325,8 +308,6 @@ public class JobContext
     internal JobList?     PreparationOwner    { get; set; }
     public DownloadOutputFile?     PlaylistEditor        { get; set; }
     public DownloadOutputFile?     IndexEditor           { get; set; }
-    public IndexSkipper?  IndexSkipper          { get; set; }
-    public IReadOnlyList<TrackSkipper> MusicFolderSkippers { get; set; } = [];
     public OutputScope    OutputScope           { get; set; } = OutputScope.Empty;
     public bool           PreprocessTracks      { get; set; } = true;
     public bool           EnablesIndexByDefault { get; set; }

@@ -209,7 +209,7 @@ internal sealed class OutputFinalizer
         bool selection = file.IsHandPicked || parentJob.IsHandPicked;
         var placed = cache.PlaceFile(source, destination, cleanupRoot,
             allowOverwrite: !selection && allowOverwrite,
-            replaceExisting: selection ? null : path => !TrackSkipperContext.KeepExistingOutput(file as SongJob, path));
+            replaceExisting: selection ? null : path => !DownloadedFiles.KeepExistingOutput(file as SongJob, path));
         skipped = placed.Matched && !selection;
         if (placed.Matched && OutputStaging.Contains(source, output))
             Utils.DeleteFileAndParentsIfEmpty(source, cleanupRoot);

@@ -248,7 +248,7 @@ internal sealed class DownloadFileOperations : IDisposable
     {
         if (!selectionLayout && !allowOverwrite && File.Exists(outputPath))
         {
-            if (TrackSkipperContext.KeepExistingOutput(song, outputPath))
+            if (DownloadedFiles.KeepExistingOutput(song, outputPath))
                 return ExactFileTransferOutcome.AlreadyExists(target, outputPath);
             cache.InvalidatePath(outputPath);
             allowOverwrite = true;

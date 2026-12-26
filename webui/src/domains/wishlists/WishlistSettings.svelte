@@ -28,7 +28,7 @@
   let automatic = $state(saved?.automatic ?? true);
   let searchOnAdd = $state(saved?.searchOnAdd ?? true);
   let exportPath = $state(saved?.exportPath ?? '');
-  const capabilities = { albumFolderEnrichment: true, playlistOutput: true, nameFormat: true, libraryCheck: true };
+  const capabilities = { albumFolderEnrichment: true, playlistOutput: true, nameFormat: true, recordCheck: true };
   // What every item starts from: one row a section, as the
   // automatic download dialog has them. Download options mean nothing while a wishlist only searches.
   let edits = $state<SettingsEdits>({ family: 'mixed', capabilities });

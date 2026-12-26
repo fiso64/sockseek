@@ -4413,14 +4413,14 @@
         "x-stability-level": "alpha"
       }
     },
-    "/api/search-views/{viewId}/library-matches": {
+    "/api/search-views/{viewId}/downloaded-groups": {
       "post": {
         "tags": [
           "Search Views"
         ],
-        "summary": "Returns song or album group references with a matching local copy.",
+        "summary": "Returns the song or album group references that were downloaded before.",
         "description": "Experimental: may change in any release.",
-        "operationId": "findSearchViewLibraryMatches",
+        "operationId": "findSearchViewDownloadedGroups",
         "parameters": [
           {
             "name": "viewId",
@@ -4437,7 +4437,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SearchViewLibraryMatchesRequestDto"
+                "$ref": "#/components/schemas/SearchViewDownloadedGroupsRequestDto"
               }
             }
           },
@@ -17230,6 +17230,16 @@
               "type": "string"
             },
             "description": "Settings a new installation still has to set before it can work: username, password, output-dir."
+          },
+          "ignoredSettings": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "What happened to each setting saved on this server that no longer applies. The next settings change removes them."
           }
         },
         "description": "Configuration reload state. Restart-required settings remain at their startup values; CanRestart says whether POST /api/server/restart is available."
@@ -20977,6 +20987,16 @@
                           "type": "string"
                         },
                         "description": "Settings a new installation still has to set before it can work: username, password, output-dir."
+                      },
+                      "ignoredSettings": {
+                        "type": [
+                          "null",
+                          "array"
+                        ],
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "What happened to each setting saved on this server that no longer applies. The next settings change removes them."
                       }
                     },
                     "description": "Configuration reload state. Restart-required settings remain at their startup\nvalues; CanRestart says whether POST /api/server/restart is available."
@@ -27459,6 +27479,26 @@
         ],
         "description": "Whether the folder shows only what the search found, or was read from the peer."
       },
+      "SearchViewDownloadedGroupsRequestDto": {
+        "required": [
+          "revision",
+          "groupRefs"
+        ],
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "groupRefs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "description": "Asks which of these groups the server has downloaded before."
+      },
       "SearchViewFileDto": {
         "required": [
           "ref",
@@ -27526,36 +27566,6 @@
           }
         },
         "description": "A file a search found."
-      },
-      "SearchViewLibraryMatchesRequestDto": {
-        "required": [
-          "revision",
-          "groupRefs"
-        ],
-        "type": "object",
-        "properties": {
-          "revision": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "groupRefs": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "options": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/SubmissionOptionsDto"
-              }
-            ]
-          }
-        },
-        "description": "Asks which of these groups the library already holds, under the given download settings."
       },
       "SearchViewPageDtoOfSearchViewAlbumGroupDto": {
         "required": [
@@ -28765,13 +28775,6 @@
           null
         ]
       },
-      "SkipMatch": {
-        "enum": [
-          "Name",
-          "Tag",
-          null
-        ]
-      },
       "SkipSettingsPatchDto": {
         "type": "object",
         "properties": {
@@ -28788,28 +28791,6 @@
               "boolean"
             ],
             "description": "Skip songs an earlier run did not find (skip-not-found)."
-          },
-          "skipMusicDirs": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Folders to look for existing files in (skip-music-dir).",
-                "$ref": "#/components/schemas/CollectionPatchDtoOfstring"
-              }
-            ]
-          },
-          "skipMatch": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "How those files are matched (skip-match).",
-                "$ref": "#/components/schemas/SkipMatch"
-              }
-            ]
           },
           "skipCheck": {
             "oneOf": [
@@ -29645,6 +29626,16 @@
                       "type": "string"
                     },
                     "description": "Settings a new installation still has to set before it can work: username, password, output-dir."
+                  },
+                  "ignoredSettings": {
+                    "type": [
+                      "null",
+                      "array"
+                    ],
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "What happened to each setting saved on this server that no longer applies. The next settings change removes them."
                   }
                 },
                 "description": "Configuration reload state. Restart-required settings remain at their startup\nvalues; CanRestart says whether POST /api/server/restart is available."
@@ -32653,6 +32644,16 @@
                           "type": "string"
                         },
                         "description": "Settings a new installation still has to set before it can work: username, password, output-dir."
+                      },
+                      "ignoredSettings": {
+                        "type": [
+                          "null",
+                          "array"
+                        ],
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "What happened to each setting saved on this server that no longer applies. The next settings change removes them."
                       }
                     },
                     "description": "Configuration reload state. Restart-required settings remain at their startup\nvalues; CanRestart says whether POST /api/server/restart is available."

@@ -329,7 +329,6 @@ public class DownloadEngine : IDisposable, IAsyncDisposable
             timeProvider,
             this.loggerFactory.CreateLogger<DownloadEvents>());
         Events.JobRegistered += change => _peerFailures.StartWorkflow(change.Job.WorkflowId);
-        Events.TransferCompleted += change => MusicFolderScans.Changed(change.FinalLocalPath);
         Events.TransferFailed += change =>
         {
             if (change.Transfer.Source == TransferSource.SoulseekPeer
@@ -356,7 +355,6 @@ public class DownloadEngine : IDisposable, IAsyncDisposable
         // These collaborators call each other only after construction; the delegates break the cycle explicitly.
         _skipEvaluation = new SkipEvaluationCoordinator(
             job => _executionContext!.Ctx(job),
-            job => _executionContext!.RaiseBuildingMusicDirectoryIndex(job),
             this.loggerFactory.CreateLogger<SkipEvaluationCoordinator>(),
             record);
         if (settings.ConcurrentJobs <= 0)
@@ -483,7 +481,6 @@ public class DownloadEngine : IDisposable, IAsyncDisposable
                 _activeDownloads.Count,
                 _manualSelections.RetainedStateCount,
                 _workflowLifetime?.RetainedGenerationCount ?? 0,
-                execution.WorkflowDiagnostics,
                 execution.TransfersAwaitingPlacement,
                 execution.AutoProfileWorkflows,
                 events.Jobs,
@@ -766,7 +763,6 @@ internal sealed record DownloadEngineRetainedStateCounts(
     int ActiveDownloads,
     int ManualSelections,
     int WorkflowGenerations,
-    int WorkflowDiagnostics,
     int TransfersAwaitingPlacement,
     int AutoProfileWorkflows,
     int EventJobs,

@@ -1,27 +1,25 @@
 using Sockseek.Api;
 using Sockseek.Core.Jobs;
 using Sockseek.Core.Services;
+using Sockseek.Core.Settings;
 
 namespace Sockseek.Core.Transfers.Downloads;
 
 internal sealed class SkipEvaluationCoordinator
 {
-    internal sealed record Match(string Path, ExistingFileSource Source, List<string>? PlaylistTracks = null,
+    private sealed record Match(string Path, ExistingFileSource Source, List<string>? PlaylistTracks = null,
         DateTimeOffset? RecordedAt = null);
     private readonly Func<Job, JobContext> getContext;
     private readonly IDownloadRecord? record;
-    private readonly Action<Job> raiseBuildingMusicDirectoryIndex;
     private readonly ILogger<SkipEvaluationCoordinator> logger;
 
     public SkipEvaluationCoordinator(
         Func<Job, JobContext> getContext,
-        Action<Job> raiseBuildingMusicDirectoryIndex,
         ILogger<SkipEvaluationCoordinator> logger,
         IDownloadRecord? record = null)
     {
         this.record = record;
         this.getContext = getContext;
-        this.raiseBuildingMusicDirectoryIndex = raiseBuildingMusicDirectoryIndex;
         this.logger = logger;
     }
 
@@ -36,44 +34,38 @@ internal sealed class SkipEvaluationCoordinator
         return keys.Count == 0 ? new Dictionary<string, RecordedDownload>() : await record.FindAsync(keys, token);
     }
 
-    public async ValueTask<bool> TrySetAlreadyExistsAsync(Job job, SongJob song, TrackSkipperContext skipCtx)
+    /// <param name="owner">The list or group the song belongs to.</param>
+    /// <param name="recorded">What <see cref="RecordedAsync"/> found for the owner's songs.</param>
+    public async ValueTask<bool> TrySetAlreadyExistsAsync(Job owner, SongJob song, DownloadSettings config,
+        DownloadOutputFile? index, IReadOnlyDictionary<string, RecordedDownload>? recorded)
     {
         if (!song.CanBeSkipped || song.Cts?.IsCancellationRequested == true) return false;
-        var ctx = getContext(job);
-        if (OnCompleteExecutor.HasUnfinishedExport(job, song, ctx)) return false;
+        if (OnCompleteExecutor.HasUnfinishedExport(owner, song, getContext(owner))) return false;
         Match? match;
-        try
-        {
-            skipCtx.recorded ??= await RecordedAsync([song], job.Cts!.Token);
-            match = await FindExistingAsync(job, ctx, song, skipCtx);
-        }
-        catch (OperationCanceledException) when (job.Cts?.IsCancellationRequested == true) { return false; }
-        if (song.Cts?.IsCancellationRequested == true) return false;
+        try { match = await FindExistingAsync(song, config, index, recorded, withTracks: false, owner.Cts!.Token); }
+        catch (OperationCanceledException) when (owner.Cts?.IsCancellationRequested == true) { return false; }
+        if (match == null || song.Cts?.IsCancellationRequested == true) return false;
 
-        if (match != null)
-        {
-            JobOutcomeCommitter.Commit(song, JobOutcome.AlreadyExists(match.Path, match.Source, match.RecordedAt));
-            AlreadyExists(song);
-        }
-
-        return match != null;
+        JobOutcomeCommitter.Commit(song, JobOutcome.AlreadyExists(match.Path, match.Source, match.RecordedAt));
+        AlreadyExists(song);
+        return true;
     }
 
     public async ValueTask<JobOutcome?> TryGetJobAlreadyExistsOutcomeAsync(Job job, JobContext ctx)
     {
-        // A name or tag match in a separate library must not become the input
+        // A file downloaded earlier to another place must not become the input
         // to a converter that may move or delete files. Use the transfer's own
         // destination when resuming work on an unfinished export.
-        if (!job.CanBeSkipped || OnCompleteExecutor.HasUnfinishedExport(job, job as SongJob, ctx))
+        if (job is not (SongJob or AlbumJob) || !job.CanBeSkipped
+            || OnCompleteExecutor.HasUnfinishedExport(job, job as SongJob, ctx))
             return null;
-        var skipCtx = TrackSkipperContext.From(ctx, job.Config.Skip, job.Config.ResolveSearchSettings());
-        if (job is not (SongJob or AlbumJob)) return null;
-        skipCtx.recorded = await RecordedAsync([job], job.Cts!.Token);
-        var match = await FindExistingAsync(job, ctx, job, skipCtx);
+        var token = job.Cts!.Token;
+        var match = await FindExistingAsync(job, job.Config, ctx.IndexEditor, await RecordedAsync([job], token),
+            withTracks: job is AlbumJob && ctx.PlaylistEditor != null, token);
         if (match == null)
             return null;
 
-        job.Cts!.Token.ThrowIfCancellationRequested();
+        token.ThrowIfCancellationRequested();
         if (job is AlbumJob album) album.ExistingPlaylistTracks = match.PlaylistTracks;
         AlreadyExists(job);
         return JobOutcome.AlreadyExists(match.Path, match.Source, match.RecordedAt);
@@ -120,69 +112,40 @@ internal sealed class SkipEvaluationCoordinator
             job.Id,
             "skipped because a previous search found no results");
 
-    private ValueTask<Match?> FindExistingAsync(Job owner, JobContext ctx, Job candidate, TrackSkipperContext skipCtx)
-        => FindExistingAsync(ctx, candidate, skipCtx, owner.Cts!.Token, () => raiseBuildingMusicDirectoryIndex(owner));
-
-    internal static async ValueTask<Match?> FindExistingAsync(JobContext ctx, Job candidate,
-        TrackSkipperContext skipCtx, CancellationToken token, Action? buildingLibrary = null)
+    /// <summary>
+    /// The earlier download of a song or album, as long as its files pass skip-check. The
+    /// server's record counts exactly as an index entry does, and is asked first.
+    /// </summary>
+    /// <param name="withTracks">Also find the album's audio files, for a playlist.</param>
+    private static async ValueTask<Match?> FindExistingAsync(Job candidate, DownloadSettings config, DownloadOutputFile? index,
+        IReadOnlyDictionary<string, RecordedDownload>? recorded, bool withTracks, CancellationToken token)
     {
-        skipCtx.CancellationToken = token;
-        if (ctx.IndexSkipper is { } index)
-        {
-            // The server's record counts exactly as an index entry does, and is asked first.
-            if (skipCtx.Recorded(candidate) is { } recorded)
-            {
-                var recordCtx = skipCtx;
-                recordCtx.recordedPath = recorded.Path;
-                if (await LookupAsync(index, recordCtx) is { } known)
-                    return known with { Source = ExistingFileSource.DownloadRecord, RecordedAt = recorded.DownloadedAt };
-            }
-            if (await LookupAsync(index, skipCtx) is { } listed) return listed;
-        }
-        foreach (var folder in ctx.MusicFolderSkippers)
-        {
-            if (!folder.IndexIsBuilt)
-                await folder.EnsureIndexAsync(token, buildingLibrary);
-            if (await LookupAsync(folder, skipCtx) is { } match) return match;
-        }
-        return null;
+        if (recorded != null && DownloadIdentity.Of(candidate) is { } key && recorded.TryGetValue(key, out var download)
+            && await CheckAsync(new(download.Path, ExistingFileSource.DownloadRecord, RecordedAt: download.DownloadedAt)) is { } known)
+            return known;
+        var entry = candidate is SongJob listed ? index?.PreviousRunResult(listed, config.Search)
+            : index?.PreviousRunResult((AlbumJob)candidate);
+        return entry?.State is JobStateOld.Done or JobStateOld.AlreadyExists
+            ? await CheckAsync(new(entry.DownloadPath, ExistingFileSource.CompletionHistory)) : null;
 
-        async ValueTask<Match?> LookupAsync(TrackSkipper skipper, TrackSkipperContext skipCtx)
+        async ValueTask<Match?> CheckAsync(Match match)
         {
-            if (skipper is IndexSkipper)
-            {
-                // A miss needs no disk access. Keep it synchronous so fresh songs
-                // enter the download queue in the order the user selected them.
-                var path = IndexSkipper.CompletedPath(candidate, skipCtx);
-                if (path == null) return null;
-                if (!skipCtx.checkFileExists && (candidate is SongJob || ctx.PlaylistEditor == null))
-                    return new(path, ExistingFileSource.CompletionHistory);
-            }
-            return await Task.Run(() => MatchIn(skipper, skipCtx), token).WaitAsync(token).ConfigureAwait(false);
+            // Without skip-check the entry is enough. Staying synchronous then lets fresh
+            // songs enter the download queue in the order the user selected them.
+            if (config.Skip.SkipCheck == SkipCheck.Off && !withTracks) return match;
+            return await Task.Run(() => CheckFiles(match), token).WaitAsync(token).ConfigureAwait(false);
         }
 
-        Match? MatchIn(TrackSkipper skipper, TrackSkipperContext skipCtx)
+        Match? CheckFiles(Match match)
         {
             token.ThrowIfCancellationRequested();
-            string? path;
             if (candidate is SongJob song)
-            {
-                if (!skipper.SongExists(song, skipCtx, out path) || path == null) return null;
-            }
-            else
-            {
-                var album = (AlbumJob)candidate;
-                List<string>? tracks = ctx.PlaylistEditor is null ? null : [];
-                if (!skipper.AlbumExists(album, skipCtx, out path, tracks) || path == null) return null;
-                return new(path, SourceOf(skipper), tracks);
-            }
-            return new(path, SourceOf(skipper));
+                return DownloadedFiles.SongPasses(song.Query, match.Path, config) ? match : null;
+            var album = ((AlbumJob)candidate).Query;
+            if (!DownloadedFiles.AlbumPasses(album, match.Path, config, token)) return null;
+            return withTracks ? match with { PlaylistTracks = DownloadedFiles.AlbumTracks(match.Path, album, token) } : match;
         }
     }
-
-    private static ExistingFileSource SourceOf(TrackSkipper skipper)
-        => skipper is IndexSkipper
-            ? ExistingFileSource.CompletionHistory : ExistingFileSource.Library;
 
     private static IndexEntry? PreviousRunResult(Job job, DownloadOutputFile indexEditor)
         => job switch

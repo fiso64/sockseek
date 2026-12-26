@@ -14,11 +14,7 @@ namespace Tests.EndToEnd
         [DataRow(false, true, "history")]
         [DataRow(true, true, "history")]
         [DataRow(false, false, "history")]
-        [DataRow(false, true, "library")]
-        [DataRow(false, true, "moved")]
         [DataRow(false, true, "playlist")]
-        [DataRow(true, true, "library")]
-        [DataRow(false, false, "library")]
         [DataRow(false, true, "not-found")]
         [DataRow(true, true, "not-found")]
         [DataRow(false, false, "not-found")]
@@ -30,21 +26,15 @@ namespace Tests.EndToEnd
                 foreach (bool albumMode in new[] { false, true })
                 {
                     string output = Path.Combine(root, albumMode ? "album" : "song");
-                    string library = Path.Combine(output, "library", "Artist", "Album");
-                    Directory.CreateDirectory(library);
-                    if (evidence is "library" or "moved")
-                        File.WriteAllBytes(Path.Combine(library, "Artist - Song.mp3"), TestHelpers.EmptyMp3Bytes);
+                    Directory.CreateDirectory(output);
                     var query = new SongQuery { Artist = "Artist", Album = "Album", Title = "Song" };
                     var albumQuery = new AlbumQuery { Artist = "Artist", Album = "Album" };
                     Job Previous() => albumMode ? new AlbumJob(albumQuery) : new SongJob(query);
                     string indexPath = Path.Combine(output, "_index.csv");
-                    if (evidence != "library")
-                    {
-                        Job previous = Previous();
-                        if (evidence == "not-found") previous.Fail(JobFailureReason.NoSearchResults);
-                        else JobOutcomeCommitter.Commit(previous, JobOutcome.Done(Path.Combine(output, "moved-or-deleted")));
-                        new DownloadOutputFile(indexPath, new JobList(null, [previous]), OutputFileKind.Index, false).Refresh();
-                    }
+                    Job previous = Previous();
+                    if (evidence == "not-found") previous.Fail(JobFailureReason.NoSearchResults);
+                    else JobOutcomeCommitter.Commit(previous, JobOutcome.Done(Path.Combine(output, "moved-or-deleted")));
+                    new DownloadOutputFile(indexPath, new JobList(null, [previous]), OutputFileKind.Index, false).Refresh();
                     var remote = TestHelpers.CreateSlFile(@"Artist\Album\Artist - Song.mp3", size: 16, length: 180);
                     var response = new Soulseek.SearchResponse("Peer", 1, true, 100, 0, [remote]);
                     var candidate = SoulseekSearchAdapter.ToFileCandidate(response, remote);
@@ -56,7 +46,7 @@ namespace Tests.EndToEnd
                     var settings = new DownloadSettings
                     {
                         Output = { ParentDir = output, IndexFilePath = indexPath, WriteIndex = false, WritePlaylist = evidence == "playlist" },
-                        Skip = { SkipExisting = skipExisting, SkipMusicDirs = evidence is "library" or "moved" ? [Path.Combine(output, "library")] : [], SkipNotFound = true },
+                        Skip = { SkipExisting = skipExisting, SkipNotFound = true },
                         Search = { NoBrowseFolder = true },
                     };
                     // Accepted intent survives persistence/replay, rather than depending on UI state.
@@ -76,8 +66,7 @@ namespace Tests.EndToEnd
                     if (skipped)
                     {
                         Assert.AreEqual(evidence == "not-found" ? JobSkipReason.NotFoundLastTime : JobSkipReason.AlreadyExists, requested.SkipReason);
-                        Assert.AreEqual(evidence == "not-found" ? null : evidence is "history" or "moved" or "playlist"
-                            ? ExistingFileSource.CompletionHistory : ExistingFileSource.Library, requested.ExistingFileSource);
+                        Assert.AreEqual(evidence == "not-found" ? null : (ExistingFileSource?)ExistingFileSource.CompletionHistory, requested.ExistingFileSource);
                     }
                 }
             }
@@ -113,12 +102,11 @@ namespace Tests.EndToEnd
                 dl.Output.WriteIndex = false;
                 dl.Output.WritePlaylist = false;
                 dl.Skip.SkipExisting = true;
-                dl.Skip.SkipMusicDirs = [outputDir];
                 dl.Search.GroupResults = true;
                 dl.Search.MinGroupShares = 1;
 
                 var clientManager = TestHelpers.CreateMockClientManager(testClient, eng);
-                var app = new DownloadEngine(eng, clientManager);
+                var app = new DownloadEngine(eng, clientManager, record: ProgramTests.MemoryDownloadRecord.WithSong("Artist1", "Song1", existingFilePath));
                 app.Enqueue(new ExtractJob(dl.Extraction.Input!, dl.Extraction.InputType), dl);
                 app.CompleteEnqueue();
                 await app.RunAsync(CancellationToken.None);

@@ -51,26 +51,12 @@ internal static class ConditionSatisfactionPolicy
             filenameChecks: true,
             checkUser: true);
 
-    internal static bool LocalFileSatisfies(
-        FileConditions conditions,
-        SimpleFile file,
-        SongQuery? query,
-        bool filenameChecks = false)
-        => conditions.FileSatisfies(ConditionFile.From(file), query, response: null, filenameChecks: filenameChecks, checkUser: false);
-
-    internal static bool LocalFileSatisfies(
-        FileConditions conditions,
-        TagLib.File file,
-        SongQuery? query,
-        bool filenameChecks = false)
-        => conditions.FileSatisfies(ConditionFile.From(file), query, response: null, filenameChecks: filenameChecks, checkUser: false);
-
     internal static bool LocalAudioFileSatisfies(FileConditions conditions, string path, SongQuery? query)
     {
         try
         {
             using var file = TagLib.File.Create(path, Utils.AudioMetadataReadStyle);
-            return LocalFileSatisfies(conditions, file, query);
+            return conditions.FileSatisfies(ConditionFile.From(file), query, response: null, filenameChecks: false, checkUser: false);
         }
         catch (Exception ex) when (ex is TagLib.CorruptFileException or TagLib.UnsupportedFormatException
             or FileNotFoundException or DirectoryNotFoundException)
@@ -97,15 +83,10 @@ internal static class ConditionSatisfactionPolicy
     }
 
     internal static bool LocalAlbumFolderSatisfies(
-        FolderConditions? conditions,
+        FolderConditions conditions,
         int audioFileCount,
         IEnumerable<string> filenames)
-        => conditions == null
-            || AlbumFolderRejection(conditions, audioFileCount, filenames, enforceMinimum: true) == ResultRejection.None;
-
-    internal static bool HasAlbumFolderConditions(FolderConditions conditions)
-        => HasAlbumTrackCountConditions(conditions)
-            || conditions.RequiredTrackTitles.Count > 0;
+        => AlbumFolderRejection(conditions, audioFileCount, filenames, enforceMinimum: true) == ResultRejection.None;
 
     internal static bool HasAlbumTrackCountConditions(FolderConditions conditions)
         => conditions.MaxTrackCount is > 0
@@ -171,14 +152,14 @@ internal static class ConditionSatisfactionPolicy
     }
 
     internal static bool LocalAlbumSatisfies(
-        IEnumerable<SimpleFile> audioFiles,
+        IEnumerable<ConditionFile> audioFiles,
         FileConditions conditions,
-        SearchSettings? search,
+        SearchSettings search,
         AlbumQuery query)
         => AlbumFilesSatisfy(
-            audioFiles.Select(ConditionFile.From),
+            audioFiles,
             conditions,
-            search?.StrictAlbumQuality ?? false,
+            search.StrictAlbumQuality,
             SearchResultProjector.AlbumFileMatchQuery(query));
 
     private static bool AlbumFilesSatisfy(

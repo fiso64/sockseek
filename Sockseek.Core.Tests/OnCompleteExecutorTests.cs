@@ -624,7 +624,8 @@ namespace Tests.OnCompleteExecutorTests
 
             try
             {
-                File.WriteAllBytes(Path.Combine(outputDir, "Artist - Track.mp3"), TestHelpers.EmptyMp3Bytes);
+                var existingPath = Path.Combine(outputDir, "Artist - Track.mp3");
+                File.WriteAllBytes(existingPath, TestHelpers.EmptyMp3Bytes);
                 var markerPath = Path.Combine(outputDir, "marker.txt");
 
                 var engineSettings = new EngineSettings { Username = "test_user", Password = "test_pass" };
@@ -635,11 +636,11 @@ namespace Tests.OnCompleteExecutorTests
                     $"when=already-exists scope=file hidden -- {AppendMarkerCommand(markerPath, "already-exists")}",
                 ];
                 settings.Skip.SkipExisting = true;
-                settings.Skip.SkipMusicDirs = [outputDir];
 
                 var song = new SongJob(new SongQuery { Artist = "Artist", Title = "Track" });
                 var client = new ClientTests.MockSoulseekClient([]);
-                var app = new DownloadEngine(engineSettings, TestHelpers.CreateMockClientManager(client, engineSettings));
+                var app = new DownloadEngine(engineSettings, TestHelpers.CreateMockClientManager(client, engineSettings),
+                    record: EndToEnd.ProgramTests.MemoryDownloadRecord.WithSong("Artist", "Track", existingPath));
                 app.Enqueue(song, settings);
                 app.CompleteEnqueue();
 

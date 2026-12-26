@@ -9,7 +9,6 @@ namespace Sockseek.Core.Settings;
 ///   Preprocessor.PreprocessSong(song, job.Config.Preprocess)
 ///   FileManager.GetDownloadPath(candidate, job.Config.Output)
 ///   ResultSorter.Sort(candidates, job.Config.Search)
-///   TrackSkipper.Check(song, job.Config.Skip)
 ///
 /// Each job receives its own copy before profiles and extractor conditions are applied.
 public class DownloadSettings

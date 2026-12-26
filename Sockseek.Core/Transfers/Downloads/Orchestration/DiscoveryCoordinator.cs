@@ -357,10 +357,9 @@ internal sealed class DiscoveryCoordinator
 
         if (config.Skip.SkipExisting)
         {
-            var skipCtx = TrackSkipperContext.From(ctx, job.Config.Skip, job.Config.ResolveSearchSettings());
-            skipCtx.recorded = await context.SkipEvaluation.RecordedAsync(job.Songs, job.Cts!.Token);
+            var recorded = await context.SkipEvaluation.RecordedAsync(job.Songs, job.Cts!.Token);
             foreach (var song in job.Songs)
-                await context.SkipEvaluation.TrySetAlreadyExistsAsync(job, song, skipCtx);
+                await context.SkipEvaluation.TrySetAlreadyExistsAsync(job, song, job.Config, ctx.IndexEditor, recorded);
         }
 
         if (config.PrintResults)
