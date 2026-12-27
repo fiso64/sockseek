@@ -1367,6 +1367,11 @@ test('fills in a chosen album suggestion with its track counts', async ({ page, 
   await expect(page.locator('#global-search-artist')).toHaveValue('Daft Punk');
   await expect(title).toHaveValue('Random Access Memories');
   await expect(customized).toBeVisible();
+  // The counts belong to that album search: they neither follow to another mode nor return with it.
+  for (const mode of ['Track Search', 'Album Search'] as const) {
+    await chooseSearchMode(page, mode);
+    await expect(customized).toHaveCount(0);
+  }
   await title.fill('');
   await expect(customized).toHaveCount(0);
   // Settings opened before show what a suggestion chosen later adds, and keep it through an edit.

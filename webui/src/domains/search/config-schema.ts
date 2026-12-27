@@ -1,5 +1,6 @@
 import type { AlbumSearchConditions, AlbumSearchRanking, CommonSearchConditions, CommonSearchRanking, SearchRankingPreferences, TrackSearchConditions, TrackSearchRanking } from './config-state';
 import type { SearchResultMode } from './model';
+import type { Schema } from '../../api/types';
 
 export type SearchConfigTab = 'conditions' | 'ranking';
 export type SearchConfigRelationship = 'paired' | 'partial' | 'conditions-only' | 'ranking-only';
@@ -164,7 +165,7 @@ export const SEARCH_CONFIG_FIELDS = {
     },
   },
   preferCommonTrackCount: {
-    id: 'preferCommonTrackCount', modes: ['album'], relationship: 'ranking-only',
+    id: 'preferCommonTrackCount', modes: ['album', 'album-groups'], relationship: 'ranking-only',
     ranking: { label: 'Prefer the most common track count', short: { name: 'most common track count' }, section: 'album-structure' },
   },
   trackCount: {
@@ -192,6 +193,29 @@ export const SEARCH_CONFIG_FIELDS = {
     conditions: { label: 'Grouping tolerance', section: 'grouping' },
   },
 } as const satisfies Record<string, SearchConfigFieldDefinition> & WordedFields;
+
+/** Settings named differently from their field. */
+const settingFields: Record<string, string> = { acceptMissingProps: 'rejectUnknownMetadata', minGroupShares: 'minShares', groupLengthTol: 'groupLengthTolerance' };
+
+export function modeHasField(mode: SearchResultMode, id: string): boolean {
+  const modes = (SEARCH_CONFIG_FIELDS as Record<string, SearchConfigFieldDefinition | undefined>)[id]?.modes ?? 'all';
+  return modes === 'all' || modes.includes(mode);
+}
+
+/** A search's settings without the conditions, required or preferred, that the panel does not show in this mode. */
+export function settingsInMode(settings: Schema<'SearchSettingsPatchDto'>, mode: SearchResultMode): Schema<'SearchSettingsPatchDto'> | undefined {
+  const inMode = (values: object): object | undefined => {
+    const kept: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(values)) {
+      const setting = key.replace(/^clear./, start => start.at(-1)!.toLowerCase());
+      if (key.endsWith('Cond') && value) kept[key] = inMode(value);
+      else if (modeHasField(mode, settingFields[setting] ?? setting)) kept[key] = value;
+      if (kept[key] === undefined) delete kept[key];
+    }
+    return Object.keys(kept).length ? kept : undefined;
+  };
+  return inMode(settings);
+}
 
 export const SEARCH_AUDIO_FORMATS = ['FLAC', 'MP3', 'OGG', 'OPUS', 'M4A', 'WAV'] as const;
 /** Matches Core's Utils.KnownAudioExtensions: the files track and album searches match. */

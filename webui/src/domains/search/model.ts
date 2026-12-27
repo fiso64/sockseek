@@ -1,4 +1,5 @@
 import type { JobDraft, Schema } from '../../api/types';
+import { modeHasField, settingsInMode } from './config-schema';
 
 export type SearchInputMode = 'simple' | 'split';
 export type SearchModeFamily = 'generic' | 'track' | 'album';
@@ -91,12 +92,7 @@ export interface SearchDraft {
   albumSearchHint?: string;
 }
 
-export function searchSubmissionOptions({ resultMode, profileNames, searchSettings }: SearchDraft): Schema<'SubmissionOptionsDto'> | undefined {
-  // Only album modes show a track count; one left from them would hide the folders of another search.
-  if (searchSettings?.necessaryFolderCond && searchModeFamily(resultMode) !== 'album') {
-    const { necessaryFolderCond: _, ...shown } = searchSettings;
-    searchSettings = Object.keys(shown).length ? shown : undefined;
-  }
+export function searchSubmissionOptions({ profileNames, searchSettings }: SearchDraft): Schema<'SubmissionOptionsDto'> | undefined {
   if (!profileNames?.length && !searchSettings) return undefined;
   return { profileNames, downloadSettings: searchSettings ? { search: searchSettings } : undefined };
 }
@@ -122,14 +118,15 @@ export function searchDraftFromJob({ songQuery: song, albumQuery: album, searchS
   };
 }
 
-/** The draft in another result mode. Across the generic/music boundary its conditions start afresh and a split query merges. */
+/**
+ * The draft in another result mode, with the conditions both have: one the new mode does not show would apply unseen.
+ * Across the generic/music boundary all conditions start afresh and a split query merges.
+ */
 export function draftInMode(draft: SearchDraft, resultMode: SearchResultMode): SearchDraft {
   const crossingGeneric = resultMode === 'generic' || draft.resultMode === 'generic';
   const base = searchModeFamily(resultMode) === searchModeFamily(draft.resultMode) ? { ...draft } : editableSearchDraft(draft);
-  if (crossingGeneric) {
-    base.searchSettings = undefined;
-    base.expectedLength = undefined;
-  }
+  base.searchSettings = crossingGeneric || !draft.searchSettings ? undefined : settingsInMode(draft.searchSettings, resultMode);
+  if (crossingGeneric || !modeHasField(resultMode, 'expectedLength')) base.expectedLength = undefined;
   if (resultMode === 'generic' && draft.mode === 'split') {
     return { ...base, mode: 'simple', resultMode, query: [draft.artist.trim(), draft.title.trim()].filter(Boolean).join(' '), artist: '', title: '' };
   }

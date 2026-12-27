@@ -2,7 +2,7 @@ import { jobSummary } from './job-fixture';
 import { expect, it, vi } from 'vitest';
 import { DaemonApiClient } from '../src/api/client';
 import { DaemonHttpClient } from '../src/api/http';
-import { albumQuery, alternativeViewModes, defaultSortOrder, mergedSearchQuery, editableSearchDraft, emptySearchDraft, parseSearchResultMode, searchJobDraft, songQuery, type SearchResultMode } from '../src/domains/search/model';
+import { albumQuery, alternativeViewModes, defaultSortOrder, draftInMode, mergedSearchQuery, editableSearchDraft, emptySearchDraft, parseSearchResultMode, searchJobDraft, songQuery, type SearchDraft, type SearchResultMode } from '../src/domains/search/model';
 import { showsSearchResults } from '../src/domains/jobs/presentation';
 
 it.each([
@@ -177,12 +177,29 @@ it.each<SearchResultMode>(['generic', 'track', 'album', 'song-groups', 'album-gr
     const http = new DaemonHttpClient();
     const post = vi.spyOn(http, 'post').mockResolvedValueOnce(jobSummary({ jobId: 'job' })).mockResolvedValueOnce({ viewId: 'view' });
     const searchSettings = { searchTimeout: 1234, necessaryCond: { strictTitle: true } };
-    // A track count left from an album search goes only with one.
-    const folder = { necessaryFolderCond: { minTrackCount: 12 } };
-    await new DaemonApiClient(http).submitSearch({ ...emptySearchDraft, query: 'Track', resultMode, searchSettings: { ...searchSettings, ...folder } });
+    await new DaemonApiClient(http).submitSearch({ ...emptySearchDraft, query: 'Track', resultMode, searchSettings });
     expect(post.mock.calls[0]?.[1]).toMatchObject({ options: { downloadSettings: { search: searchSettings } } });
-    if (resultMode.startsWith('album')) expect(post.mock.calls[0]?.[1]).toMatchObject({ options: { downloadSettings: { search: folder } } });
-    else expect(post.mock.calls[0]?.[1]).not.toHaveProperty('options.downloadSettings.search.necessaryFolderCond');
     for (const [, body] of post.mock.calls) expect(body).not.toHaveProperty('includeFullResults');
   },
 );
+
+it('takes only the conditions that both modes have along to another mode', () => {
+  const both = { searchTimeout: 1234, necessaryCond: { formats: { replace: ['flac'] }, minBitrate: 320, clearMaxBitrate: true, strictArtist: true, acceptMissingProps: false },
+    preferredCond: { formats: { replace: ['flac'] }, minBitrate: 320, excludeLocked: true } };
+  const album = { ...both, strictAlbumQuality: true, preferCommonTrackCount: true,
+    necessaryCond: { ...both.necessaryCond, strictAlbum: true }, preferredCond: { ...both.preferredCond, strictAlbum: true },
+    necessaryFolderCond: { minTrackCount: 12, clearMaxTrackCount: true, requiredTrackTitles: { replace: ['Intro'] } } };
+  const track = { ...both, necessaryCond: { ...both.necessaryCond, strictTitle: true, lengthTolerance: 3, acceptNoLength: false },
+    preferredCond: { ...both.preferredCond, strictTitle: true, lengthTolerance: 3 } };
+  const switched = (from: SearchResultMode, searchSettings: SearchDraft['searchSettings'], to: SearchResultMode) =>
+    draftInMode({ ...emptySearchDraft, resultMode: from, expectedLength: 200, searchSettings }, to);
+
+  expect(switched('album', album, 'track').searchSettings).toEqual(both);
+  expect(switched('track', track, 'album')).toMatchObject({ searchSettings: both, expectedLength: undefined });
+  expect(switched('track', track, 'album').searchSettings).toEqual(both);
+  // Grouping only adds conditions of its own.
+  expect(switched('album-groups', { ...album, minGroupShares: 5, groupLengthTol: 2 }, 'album').searchSettings).toEqual(album);
+  expect(switched('track', track, 'song-groups')).toMatchObject({ searchSettings: track, expectedLength: 200 });
+  // Nothing left is the same as nothing set.
+  expect(switched('album', { necessaryFolderCond: { minTrackCount: 12 } }, 'track').searchSettings).toBeUndefined();
+});

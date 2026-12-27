@@ -5,7 +5,7 @@
   import { appPath } from '../app/paths';
   import { formatLength } from '../domains/presentation/items';
   import type { SearchDraft } from '../domains/search/model';
-  import { editableSearchDraft, searchJobDraft, isGroupSearchMode, mergedSearchQuery, searchDelimiter, searchModeFor, searchModeFamily as family } from '../domains/search/model';
+  import { draftInMode, editableSearchDraft, searchJobDraft, isGroupSearchMode, mergedSearchQuery, searchDelimiter, searchModeFor, searchModeFamily as family } from '../domains/search/model';
   import Icon from './Icon.svelte';
   import { pressed } from '../lib/shortcuts';
   import type { AppIconName } from '../app/icons';
@@ -327,7 +327,7 @@
     const resultMode = option === 'album' ? searchModeFor('album', isGroupSearchMode(value.resultMode)) : value.resultMode;
     const bounded = option !== 'unbounded';
     chosenText = `${titleKind(resultMode)}\n${[artist.trim(), title.trim()].filter(Boolean).join(' ')}`;
-    const next: SearchDraft = { ...editableSearchDraft(value), resultMode, mode: 'split', query: '', artist, title };
+    const next: SearchDraft = { ...draftInMode(editableSearchDraft(value), resultMode), mode: 'split', query: '', artist, title };
     inserted = {};
     if (bounded && family(resultMode) === 'track' && item.length) {
       // Rips and releases differ by a second or two from the catalogue's length, and common
