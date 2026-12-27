@@ -138,8 +138,12 @@ Filtering & Ranking
     --max-samplerate <rate>         Maximum file sample rate
     --min-bitdepth <depth>          Minimum bit depth
     --max-bitdepth <depth>          Maximum bit depth
-    --length-tol <sec>              Length tolerance in seconds, -1 to disable (default: -1)
-    --[no-]accept-no-length         Accept files of unknown length when a length tolerance is set
+    --length-tol <sec>              How many seconds shorter or longer a file may be than the
+                                    song, or than --min-length and --max-length if set.
+                                    -1 to disable (default: -1)
+    --min-length <sec>              Minimum song length. Not applied to albums
+    --max-length <sec>              Maximum song length. Not applied to albums
+    --[no-]accept-no-length         Accept files of unknown length when a length condition is set
                                     (default: on)
     --strict-conditions             Skip files with missing properties instead of accepting by
                                     default; if --min-bitrate is set, ignores any files with
@@ -167,9 +171,13 @@ Filtering & Ranking
     --pref-max-samplerate <rate>    Preferred maximum sample rate
     --pref-min-bitdepth <depth>     Preferred minimum bit depth
     --pref-max-bitdepth <depth>     Preferred maximum bit depth
-    --pref-length-tol <sec>         Preferred length tolerance, -1 to disable (default: 3)
+    --pref-length-tol <sec>         Prefer files at most this many seconds shorter or longer
+                                    than the song, or than --pref-min-length and
+                                    --pref-max-length if set. -1 to disable (default: 3)
+    --pref-min-length <sec>         Preferred minimum song length
+    --pref-max-length <sec>         Preferred maximum song length
     --[no-]pref-accept-no-length    Count files of unknown length as satisfying the preferred
-                                    length tolerance (default: on)
+                                    length conditions (default: on)
 
     --[no-]pref-strict-title        Prefer filenames containing the track title (default: on)
     --pref-strict-artist            Prefer file paths containing artist name
@@ -700,7 +708,7 @@ Ranking and filtering
     When results differ in several preferences, they're ranked in this order:
     1. Not from a downranked user (pref-banned-users)
     2. Strict title, then strict album name, then strict artist name
-    3. For songs, Length within tolerance
+    3. For songs, preferred length (pref-length-tol, pref-min-length, pref-max-length)
     4. From a preferred user (pref-allowed-users)
     5. Format, then bitrate, sample rate and bit depth
     6. Not locked

@@ -31,7 +31,7 @@
   // The panel judges this against resolved defaults once opened; until
   // then any setting the draft carries, such as a chosen suggestion's, counts.
   let customized = $derived(mounted ? configured
-    : Boolean(draft.expectedLength || draft.profileNames?.length
+    : Boolean(draft.profileNames?.length
       || (draft.searchSettings && Object.keys(draft.searchSettings).length)));
   let key = $derived(JSON.stringify([draft.resultMode, draft.mode, draft.query, draft.artist, draft.title]));
 

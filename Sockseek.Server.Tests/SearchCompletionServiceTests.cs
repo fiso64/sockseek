@@ -133,20 +133,20 @@ public sealed class SearchCompletionServiceTests
             const string schema = """
                 CREATE TABLE credit (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
                 CREATE TABLE album_type (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
-                CREATE TABLE album (rank INTEGER PRIMARY KEY, title TEXT NOT NULL, credit INT NOT NULL, year INT, type INT, secondary TEXT,
+                CREATE TABLE album (rank INTEGER PRIMARY KEY, title TEXT NOT NULL, credit INT NOT NULL, date INT, type INT, secondary TEXT,
                     bootleg INT NOT NULL, min_tracks INT, max_tracks INT, listeners INT NOT NULL, mbid BLOB NOT NULL, cover_release BLOB, cover_image INT, deezer INT);
                 CREATE TABLE artist (rank INTEGER PRIMARY KEY, name TEXT NOT NULL, comment TEXT, listeners INT NOT NULL, mbid BLOB, deezer INT);
-                CREATE TABLE track (rank INTEGER PRIMARY KEY, title TEXT NOT NULL, credit INT NOT NULL, year INT, album INT, length INT, shorter INT, longer INT, listeners INT NOT NULL);
+                CREATE TABLE track (rank INTEGER PRIMARY KEY, title TEXT NOT NULL, credit INT NOT NULL, date INT, album INT, length INT, shorter INT, longer INT, listeners INT NOT NULL);
                 INSERT INTO credit VALUES (1, 'Mira'), (2, 'Various Artists'), (3, 'Someone Else');
                 INSERT INTO album_type VALUES (1, 'Album'), (2, 'EP'), (3, 'Single');
                 """;
             Execute(Path.Combine(directory, "index.db"), schema + """
                 INSERT INTO artist VALUES (1, 'Mira', NULL, 900, NULL, NULL);
-                INSERT INTO album (rank, title, credit, year, type, secondary, bootleg, min_tracks, max_tracks, listeners, mbid) VALUES
-                    (1, 'Own Album', 1, 2010, 1, NULL, 0, 10, 12, 500, x'01000000000000000000000000000000'), (2, 'Own Live', 1, 2012, 1, 'Live', 0, 9, 9, 400, x'02000000000000000000000000000000'),
-                    (3, 'Sampler', 2, 2018, 1, 'Compilation', 0, 20, 20, 50, x'03000000000000000000000000000000'), (4, 'Reworks', 3, 2014, 1, NULL, 0, 8, 8, 40, x'04000000000000000000000000000000');
-                INSERT INTO track (rank, title, credit, year, album, length, listeners) VALUES
-                    (1, 'Song', 1, 2010, 1, 200, 100), (2, 'Rare', 1, NULL, 3, NULL, 10), (3, 'Song (Someone Else remix)', 1, 2014, 4, 300, 5);
+                INSERT INTO album (rank, title, credit, date, type, secondary, bootleg, min_tracks, max_tracks, listeners, mbid) VALUES
+                    (1, 'Own Album', 1, 20100000, 1, NULL, 0, 10, 12, 500, x'01000000000000000000000000000000'), (2, 'Own Live', 1, 20120000, 1, 'Live', 0, 9, 9, 400, x'02000000000000000000000000000000'),
+                    (3, 'Sampler', 2, 20180000, 1, 'Compilation', 0, 20, 20, 50, x'03000000000000000000000000000000'), (4, 'Reworks', 3, 20140000, 1, NULL, 0, 8, 8, 40, x'04000000000000000000000000000000');
+                INSERT INTO track (rank, title, credit, date, album, length, listeners) VALUES
+                    (1, 'Song', 1, 20100000, 1, 200, 100), (2, 'Rare', 1, NULL, 3, NULL, 10), (3, 'Song (Someone Else remix)', 1, 20140000, 4, 300, 5);
                 """);
             Execute(Path.Combine(directory, "long-tail.db"), schema + """
                 INSERT INTO album (rank, title, credit, type, secondary, bootleg, listeners, mbid) VALUES (1, 'Obscure EP', 1, 2, NULL, 0, 0, x'05000000000000000000000000000000');
@@ -167,7 +167,7 @@ public sealed class SearchCompletionServiceTests
             Assert.IsNull(await artists.ReadAsync(Guid.NewGuid(), new()));
             var albums = await artists.ReadAsync(mira, new());
             Assert.AreEqual("Mira", albums!.Name);
-            CollectionAssert.AreEqual(new[] { new Core.Extractors.CatalogueAlbum("Mira", "Own Album", 2010, 10, 12), new Core.Extractors.CatalogueAlbum("Mira", "Obscure EP", null, null, null) },
+            CollectionAssert.AreEqual(new[] { new Core.Extractors.CatalogueAlbum("Mira", "Own Album", 20100000, 10, 12), new Core.Extractors.CatalogueAlbum("Mira", "Obscure EP", null, null, null) },
                 albums.Albums.ToArray(), "The artist's studio albums and EPs from both files, best known first.");
             CollectionAssert.AreEqual(new[] { "Own Album", "Sampler", "Obscure EP" },
                 (await artists.ReadAsync(mira, new(Appearances: true)))!.Albums.Select(album => album.Title).ToArray(),
@@ -181,14 +181,14 @@ public sealed class SearchCompletionServiceTests
             Execute(Path.Combine(directory, "recent.db"), schema + """
                 INSERT INTO credit VALUES (4, 'Nova');
                 INSERT INTO artist VALUES (1, 'Nova', NULL, 0, x'0b000000000000000000000000000000', NULL);
-                INSERT INTO album (rank, title, credit, year, type, secondary, bootleg, listeners, mbid) VALUES
-                    (1, 'New Album', 1, 2026, 1, NULL, 0, 900, x'06000000000000000000000000000000'), (2, 'Debut', 4, 2026, 1, NULL, 0, 0, x'07000000000000000000000000000000'),
-                    (3, 'Newest Album', 1, 2027, 1, NULL, 0, 900, x'08000000000000000000000000000000'), (4, 'Mixtape', 1, 2025, 1, 'Mixtape/Street', 0, 900, x'09000000000000000000000000000000'),
-                    (5, 'Single', 1, 2024, 3, NULL, 0, 900, x'10000000000000000000000000000000'), (6, 'Single Remixed', 1, 2023, 3, 'Remix', 0, 900, x'11000000000000000000000000000000'),
-                    (7, 'Album Remixed', 1, 2022, 1, 'Remix', 0, 900, x'12000000000000000000000000000000'), (8, 'Interview', 1, 2021, 1, 'Interview', 0, 900, x'13000000000000000000000000000000'),
-                    (9, 'Bootleg', 1, 2020, 1, NULL, 1, 900, x'14000000000000000000000000000000'), (10, 'Own Album', 1, 2011, 3, NULL, 0, 900, x'15000000000000000000000000000000'),
-                    (11, 'Single', 1, 2019, 1, 'Live', 0, 900, x'16000000000000000000000000000000');
-                INSERT INTO track (rank, title, credit, year, album, listeners) VALUES (1, 'New Song', 1, 2026, 1, 900), (2, 'Newest Song', 1, 2027, 3, 900);
+                INSERT INTO album (rank, title, credit, date, type, secondary, bootleg, listeners, mbid) VALUES
+                    (1, 'New Album', 1, 20260114, 1, NULL, 0, 900, x'06000000000000000000000000000000'), (2, 'Debut', 4, 20260000, 1, NULL, 0, 0, x'07000000000000000000000000000000'),
+                    (3, 'Newest Album', 1, 20260302, 1, NULL, 0, 900, x'08000000000000000000000000000000'), (4, 'Mixtape', 1, 20250000, 1, 'Mixtape/Street', 0, 900, x'09000000000000000000000000000000'),
+                    (5, 'Single', 1, 20240000, 3, NULL, 0, 900, x'10000000000000000000000000000000'), (6, 'Single Remixed', 1, 20230000, 3, 'Remix', 0, 900, x'11000000000000000000000000000000'),
+                    (7, 'Album Remixed', 1, 20220000, 1, 'Remix', 0, 900, x'12000000000000000000000000000000'), (8, 'Interview', 1, 20210000, 1, 'Interview', 0, 900, x'13000000000000000000000000000000'),
+                    (9, 'Bootleg', 1, 20200000, 1, NULL, 1, 900, x'14000000000000000000000000000000'), (10, 'Own Album', 1, 20110000, 3, NULL, 0, 900, x'15000000000000000000000000000000'),
+                    (11, 'Single', 1, 20190000, 1, 'Live', 0, 900, x'16000000000000000000000000000000');
+                INSERT INTO track (rank, title, credit, date, album, listeners) VALUES (1, 'New Song', 1, 20260114, 1, 900), (2, 'Newest Song', 1, 20260302, 3, 900);
                 CREATE TABLE artist_album (artist BLOB NOT NULL, album INT NOT NULL, PRIMARY KEY (artist, album)) WITHOUT ROWID;
                 CREATE TABLE artist_track (artist BLOB NOT NULL, track INT NOT NULL, PRIMARY KEY (artist, track)) WITHOUT ROWID;
                 INSERT INTO artist_album VALUES (x'0a000000000000000000000000000000', 1), (x'0b000000000000000000000000000000', 2), (x'0a000000000000000000000000000000', 3),
@@ -409,7 +409,7 @@ public sealed class SearchCompletionServiceTests
             CREATE TABLE credit (id INTEGER PRIMARY KEY, name TEXT);
             CREATE TABLE album_type (id INTEGER PRIMARY KEY, name TEXT);
             {(table == "album" ? "" : "CREATE TABLE album (rank INTEGER PRIMARY KEY, title TEXT, credit INT, min_tracks INT, max_tracks INT, mbid BLOB, deezer INT, cover_release BLOB, cover_image INT);")}
-            CREATE TABLE {table} (rank INTEGER PRIMARY KEY, title TEXT, credit INT, year INT, length INT, {numbers}, listeners INT{albumColumns});
+            CREATE TABLE {table} (rank INTEGER PRIMARY KEY, title TEXT, credit INT, date INT, length INT, {numbers}, listeners INT{albumColumns});
             CREATE VIRTUAL TABLE {table}_fts USING fts5(text, content='', tokenize='unicode61 remove_diacritics 2', detail=none);
             """;
         command.ExecuteNonQuery();

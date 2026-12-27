@@ -248,7 +248,8 @@ internal sealed class DownloadFileOperations : IDisposable
     {
         if (!selectionLayout && !allowOverwrite && File.Exists(outputPath))
         {
-            if (DownloadedFiles.KeepExistingOutput(song, outputPath))
+            // Outside a folder download, a song has the selection layout.
+            if (DownloadedFiles.KeepExistingOutput(song, outputPath, inFolder: true))
                 return ExactFileTransferOutcome.AlreadyExists(target, outputPath);
             cache.InvalidatePath(outputPath);
             allowOverwrite = true;

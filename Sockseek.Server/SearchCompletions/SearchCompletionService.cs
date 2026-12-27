@@ -116,10 +116,10 @@ public sealed class SearchCompletionService(ILogger<SearchCompletionService> log
         (string table, string details, string joins) = kind switch
         {
             // A track's picture is its album's cover.
-            SearchCompletionKind.Track => ("track", "t.title, c.name, t.year, t.length, t.shorter, t.longer, al.title, al.mbid, al.deezer, al.cover_release, al.cover_image, ac.name, al.min_tracks, al.max_tracks",
+            SearchCompletionKind.Track => ("track", "t.title, c.name, t.date / 10000, t.length, t.shorter, t.longer, al.title, al.mbid, al.deezer, al.cover_release, al.cover_image, ac.name, al.min_tracks, al.max_tracks",
                 "JOIN credit c ON c.id = t.credit LEFT JOIN album al ON al.rank = t.album LEFT JOIN credit ac ON ac.id = al.credit"),
             SearchCompletionKind.Artist => ("artist", "'', t.name, t.comment, t.mbid, t.deezer, t.rank", ""),
-            _ => ("album", "t.title, c.name, t.year, t.min_tracks, t.max_tracks, y.name, t.secondary, t.bootleg, t.mbid, t.deezer, t.cover_release, t.cover_image",
+            _ => ("album", "t.title, c.name, t.date / 10000, t.min_tracks, t.max_tracks, y.name, t.secondary, t.bootleg, t.mbid, t.deezer, t.cover_release, t.cover_image",
                 "JOIN credit c ON c.id = t.credit LEFT JOIN album_type y ON y.id = t.type"),
         };
         await using var connection = new SqliteConnection(ConnectionString(path));

@@ -17,6 +17,8 @@ public class SearchSettings
 
     [SettingOption("--af", "--format", Member = "Formats", ListSyntax = OptionListSyntax.PlainCommaSeparated, Parser = nameof(ParseFormat))]
     [SettingOption("--lt", "--tolerance", "--length-tolerance", "--length-tol", Member = "LengthTolerance", Formatter = nameof(FormatLengthTolerance))]
+    [SettingOption("--min-length", Member = "MinLength")]
+    [SettingOption("--max-length", Member = "MaxLength")]
     [SettingOption("--mbr", "--min-bitrate", Member = "MinBitrate")]
     [SettingOption("--Mbr", "--max-bitrate", Member = "MaxBitrate")]
     [SettingOption("--msr", "--min-samplerate", Member = "MinSampleRate")]
@@ -37,6 +39,8 @@ public class SearchSettings
 
     [SettingOption("--paf", "--pf", "--pref-format", Member = "Formats", ListSyntax = OptionListSyntax.PlainCommaSeparated, Parser = nameof(ParseFormat))]
     [SettingOption("--plt", "--pref-tolerance", "--pref-length-tolerance", "--pref-length-tol", Member = "LengthTolerance", Formatter = nameof(FormatLengthTolerance))]
+    [SettingOption("--pref-min-length", Member = "MinLength")]
+    [SettingOption("--pref-max-length", Member = "MaxLength")]
     [SettingOption("--pmbr", "--pref-min-bitrate", Member = "MinBitrate")]
     [SettingOption("--pMbr", "--pref-max-bitrate", Member = "MaxBitrate")]
     [SettingOption("--pmsr", "--pref-min-samplerate", Member = "MinSampleRate")]

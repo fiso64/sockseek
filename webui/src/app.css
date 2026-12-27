@@ -1088,7 +1088,7 @@ body:has(.floating-selection-actions) .search-config-popover.docked { --docked-m
 .range-field select.unset { color: transparent; }
 .range-field select option { color: var(--text); }
 .range-field > [data-end]:has(> .unset)::before { content: attr(data-end); position: absolute; inset: 0 auto 0 10px; display: flex; align-items: center; color: var(--muted); font-size: var(--font-md); pointer-events: none; }
-.track-count-mode { flex: none; width: 30px; height: 30px; margin-right: 1px; display: grid; place-items: center; padding: 0; --app-icon-size: 17px; }
+.range-mode { flex: none; width: 30px; height: 30px; margin-right: 1px; display: grid; place-items: center; padding: 0; --app-icon-size: 17px; }
 /* Every settings form (search, download, import) is these sections of label-over-field grids and checks. */
 .config-sections { display: grid; gap: 12px; }
 .config-section > :last-child { margin-bottom: 0; }

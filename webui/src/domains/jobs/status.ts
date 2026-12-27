@@ -119,7 +119,7 @@ export function jobOutcomeDetail(job: JobSummaryDto): string {
 const rejectionReasons: Record<Schema<'ResultRejection'>, string> = {
   None: '',
   Format: 'wrong format',
-  Length: 'length outside tolerance',
+  Length: 'length outside range',
   Bitrate: 'bitrate outside range',
   SampleRate: 'sample rate outside range',
   BitDepth: 'bit depth outside range',

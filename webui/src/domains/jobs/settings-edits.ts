@@ -41,15 +41,15 @@ export async function resolveSettings(request: Schema<'JobRequestDto'>, openedWi
   return { defaults, opened, carried };
 }
 
-/** The sessions after their settings were resolved again. `lengths`: the expected length of an edited song, as the dialog opened and now. */
-export function nextSettingsSessions(previous: Partial<SettingsSessions> | null, resolved: ResolvedSettings, lengths: { opened?: number; carried?: number } = {}): SettingsSessions {
-  const next = <T>(session: DialogSession<T> | undefined, read: (settings: Resolved['settings'], length?: number) => T): DialogSession<T> => ({
-    ...nextEditSession(session ?? null, read(resolved.defaults.settings), read(resolved.carried.settings, lengths.carried)),
-    opened: read(resolved.opened.settings, lengths.opened) });
+/** The sessions after their settings were resolved again. */
+export function nextSettingsSessions(previous: Partial<SettingsSessions> | null, resolved: ResolvedSettings): SettingsSessions {
+  const next = <T>(session: DialogSession<T> | undefined, read: (settings: Resolved['settings']) => T): DialogSession<T> => ({
+    ...nextEditSession(session ?? null, read(resolved.defaults.settings), read(resolved.carried.settings)),
+    opened: read(resolved.opened.settings) });
   return {
-    conditions: next(previous?.conditions, (settings, length) => {
+    conditions: next(previous?.conditions, settings => {
       if (!settings.values.search) throw new Error('The daemon did not return resolved search settings.');
-      return readSearchConditions(settings.values.search, length);
+      return readSearchConditions(settings.values.search);
     }),
     download: next(previous?.download, downloadOptionsFromResolved),
     imports: next(previous?.imports, importOptionsFromResolved),

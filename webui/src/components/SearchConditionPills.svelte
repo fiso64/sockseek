@@ -6,15 +6,16 @@
   interface Props {
     mode: SearchResultMode;
     conditions: SearchConditions;
+    songLength?: number;
     /** Preferred conditions that currently rank these results. */
     ranking?: readonly PreferenceCondition[];
     /** Opens the pill's setting for editing. */
     onedit?: (pill: ConditionPill) => void;
   }
 
-  let { mode, conditions = $bindable(), ranking = [], onedit }: Props = $props();
+  let { mode, conditions = $bindable(), songLength, ranking = [], onedit }: Props = $props();
   let pills = $derived([
-    ...conditionPills(mode, conditions).map(pill => ({ ...pill, ranking: false })),
+    ...conditionPills(mode, conditions, songLength).map(pill => ({ ...pill, ranking: false })),
     ...rankingPills(ranking, conditions).map(pill => ({ ...pill, ranking: true })),
   ]);
 </script>

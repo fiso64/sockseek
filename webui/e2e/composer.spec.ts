@@ -256,7 +256,6 @@ test('edits source settings before upload and rebases them when the artifact arr
   const filtering = page.locator('#new-job-options-panel');
   const strictTitle = filtering.getByTestId('strict-title-conditions');
   await expect(filtering.getByLabel('Track count', { exact: true })).toBeVisible();
-  await expect(filtering.getByLabel(/Expected length/i)).toHaveCount(0);
   await expect(filtering.getByLabel('Required track title', { exact: true })).toHaveCount(0);
   const provisionalResponse = await provisional;
   expect(provisionalResponse.ok()).toBeTruthy();

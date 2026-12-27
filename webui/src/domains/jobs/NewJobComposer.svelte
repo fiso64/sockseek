@@ -10,7 +10,6 @@
   import SettingsRows from '../../components/SettingsRows.svelte';
   import SearchField from '../../components/SearchField.svelte';
   import { searchModeFamily, type SearchDraft } from '../search/model';
-  import { searchExpectedLength } from '../search/config-mapping';
   import { buildDownloadOptionsPatch, mergeSettingsPatch, type DownloadOptions } from './download-options';
   import { clearSection, editedSettings, nextSettingsSessions, resetSection, resolveSettings, settingsRows, withoutSettings, type SettingsEdits, type SettingsSection, type SettingsSessions } from './settings-edits';
   import JobTypeNav, { jobChoiceMetadata } from './JobTypeNav.svelte';
@@ -75,8 +74,6 @@
   let suggestion = $derived(draft.choice === 'song' || draft.choice === 'album' ? field.searchSettings : undefined);
   // The job's own settings before the edits: what it was opened with, and a suggestion's.
   let ownSettings = $derived(suggestion ? mergeSettingsPatch(carriedSettings, { search: suggestion }) : carriedSettings);
-  const openedLength = initialChoice === 'song' ? initial?.draft.expectedLength : undefined;
-  let expectedLength = $derived(draft.expectedLength);
   // The draft was replaced from elsewhere: the field shows it, keeping what it holds when that is the same text.
   function showDraftInField(): void {
     const next = searchField(draft);
@@ -216,7 +213,6 @@
   $effect(() => {
     settingsRetry;
     const request = JSON.parse(settingsRequest) as Schema<'JobRequestDto'>;
-    const lengths = family === 'track' ? { opened: openedLength, carried: expectedLength } : {};
     const requestedProfiles = [...profileNames];
     const opened = openedSettings;
     const own = ownSettings;
@@ -235,7 +231,7 @@
               downloadSettings: wishlistSettings?.downloadSettings } }, opened, own, abort.signal);
           if (abort.signal.aborted) return;
           appliedProfiles = resolved.carried.appliedProfiles;
-          const { conditions, ...others } = nextSettingsSessions({ ...sessions, conditions: conditionSessions[requestFamily] ?? undefined }, resolved, lengths);
+          const { conditions, ...others } = nextSettingsSessions({ ...sessions, conditions: conditionSessions[requestFamily] ?? undefined }, resolved);
           conditionFingerprints.set(requestFamily, JSON.stringify(conditions.values));
           conditionSessions = { ...conditionSessions, [requestFamily]: conditions };
           listedBy ??= { releases: others.artistReleases.opened, imports: others.imports.opened };
@@ -326,10 +322,6 @@
     if (carriedSettings) keptSettings = withoutSettings(carriedSettings, changes);
     // What a suggestion added goes too, so the next one chosen adds its own.
     if (field.searchSettings) field = { ...field, searchSettings: withoutSettings({ search: field.searchSettings }, changes).search ?? undefined };
-    if (section === 'filtering' && draft.choice === 'song') {
-      field = { ...field, expectedLength: undefined };
-      draft = { ...draft, expectedLength: undefined };
-    }
   }
   // Every section back to its defaults. Profiles are a choice of their own, and stay.
   let settingsResettable = $derived(sections.some(section => section.resettable));
@@ -408,9 +400,6 @@
       const settings = editedSettings(ownSettings, edits);
       error = null;
       const request = buildJobPreviewRequest(draft, { profileNames: [...profileNames], downloadSettings: settings });
-      if (request.job.kind === 'Song' && conditionSession) {
-        request.job.songQuery.length = searchExpectedLength(conditionSession.values.track.expectedLength) ?? null;
-      }
       if (replaces) { await replaceJob(replaces, { job: request.job, profileNames: [...profileNames], downloadSettings: settings }); return; }
       if (target) {
         const item = wishlistItem(request.job);
@@ -537,7 +526,7 @@
                 </div>
               {:else if (section === 'filtering' || section === 'ranking') && conditionSession}
                 <SearchConfigPanel showActions={false} mode={family === 'album' ? 'album' : 'track'} configurationFamily={family}
-                  bind:conditions={conditionSession.values} loadDefaults={() => conditionSession!.defaults}
+                  bind:conditions={conditionSession.values} songLength={draft.expectedLength} loadDefaults={() => conditionSession!.defaults}
                   section={section === 'filtering' ? 'conditions' : 'ranking'} embedded automatic singleItem={family !== 'mixed'} />
               {:else if section === 'download' && sessions}
                 <DownloadOptionsPanel bind:value={sessions.download.values} capabilities={downloadCapabilities} />

@@ -18828,7 +18828,7 @@
               "null",
               "integer"
             ],
-            "description": "How many seconds a file's length may differ from the song's, or -1 for any length (length-tol).",
+            "description": "How many seconds shorter or longer a file may be than the song, or than the minimum and maximum if set. -1 turns this off (length-tol).",
             "format": "int32"
           },
           "minBitrate": {
@@ -18938,7 +18938,7 @@
               "null",
               "boolean"
             ],
-            "description": "Files of unknown length pass the length tolerance (accept-no-length)."
+            "description": "Files of unknown length pass the length tolerance, minimum and maximum (accept-no-length)."
           },
           "acceptMissingProps": {
             "type": [
@@ -18995,6 +18995,34 @@
               "boolean"
             ],
             "description": "Leave out files the peer has locked (exclude-locked)."
+          },
+          "minLength": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "In seconds, for songs only (min-length).",
+            "format": "int32"
+          },
+          "maxLength": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "In seconds, for songs only (max-length).",
+            "format": "int32"
+          },
+          "clearMinLength": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "clearMaxLength": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         },
         "description": "Conditions on a file: required ones filter results, preferred ones rank them. A clear… field set to true removes a limit that the daemon or a profile sets, which leaving the limit out does not."
@@ -23968,7 +23996,23 @@
               "null",
               "integer"
             ],
-            "description": "How many seconds a file's length could differ from the song's.",
+            "description": "How many seconds shorter or longer a file could be than the song, or than the minimum and maximum if set.",
+            "format": "int32"
+          },
+          "minLength": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "The shortest length the search accepted, in seconds.",
+            "format": "int32"
+          },
+          "maxLength": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "The longest length the search accepted, in seconds.",
             "format": "int32"
           }
         },

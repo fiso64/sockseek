@@ -192,7 +192,7 @@ internal static class SearchAttemptPlanner
             yield return new Variant($"{query.Artist} {query.Album}", conditions);
         }
 
-        if (query.Length != -1 && search.NecessaryCond.LengthTolerance is >= 0)
+        if (query.Length != -1 && search.NecessaryCond.ChecksSongLength)
         {
             var conditions = new FileConditions(search.NecessaryCond)
             {
@@ -209,9 +209,9 @@ internal static class SearchAttemptPlanner
         var effectiveQuery = query.ArtistMaybeWrong ? Searcher.InferSongQuery(query.Title, new SongQuery()) : query;
         var conditions = new FileConditions(search.NecessaryCond)
         {
+            LengthTolerance = search.NecessaryCond.ChecksSongLength ? -1 : search.NecessaryCond.LengthTolerance,
             StrictTitle = !query.ArtistMaybeWrong,
             StrictArtist = !query.ArtistMaybeWrong,
-            LengthTolerance = -1,
         };
 
         if (query.Album.Length > 3)

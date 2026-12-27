@@ -126,7 +126,7 @@ export function draftInMode(draft: SearchDraft, resultMode: SearchResultMode): S
   const crossingGeneric = resultMode === 'generic' || draft.resultMode === 'generic';
   const base = searchModeFamily(resultMode) === searchModeFamily(draft.resultMode) ? { ...draft } : editableSearchDraft(draft);
   base.searchSettings = crossingGeneric || !draft.searchSettings ? undefined : settingsInMode(draft.searchSettings, resultMode);
-  if (crossingGeneric || !modeHasField(resultMode, 'expectedLength')) base.expectedLength = undefined;
+  if (crossingGeneric || !modeHasField(resultMode, 'length')) base.expectedLength = undefined;
   if (resultMode === 'generic' && draft.mode === 'split') {
     return { ...base, mode: 'simple', resultMode, query: [draft.artist.trim(), draft.title.trim()].filter(Boolean).join(' '), artist: '', title: '' };
   }

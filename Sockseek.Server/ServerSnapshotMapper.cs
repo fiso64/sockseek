@@ -250,6 +250,9 @@ public static class ServerSnapshotMapper
         JobSnapshot job,
         SongJobSnapshotPayload song)
     {
+        // The conditions a job searched with are known once its search has started.
+        var required = song.Definition?.ProjectionSettings.NecessaryFile;
+        bool hasLength = song.Query.Length > 0 || required?.MinLength != null || required?.MaxLength != null;
         return new SongJobPayloadDto(
             ToSongQueryDto(song.Query),
             song.CandidateCount,
@@ -260,13 +263,10 @@ public static class ServerSnapshotMapper
             ToPeerFileDto(song.LastAttemptedCandidate),
             ToFallbackSourceDto(song.Fallback),
             song.Rejections,
-            RequiredLengthTolerance(song));
+            hasLength && required?.LengthTolerance is >= 0 and var tolerance ? tolerance : null,
+            required?.MinLength,
+            required?.MaxLength);
     }
-
-    // The conditions a job searched with are known once its search has started.
-    private static int? RequiredLengthTolerance(SongJobSnapshotPayload song)
-        => song.Query.Length > 0 && song.Definition?.ProjectionSettings.NecessaryFile.LengthTolerance is >= 0 and var tolerance
-            ? tolerance : null;
 
     private static int? RequiredTrackCount(int? count) => count > 0 ? count : null;
 

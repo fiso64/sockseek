@@ -134,7 +134,9 @@ public sealed record SearchSettingsPatchDto(
 }
 
 /// <summary>Conditions on a file: required ones filter results, preferred ones rank them. A clear… field set to true removes a limit that the daemon or a profile sets, which leaving the limit out does not.</summary>
-/// <param name="LengthTolerance">How many seconds a file's length may differ from the song's, or -1 for any length (length-tol).</param>
+/// <param name="LengthTolerance">How many seconds shorter or longer a file may be than the song, or than the minimum and maximum if set. -1 turns this off (length-tol).</param>
+/// <param name="MinLength">In seconds, for songs only (min-length).</param>
+/// <param name="MaxLength">In seconds, for songs only (max-length).</param>
 /// <param name="MinBitrate">In kbit/s (min-bitrate).</param>
 /// <param name="MaxBitrate">In kbit/s (max-bitrate).</param>
 /// <param name="MinSampleRate">In Hz (min-samplerate).</param>
@@ -147,7 +149,7 @@ public sealed record SearchSettingsPatchDto(
 /// <param name="Formats">File extensions without the dot, such as flac (format).</param>
 /// <param name="BannedUsers">Peers to leave out, or to rank lower as a preference (banned-users).</param>
 /// <param name="AllowedUsers">Peers to take files from, or to prefer (allowed-users).</param>
-/// <param name="AcceptNoLength">Files of unknown length pass the length tolerance (accept-no-length).</param>
+/// <param name="AcceptNoLength">Files of unknown length pass the length tolerance, minimum and maximum (accept-no-length).</param>
 /// <param name="AcceptMissingProps">Files that do not report a bitrate, sample rate or bit depth pass the conditions on it (the opposite of strict-conditions).</param>
 /// <param name="ExcludeLocked">Leave out files the peer has locked (exclude-locked).</param>
 public sealed record FileConditionsPatchDto(
@@ -173,7 +175,11 @@ public sealed record FileConditionsPatchDto(
     bool? ClearMinBitDepth = null,
     bool? ClearMaxBitDepth = null,
     bool? ClearLengthTolerance = null,
-    bool? ExcludeLocked = null);
+    bool? ExcludeLocked = null,
+    int? MinLength = null,
+    int? MaxLength = null,
+    bool? ClearMinLength = null,
+    bool? ClearMaxLength = null);
 
 /// <summary>Conditions on an album folder.</summary>
 /// <param name="MinTrackCount">The fewest tracks the folder holds (min-album-track-count).</param>

@@ -4,6 +4,7 @@
   import type { Schema } from '../api/types';
   import { appPath } from '../app/paths';
   import { formatLength } from '../domains/presentation/items';
+  import { mergeSearchSettings, songLengthSettings } from '../domains/search/config-mapping';
   import type { SearchDraft } from '../domains/search/model';
   import { draftInMode, editableSearchDraft, searchJobDraft, isGroupSearchMode, mergedSearchQuery, searchDelimiter, searchModeFor, searchModeFamily as family } from '../domains/search/model';
   import Icon from './Icon.svelte';
@@ -198,15 +199,10 @@
       .finally(() => { if (!request.signal.aborted) completionsLoadingMore = false; });
   }
 
-  // What the last chosen suggestion added to the search settings. Emptying the title (or the whole
-  // query when merged) or choosing another removes those values, unless they were changed since.
-  let inserted: { expectedLength?: number; lengthTolerance?: number; minTrackCount?: number; maxTrackCount?: number } | null = null;
-  // Drops the length tolerance the suggestion set, if it still has that value.
-  function withoutInsertedTolerance<T extends { lengthTolerance?: number | null }>(conditions: T | null | undefined, added?: number): T | null | undefined {
-    if (added == null || !conditions || conditions.lengthTolerance !== added) return conditions;
-    const { lengthTolerance: _, ...rest } = conditions;
-    return Object.keys(rest).length ? rest as T : undefined;
-  }
+  // What the last chosen suggestion added to the search. Emptying the title (or the whole query when
+  // merged) or choosing another removes those values, unless they were changed since.
+  const conditionGroups = ['necessaryCond', 'preferredCond', 'necessaryFolderCond'] as const;
+  let inserted: Pick<SearchDraft, 'expectedLength'> & Pick<Schema<'SearchSettingsPatchDto'>, typeof conditionGroups[number]> | null = null;
   function withoutInserted(draft: SearchDraft): SearchDraft {
     if (!inserted) return draft;
     const added = inserted;
@@ -214,14 +210,13 @@
     const next: SearchDraft = { ...draft };
     if (added.expectedLength != null && next.expectedLength === added.expectedLength) next.expectedLength = undefined;
     const settings = { ...next.searchSettings };
-    settings.necessaryCond = withoutInsertedTolerance(settings.necessaryCond, added.lengthTolerance);
-    settings.preferredCond = withoutInsertedTolerance(settings.preferredCond, added.lengthTolerance);
-    const folder = { ...settings.necessaryFolderCond };
-    if (added.minTrackCount != null && folder.minTrackCount === added.minTrackCount) delete folder.minTrackCount;
-    if (added.maxTrackCount != null && folder.maxTrackCount === added.maxTrackCount) delete folder.maxTrackCount;
-    settings.necessaryFolderCond = Object.keys(folder).length ? folder : undefined;
-    const kept = Object.fromEntries(Object.entries(settings).filter(([, entry]) => entry !== undefined));
-    next.searchSettings = Object.keys(kept).length ? kept : undefined;
+    for (const group of conditionGroups) {
+      const was = (added[group] ?? {}) as Record<string, unknown>;
+      const rest = Object.entries(settings[group] ?? {}).filter(([key, set]) => was[key] == null || was[key] !== set);
+      if (rest.length) settings[group] = Object.fromEntries(rest);
+      else delete settings[group];
+    }
+    next.searchSettings = Object.keys(settings).length ? settings : undefined;
     return next;
   }
   $effect(() => {
@@ -235,10 +230,11 @@
     const tracks = completionKind === 'Album' && item.minTrackCount && item.maxTrackCount
       ? `${item.minTrackCount === item.maxTrackCount ? item.minTrackCount : `${item.minTrackCount}–${item.maxTrackCount}`} track${item.maxTrackCount === 1 ? '' : 's'}`
       : null;
+    const lengths = [...new Set([item.minLength ?? item.length, item.maxLength ?? item.length])].map(length => formatLength(length!)).join('–');
     // A plain album needs no label, and MusicBrainz's "Other" says nothing.
     const kind = item.type === 'Album' || item.type === 'Other' ? null : item.type;
     return [item.year, item.album, kind, ...(item.secondaryTypes ?? []), item.bootleg ? 'Bootleg' : null,
-      item.length ? formatLength(item.length) : tracks].filter(Boolean).join(' · ');
+      item.length ? lengths : tracks].filter(Boolean).join(' · ');
   }
 
   function completionKey(item: Schema<'SearchCompletionDto'>): string {
@@ -346,19 +342,10 @@
     const next: SearchDraft = { ...draftInMode(editableSearchDraft(withoutInserted(value)), resultMode), mode: 'split', query: '', artist, title };
     inserted = {};
     if (bounded && family(resultMode) === 'track' && item.length) {
-      // Rips and releases differ by a second or two from the catalogue's length, and common
-      // recordings such as a remaster's by a few more, up to a limit. A length the filter
-      // accepts also counts as preferred.
-      // TODO: insert the span as a minimum and maximum length once search conditions have them,
-      // gated like the album track counts below by options like extract-min-tracks.
-      const spread = Math.max(item.length - (item.minLength ?? item.length),
-        (item.maxLength ?? item.length) - item.length);
-      const lengthTolerance = Math.min(3 + spread, 15);
-      const settings = next.searchSettings ?? {};
+      const settings = songLengthSettings({ ...item, length: item.length });
       next.expectedLength = item.length;
-      next.searchSettings = { ...settings, necessaryCond: { ...settings.necessaryCond, lengthTolerance },
-        preferredCond: { ...settings.preferredCond, lengthTolerance } };
-      inserted = { expectedLength: item.length, lengthTolerance };
+      next.searchSettings = mergeSearchSettings(next.searchSettings ?? undefined, settings);
+      inserted = { expectedLength: item.length, ...settings };
     }
     onchange(next);
     void tick().then(() => inputOf('title')?.focus());
@@ -378,15 +365,14 @@
         // The search changed meanwhile: the counts belong to another album.
         if (request.signal.aborted || value.artist !== chosen.artist || value.title !== chosen.title || value.resultMode !== chosen.resultMode) return;
         const extraction = response.settings.values.extraction;
-        const added = {
+        const counts = {
           minTrackCount: extraction?.setAlbumMinTrackCount === false ? undefined : minTrackCount,
           maxTrackCount: extraction?.setAlbumMaxTrackCount === false ? undefined : maxTrackCount,
         };
-        if (added.minTrackCount == null && added.maxTrackCount == null) return;
-        const settings = value.searchSettings ?? {};
-        onchange({ ...value, searchSettings: { ...settings, necessaryFolderCond: { ...settings.necessaryFolderCond, ...Object.fromEntries(
-          Object.entries(added).filter(([, count]) => count != null)) } } });
-        inserted = { ...inserted, ...added };
+        const added = Object.fromEntries(Object.entries(counts).filter(([, count]) => count != null));
+        if (!Object.keys(added).length) return;
+        onchange({ ...value, searchSettings: mergeSearchSettings(value.searchSettings ?? undefined, { necessaryFolderCond: added }) });
+        inserted = { ...inserted, necessaryFolderCond: added };
       })
       .catch(() => {});
   }

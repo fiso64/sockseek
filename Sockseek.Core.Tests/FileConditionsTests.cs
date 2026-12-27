@@ -147,70 +147,90 @@ namespace Tests.FileConditionsTests
     }
 
     [TestClass]
-    public class LengthToleranceSatisfiesTests
+    public class LengthSatisfiesTests
     {
         [TestMethod]
         public void NullLengthTolerance_ReturnsTrue()
         {
             var fc = new FileConditions { LengthTolerance = null };
-            Assert.IsTrue(fc.LengthToleranceSatisfies((int?)100, 200));
+            Assert.IsTrue(fc.LengthSatisfies((int?)100, 200));
         }
 
         [TestMethod]
         public void NegativeLengthTolerance_ReturnsTrue()
         {
             var fc = new FileConditions { LengthTolerance = -1 };
-            Assert.IsTrue(fc.LengthToleranceSatisfies((int?)100, 200));
+            Assert.IsTrue(fc.LengthSatisfies((int?)100, 200));
         }
 
         [TestMethod]
         public void NegativeWantedLength_ReturnsTrue()
         {
             var fc = new FileConditions { LengthTolerance = 3 };
-            Assert.IsTrue(fc.LengthToleranceSatisfies((int?)100, -1));
+            Assert.IsTrue(fc.LengthSatisfies((int?)100, -1));
         }
 
         [TestMethod]
         public void NullLength_AcceptNoLengthTrue_ReturnsTrue()
         {
             var fc = new FileConditions { LengthTolerance = 3, AcceptNoLength = true };
-            Assert.IsTrue(fc.LengthToleranceSatisfies((int?)null, 100));
+            Assert.IsTrue(fc.LengthSatisfies((int?)null, 100));
         }
 
         [TestMethod]
         public void NullLength_AcceptNoLengthFalse_ReturnsFalse()
         {
             var fc = new FileConditions { LengthTolerance = 3, AcceptNoLength = false };
-            Assert.IsFalse(fc.LengthToleranceSatisfies((int?)null, 100));
+            Assert.IsFalse(fc.LengthSatisfies((int?)null, 100));
         }
 
         [TestMethod]
         public void NullLength_DefaultAcceptNoLength_ReturnsTrue()
         {
             var fc = new FileConditions { LengthTolerance = 3 };
-            Assert.IsTrue(fc.LengthToleranceSatisfies((int?)null, 100));
+            Assert.IsTrue(fc.LengthSatisfies((int?)null, 100));
         }
 
         [TestMethod]
         public void WithinTolerance_ReturnsTrue()
         {
             var fc = new FileConditions { LengthTolerance = 3 };
-            Assert.IsTrue(fc.LengthToleranceSatisfies((int?)102, 100));
+            Assert.IsTrue(fc.LengthSatisfies((int?)102, 100));
         }
 
         [TestMethod]
         public void OutOfTolerance_ReturnsFalse()
         {
             var fc = new FileConditions { LengthTolerance = 3 };
-            Assert.IsFalse(fc.LengthToleranceSatisfies((int?)110, 100));
+            Assert.IsFalse(fc.LengthSatisfies((int?)110, 100));
         }
 
         [TestMethod]
         public void ExactBoundary_ReturnsTrue()
         {
             var fc = new FileConditions { LengthTolerance = 5 };
-            Assert.IsTrue(fc.LengthToleranceSatisfies((int?)105, 100));
-            Assert.IsTrue(fc.LengthToleranceSatisfies((int?)95, 100));
+            Assert.IsTrue(fc.LengthSatisfies((int?)105, 100));
+            Assert.IsTrue(fc.LengthSatisfies((int?)95, 100));
+        }
+
+        [TestMethod]
+        public void LengthLimits_ApplyToSongsOnly()
+        {
+            var fc = new FileConditions { LengthTolerance = -1, MinLength = 220, MaxLength = 345 };
+            Assert.IsTrue(fc.LengthSatisfies(220, 342));
+            Assert.IsTrue(fc.LengthSatisfies(345, -1));
+            Assert.IsFalse(fc.LengthSatisfies(219, 342));
+            Assert.IsFalse(fc.LengthSatisfies(346, -1));
+            Assert.IsTrue(fc.LengthSatisfies(null, 342));
+            Assert.IsTrue(fc.WithoutAlbumTrackConditions().LengthSatisfies(20, -1));
+            fc.AcceptNoLength = false;
+            Assert.IsFalse(fc.LengthSatisfies(null, 342));
+
+            var widened = new FileConditions { LengthTolerance = 3, MinLength = 224, MaxLength = 342 };
+            Assert.IsTrue(widened.LengthSatisfies(221, 342), "Limits count instead of the song's own length.");
+            Assert.IsTrue(widened.LengthSatisfies(345, -1));
+            Assert.IsFalse(widened.LengthSatisfies(220, 220));
+            Assert.IsFalse(widened.LengthSatisfies(346, -1));
         }
     }
 

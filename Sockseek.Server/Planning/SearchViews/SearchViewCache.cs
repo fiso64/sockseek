@@ -39,6 +39,11 @@ public sealed record SearchViewDefinition(
     {
         settings = ResolveBaseSettings(settings);
         DownloadSettingsPatchDtoMapper.ApplyTo(settings, RefinementSettings);
+        if (Projection.Kind == SearchViewProjectionKind.GenericDirectories)
+        {
+            settings.NecessaryCond = settings.NecessaryCond.WithoutLengthLimits();
+            settings.PreferredCond = settings.PreferredCond.WithoutLengthLimits();
+        }
         return settings;
     }
 }

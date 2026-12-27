@@ -9,6 +9,8 @@ namespace Sockseek.Core.Models;
     public class FileConditions
     {
         public int? LengthTolerance;
+        public int? MinLength;
+        public int? MaxLength;
         public int? MinBitrate;
         public int? MaxBitrate;
         public int? MinSampleRate;
@@ -32,7 +34,7 @@ namespace Sockseek.Core.Models;
 
         public FileConditions(FileConditions other)
         {
-            (LengthTolerance, MinBitrate, MaxBitrate, MinSampleRate, MaxSampleRate, MinBitDepth, MaxBitDepth,
+            (LengthTolerance, MinLength, MaxLength, MinBitrate, MaxBitrate, MinSampleRate, MaxSampleRate, MinBitDepth, MaxBitDepth,
                 StrictTitle, StrictArtist, StrictAlbum, ExcludeLocked, AcceptNoLength, AcceptMissingProps) = other.Scalars;
             Formats = other.Formats.ToArray();
             BannedUsers = other.BannedUsers.ToArray();
@@ -40,8 +42,8 @@ namespace Sockseek.Core.Models;
         }
 
         // Every non-list condition, for copying and comparing in one place.
-        private (int?, int?, int?, int?, int?, int?, int?, bool, bool, bool, bool, bool, bool) Scalars
-            => (LengthTolerance, MinBitrate, MaxBitrate, MinSampleRate, MaxSampleRate, MinBitDepth, MaxBitDepth,
+        private (int?, int?, int?, int?, int?, int?, int?, int?, int?, bool, bool, bool, bool, bool, bool) Scalars
+            => (LengthTolerance, MinLength, MaxLength, MinBitrate, MaxBitrate, MinSampleRate, MaxSampleRate, MinBitDepth, MaxBitDepth,
                 StrictTitle, StrictArtist, StrictAlbum, ExcludeLocked, AcceptNoLength, AcceptMissingProps);
 
         public FileConditions With(FileConditionPatch other)
@@ -50,26 +52,6 @@ namespace Sockseek.Core.Models;
             res.AddConditions(other);
             return res;
         }
-
-        public FileConditions With(FileConditions other) => new()
-        {
-            LengthTolerance = other.LengthTolerance ?? LengthTolerance,
-            MinBitrate = other.MinBitrate ?? MinBitrate,
-            MaxBitrate = other.MaxBitrate ?? MaxBitrate,
-            MinSampleRate = other.MinSampleRate ?? MinSampleRate,
-            MaxSampleRate = other.MaxSampleRate ?? MaxSampleRate,
-            MinBitDepth = other.MinBitDepth ?? MinBitDepth,
-            MaxBitDepth = other.MaxBitDepth ?? MaxBitDepth,
-            StrictTitle = StrictTitle || other.StrictTitle,
-            StrictArtist = StrictArtist || other.StrictArtist,
-            StrictAlbum = StrictAlbum || other.StrictAlbum,
-            ExcludeLocked = ExcludeLocked || other.ExcludeLocked,
-            Formats = other.Formats.Length > 0 ? other.Formats.ToArray() : Formats.ToArray(),
-            BannedUsers = BannedUsers.Concat(other.BannedUsers).Distinct().ToArray(),
-            AllowedUsers = AllowedUsers.Concat(other.AllowedUsers).Distinct().ToArray(),
-            AcceptNoLength = AcceptNoLength && other.AcceptNoLength,
-            AcceptMissingProps = AcceptMissingProps && other.AcceptMissingProps,
-        };
 
         /// <summary>
         /// Moves conditions resolved on one baseline onto another. A value equal to
@@ -85,6 +67,8 @@ namespace Sockseek.Core.Models;
             return new()
             {
                 LengthTolerance = Pick(LengthTolerance, from.LengthTolerance, to.LengthTolerance),
+                MinLength = Pick(MinLength, from.MinLength, to.MinLength),
+                MaxLength = Pick(MaxLength, from.MaxLength, to.MaxLength),
                 MinBitrate = Pick(MinBitrate, from.MinBitrate, to.MinBitrate),
                 MaxBitrate = Pick(MaxBitrate, from.MaxBitrate, to.MaxBitrate),
                 MinSampleRate = Pick(MinSampleRate, from.MinSampleRate, to.MinSampleRate),
@@ -106,6 +90,8 @@ namespace Sockseek.Core.Models;
         public void AddConditions(FileConditionPatch mod)
         {
             LengthTolerance = mod.LengthTolerance ?? LengthTolerance;
+            MinLength = mod.MinLength ?? MinLength;
+            MaxLength = mod.MaxLength ?? MaxLength;
             MinBitrate = mod.MinBitrate ?? MinBitrate;
             MaxBitrate = mod.MaxBitrate ?? MaxBitrate;
             MinSampleRate = mod.MinSampleRate ?? MinSampleRate;
@@ -155,10 +141,16 @@ namespace Sockseek.Core.Models;
 
         public FileConditions WithoutAlbumTrackConditions()
         {
-            var result = WithoutAudioPropertyConditions();
+            var result = WithoutAudioPropertyConditions().WithoutLengthLimits();
             result.Formats = [];
             return result;
         }
+
+        /// <summary>
+        /// The length limits are a song's: an album is not turned down for a short interlude,
+        /// nor a file search for what it finds.
+        /// </summary>
+        public FileConditions WithoutLengthLimits() => new(this) { MinLength = null, MaxLength = null };
 
         public bool HasActiveFormatCondition()
         {
@@ -210,7 +202,7 @@ namespace Sockseek.Core.Models;
             string artist = query?.Artist ?? "";
             string album = query?.Album ?? "";
             return !FormatSatisfies(file.Path) ? ResultRejection.Format
-                : !LengthToleranceSatisfies(file.Length, length) ? ResultRejection.Length
+                : !LengthSatisfies(file.Length, length) ? ResultRejection.Length
                 : !BitrateSatisfies(file.Bitrate) ? ResultRejection.Bitrate
                 : !SampleRateSatisfies(file.SampleRate) ? ResultRejection.SampleRate
                 : !BitDepthSatisfies(file.BitDepth) ? ResultRejection.BitDepth
@@ -545,13 +537,20 @@ namespace Sockseek.Core.Models;
             return ext.Length > 0 && Formats.Any(f => f == ext);
         }
 
-        public bool LengthToleranceSatisfies(int? length, int wantedLength)
+        public bool HasLengthCondition => LengthTolerance is >= 0 || MinLength != null || MaxLength != null;
+
+        /// <summary>Whether the song's own length is checked: with a tolerance, where no limits are set.</summary>
+        public bool ChecksSongLength => LengthTolerance is >= 0 && MinLength == null && MaxLength == null;
+
+        public bool LengthSatisfies(int? length, int songLength)
         {
-            if (LengthTolerance == null || LengthTolerance < 0 || wantedLength < 0)
+            var (min, max) = ChecksSongLength && songLength >= 0 ? (songLength, songLength) : (MinLength, MaxLength);
+            if (min == null && max == null)
                 return true;
             if (length == null || length < 0)
                 return AcceptNoLength;
-            return Math.Abs((int)length - wantedLength) <= LengthTolerance;
+            int slack = Math.Max(LengthTolerance ?? 0, 0);
+            return !((long)length + slack < min) && !((long)length - slack > max);
         }
 
         public bool BitrateSatisfies(int? bitrate)
@@ -613,6 +612,8 @@ namespace Sockseek.Core.Models;
     public class FileConditionPatch
     {
         public int? LengthTolerance;
+        public int? MinLength;
+        public int? MaxLength;
         public int? MinBitrate;
         public int? MaxBitrate;
         public int? MinSampleRate;
@@ -630,8 +631,8 @@ namespace Sockseek.Core.Models;
         public bool? AcceptMissingProps;
 
         // Every non-list condition, for comparing in one place.
-        private (int?, int?, int?, int?, int?, int?, int?, bool?, bool?, bool?, bool?, bool?, bool?) Scalars
-            => (LengthTolerance, MinBitrate, MaxBitrate, MinSampleRate, MaxSampleRate, MinBitDepth, MaxBitDepth,
+        private (int?, int?, int?, int?, int?, int?, int?, int?, int?, bool?, bool?, bool?, bool?, bool?, bool?) Scalars
+            => (LengthTolerance, MinLength, MaxLength, MinBitrate, MaxBitrate, MinSampleRate, MaxSampleRate, MinBitDepth, MaxBitDepth,
                 StrictTitle, StrictArtist, StrictAlbum, ExcludeLocked, AcceptNoLength, AcceptMissingProps);
 
         public bool IsEmpty()
@@ -643,6 +644,8 @@ namespace Sockseek.Core.Models;
                 return;
 
             LengthTolerance ??= fallback.LengthTolerance;
+            MinLength ??= fallback.MinLength;
+            MaxLength ??= fallback.MaxLength;
             MinBitrate ??= fallback.MinBitrate;
             MaxBitrate ??= fallback.MaxBitrate;
             MinSampleRate ??= fallback.MinSampleRate;

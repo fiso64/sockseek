@@ -63,10 +63,13 @@ public static partial class ResultSorter
             fuzzyTitle = QueryMatching.Titles(query.Title).Select(value => FileConditions.FuzzyPhrasePreprocess(value)).ToArray();
             fuzzyArtist = QueryMatching.Artists(query.Artist).Select(value => FileConditions.FuzzyPhrasePreprocess(value)).ToArray();
             fuzzyAlbum = FileConditions.FuzzyPhrasePreprocess(query.Album);
-            necessaryCond = ignoreStringSortConditions ? WithoutStringConditions(search.NecessaryCond) : search.NecessaryCond;
+            var (necessary, preferred) = albumMode
+                ? (search.NecessaryCond.WithoutLengthLimits(), search.PreferredCond.WithoutLengthLimits())
+                : (search.NecessaryCond, search.PreferredCond);
+            necessaryCond = ignoreStringSortConditions ? WithoutStringConditions(necessary) : necessary;
             // Ranking may ignore strings; public facts must retain every configured
             // preference. Preserve the existing frozen settings for that ranking mode.
-            preferredCond = ignoreStringSortConditions ? new FileConditions(search.PreferredCond) : search.PreferredCond;
+            preferredCond = ignoreStringSortConditions ? new FileConditions(preferred) : preferred;
             versionTags = new UnrequestedVersionTags(query);
             titleNamesArtist = QueryMatching.NamesArtist(query.Title, query.Artist);
             albumNamesArtist = QueryMatching.NamesArtist(query.Album, query.Artist);
@@ -125,7 +128,7 @@ public static partial class ResultSorter
             bool fuzzyArtistMatch = ignoreStringSortConditions || !preferredCond.StrictArtist || fuzzyArtist.Length == 0 || strictArtistMatch
                 || FileConditions.StringMatchesAnyPrepared(getFuzzyFullFilename(), fuzzyArtist, boundarySkipWs: false);
 
-            bool lengthToleranceMatch = preferredCond.LengthToleranceSatisfies(input.Length, Query.Length);
+            bool lengthToleranceMatch = preferredCond.LengthSatisfies(input.Length, Query.Length);
             bool formatMatch = preferredCond.FormatSatisfies(filename);
             bool bitrateMatch = preferredCond.BitrateSatisfies(input.BitRate);
             bool sampleRateMatch = preferredCond.SampleRateSatisfies(input.SampleRate);
@@ -145,7 +148,7 @@ public static partial class ResultSorter
             var satisfiedPreferredConditions = new List<SearchPreferenceCondition>(10);
             AddSatisfied(preferredCond.ExcludeLocked, unlockedMatch, SearchPreferenceCondition.ExcludeLocked);
             AddSatisfied(preferredCond.Formats.Length > 0, formatMatch, SearchPreferenceCondition.Format);
-            AddSatisfied(preferredCond.LengthTolerance is >= 0, lengthToleranceMatch, SearchPreferenceCondition.Length);
+            AddSatisfied(preferredCond.HasLengthCondition, lengthToleranceMatch, SearchPreferenceCondition.Length);
             AddSatisfied(preferredCond.MinBitrate != null || preferredCond.MaxBitrate != null, bitrateMatch, SearchPreferenceCondition.Bitrate);
             AddSatisfied(preferredCond.MinSampleRate != null || preferredCond.MaxSampleRate != null, sampleRateMatch, SearchPreferenceCondition.SampleRate);
             AddSatisfied(preferredCond.MinBitDepth != null || preferredCond.MaxBitDepth != null, bitDepthMatch, SearchPreferenceCondition.BitDepth);

@@ -8,9 +8,11 @@ import { jobOutcomeDetail, jobOutput, jobSkipExplanation, jobStatusLabel, reject
 export function jobRequestFacts(payload: Schema<'JobPayloadDto'> | null | undefined, album: string | null): string[] {
   if (payload?.kind === 'Song') {
     const facts = album ? [album] : [];
-    const length = Number(payload.query.length ?? 0);
-    // The tolerance is the one the search required; it is known once the job has searched.
-    if (length > 0) facts.push(payload.lengthTolerance == null ? formatLength(length) : `${formatLength(length)} ±${payload.lengthTolerance} s`);
+    const length = Number(payload.query.length ?? 0), min = Number(payload.minLength ?? 0), max = Number(payload.maxLength ?? 0);
+    const wanted = min > 0 && max > 0 ? min === max ? formatLength(min) : `${formatLength(min)}–${formatLength(max)}`
+      : min > 0 ? `at least ${formatLength(min)}` : max > 0 ? `at most ${formatLength(max)}` : length > 0 ? formatLength(length) : null;
+    // The conditions are those the search required; they are known once the job has searched.
+    if (wanted) facts.push(payload.lengthTolerance == null ? wanted : `${wanted} ±${payload.lengthTolerance} s`);
     return facts;
   }
   if (payload?.kind === 'Album') {

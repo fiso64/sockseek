@@ -15,6 +15,7 @@ Notable changes in each Sockseek release. The format follows [Keep a Changelog](
 
 - Release types for artist downloads. Choose which of an artist's releases to download, such as albums, EPs, singles, remixes or live (`release-types`).
 - The individual songs and albums inside a wishlisted playlist or artist can now be edited, for example to correct a title.
+- Minimum and maximum song length conditions and ranking preferences (previously, only a single value and tolerance).
 
 ### Changed
 

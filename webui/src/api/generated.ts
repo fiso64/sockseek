@@ -4148,7 +4148,7 @@ export interface components {
         FileConditionsPatchDto: {
             /**
              * Format: int32
-             * @description How many seconds a file's length may differ from the song's, or -1 for any length (length-tol).
+             * @description How many seconds shorter or longer a file may be than the song, or than the minimum and maximum if set. -1 turns this off (length-tol).
              */
             lengthTolerance?: null | number;
             /**
@@ -4190,7 +4190,7 @@ export interface components {
             formats?: null | components["schemas"]["CollectionPatchDtoOfstring"];
             bannedUsers?: null | components["schemas"]["CollectionPatchDtoOfstring"];
             allowedUsers?: null | components["schemas"]["CollectionPatchDtoOfstring"];
-            /** @description Files of unknown length pass the length tolerance (accept-no-length). */
+            /** @description Files of unknown length pass the length tolerance, minimum and maximum (accept-no-length). */
             acceptNoLength?: null | boolean;
             /** @description Files that do not report a bitrate, sample rate or bit depth pass the conditions on it (the opposite of strict-conditions). */
             acceptMissingProps?: null | boolean;
@@ -4203,6 +4203,18 @@ export interface components {
             clearLengthTolerance?: null | boolean;
             /** @description Leave out files the peer has locked (exclude-locked). */
             excludeLocked?: null | boolean;
+            /**
+             * Format: int32
+             * @description In seconds, for songs only (min-length).
+             */
+            minLength?: null | number;
+            /**
+             * Format: int32
+             * @description In seconds, for songs only (max-length).
+             */
+            maxLength?: null | number;
+            clearMinLength?: null | boolean;
+            clearMaxLength?: null | boolean;
         };
         /** @description A job's one file, and how far it is. */
         FileDownloadStateDto: {
@@ -6043,9 +6055,19 @@ export interface components {
             rejections?: null | components["schemas"]["ResultRejectionCount"][];
             /**
              * Format: int32
-             * @description How many seconds a file's length could differ from the song's.
+             * @description How many seconds shorter or longer a file could be than the song, or than the minimum and maximum if set.
              */
             lengthTolerance?: null | number;
+            /**
+             * Format: int32
+             * @description The shortest length the search accepted, in seconds.
+             */
+            minLength?: null | number;
+            /**
+             * Format: int32
+             * @description The longest length the search accepted, in seconds.
+             */
+            maxLength?: null | number;
         };
         JobPreviewNodeDto: {
             ref: string;

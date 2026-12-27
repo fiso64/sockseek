@@ -157,7 +157,9 @@ internal static class EffectiveSettingsMapper
             new CollectionPatchDto<string>(Replace: conditions.AllowedUsers),
             conditions.AcceptNoLength,
             conditions.AcceptMissingProps,
-            ExcludeLocked: conditions.ExcludeLocked);
+            ExcludeLocked: conditions.ExcludeLocked,
+            MinLength: conditions.MinLength,
+            MaxLength: conditions.MaxLength);
 
     private static FolderConditionsPatchDto FolderConditions(FolderConditions conditions)
         => new(

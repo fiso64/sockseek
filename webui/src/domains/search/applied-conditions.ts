@@ -1,5 +1,5 @@
 import type { Schema } from '../../api/types';
-import type { SearchConditions } from './config-state';
+import type { SearchConditions, TrackSearchRanking } from './config-state';
 import { SEARCH_CONFIG_FIELDS as fields, type SearchConfigFieldDefinition, type ShortWording } from './config-schema';
 import { onOff } from '../../app/format';
 import type { ConditionsSection } from './config-mapping';
@@ -27,6 +27,19 @@ function conditionText({ name, value = String, unit = '', none = `any ${name}` }
   return text ? `${name}: ${text}` : none;
 }
 
+/** The length limits with the slack the tolerance gives them; null without limits. */
+function lengthText({ minLength, maxLength, lengthTolerance }: TrackSearchRanking): string | null {
+  if (!minLength && !maxLength) return null;
+  const { value, unit } = fields.lengthTolerance.conditions.short;
+  return boundsText(fields.minLength.conditions.short, minLength, maxLength) + (lengthTolerance ? ` ${value(lengthTolerance)}${unit}` : '');
+}
+
+const lengthFields = ['lengthTolerance', 'minLength', 'maxLength'] as const;
+/** Any length will do; the song keeps its own. */
+function clearLength(track: TrackSearchRanking): void {
+  for (const field of lengthFields) track[field] = null;
+}
+
 export function visibleFormatPills(mode: SearchResultMode, formats: string[]): string[] {
   if (mode === 'generic') return formats;
   const selected = new Set(formats.map(format => format.toLowerCase()));
@@ -43,8 +56,9 @@ export interface ConditionPill {
   fields: string[];
 }
 
-/** One list owns visibility, presentation and removal; ranking preferences aren't filter pills. */
-export function conditionPills(mode: SearchResultMode, conditions: SearchConditions): ConditionPill[] {
+/** One list owns visibility, presentation and removal; ranking preferences aren't filter pills.
+ *  `songLength` is the song's own, which a tolerance applies to where no limits are set. */
+export function conditionPills(mode: SearchResultMode, conditions: SearchConditions, songLength?: number): ConditionPill[] {
   const { common, track, album, group } = conditions;
   const family = searchModeFamily(mode);
   const pills: ConditionPill[] = [];
@@ -71,12 +85,8 @@ export function conditionPills(mode: SearchResultMode, conditions: SearchConditi
 
   if (family === 'track') {
     if (track.strictTitle) add(['strictTitle'], fields.strictTitle.conditions.short.name, () => { track.strictTitle = false; });
-    // Without a required tolerance the length only ranks results; it filters nothing.
-    const tolerance = fields.lengthTolerance.conditions.short;
-    if (track.expectedLength) add(['expectedLength', 'lengthTolerance'], track.lengthTolerance == null
-      ? conditionText(fields.expectedLength.conditions.short, track.expectedLength)
-      : `${tolerance.name} ${track.expectedLength}s ${tolerance.value(track.lengthTolerance)}${tolerance.unit}`,
-    () => { track.expectedLength = null; });
+    const length = lengthText(track) ?? (songLength && track.lengthTolerance != null ? lengthText({ ...track, minLength: songLength, maxLength: songLength }) : null);
+    if (length) add(['length', ...lengthFields], length, () => clearLength(track));
   } else if (family === 'album') {
     if (album.strictAlbum) add(['strictAlbum'], fields.strictAlbum.conditions.short.name, () => { album.strictAlbum = false; });
     const tracks = fields.minTrackCount.conditions.short;
@@ -149,7 +159,9 @@ function rankingPreference(condition: RankingSlot, conditions: SearchConditions)
     case 'BitDepth': return quality(fields.minBitDepth);
     case 'Length': {
       const { short } = fields.lengthTolerance.ranking;
-      return { set: track.lengthTolerance != null, fields: ['lengthTolerance'], pill: `prefer ${conditionText(short, track.lengthTolerance ?? 0)}`, missed: `other ${short.name}`, remove: () => { track.lengthTolerance = null; } };
+      const set = lengthFields.filter(field => track[field] != null);
+      const wanted = lengthText(track) ?? conditionText(short, track.lengthTolerance ?? 0);
+      return { set: set.length > 0, fields: ['length', ...set], pill: `prefer ${wanted}`, missed: `other ${short.name}`, remove: () => clearLength(track) };
     }
     case 'ExcludeLocked': return { set: common.excludeLocked, fields: ['excludeLocked'], pill: `prefer ${fields.excludeLocked.ranking.short.name}`, missed: 'locked', remove: () => { common.excludeLocked = false; } };
     case 'Username': return { ...users('bannedUsers'), fields: ['bannedUsers', 'allowedUsers'] };

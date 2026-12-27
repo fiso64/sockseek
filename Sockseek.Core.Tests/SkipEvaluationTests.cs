@@ -249,6 +249,15 @@ namespace Tests.SkipEvaluationTests
             Assert.IsFalse(
                 await Skips(query, editor, search, SkipCheck.Preferred),
                 "skip-check preferred should keep searching when the existing file fails the preferred conditions.");
+
+            search.NecessaryCond.MinLength = 600;
+            query.Config = new DownloadSettings { Search = search, Skip = { SkipCheck = SkipCheck.Required } };
+            Assert.IsFalse(DownloadedFiles.KeepExistingOutput(query, mp3Path, inFolder: false));
+            Assert.IsTrue(DownloadedFiles.KeepExistingOutput(query, mp3Path, inFolder: true),
+                "A song's length limits don't apply to a folder's tracks.");
+            search.PreferredCond = new FileConditions { LengthTolerance = 1000 };
+            Assert.IsFalse(await Skips(query, editor, search, SkipCheck.Preferred),
+                "A preferred tolerance must not loosen a required length.");
         }
 
         [TestMethod]

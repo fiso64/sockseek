@@ -28,7 +28,7 @@ public sealed class SearchCompletionIndex(
     string directory,
     HttpMessageHandler? handler = null) : BackgroundService
 {
-    internal const int Format = 4;
+    internal const int Format = 5;
     // Each index holds the ones before it; the last is the full index with its relations.
     private static readonly string[] Indexes = ["standard", "full", "relations"];
     private const string Releases = "https://github.com/fiso64/sockseek-search-index/releases/";

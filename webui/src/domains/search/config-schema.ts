@@ -53,6 +53,7 @@ const bitrate = { name: 'bitrate', unit: ' kbps', ends: ['minBitrate', 'maxBitra
 const sampleRate = { name: 'sample rate', ends: ['minSampleRate', 'maxSampleRate'], value: (rate: number) => SEARCH_SAMPLE_RATES.find(({ value }) => value === rate)?.label ?? String(rate) } as const;
 const bitDepth = { name: 'bit depth', unit: '-bit', ends: ['minBitDepth', 'maxBitDepth'] } as const;
 const tracks = { name: 'tracks', none: 'any track count', ends: ['minTrackCount', 'maxTrackCount'] } as const;
+const length = { name: 'length', unit: 's', ends: ['minLength', 'maxLength'] } as const;
 const lengthTolerance = { name: 'length', value: (seconds: number) => `±${seconds}`, unit: 's' } as const;
 
 // Every condition a section holds needs its short wording, or a change to it could not be named.
@@ -113,21 +114,32 @@ export const SEARCH_CONFIG_FIELDS = {
     conditions: { label: 'Require exact album name in folder path', short: { name: 'exact album name' }, section: 'matching', help: albumMatchHelp },
     ranking: { label: 'Prefer exact album name in folder path', short: { name: 'exact album name' }, section: 'matching', help: albumMatchHelp },
   },
-  expectedLength: {
-    id: 'expectedLength', modes: ['track', 'song-groups'], relationship: 'conditions-only',
-    conditions: { label: 'Expected length', short: { name: 'expected length', unit: 's', none: 'no expected length' }, section: 'matching' },
-  },
   acceptNoLength: {
     id: 'acceptNoLength', modes: ['track', 'song-groups'], relationship: 'conditions-only',
     conditions: {
       label: 'Accept unknown length', short: { name: 'accept unknown length' }, section: 'matching',
-      help: ['This applies only when the track has an expected length and a tolerance is set. Enable this to let a file pass the length check when its peer omits the duration.'],
+      help: ['This applies when a length is set. Enable this to let a file pass the length check when its peer omits the duration.'],
     },
   },
   lengthTolerance: {
     id: 'lengthTolerance', modes: ['track', 'song-groups'], relationship: 'partial',
     conditions: { label: 'Tolerance', short: lengthTolerance, section: 'matching' },
     ranking: { label: 'Length tolerance', short: lengthTolerance, section: 'matching' },
+  },
+  length: {
+    id: 'length', modes: ['track', 'song-groups'], relationship: 'paired',
+    conditions: { label: 'Length', section: 'matching' },
+    ranking: { label: 'Length', section: 'matching' },
+  },
+  minLength: {
+    id: 'minLength', modes: ['track', 'song-groups'], relationship: 'paired',
+    conditions: { label: 'Min length', short: length, section: 'matching' },
+    ranking: { label: 'Min length', short: length, section: 'matching' },
+  },
+  maxLength: {
+    id: 'maxLength', modes: ['track', 'song-groups'], relationship: 'paired',
+    conditions: { label: 'Max length', short: length, section: 'matching' },
+    ranking: { label: 'Max length', short: length, section: 'matching' },
   },
   allowedUsers: {
     id: 'allowedUsers', modes: 'all', relationship: 'paired',

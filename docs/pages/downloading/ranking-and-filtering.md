@@ -43,7 +43,7 @@ When results differ in several preferences, they're ranked in this order:
 
 1. Not from a downranked user (`pref-banned-users`)
 2. Strict title, then strict album name, then strict artist name
-3. For songs, Length within tolerance
+3. For songs, preferred length (`pref-length-tol`, `pref-min-length`, `pref-max-length`)
 4. From a preferred user (`pref-allowed-users`)
 5. Format, then bitrate, sample rate and bit depth
 6. Not locked

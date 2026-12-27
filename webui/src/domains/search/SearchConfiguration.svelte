@@ -9,7 +9,7 @@
   import type { Schema } from '../../api/types';
   import { draftInMode, searchJobDraft, type SearchDraft } from './model';
   import type { SearchConditions } from './config-state';
-  import { nextEditSession, editedSearchSettings, mergeSearchSettings, readSearchConditions, requiredFormatsSettings, searchExpectedLength, type ConditionSession } from './config-mapping';
+  import { nextEditSession, editedSearchSettings, mergeSearchSettings, readSearchConditions, requiredFormatsSettings, type ConditionSession } from './config-mapping';
 
   let { draft, active, resolved = $bindable(false), customized = $bindable(false), onchange, onvalidation, onclose }: {
     draft: SearchDraft;
@@ -24,10 +24,9 @@
   let defaultSettings: Schema<'SearchSettingsPatchDto'> | null = null;
   let session = $state<ConditionSession | null>(null);
   const nextSession = (previous: ConditionSession | null, defaults: Schema<'SearchSettingsPatchDto'>) => nextEditSession(previous, readSearchConditions(defaults),
-    readSearchConditions(mergeSearchSettings(defaults, draft.searchSettings ?? {}), draft.expectedLength));
-  const carriedBy = (from: Pick<SearchDraft, 'searchSettings' | 'expectedLength'>) => JSON.stringify([from.searchSettings, from.expectedLength]);
+    readSearchConditions(mergeSearchSettings(defaults, draft.searchSettings ?? {})));
   /** What the draft carried when the session last took it in or wrote to it. */
-  let carriedKey: string | null = null;
+  let carriedKey: string | null | undefined = null;
   let appliedProfiles = $state<Schema<'AppliedProfileDto'>[]>([]);
   let profiles = $derived({
     value: draft.profileNames, applied: appliedProfiles,
@@ -66,7 +65,7 @@
       defaultSettings = response.settings.values.search ?? null;
       if (!defaultSettings) throw new Error('The daemon did not return resolved search settings.');
       session = nextSession(null, defaultSettings);
-      carriedKey = carriedBy(draft);
+      carriedKey = JSON.stringify(draft.searchSettings);
       appliedProfiles = response.appliedProfiles;
       displayedMode = snapshot.resultMode;
       resolved = true;
@@ -83,12 +82,12 @@
     if (draft.profileNames?.length) customized = true;
     else if (resolved && session) customized = JSON.stringify(session.values) !== JSON.stringify(session.defaults);
     // Until the settings resolve for this search, as while the panel is closed, any setting the draft carries counts.
-    else customized = Boolean(draft.expectedLength || (draft.searchSettings && Object.keys(draft.searchSettings).length));
+    else customized = Boolean(draft.searchSettings && Object.keys(draft.searchSettings).length);
   });
 
   // The draft changed elsewhere, as by choosing a suggestion or clearing its text.
   $effect(() => {
-    const incoming = carriedBy(draft);
+    const incoming = JSON.stringify(draft.searchSettings);
     if (!resolved) return;
     untrack(() => {
       if (incoming === carriedKey) return;
@@ -105,13 +104,12 @@
       try {
         const edited = JSON.parse(current) as SearchConditions;
         const searchSettings = editedSearchSettings(draft.resultMode, draft.searchSettings, carried, edited, defaults);
-        const expectedLength = searchExpectedLength(edited.track.expectedLength);
         error = null;
         onvalidation(null, false);
         if (JSON.stringify(carried) === current) return;
         session!.carried = edited;
-        carriedKey = carriedBy({ searchSettings, expectedLength });
-        onchange({ ...draft, searchSettings, expectedLength });
+        carriedKey = JSON.stringify(searchSettings);
+        onchange({ ...draft, searchSettings });
       } catch (cause) {
         error = cause instanceof Error ? cause.message : 'Invalid search configuration.';
         onvalidation(error, false);
@@ -136,7 +134,7 @@
   <div class="configuration-content">
     {#if displayedMode && session}
       <div class:waiting={loading} inert={loading}>
-        <SearchConfigPanel mode={displayedMode} bind:conditions={session.values} {onclose}
+        <SearchConfigPanel mode={displayedMode} bind:conditions={session.values} songLength={draft.expectedLength} {onclose}
           title="New search" notice={searchPanels.resultsShown > 0 ? scopeNotice : undefined} {rankingNotice}
           {profiles}
           onswitchtogeneric={formats => onchange({ ...draftInMode(draft, 'generic'), searchSettings: requiredFormatsSettings(formats) })}

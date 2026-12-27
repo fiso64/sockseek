@@ -22,6 +22,7 @@
   import ManualLink from './ManualLink.svelte';
   import SettingLink from './SettingLink.svelte';
   import IntegerInput from './IntegerInput.svelte';
+  import SplitRangeField from './SplitRangeField.svelte';
   import Icon from './Icon.svelte';
 
 
@@ -30,6 +31,8 @@
   interface Props {
     mode: SearchResultMode;
     conditions: SearchConditions;
+    /** The song's own, which a length tolerance applies to where no limits are set. */
+    songLength?: number;
     title?: string;
     profiles?: ComponentProps<typeof ProfilePicker>;
     initialTab?: PanelTab;
@@ -58,6 +61,7 @@
   let {
     mode,
     conditions = $bindable(),
+    songLength: ownLength,
     title = 'Search configuration',
     profiles,
     initialTab = 'conditions',
@@ -109,18 +113,6 @@
     }
   });
   let requiredTrackTitle = $state('');
-  // One "Track count" field sets both bounds; differing bounds always show split.
-  let trackCountSplit = $state(false);
-  let trackCountSplitShown = $derived(trackCountSplit || conditions.album.minTrackCount !== conditions.album.maxTrackCount);
-  function setTrackCount(value: number | null): void {
-    conditions.album.minTrackCount = value;
-    conditions.album.maxTrackCount = value;
-  }
-  function mergeTrackCount(): void {
-    trackCountSplit = false;
-    setTrackCount(conditions.album.minTrackCount ?? conditions.album.maxTrackCount);
-  }
-
   let resetting = $state(false);
   let resetError = $state<string | null>(null);
   let resetRequest: AbortController | undefined;
@@ -246,12 +238,9 @@
     <section class="search-config-section">
       <h3>Song length</h3>
       <div class="search-config-fields">
-        {#if tab === 'conditions' && singleItem}
-          <label class="search-config-field" data-config-field="expectedLength">
-            <span>{fields.expectedLength.conditions.label}<small>, sec</small></span>
-            <IntegerInput bind:value={conditions.track.expectedLength} placeholder="Any" />
-          </label>
-        {/if}
+        <SplitRangeField whole={fields.length} ends={[fields.minLength, fields.maxLength]} {tab} unit="sec"
+          unset={set.track.lengthTolerance == null ? null : ownLength}
+          bind:min={set.track.minLength} bind:max={set.track.maxLength} />
         <label class="search-config-field" data-config-field="lengthTolerance">
           <!-- In the section named for it, the short label says enough on both tabs. -->
           <span>{fields.lengthTolerance.conditions.label}<small>, sec</small></span>
@@ -367,28 +356,8 @@
     <section class="search-config-section">
       <h3>Album structure</h3>
       <div class="search-config-fields">
-        {#if trackCountSplitShown}
-          <div class="search-config-field" role="group" aria-label={fields.trackCount.conditions.label}>
-            <span>{fields.trackCount.conditions.label}</span>
-            <div class="field-group range-field">
-              <div data-config-field="minTrackCount"><IntegerInput bind:value={conditions.album.minTrackCount} aria-label={fields.minTrackCount.conditions.label} placeholder="Min" /></div>
-              <div data-config-field="maxTrackCount"><IntegerInput bind:value={conditions.album.maxTrackCount} aria-label={fields.maxTrackCount.conditions.label} placeholder="Max" /></div>
-              <button type="button" class="button quiet track-count-mode" data-action="merge-track-count"
-                aria-label="Use one track count" title="Use one track count"
-                onclick={mergeTrackCount}><Icon name="search-merge" /></button>
-            </div>
-          </div>
-        {:else}
-          <div class="search-config-field" data-config-field="trackCount">
-            <label for={`${panelId}-track-count`}>{fields.trackCount.conditions.label}</label>
-            <div class="field-group range-field">
-              <div><IntegerInput id={`${panelId}-track-count`} placeholder="Any" bind:value={() => conditions.album.minTrackCount, setTrackCount} /></div>
-              <button type="button" class="button quiet track-count-mode" data-action="split-track-count"
-                aria-label="Set min and max track counts" title="Set min and max track counts"
-                onclick={() => (trackCountSplit = true)}><Icon name="search-split" /></button>
-            </div>
-          </div>
-        {/if}
+        <SplitRangeField whole={fields.trackCount} ends={[fields.minTrackCount, fields.maxTrackCount]} tab="conditions"
+          bind:min={conditions.album.minTrackCount} bind:max={conditions.album.maxTrackCount} />
 
         {#if singleItem}
           <div class="search-config-field" data-config-field="requiredTrackTitles">

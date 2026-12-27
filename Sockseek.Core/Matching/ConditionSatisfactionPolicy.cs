@@ -51,12 +51,13 @@ internal static class ConditionSatisfactionPolicy
             filenameChecks: true,
             checkUser: true);
 
-    internal static bool LocalAudioFileSatisfies(FileConditions conditions, string path, SongQuery? query)
+    internal static bool LocalAudioFileSatisfies(FileConditions[] conditions, string path, SongQuery? query)
     {
         try
         {
             using var file = TagLib.File.Create(path, Utils.AudioMetadataReadStyle);
-            return conditions.FileSatisfies(ConditionFile.From(file), query, response: null, filenameChecks: false, checkUser: false);
+            var audio = ConditionFile.From(file);
+            return conditions.All(asked => asked.FileSatisfies(audio, query, response: null, filenameChecks: false, checkUser: false));
         }
         catch (Exception ex) when (ex is TagLib.CorruptFileException or TagLib.UnsupportedFormatException
             or FileNotFoundException or DirectoryNotFoundException)

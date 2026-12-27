@@ -53,6 +53,10 @@ public static class ConditionParser
                 case "bitdepth":
                     UpdateMinMax(value, condition, ref cond.MinBitDepth, ref cond.MaxBitDepth);
                     break;
+                case "len":
+                case "length":
+                    UpdateMinMax(value, condition, ref cond.MinLength, ref cond.MaxLength);
+                    break;
                 case "t":
                 case "tol":
                 case "lentol":

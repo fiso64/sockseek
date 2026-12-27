@@ -1390,6 +1390,8 @@ public sealed class SearchViewCoordinatorTests
             };
             Action<SearchResponse> receive = await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
             var views = app.Services.GetRequiredService<SearchViewCoordinator>();
+            // The files run 180 seconds; a song's length limits mean nothing to an album or a file search.
+            int? minLength = albumMode || kind == SearchViewProjectionKind.GenericDirectories ? 600 : null;
             CreateSearchViewRequestDto Definition(string format,
                 bool? acceptMissingPreferredProperties = null,
                 bool? acceptMissingNecessaryProperties = null) => new(kind,
@@ -1398,11 +1400,13 @@ public sealed class SearchViewCoordinatorTests
                         Formats: new CollectionPatchDto<string>(Replace: [format]),
                         MinBitrate: acceptMissingNecessaryProperties.HasValue ? 256 : null,
                         MinSampleRate: acceptMissingNecessaryProperties.HasValue ? 44_100 : null,
-                        AcceptMissingProps: acceptMissingNecessaryProperties),
+                        AcceptMissingProps: acceptMissingNecessaryProperties,
+                        MinLength: minLength),
                     PreferredCond: new FileConditionsPatchDto(
                         Formats: new CollectionPatchDto<string>(Replace: [format]),
                         MinBitrate: 256, MinSampleRate: 44_100,
-                        AcceptMissingProps: acceptMissingPreferredProperties),
+                        AcceptMissingProps: acceptMissingPreferredProperties,
+                        MinLength: minLength),
                     MinGroupShares: 1));
             Soulseek.File[] Files(int bitrate) => [.. new[] { "flac", "mp3" }.Select(format =>
                 new Soulseek.File(1, $@"Música\Artist\Album\01 - Track.{format}", 1_000, "." + format,

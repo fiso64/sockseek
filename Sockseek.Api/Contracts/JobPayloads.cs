@@ -186,7 +186,9 @@ public sealed record ResultRejectionCount(ResultRejection Reason, int Count);
 /// Present only when the job failed because no result matched: how many results each condition rejected.
 /// </param>
 /// <param name="CandidateCount">How many files the search found for the song.</param>
-/// <param name="LengthTolerance">How many seconds a file's length could differ from the song's.</param>
+/// <param name="LengthTolerance">How many seconds shorter or longer a file could be than the song, or than the minimum and maximum if set.</param>
+/// <param name="MinLength">The shortest length the search accepted, in seconds.</param>
+/// <param name="MaxLength">The longest length the search accepted, in seconds.</param>
 public sealed record SongJobPayloadDto(
     SongQueryDto Query,
     int? CandidateCount,
@@ -197,7 +199,9 @@ public sealed record SongJobPayloadDto(
     PeerFileDto? LastAttemptedFile = null,
     FallbackSourceDto? Fallback = null,
     IReadOnlyList<ResultRejectionCount>? Rejections = null,
-    int? LengthTolerance = null) : JobPayloadDto;
+    int? LengthTolerance = null,
+    int? MinLength = null,
+    int? MaxLength = null) : JobPayloadDto;
 
 /// <summary>What a fallback download, such as yt-dlp, was taken from.</summary>
 /// <param name="Provider">The program that downloaded it.</param>

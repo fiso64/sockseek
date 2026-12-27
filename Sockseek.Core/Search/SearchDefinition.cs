@@ -65,7 +65,9 @@ public sealed record FileConditionsDefinition(
     IReadOnlyList<string> AllowedUsers,
     bool AcceptNoLength,
     bool AcceptMissingProps,
-    bool ExcludeLocked = false)
+    bool ExcludeLocked = false,
+    int? MinLength = null,
+    int? MaxLength = null)
 {
     public static FileConditionsDefinition From(FileConditions conditions)
         => new(
@@ -84,7 +86,9 @@ public sealed record FileConditionsDefinition(
             conditions.AllowedUsers.ToArray(),
             conditions.AcceptNoLength,
             conditions.AcceptMissingProps,
-            conditions.ExcludeLocked);
+            conditions.ExcludeLocked,
+            conditions.MinLength,
+            conditions.MaxLength);
 
     public FileConditions ToConditions() => new()
     {
@@ -104,6 +108,8 @@ public sealed record FileConditionsDefinition(
         AcceptNoLength = AcceptNoLength,
         AcceptMissingProps = AcceptMissingProps,
         ExcludeLocked = ExcludeLocked,
+        MinLength = MinLength,
+        MaxLength = MaxLength,
     };
 }
 

@@ -1,6 +1,6 @@
 import { jobSummary } from './job-fixture';
 import { expect, it } from 'vitest';
-import { jobDetailInfo } from '../src/domains/jobs/detail-info';
+import { jobDetailInfo, jobRequestFacts } from '../src/domains/jobs/detail-info';
 import type { JobSummaryDto, Schema } from '../src/api/types';
 import { jobOutcomeDetail, jobStatusClass, jobStatusLabel, jobTransferTone } from '../src/domains/jobs/status';
 import { searchJobStats } from '../src/domains/jobs/list-stats';
@@ -15,6 +15,14 @@ it('keeps unknown search counts absent while preserving explicit zero and public
     expect(searchJobStats(jobSummary({ display: { kind: 'Search', searchDefaultProjection: projection, searchGroupResults: true }, discovery: { publicFileCount: 5, observedPeerCount: 2 } })))
       .toEqual([{ count: 5, label: 'files' }, { count: 2, label: 'peers' }]);
   }
+});
+
+it('names the length a song was asked for with', () => {
+  const facts = (query: object, required: object) => jobRequestFacts({ kind: 'Song', query, ...required } as Schema<'JobPayloadDto'>, 'Album');
+  expect(facts({ length: 248 }, { lengthTolerance: 3 })).toEqual(['Album', '4:08 ±3 s']);
+  expect(facts({ length: 342 }, { lengthTolerance: 3, minLength: 224, maxLength: 342 })).toEqual(['Album', '3:44–5:42 ±3 s']);
+  expect(facts({}, { minLength: 224 })).toEqual(['Album', 'at least 3:44']);
+  expect(facts({}, {})).toEqual(['Album']);
 });
 
 it('shares prototype lifecycle labels without presenting skipped jobs as failed', () => {

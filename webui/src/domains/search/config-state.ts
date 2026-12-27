@@ -15,6 +15,8 @@ export interface CommonSearchRanking {
 export interface TrackSearchRanking {
   strictTitle: boolean;
   lengthTolerance: number | null;
+  minLength: number | null;
+  maxLength: number | null;
 }
 
 export interface AlbumSearchRanking {
@@ -26,7 +28,6 @@ export interface CommonSearchConditions extends CommonSearchRanking {
 }
 
 export interface TrackSearchConditions extends TrackSearchRanking {
-  expectedLength: number | null;
   acceptNoLength: boolean;
 }
 
@@ -61,7 +62,7 @@ export function createEmptySearchConditions(): SearchConditions {
   const { common, track, album } = createEmptySearchRanking();
   return {
     common: { ...common, rejectUnknownMetadata: false },
-    track: { ...track, expectedLength: null, acceptNoLength: true },
+    track: { ...track, acceptNoLength: true },
     album: {
       ...album,
       minTrackCount: null,
@@ -92,6 +93,8 @@ export function createEmptySearchRanking(): SearchRankingPreferences {
     track: {
       strictTitle: false,
       lengthTolerance: null,
+      minLength: null,
+      maxLength: null,
     },
     album: {
       strictAlbum: false,

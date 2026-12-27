@@ -34,7 +34,7 @@
   import SearchConfigPanel from '../../components/SearchConfigPanel.svelte';
   import { anchoredPopover, dockedPanel } from '../../lib/anchored-menu';
   import { dockedPanels } from '../../app/phone.svelte';
-  import { readSearchConditions, rebaseEdits, editedSearchSettings, searchExpectedLength, searchConditionsPatch, mergeSearchSettings } from './config-mapping';
+  import { readSearchConditions, rebaseEdits, editedSearchSettings, searchConditionsPatch, mergeSearchSettings } from './config-mapping';
   import { createEmptySearchConditions, type SearchConditions } from './config-state';
   import type { DownloadOptions } from '../jobs/download-options';
   import { buildSearchSelectionDownloadPatch, searchDownloadOptionDefaults, type SearchDownloadOptionDefaults } from './download-options';
@@ -176,6 +176,7 @@
   let viewProfileNames = $state<string[]>([]);
   let baseline = $state<Schema<'SearchViewDefinitionDto'> | null>(null);
   let baselineConditions = $state<SearchConditions | null>(null);
+  let songLength = $derived(baseline?.projection.songQuery?.length == null ? undefined : Number(baseline.projection.songQuery.length));
   let inheritedConditions = $derived(baseline ? viewConditions(baseline, baseline.baseSearchSettings ?? baseline.effectiveSearchSettings) : null);
   // The view and job the filter, conditions and order here were read for.
   let configuredView = $state<string | null>(null);
@@ -389,8 +390,7 @@
   }
 
   function viewConditions(definition: Schema<'SearchViewDefinitionDto'>, settings = definition.effectiveSearchSettings): SearchConditions {
-    const length = definition.projection.songQuery?.length;
-    return readSearchConditions(settings, length == null ? undefined : Number(length));
+    return readSearchConditions(settings);
   }
 
   /** This view as it stands: its profiles, edited conditions, filter and order. */
@@ -405,9 +405,6 @@
       refinementSettings: editedSearchSettings(viewState.draft!.resultMode, definition.projection.refinementSettings,
         before, conditions, inheritedConditions),
     };
-    if (searchModeFamily(viewState.draft!.resultMode) === 'track' && request.songQuery) {
-      request.songQuery = { ...request.songQuery, length: searchExpectedLength(conditions.track.expectedLength) ?? null };
-    }
     return request;
   }
 
@@ -1211,7 +1208,7 @@
         </button>
       </ResultFilterControl>
       {#if viewState.draft}
-        <SearchConditionPills mode={viewState.draft.resultMode} bind:conditions ranking={rankingConditions}
+        <SearchConditionPills mode={viewState.draft.resultMode} bind:conditions {songLength} ranking={rankingConditions}
           onedit={pill => editSettings(pill.tab, pill.fields)} />
       {/if}
       {#if !groupMode}
@@ -1468,7 +1465,7 @@
   {#if conditionsOpen && viewState.draft && baseline}
     <section data-shortcuts-blocked={!conditionsDocked} bind:this={conditionsPopover} class="popover-panel form search-config-popover"
       class:anchored={!conditionsDocked} class:docked={conditionsDocked} aria-label="This search's settings" {@attach placeConditions}>
-      <SearchConfigPanel mode={viewState.draft.resultMode} bind:conditions title="This search"
+      <SearchConfigPanel mode={viewState.draft.resultMode} bind:conditions {songLength} title="This search"
         profiles={{ value: viewProfileNames, onchange: names => viewProfileNames = names }}
         loadDefaults={() => inheritedConditions!} initialTab={conditionsInitialTab} highlight={conditionsHighlight}
         rankingAvailable={viewState.sortOrder === 'Relevance'} onclose={() => (conditionsOpen = false)}

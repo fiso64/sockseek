@@ -63,7 +63,7 @@ internal static class JobInfoPrinter
         string reason = rejection.Reason switch
         {
             ResultRejection.Format => "wrong format",
-            ResultRejection.Length => "length outside tolerance",
+            ResultRejection.Length => "length outside range",
             ResultRejection.Bitrate => "bitrate outside range",
             ResultRejection.SampleRate => "sample rate outside range",
             ResultRejection.BitDepth => "bit depth outside range",

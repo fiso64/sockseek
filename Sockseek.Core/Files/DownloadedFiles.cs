@@ -11,7 +11,8 @@ internal static class DownloadedFiles
     /// Whether skip-check, where it is on, accepts the song's file.
     internal static bool SongPasses(SongQuery query, string path, DownloadSettings config)
     {
-        if (Conditions(config) is not { } conditions) return true;
+        var conditions = Conditions(config);
+        if (conditions.Length == 0) return true;
         if (path.Length == 0) return false;
         try { return ConditionSatisfactionPolicy.LocalAudioFileSatisfies(conditions, path, query); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
@@ -20,7 +21,8 @@ internal static class DownloadedFiles
     /// Whether skip-check, where it is on, accepts the files in the album's folder.
     internal static bool AlbumPasses(AlbumQuery query, string path, DownloadSettings config, CancellationToken token)
     {
-        if (Conditions(config) is not { } conditions) return true;
+        var conditions = Conditions(config);
+        if (conditions.Length == 0) return true;
         if (!Directory.Exists(path)) return false;
         var search = config.Search;
         var folderConditions = config.Skip.SkipCheck == SkipCheck.Preferred
@@ -41,22 +43,23 @@ internal static class DownloadedFiles
             }
             catch (Exception) { return false; }
         }
-        return ConditionSatisfactionPolicy.LocalAlbumSatisfies(audio, conditions, search, query);
+        return conditions.All(asked => ConditionSatisfactionPolicy.LocalAlbumSatisfies(audio, asked, search, query));
     }
 
     /// Whether a file already at a download's destination stays. One that cannot be read
-    /// is an error, not a reason to replace it.
-    internal static bool KeepExistingOutput(SongJob? song, string path)
-        => song?.Config is not { } config || !Utils.IsMusicFile(path) || Conditions(config) is not { } conditions
-            || ConditionSatisfactionPolicy.LocalAudioFileSatisfies(conditions, path, song.Query);
+    /// is an error, not a reason to replace it. The length limits don't apply to a folder's tracks.
+    internal static bool KeepExistingOutput(SongJob? song, string path, bool inFolder)
+        => song?.Config is not { } config || !Utils.IsMusicFile(path) || Conditions(config) is not { Length: > 0 } conditions
+            || ConditionSatisfactionPolicy.LocalAudioFileSatisfies(
+                inFolder ? [.. conditions.Select(asked => asked.WithoutLengthLimits())] : conditions, path, song.Query);
 
-    /// What skip-check asks of a file; null where it is off.
-    private static FileConditions? Conditions(DownloadSettings config)
+    /// What skip-check asks of a file, which has to meet each on its own; none where it is off.
+    private static FileConditions[] Conditions(DownloadSettings config)
         => config.Skip.SkipCheck switch
         {
-            SkipCheck.Preferred => config.Search.NecessaryCond.With(config.Search.PreferredCond),
-            SkipCheck.Required => config.Search.NecessaryCond,
-            _ => null,
+            SkipCheck.Preferred => [config.Search.NecessaryCond, config.Search.PreferredCond],
+            SkipCheck.Required => [config.Search.NecessaryCond],
+            _ => [],
         };
 
     private sealed record AlbumTrack(string Path, string Folder, string[] Artists, string Title, string Album, string[] AlbumArtists)

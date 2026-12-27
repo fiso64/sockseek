@@ -5,10 +5,12 @@ import { isGroupSearchMode, searchModeFamily, type SearchModeFamily, type Search
 type Settings = Schema<'SearchSettingsPatchDto'>;
 type FileConditions = Schema<'FileConditionsPatchDto'>;
 const bounds = ['minBitrate', 'maxBitrate', 'minSampleRate', 'maxSampleRate', 'minBitDepth', 'maxBitDepth'] as const;
+const lengthBounds = ['minLength', 'maxLength'] as const;
 const clearBound = {
   minBitrate: 'clearMinBitrate', maxBitrate: 'clearMaxBitrate',
   minSampleRate: 'clearMinSampleRate', maxSampleRate: 'clearMaxSampleRate',
   minBitDepth: 'clearMinBitDepth', maxBitDepth: 'clearMaxBitDepth',
+  minLength: 'clearMinLength', maxLength: 'clearMaxLength',
 } as const;
 const integer = (value: number | null | undefined) => value == null ? null : Number(value);
 // A single comma separates names and a doubled comma belongs to the name.
@@ -17,7 +19,7 @@ const parseUsernames = (text: string) => (text.match(/(?:[^,]|,,)+/g) ?? [])
 const formatUsernames = (names: string[]) => names.map(name => name.replaceAll(',', ',,')).join(', ');
 
 /** Read an effective (fully resolved) snapshot, not a sparse request patch. */
-export function readSearchConditions(settings: Settings, expectedLength?: number): SearchConditions {
+export function readSearchConditions(settings: Settings): SearchConditions {
   const result = createEmptySearchConditions();
   function readCommon(source: FileConditions, target: SearchConditions['ranking']['common']) {
     for (const key of bounds) target[key] = integer(source[key]);
@@ -34,10 +36,13 @@ export function readSearchConditions(settings: Settings, expectedLength?: number
   result.common.rejectUnknownMetadata = required.acceptMissingProps === false;
   result.track.strictTitle = required.strictTitle ?? false;
   result.track.acceptNoLength = required.acceptNoLength ?? true;
-  result.track.expectedLength = integer(expectedLength);
   result.track.lengthTolerance = Number(required.lengthTolerance) < 0 ? null : integer(required.lengthTolerance);
   result.ranking.track.strictTitle = preferred.strictTitle ?? false;
   result.ranking.track.lengthTolerance = Number(preferred.lengthTolerance) < 0 ? null : integer(preferred.lengthTolerance);
+  for (const key of lengthBounds) {
+    result.track[key] = integer(required[key]);
+    result.ranking.track[key] = integer(preferred[key]);
+  }
   result.album.strictAlbum = required.strictAlbum ?? false;
   result.ranking.album.strictAlbum = preferred.strictAlbum ?? false;
   result.album.strictAlbumQuality = settings.strictAlbumQuality ?? false;
@@ -89,10 +94,11 @@ export function searchConditionsPatchForFamily(
     const a = ranking ? before.ranking : before;
     const b = ranking ? after.ranking : after;
     const patch: FileConditions = {};
-    for (const key of bounds) {
-      if (a.common[key] != null && b.common[key] == null) patch[clearBound[key]] = true;
+    const was = { ...a.common, ...a.track }, now = { ...b.common, ...b.track };
+    for (const key of family === 'track' || family === 'mixed' ? [...bounds, ...lengthBounds] : bounds) {
+      if (was[key] != null && now[key] == null) patch[clearBound[key]] = true;
       else {
-        const value = changedNumber(a.common[key], b.common[key], key);
+        const value = changedNumber(was[key], now[key], key);
         if (value !== undefined) patch[key] = value;
       }
     }
@@ -161,8 +167,12 @@ export function nextEditSession<T>(previous: EditSession<T> | null, defaults: T,
   return { defaults, carried, values: previous ? rebaseEdits(previous.carried, previous.values, carried) : structuredClone(carried) };
 }
 
-export function searchExpectedLength(value: number | null): number | undefined {
-  return changedNumber(null, value, 'expected length');
+/** What a search asks of a catalogued song's length: any its common recordings have, such as a radio edit's, the usual one first. */
+export function songLengthSettings({ length, minLength, maxLength }: { length: number; minLength?: number | null; maxLength?: number | null }): Settings {
+  // Rips differ by a second or two from the catalogue's length.
+  const lengthTolerance = 3;
+  return { necessaryCond: { lengthTolerance, minLength: minLength ?? length, maxLength: maxLength ?? length },
+    preferredCond: { lengthTolerance, minLength: length, maxLength: length } };
 }
 
 export function mergeSearchSettings(base: Settings | undefined, edits: Settings): Settings {

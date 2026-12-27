@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createEmptySearchConditions } from '../src/domains/search/config-state';
 import { conditionPills, missedPreferences, rankingPills, visibleFormatPills } from '../src/domains/search/applied-conditions';
-import { readSearchConditions, rebaseEdits, replaceConditionsSection, searchConditionsPatch, searchConditionsPatchForFamily, mergeSearchSettings, searchExpectedLength } from '../src/domains/search/config-mapping';
+import { readSearchConditions, rebaseEdits, replaceConditionsSection, searchConditionsPatch, searchConditionsPatchForFamily, mergeSearchSettings, songLengthSettings } from '../src/domains/search/config-mapping';
 
 describe('resolved search configuration edits', () => {
   it('leaves untouched settings inherited and explicitly clears lists and booleans', () => {
@@ -46,15 +46,36 @@ describe('resolved search configuration edits', () => {
       .toEqual({ necessaryFolderCond: { minTrackCount: 5 } });
   });
 
-  it('uses the supported length-disable sentinel and keeps expected length out of condition patches', () => {
-    const before = readSearchConditions({ necessaryCond: { lengthTolerance: 3 } }, 180);
+  it('uses the supported length-disable sentinel', () => {
+    const before = readSearchConditions({ necessaryCond: { lengthTolerance: 3 } });
     const after = structuredClone(before);
     after.track.lengthTolerance = null;
-    after.track.expectedLength = null;
     expect(searchConditionsPatch('track', before, after)).toEqual({ necessaryCond: { lengthTolerance: -1 } });
-    expect(searchExpectedLength(after.track.expectedLength)).toBeUndefined();
-    expect(searchExpectedLength(0)).toBe(0);
-    expect(() => searchExpectedLength(1.5)).toThrow('integer');
+  });
+
+  it('sets, words and clears length limits for songs only', () => {
+    const before = readSearchConditions({});
+    const after = readSearchConditions({ necessaryCond: { minLength: 221, maxLength: 345 }, preferredCond: { maxLength: 300 } });
+    const patch = { necessaryCond: { minLength: 221, maxLength: 345 }, preferredCond: { maxLength: 300 } };
+    expect(searchConditionsPatch('track', before, after)).toEqual(patch);
+    expect(searchConditionsPatch('album', before, after)).toEqual({});
+    const pill = conditionPills('track', after).find(({ fields }) => fields.includes('minLength'))!;
+    expect(pill.fields).toEqual(['length', 'lengthTolerance', 'minLength', 'maxLength']);
+    const removed = structuredClone(after);
+    conditionPills('track', removed).find(({ fields }) => fields.includes('minLength'))!.remove();
+    expect(mergeSearchSettings(patch, searchConditionsPatch('track', after, removed)))
+      .toEqual({ necessaryCond: { clearMinLength: true, clearMaxLength: true }, preferredCond: { maxLength: 300 } });
+    // A song of one length replaces the limits of one with several.
+    const several = songLengthSettings({ length: 342, minLength: 224, maxLength: 342 });
+    expect(readSearchConditions(several)).toMatchObject({ track: { minLength: 224, maxLength: 342 }, ranking: { track: { minLength: 342, maxLength: 342 } } });
+    const other = readSearchConditions(mergeSearchSettings(several, songLengthSettings({ length: 200 })));
+    for (const track of [other.track, other.ranking.track]) expect(track).toMatchObject({ minLength: 200, maxLength: 200 });
+    // Without limits, a tolerance filters by the song's own length, which has to show; removing that turns the tolerance off.
+    const tolerance = readSearchConditions({ necessaryCond: { lengthTolerance: 3 } });
+    expect(conditionPills('track', tolerance)).toHaveLength(0);
+    conditionPills('track', tolerance, 200)[0]!.remove();
+    expect(tolerance.track.lengthTolerance).toBeNull();
+    expect(conditionPills('track', tolerance, 200)).toHaveLength(0);
   });
 
   it('clears a grouped sharer filter while inheriting an empty grouping tolerance', () => {
@@ -74,8 +95,8 @@ describe('resolved search configuration edits', () => {
   });
 
   it('resets a section to its defaults alone, without sharing them', () => {
-    const defaults = readSearchConditions({ necessaryCond: { minBitrate: 200 } }, 215);
-    const edited = readSearchConditions({ preferredCond: { minBitrate: 320 }, necessaryFolderCond: { minTrackCount: 3, requiredTrackTitles: { replace: ['One'] } } }, 180);
+    const defaults = readSearchConditions({ necessaryCond: { minBitrate: 200 } });
+    const edited = readSearchConditions({ preferredCond: { minBitrate: 320 }, necessaryFolderCond: { minTrackCount: 3, requiredTrackTitles: { replace: ['One'] } } });
     const reset = replaceConditionsSection(edited, 'filtering', defaults);
     expect(reset).toEqual({ ...defaults, ranking: edited.ranking });
     reset.common.minBitrate = null;
@@ -164,7 +185,7 @@ it.each(['generic', 'track', 'album', 'song-groups', 'album-groups'] as const)(
       preferredCond: { formats: { replace: ['mp3'] }, excludeLocked: true },
       necessaryFolderCond: { requiredTrackTitles: { replace: ['One', 'Two'] } },
       minGroupShares: 2, groupLengthTol: 5,
-    }, 180);
+    });
     const ranking = structuredClone(conditions.ranking);
     const pills = conditionPills(mode, conditions);
     for (const [i, pill] of pills.entries()) {
@@ -176,6 +197,6 @@ it.each(['generic', 'track', 'album', 'song-groups', 'album-groups'] as const)(
     if (mode === 'track' || mode === 'song-groups') {
       expect(conditions.album.requiredTrackTitles).toEqual(['One', 'Two']);
       expect(conditions.track.lengthTolerance).toBeNull();
-    } else expect(conditions.track.expectedLength).toBe(180);
+    }
   },
 );
