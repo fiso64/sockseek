@@ -638,7 +638,7 @@ export interface paths {
         };
         /**
          * Pages exact peer-directory summaries from one immutable revision.
-         * @description sortOrder reorders existing directory summaries; omitting it uses the view default. Keep the same sortOrder value (or omission) when continuing a cursor. Membership, counters and child-file ordering retain their revision semantics.
+         * @description sortOrder reorders existing directory summaries; omitting it uses the view default. Keep the same sortOrder and firstWithFile values (or omissions) when continuing a cursor. Membership, counters and child-file ordering retain their revision semantics.
          */
         get: operations["listSearchViewDirectories"];
         put?: never;
@@ -13431,6 +13431,8 @@ export interface operations {
                 limit?: number;
                 /** @description Experimental: may change in any release. How to order the rows. Left out, the view's own order. */
                 sortOrder?: components["schemas"]["SearchViewSortOrder"];
+                /** @description Experimental: may change in any release. The ref of a file whose folder to list before the others. */
+                firstWithFile?: string;
             };
             header?: never;
             path: {

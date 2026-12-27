@@ -25,7 +25,7 @@
   import UsernameLink from '../../components/UsernameLink.svelte';
   import ProfilePicker from '../../components/ProfilePicker.svelte';
   import { rebaseOptions } from '../jobs/download-options';
-  import { jobName } from '../jobs/kind';
+  import { jobName, resultsMode } from '../jobs/kind';
   import DownloadOptionsPanel from '../../components/DownloadOptionsPanel.svelte';
   import ResultFilterControl from '../../components/ResultFilterControl.svelte';
   import { filterPattern, matchedText } from '../../components/MatchedText.svelte';
@@ -39,7 +39,7 @@
   import type { DownloadOptions } from '../jobs/download-options';
   import { buildSearchSelectionDownloadPatch, searchDownloadOptionDefaults, type SearchDownloadOptionDefaults } from './download-options';
   import type { UserLinkActions } from '../../app/navigation';
-  import { audioAttributes as audio, basename, type FolderItemFile } from '../presentation/items';
+  import { audioAttributes as audio, basename, parentPath, type FolderItemFile } from '../presentation/items';
   import { contextMenu, copyEntry, type MenuEntries } from '../../lib/menu.svelte';
   import { copySoulseekLink, formatSoulseekLink } from '../users/soulseek-link';
   import { inUserFilesEntry, userSubmenu } from '../users/user-menu';
@@ -99,8 +99,8 @@
     onsearchagain: () => void;
     /** Starts a new search from this one. */
     onsearch: (draft: SearchDraft) => void;
-    /** Shows this search in another result mode, with these refinements. */
-    onviewmode: (mode: SearchResultMode, refinement: Omit<SearchViewRequest, 'kind'>) => void;
+    /** Shows this search in another result mode, with these refinements, and there the whole folder of a file. */
+    onviewmode: (mode: SearchResultMode, refinement: Omit<SearchViewRequest, 'kind'>, folderOf?: Schema<'SearchViewFileDto'>) => void;
   }
 
   let {
@@ -321,6 +321,8 @@
     });
   }
   let groupMode = $derived(viewState.draft != null && isGroupSearchMode(viewState.draft.resultMode));
+  // The mode the search was started in, whichever it is viewed in now.
+  let searchMode = $derived((viewState.job && resultsMode(viewState.job)) ?? viewState.draft?.resultMode ?? 'generic');
   // Track results stand alone, in relevance order, each card naming its peer.
   let trackCards = $derived(viewState.draft != null && !groupMode && searchModeFamily(viewState.draft.resultMode) === 'track');
   let refinementPending = $derived(viewState.refining || Boolean(localRefinementError || viewState.refinementError)
@@ -409,8 +411,8 @@
   // Another mode keeps what was set in this view. The order starts over, since each
   // mode has its own; the query goes along only to the grouped or ungrouped form of the same
   // mode, where its fields mean the same.
-  function viewAs(mode: SearchResultMode): void {
-    if (!baseline || !baselineConditions) { onviewmode(mode, {}); return; }
+  function viewAs(mode: SearchResultMode, folderOf?: Schema<'SearchViewFileDto'>): void {
+    if (!baseline || !baselineConditions) { onviewmode(mode, {}, folderOf); return; }
     let request: SearchViewRequest;
     try { request = viewRequest(baseline, baselineConditions); }
     catch (error) {
@@ -419,7 +421,7 @@
     }
     const { kind: _kind, sortOrder: _sortOrder, songQuery, albumQuery, ...kept } = request;
     onviewmode(mode, searchModeFamily(mode) === searchModeFamily(viewState.draft!.resultMode)
-      ? { ...kept, songQuery, albumQuery } : kept);
+      ? { ...kept, songQuery, albumQuery } : kept, folderOf);
   }
 
   async function requestRefinement(resetSelection = false): Promise<void> {
@@ -752,7 +754,9 @@
   }
   function fileResultMenu(file: Schema<'SearchViewFileDto'>, ref: string, parentRef?: string): MenuEntries {
     return resultMenu({ target: { ref: parentRef ? [ref] : ref, parentRef }, username: file.username, path: file.filename, folder: false, locked: file.visibility === 'Locked',
-      selected: isselected(ref, parentRef), select: selected => parentRef ? ontoggle([ref], selected, parentRef) : ontoggle(ref, selected) });
+      selected: isselected(ref, parentRef), select: selected => parentRef ? ontoggle([ref], selected, parentRef) : ontoggle(ref, selected),
+      more: [trackCards && Boolean(parentPath(file.filename)) && { label: 'Show full folder', testId: 'open-folder',
+        disabled: viewState.committing, onselect: () => viewAs('album', file) }] });
   }
 
   async function downloadWithOptions(item: { selected: boolean; select: (selected: boolean) => void }): Promise<void> {
@@ -900,11 +904,12 @@
   }
 
   function groupRows(rows: SearchRow[], byPreference: boolean) {
-    const tiers: ('Preferred' | 'Other' | 'All')[] = byPreference ? ['Preferred', 'Other'] : ['All'];
+    // The folder this view was opened for stays above the tiers, whatever its own.
+    const tiers: ('Opened' | 'Preferred' | 'Other' | 'All')[] = ['Opened', ...(byPreference ? ['Preferred', 'Other'] as const : ['All'] as const)];
     const rowsByTier = new Map(tiers.map(tier => [tier, [] as OrdinaryRow[]]));
     for (const row of rows) {
       if (row.kind !== 'file' && row.kind !== 'directory') continue;
-      rowsByTier.get(tiers[0] === 'All' ? 'All' : preference(row))?.push(row);
+      rowsByTier.get(row.ref === openedFolder ? 'Opened' : byPreference ? preference(row) : 'All')?.push(row);
     }
     return tiers.map(tier => ({ tier, rows: rowsByTier.get(tier)! }))
       .filter(({ rows }) => rows.length > 0)
@@ -917,6 +922,10 @@
   // the text filter gives it other rows, so typing on is never held up. Sorts
   // update the keyed list in place, which reuses the rows they keep.
   const rendered = progressiveCount(() => viewState.rows.length, 6, () => viewState.summary?.filterText);
+  // The folder this view was opened for is its first row; the last view may have been scrolled down.
+  let resultsPage: HTMLElement;
+  let openedFolder = $derived(viewState.openedFolder);
+  $effect(() => { if (openedFolder) resultsPage.closest('.page-content')?.scrollTo({ top: 0 }); });
   let visibleTiers = $derived.by(() => {
     let budget = rendered.count;
     const visible: (typeof groupedTiers[number] & { pending: typeof groupedTiers[number]['groups'] })[] = [];
@@ -1071,7 +1080,7 @@
   {/if}
 {/snippet}
 
-<section class="page page-search redesigned-search-page" class:refining={viewState.refining} use:keyboardList={{
+<section bind:this={resultsPage} class="page page-search redesigned-search-page" class:refining={viewState.refining} use:keyboardList={{
   scope: `${viewState.job?.jobId}:${viewState.summary?.viewId}:${viewState.sortOrder}`,
   revision: [viewState.rows, viewState.loadingMore, rendered.count],
   enabled: viewState.phase === 'ready' && !refinementPending,
@@ -1091,7 +1100,7 @@
       <MenuButton label="View as" text={searchModeLabel(viewState.draft.resultMode)} icon="chevron-down" align="start"
         class="view-as-button" testId="view-as" disabled={viewState.committing}>
         {#snippet children(close)}
-          {#each alternativeViewModes(viewState.draft!.resultMode) as mode (mode)}
+          {#each alternativeViewModes(viewState.draft!.resultMode, searchMode) as mode (mode)}
             <button type="button" role="menuitem" class="menu-item" data-action={`view-as-${mode}`}
               onclick={() => { close(); viewAs(mode); }}>{searchModeLabel(mode)}</button>
           {/each}
@@ -1306,7 +1315,7 @@
     </div>
   {:else}
     {#each visibleTiers as { tier, groups, pending } (tier)}
-        {#if tier === 'Other' && groupedTiers.some(group => group.tier === 'Preferred')}
+        {#if tier === 'Other' && groupedTiers[0]?.tier !== 'Other'}
           <div class="result-tier-heading">
             <span>Other matches</span>
             {#if otherMisses.length}
@@ -1345,6 +1354,11 @@
                     {#snippet header()}
                       <UsernameLink {highlight} username={row.value.username} actions={userActions} />
                       <PeerStats peer={row.value.peer} />
+                      {#if parentPath(row.value.filename)}
+                        <button type="button" class="button quiet folder-load-contents-button" data-action="open-folder"
+                          aria-label="Show this track’s full folder" title="Show this track’s full folder" disabled={viewState.committing}
+                          onclick={() => viewAs('album', row.value)}><Icon name="search" /></button>
+                      {/if}
                     {/snippet}
                   </FileItemCard>
                 {/if}

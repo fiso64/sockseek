@@ -2,7 +2,7 @@ import { jobSummary } from './job-fixture';
 import { expect, it, vi } from 'vitest';
 import { DaemonApiClient } from '../src/api/client';
 import { DaemonHttpClient } from '../src/api/http';
-import { albumQuery, defaultSortOrder, mergedSearchQuery, editableSearchDraft, emptySearchDraft, parseSearchResultMode, searchJobDraft, songQuery, type SearchResultMode } from '../src/domains/search/model';
+import { albumQuery, alternativeViewModes, defaultSortOrder, mergedSearchQuery, editableSearchDraft, emptySearchDraft, parseSearchResultMode, searchJobDraft, songQuery, type SearchResultMode } from '../src/domains/search/model';
 import { showsSearchResults } from '../src/domains/jobs/presentation';
 
 it.each([
@@ -36,6 +36,13 @@ it('reads only known result modes', () => {
   expect(parseSearchResultMode('song-groups')).toBe('song-groups');
   expect(parseSearchResultMode('album-groups')).toBe('album-groups');
   expect(parseSearchResultMode('unknown')).toBeNull();
+});
+
+it('offers a search the modes its results suit, and always the way back', () => {
+  expect(alternativeViewModes('track', 'track')).toEqual(['album', 'song-groups', 'generic']);
+  expect(alternativeViewModes('album', 'track')).toEqual(['track', 'song-groups', 'generic']);
+  expect(alternativeViewModes('album', 'album')).toEqual(['album-groups', 'generic']);
+  expect(alternativeViewModes('album', 'generic')).toContain('generic');
 });
 
 it('restores album context and search hints independently on reopening', async () => {
@@ -129,7 +136,7 @@ it('reopens a retained search in the requested result mode, else its own', async
     .mockResolvedValueOnce({ kind: 'AlbumGroups' })
     .mockResolvedValueOnce({ kind: 'Files' });
   vi.spyOn(http, 'get').mockResolvedValue({
-    summary: jobSummary({ jobId: 'job', display: { searchDefaultProjection: 'Track' } }),
+    summary: jobSummary({ jobId: 'job', display: { kind: 'Search', searchDefaultProjection: 'Track', searchGroupResults: false } }),
     payload: { kind: 'Search', includeFullResults: true,
       songQuery: { title: 'Track', artistMaybeWrong: false } },
   });
@@ -170,8 +177,12 @@ it.each<SearchResultMode>(['generic', 'track', 'album', 'song-groups', 'album-gr
     const http = new DaemonHttpClient();
     const post = vi.spyOn(http, 'post').mockResolvedValueOnce(jobSummary({ jobId: 'job' })).mockResolvedValueOnce({ viewId: 'view' });
     const searchSettings = { searchTimeout: 1234, necessaryCond: { strictTitle: true } };
-    await new DaemonApiClient(http).submitSearch({ ...emptySearchDraft, query: 'Track', resultMode, searchSettings });
+    // A track count left from an album search goes only with one.
+    const folder = { necessaryFolderCond: { minTrackCount: 12 } };
+    await new DaemonApiClient(http).submitSearch({ ...emptySearchDraft, query: 'Track', resultMode, searchSettings: { ...searchSettings, ...folder } });
     expect(post.mock.calls[0]?.[1]).toMatchObject({ options: { downloadSettings: { search: searchSettings } } });
+    if (resultMode.startsWith('album')) expect(post.mock.calls[0]?.[1]).toMatchObject({ options: { downloadSettings: { search: folder } } });
+    else expect(post.mock.calls[0]?.[1]).not.toHaveProperty('options.downloadSettings.search.necessaryFolderCond');
     for (const [, body] of post.mock.calls) expect(body).not.toHaveProperty('includeFullResults');
   },
 );

@@ -3206,7 +3206,7 @@
           "Search Views"
         ],
         "summary": "Pages exact peer-directory summaries from one immutable revision.",
-        "description": "sortOrder reorders existing directory summaries; omitting it uses the view default. Keep the same sortOrder value (or omission) when continuing a cursor. Membership, counters and child-file ordering retain their revision semantics.",
+        "description": "sortOrder reorders existing directory summaries; omitting it uses the view default. Keep the same sortOrder and firstWithFile values (or omissions) when continuing a cursor. Membership, counters and child-file ordering retain their revision semantics.",
         "operationId": "listSearchViewDirectories",
         "parameters": [
           {
@@ -3251,6 +3251,15 @@
             "description": "Experimental: may change in any release. How to order the rows. Left out, the view's own order.",
             "schema": {
               "$ref": "#/components/schemas/SearchViewSortOrder"
+            },
+            "x-stability-level": "alpha"
+          },
+          {
+            "name": "firstWithFile",
+            "in": "query",
+            "description": "Experimental: may change in any release. The ref of a file whose folder to list before the others.",
+            "schema": {
+              "type": "string"
             },
             "x-stability-level": "alpha"
           }

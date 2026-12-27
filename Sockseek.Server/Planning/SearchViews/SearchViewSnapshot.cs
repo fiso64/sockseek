@@ -305,13 +305,32 @@ public sealed partial class SearchViewSnapshot
     }
 
     public SearchViewDirectoryPage GetDirectories(SearchViewDirectoryPosition? after, int limit, int initialFileLimit = 0,
-        SearchViewSortOrder? sortOrder = null, CancellationToken cancellationToken = default)
+        SearchViewSortOrder? sortOrder = null, string? firstWithFile = null, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var page = Page(DirectoryIndex(this, sortOrder ?? View.SortOrder), after, limit);
-        var rows = page.Items.Select(position => Directories[position.Ref].Value).ToArray();
+        var refs = page.Items.Select(position => position.Ref);
+        if (DirectoryListing(firstWithFile) is { } first)
+        {
+            refs = refs.Where(key => key != first);
+            if (after == null) refs = refs.Prepend(first);
+        }
+        var rows = refs.Select(key => Directories[key].Value).ToArray();
         return new(Revision, rows, page.Next,
             Previews(this, rows.Select(row => row.Ref), initialFileLimit));
+    }
+
+    /// <summary>The folder a file is listed in. An album's can be above the file's own, such as that of its discs.</summary>
+    private string? DirectoryListing(string? fileRef)
+    {
+        if (fileRef == null || !Files.TryGetValue(fileRef, out var file)) return null;
+        var input = file.Value.Input;
+        for (int end = input.Filename.LastIndexOfAny(['\\', '/']); end > 0; end = input.Filename.LastIndexOfAny(['\\', '/'], end - 1))
+        {
+            string key = SearchViewCache.DirectoryRef(View.SourceJobId, new(input.Username, input.Filename[..end]));
+            if (Directories.ContainsKey(key)) return key;
+        }
+        return null;
     }
 
     internal static IReadOnlyDictionary<string, SearchViewDirectoryFilePreview> Previews(SearchViewSnapshot snapshot,

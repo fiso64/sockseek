@@ -446,8 +446,8 @@
    * `from` is what the job's back link leads to: `here()` for a job opened from the page shown, that page's own
    * `origin` for one that takes its place, null for the job's parent or its list.
    */
-  async function openJob(job: JobSummaryDto | string, from: Origin | null, { detail, replace = false, refinement }: {
-    detail?: Schema<'JobDetailDto'>; replace?: boolean; refinement?: Omit<SearchViewRequest, 'kind'> } = {}): Promise<void> {
+  async function openJob(job: JobSummaryDto | string, from: Origin | null, { detail, replace = false, refinement, folderOf }: {
+    detail?: Schema<'JobDetailDto'>; replace?: boolean; refinement?: Omit<SearchViewRequest, 'kind'>; folderOf?: Schema<'SearchViewFileDto'> } = {}): Promise<void> {
     const jobId = typeof job === 'string' ? job : job.jobId;
     if (opening?.jobId === jobId) return;
     const signal = beginOpening(jobId);
@@ -469,7 +469,7 @@
       }
       searchResults.load();
       const mode = addressed?.results ?? searchModeByJob.get(summary.jobId);
-      await showSearch(await daemonApi.openSearchJob(summary, signal, detail, mode, refinement), signal, from, replace);
+      await showSearch({ ...await daemonApi.openSearchJob(summary, signal, detail, mode, refinement), folderOf }, signal, from, replace);
     } catch (error) {
       if (signal.aborted) return;
       if (!addressed) setAddress(jobPath(jobId), replace, from);
@@ -685,11 +685,11 @@
           onback={goBack} backLabel={origin?.label ?? jobsListLabel}
           onsearchagain={() => void rerunActiveSearch()}
           onsearch={(draft) => void submit(draft, origin)}
-          onviewmode={(mode, refinement) => {
+          onviewmode={(mode, refinement, folderOf) => {
             const job = activeSearchJob;
             if (!job?.jobId) return;
             setAddress(jobPath(job.jobId, mode), false, origin);
-            void openJob(job, origin, { refinement });
+            void openJob(job, origin, { refinement, folderOf });
           }}
         />
       {/snippet}

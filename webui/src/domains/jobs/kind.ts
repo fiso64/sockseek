@@ -12,6 +12,17 @@ export function searchJobMode(job: JobSummaryDto): SearchResultMode | null {
   }
 }
 
+/** The mode a job's results belong in: a search's own, or that of a download job that only printed what it found. */
+export function resultsMode(job: JobSummaryDto): SearchResultMode | null {
+  switch (job.display.kind) {
+    case 'Song': return 'track';
+    case 'Album': return 'album';
+    case 'SongGroups': return 'song-groups';
+    case 'AlbumGroups': return 'album-groups';
+    default: return searchJobMode(job);
+  }
+}
+
 export function jobKindLabel(kind: Schema<'ServerJobKind'> | null | undefined): string {
   switch (kind) {
     case 'Extract': return 'Import';

@@ -1658,7 +1658,7 @@ body:has(.floating-selection-actions) .search-config-popover.docked { --docked-m
 .redesigned-search-page .track-result-list { gap: 12px; }
 /* The peer's facts sit in fixed columns, so they line up from card to card. */
 .item-card-header {
-  min-height: 38px; display: grid; grid-template-columns: minmax(0, 1fr) 6.2em 5.2em 5.6em; align-items: center; column-gap: 12px;
+  min-height: 38px; display: grid; grid-template-columns: minmax(0, 1fr) 6.2em 5.2em 5.6em 24px; align-items: center; column-gap: 12px;
   padding: 4px clamp(16px, 2vw, 28px) 4px 12px;
   border-bottom: 1px solid var(--result-rule, var(--border));
   font-size: var(--font-md);
@@ -1669,8 +1669,14 @@ body:has(.floating-selection-actions) .search-config-popover.docked { --docked-m
 .item-card-header .peer-slot { grid-column: 2; }
 .item-card-header .peer-upload-stat { grid-column: 3; justify-self: end; }
 .item-card-header .peer-queue-stat { grid-column: 4; justify-self: end; }
+/* Its icon, not its unseen frame, ends where the file's details do. */
+.item-card-header .folder-load-contents-button { grid-column: 5; justify-self: end; width: 24px; height: 24px; margin-inline-end: -5px; }
 @media (max-width: 640px) {
-  .item-card-header { column-gap: 8px; }
+  /* As in a peer group's header, the facts go under the name. */
+  .item-card-header { grid-template-columns: minmax(0, 1fr) 24px; gap: 2px 8px; padding-block: 6px; }
+  .item-card-header > .peer-stats { grid-area: 2 / 1; display: inline-flex; }
+  .item-card-header .peer-stats > * + *::before { content: "·"; }
+  .item-card-header .folder-load-contents-button { grid-area: 1 / 2 / span 2; }
 }
 .item-card-header .username-link { font-weight: 600; }
 .file-item-card.selectable .item-card-header { cursor: pointer; }
@@ -1693,6 +1699,7 @@ body:has(.floating-selection-actions) .search-config-popover.docked { --docked-m
 .peer-group-list .peer-upload-stat { grid-column: 4; justify-self: end; }
 .peer-group-list .peer-queue-stat { grid-column: 5; }
 .redesigned-search-page .result-tier { gap: var(--peer-group-gap); }
+.redesigned-search-page .result-tier + .result-tier { margin-top: var(--peer-group-gap); }
 .result-peer-group { min-width: 0; }
 .result-peer-header {
   width: 100%;

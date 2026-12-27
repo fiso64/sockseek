@@ -35,11 +35,14 @@ import {
   type SearchResultMode,
 } from '../domains/search/model';
 import { canReplaySearch, canReplaySearchRoot } from '../domains/search/replay';
+import { resultsMode } from '../domains/jobs/kind';
 
 export interface SubmittedSearch {
   job: JobSummaryDto;
   view: SearchViewSummaryDto;
   draft: SearchDraft;
+  /** A found file whose folder is to be shown first and read from its peer. */
+  folderOf?: Schema<'SearchViewFileDto'>;
 }
 
 export interface CursorPage<T> {
@@ -184,19 +187,8 @@ export class DaemonApiClient {
     refinement?: Omit<SearchViewRequest, 'kind'>): Promise<SubmittedSearch> {
     if (!job.jobId) throw new Error('The search job has no ID.');
     const detail = knownDetail ?? await this.getJob(job.jobId, signal);
-    const payload = detail.payload?.kind === 'Search' ? detail.payload : null;
-    const display = detail.summary.display;
-    const defaultMode: SearchResultMode | null = display.searchDefaultProjection === 'Track'
-      ? (display.searchGroupResults ? 'song-groups' : 'track')
-      : display.searchDefaultProjection === 'Album'
-        ? (display.searchGroupResults ? 'album-groups' : 'album')
-      : display.searchDefaultProjection === 'GenericFile' ? 'generic'
-      : detail.payload?.kind === 'Song' ? 'track'
-      : detail.payload?.kind === 'Album' ? 'album'
-      : detail.payload?.kind === 'SongGroups' ? 'song-groups'
-      : detail.payload?.kind === 'AlbumGroups' ? 'album-groups' : null;
     // Any search can be viewed in any mode, under its own stored conditions.
-    const mode = requestedMode ?? defaultMode;
+    const mode = requestedMode ?? resultsMode(detail.summary);
     const view = await this.createSearchView(job.jobId, {
       ...refinement,
       kind: mode ? searchViewKind(mode) : undefined,
@@ -563,9 +555,9 @@ export class DaemonApiClient {
     );
   }
 
-  getSearchViewDirectories(viewId: string, revision: number, cursor?: string | null, limit = searchDirectoryPageSize, sortOrder?: Schema<'SearchViewSortOrder'>, signal?: AbortSignal): Promise<SearchViewDirectoryPageDto> {
+  getSearchViewDirectories(viewId: string, revision: number, cursor?: string | null, limit = searchDirectoryPageSize, sortOrder?: Schema<'SearchViewSortOrder'>, signal?: AbortSignal, firstWithFile?: string): Promise<SearchViewDirectoryPageDto> {
     return this.http.get(
-      `/search-views/${encodeURIComponent(viewId)}/directories${queryString({ revision, cursor, limit, sortOrder })}`,
+      `/search-views/${encodeURIComponent(viewId)}/directories${queryString({ revision, cursor, limit, sortOrder, firstWithFile })}`,
       signal,
     );
   }

@@ -853,6 +853,34 @@ describe('Search View request isolation', () => {
     } finally { controller.stop(); }
   });
 
+  it('reads the folder of the file it was opened for once, and only when that folder is listed first', async () => {
+    const retrieved: unknown[] = [];
+    let listed = false;
+    class Api extends DaemonApiClient {
+      override async getSearchViewDirectories(id: string, ...request: unknown[]) {
+        expect(request.at(-1)).toBe('found-file');
+        return { revision: summary(id), items: [...listed ? [directorySummary('album', 'Music/Album')] : [], directorySummary('other', 'Music/Other')], nextCursor: null };
+      }
+      override async getSearchViewUpdate(id: string) { return { summary: summary(id), hasNewRevision: true }; }
+      override async retrieveSearchViewDirectory(...request: Parameters<DaemonApiClient['retrieveSearchViewDirectory']>) {
+        retrieved.push(request[2]);
+        return new Promise<never>(() => {});
+      }
+    }
+    const controller = new SearchViewController(new Api(), 60_000);
+    try {
+      await controller.open({ job: jobSummary({ jobId: 'search', lifecycle: { lifecycleState: 'Terminal' } }), view: summary('view'),
+        draft: { ...emptySearchDraft, resultMode: 'album' },
+        folderOf: { ...directorySummary('album').bestChild, ref: 'found-file', filename: 'Music/Album/CD1/01.flac' } });
+      expect(controller.current().openedFolder).toBeNull();
+      listed = true;
+      for (let read = 0; read < 2; read++) await controller.refresh();
+      expect(controller.current().openedFolder).toBe('album');
+      expect(controller.current().retrievals.get('album')?.loading).toBe(true);
+      expect(retrieved).toEqual([{ ref: 'album', username: 'peer', folderPath: 'Music/Album' }]);
+    } finally { controller.stop(); }
+  });
+
   it('keeps an accepted retrieval whose response arrives after the view is replaced', async () => {
     const accepted = deferred<Schema<'JobSummaryDto'>>();
     let jobReads = 0;

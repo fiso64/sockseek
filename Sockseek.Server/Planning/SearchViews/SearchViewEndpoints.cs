@@ -80,7 +80,7 @@ internal static class SearchViewEndpoints
             .MapErrors(Failure)
             .WithTags("Search Views")
             .WithSummary("Pages exact peer-directory summaries from one immutable revision.")
-            .WithDescription("sortOrder reorders existing directory summaries; omitting it uses the view default. Keep the same sortOrder value (or omission) when continuing a cursor. Membership, counters and child-file ordering retain their revision semantics.")
+            .WithDescription("sortOrder reorders existing directory summaries; omitting it uses the view default. Keep the same sortOrder and firstWithFile values (or omissions) when continuing a cursor. Membership, counters and child-file ordering retain their revision semantics.")
             .Produces<SearchViewPageDto<SearchViewDirectoryDto>>()
             .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest)
             .Produces<ApiErrorDto>(StatusCodes.Status404NotFound)
@@ -295,10 +295,11 @@ internal static class SearchViewEndpoints
         CancellationToken cancellationToken,
         string? cursor,
         int? limit,
-        SearchViewSortOrder? sortOrder)
+        SearchViewSortOrder? sortOrder,
+        string? firstWithFile)
     {
         if (Latest(coordinator, viewId, revision, cancellationToken) is not { } at) return NotFound();
-        SearchViewPageDto<SearchViewDirectoryDto>? page = coordinator.GetDirectories(viewId, at, cursor, limit ?? ServerProtocol.DefaultNestedPageSize, sortOrder, cancellationToken: cancellationToken);
+        SearchViewPageDto<SearchViewDirectoryDto>? page = coordinator.GetDirectories(viewId, at, cursor, limit ?? ServerProtocol.DefaultNestedPageSize, sortOrder, firstWithFile, cancellationToken);
         return page == null
             ? NotFound("The search view directory revision was not found.")
             : Results.Ok(page);

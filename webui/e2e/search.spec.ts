@@ -483,6 +483,17 @@ test('applies projection-only sort and live track conditions through an all-exce
   expect(full.items).toHaveLength(1);
   expect(full.items.some(file => file.filename.endsWith('.mp3'))).toBe(false);
   expect(full.items.find(file => file.filename.endsWith('.flac'))?.necessaryRejection).toBe('None');
+  // The found track's folder can be shown as an album under the same conditions, and back.
+  const pills = await page.locator('.search-condition-pill:not(.ranking)').allTextContents();
+  expect(pills).not.toHaveLength(0);
+  for (const [mode, shown, hidden] of [['album', '.folder-item-card', '.file-item-card'], ['track', '.file-item-card', '.folder-item-card']] as const) {
+    await page.getByTestId('view-as').click();
+    await page.locator(`[data-action="view-as-${mode}"]`).click();
+    await expect(page).toHaveURL(new RegExp(`results=${mode}$`));
+    await expect(page.locator(shown)).toHaveCount(1);
+    await expect(page.locator(hidden)).toHaveCount(0);
+    await expect(page.locator('.search-condition-pill:not(.ranking)')).toHaveText(pills);
+  }
   const filtered = page.waitForResponse(response => response.ok()
     && response.request().method() === 'POST'
     && /\/api\/jobs\/[^/]+\/search-views$/.test(new URL(response.url()).pathname)
@@ -1059,6 +1070,34 @@ test('opens several picked albums as one described batch whose jobs are told apa
   await expect(batch).toHaveCount(1);
   await expect(batch.locator('.search-history-query')).toHaveText('Fixture Album');
   await expect(page.getByText('Showing one download request')).toHaveCount(0);
+});
+
+test('opens the full folder of a found track as an album, loading in every view until it is read', async ({ page, daemon }) => {
+  await daemon.command('album-group-search');
+  await daemon.command('hold-directory-browse');
+  await page.goto('/jobs');
+  await chooseSearchMode(page, 'Track Search');
+  await page.locator('#global-search-simple').fill('Intro');
+  await page.locator('#global-search-simple').press('Enter');
+  await page.locator('.file-item-card').filter({ hasText: 'Second' }).filter({ hasText: 'Intro' }).locator('[data-action="open-folder"]').click();
+  await expect(page).toHaveURL(/results=album$/);
+  const folder = page.locator('.folder-item-card').filter({ hasText: 'Second' });
+  await expect(page.locator('.folder-item-card').first()).toContainText('Second');
+  await expect(folder.locator('.folder-contents-state.retrieving')).toBeVisible();
+  for (const mode of ['track', 'album']) {
+    await page.getByTestId('view-as').click();
+    await page.locator(`[data-action="view-as-${mode}"]`).click();
+    await expect(folder.locator('.folder-contents-state.retrieving')).toHaveCount(mode === 'album' ? 1 : 0);
+  }
+  await expect(page.locator('.folder-contents-state')).toHaveCount(1);
+  // The track's menu leads there as well.
+  await page.goBack();
+  await page.locator('.file-item-card').filter({ hasText: 'Second' }).filter({ hasText: 'Intro' }).click({ button: 'right' });
+  await page.getByTestId('open-folder').click();
+  await expect(folder.locator('.folder-contents-state.retrieving')).toBeVisible();
+  await daemon.command('release-directory-browse');
+  await expect(folder.locator('.folder-contents-state.complete')).toBeVisible();
+  await expect(folder.locator('.folder-file-row')).toHaveCount(3);
 });
 
 test('preserves an independent global draft when opening a retained search', async ({ page, daemon }) => {

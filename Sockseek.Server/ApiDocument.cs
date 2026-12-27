@@ -77,6 +77,7 @@ internal static class ApiDocument
         ["range"] = "24h, 7d, 30d, 90d, 1y or all.",
         // Search views.
         ["sortOrder"] = "How to order the rows. Left out, the view's own order.",
+        ["firstWithFile"] = "The ref of a file whose folder to list before the others.",
         ["previousTo"] = "Read only the option before this one, by its ref.",
         ["nextTo"] = "Read only the option after this one, by its ref.",
         ["afterRevision"] = "The revision the client has. A newer one is reported as new.",
@@ -152,7 +153,7 @@ internal static class ApiDocument
         ["listJobs"] = ["excludeExtractResults", "excludeKinds"],
         ["listTransfers"] = ["groupRef"],
         ["listSearchViewFiles"] = ["sortOrder"],
-        ["listSearchViewDirectories"] = ["sortOrder"],
+        ["listSearchViewDirectories"] = ["sortOrder", "firstWithFile"],
         // Jobs.
         ["JobDetailDto"] = ["payload", "sourceJobAvailable", "repeatOptions", "wishlistItem"],
         ["JobSummaryDto"] = ["stats"],

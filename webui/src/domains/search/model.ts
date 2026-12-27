@@ -91,7 +91,12 @@ export interface SearchDraft {
   albumSearchHint?: string;
 }
 
-export function searchSubmissionOptions({ profileNames, searchSettings }: SearchDraft): Schema<'SubmissionOptionsDto'> | undefined {
+export function searchSubmissionOptions({ resultMode, profileNames, searchSettings }: SearchDraft): Schema<'SubmissionOptionsDto'> | undefined {
+  // Only album modes show a track count; one left from them would hide the folders of another search.
+  if (searchSettings?.necessaryFolderCond && searchModeFamily(resultMode) !== 'album') {
+    const { necessaryFolderCond: _, ...shown } = searchSettings;
+    searchSettings = Object.keys(shown).length ? shown : undefined;
+  }
   if (!profileNames?.length && !searchSettings) return undefined;
   return { profileNames, downloadSettings: searchSettings ? { search: searchSettings } : undefined };
 }
@@ -143,12 +148,18 @@ export function networkQuery(draft: SearchDraft): string {
     : draft.query.trim();
 }
 
-/** The other modes worth showing a search in. A track search collected no whole
- * albums and an album search no loose tracks, so those two are not offered for each other. */
-export function alternativeViewModes(mode: SearchResultMode): SearchResultMode[] {
-  const family = searchModeFamily(mode);
-  if (family === 'generic') return ['track', 'album', 'song-groups', 'album-groups'];
-  return [searchModeFor(family, !isGroupSearchMode(mode)), 'generic'];
+// By what the search collected. A track search found single files, but its folders can still be
+// loaded or downloaded whole; grouping them would take folders with one known track for the same
+// album. An album search has nothing to show as tracks that its folders don't already.
+const viewModes: Record<SearchModeFamily, readonly SearchResultMode[]> = {
+  generic: ['track', 'album', 'song-groups', 'album-groups', 'generic'],
+  track: ['track', 'album', 'song-groups', 'generic'],
+  album: ['album', 'album-groups', 'generic'],
+};
+
+/** The other modes worth showing a search in, which was started in `searchMode`. */
+export function alternativeViewModes(mode: SearchResultMode, searchMode: SearchResultMode): SearchResultMode[] {
+  return viewModes[searchModeFamily(searchMode)].filter(value => value !== mode);
 }
 
 export function searchModeLabel(mode: SearchResultMode): string {

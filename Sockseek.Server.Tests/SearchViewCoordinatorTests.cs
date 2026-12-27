@@ -864,6 +864,22 @@ public sealed class SearchViewCoordinatorTests
                 Assert.AreEqual(AlbumDirectoryResolutionPolicy.CompleteIfNeeded, wholeFolder.DirectoryResolutionPolicy);
                 CollectionAssert.AreEqual(new[] { sibling }, wholeFolder.ResolvedTarget!.Files.Select(file => file.Candidate.Filename).ToArray());
 
+                // This search names no album, so a folder picked from it is called by its own name.
+                var folders = await CreateAndObserveAsync(views, source.JobId, new(SearchViewProjectionKind.AlbumDirectories));
+                var listed = views.GetDirectories(folders.ViewId, folders.Revision, null, 10, cancellationToken: CancellationToken.None)!.Items;
+                var picked = listed.Single(folder => folder.FolderPath == @"Artist\Album Beta");
+                // The folder of a given file is listed before the others, and not again at its own place.
+                foreach (var lead in listed)
+                    CollectionAssert.AreEqual(listed.OrderByDescending(folder => folder == lead).Select(folder => folder.Ref).ToArray(),
+                        views.GetDirectories(folders.ViewId, folders.Revision, null, 10, firstWithFile: lead.BestChild.Ref, cancellationToken: CancellationToken.None)!
+                            .Items.Select(folder => folder.Ref).ToArray());
+                var direct = (await views.Selections.CommitSelectionAsync(folders.ViewId,
+                    new(folders.Revision, new(RefSelectionMode.Only, [picked.Ref]), Guid.NewGuid()), CancellationToken.None))!;
+                accepted = await app.Services.GetRequiredService<PersistenceCoordinator>().Submissions!
+                    .GetSubmissionAsync(direct.SubmissionId!.Value, CancellationToken.None);
+                Assert.AreEqual("Album Beta", Sockseek.Core.Planning.SubmissionSpecificationCodec
+                    .Deserialize(accepted!.SpecificationJson).MaterializeJob().ItemName);
+
                 foreach (string invalid in new[] { "missing-file", beta.Representative.BestChild.Ref })
                 {
                     var invalidFiles = new Dictionary<string, RefSelectionExpressionDto>

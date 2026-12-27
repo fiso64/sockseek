@@ -82,6 +82,8 @@ export interface SearchViewState extends SearchSelectionState {
   choiceValidationLoading: boolean;
   choiceValidationError: Error | null;
   retrievals: ReadonlyMap<string, { loading: boolean; error: Error | null }>;
+  /** The folder this view was opened for, which is its first row. */
+  openedFolder: string | null;
   directoryFiles: ReadonlyMap<string, DirectoryFilesPage>;
   phase: 'idle' | 'loading' | 'ready' | 'failed';
   job: SubmittedSearch['job'] | null;
@@ -119,6 +121,7 @@ function initialState(): ViewState {
     choiceValidationLoading: false,
     choiceValidationError: null,
     retrievals: new Map(),
+    openedFolder: null,
     directoryFiles: new Map(),
     phase: 'idle',
     loadingMore: false,
@@ -150,6 +153,8 @@ export class SearchViewController {
     idempotencyKey: string;
   }>();
   private directoryFileCounts = new Map<string, number>();
+  /** The file whose folder this view was opened for. */
+  private folderOf: Schema<'SearchViewFileDto'> | null = null;
   private stopped = true;
   private visible = true;
   private request: AbortController | null = null;
@@ -261,10 +266,17 @@ export class SearchViewController {
     this.pages = [];
     this.selection.reset();
     this.summaryError = null;
-    this.directoryFileCounts.clear();
-    this.retrievalJobs.clear();
-    this.retrievalInFlight.clear();
-    this.retrievalRequests.clear();
+    // Folders are read for the search, whichever of its views asked: another one shows them still loading.
+    const sameSearch = submitted.job.jobId === this.state.job?.jobId;
+    if (!sameSearch) {
+      this.directoryFileCounts.clear();
+      this.retrievalJobs.clear();
+      this.retrievalInFlight.clear();
+    }
+    // A failed request would be repeated for the view it was made in.
+    for (const ref of this.retrievalRequests.keys())
+      if (!this.retrievalInFlight.has(ref)) this.retrievalRequests.delete(ref);
+    this.folderOf = submitted.folderOf ?? null;
     this.shownRequest = null;
     this.state = {
       ...initialState(),
@@ -318,8 +330,6 @@ export class SearchViewController {
     this.refinementRequest = null;
     this.state = { ...this.state, loadingMore: false };
     this.stopped = true;
-    this.retrievalInFlight.clear();
-    this.retrievalRequests.clear();
   }
 
   /** Everything in flight for the view being shown: its updates, pages, counts and choices. */
@@ -1070,7 +1080,7 @@ export class SearchViewController {
     switch (this.state.draft?.resultMode ?? 'track') {
       case 'generic':
       case 'album':
-        return page(await this.api.getSearchViewDirectories(viewId, revision, cursor, searchDirectoryPageSize, sortOrder, signal),
+        return page(await this.api.getSearchViewDirectories(viewId, revision, cursor, searchDirectoryPageSize, sortOrder, signal, this.folderOf?.ref),
           value => ({ kind: 'directory', ref: value.ref, value }));
       case 'song-groups':
         return page(await this.api.getSearchViewTrackGroups(viewId, revision, cursor, searchFilePageSize, signal),
@@ -1119,9 +1129,14 @@ export class SearchViewController {
     const groupOptions = panelNeedsNewRevision
       ? panelRow ? this.groupOptionsPanel(panelRow, summary.revision, previousPanel?.filterText) : null
       : previousPanel;
+    const { folderOf } = this;
+    const [first] = rows;
+    const opened = folderOf && !this.state.openedFolder && first?.kind === 'directory'
+      && first.value.username === folderOf.username && folderOf.filename.startsWith(first.value.folderPath) ? first : null;
     this.state = {
       ...this.state,
       phase: 'ready',
+      openedFolder: opened?.ref ?? this.state.openedFolder,
       groupOptions,
       directoryFiles,
       retrievals,
@@ -1133,6 +1148,7 @@ export class SearchViewController {
     this.emit();
     this.validateVisibleChoices(summary);
     if (panelRow) void this.loadMoreGroupOptions();
+    if (opened && opened.value.retrievalState !== 'Complete') void this.retrieveDirectory(opened.ref);
   }
 
   private validateVisibleChoices(summary: SearchViewSummaryDto): void {
