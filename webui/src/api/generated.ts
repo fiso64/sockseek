@@ -6916,12 +6916,12 @@ export interface components {
             bootleg: boolean;
             /**
              * Format: int32
-             * @description An album's fewest tracks among its common editions, when known.
+             * @description The fewest tracks among the common editions of an album, or of a track's album, when known.
              */
             minTrackCount?: null | number;
             /**
              * Format: int32
-             * @description An album's most tracks among its common editions, when known.
+             * @description The most tracks among the common editions of an album, or of a track's album, when known.
              */
             maxTrackCount?: null | number;
             /**
@@ -6946,6 +6946,8 @@ export interface components {
              * @description An artist's MusicBrainz ID, when known: always with the index relations.
              */
             id?: null | string;
+            /** @description The artist of a track's album, when known. The track's own may differ, such as by its guests. */
+            albumArtist?: null | string;
         };
         /**
          * @description What to suggest while a search is typed.

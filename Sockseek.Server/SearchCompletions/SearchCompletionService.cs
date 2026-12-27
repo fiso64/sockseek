@@ -116,7 +116,7 @@ public sealed class SearchCompletionService(ILogger<SearchCompletionService> log
         (string table, string details, string joins) = kind switch
         {
             // A track's picture is its album's cover.
-            SearchCompletionKind.Track => ("track", "t.title, c.name, t.year, t.length, t.shorter, t.longer, al.title, al.mbid, al.deezer, al.cover_release, al.cover_image, ac.name",
+            SearchCompletionKind.Track => ("track", "t.title, c.name, t.year, t.length, t.shorter, t.longer, al.title, al.mbid, al.deezer, al.cover_release, al.cover_image, ac.name, al.min_tracks, al.max_tracks",
                 "JOIN credit c ON c.id = t.credit LEFT JOIN album al ON al.rank = t.album LEFT JOIN credit ac ON ac.id = al.credit"),
             SearchCompletionKind.Artist => ("artist", "'', t.name, t.comment, t.mbid, t.deezer, t.rank", ""),
             _ => ("album", "t.title, c.name, t.year, t.min_tracks, t.max_tracks, y.name, t.secondary, t.bootleg, t.mbid, t.deezer, t.cover_release, t.cover_image",
@@ -147,7 +147,9 @@ public sealed class SearchCompletionService(ILogger<SearchCompletionService> log
                 SearchCompletionKind.Track => new SearchCompletionDto(title, artist,
                     covers && !reader.IsDBNull(7) ? CoverUrl(reader, 8, reader.GetString(7), reader.IsDBNull(12) ? artist : reader.GetString(12)) : null,
                     Number(3), reader.IsDBNull(7) ? null : reader.GetString(7),
-                    Length: Number(4), MinLength: Number(4) - Number(5), MaxLength: Number(4) + Number(6)),
+                    MinTrackCount: Number(13), MaxTrackCount: Number(14),
+                    Length: Number(4), MinLength: Number(4) - Number(5), MaxLength: Number(4) + Number(6),
+                    AlbumArtist: reader.IsDBNull(12) ? null : reader.GetString(12)),
                 SearchCompletionKind.Artist => new SearchCompletionDto(title, artist, covers ? PictureUrl(reader, 4) : null,
                     Disambiguation: reader.IsDBNull(3) ? null : reader.GetString(3),
                     Id: reader.IsDBNull(4) ? null : new Guid(Convert.ToHexString((byte[])reader.GetValue(4)))),

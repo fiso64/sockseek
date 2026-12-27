@@ -218,7 +218,7 @@
 
   /** What tells releases apart at a glance: the year, a track's album, what kind of album it is, and a track's length or an album's track count. */
   function completionDetails(item: Schema<'SearchCompletionDto'>): string {
-    const tracks = item.minTrackCount && item.maxTrackCount
+    const tracks = completionKind === 'Album' && item.minTrackCount && item.maxTrackCount
       ? `${item.minTrackCount === item.maxTrackCount ? item.minTrackCount : `${item.minTrackCount}–${item.maxTrackCount}`} track${item.maxTrackCount === 1 ? '' : 's'}`
       : null;
     // A plain album needs no label, and MusicBrainz's "Other" says nothing.
@@ -242,19 +242,20 @@
   type InsertChoice = { option: InsertOption; text: string; detail: string; icon: AppIconName; shortcut?: string };
   let insertOptionsFor = $state<number | null>(null);
   let insertOptionIndex = $state(0);
+  const albumArtist = (item: Schema<'SearchCompletionDto'>) => item.albumArtist ?? item.artist;
   function insertOptions(item: Schema<'SearchCompletionDto'>): InsertChoice[] {
     // An artist has nothing else to insert, only its page to look at.
     if (!item.title) return item.id ? [{ option: 'musicbrainz', text: item.artist, detail: 'View this artist on MusicBrainz', icon: 'link' }] : [];
     const album = completionKind === 'Album';
     const various = isVariousArtists(item.artist);
-    const both = (title: string) => various ? title : `${item.artist} – ${title}`;
+    const both = (title: string, artist = item.artist) => isVariousArtists(artist) ? title : `${artist} – ${title}`;
     const bounded = album ? Boolean(item.minTrackCount && item.maxTrackCount) : Boolean(item.length);
     return [
       ...(various ? [] : [{ option: 'artist' as const, text: item.artist, detail: 'Insert artist only', icon: 'user' as const, shortcut: 'Tab' }]),
       { option: 'title', text: item.title, detail: album ? 'Insert album title only' : 'Insert track title only', icon: album ? 'album' : 'track', shortcut: 'Shift+Tab' },
       ...(bounded ? [{ option: 'unbounded' as const, text: both(item.title),
         detail: album ? 'Insert without track counts' : 'Insert without length', icon: album ? 'album' as const : 'track' as const }] : []),
-      ...(!album && item.album ? [{ option: 'album' as const, text: both(item.album), detail: 'Insert its album, as an album search', icon: 'album' as const }] : []),
+      ...(!album && item.album ? [{ option: 'album' as const, text: both(item.album, albumArtist(item)), detail: 'Insert its album, as an album search', icon: 'album' as const }] : []),
       { option: 'download', text: both(item.title), detail: 'Insert and download automatically', icon: 'fast-forward', shortcut: 'Ctrl+Enter' },
     ];
   }
@@ -319,11 +320,12 @@
       void tick().then(() => inputOf('title')?.focus());
       return Promise.resolve();
     }
-    const artist = option === 'title' || isVariousArtists(item.artist) ? '' : item.artist;
+    const credited = option === 'album' ? albumArtist(item) : item.artist;
+    const artist = option === 'title' || isVariousArtists(credited) ? '' : credited;
     // A track's album switches to album search, grouped if the track search was.
     const title = option === 'album' && item.album ? item.album : item.title;
     const resultMode = option === 'album' ? searchModeFor('album', isGroupSearchMode(value.resultMode)) : value.resultMode;
-    const bounded = option !== 'unbounded' && option !== 'album';
+    const bounded = option !== 'unbounded';
     chosenText = `${titleKind(resultMode)}\n${[artist.trim(), title.trim()].filter(Boolean).join(' ')}`;
     const next: SearchDraft = { ...editableSearchDraft(value), resultMode, mode: 'split', query: '', artist, title };
     inserted = {};

@@ -86,10 +86,16 @@ public sealed class SearchCompletionServiceTests
 
             Assert.AreEqual(0, (await service.CompleteAsync(SearchCompletionKind.Track, "ok comp", null, covers: false, 0, CancellationToken.None)).Items.Count,
                 "An index without tracks yields no track suggestions.");
-            CreateIndex(Path.Combine(directory, "long-tail.db"), "track", ("Fortran Ash", "Lunar Lander", 2, 0, 0));
-            Assert.AreEqual("Lunar Lander",
-                (await service.CompleteAsync(SearchCompletionKind.Track, "fortran lu", null, covers: false, 0, CancellationToken.None)).Items.Single().Title,
-                "The optional long tail adds its tracks.");
+            CreateIndex(Path.Combine(directory, "long-tail.db"), "track", ("Fortran Ash feat. Guest", "Lunar Lander", 2, 0, 0));
+            Execute(Path.Combine(directory, "long-tail.db"), """
+                INSERT INTO credit VALUES (2, 'Fortran Ash');
+                INSERT INTO album (rank, title, credit, min_tracks, max_tracks) VALUES (1, 'Moon Shots', 2, 9, 11);
+                UPDATE track SET album = 1;
+                """);
+            var track = (await service.CompleteAsync(SearchCompletionKind.Track, "fortran lu", null, covers: false, 0, CancellationToken.None)).Items.Single();
+            Assert.AreEqual("Lunar Lander", track.Title, "The optional long tail adds its tracks.");
+            Assert.AreEqual(("Moon Shots", "Fortran Ash", 9, 11), (track.Album, track.AlbumArtist, track.MinTrackCount, track.MaxTrackCount),
+                "A track names its album as a search for the album needs it.");
 
             CreateIndex(Path.Combine(directory, "recent.db"), "track", ("Britney Spears", "Baby One More Time", 30_000, 0, 0), ("Max Martin", "Lunar Lander", 1_000, 0, 0));
             using (var connection = new SqliteConnection($"Data Source={Path.Combine(directory, "recent.db")}"))
@@ -402,7 +408,7 @@ public sealed class SearchCompletionServiceTests
         command.CommandText = $"""
             CREATE TABLE credit (id INTEGER PRIMARY KEY, name TEXT);
             CREATE TABLE album_type (id INTEGER PRIMARY KEY, name TEXT);
-            {(table == "album" ? "" : "CREATE TABLE album (rank INTEGER PRIMARY KEY, title TEXT, credit INT, mbid BLOB, deezer INT, cover_release BLOB, cover_image INT);")}
+            {(table == "album" ? "" : "CREATE TABLE album (rank INTEGER PRIMARY KEY, title TEXT, credit INT, min_tracks INT, max_tracks INT, mbid BLOB, deezer INT, cover_release BLOB, cover_image INT);")}
             CREATE TABLE {table} (rank INTEGER PRIMARY KEY, title TEXT, credit INT, year INT, length INT, {numbers}, listeners INT{albumColumns});
             CREATE VIRTUAL TABLE {table}_fts USING fts5(text, content='', tokenize='unicode61 remove_diacritics 2', detail=none);
             """;

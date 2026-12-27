@@ -1209,6 +1209,11 @@ test('fills in a chosen album suggestion with its track counts', async ({ page, 
   await page.route('**/api/search-completions?**', async route => {
     const q = new URL(route.request().url()).searchParams.get('q')!;
     if (q === 'zzyzx') return route.fulfill({ json: { items: [], nextOffset: null } });
+    if (new URL(route.request().url()).searchParams.get('kind') === 'Track')
+      return route.fulfill({ json: { items: [
+        { title: 'Get Lucky', artist: 'Daft Punk feat. Pharrell Williams', coverUrl: null, length: 369,
+          album: 'Random Access Memories', albumArtist: 'Daft Punk', minTrackCount: 13, maxTrackCount: 22 },
+      ], nextOffset: null } });
     asked.push(q);
     await held;
     if (new URL(route.request().url()).searchParams.get('offset') === '16')
@@ -1312,6 +1317,18 @@ test('fills in a chosen album suggestion with its track counts', async ({ page, 
   await list.locator('[data-action="search-completion-insert-unbounded"]').click();
   await expect(page.locator('#global-search-artist')).toHaveValue('Radiohead');
   await expect(title).toHaveValue('OK Computer');
+  await expect(customized).toHaveCount(0);
+  // A track's album becomes an album search by the album's own artist, with its track counts.
+  await title.fill('');
+  await chooseSearchMode(page, 'Track Search');
+  await title.fill('lucky');
+  await list.locator('[data-action="search-completion-options"]').first().click();
+  await list.locator('[data-action="search-completion-insert-album"]').click();
+  await expect(page.getByRole('button', { name: /Search result mode: Album Search/ })).toBeVisible();
+  await expect(page.locator('#global-search-artist')).toHaveValue('Daft Punk');
+  await expect(title).toHaveValue('Random Access Memories');
+  await expect(customized).toBeVisible();
+  await title.fill('');
   await expect(customized).toHaveCount(0);
   // Settings opened before show what a suggestion chosen later adds, and keep it through an edit.
   const settings = page.getByTestId('search-config-toggle');

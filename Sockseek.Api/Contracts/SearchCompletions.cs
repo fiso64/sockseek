@@ -15,17 +15,18 @@ public sealed record SearchCompletionPageDto(IReadOnlyList<SearchCompletionDto> 
 /// <param name="Type">An album's MusicBrainz primary type, such as Album, Single or EP, when known.</param>
 /// <param name="SecondaryTypes">An album's MusicBrainz secondary types, such as Live or Compilation.</param>
 /// <param name="Bootleg">Whether every release of an album is a bootleg.</param>
-/// <param name="MinTrackCount">An album's fewest tracks among its common editions, when known.</param>
-/// <param name="MaxTrackCount">An album's most tracks among its common editions, when known.</param>
+/// <param name="MinTrackCount">The fewest tracks among the common editions of an album, or of a track's album, when known.</param>
+/// <param name="MaxTrackCount">The most tracks among the common editions of an album, or of a track's album, when known.</param>
 /// <param name="Length">A track's usual length in seconds, when known.</param>
 /// <param name="MinLength">A track's shortest length in seconds among its common recordings, when known.</param>
 /// <param name="MaxLength">A track's longest length in seconds among its common recordings, when known.</param>
 /// <param name="Disambiguation">What tells an artist apart from others of the same name, when known.</param>
 /// <param name="Id">An artist's MusicBrainz ID, when known: always with the index relations.</param>
+/// <param name="AlbumArtist">The artist of a track's album, when known. The track's own may differ, such as by its guests.</param>
 public sealed record SearchCompletionDto(string Title, string Artist, string? CoverUrl, int? Year = null, string? Album = null,
     string? Type = null, IReadOnlyList<string>? SecondaryTypes = null, bool Bootleg = false,
     int? MinTrackCount = null, int? MaxTrackCount = null, int? Length = null, int? MinLength = null, int? MaxLength = null,
-    string? Disambiguation = null, Guid? Id = null);
+    string? Disambiguation = null, Guid? Id = null, string? AlbumArtist = null);
 
 /// <summary>Search suggestions while they are on: the index they read and its download.</summary>
 /// <param name="Covers">Whether album suggestions show covers.</param>
