@@ -43,7 +43,7 @@
   import { contextMenu, copyEntry, type MenuEntries } from '../../lib/menu.svelte';
   import { copySoulseekLink, formatSoulseekLink } from '../users/soulseek-link';
   import { inUserFilesEntry, userSubmenu } from '../users/user-menu';
-  import { alternativeViewModes, directoryTotals, editableSearchDraft, isGroupSearchMode, searchModeFamily, searchModeLabel, type SearchDraft, type SearchResultMode } from './model';
+  import { alternativeViewModes, directoryTotals, editableSearchDraft, isGroupSearchMode, refinementInMode, searchModeFamily, searchModeLabel, type SearchDraft, type SearchResultMode } from './model';
   import { progressiveCount } from '../../lib/progressive.svelte';
   import { notify } from '../../lib/notifications.svelte';
   import { activateOnKey } from '../../lib/text-selection';
@@ -177,8 +177,11 @@
   let baseline = $state<Schema<'SearchViewDefinitionDto'> | null>(null);
   let baselineConditions = $state<SearchConditions | null>(null);
   let inheritedConditions = $derived(baseline ? viewConditions(baseline, baseline.baseSearchSettings ?? baseline.effectiveSearchSettings) : null);
-  let configurationJobId = $state<string | null>(null);
+  // The view and job the filter, conditions and order here were read for.
+  let configuredView = $state<string | null>(null);
+  let configuredJobId: string | null = null;
   let configurationLoading = $state(false);
+  let configured = $derived(baseline !== null && !configurationLoading);
   let configurationError = $state<Error | null>(null);
   let conditionsOpen = $state(false);
   let conditionsHighlight = $state<{ tab: 'conditions' | 'ranking'; fields: readonly string[] }>();
@@ -326,7 +329,7 @@
   // Track results stand alone, in relevance order, each card naming its peer.
   let trackCards = $derived(viewState.draft != null && !groupMode && searchModeFamily(viewState.draft.resultMode) === 'track');
   let refinementPending = $derived(viewState.refining || Boolean(localRefinementError || viewState.refinementError)
-    || (baseline !== null && lastRequestedFingerprint !== currentFingerprint()));
+    || (configured && lastRequestedFingerprint !== currentFingerprint()));
 
   function emptyResultsHeading(): string {
     if (retentionNotice) return retentionNotice.title;
@@ -408,9 +411,7 @@
     return request;
   }
 
-  // Another mode keeps what was set in this view. The order starts over, since each
-  // mode has its own; the query goes along only to the grouped or ungrouped form of the same
-  // mode, where its fields mean the same.
+  // Another mode keeps what was set in this view.
   function viewAs(mode: SearchResultMode, folderOf?: Schema<'SearchViewFileDto'>): void {
     if (!baseline || !baselineConditions) { onviewmode(mode, {}, folderOf); return; }
     let request: SearchViewRequest;
@@ -419,13 +420,11 @@
       notify({ key: 'view-as', tone: 'error', title: 'Cannot change the view', details: [error instanceof Error ? error.message : String(error)] });
       return;
     }
-    const { kind: _kind, sortOrder: _sortOrder, songQuery, albumQuery, ...kept } = request;
-    onviewmode(mode, searchModeFamily(mode) === searchModeFamily(viewState.draft!.resultMode)
-      ? { ...kept, songQuery, albumQuery } : kept, folderOf);
+    onviewmode(mode, refinementInMode(request, viewState.draft!.resultMode, mode), folderOf);
   }
 
   async function requestRefinement(resetSelection = false): Promise<void> {
-    if (!baseline || !baselineConditions) {
+    if (!configured || !baseline || !baselineConditions) {
       if (resetSelection) window.location.reload();
       return;
     }
@@ -463,20 +462,26 @@
   }
 
   $effect(() => {
+    const { openedView } = viewState;
     const jobId = viewState.job?.jobId ?? null;
     const viewId = viewState.summary?.viewId;
-    if (!jobId || !viewId || configurationJobId === jobId) return;
-    configurationJobId = jobId;
+    if (!viewId || !openedView || configuredView === openedView) return;
+    configuredView = openedView;
     filterEdited = false;
     sortEdited = false;
     const request = ++configurationRequest;
     ++refinementRequest;
-    baseline = null;
-    baselineConditions = null;
-    filterText = '';
+    localRefinementError = null;
+    // Another view of the same search keeps showing what was set until its own definition arrives.
+    if (configuredJobId !== jobId) {
+      configuredJobId = jobId;
+      baseline = null;
+      baselineConditions = null;
+      filterText = '';
+      conditions = createEmptySearchConditions();
+    }
     sort = 'relevance';
     sizeDirection = 'desc';
-    conditions = createEmptySearchConditions();
     lastRequestedFingerprint = null;
     configurationLoading = true;
     configurationError = null;
@@ -504,6 +509,8 @@
       configurationLoading = false;
     }).catch(error => {
       if (request !== configurationRequest) return;
+      baseline = null;
+      baselineConditions = null;
       configurationLoading = false;
       configurationError = error instanceof Error ? error : new Error(String(error));
     });
@@ -511,7 +518,7 @@
 
   $effect(() => {
     const fingerprint = currentFingerprint();
-    if (viewUnavailable || !baseline || !baselineConditions || lastRequestedFingerprint === fingerprint) return;
+    if (viewUnavailable || !configured || lastRequestedFingerprint === fingerprint) return;
     const timer = setTimeout(requestRefinement, projectionFingerprint() === appliedProjectionFingerprint ? 0 : 300);
     return () => clearTimeout(timer);
   });
@@ -921,7 +928,7 @@
   // A results page builds its list a slice per frame when it opens, and again when
   // the text filter gives it other rows, so typing on is never held up. Sorts
   // update the keyed list in place, which reuses the rows they keep.
-  const rendered = progressiveCount(() => viewState.rows.length, 6, () => viewState.summary?.filterText);
+  const rendered = progressiveCount(() => viewState.rows.length, 6, () => `${viewState.openedView} ${viewState.summary?.filterText}`);
   // The folder this view was opened for is its first row; the last view may have been scrolled down.
   let resultsPage: HTMLElement;
   let openedFolder = $derived(viewState.openedFolder);
@@ -1181,7 +1188,7 @@
     <div class="resource-state-notice unavailable" role="alert">
       <span class="resource-state-dot"></span>
       <span class="resource-state-copy"><strong>{configurationError ? 'Result configuration unavailable' : 'Search results could not be updated'}</strong><small>{viewState.refinementError ? 'Previous results are still shown. ' : ''}{(configurationError ?? localRefinementError ?? viewState.refinementError)?.message}</small></span>
-      {#if configurationError}<button class="button" type="button" onclick={() => { configurationJobId = null; }}>Retry</button>
+      {#if configurationError}<button class="button" type="button" onclick={() => { configuredView = null; }}>Retry</button>
       {:else}<button class="button" type="button" onclick={() => requestRefinement()}>Retry</button>{/if}
     </div>
   {/if}
@@ -1199,7 +1206,7 @@
           </label>
           {@render sortDirection('inline')}
         {/if}
-        <button type="button" bind:this={conditionsButton} class:active={conditionsOpen} class="edit-conditions-button" aria-label="Filtering" title="Filtering" aria-expanded={conditionsOpen} disabled={configurationLoading || !baseline} onclick={(event) => { if (conditionsOpen) conditionsOpen = false; else openSettings(event.currentTarget, 'conditions'); }}>
+        <button type="button" bind:this={conditionsButton} class:active={conditionsOpen} class="edit-conditions-button" aria-label="Filtering" title="Filtering" aria-expanded={conditionsOpen} disabled={!configured} onclick={(event) => { if (conditionsOpen) conditionsOpen = false; else openSettings(event.currentTarget, 'conditions'); }}>
           <Icon name="sliders" />
         </button>
       </ResultFilterControl>

@@ -186,10 +186,11 @@ public sealed class SearchViewKernel
     private readonly Dictionary<int, SearchViewProjectedAlbumGroup> visibleAlbumGroups = [];
     private readonly Dictionary<PeerDirectoryIdentity, int> visibleAlbumGroupIdentities = [];
     private readonly HashSet<int> visibleTrackGroupIndexes = [];
-    // What the text filter finds in retrieved folders: album folders holding a match, or in
-    // a file view the matching files, which the first Apply projects ahead of the results.
-    private readonly HashSet<PeerPathKey> retrievedMatches = [];
+    // A text filter also looks in retrieved folders. An album view shows those holding a match; a file
+    // view lists the matching files, which the first Apply projects ahead of the results.
+    private readonly HashSet<PeerPathKey> matchingRetrievedFolders = [];
     private SearchProjectionInput[] unprojectedRetrievedFiles = [];
+    private readonly HashSet<PeerPathKey> projectedRetrievedFiles = [];
     private long publicFileCount;
     private long lockedFileCount;
     private long publicBytes;
@@ -288,13 +289,12 @@ public sealed class SearchViewKernel
         if (filterText == null || retrievedDirectories is not { Count: > 0 })
             return;
         if (albumFolderProjector != null)
-            retrievedMatches.UnionWith(retrievedDirectories
+            matchingRetrievedFolders.UnionWith(retrievedDirectories
                 .Where(directory => directory.Snapshot.Files.Any(file => ContainsFilter(file.Filename)))
                 .Select(directory => new PeerPathKey(directory.Snapshot.Identity.Username, directory.Snapshot.Identity.FolderPath)));
         else if (projectionKind == SearchViewProjectionKind.GenericDirectories)
             unprojectedRetrievedFiles = retrievedDirectories
                 .SelectMany(directory => directory.Inputs(directory.PeerObservation.Sequence - 1))
-                .Where(fileFilter)
                 .DistinctBy(file => new PeerPathKey(file.Username, file.Filename))
                 .ToArray();
     }
@@ -404,7 +404,7 @@ public sealed class SearchViewKernel
                 {
                     if (fileFilter(input))
                         return input.Visibility != SearchResultVisibility.Public
-                            || !retrievedMatches.Contains(new(input.Username, input.Filename));
+                            || !projectedRetrievedFiles.Contains(new(input.Username, input.Filename));
                     if (keepFiltered && input.Visibility == SearchResultVisibility.Public && sorter!.WouldProject(input))
                         (filteredFiles ??= []).Add(input);
                     return false;
@@ -413,8 +413,8 @@ public sealed class SearchViewKernel
                 if (unprojectedRetrievedFiles.Length > 0)
                 {
                     // Only files that pass the conditions stand in for the search's own results.
-                    retrieved = sorter!.AddRangeAndGetProjected(unprojectedRetrievedFiles);
-                    retrievedMatches.UnionWith(retrieved.Select(file => new PeerPathKey(file.Input.Username, file.Input.Filename)));
+                    retrieved = sorter!.AddRangeAndGetProjected(unprojectedRetrievedFiles.Where(Visible));
+                    projectedRetrievedFiles.UnionWith(retrieved.Select(file => new PeerPathKey(file.Input.Username, file.Input.Filename)));
                     unprojectedRetrievedFiles = [];
                 }
                 changed = sorter!.AddRangeAndGetProjected(fresh.Where(Visible));
@@ -483,7 +483,7 @@ public sealed class SearchViewKernel
             || ContainsFilter(folder.FolderPath)
             || (folder.ProjectionFiles ?? throw new InvalidDataException("A search folder has no projection facts."))
                 .Any(file => ContainsFilter(file.Input.Filename))
-            || retrievedMatches.Contains(new(folder.Username, folder.FolderPath));
+            || matchingRetrievedFolders.Contains(new(folder.Username, folder.FolderPath));
 
     private bool MatchesAlbumGroup(SearchViewProjectedAlbumGroup group)
         => filterText == null

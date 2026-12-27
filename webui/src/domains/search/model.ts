@@ -1,4 +1,4 @@
-import type { JobDraft, Schema } from '../../api/types';
+import type { JobDraft, Schema, SearchViewRequest } from '../../api/types';
 import { modeHasField, settingsInMode } from './config-schema';
 
 export type SearchInputMode = 'simple' | 'split';
@@ -157,6 +157,15 @@ const viewModes: Record<SearchModeFamily, readonly SearchResultMode[]> = {
 /** The other modes worth showing a search in, which was started in `searchMode`. */
 export function alternativeViewModes(mode: SearchResultMode, searchMode: SearchResultMode): SearchResultMode[] {
   return viewModes[searchModeFamily(searchMode)].filter(value => value !== mode);
+}
+
+/**
+ * What a view asked for in one mode, for showing its search in another. The order starts over, since each mode has
+ * its own; the query goes along only to the grouped or ungrouped form of the same mode, where its fields mean the same.
+ */
+export function refinementInMode(request: SearchViewRequest, from: SearchResultMode, to: SearchResultMode): Omit<SearchViewRequest, 'kind'> {
+  const { kind: _kind, sortOrder: _sortOrder, songQuery, albumQuery, ...kept } = request;
+  return searchModeFamily(from) === searchModeFamily(to) ? { ...kept, songQuery, albumQuery } : kept;
 }
 
 export function searchModeLabel(mode: SearchResultMode): string {

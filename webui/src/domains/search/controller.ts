@@ -11,7 +11,7 @@ import type {
   SearchViewRequest,
 } from '../../api/types';
 import { sameWireInteger, wireInteger } from '../../api/types';
-import type { SearchDraft } from './model';
+import { searchModeFamily, type SearchDraft } from './model';
 import { DaemonApiError } from '../../api/http';
 import { SearchSelection, selectionCountKey,
   type GroupOption, type SearchSelectionState } from './selection';
@@ -82,6 +82,8 @@ export interface SearchViewState extends SearchSelectionState {
   choiceValidationLoading: boolean;
   choiceValidationError: Error | null;
   retrievals: ReadonlyMap<string, { loading: boolean; error: Error | null }>;
+  /** The view the search was opened in, which refinements replace with others. Opening it again, in any mode, is another. */
+  openedView: string | null;
   /** The folder this view was opened for, which is its first row. */
   openedFolder: string | null;
   directoryFiles: ReadonlyMap<string, DirectoryFilesPage>;
@@ -121,6 +123,7 @@ function initialState(): ViewState {
     choiceValidationLoading: false,
     choiceValidationError: null,
     retrievals: new Map(),
+    openedView: null,
     openedFolder: null,
     directoryFiles: new Map(),
     phase: 'idle',
@@ -170,8 +173,8 @@ export class SearchViewController {
   private generation = 0;
   private refinementGeneration = 0;
   private refinementRequest: AbortController | null = null;
-  /** What the shown view was asked for, when it replaced the search's first one. */
-  private shownRequest: SearchViewRequest | null = null;
+  /** What the shown view was asked for. */
+  shownRequest: SearchViewRequest | null = null;
   private countRequestKey: string | null = null;
   private countRequest: AbortController | null = null;
   private groupOptionsRequest: AbortController | null = null;
@@ -261,6 +264,7 @@ export class SearchViewController {
   }
 
   async open(submitted: SubmittedSearch): Promise<void> {
+    const replaced = this.viewInUse() ? null : this.state.summary?.viewId;
     this.stop();
     this.stopped = false;
     this.pages = [];
@@ -277,16 +281,18 @@ export class SearchViewController {
     for (const ref of this.retrievalRequests.keys())
       if (!this.retrievalInFlight.has(ref)) this.retrievalRequests.delete(ref);
     this.folderOf = submitted.folderOf ?? null;
-    this.shownRequest = null;
+    this.shownRequest = submitted.request ?? null;
     this.state = {
       ...initialState(),
       phase: 'loading',
       job: submitted.job,
+      openedView: submitted.view.viewId,
       draft: { ...submitted.draft },
       summary: submitted.view,
       sortOrder: submitted.view.sortOrder ?? 'Relevance',
     };
     this.emit();
+    if (replaced) this.releaseView(replaced);
     await this.reloadVisiblePages(submitted.view, 1);
     this.startObservation();
     this.schedulePoll();
@@ -330,6 +336,15 @@ export class SearchViewController {
     this.refinementRequest = null;
     this.state = { ...this.state, loadingMore: false };
     this.stopped = true;
+  }
+
+  /** Whether a download or folder retrieval under way may still name the shown view. */
+  private viewInUse(): boolean {
+    return this.state.committing || this.retrievalJobs.size > 0 || this.retrievalInFlight.size > 0;
+  }
+
+  private releaseView(viewId: string): void {
+    if (viewId !== this.state.summary?.viewId) void this.api.releaseSearchView(viewId).catch(() => {});
   }
 
   /** Everything in flight for the view being shown: its updates, pages, counts and choices. */
@@ -402,11 +417,9 @@ export class SearchViewController {
       if (this.refinementRequest === controller) this.refinementRequest = null;
       // Each refinement, as each change of the text filter, is a new view of every
       // result. Release the one it replaced, or itself when it was never shown,
-      // unless a download or folder retrieval under way may still name that view.
+      // unless it may still be named.
       const unused = shown ? previous : created;
-      if (unused && unused !== this.state.summary?.viewId && !this.state.committing
-        && this.retrievalJobs.size === 0 && this.retrievalInFlight.size === 0)
-        void this.api.releaseSearchView(unused).catch(() => {});
+      if (unused && !this.viewInUse()) this.releaseView(unused);
       void this.applyObservedSummary();
     }
   }
@@ -514,7 +527,8 @@ export class SearchViewController {
       for (const ref of completed) {
         if (!this.hasVisibleDirectory(ref)) {
           this.retrievalJobs.delete(ref);
-          refilter ||= Boolean(update.summary.filterText);
+          // Only the views of folders show what is in a retrieved one.
+          refilter ||= Boolean(update.summary.filterText) && searchModeFamily(this.state.draft!.resultMode) !== 'track';
           continue;
         }
         await this.loadDirectoryFiles(ref);
@@ -538,8 +552,8 @@ export class SearchViewController {
       if (this.updateRequest === updateRequest) {
         this.updateRequest = null;
         this.refreshing = null;
-        // The filter was applied before the folder's contents arrived, and may match them.
-        if (refilter && this.shownRequest) void this.refine({ ...this.shownRequest, sortOrder: this.state.sortOrder });
+        // The filter was applied before the folder's contents arrived, and may match them. A view under way has them.
+        if (refilter && this.shownRequest && !this.state.refining) void this.refine({ ...this.shownRequest, sortOrder: this.state.sortOrder });
       }
     });
     return this.refreshing;
@@ -1132,7 +1146,8 @@ export class SearchViewController {
     const { folderOf } = this;
     const [first] = rows;
     const opened = folderOf && !this.state.openedFolder && first?.kind === 'directory'
-      && first.value.username === folderOf.username && folderOf.filename.startsWith(first.value.folderPath) ? first : null;
+      && first.value.username === folderOf.username && folderOf.filename.startsWith(first.value.folderPath)
+      && '\\/'.includes(folderOf.filename[first.value.folderPath.length]!) ? first : null;
     this.state = {
       ...this.state,
       phase: 'ready',

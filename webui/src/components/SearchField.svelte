@@ -127,14 +127,23 @@
   // Split fields are asked separately, so the artist's words rank the artist and the title's the title.
   let completionQuery = $derived(artistField ? { q: value.artist.trim(), artist: null }
     : value.mode === 'split' ? { q: value.title.trim(), artist: value.artist.trim() } : { q: value.query.trim(), artist: null });
+  // Changing the mode never opens the list: unless it showed at the first change, it stays closed
+  // until there is more input or the field is left.
+  let listShown = false;
+  let modeChanged = false;
+  let listedFor: { mode: SearchDraft['resultMode']; active: boolean } | null = null;
   $effect(() => {
-    const kind = completionKind, text = completionText, query = completionQuery, active = engaged;
+    const kind = completionKind, text = completionText, query = completionQuery, active = engaged, mode = value.resultMode;
     completionIndex = restIndex;
     insertOptionsFor = null;
-    completionsClosed = false;
+    if (listedFor && mode !== listedFor.mode) {
+      if (!modeChanged && !listShown) completionsClosed = true;
+      modeChanged = true;
+    } else if (!modeChanged || listedFor?.active && !active) completionsClosed = modeChanged = false;
+    listedFor = { mode, active };
     moreRequest?.abort();
     completionsLoadingMore = false;
-    if (!completionsEnabled || !kind || !active || text.length < 2 || `${kind}\n${text}` === chosenText) {
+    if (!completionsEnabled || !kind || !active || text.length < 2 || `${kind}\n${text}` === chosenText || untrack(() => completionsClosed)) {
       completions = [];
       completionsNext = null;
       completionsLoading = false;
@@ -157,7 +166,11 @@
 
   // The menu opens once there is something to choose: text that matches nothing never shows it.
   let showCompletions = $derived(completions.length > 0 && !completionsClosed && engaged && !suppressed);
-  $effect(() => { showing = showCompletions; });
+  $effect(() => {
+    showing = showCompletions;
+    // The mode menu covers the list without closing it.
+    if (!suppressed) listShown = showCompletions;
+  });
 
   /** Appends the next page, without the releases already listed. */
   function loadMoreCompletions(): void {
@@ -185,8 +198,8 @@
       .finally(() => { if (!request.signal.aborted) completionsLoadingMore = false; });
   }
 
-  // What the last chosen suggestion added to the search settings. Emptying the title (or the
-  // whole query when merged) removes those values, unless they were changed since.
+  // What the last chosen suggestion added to the search settings. Emptying the title (or the whole
+  // query when merged) or choosing another removes those values, unless they were changed since.
   let inserted: { expectedLength?: number; lengthTolerance?: number; minTrackCount?: number; maxTrackCount?: number } | null = null;
   // Drops the length tolerance the suggestion set, if it still has that value.
   function withoutInsertedTolerance<T extends { lengthTolerance?: number | null }>(conditions: T | null | undefined, added?: number): T | null | undefined {
@@ -194,26 +207,27 @@
     const { lengthTolerance: _, ...rest } = conditions;
     return Object.keys(rest).length ? rest as T : undefined;
   }
+  function withoutInserted(draft: SearchDraft): SearchDraft {
+    if (!inserted) return draft;
+    const added = inserted;
+    inserted = null;
+    const next: SearchDraft = { ...draft };
+    if (added.expectedLength != null && next.expectedLength === added.expectedLength) next.expectedLength = undefined;
+    const settings = { ...next.searchSettings };
+    settings.necessaryCond = withoutInsertedTolerance(settings.necessaryCond, added.lengthTolerance);
+    settings.preferredCond = withoutInsertedTolerance(settings.preferredCond, added.lengthTolerance);
+    const folder = { ...settings.necessaryFolderCond };
+    if (added.minTrackCount != null && folder.minTrackCount === added.minTrackCount) delete folder.minTrackCount;
+    if (added.maxTrackCount != null && folder.maxTrackCount === added.maxTrackCount) delete folder.maxTrackCount;
+    settings.necessaryFolderCond = Object.keys(folder).length ? folder : undefined;
+    const kept = Object.fromEntries(Object.entries(settings).filter(([, entry]) => entry !== undefined));
+    next.searchSettings = Object.keys(kept).length ? kept : undefined;
+    return next;
+  }
   $effect(() => {
     // Read the text first: an effect only reruns for what it read.
     const empty = value.mode === 'split' ? !value.title.trim() : !value.query.trim();
-    if (!empty || !inserted) return;
-    const added = inserted;
-    inserted = null;
-    untrack(() => {
-      const next: SearchDraft = { ...value };
-      if (added.expectedLength != null && next.expectedLength === added.expectedLength) next.expectedLength = undefined;
-      const settings = { ...next.searchSettings };
-      settings.necessaryCond = withoutInsertedTolerance(settings.necessaryCond, added.lengthTolerance);
-      settings.preferredCond = withoutInsertedTolerance(settings.preferredCond, added.lengthTolerance);
-      const folder = { ...settings.necessaryFolderCond };
-      if (added.minTrackCount != null && folder.minTrackCount === added.minTrackCount) delete folder.minTrackCount;
-      if (added.maxTrackCount != null && folder.maxTrackCount === added.maxTrackCount) delete folder.maxTrackCount;
-      settings.necessaryFolderCond = Object.keys(folder).length ? folder : undefined;
-      const kept = Object.fromEntries(Object.entries(settings).filter(([, entry]) => entry !== undefined));
-      next.searchSettings = Object.keys(kept).length ? kept : undefined;
-      onchange(next);
-    });
+    if (empty && inserted) untrack(() => onchange(withoutInserted(value)));
   });
 
   /** What tells releases apart at a glance: the year, a track's album, what kind of album it is, and a track's length or an album's track count. */
@@ -254,7 +268,7 @@
       ...(various ? [] : [{ option: 'artist' as const, text: item.artist, detail: 'Insert artist only', icon: 'user' as const, shortcut: 'Tab' }]),
       { option: 'title', text: item.title, detail: album ? 'Insert album title only' : 'Insert track title only', icon: album ? 'album' : 'track', shortcut: 'Shift+Tab' },
       ...(bounded ? [{ option: 'unbounded' as const, text: both(item.title),
-        detail: album ? 'Insert without track counts' : 'Insert without length', icon: album ? 'album' as const : 'track' as const }] : []),
+        detail: album ? 'Insert without track counts' : 'Insert without length', icon: album ? 'album' as const : 'track' as const, shortcut: 'Shift+Enter' }] : []),
       ...(!album && item.album ? [{ option: 'album' as const, text: both(item.album, albumArtist(item)), detail: 'Insert its album, as an album search', icon: 'album' as const }] : []),
       { option: 'download', text: both(item.title), detail: 'Insert and download automatically', icon: 'fast-forward', shortcut: 'Ctrl+Enter' },
     ];
@@ -302,11 +316,13 @@
 
   function insertCompletion(item: Schema<'SearchCompletionDto'>, option?: InsertOption): Promise<void> {
     insertOptionsFor = null;
+    modeChanged = false;
     if (option === 'artist') {
       chooseCompletionArtist(item);
       return Promise.resolve();
     }
     completions = [];
+    listShown = false;
     if (!item.title) {
       chosenText = `${completionKind}\n${item.artist.trim()}`;
       if (value.mode !== 'split') {
@@ -327,7 +343,7 @@
     const resultMode = option === 'album' ? searchModeFor('album', isGroupSearchMode(value.resultMode)) : value.resultMode;
     const bounded = option !== 'unbounded';
     chosenText = `${titleKind(resultMode)}\n${[artist.trim(), title.trim()].filter(Boolean).join(' ')}`;
-    const next: SearchDraft = { ...draftInMode(editableSearchDraft(value), resultMode), mode: 'split', query: '', artist, title };
+    const next: SearchDraft = { ...draftInMode(editableSearchDraft(withoutInserted(value)), resultMode), mode: 'split', query: '', artist, title };
     inserted = {};
     if (bounded && family(resultMode) === 'track' && item.length) {
       // Rips and releases differ by a second or two from the catalogue's length, and common
@@ -514,15 +530,15 @@
     }
     // The rows still showing answer the previous text, and the resting highlight is on the first
     // of them: Enter waits for the rows of what was typed.
-    if (showCompletions && highlightFirst && completionsLoading && event.key === 'Enter' && !event.altKey && !event.metaKey && !event.shiftKey) {
+    if (showCompletions && highlightFirst && completionsLoading && event.key === 'Enter' && !event.altKey && !event.metaKey) {
       event.preventDefault();
       return;
     }
-    // Ctrl+Enter on a suggestion inserts it and downloads, as it does for typed text.
-    if (showCompletions && event.key === 'Enter' && event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey
+    // Ctrl+Enter on a suggestion inserts it and downloads, as it does for typed text. Shift leaves out its track counts or length.
+    if (showCompletions && event.key === 'Enter' && (event.ctrlKey || event.shiftKey) && !event.altKey && !event.metaKey
       && completionIndex >= 0 && completionIndex < completions.length) {
       event.preventDefault();
-      chooseCompletion(completions[completionIndex]!, undefined, true);
+      chooseCompletion(completions[completionIndex]!, event.shiftKey ? 'unbounded' : undefined, event.ctrlKey);
       return;
     }
     if (showCompletions && completions.length > 0 && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
@@ -684,7 +700,7 @@
         oncopy={copyBothFields} oncut={copyBothFields} onbeforeinput={editBothFields}
         onpointerdown={(event) => { if (event.button !== 2) bothFieldsSelected = false; }}
         onfocusout={(event) => { /* Not when the window loses focus. */ if (document.activeElement !== event.target) bothFieldsSelected = false; }}
-        oninput={() => { chosenText = ''; bothFieldsSelected = false; }}
+        oninput={() => { chosenText = ''; modeChanged = false; bothFieldsSelected = false; }}
         onfocusin={(event) => { const focused = (event.target as HTMLElement).id; if (focused === `${id}-artist` || focused === `${id}-title`) splitField = focused === `${id}-artist` ? 'artist' : 'title'; }}>
         {#if value.mode === 'simple'}
           <input id={`${id}-simple`} value={value.query} disabled={busy} {placeholder} autocomplete="off" spellcheck="false" aria-label={placeholder.replace('…', '')} oninput={handleInput} onkeydown={keydown} />

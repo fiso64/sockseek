@@ -788,7 +788,7 @@ public sealed class SearchViewCoordinator : IHostedService, IAsyncDisposable
         if (removals == checkedJobRemovals) return;
         try
         {
-            foreach (Guid sourceJobId in Cache.ObservedSources)
+            foreach (Guid sourceJobId in Cache.SearchesWithRetrievedFolders)
             {
                 if (supervisor.GetSearchViewSource(sourceJobId) != null) continue;
                 PersistedSearchMetadata? metadata = persistence.SearchHistory is { } history

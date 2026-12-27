@@ -42,6 +42,7 @@ export const shortcuts = {
   automaticDownload: { keys: ['Ctrl+Enter'], description: 'Run an automatic download of the search or the highlighted suggestion' },
   suggestionInsert: { keys: ['→'], description: 'Show the ways to insert the highlighted suggestion' },
   suggestionArtist: { keys: ['Tab', 'Shift+Tab'], description: 'Insert only the highlighted suggestion’s artist, or only its title' },
+  suggestionUnbounded: { keys: ['Shift+Enter'], description: 'Insert the highlighted suggestion without its track count or length' },
 
   listMove: { keys: ['↑', '↓'], description: 'Move through results, share trees and lists' },
   listExpand: { keys: ['←', '→'], description: 'Collapse or expand the current folder or group' },
@@ -59,7 +60,7 @@ export type ShortcutId = keyof typeof shortcuts;
 export const shortcutGroups: { title: string; ids: ShortcutId[] }[] = [
   { title: 'Anywhere', ids: ['focusSearch', 'focusFilter', 'openPage'] },
   { title: 'Search bar', ids: ['changeSearchMode', 'automaticDownload', 'splitFields', 'selectBothFields', 'mergeFields',
-    'suggestionInsert', 'suggestionArtist'] },
+    'suggestionInsert', 'suggestionArtist', 'suggestionUnbounded'] },
   { title: 'Results and lists', ids: ['listMove', 'listExpand', 'listSelect', 'listRange', 'retrieveFolders'] },
   { title: 'Actions', ids: ['downloadSelection', 'dialogAction', 'sendMessage'] },
 ];

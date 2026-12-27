@@ -223,6 +223,8 @@ describe('Search View request isolation', () => {
       expect(controller.current().summary?.viewId).toBe('replacement');
       expect(controller.current().selectionRefs.size).toBe(0);
       expect(controller.selectedCount()).toBe(0);
+      await open(controller, 'next');
+      expect(releases).toEqual(['replacement', 'source', 'replacement']);
     } finally { controller.stop(); }
   });
 
@@ -808,11 +810,12 @@ describe('Search View request isolation', () => {
     } finally { controller.stop(); }
   });
 
-  it('observes a retrieval across view replacement without an old-view spinner, then filters its contents', async () => {
+  it.each([false, true])('observes a retrieval across view replacement without an old-view spinner, then filters its contents (typing: %s)', async typing => {
     const directory = directorySummary('old-folder');
     const refinements: unknown[] = [];
     let jobReads = 0;
     let terminal = false;
+    let ready = Promise.resolve();
     class Api extends DaemonApiClient {
       override async getSearchViewDirectories(id: string) {
         return { revision: summary(id), items: id === 'old-view' ? [directory] : [], nextCursor: null };
@@ -825,6 +828,7 @@ describe('Search View request isolation', () => {
       override async getSearchViewUpdate(id: string) { return { summary: { ...summary(id), filterText: 'other' }, hasNewRevision: false }; }
       override async createSearchView(_jobId: string, request: Parameters<DaemonApiClient['createSearchView']>[1]) {
         refinements.push(request);
+        await ready;
         return summary('new-view');
       }
     }
@@ -843,6 +847,18 @@ describe('Search View request isolation', () => {
       expect(jobReads).toBe(2);
       expect(refinements).toHaveLength(1);
       terminal = true;
+      if (typing) {
+        // A filter typed meanwhile is not replaced by the last one.
+        let answer = () => {};
+        ready = new Promise(resolve => answer = resolve);
+        const refreshed = controller.refresh();
+        const typed = controller.refine({ kind: 'GenericDirectories', filterText: 'newer' });
+        await refreshed;
+        answer();
+        expect(await typed).toBe(true);
+        expect(refinements.slice(1)).toMatchObject([{ filterText: 'newer' }]);
+        return;
+      }
       await controller.refresh();
       expect(controller.current().retrievals.size).toBe(0);
       expect(jobReads).toBe(3);
@@ -859,7 +875,7 @@ describe('Search View request isolation', () => {
     class Api extends DaemonApiClient {
       override async getSearchViewDirectories(id: string, ...request: unknown[]) {
         expect(request.at(-1)).toBe('found-file');
-        return { revision: summary(id), items: [...listed ? [directorySummary('album', 'Music/Album')] : [], directorySummary('other', 'Music/Other')], nextCursor: null };
+        return { revision: summary(id), items: [...listed ? [directorySummary('album', 'Music/Album')] : [], directorySummary('other', 'Music/Alb')], nextCursor: null };
       }
       override async getSearchViewUpdate(id: string) { return { summary: summary(id), hasNewRevision: true }; }
       override async retrieveSearchViewDirectory(...request: Parameters<DaemonApiClient['retrieveSearchViewDirectory']>) {

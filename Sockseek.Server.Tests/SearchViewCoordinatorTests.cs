@@ -868,11 +868,19 @@ public sealed class SearchViewCoordinatorTests
                 var folders = await CreateAndObserveAsync(views, source.JobId, new(SearchViewProjectionKind.AlbumDirectories));
                 var listed = views.GetDirectories(folders.ViewId, folders.Revision, null, 10, cancellationToken: CancellationToken.None)!.Items;
                 var picked = listed.Single(folder => folder.FolderPath == @"Artist\Album Beta");
-                // The folder of a given file is listed before the others, and not again at its own place.
+                // The folder of a given file is listed before the others, and not again at its own place on a later page.
                 foreach (var lead in listed)
-                    CollectionAssert.AreEqual(listed.OrderByDescending(folder => folder == lead).Select(folder => folder.Ref).ToArray(),
-                        views.GetDirectories(folders.ViewId, folders.Revision, null, 10, firstWithFile: lead.BestChild.Ref, cancellationToken: CancellationToken.None)!
-                            .Items.Select(folder => folder.Ref).ToArray());
+                {
+                    var paged = new List<string>();
+                    string? cursor = null;
+                    do
+                    {
+                        var page = views.GetDirectories(folders.ViewId, folders.Revision, cursor, 1, firstWithFile: lead.BestChild.Ref, cancellationToken: CancellationToken.None)!;
+                        paged.AddRange(page.Items.Select(folder => folder.Ref));
+                        cursor = page.NextCursor;
+                    } while (cursor != null);
+                    CollectionAssert.AreEqual(listed.OrderByDescending(folder => folder == lead).Select(folder => folder.Ref).ToArray(), paged);
+                }
                 var direct = (await views.Selections.CommitSelectionAsync(folders.ViewId,
                     new(folders.Revision, new(RefSelectionMode.Only, [picked.Ref]), Guid.NewGuid()), CancellationToken.None))!;
                 accepted = await app.Services.GetRequiredService<PersistenceCoordinator>().Submissions!

@@ -1084,14 +1084,28 @@ test('opens the full folder of a found track as an album, loading in every view 
   const folder = page.locator('.folder-item-card').filter({ hasText: 'Second' });
   await expect(page.locator('.folder-item-card').first()).toContainText('Second');
   await expect(folder.locator('.folder-contents-state.retrieving')).toBeVisible();
+  // A filter applies to the view that shows, and goes along to the others and back.
+  const cards = page.locator('.folder-item-card, .file-item-card');
+  const filter = page.getByRole('textbox', { name: 'Filter search results', exact: true });
+  const filtered = async () => {
+    await expect(filter).toHaveValue('second');
+    await expect(cards.filter({ hasNotText: 'Second' })).toHaveCount(0);
+    await expect(cards.filter({ hasText: 'Second' })).not.toHaveCount(0);
+  };
+  await expect(cards.filter({ hasNotText: 'Second' })).not.toHaveCount(0);
+  await filter.fill('second');
+  await filtered();
   for (const mode of ['track', 'album']) {
     await page.getByTestId('view-as').click();
     await page.locator(`[data-action="view-as-${mode}"]`).click();
     await expect(folder.locator('.folder-contents-state.retrieving')).toHaveCount(mode === 'album' ? 1 : 0);
+    await filtered();
   }
   await expect(page.locator('.folder-contents-state')).toHaveCount(1);
   // The track's menu leads there as well.
   await page.goBack();
+  await expect(page.locator('.file-item-card')).not.toHaveCount(0);
+  await filtered();
   await page.locator('.file-item-card').filter({ hasText: 'Second' }).filter({ hasText: 'Intro' }).click({ button: 'right' });
   await page.getByTestId('open-folder').click();
   await expect(folder.locator('.folder-contents-state.retrieving')).toBeVisible();
@@ -1333,6 +1347,11 @@ test('fills in a chosen album suggestion with its track counts', async ({ page, 
   await expect(page.locator('#global-search-artist')).toHaveValue('Radiohead');
   await expect(title).toHaveValue('');
   await expect(title).toBeFocused();
+  // The suggestions go on with that artist, also in another mode.
+  await title.press('Shift+ArrowUp');
+  await expect(list).toContainText('Get Lucky');
+  await title.press('Shift+ArrowDown');
+  await expect(list.getByRole('option')).toHaveCount(3);
   // Right opens a suggestion's other ways to insert it, and Left goes back.
   const customized = page.getByTestId('search-config-toggle').locator('.settings-disclosure-customized');
   await title.fill('ok');
@@ -1347,19 +1366,36 @@ test('fills in a chosen album suggestion with its track counts', async ({ page, 
   await expect(page.locator('#global-search-artist')).toHaveValue('');
   await expect(title).toHaveValue('OK Computer');
   await expect(customized).toBeVisible();
-  // The chevron opens them too: artist and title without the track counts.
-  await title.fill('');
-  await expect(customized).toHaveCount(0);
+  // Shift+Enter inserts artist and title without the track counts, and without those of the last choice.
   await title.fill('ok');
   await expect(list.getByRole('option')).toHaveCount(3);
-  await list.locator('[data-action="search-completion-options"]').first().click();
-  await list.locator('[data-action="search-completion-insert-unbounded"]').click();
+  await title.press('ArrowDown');
+  await title.press('Shift+Enter');
   await expect(page.locator('#global-search-artist')).toHaveValue('Radiohead');
   await expect(title).toHaveValue('OK Computer');
   await expect(customized).toHaveCount(0);
-  // A track's album becomes an album search by the album's own artist, with its track counts.
-  await title.fill('');
+  // Another mode does not open the suggestions again after a choice or Escape, until more is typed.
+  const askedBefore = asked.length;
+  for (const key of ['ArrowUp', 'ArrowDown']) await title.press(key);
+  await expect(page.getByRole('button', { name: /Search result mode: Album Search/ })).toBeVisible();
+  await title.fill('kid');
+  await expect(list.getByRole('option')).toHaveCount(3);
+  await title.press('Escape');
   await chooseSearchMode(page, 'Track Search');
+  await chooseSearchMode(page, 'Album Search');
+  await expect(list).toHaveCount(0);
+  expect(asked.slice(askedBefore)).toEqual(['kid']);
+  // Suggestions that show stay open, also past File Search, which has none.
+  await title.fill('kid a');
+  await expect(list.getByRole('option')).toHaveCount(3);
+  await title.press('Shift+ArrowUp');
+  await expect(list).toContainText('Get Lucky');
+  await title.press('Shift+ArrowUp');
+  await expect(list).toHaveCount(0);
+  await page.locator('#global-search-simple').press('Shift+ArrowDown');
+  await expect(list).toContainText('Get Lucky');
+  // The chevron opens the ways to insert too. A track's album becomes an album search by the album's own artist, with its track counts.
+  await page.locator('#global-search-simple').press('Alt+s');
   await title.fill('lucky');
   await list.locator('[data-action="search-completion-options"]').first().click();
   await list.locator('[data-action="search-completion-insert-album"]').click();

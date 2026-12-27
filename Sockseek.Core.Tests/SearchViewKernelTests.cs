@@ -255,7 +255,7 @@ public sealed class SearchViewKernelTests
             MinGroupShares = 1,
         };
         SearchProjectionInput hit = Input(1, "Peer", @"ELO\Time\01. Twilight.flac", 900, SearchResultVisibility.Public);
-        string[] retrieved = [hit.Filename, @"ELO\Time\02. Target.flac", @"ELO\Time\03. Target (Demo).flac"];
+        string[] retrieved = [hit.Filename, @"ELO\Time\02. Target.flac", @"ELO\Time\03. Target (Demo).flac", @"ELO\Time\04. Ticket.flac"];
         var kernel = new SearchViewKernel(new SearchViewProjectionDefinition(kind, new SongQuery { Artist = "ELO" },
                 new AlbumQuery { Artist = "ELO", Album = "Time" }, IncludeFullResults: true, FilterText: "target"),
             settings, retrievedDirectories: [new(new PeerDirectorySnapshot(new("Peer", @"ELO\Time"),
@@ -267,9 +267,12 @@ public sealed class SearchViewKernelTests
             shown.ChangedDirectories!.Select(folder => folder.Directory.Username).ToArray());
         // An album stays whole and its view adds what was retrieved. A file view lists the matching files.
         bool files = kind == SearchViewProjectionKind.GenericDirectories;
-        CollectionAssert.AreEquivalent(files ? retrieved[1..] : [hit.Filename],
+        CollectionAssert.AreEquivalent(files ? retrieved[1..3] : [hit.Filename],
             shown.ChangedFiles.Where(file => file.Input.Username == "Peer").Select(file => file.Input.Filename).ToArray());
         Assert.AreEqual(2L, shown.Counters.PublicFileCount, "Retrieved files are not search results.");
+        if (files)
+            CollectionAssert.IsSubsetOf(new[] { retrieved[0], retrieved[3] }, shown.FilteredFiles!.Select(file => file.Filename).ToArray(),
+                "What the filter hides of a retrieved folder is known, as it is of a result.");
 
         kernel.Apply([Input(3, "Peer", retrieved[1], 900, SearchResultVisibility.Public)], 3, true);
         if (files)

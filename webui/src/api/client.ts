@@ -41,6 +41,8 @@ export interface SubmittedSearch {
   job: JobSummaryDto;
   view: SearchViewSummaryDto;
   draft: SearchDraft;
+  /** What the view was asked for. */
+  request?: SearchViewRequest;
   /** A found file whose folder is to be shown first and read from its peer. */
   folderOf?: Schema<'SearchViewFileDto'>;
 }
@@ -163,7 +165,7 @@ export class DaemonApiClient {
         : null,
     };
     const view = await this.createSearchView(job.jobId, create, signal);
-    return { job, view, draft: { ...draft } };
+    return { job, view, request: create, draft: { ...draft } };
   }
 
   createSearchView(jobId: string, request: SearchViewRequest = {}, signal?: AbortSignal): Promise<SearchViewSummaryDto> {
@@ -189,11 +191,9 @@ export class DaemonApiClient {
     const detail = knownDetail ?? await this.getJob(job.jobId, signal);
     // Any search can be viewed in any mode, under its own stored conditions.
     const mode = requestedMode ?? resultsMode(detail.summary);
-    const view = await this.createSearchView(job.jobId, {
-      ...refinement,
-      kind: mode ? searchViewKind(mode) : undefined,
-    }, signal);
-    return { job: detail.summary, view, draft: searchDraftFromDetail(detail, view.kind) };
+    const request: SearchViewRequest = { ...refinement, kind: mode ? searchViewKind(mode) : undefined };
+    const view = await this.createSearchView(job.jobId, request, signal);
+    return { job: detail.summary, view, request, draft: searchDraftFromDetail(detail, view.kind) };
   }
 
   async rerunSearch(job: JobSummaryDto, view: SearchViewSummaryDto, signal?: AbortSignal): Promise<SubmittedSearch> {
@@ -209,8 +209,9 @@ export class DaemonApiClient {
     if (!rerun.jobId || rerun.display.kind !== 'Search') {
       throw new Error('The daemon did not return a replayed search job.');
     }
-    const nextView = await this.createSearchView(rerun.jobId, { kind: view.kind }, signal);
-    return { job: rerun, view: nextView, draft: searchDraftFromDetail(detail, nextView.kind) };
+    const request: SearchViewRequest = { kind: view.kind };
+    const nextView = await this.createSearchView(rerun.jobId, request, signal);
+    return { job: rerun, view: nextView, request, draft: searchDraftFromDetail(detail, nextView.kind) };
   }
 
   cancelJob(jobId: string, signal?: AbortSignal): Promise<void> {

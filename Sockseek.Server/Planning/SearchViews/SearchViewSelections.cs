@@ -864,8 +864,8 @@ public sealed class SearchViewSelections
             { IsFullyRetrieved = directory.IsFullyRetrieved };
             return (new AlbumJob(query)
             {
-                // A search that names no album, such as a track search viewed as albums, would
-                // leave only the artist to call the download by.
+                // The query's text stands for the download in logs and {item-name}. Without an album,
+                // as in a track search viewed as albums, it is the artist alone or empty.
                 ItemName = query.Album.Length == 0 && folder.FolderPath.Length > 0
                     ? Utils.GetBaseNameSlsk(folder.FolderPath) : null,
                 ResolvedTarget = folder,

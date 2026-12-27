@@ -40,6 +40,12 @@
   onMount(focus);
   const text = (draft: SearchDraft) => (draft.mode === 'split' ? draft.artist + draft.title : draft.query).trim();
 
+  /** A track suggestion can put in its album, which is another kind. */
+  function change(next: SearchDraft): void {
+    typed = next;
+    if (next.resultMode !== mode) onmode(next.resultMode as Mode);
+  }
+
   function choose(next: string): void {
     if (next === 'more') onmore(text(value) ? newJobStartFromSearch(value) : null);
     else onmode(next as Mode);
@@ -84,7 +90,7 @@
       <ModeIconToggle value={mode} options={modes} ariaLabel="What to add" onchange={choose} bind:open={menuOpen}
         onfocussearch={focus} />
       <SearchField id="wishlist-add" {value} placeholder={mode === 'album' ? 'Add an album…' : 'Add a track…'} {searchCompletions}
-        {engaged} suppressed={menuOpen} busy={disabled} picker compact commitOnChoose oncancel={onclose} onchange={(next) => (typed = next)} ondownload={add} onkeydown={keydown} />
+        {engaged} suppressed={menuOpen} busy={disabled} picker compact commitOnChoose oncancel={onclose} onchange={change} ondownload={add} onkeydown={keydown} />
     </div>
     <SearchSettingsButton bind:this={settings} draft={value} busy={disabled} anchored bind:open={settingsOpen} bind:error={settingsError}
       onchange={(next) => (typed = next)} />

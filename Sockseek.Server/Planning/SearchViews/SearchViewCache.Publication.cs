@@ -97,7 +97,7 @@ public sealed partial class SearchViewCache
         => observations.TryGetValue(sourceJobId, out var directories) ? [.. directories.Values] : [];
 
     /// <summary>The searches with retrieved folders.</summary>
-    internal ICollection<Guid> ObservedSources => observations.Keys;
+    internal ICollection<Guid> SearchesWithRetrievedFolders => observations.Keys;
 
     /// <summary>Drops the folders retrieved from a search that was deleted.</summary>
     public void ForgetDirectoryObservations(Guid sourceJobId) => observations.TryRemove(sourceJobId, out _);

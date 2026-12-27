@@ -35,7 +35,7 @@
   import { type JobSummaryDto, type Schema, type SearchViewRequest } from './api/types';
   import { SearchViewController, type SearchViewState } from './domains/search/controller';
   import { selectedSearchCount as countSearchSelection } from './domains/search/selection';
-  import { draftInMode, emptySearchDraft, networkQuery, parseSearchResultMode, type SearchDraft, type SearchResultMode } from './domains/search/model';
+  import { draftInMode, emptySearchDraft, networkQuery, parseSearchResultMode, refinementInMode, type SearchDraft, type SearchResultMode } from './domains/search/model';
   import { pageSettings } from './lib/page-settings.svelte';
   import { canReplaySearch } from './domains/search/replay';
   import type { DownloadsView, PageId, UserLinkActions } from './app/navigation';
@@ -259,7 +259,13 @@
         else if (searchState.job?.jobId === jobId && searchState.draft && (!results || results === searchState.draft.resultMode)) {
           rememberTab(tabOf(searchState.job));
           renderCachedAfterPaint();
-        } else void openJob(jobId, origin);
+        } else {
+          // Going back to another view of the search keeps what was set in the last, as switching to it does.
+          const { shownRequest } = searchController;
+          const refinement = results && shownRequest && searchState.job?.jobId === jobId && searchState.draft
+            ? refinementInMode(shownRequest, searchState.draft.resultMode, results) : undefined;
+          void openJob(jobId, origin, { refinement });
+        }
         return;
       }
       case 'searches':
