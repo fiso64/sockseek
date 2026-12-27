@@ -39,6 +39,7 @@ Notable changes in each Sockseek release. The format follows [Keep a Changelog](
 - Fix `--input-type soulseek-link` crashing.
 - Fix downloads getting stuck at 100% CPU while checking for albums you already have. #238
 - Fix `write-playlist` creating a second playlist named after the input file or link.
+- Fix the search results filter not finding files that were added by retrieving a full folder.
 - Various small fixes to wishlists and the web interface.
 
 ## [4.0.0] - 2026-12-22

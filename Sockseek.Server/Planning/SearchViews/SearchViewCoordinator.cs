@@ -92,6 +92,7 @@ public sealed class SearchViewCoordinator : IHostedService, IAsyncDisposable
     private readonly CancellationTokenSource lifetime = new();
     internal SearchViewCache Cache { get; }
     private readonly RecentSearchResults recentResults;
+    private long checkedJobRemovals;
     private Task? worker;
     private int disposed;
 
@@ -281,10 +282,11 @@ public sealed class SearchViewCoordinator : IHostedService, IAsyncDisposable
         viewDefinition.ResolveSettings(settings);
 
         SearchViewInfo stored = repository.Create(sourceJobId, viewDefinition, cancellationToken: cancellationToken);
+        var retrieved = repository.GetDirectoryObservations(sourceJobId);
         var runtime = new RuntimeView(
-            stored, source, projection, settings, workflowPeerFailureCounts, clock.GetUtcNow(),
+            stored, source, projection, settings, workflowPeerFailureCounts, retrieved, clock.GetUtcNow(),
             new SearchViewKernel(projection, settings, workflowPeerFailureCounts,
-                retainProjectedRows: false, deduplicateInputs: false));
+                retainProjectedRows: false, deduplicateInputs: false, retrievedDirectories: retrieved));
         if (!runtimes.TryAdd(stored.Id, runtime))
             throw new InvalidOperationException("The search view already exists in runtime state.");
         Schedule(stored.Id);
@@ -549,27 +551,15 @@ public sealed class SearchViewCoordinator : IHostedService, IAsyncDisposable
     private bool ReplayDirectoryObservations(Guid viewId, CancellationToken cancellationToken)
     {
         SearchViewCache repository = Cache;
-        using IEnumerator<SearchDirectoryObservationTarget> targets = repository.ReadUnappliedDirectoryObservations(viewId, cancellationToken)
-            .GetEnumerator();
-        if (!targets.MoveNext())
-            return false;
-        SearchViewInfo? view = repository.Get(viewId, cancellationToken);
-        if (view == null)
-            return false;
-        Guid sourceJobId = view.SourceJobId;
         bool changed = false;
-        do
+        foreach (SearchDirectoryObservation observation in repository.ReadUnappliedDirectoryObservations(viewId, cancellationToken))
         {
-            SearchDirectoryObservationTarget target = targets.Current;
             try
             {
-                SearchDirectoryObservation? observation = repository.GetDirectoryObservation(sourceJobId, target.Identity, cancellationToken);
-                if (observation == null || observation.Id != target.ObservationId)
-                    continue;
-                view = repository.Get(viewId, cancellationToken);
+                SearchViewInfo? view = repository.Get(viewId, cancellationToken);
                 if (view == null)
                     return changed;
-                bool newerSourceFile = repository.GetSnapshot(viewId, view.Revision, cancellationToken)?.HasNewerDirectorySourceFile(target.DirectoryRef, observation.SourceRevision, cancellationToken) == true;
+                bool newerSourceFile = repository.GetSnapshot(viewId, view.Revision, cancellationToken)?.HasNewerDirectorySourceFile(observation.DirectoryRef, observation.SourceRevision, cancellationToken) == true;
                 PeerDirectorySnapshot snapshot = newerSourceFile && observation.Snapshot.IsComplete
                     ? new PeerDirectorySnapshot(
                         observation.Snapshot.Identity,
@@ -581,7 +571,7 @@ public sealed class SearchViewCoordinator : IHostedService, IAsyncDisposable
                     observation.PeerObservation,
                     view.ConsumedSequence,
                     view.Definition);
-                SearchViewDirectoryPublishResult published = repository.PublishRetrievedDirectory(viewId, target.DirectoryRef, snapshot, projected, observation.PeerObservation, cancellationToken, existingObservationId: observation.Id);
+                SearchViewDirectoryPublishResult published = repository.PublishRetrievedDirectory(viewId, observation.DirectoryRef, snapshot, projected, observation.PeerObservation, cancellationToken, existingObservationId: observation.Id);
                 if (published.View.Revision > view.Revision)
                 {
                     changed = true;
@@ -595,11 +585,11 @@ public sealed class SearchViewCoordinator : IHostedService, IAsyncDisposable
             }
             catch (Exception exception)
             {
-                if (replayFailureLogged.TryAdd((viewId, target.ObservationId), 0))
+                if (replayFailureLogged.TryAdd((viewId, observation.Id), 0))
                     ServerLogMessages.SearchViewRetrievalReplayFailed(
-                        logger, exception, viewId, target.ObservationId);
+                        logger, exception, viewId, observation.Id);
             }
-        } while (targets.MoveNext());
+        }
         return changed;
     }
 
@@ -696,6 +686,7 @@ public sealed class SearchViewCoordinator : IHostedService, IAsyncDisposable
                 if (viewId == Guid.Empty)
                 {
                     ReleaseIdleKernels();
+                    await ForgetDeletedSearchesAsync(cancellationToken).ConfigureAwait(false);
                     continue;
                 }
                 if (!explicitlyRequested && !Cache.IsObserved(viewId)) continue;
@@ -790,6 +781,29 @@ public sealed class SearchViewCoordinator : IHostedService, IAsyncDisposable
             if (!Cache.IsActive(key.ViewId)) replayFailureLogged.TryRemove(key, out _);
     }
 
+    /// <summary>Drops the retrieved folders of searches that jobs were deleted or pruned with since the last look.</summary>
+    internal async Task ForgetDeletedSearchesAsync(CancellationToken cancellationToken)
+    {
+        long removals = persistence.JobRemovalVersion;
+        if (removals == checkedJobRemovals) return;
+        try
+        {
+            foreach (Guid sourceJobId in Cache.ObservedSources)
+            {
+                if (supervisor.GetSearchViewSource(sourceJobId) != null) continue;
+                PersistedSearchMetadata? metadata = persistence.SearchHistory is { } history
+                    ? await history.GetMetadataAsync(sourceJobId, cancellationToken).ConfigureAwait(false) : null;
+                if (metadata is null or { ResultPersistenceState: "Pruned" }) Cache.ForgetDirectoryObservations(sourceJobId);
+            }
+            checkedJobRemovals = removals;
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            // Nothing is lost but memory; the next cleanup looks again.
+            logger.LogDebug(exception, "Could not check which searches with retrieved folders were deleted");
+        }
+    }
+
     private void RequestAdvance(SearchViewInfo view)
     {
         if (NeedsAdvance(view)) Schedule(view.Id);
@@ -814,7 +828,7 @@ public sealed class SearchViewCoordinator : IHostedService, IAsyncDisposable
                 return;
             }
             runtime.Kernel = await RebuildKernelAsync(runtime.Source, runtime.Projection,
-                runtime.Settings, stored, cancellationToken, runtime.PeerFailureCounts).ConfigureAwait(false);
+                runtime.Settings, stored, cancellationToken, runtime.PeerFailureCounts, runtime.Retrieved).ConfigureAwait(false);
         }
         SearchViewKernel kernel = runtime.Kernel;
         // Catch-up never depends on a client poll. Coalesce sparse live arrivals
@@ -987,7 +1001,8 @@ public sealed class SearchViewCoordinator : IHostedService, IAsyncDisposable
         SearchSettings settings = stored.Definition.ResolveSettings();
         IReadOnlyDictionary<string, int> peerFailures = supervisor.GetSearchViewSource(stored.SourceJobId)?.PeerFailureCounts
             ?? new Dictionary<string, int>(StringComparer.Ordinal);
-        var runtime = new RuntimeView(stored, source, projection, settings, peerFailures, clock.GetUtcNow());
+        var runtime = new RuntimeView(stored, source, projection, settings, peerFailures,
+            repository.GetDirectoryObservations(stored.SourceJobId), clock.GetUtcNow());
         runtimes.TryAdd(stored.Id, runtime);
         return runtime;
     }
@@ -1049,14 +1064,16 @@ public sealed class SearchViewCoordinator : IHostedService, IAsyncDisposable
         SearchSettings settings,
         SearchViewInfo stored,
         CancellationToken cancellationToken,
-        IReadOnlyDictionary<string, int>? peerFailures = null)
+        IReadOnlyDictionary<string, int> peerFailures,
+        IReadOnlyList<RetrievedSearchDirectory> retrieved)
     {
         var kernel = new SearchViewKernel(
             projection,
             settings,
             peerFailures,
             retainProjectedRows: false,
-            deduplicateInputs: false);
+            deduplicateInputs: false,
+            retrievedDirectories: retrieved);
         while (kernel.ConsumedSequence < stored.ConsumedSequence)
         {
             SourceBatch batch = await source.ReadAsync(
@@ -1183,26 +1200,7 @@ public sealed class SearchViewCoordinator : IHostedService, IAsyncDisposable
             ignoreStringSortConditions:
                 projection.Kind == SearchViewProjectionKind.AlbumGroups,
             retainProjectedRows: false);
-        SearchProjectionInput[] inputs = snapshot.Files
-            .Select((target, index) => new SearchProjectionInput(
-                checked(sequenceBase + index + 1),
-                peerObservation.Revision,
-                target.Username,
-                snapshot.Files.Count,
-                target.Filename,
-                target.Size ?? -1,
-                target.BitRate,
-                target.BitDepth,
-                target.SampleRate,
-                target.Length,
-                target.Extension ?? string.Empty,
-                peerObservation.UploadSpeed,
-                peerObservation.HasFreeUploadSlot,
-                peerObservation.ObservedAtUtc,
-                peerObservation.QueueLength,
-                SearchResultVisibility.Public))
-            .ToArray();
-        return sorter.AddRangeAndGetProjected(inputs).ToArray();
+        return [.. sorter.AddRangeAndGetProjected(new RetrievedSearchDirectory(snapshot, peerObservation).Inputs(sequenceBase))];
     }
 
     private static SearchViewSummaryDto ToDto(SearchViewInfo view)
@@ -1391,13 +1389,15 @@ public sealed class SearchViewCoordinator : IHostedService, IAsyncDisposable
     private sealed class RuntimeView(
         SearchViewInfo stored, RuntimeSource source, SearchViewProjectionDefinition projection,
         SearchSettings settings, IReadOnlyDictionary<string, int> peerFailures,
-        DateTimeOffset lastUsedAt, SearchViewKernel? kernel = null)
+        IReadOnlyList<RetrievedSearchDirectory> retrieved, DateTimeOffset lastUsedAt, SearchViewKernel? kernel = null)
     {
         public Guid ViewId { get; } = stored.Id;
         public RuntimeSource Source { get; } = source;
         public SearchViewProjectionDefinition Projection { get; } = projection;
         public SearchSettings Settings { get; } = settings;
         public IReadOnlyDictionary<string, int> PeerFailureCounts { get; } = peerFailures;
+        // The folders retrieved when the view was created: a rebuilt kernel must project the same.
+        public IReadOnlyList<RetrievedSearchDirectory> Retrieved { get; } = retrieved;
         public long PublishedRevision = stored.Revision;
         public SearchViewKernel? Kernel { get; set; } = kernel;
         public DateTimeOffset LastUsedAt { get; set; } = lastUsedAt;

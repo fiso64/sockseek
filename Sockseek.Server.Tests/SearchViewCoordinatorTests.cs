@@ -617,6 +617,20 @@ public sealed class SearchViewCoordinatorTests
             await CreateAndObserveAsync(views, source.JobId, request);
             Assert.AreEqual(0, views.Cache.PruneExpired(),
                 "The maintenance tick must release expired Views without another read of them.");
+
+            // A retrieved folder outlives every View of its search, and leaves with the search.
+            var folders = await CreateAndObserveAsync(views, source.JobId, request with { Kind = SearchViewProjectionKind.GenericDirectories });
+            var folder = views.Cache.GetSnapshot(folders.ViewId, folders.Revision)!.GetDirectories(null, 10).Items[0];
+            var identity = new PeerDirectoryIdentity(folder.Username, folder.FolderPath);
+            views.Cache.PublishRetrievedDirectory(folders.ViewId, folder.Ref, new(identity, [], isComplete: false), [], folder.BestChild.Input);
+            clock.Advance(TimeSpan.FromDays(1));
+            persistence.NotifyJobsRemoved();
+            await views.ForgetDeletedSearchesAsync(CancellationToken.None);
+            Assert.IsNotNull(views.Cache.GetDirectoryObservation(source.JobId, identity));
+            await persistence.Submissions!.DeleteAsync(source.Display.SubmissionId!.Value, CancellationToken.None);
+            persistence.NotifyJobsRemoved();
+            await views.ForgetDeletedSearchesAsync(CancellationToken.None);
+            Assert.IsNull(views.Cache.GetDirectoryObservation(source.JobId, identity));
         }
         finally
         {
@@ -1068,7 +1082,7 @@ public sealed class SearchViewCoordinatorTests
     }
 
     [TestMethod]
-    public async Task WaitingUpdateReplaysCachedDirectoryWhenALateMatchFirstMakesItVisible()
+    public async Task TextFilterFindsRetrievedFilesAndAddsLateMatchesToTheirFolder()
     {
         string directory = Path.Combine(Path.GetTempPath(), "sockseek-search-replay-wait-" + Guid.NewGuid().ToString("N"));
         var client = ControllableSearchClientProxy.Create();
@@ -1109,7 +1123,15 @@ public sealed class SearchViewCoordinatorTests
 
                 SearchViewSummaryDto refined = await CreateAndObserveAsync(views, job.JobId,
                     new CreateSearchViewRequestDto(FilterText: "New"));
-                Assert.AreEqual(0L, refined.Counters.TopLevelItemCount);
+                string[] ShownFiles(SearchViewSummaryDto view)
+                {
+                    var shown = views.GetDirectories(view.ViewId, view.Revision, null, 10, cancellationToken: CancellationToken.None)!.Items.Single();
+                    Assert.AreEqual(SearchViewDirectoryRetrievalState.Complete, shown.RetrievalState);
+                    return views.GetDirectoryFiles(view.ViewId, shown.Ref, view.Revision, null, 10, CancellationToken.None)!
+                        .Items.Select(item => item.File.Filename).ToArray();
+                }
+                refined = views.Get(refined.ViewId, CancellationToken.None)!;
+                CollectionAssert.AreEqual(new[] { @"Folder\NewCached.txt" }, ShownFiles(refined));
                 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
                 Task<SearchViewUpdateDto?> waiting = views.GetUpdatesAsync(refined.ViewId, refined.Revision,
                     waitForChange: true, cancellationToken: timeout.Token);

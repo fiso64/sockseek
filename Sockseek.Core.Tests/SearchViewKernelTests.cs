@@ -242,6 +242,41 @@ public sealed class SearchViewKernelTests
     }
 
     [TestMethod]
+    [DataRow(SearchViewProjectionKind.GenericDirectories)]
+    [DataRow(SearchViewProjectionKind.AlbumDirectories)]
+    [DataRow(SearchViewProjectionKind.AlbumGroups)]
+    public void TextFilterFindsFilesOnlyARetrievedFolderHas(SearchViewProjectionKind kind)
+    {
+        var settings = new SearchSettings
+        {
+            NecessaryCond = new FileConditions(),
+            PreferredCond = new FileConditions(),
+            NecessaryFolderCond = new FolderConditions(),
+            MinGroupShares = 1,
+        };
+        SearchProjectionInput hit = Input(1, "Peer", @"ELO\Time\01. Twilight.flac", 900, SearchResultVisibility.Public);
+        string[] retrieved = [hit.Filename, @"ELO\Time\02. Target.flac", @"ELO\Time\03. Target (Demo).flac"];
+        var kernel = new SearchViewKernel(new SearchViewProjectionDefinition(kind, new SongQuery { Artist = "ELO" },
+                new AlbumQuery { Artist = "ELO", Album = "Time" }, IncludeFullResults: true, FilterText: "target"),
+            settings, retrievedDirectories: [new(new PeerDirectorySnapshot(new("Peer", @"ELO\Time"),
+                retrieved.Select(name => new PeerFileTarget(new("Peer", name), 1_000, ".flac")).ToArray(), isComplete: true), hit)]);
+
+        SearchViewKernelUpdate shown = kernel.Apply(
+            [hit, Input(2, "Other", hit.Filename, 900, SearchResultVisibility.Public)], 2, false);
+        CollectionAssert.AreEquivalent(kind == SearchViewProjectionKind.AlbumGroups ? new[] { "Peer", "Other" } : ["Peer"],
+            shown.ChangedDirectories!.Select(folder => folder.Directory.Username).ToArray());
+        // An album stays whole and its view adds what was retrieved. A file view lists the matching files.
+        bool files = kind == SearchViewProjectionKind.GenericDirectories;
+        CollectionAssert.AreEquivalent(files ? retrieved[1..] : [hit.Filename],
+            shown.ChangedFiles.Where(file => file.Input.Username == "Peer").Select(file => file.Input.Filename).ToArray());
+        Assert.AreEqual(2L, shown.Counters.PublicFileCount, "Retrieved files are not search results.");
+
+        kernel.Apply([Input(3, "Peer", retrieved[1], 900, SearchResultVisibility.Public)], 3, true);
+        if (files)
+            Assert.AreEqual((1L, 2L, 0L), Listed(kernel.Snapshot()), "A result the folder already listed counts once.");
+    }
+
+    [TestMethod]
     public void GroupTextMatchRevealsEveryOptionInTheMatchingGroup()
     {
         var settings = new SearchSettings

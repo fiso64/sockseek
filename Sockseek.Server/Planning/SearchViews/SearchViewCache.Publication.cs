@@ -32,20 +32,19 @@ public sealed partial class SearchViewCache
             if (identity != snapshot.Identity)
                 throw new InvalidOperationException("The retrieved directory identity does not match the search-view ref.");
             before.Directories.TryGetValue(directoryRef, out var directory);
-            var observationKey = (current.SourceJobId, identity);
             SearchDirectoryObservation observation;
             if (existingObservationId is { } retainedId)
             {
                 if (directory?.ObservationId == retainedId) return new SearchViewDirectoryPublishResult(current, 0);
-                if (!observations.TryGetValue(observationKey, out observation!) || observation.Id != retainedId
-                    || observation.ExpiresAtUtc <= clock.GetUtcNow())
-                    throw new InvalidOperationException("The retrieved directory observation is no longer available.");
+                // A newer retrieval replaced this one, or the search was deleted.
+                if (GetDirectoryObservation(current.SourceJobId, identity) is not { } retained || retained.Id != retainedId)
+                    return new SearchViewDirectoryPublishResult(current, 0);
+                observation = retained;
             }
             else
             {
-                observation = new(Guid.NewGuid(), current.SourceJobId, current.SourceRevision, peerObservation,
-                    snapshot, now, now + DefaultRetention);
-                observations[observationKey] = observation;
+                observation = new(Guid.NewGuid(), directoryRef, current.SourceRevision, snapshot, peerObservation);
+                observations.GetOrAdd(current.SourceJobId, _ => new())[identity] = observation;
             }
             // An arriving root can absorb a directory while its browse is in flight.
             // Reuse its observation in refinements without restoring removed membership.
@@ -90,30 +89,29 @@ public sealed partial class SearchViewCache
         }
     }
 
-    public SearchDirectoryObservation? GetDirectoryObservation(Guid sourceJobId, PeerDirectoryIdentity identity,
+    public SearchDirectoryObservation? GetDirectoryObservation(Guid sourceJobId, PeerDirectoryIdentity identity)
+        => observations.GetValueOrDefault(sourceJobId)?.GetValueOrDefault(identity);
+
+    /// <summary>The folders retrieved from a search's results.</summary>
+    public IReadOnlyList<SearchDirectoryObservation> GetDirectoryObservations(Guid sourceJobId)
+        => observations.TryGetValue(sourceJobId, out var directories) ? [.. directories.Values] : [];
+
+    /// <summary>The searches with retrieved folders.</summary>
+    internal ICollection<Guid> ObservedSources => observations.Keys;
+
+    /// <summary>Drops the folders retrieved from a search that was deleted.</summary>
+    public void ForgetDirectoryObservations(Guid sourceJobId) => observations.TryRemove(sourceJobId, out _);
+
+    /// <summary>The retrieved folders a view shows without what was retrieved.</summary>
+    public IEnumerable<SearchDirectoryObservation> ReadUnappliedDirectoryObservations(Guid viewId,
         CancellationToken cancellationToken = default)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        return observations.TryGetValue((sourceJobId, identity), out var observation)
-            && observation.ExpiresAtUtc > clock.GetUtcNow() ? observation : null;
+        if (Get(viewId, cancellationToken) is not { } view
+            || GetDirectoryObservations(view.SourceJobId) is not { Count: > 0 } retrieved
+            || GetSnapshot(viewId, view.Revision, cancellationToken) is not { } snapshot) yield break;
+        foreach (var observation in retrieved)
+            if (snapshot.Directories.TryGetValue(observation.DirectoryRef, out var directory)
+                && directory.ObservationId != observation.Id)
+                yield return observation;
     }
-
-    public IEnumerable<SearchDirectoryObservationTarget> ReadUnappliedDirectoryObservations(Guid viewId,
-        CancellationToken cancellationToken = default)
-    {
-        var view = Get(viewId, cancellationToken);
-        if (view == null) yield break;
-        var snapshot = GetSnapshot(viewId, view.Revision, cancellationToken);
-        if (snapshot == null) yield break;
-        foreach (var directory in snapshot.Directories.Values)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var identity = new PeerDirectoryIdentity(directory.Value.Username, directory.Value.FolderPath);
-            if (observations.TryGetValue((view.SourceJobId, identity), out var observation)
-                && observation.ExpiresAtUtc > clock.GetUtcNow() && observation.Id != directory.ObservationId)
-                yield return new(directory.Value.Ref, identity, observation.Id);
-        }
-    }
-
-
 }

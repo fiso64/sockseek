@@ -808,8 +808,9 @@ describe('Search View request isolation', () => {
     } finally { controller.stop(); }
   });
 
-  it('observes a retrieval across view replacement without showing an old-view spinner', async () => {
+  it('observes a retrieval across view replacement without an old-view spinner, then filters its contents', async () => {
     const directory = directorySummary('old-folder');
+    const refinements: unknown[] = [];
     let jobReads = 0;
     let terminal = false;
     class Api extends DaemonApiClient {
@@ -821,8 +822,11 @@ describe('Search View request isolation', () => {
         jobReads += 1;
         return { summary: jobSummary({ jobId: 'retrieval-job', lifecycle: { lifecycleState: terminal ? 'Terminal' : 'Running', terminalOutcome: terminal ? 'Succeeded' : 'None' } }), payload: null, childCount: 0, sourceJobAvailable: false } as Schema<'JobDetailDto'>;
       }
-      override async getSearchViewUpdate(id: string) { return { summary: summary(id), hasNewRevision: false }; }
-      override async createSearchView() { return summary('new-view'); }
+      override async getSearchViewUpdate(id: string) { return { summary: { ...summary(id), filterText: 'other' }, hasNewRevision: false }; }
+      override async createSearchView(_jobId: string, request: Parameters<DaemonApiClient['createSearchView']>[1]) {
+        refinements.push(request);
+        return summary('new-view');
+      }
     }
     const controller = new SearchViewController(new Api(), 60_000);
     try {
@@ -837,12 +841,15 @@ describe('Search View request isolation', () => {
       expect(controller.current().summary?.viewId).toBe('new-view');
       expect(controller.current().retrievals.size).toBe(0);
       expect(jobReads).toBe(2);
+      expect(refinements).toHaveLength(1);
       terminal = true;
       await controller.refresh();
       expect(controller.current().retrievals.size).toBe(0);
       expect(jobReads).toBe(3);
+      expect(refinements[1]).toMatchObject({ kind: 'GenericDirectories', filterText: 'other' });
       await controller.refresh();
       expect(jobReads).toBe(3);
+      expect(refinements).toHaveLength(2);
     } finally { controller.stop(); }
   });
 

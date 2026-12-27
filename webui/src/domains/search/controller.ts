@@ -165,6 +165,8 @@ export class SearchViewController {
   private generation = 0;
   private refinementGeneration = 0;
   private refinementRequest: AbortController | null = null;
+  /** What the shown view was asked for, when it replaced the search's first one. */
+  private shownRequest: SearchViewRequest | null = null;
   private countRequestKey: string | null = null;
   private countRequest: AbortController | null = null;
   private groupOptionsRequest: AbortController | null = null;
@@ -263,6 +265,7 @@ export class SearchViewController {
     this.retrievalJobs.clear();
     this.retrievalInFlight.clear();
     this.retrievalRequests.clear();
+    this.shownRequest = null;
     this.state = {
       ...initialState(),
       phase: 'loading',
@@ -374,6 +377,7 @@ export class SearchViewController {
       // Publish rows/counts/selection together, avoiding a destructive empty frame.
       if (!await this.reloadVisiblePages(view, 1, { request: controller, replaceProjection: true, resetSelection, sortOrder: view.sortOrder ?? 'Relevance' })) return false;
       shown = true;
+      this.shownRequest = request;
       if (this.stopped || version !== this.refinementGeneration) return false;
       this.startObservation();
       this.schedulePoll();
@@ -441,6 +445,7 @@ export class SearchViewController {
     const generation = this.generation;
     const updateRequest = new AbortController();
     this.updateRequest = updateRequest;
+    let refilter = false;
     this.refreshing = (async () => {
       const completed: string[] = [];
       for (const [ref, jobId] of this.retrievalJobs) {
@@ -499,6 +504,7 @@ export class SearchViewController {
       for (const ref of completed) {
         if (!this.hasVisibleDirectory(ref)) {
           this.retrievalJobs.delete(ref);
+          refilter ||= Boolean(update.summary.filterText);
           continue;
         }
         await this.loadDirectoryFiles(ref);
@@ -522,6 +528,8 @@ export class SearchViewController {
       if (this.updateRequest === updateRequest) {
         this.updateRequest = null;
         this.refreshing = null;
+        // The filter was applied before the folder's contents arrived, and may match them.
+        if (refilter && this.shownRequest) void this.refine({ ...this.shownRequest, sortOrder: this.state.sortOrder });
       }
     });
     return this.refreshing;

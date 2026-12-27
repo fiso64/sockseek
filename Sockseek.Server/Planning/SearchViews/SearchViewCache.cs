@@ -213,19 +213,14 @@ public sealed record SearchViewDirectoryPublishResult(
     SearchViewInfo View,
     int NewFileCount);
 
+/// <summary>One retrieval of a folder. Retrieving it again replaces this with one of another ID.</summary>
+/// <param name="SourceRevision">The search's revision at the time; newer results may add files the retrieval did not see.</param>
 public sealed record SearchDirectoryObservation(
     Guid Id,
-    Guid SourceJobId,
-    int SourceRevision,
-    SearchProjectionInput PeerObservation,
-    PeerDirectorySnapshot Snapshot,
-    DateTimeOffset ObservedAtUtc,
-    DateTimeOffset ExpiresAtUtc);
-
-public sealed record SearchDirectoryObservationTarget(
     string DirectoryRef,
-    PeerDirectoryIdentity Identity,
-    Guid ObservationId);
+    int SourceRevision,
+    PeerDirectorySnapshot Snapshot,
+    SearchProjectionInput PeerObservation) : RetrievedSearchDirectory(Snapshot, PeerObservation);
 
 public sealed record SearchViewTrackGroup(
     string Ref,
@@ -323,7 +318,13 @@ public sealed partial class SearchViewCache(TimeProvider? timeProvider = null)
     public static readonly TimeSpan DefaultRetention = TimeSpan.FromMinutes(15);
     private readonly TimeProvider clock = timeProvider ?? TimeProvider.System;
     private readonly ConcurrentDictionary<Guid, View> views = new();
-    private readonly ConcurrentDictionary<(Guid Source, PeerDirectoryIdentity Directory), SearchDirectoryObservation> observations = new();
+    // Retrieved folders belong to their search rather than to a view, and stay until it is deleted
+    // or its results are pruned (after 30 days by default; never, if the operator keeps them forever).
+    // That is about 7 KB per album, but 33 MB for a folder of 100,000 files. If the memory matters, or
+    // retrieved folders should survive a restart, save them in the database with the search's results,
+    // which also replaces ForgetDeletedSearchesAsync. Do not add a timer or cap: it would drop folders
+    // of searches that still exist.
+    private readonly ConcurrentDictionary<Guid, ConcurrentDictionary<PeerDirectoryIdentity, SearchDirectoryObservation>> observations = new();
     // A file ref is a digest, and each refinement of a search, such as each change of its
     // text filter, publishes the same files again. Once a search has a second view, digest
     // each of its files once, for as long as it has views. A single view does without.
@@ -531,9 +532,6 @@ public sealed partial class SearchViewCache(TimeProvider? timeProvider = null)
         var searches = views.Values.Select(view => view.Summary.SourceJobId).ToHashSet();
         foreach (Guid source in fileRefs.Keys)
             if (!searches.Contains(source)) fileRefs.TryRemove(source, out _);
-        foreach (var pair in observations)
-            if (pair.Value.ExpiresAtUtc <= now)
-                ((ICollection<KeyValuePair<(Guid Source, PeerDirectoryIdentity Directory), SearchDirectoryObservation>>)observations).Remove(pair);
         return removed;
     }
 

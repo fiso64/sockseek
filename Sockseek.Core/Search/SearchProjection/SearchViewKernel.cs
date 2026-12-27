@@ -75,6 +75,39 @@ public sealed record SearchViewProjectionDefinition(
     }
 }
 
+// TODO: Think about whether conditions and ranking should consider retrieved files. This is not
+// necessarily wrong as it is. In the album modes only the search's own results decide which folders
+// are shown, their rank, their tier and their size and file count sorts. So a folder that exceeds the
+// maximum track count once retrieved stays, which is wanted: it must not disappear as its contents
+// load. But it also stays when the maximum is lowered to a count it is known to exceed, and nothing
+// marks it. Every text filter change builds a new view, so checking it there would hide it on typing.
+// File Search differs: retrieved files must pass the file conditions to be listed, and with a text
+// filter the matching ones count as results, so there they do affect ranking.
+/// <summary>A folder found by a search, with the files its peer listed in it when it was retrieved later.</summary>
+/// <param name="PeerObservation">One of the folder's search results, for what the peer reported about itself.</param>
+public record RetrievedSearchDirectory(PeerDirectorySnapshot Snapshot, SearchProjectionInput PeerObservation)
+{
+    /// <summary>The files as search results, numbered from the one after <paramref name="sequence"/>.</summary>
+    public IEnumerable<SearchProjectionInput> Inputs(long sequence)
+        => Snapshot.Files.Select((file, index) => new SearchProjectionInput(
+            checked(sequence + index + 1),
+            PeerObservation.Revision,
+            file.Username,
+            Snapshot.Files.Count,
+            file.Filename,
+            file.Size ?? -1,
+            file.BitRate,
+            file.BitDepth,
+            file.SampleRate,
+            file.Length,
+            file.Extension ?? string.Empty,
+            PeerObservation.UploadSpeed,
+            PeerObservation.HasFreeUploadSlot,
+            PeerObservation.ObservedAtUtc,
+            PeerObservation.QueueLength,
+            SearchResultVisibility.Public));
+}
+
 public sealed record SearchViewProjectedDirectory(
     PeerDirectoryIdentity Directory,
     long PublicMatchingFileCount,
@@ -153,6 +186,10 @@ public sealed class SearchViewKernel
     private readonly Dictionary<int, SearchViewProjectedAlbumGroup> visibleAlbumGroups = [];
     private readonly Dictionary<PeerDirectoryIdentity, int> visibleAlbumGroupIdentities = [];
     private readonly HashSet<int> visibleTrackGroupIndexes = [];
+    // What the text filter finds in retrieved folders: album folders holding a match, or in
+    // a file view the matching files, which the first Apply projects ahead of the results.
+    private readonly HashSet<PeerPathKey> retrievedMatches = [];
+    private SearchProjectionInput[] unprojectedRetrievedFiles = [];
     private long publicFileCount;
     private long lockedFileCount;
     private long publicBytes;
@@ -187,7 +224,8 @@ public sealed class SearchViewKernel
         SearchSettings settings,
         IReadOnlyDictionary<string, int>? peerFailureSnapshot = null,
         bool retainProjectedRows = true,
-        bool deduplicateInputs = true)
+        bool deduplicateInputs = true,
+        IReadOnlyList<RetrievedSearchDirectory>? retrievedDirectories = null)
     {
         ArgumentNullException.ThrowIfNull(projection);
         projection.Validate();
@@ -247,6 +285,18 @@ public sealed class SearchViewKernel
                 // Avoid retaining another result-sized identity set in daemon views.
                 deduplicateInputs: deduplicateInputs);
         }
+        if (filterText == null || retrievedDirectories is not { Count: > 0 })
+            return;
+        if (albumFolderProjector != null)
+            retrievedMatches.UnionWith(retrievedDirectories
+                .Where(directory => directory.Snapshot.Files.Any(file => ContainsFilter(file.Filename)))
+                .Select(directory => new PeerPathKey(directory.Snapshot.Identity.Username, directory.Snapshot.Identity.FolderPath)));
+        else if (projectionKind == SearchViewProjectionKind.GenericDirectories)
+            unprojectedRetrievedFiles = retrievedDirectories
+                .SelectMany(directory => directory.Inputs(directory.PeerObservation.Sequence - 1))
+                .Where(fileFilter)
+                .DistinctBy(file => new PeerPathKey(file.Username, file.Filename))
+                .ToArray();
     }
 
     public SearchViewKernelUpdate Apply(
@@ -352,12 +402,23 @@ public sealed class SearchViewKernel
                 bool keepFiltered = projectionKind == SearchViewProjectionKind.GenericDirectories && filterText != null;
                 bool Visible(SearchProjectionInput input)
                 {
-                    if (fileFilter(input)) return true;
+                    if (fileFilter(input))
+                        return input.Visibility != SearchResultVisibility.Public
+                            || !retrievedMatches.Contains(new(input.Username, input.Filename));
                     if (keepFiltered && input.Visibility == SearchResultVisibility.Public && sorter!.WouldProject(input))
                         (filteredFiles ??= []).Add(input);
                     return false;
                 }
+                IReadOnlyList<ProjectedFileCandidate> retrieved = [];
+                if (unprojectedRetrievedFiles.Length > 0)
+                {
+                    // Only files that pass the conditions stand in for the search's own results.
+                    retrieved = sorter!.AddRangeAndGetProjected(unprojectedRetrievedFiles);
+                    retrievedMatches.UnionWith(retrieved.Select(file => new PeerPathKey(file.Input.Username, file.Input.Filename)));
+                    unprojectedRetrievedFiles = [];
+                }
                 changed = sorter!.AddRangeAndGetProjected(fresh.Where(Visible));
+                if (retrieved.Count > 0) changed = [.. retrieved, .. changed];
                 if (projectionKind == SearchViewProjectionKind.GenericDirectories)
                     (changedDirectories, removedDirectories) = ApplyDirectories(changed);
             }
@@ -421,7 +482,8 @@ public sealed class SearchViewKernel
             || ContainsFilter(folder.Username)
             || ContainsFilter(folder.FolderPath)
             || (folder.ProjectionFiles ?? throw new InvalidDataException("A search folder has no projection facts."))
-                .Any(file => ContainsFilter(file.Input.Filename));
+                .Any(file => ContainsFilter(file.Input.Filename))
+            || retrievedMatches.Contains(new(folder.Username, folder.FolderPath));
 
     private bool MatchesAlbumGroup(SearchViewProjectedAlbumGroup group)
         => filterText == null

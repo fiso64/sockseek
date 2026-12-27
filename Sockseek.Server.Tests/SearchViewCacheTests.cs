@@ -1338,15 +1338,11 @@ public sealed class SearchViewCacheTests
             deduplicateInputs: false);
         SearchViewInfo sibling = store.Create(view.SourceJobId, Definition(SearchViewProjectionKind.GenericDirectories), retention: TimeSpan.FromDays(45));
         sibling = store.Publish(sibling.Id, siblingKernel.Apply([peerObservation], 1, false), "Live");
-        var pending = new List<SearchDirectoryObservationTarget>();
-        foreach (SearchDirectoryObservationTarget target in
-            store.ReadUnappliedDirectoryObservations(sibling.Id))
-            pending.Add(target);
-        Assert.AreEqual(1, pending.Count);
+        SearchDirectoryObservation pending = store.ReadUnappliedDirectoryObservations(sibling.Id).Single();
         SearchDirectoryObservation latest = (store.GetDirectoryObservation(view.SourceJobId, snapshot.Identity))!;
-        Assert.AreEqual(latest.Id, pending[0].ObservationId);
-        Assert.AreEqual(snapshot.Identity, pending[0].Identity);
-        store.PublishRetrievedDirectory(sibling.Id, pending[0].DirectoryRef, latest.Snapshot, projected.Select(file => file with { Input = file.Input with { Sequence = file.Input.Sequence + 100 } }).ToArray(), latest.PeerObservation, existingObservationId: latest.Id);
+        Assert.AreEqual(latest.Id, pending.Id);
+        Assert.AreEqual(snapshot.Identity, pending.Snapshot.Identity);
+        store.PublishRetrievedDirectory(sibling.Id, pending.DirectoryRef, latest.Snapshot, projected.Select(file => file with { Input = file.Input with { Sequence = file.Input.Sequence + 100 } }).ToArray(), latest.PeerObservation, existingObservationId: latest.Id);
         Assert.IsFalse(HasUnappliedObservation(store, sibling.Id));
         Assert.IsFalse(HasUnappliedObservation(store, view.Id));
         sibling = store.Publish(sibling.Id, siblingKernel.Apply(
@@ -1362,8 +1358,9 @@ public sealed class SearchViewCacheTests
         Assert.AreEqual(3, (store.GetSnapshot(sibling.Id, sibling.Revision, default)?.GetDirectoryFiles(afterNewHit.Ref, null, 10))!.Items.Count);
 
         clock.Advance(TimeSpan.FromDays(31));
-        Assert.IsNull(store.GetDirectoryObservation(view.SourceJobId, snapshot.Identity));
         Assert.AreEqual(1, store.PruneExpired());
+        Assert.IsNotNull(store.GetDirectoryObservation(view.SourceJobId, snapshot.Identity),
+            "A retrieved folder belongs to its search, not to the view it was retrieved in.");
         var retainedFiles = (store.GetSnapshot(sibling.Id, sibling.Revision, default)?.GetDirectoryFiles(afterNewHit.Ref, null, 10))!.Items;
         Assert.AreEqual(3, retainedFiles.Count, "A retained View must outlive its issuing directory snapshot.");
         var retainedCover = retainedFiles.Single(file => file.File.Input.Filename.EndsWith("Cover.jpg", StringComparison.Ordinal));
@@ -2273,10 +2270,7 @@ public sealed class SearchViewCacheTests
     private static bool HasUnappliedObservation(
         SearchViewCache store, Guid viewId)
     {
-        foreach (SearchDirectoryObservationTarget _ in
-            store.ReadUnappliedDirectoryObservations(viewId))
-            return true;
-        return false;
+        return store.ReadUnappliedDirectoryObservations(viewId).Any();
     }
 
     private sealed class MutableTimeProvider(DateTimeOffset now) : TimeProvider
