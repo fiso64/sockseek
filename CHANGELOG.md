@@ -51,6 +51,7 @@ Notable changes in each Sockseek release. The format follows [Keep a Changelog](
 - Fix wishlists skipping downloaded items when `skip-existing` is off.
 - Various small fixes to wishlists and the web interface.
 - Requests for files you don't share no longer slow down large shares.
+- Names and messages from other users can no longer add lines to the log or change terminal output.
 
 ### Removed
 

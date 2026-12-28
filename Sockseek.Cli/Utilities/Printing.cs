@@ -380,6 +380,7 @@ public static class Printing
 
     public static void WriteLine(string value = "", ConsoleColor color = ConsoleColor.Gray, bool force = false)
     {
+        value = CliLogStyle.CleanText(value);
         if (ScopedOutput.Value is { } output)
         {
             output.WriteLine(value);
@@ -414,6 +415,7 @@ public static class Printing
 
     public static void Write(string value, ConsoleColor color = ConsoleColor.Gray, bool force = false)
     {
+        value = CliLogStyle.CleanText(value);
         if (ScopedOutput.Value is { } output)
         {
             output.Write(value);

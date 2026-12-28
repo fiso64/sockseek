@@ -375,8 +375,7 @@ internal sealed class InteractiveShareBrowser
         cacheOrder.AddLast(node);
     }
 
-    private static string Safe(string? value)
-        => UserProfileText.NormalizeDescription(value).Replace('\n', ' ');
+    private static string Safe(string? value) => UserProfileText.ToSingleLine(value);
 
     internal static string Describe(BrowserRow row)
         => row switch

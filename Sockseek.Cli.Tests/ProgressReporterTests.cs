@@ -72,12 +72,11 @@ public class CliProgressReporterTests
     }
 
     [TestMethod]
-    public void TerminalLiveRenderer_SanitizeLiveText_RemovesBidiControls()
-    {
-        string sanitized = TerminalLiveRenderer.SanitizeLiveText("safe\u202Eevil\u2066text");
-
-        Assert.AreEqual("safeeviltext", sanitized);
-    }
+    [DataRow("safe\u202Eevil\u2066text", "safeeviltext")]
+    [DataRow("a\u001b[2Jb\bc\u009bd", "a[2Jbcd")]
+    [DataRow("first\r\nsecond\rthird\tend", "first\nsecond\nthird\tend")]
+    public void CleanText_RemovesWhatControlsTheTerminalAndKeepsLines(string text, string expected)
+        => Assert.AreEqual(expected, CliLogStyle.CleanText(text));
 
     [TestMethod]
     public void RenderProjection_CountsAreOrderIndependentAndExcludeInlineAlbumChildren()

@@ -50,11 +50,45 @@ internal static class CliLogStyle
             _ => "",
         };
 
+    /// <summary>The event without characters that control the terminal.</summary>
+    public static CliOutputEvent Clean(CliOutputEvent outputEvent) => outputEvent switch
+    {
+        CliOutputEvent.JobLog { Line: var line } log => log with
+        {
+            Line = line with
+            {
+                JobType = CleanText(line.JobType),
+                Message = CleanText(line.Message),
+                Source = line.Source is null ? null : CleanText(line.Source),
+                Highlight = line.Highlight is null ? null : CleanText(line.Highlight),
+            },
+        },
+        CliOutputEvent.ProcessLog { Line: var line } log => log with
+        {
+            Line = line with { CategoryName = CleanText(line.CategoryName), Message = CleanText(line.Message) },
+        },
+        CliOutputEvent.RawLine raw => new CliOutputEvent.RawLine(CleanText(raw.Text)),
+        _ => outputEvent,
+    };
+
+    /// <summary>
+    /// Text without bidi and control characters: names of other users could otherwise change the terminal
+    /// or what stands beside them. Line breaks and tabs stay.
+    /// </summary>
+    public static string CleanText(string text)
+    {
+        if (!text.Any(IsUnsafe)) return text;
+        return string.Concat(text.Replace("\r\n", "\n").Replace('\r', '\n').Where(c => !IsUnsafe(c)));
+
+        static bool IsUnsafe(char c) => char.IsControl(c) && c is not ('\n' or '\t')
+            || c is '\u061C' or '\u200E' or '\u200F' or (>= '\u202A' and <= '\u202E') or (>= '\u2066' and <= '\u2069');
+    }
+
     public static void WriteConsoleEvent(CliOutputEvent outputEvent, bool forceError = false)
     {
         lock (Printing.ConsoleLock)
         {
-            switch (outputEvent)
+            switch (Clean(outputEvent))
             {
                 case CliOutputEvent.JobLog jobLog:
                     WriteTerminalLogLine(

@@ -61,4 +61,7 @@ public static class UserProfileText
 
         return result.ToString();
     }
+
+    /// <summary>Text of another user for one line of a terminal.</summary>
+    public static string ToSingleLine(string? value) => NormalizeDescription(value).Replace('\n', ' ');
 }

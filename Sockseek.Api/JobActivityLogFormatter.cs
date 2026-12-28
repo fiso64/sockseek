@@ -286,12 +286,15 @@ public sealed class JobActivityLogFormatter
         => string.IsNullOrWhiteSpace(name) || name == detail ? detail : $"{name}: {detail}";
 
     private static string FileName(string remotePath)
-        => remotePath[(remotePath.LastIndexOfAny(['\\', '/']) + 1)..];
+        => OneLine(remotePath[(remotePath.LastIndexOfAny(['\\', '/']) + 1)..]);
+
+    // A peer's file name with a line break would look like further messages.
+    private static string OneLine(string value) => value.ReplaceLineEndings(" ");
 
     // user\..\last two folders\file: peers' paths are long.
     private static string ShortPeerPath(string username, string remotePath)
     {
-        string[] parts = remotePath.Replace('/', '\\').TrimStart('\\').Split('\\');
+        string[] parts = OneLine(remotePath).Replace('/', '\\').TrimStart('\\').Split('\\');
         return parts.Length > 3
             ? $@"{username}\..\{string.Join('\\', parts[^3..])}"
             : $@"{username}\{string.Join('\\', parts)}";

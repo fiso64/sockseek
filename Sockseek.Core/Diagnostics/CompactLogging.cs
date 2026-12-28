@@ -1,3 +1,4 @@
+using Sockseek.Core.Models;
 
 namespace Sockseek.Core.Diagnostics;
 
@@ -28,8 +29,14 @@ public static class CompactLogFormatter
             : $"[{category}]");
         parts.Add(record.Message.TrimStart());
         string line = string.Join(" ", parts);
-        return record.Exception is null ? line : $"{line}: {record.Exception}";
+        return SafeText(record.Exception is null ? line : $"{line}: {record.Exception}");
     }
+
+    // Names and messages of other users end up in logs. Control characters show as symbols,
+    // and further lines are indented, so that none can pass for a log entry.
+    private static string SafeText(string text)
+        => !text.AsSpan().ContainsAnyExceptInRange(' ', '~') ? text
+            : string.Join(Environment.NewLine + "  ", text.ReplaceLineEndings("\n").Split('\n').Select(PeerIdentityValidator.ToDisplayText));
 
     public static string LogicalCategory(string category) => category switch
     {

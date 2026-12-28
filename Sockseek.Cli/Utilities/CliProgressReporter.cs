@@ -1,4 +1,5 @@
 using Sockseek.Api;
+using Sockseek.Core.Models;
 
 namespace Sockseek.Cli;
 
@@ -484,7 +485,7 @@ public class CliProgressReporter
         if (transfer == null)
             return name;
 
-        string remotePath = transfer.Identity.Filename ?? "";
+        string remotePath = PeerIdentityValidator.ToDisplayText(transfer.Identity.Filename ?? "");
         string remoteName = Path.GetFileName(
             remotePath.Replace('\\', Path.DirectorySeparatorChar));
         if (string.IsNullOrWhiteSpace(remoteName))
@@ -526,9 +527,10 @@ public class CliProgressReporter
         JobSummaryDto? summary,
         DownloadAttemptFailedActivityDto failure)
     {
+        string filename = PeerIdentityValidator.ToDisplayText(failure.Filename ?? "");
         string candidate = string.IsNullOrWhiteSpace(failure.Username)
-            ? failure.Filename ?? ""
-            : $"{failure.Username}\\{failure.Filename ?? ""}";
+            ? filename
+            : $"{failure.Username}\\{filename}";
         string itemName = summary?.Display.QueryText ?? summary?.Display.ItemName ?? candidate;
         string display = string.IsNullOrWhiteSpace(itemName)
             || itemName == candidate

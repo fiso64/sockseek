@@ -125,7 +125,7 @@ internal static class ConfiguredCommandDispatcher
         }
         catch (Exception ex)
         {
-            Console.Error.WriteLine($"Daemon command failed: {UserProfileText.NormalizeDescription(ex.Message).Replace('\n', ' ')}");
+            Console.Error.WriteLine($"Daemon command failed: {UserProfileText.ToSingleLine(ex.Message)}");
             return Program.CliExitCode.WorkFailed;
         }
         finally

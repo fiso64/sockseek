@@ -78,6 +78,20 @@ public sealed class LoggingArchitectureTests
     }
 
     [TestMethod]
+    public void CompactFormatter_TextOfOtherUsersCannotStartALogEntryOrControlTheTerminal()
+    {
+        var record = new CompactLogRecord(DateTimeOffset.UtcNow, LogLevel.Information, "Sockseek.Server", default,
+            "search for a\n[error] forged\u001b[2J", new IOException("b\r\n[error] forged"));
+
+        string[] lines = CompactLogFormatter.Format(record, includeTimestamp: false, includeInformationLevel: false, includeSource: false)
+            .Split(Environment.NewLine);
+
+        Assert.AreEqual("[daemon] search for a", lines[0]);
+        Assert.IsTrue(lines.Skip(1).All(line => line.StartsWith("  ")));
+        Assert.IsFalse(lines.Any(line => line.Any(char.IsControl)));
+    }
+
+    [TestMethod]
     public async Task CompactFileProvider_ConcurrentWritesProduceWholeLines()
     {
         string directory = Path.Combine(Path.GetTempPath(), "sockseek-logging-" + Guid.NewGuid());

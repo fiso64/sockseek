@@ -487,8 +487,7 @@ internal static class UserCommands
     private static bool Terminal(UserBrowseState state)
         => state is UserBrowseState.Complete or UserBrowseState.Failed or UserBrowseState.Cancelled;
 
-    private static string Safe(string? value)
-        => UserProfileText.NormalizeDescription(value).Replace('\n', ' ');
+    private static string Safe(string? value) => UserProfileText.ToSingleLine(value);
 
     private static string SafeMultiline(string value)
         => UserProfileText.NormalizeDescription(value);

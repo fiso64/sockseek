@@ -169,8 +169,8 @@ internal static class SharingAndTransferCommands
         {
             Console.WriteLine(
                 $"{transfer.TransferId:D}  {transfer.Identity.Direction,-8} "
-                + $"{transfer.Status.Phase,-14} {transfer.Identity.Username ?? "-"}  "
-                + $"{transfer.Identity.Filename ?? "-"}");
+                + $"{transfer.Status.Phase,-14} {PeerIdentityValidator.ToDisplayText(transfer.Identity.Username ?? "-")}  "
+                + PeerIdentityValidator.ToDisplayText(transfer.Identity.Filename ?? "-"));
             if (transfer.Status.TerminalOutcome == TransferTerminalOutcome.Failed)
             {
                 var reason = transfer.Status.FailureMessage;

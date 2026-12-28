@@ -1,5 +1,6 @@
 using System.Globalization;
 using Sockseek.Api;
+using Sockseek.Core.UserProfiles;
 
 using static Sockseek.Cli.CommandArguments;
 
@@ -39,7 +40,7 @@ internal static class ChatCommands
                     ct: ct);
                 if (Json(args)) Write(page, true);
                 else foreach (var item in page.Items)
-                    Console.WriteLine($"{item.Username}\t{item.UnreadCount}\t{item.LastMessage?.Text ?? ""}");
+                    Console.WriteLine($"{Safe(item.Username)}\t{item.UnreadCount}\t{Safe(item.LastMessage?.Text)}");
                 return Program.CliExitCode.Success;
             }
             case "messages":
@@ -94,7 +95,7 @@ internal static class ChatCommands
                 var page = await api.GetAvailableRoomsAsync(limit: Limit(args), ct: ct);
                 if (Json(args)) Write(page, true);
                 else foreach (var room in page.Items)
-                    Console.WriteLine($"{room.Name}\t{room.UserCount}\t{room.Kind}");
+                    Console.WriteLine($"{Safe(room.Name)}\t{room.UserCount}\t{room.Kind}");
                 return Program.CliExitCode.Success;
             }
             case "joined":
@@ -102,7 +103,7 @@ internal static class ChatCommands
                 var page = await api.GetRoomsAsync(state: ChatRoomFilter.Joined, limit: Limit(args), ct: ct);
                 if (Json(args)) Write(page, true);
                 else foreach (var room in page.Items)
-                    Console.WriteLine($"{room.Name}\t{room.MemberCount}\t{room.Kind}");
+                    Console.WriteLine($"{Safe(room.Name)}\t{room.MemberCount}\t{room.Kind}");
                 return Program.CliExitCode.Success;
             }
             case "join":
@@ -141,7 +142,7 @@ internal static class ChatCommands
                 var page = await api.GetRoomMembersAsync(room.RoomId, limit: Limit(args), ct: ct);
                 if (Json(args)) Write(page, true);
                 else foreach (var member in page.Items)
-                    Console.WriteLine($"{member.Username}\t{member.Presence}\t{member.UploadSpeed}\t{member.FileCount}");
+                    Console.WriteLine($"{Safe(member.Username)}\t{member.Presence}\t{member.UploadSpeed}\t{member.FileCount}");
                 return Program.CliExitCode.Success;
             }
             case "member" when string.Equals(PositionalArgument(args, 2), "add", StringComparison.OrdinalIgnoreCase):
@@ -166,7 +167,7 @@ internal static class ChatCommands
             ct: ct);
         if (Json(args)) Write(page, true);
         else foreach (var item in page.Items)
-            Console.WriteLine($"{item.NotificationId:D}\t{item.Kind}\t{item.Actor}\t{item.Preview}");
+            Console.WriteLine($"{item.NotificationId:D}\t{item.Kind}\t{Safe(item.Actor)}\t{Safe(item.Preview)}");
         return Program.CliExitCode.Success;
     }
 
@@ -208,11 +209,13 @@ internal static class ChatCommands
         return null;
     }
 
+    private static string Safe(string? value) => UserProfileText.ToSingleLine(value);
+
     private static void WriteMessages(IReadOnlyList<ChatMessageDto> messages, IReadOnlyList<string> args)
     {
         if (Json(args)) { Write(messages, true); return; }
         foreach (var message in messages)
-            Console.WriteLine($"{message.OccurredAtUtc:u}\t{message.Sender}\t{message.Text}");
+            Console.WriteLine($"{message.OccurredAtUtc:u}\t{Safe(message.Sender)}\t{Safe(message.Text)}");
     }
 
     private static int Limit(IReadOnlyList<string> args)

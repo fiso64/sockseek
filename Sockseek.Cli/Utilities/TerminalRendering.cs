@@ -120,7 +120,7 @@ internal sealed class TerminalLiveRenderer : IDisposable
     {
         public LiveCell(string text, Style? style = null)
         {
-            Text = SanitizeLiveText(text);
+            Text = CliLogStyle.CleanText(text);
             Style = style;
         }
 
@@ -376,7 +376,7 @@ internal sealed class TerminalLiveRenderer : IDisposable
 
     private static void WriteLogEvent(CliOutputEvent outputEvent)
     {
-        switch (outputEvent)
+        switch (CliLogStyle.Clean(outputEvent))
         {
             case CliOutputEvent.RawLine raw:
                 WritePlainLogLines(raw.Text);
@@ -396,26 +396,12 @@ internal sealed class TerminalLiveRenderer : IDisposable
         {
             AnsiConsole.MarkupLine("\n[grey]─── terminal was resized — replaying log ───[/]\n");
             foreach (var line in _printedLogHistory)
-            {
-                switch (line)
-                {
-                    case CliOutputEvent.RawLine raw:
-                        WritePlainLogLines(raw.Text);
-                        break;
-                    case CliOutputEvent.JobLog jobLog:
-                        WriteStructuredLogLine(jobLog.Line);
-                        break;
-                    case CliOutputEvent.ProcessLog process:
-                        WriteProcessLogLine(process.Line);
-                        break;
-                }
-            }
+                WriteLogEvent(line);
         }
     }
 
     private static void WriteStructuredLogLine(TerminalLogLine line)
     {
-        line = SanitizeLiveLogLine(line);
         var markup = CliLogStyle.FormatTerminalLogMarkup(line);
         var visualLength = CellCount(Markup.Remove(markup));
         int width = LogLineWidth();
@@ -430,9 +416,7 @@ internal sealed class TerminalLiveRenderer : IDisposable
 
     private static void WritePlainLogLines(string text)
     {
-        text = SanitizeLiveText(text);
-        var normalized = text.Replace("\r\n", "\n").Replace('\r', '\n');
-        foreach (var line in normalized.Split('\n'))
+        foreach (var line in text.Split('\n'))
         {
             foreach (var visualLine in WrapPlainLogLine(line))
                 AnsiConsole.WriteLine(visualLine + PaddingFor(CellCount(visualLine)));
@@ -441,13 +425,7 @@ internal sealed class TerminalLiveRenderer : IDisposable
 
     private static void WriteProcessLogLine(TerminalProcessLogLine line)
     {
-        line = line with
-        {
-            CategoryName = SanitizeLiveText(line.CategoryName),
-            Message = SanitizeLiveText(line.Message),
-        };
-        var normalized = line.Message.Replace("\r\n", "\n").Replace('\r', '\n');
-        var messageLines = normalized.Split('\n');
+        var messageLines = line.Message.Split('\n');
         var prefixText = CliLogStyle.ProcessLogPrefixText(line);
         var prefixMarkup = CliLogStyle.ProcessLogPrefixMarkup(line);
 
@@ -478,8 +456,7 @@ internal sealed class TerminalLiveRenderer : IDisposable
 
     private static void WriteMarkupLogLines(TerminalLogLine line)
     {
-        var normalized = line.Message.Replace("\r\n", "\n").Replace('\r', '\n');
-        var messageLines = normalized.Split('\n');
+        var messageLines = line.Message.Split('\n');
         var displayId = CliLogStyle.FormatTerminalDisplayId(line.DisplayId);
         var prefixText = $"{displayId}{line.JobType}: {CliLogStyle.SourcePrefixText(line.Source)}";
         var prefixMarkup = $"[grey]{Markup.Escape(displayId)}[/]{Markup.Escape(line.JobType)}: {CliLogStyle.SourcePrefixMarkup(line.Source)}";
@@ -543,41 +520,6 @@ internal sealed class TerminalLiveRenderer : IDisposable
         int arrowLen = trimmed.IndexOf(' ') + 1;
         return new string(' ', leadingSpaces + arrowLen);
     }
-
-    private static TerminalLogLine SanitizeLiveLogLine(TerminalLogLine line)
-        => line with
-        {
-            JobType = SanitizeLiveText(line.JobType),
-            Message = SanitizeLiveText(line.Message),
-            Source = line.Source == null ? null : SanitizeLiveText(line.Source),
-            Highlight = line.Highlight == null ? null : SanitizeLiveText(line.Highlight),
-        };
-
-    internal static string SanitizeLiveText(string text)
-    {
-        if (string.IsNullOrEmpty(text))
-            return text;
-
-        StringBuilder? builder = null;
-        for (int i = 0; i < text.Length; i++)
-        {
-            var c = text[i];
-            if (IsBidiControl(c))
-            {
-                builder ??= new StringBuilder(text.Length).Append(text, 0, i);
-                continue;
-            }
-
-            builder?.Append(c);
-        }
-
-        return builder?.ToString() ?? text;
-    }
-
-    private static bool IsBidiControl(char c)
-        => c is '\u061C' or '\u200E' or '\u200F'
-            || (c >= '\u202A' && c <= '\u202E')
-            || (c >= '\u2066' && c <= '\u2069');
 
     private static IEnumerable<string> WrapContent(string content, int availableWidth)
     {
