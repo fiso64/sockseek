@@ -121,10 +121,7 @@ public sealed class PlacementPlanner(OutputScope outputScope)
         if (safe.Length == 0)
             throw new InvalidOperationException("An output path must contain at least one component.");
 
-        string path = Path.GetFullPath(Path.Combine([parent, .. safe]));
-        if (!Utils.IsInDirectory(path, parent, strict: true))
-            throw new InvalidOperationException("The resolved output path escapes its configured parent.");
-        return path;
+        return Utils.RequireBelow(Path.GetFullPath(Path.Combine([parent, .. safe])), parent);
     }
 
     private static string SafeComponent(string component, string replacement)

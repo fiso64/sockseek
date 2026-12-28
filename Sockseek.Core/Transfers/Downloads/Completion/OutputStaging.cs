@@ -22,13 +22,7 @@ internal static class OutputStaging
 
         try
         {
-            var relative = Path.GetRelativePath(
-                Path.GetFullPath(Root(output)),
-                Path.GetFullPath(path));
-            return relative != "."
-                && relative != ".."
-                && !relative.StartsWith($"..{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
-                && !Path.IsPathFullyQualified(relative);
+            return Utils.IsBelow(path, Root(output));
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
         {

@@ -238,9 +238,9 @@ public class FileManager
         string? part = null;
         string directory = Utils.NormalizedPath(Utils.GetDirectoryNameSlsk(file.Target.Filename));
         if (remoteBaseDir != null && Utils.IsInDirectory(directory, remoteBaseDir, true))
-            part = Path.GetRelativePath(remoteBaseDir, directory);
+            part = directory[(remoteBaseDir.Length + 1)..].CleanPath(output.InvalidReplaceStr);
 
-        string newFilePath = Path.Join(parent, part, Path.GetFileName(file.DownloadPath));
+        string newFilePath = Utils.RequireBelow(Path.Join(parent, part, Path.GetFileName(file.DownloadPath)), parent);
 
         PlaceOrganizedFile(file, newFilePath, placeFile);
     }
@@ -297,7 +297,7 @@ public class FileManager
             structural.RemotePath, output.InvalidReplaceStr);
         components[^1] = NameFormatVariableProvider.WithExtension(
             output.NameFormat, components[^1], withExtension ? structural.OutputExtension : "");
-        return Path.Join([OutputParentDir, .. components.Select(Utils.FitPathComponent)]);
+        return Utils.RequireBelow(Path.Join([OutputParentDir, .. components.Select(Utils.FitPathComponent)]), OutputParentDir);
     }
 
     private string CleanupRootForSourcePath(string sourcePath)
@@ -432,11 +432,8 @@ public class FileManager
             return "";
         }
 
-        string normalizedRbd = Utils.NormalizedPath(remoteBaseDir);
-        string d = Path.GetDirectoryName(Utils.NormalizedPath(remoteFilename)) ?? "";
-        string r = Path.GetFileName(normalizedRbd) ?? "";
-        string result = Path.Join(r, Path.GetRelativePath(normalizedRbd, d));
-        return result;
+        return Path.Join(Path.GetFileName(Utils.NormalizedPath(remoteBaseDir)),
+            GetRelativeRemoteDirectory(remoteFilename, remoteBaseDir));
     }
 
     private static string GetRelativeRemoteDirectory(string filename, string? remoteBaseDir)

@@ -289,6 +289,36 @@ namespace Tests.FileManagerTests
         }
 
         [TestMethod]
+        [DataRow(@"\cover", "/../../../outside.txt", "Album1/cover")]
+        [DataRow(@"\cover", @"\..\..\outside.txt", "Album1/cover")]
+        [DataRow(@"\cover", "jpg", "Album1/cover.jpg")]
+        [DataRow(@"\..\..\..\outside.txt", "", null)]
+        [DataRow(@"\...\_index.csv", "", "Album1/_/_index.csv")]
+        public void PeerNames_CannotLeaveTheAlbumFolder(string name, string extension, string? expected)
+        {
+            var job = new AlbumJob(new AlbumQuery { Artist = "Artist1", Album = "Album1" });
+            var manager = PreparedManager(job, Prepare(job));
+            manager.SetremoteBaseDir(AlbumRemoteDir);
+            var target = new PeerFileTarget(new PeerFileIdentity("user", AlbumRemoteDir + name), 1, extension);
+
+            string planned = manager.PlannedPath(new RemoteFileJob(target), target);
+
+            Assert.IsTrue(Utils.IsBelow(planned, Path.Combine(testRoot, "Album1")), planned);
+            if (expected != null) AssertSamePath(Path.Combine(testRoot, expected), planned);
+        }
+
+        [TestMethod]
+        public void DotsOnlyAlbumFolder_KeepsAFolderOfItsOwn()
+        {
+            var job = new AlbumJob(new AlbumQuery { Artist = "Artist1", Album = "Album1" });
+            var manager = PreparedManager(job, Prepare(job));
+            manager.SetremoteBaseDir(@"Artist1 - Album1\...");
+            var target = new PeerFileTarget(new PeerFileIdentity("user", @"Artist1 - Album1\...\_index.csv"), 1, "");
+
+            AssertSamePath(Path.Combine(testRoot, "_", "_index.csv"), manager.PlannedPath(new RemoteFileJob(target), target));
+        }
+
+        [TestMethod]
         public void JobList_DefaultOrganization_NestsSongsAndAlbumsInsideListFolder()
         {
             var song = new SongJob(new SongQuery { Artist = "Artist1", Title = "Single" });
@@ -385,7 +415,16 @@ namespace Tests.FileManagerTests
             };
             scanFile.SetDone();
 
-            var allFiles = new List<FileDownloadJob> { file1, file2, coverFile, scanFile };
+            string outsideBase = Path.Combine(testRoot, "outside.txt");
+            File.WriteAllText(outsideBase, "txt");
+            var outsideFile = new RemoteFileJob(new PeerFileTarget(
+                new PeerFileIdentity("user", @"Artist1\Album1\..\..\..\..\outside.txt"), 1, "txt"))
+            {
+                DownloadPath = outsideBase,
+            };
+            outsideFile.SetDone();
+
+            var allFiles = new List<FileDownloadJob> { file1, file2, coverFile, scanFile, outsideFile };
 
             manager.OrganizeAlbum(job, allFiles, remainingOnly: false);
 
@@ -397,6 +436,7 @@ namespace Tests.FileManagerTests
             string expectedCover = Path.Combine(testRoot, "OrgTest", "Artist1", "Album1", "cover.jpg");
             Assert.IsTrue(File.Exists(expectedCover), $"Cover not found at {expectedCover}");
             Assert.IsTrue(File.Exists(Path.Combine(testRoot, "OrgTest", "Artist1", "Album1", "Scans", "Booklet", "scan.jpg")));
+            Assert.IsTrue(Utils.IsBelow(outsideFile.DownloadPath!, Path.Combine(testRoot, "OrgTest", "Artist1", "Album1")));
         }
 
         [TestMethod]

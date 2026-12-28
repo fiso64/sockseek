@@ -534,11 +534,16 @@ public static partial class Utils
     private static readonly SearchValues<char> s_invalidFileNameChars =
         SearchValues.Create(Path.GetInvalidFileNameChars());
 
+    /// <summary>Makes each folder of a path a valid name. One with nothing valid in it, such as "..",
+    /// becomes "_", so that its files do not end up in the folder above.</summary>
     public static string CleanPath(this string fullPath, string replaceWith)
     {
         string[] pathParts = Utils.NormalizedPath(fullPath).Split('/');
         for (int i = 0; i < pathParts.Length; i++)
-            pathParts[i] = ReplaceAny(pathParts[i], i == 0 ? s_invalidRootChars : s_invalidFileNameChars, replaceWith);
+        {
+            string cleaned = ReplaceAny(pathParts[i], i == 0 ? s_invalidRootChars : s_invalidFileNameChars, replaceWith);
+            pathParts[i] = pathParts[i].Length > 0 && cleaned.AsSpan().Trim(" .").IsEmpty ? "_" : cleaned;
+        }
 
         pathParts[^1] = pathParts[^1].TrimEnd('.');
         return string.Join('/', pathParts.Select(a => a.Trim()));
@@ -898,6 +903,21 @@ public static partial class Utils
 
         return path;
     }
+
+    /// <summary>Whether a local path lies below a folder once its ".." parts are resolved.</summary>
+    internal static bool IsBelow(string path, string directory)
+    {
+        string relative = Path.GetRelativePath(Path.GetFullPath(directory), Path.GetFullPath(path));
+        return relative is not ("." or "..")
+            && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+            && !Path.IsPathFullyQualified(relative);
+    }
+
+    /// <summary>The path, which must be below the folder: names from other users are cleaned before
+    /// they get here, and this keeps a mistake there from writing files elsewhere.</summary>
+    internal static string RequireBelow(string path, string directory)
+        => IsBelow(path, directory) ? path
+            : throw new InvalidOperationException("The resolved output path escapes its configured parent.");
 
     public static bool IsInDirectory(string path, string dir, bool strict)
     {

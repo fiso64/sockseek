@@ -104,11 +104,14 @@ public sealed class NameFormatVariableProvider : INameFormatVariableProvider
             ? rendered
             : rendered + extension;
 
-    /// <summary>The output extension of a remote file: its own name's, else the one the peer reported.</summary>
+    /// <summary>The output extension of a remote file: its own name's, else the one the peer reported.
+    /// That one is free text, which only counts when it could be part of a file name.</summary>
     public static string RemoteExtension(string remotePath, string? reported)
     {
         string own = Path.GetExtension(RemoteLeaf(remotePath));
-        return NormalizeExtension(own.Length > 0 ? own : reported);
+        if (own.Length > 0)
+            return NormalizeExtension(own);
+        return reported == reported?.ReplaceInvalidChars("", windows: true) ? NormalizeExtension(reported) : "";
     }
 
     public static string RemoteLeaf(string path)
