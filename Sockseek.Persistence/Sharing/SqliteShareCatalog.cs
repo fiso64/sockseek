@@ -139,6 +139,11 @@ public sealed partial class SqliteShareCatalogBuilder : IShareCatalogGenerationW
                     FOREIGN KEY (root_id) REFERENCES roots(root_id)
                 );
 
+                -- For requests in lower case. Catalogs from before 4.1 lack it until
+                -- the next scan, and their folders are read through instead.
+                CREATE INDEX idx_directories_any_case
+                    ON directories(remote_path COLLATE NOCASE);
+
                 CREATE TABLE files (
                     file_id INTEGER PRIMARY KEY,
                     root_id INTEGER NOT NULL,
@@ -615,25 +620,22 @@ public sealed partial class SqliteShareCatalogReader : IShareCatalogReader
         if (exact is not null) return exact;
 
         // Soulseek NS requests the paths it was given in lower case. Find the
-        // one file whose path differs only by case, through the word index so
-        // that a miss never scans the catalog.
-        if (requested.Any(char.IsUpper)) return null;
-        // Every word of the path narrows the candidates to this file's folder.
-        string words = string.Join(" AND ", SearchTermRegex().Matches(requested)
-            .Take(32).Select(term => $"\"{term.Value}\""));
-        if (words.Length == 0) return null;
+        // one file whose path differs only by case, through its folder so that
+        // a miss never scans the files.
+        int folderLength = requested.LastIndexOf('\\');
+        if (folderLength < 0 || requested.Any(char.IsUpper)) return null;
         command.CommandText =
             $"""
              SELECT {FileColumns("f")},
                     r.alias, r.local_path, r.comparison_alias
-             FROM file_search s
-             INNER JOIN files f ON f.file_id = s.rowid
+             FROM directories d
+             CROSS JOIN files f ON f.directory_id = d.directory_id
              INNER JOIN roots r ON r.root_id = f.root_id
-             WHERE file_search MATCH $words AND f.remote_path = $requested COLLATE NOCASE
+             WHERE d.remote_path = $folder COLLATE NOCASE AND f.remote_path = $requested COLLATE NOCASE
              LIMIT 2;
              """;
         command.Parameters.Clear();
-        command.Parameters.AddWithValue("$words", words);
+        command.Parameters.AddWithValue("$folder", requested[..folderLength]);
         command.Parameters.AddWithValue("$requested", requested);
         return await ReadResolvedAsync(command, null, cancellationToken).ConfigureAwait(false);
     }

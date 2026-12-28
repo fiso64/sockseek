@@ -50,6 +50,7 @@ Notable changes in each Sockseek release. The format follows [Keep a Changelog](
 - Fix a NAS's recycle bin, snapshots and thumbnails (`#recycle`, `#snapshot`, `@eaDir`) being shared, and on Windows, files and folders starting with a dot.
 - Fix wishlists skipping downloaded items when `skip-existing` is off.
 - Various small fixes to wishlists and the web interface.
+- Requests for files you don't share no longer slow down large shares.
 
 ### Removed
 
