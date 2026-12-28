@@ -22,6 +22,47 @@ public static partial class Utils
     // Matching, naming and sharing need tags and audio properties. Cover art can stay on disk.
     internal const TagLib.ReadStyle AudioMetadataReadStyle = TagLib.ReadStyle.Average | TagLib.ReadStyle.PictureLazy;
 
+    /// <summary>Splits a command line as .NET does: \" is a quote, and so is "" between quotes.</summary>
+    internal static List<string> SplitArguments(string commandLine)
+    {
+        List<string> arguments = [];
+        StringBuilder? argument = null;
+        bool quoted = false;
+        for (int i = 0; i < commandLine.Length; i++)
+        {
+            char c = commandLine[i];
+            if (c is ' ' or '\t' && !quoted)
+            {
+                if (argument != null) arguments.Add(argument.ToString());
+                argument = null;
+                continue;
+            }
+
+            argument ??= new();
+            int afterSlashes = i;
+            while (afterSlashes < commandLine.Length && commandLine[afterSlashes] == '\\') afterSlashes++;
+            int slashes = afterSlashes - i;
+            if (slashes > 0)
+            {
+                // Backslashes are ordinary characters unless a quote follows them.
+                bool beforeQuote = afterSlashes < commandLine.Length && commandLine[afterSlashes] == '"';
+                argument.Append('\\', beforeQuote ? slashes / 2 : slashes);
+                bool escapesQuote = beforeQuote && slashes % 2 == 1;
+                if (escapesQuote) argument.Append('"');
+                i = escapesQuote ? afterSlashes : afterSlashes - 1;
+            }
+            else if (c != '"') argument.Append(c);
+            else if (quoted && i + 1 < commandLine.Length && commandLine[i + 1] == '"')
+            {
+                argument.Append('"');
+                i++;
+            }
+            else quoted = !quoted;
+        }
+        if (argument != null) arguments.Add(argument.ToString());
+        return arguments;
+    }
+
     public static bool IsMusicExtension(string extension)
     {
         return KnownAudioExtensions.Contains(extension);

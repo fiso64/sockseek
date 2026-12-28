@@ -69,6 +69,18 @@ Sockseek captures stdout/stderr for ordinary on-complete commands, so chained co
 
 For folder actions on album jobs, tag-based variables such as `{title}`, `{artist}`, and `{album}` are read from the first audio file in the album.
 
+## File names from other users
+
+File names and tags come from other Soulseek users. Put variables in double quotes, as in the examples below.
+
+Do not use variables inside a shell script, such as the text after `sh -c`: the shell would run code hidden in a name. Pass them to the script as arguments:
+
+```ini
+on-complete = when=success scope=file -- sh -c "cp \"$1\" /backup/" sh "{path}"
+```
+
+On Linux and macOS, a variable always stays a single argument, even if its value contains spaces.
+
 ## Examples
 
 This auto-profile applies to album downloads. The folder scope sends one Linux desktop notification when the whole album succeeds.

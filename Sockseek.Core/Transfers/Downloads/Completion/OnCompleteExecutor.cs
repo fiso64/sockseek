@@ -160,13 +160,18 @@ public static class OnCompleteExecutor
             if (!ShouldExecuteCommand(config, currentOutcome, song ?? job))
                 continue;
 
-            string preparedCommand = PrepareCommandString(
-                config.Command,
+            // File names and tags come from other users, and must not add arguments: the command
+            // is split before they are filled in. Windows commands such as cmd /c need their
+            // text unsplit, so the values are kept from ending their quotes there instead.
+            bool unsplit = OperatingSystem.IsWindows();
+            string[] command = FillVariables(
+                unsplit ? [config.Command] : [.. Utils.SplitArguments(config.Command)],
+                unsplit ? KeepInsideQuotes : value => value,
                 onCompleteContext,
                 prevCommandResult,
                 firstCommandResult,
                 reporter);
-            if (string.IsNullOrWhiteSpace(preparedCommand))
+            if (string.IsNullOrWhiteSpace(command[0]))
             {
                 reporter.Message(
                     LogLevel.Warning,
@@ -174,8 +179,10 @@ public static class OnCompleteExecutor
                 continue;
             }
 
-            (string fileName, string argString) = ParseFileNameAndArguments(preparedCommand);
+            (string fileName, string argString) = unsplit ? ParseFileNameAndArguments(command[0]) : (command[0], "");
             ProcessStartInfo startInfo = ConfigureProcessStartInfo(fileName, argString, config);
+            foreach (string argument in command.Skip(1))
+                startInfo.ArgumentList.Add(argument);
 
             ProcessResult? currentResult = null;
             bool acquiredLock = false;
@@ -512,8 +519,17 @@ public static class OnCompleteExecutor
         };
     }
 
-    private static string PrepareCommandString(
-        string commandTemplate,
+    /// <summary>A value that cannot end the double quotes around it in a Windows command line,
+    /// where a backslash before a quote escapes the quote.</summary>
+    internal static string KeepInsideQuotes(string value)
+    {
+        value = value.Replace('"', '\'');
+        return value + value[value.TrimEnd('\\').Length..];
+    }
+
+    private static string[] FillVariables(
+        string[] templates,
+        Func<string, string> escape,
         OnCompleteContext ctx,
         ProcessResult? prevResult,
         ProcessResult? firstResult,
@@ -522,7 +538,7 @@ public static class OnCompleteExecutor
         TagLib.File? audio = null;
         var tagSourcePath = ctx.TagSourcePath ?? ctx.Variables.DownloadPath;
         // [UPSTREAM-BUG] TagLibSharp 2.3.0 can loop forever when two images are read at once (#238).
-        if (FileManager.HasTagVariables(commandTemplate) && !Utils.IsImageFile(tagSourcePath ?? ""))
+        if (templates.Any(FileManager.HasTagVariables) && !Utils.IsImageFile(tagSourcePath ?? ""))
         {
             try
             {
@@ -543,17 +559,14 @@ public static class OnCompleteExecutor
 
         try
         {
-            string command = FileManager.ReplaceVariables(commandTemplate, ctx.Variables, audio);
-
-            command = command
+            string Output(string? text) => string.IsNullOrWhiteSpace(text) ? "null" : escape(text);
+            return [.. templates.Select(template => FileManager.ReplaceVariables(template, ctx.Variables, audio, escape)
                 .Replace("{exitcode}", prevResult?.ExitCode.ToString() ?? "-1")
                 .Replace("{first-exitcode}", firstResult?.ExitCode.ToString() ?? "-1")
-                .Replace("{stdout}", string.IsNullOrWhiteSpace(prevResult?.Stdout) ? "null" : prevResult.Value.Stdout)
-                .Replace("{stderr}", string.IsNullOrWhiteSpace(prevResult?.Stderr) ? "null" : prevResult.Value.Stderr)
-                .Replace("{first-stdout}", string.IsNullOrWhiteSpace(firstResult?.Stdout) ? "null" : firstResult.Value.Stdout)
-                .Replace("{first-stderr}", string.IsNullOrWhiteSpace(firstResult?.Stderr) ? "null" : firstResult.Value.Stderr);
-
-            return command.Trim();
+                .Replace("{stdout}", Output(prevResult?.Stdout))
+                .Replace("{stderr}", Output(prevResult?.Stderr))
+                .Replace("{first-stdout}", Output(firstResult?.Stdout))
+                .Replace("{first-stderr}", Output(firstResult?.Stderr)))];
         }
         finally
         {

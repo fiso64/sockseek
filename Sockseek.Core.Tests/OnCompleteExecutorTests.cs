@@ -942,6 +942,32 @@ namespace Tests.OnCompleteExecutorTests
             }
         }
 
+        [TestMethod]
+        public async Task ExecuteAsync_ValuesCannotAddArguments()
+        {
+            if (OperatingSystem.IsWindows()) return; // Quotes in the values are replaced there.
+            string marker = Path.GetTempFileName();
+            try
+            {
+                var job = new SongJob(new SongQuery { Artist = "A B", Title = "T\" \"added\" \"" }) { Config = new DownloadSettings() };
+                job.Config.Output.OnComplete =
+                    [$"-- /bin/sh -c \"printf '[%s]' \\\"$@\\\" > '{marker}'\" sh \"{{stitle}}\" {{sartist}} last"];
+
+                await OnCompleteExecutor.ExecuteAsync(job, job, new JobContext(), JobOutcome.Done());
+
+                Assert.AreEqual("[T\" \"added\" \"][A B][last]", File.ReadAllText(marker));
+            }
+            finally { File.Delete(marker); }
+        }
+
+        [TestMethod]
+        public void KeepInsideQuotes_ValueCannotEndItsQuotes()
+        {
+            Assert.AreEqual(@"a' --added 'b", OnCompleteExecutor.KeepInsideQuotes("a\" --added \"b"));
+            Assert.AreEqual(@"C:\Music\\", OnCompleteExecutor.KeepInsideQuotes(@"C:\Music\"));
+            Assert.AreEqual(@"C:\Music", OnCompleteExecutor.KeepInsideQuotes(@"C:\Music"));
+        }
+
         private static string WriteStdoutCommand(string value)
         {
             if (OperatingSystem.IsWindows())

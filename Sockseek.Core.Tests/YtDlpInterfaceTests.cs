@@ -134,35 +134,25 @@ public class YtDlpInterfaceTests
     }
 
     [TestMethod]
-    public void BuildYtdlpDownloadArguments_AppendsResultPrintWithCustomArguments()
+    [DataRow("abc123", "abc123")]
+    [DataRow("-abc123", "https://www.youtube.com/watch?v=-abc123")]
+    public void BuildYtdlpDownloadArguments_KeepsEachValueInItsOwnArgument(string id, string expectedId)
     {
-        var arguments = YtDlpCommand.BuildDownloadArguments(
-            "abc123",
-            @"C:\Music\Artist - Title",
-            "\"{id}\" --cookies-from-browser firefox -o \"{savepath-noext}.%(ext)s\"");
+        const string path = "/music/Title\" --exec \"id\" \\";
 
-        StringAssert.StartsWith(
-            arguments,
-            "\"abc123\" --cookies-from-browser firefox -o \"C:\\Music\\Artist - Title.%(ext)s\" --print \"after_move:sockseek-download-result:[%(filepath)j,%(id)j");
-        StringAssert.Contains(arguments, ",%(title)j");
-        StringAssert.Contains(arguments, ",%(webpage_url)j");
-        StringAssert.Contains(arguments, ",%(format_id)j");
+        CollectionAssert.AreEqual(
+            new[] { expectedId, "-f", "bestaudio/best", "-o", path + ".%(ext)s", "-x" },
+            YtDlpCommand.BuildDownloadArguments(id, path));
+        CollectionAssert.AreEqual(
+            new[] { "--cookies-from-browser", "firefox", "-o", path, "--", expectedId },
+            YtDlpCommand.BuildDownloadArguments(id, path, "--cookies-from-browser  firefox -o {savepath} -- {id}"));
     }
 
     [TestMethod]
-    public void StripInternalDownloadResultPrint_RemovesOnlySockseekPrintSuffix()
-    {
-        var arguments = YtDlpCommand.BuildDownloadArguments(
-            "abc123",
-            @"C:\Music\Artist - Title",
-            "\"{id}\" --print title -o \"{savepath-noext}.%(ext)s\"");
-
-        var logged = YtDlpCommand.StripInternalDownloadResultPrint(arguments);
-
-        Assert.AreEqual(
-            "\"abc123\" --print title -o \"C:\\Music\\Artist - Title.%(ext)s\"",
-            logged);
-    }
+    [DataRow(@"-o ""C:\My Music\{id}"" -x", new[] { "-o", @"C:\My Music\{id}", "-x" })]
+    [DataRow(@"a\""b ""c""""d"" """" ""e\\"" f\g", new[] { @"a""b", @"c""d", "", @"e\", @"f\g" })]
+    public void SplitArguments_ReadsQuotesAndBackslashes(string commandLine, string[] expected)
+        => CollectionAssert.AreEqual(expected, Utils.SplitArguments(commandLine));
 
     [TestMethod]
     public void FormatDownloadSuccess_IncludesTitleIdAndRelativePath()

@@ -411,7 +411,7 @@ namespace Sockseek.Core.Extractors;
                 using var process = Process.Start(new ProcessStartInfo
                 {
                     FileName = "yt-dlp",
-                    Arguments = $"--ignore-no-formats-error --no-warn --match-filter \"!uploader\" --print webpage_url {url}",
+                    ArgumentList = { "--ignore-no-formats-error", "--no-warn", "--match-filter", "!uploader", "--print", "webpage_url", "--", url },
                     RedirectStandardOutput = true,
                     RedirectStandardError = true,
                     UseShellExecute = false,

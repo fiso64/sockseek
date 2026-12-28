@@ -155,17 +155,18 @@ public sealed class YtDlpClient : IYtDlpClient
 internal static class YtDlpCommand
 {
     private const string ProcessingMarker = "sockseek-fallback-processing";
-    private const string ProcessingPrint = " --print \"post_process:" + ProcessingMarker + "\"";
     private const string DownloadPathPrefix = "sockseek-download-path:";
     private const string DownloadResultPrefix = "sockseek-download-result:";
     private const string DownloadResultTemplate =
         "[%(filepath)j,%(id)j,%(title)j,%(webpage_url)j,%(extractor)j,%(format_id)j,%(ext)j,%(duration)j]";
+    private static readonly string[] ResultArguments =
+        ["--print", $"after_move:{DownloadResultPrefix}{DownloadResultTemplate}", "--print", $"post_process:{ProcessingMarker}"];
 
     public static async Task<List<(int length, string id, string title)>> SearchAsync(SongQuery query, IJobLog? log = null, CancellationToken ct = default)
     {
         log ??= ExtractorContext.None.Log;
         string search = query.Artist.Length > 0 ? $"{query.Artist} - {query.Title}" : query.Title;
-        var result = await RunAsync($"\"ytsearch3:{search}\" --dump-json", log, ct: ct);
+        var result = await RunAsync([$"ytsearch3:{search}", "--dump-json"], [], log, ct);
         if (result.ExitCode != 0)
             throw new InvalidOperationException($"yt-dlp search failed with exit code {result.ExitCode}: {string.Join(Environment.NewLine, result.Stderr)}");
 
@@ -244,7 +245,7 @@ internal static class YtDlpCommand
         log ??= ExtractorContext.None.Log;
         var arguments = BuildDownloadArguments(id, savePathNoExt, ytdlpArgument);
 
-        var result = await RunAsync(arguments, log, StripInternalDownloadResultPrint(arguments), ct,
+        var result = await RunAsync(arguments, ResultArguments, log, ct,
             line => { if (line == ProcessingMarker) processing?.Invoke(); });
         if (result.ExitCode != 0)
             throw new InvalidOperationException($"yt-dlp download failed with exit code {result.ExitCode}: {string.Join(Environment.NewLine, result.Stderr)}");
@@ -267,25 +268,20 @@ internal static class YtDlpCommand
         return outputPath;
     }
 
-    internal static string BuildDownloadArguments(string id, string savePathNoExt, string ytdlpArgument = "")
+    // Titles and IDs come from strangers. They are filled in after the arguments are split,
+    // so that none of them can add an argument, such as yt-dlp's --exec.
+    internal static string[] BuildDownloadArguments(string id, string savePathNoExt, string ytdlpArgument = "")
     {
         if (ytdlpArgument.Length == 0)
             ytdlpArgument = YtDlpSettings.DefaultArgument;
 
-        return ytdlpArgument
-            .Replace("{id}", id)
-            .Replace("{savepath}", savePathNoExt)
-            .Replace("{savepath-noext}", savePathNoExt)
-            .Replace("{savedir}", Path.GetDirectoryName(savePathNoExt))
-            + $" --print \"after_move:{DownloadResultPrefix}{DownloadResultTemplate}\"" + ProcessingPrint;
-    }
-
-    internal static string StripInternalDownloadResultPrint(string arguments)
-    {
-        var suffix = $" --print \"after_move:{DownloadResultPrefix}{DownloadResultTemplate}\"" + ProcessingPrint;
-        return arguments.EndsWith(suffix, StringComparison.Ordinal)
-            ? arguments[..^suffix.Length]
-            : arguments;
+        return [.. Utils.SplitArguments(ytdlpArgument).Select(argument => argument == "{id}" && id.StartsWith('-')
+            ? $"https://www.youtube.com/watch?v={id}" // yt-dlp would read the ID as options.
+            : argument
+                .Replace("{id}", id)
+                .Replace("{savepath}", savePathNoExt)
+                .Replace("{savepath-noext}", savePathNoExt)
+                .Replace("{savedir}", Path.GetDirectoryName(savePathNoExt)))];
     }
 
     internal static string? TryParseDownloadPath(string line)
@@ -431,20 +427,23 @@ internal static class YtDlpCommand
 
     internal sealed record ProcessResult(int ExitCode, IReadOnlyList<string> Stdout, IReadOnlyList<string> Stderr);
 
-    private static Task<ProcessResult> RunAsync(string arguments, IJobLog log,
-        string? logArguments = null, CancellationToken ct = default, Action<string>? output = null)
-        => RunAsync(new ProcessStartInfo("yt-dlp", arguments)
+    private static Task<ProcessResult> RunAsync(string[] arguments, string[] unloggedArguments, IJobLog log,
+        CancellationToken ct, Action<string>? output = null)
+    {
+        log.Info("yt-dlp " + string.Join(' ', arguments.Select(argument => argument.AsSpan().ContainsAny(' ', '"')
+            ? $"\"{argument.Replace("\"", "\\\"")}\"" : argument)));
+        return RunAsync(new ProcessStartInfo("yt-dlp", [.. arguments, .. unloggedArguments])
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
-        }, log, logArguments, ct, output);
+        }, log, ct, output);
+    }
 
     internal static async Task<ProcessResult> RunAsync(ProcessStartInfo startInfo, IJobLog log,
-        string? logArguments = null, CancellationToken ct = default, Action<string>? output = null)
+        CancellationToken ct = default, Action<string>? output = null)
     {
         ct.ThrowIfCancellationRequested();
-        log.Info($"{startInfo.FileName} {logArguments ?? startInfo.Arguments}");
         using var process = Process.Start(startInfo)!;
         List<string> stdout = [], stderr = [];
         try

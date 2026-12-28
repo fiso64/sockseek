@@ -623,7 +623,9 @@ public class FileManager
             getFile,
             includeOnCompleteVariables).TryResolve(name, out value);
 
-    public static string ReplaceVariables(string x, FileManagerContext ctx, TagLib.File? tagFile)
+    /// <param name="replaceQuotes">Whether double quotes in the values become single quotes.</param>
+    public static string ReplaceVariables(string x, FileManagerContext ctx, TagLib.File? tagFile,
+        Func<string, string>? escape = null)
     {
         var provider = new MusicNameFormatVariableProvider(
             ctx,
@@ -634,7 +636,7 @@ public class FileManager
             var k = '{' + key + '}';
             if (x.Contains(k) && provider.TryResolve(key, out var value))
             {
-                x = x.Replace(k, value.Value);
+                x = x.Replace(k, escape == null ? value.Value : escape(value.Value));
             }
         }
         return x;

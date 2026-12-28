@@ -122,6 +122,8 @@ namespace Tests.FileManagerTests
             string result = FileManager.ReplaceVariables("{outputdir}|{configdir}", ctx, null);
 
             Assert.AreEqual(@"C:\Music\Output|C:\Users\me\.config\sockseek", result);
+            Assert.AreEqual("\"a' & b\"", FileManager.ReplaceVariables(
+                "\"{outputdir}\"", ctx with { OutputDir = "a\" & b" }, null, OnCompleteExecutor.KeepInsideQuotes));
         }
 
         [TestMethod]
