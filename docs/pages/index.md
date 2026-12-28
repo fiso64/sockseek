@@ -36,7 +36,7 @@ Then:
 3. Open [http://127.0.0.1:5030](http://127.0.0.1:5030).
 4. Enter your Soulseek username and password, and choose a download folder, under **Settings**. Restart when Sockseek asks you to.
 
-`--no-auth` turns off signing in. That's safe because Sockseek only accepts connections from your own computer unless you change it.
+`--no-auth` turns off signing in. That's fine on a computer only you use: unless you change it, Sockseek only accepts connections from that computer.
 
 A desktop app that doesn't need a terminal is planned.
 

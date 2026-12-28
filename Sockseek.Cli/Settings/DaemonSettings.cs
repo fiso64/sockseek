@@ -88,6 +88,8 @@ public class DaemonSettings
     public TimeSpan WebSessionLifetime { get; set; } = Defaults.Authentication.SessionLifetime;
     [SettingOption("--trusted-proxies", ListSyntax = OptionListSyntax.CommaSeparated, DefaultProfileOnly = true, OperatorOnly = true)]
     public string[] TrustedProxies { get; set; } = [.. Defaults.Authentication.TrustedProxies];
+    [SettingOption("--allowed-hosts", ListSyntax = OptionListSyntax.CommaSeparated, DefaultProfileOnly = true, OperatorOnly = true)]
+    public string[] AllowedHosts { get; set; } = [];
     [SettingOption("--auth", DefaultProfileOnly = true, OperatorOnly = true)]
     public bool AuthenticationEnabled { get; set; } = Defaults.Authentication.Enabled;
 
@@ -197,6 +199,6 @@ public class DaemonSettings
     {
         Enabled = AuthenticationEnabled, Username = WebUsername,
         PasswordFile = WebPasswordFile, PasswordHash = WebPasswordHash,
-        SessionLifetime = WebSessionLifetime, TrustedProxies = [.. TrustedProxies],
+        SessionLifetime = WebSessionLifetime, TrustedProxies = [.. TrustedProxies], AllowedHosts = [.. AllowedHosts],
     };
 }

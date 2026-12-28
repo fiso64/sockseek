@@ -12,6 +12,8 @@ public sealed class AuthenticationOptions
     public string? PasswordHash { get; set; }
     public TimeSpan SessionLifetime { get; set; } = TimeSpan.FromDays(7);
     public string[] TrustedProxies { get; set; } = ["127.0.0.1", "::1"];
+    /// <summary>Domain names the daemon answers to while authentication is off, besides IP addresses and local names.</summary>
+    public string[] AllowedHosts { get; set; } = [];
 
     internal string? PreparePassword()
     {

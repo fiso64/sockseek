@@ -131,8 +131,27 @@ internal static class AuthSetup
         services.Configure<HubOptions>(hub => hub.AddFilter<AuthenticationHubFilter>());
     }
 
+    // Names nobody can register on the internet. One without a dot is local too.
+    private static readonly string[] LocalDomains = [".localhost", ".local", ".lan", ".internal", ".home.arpa"];
+
+    /// <summary>
+    /// Whether a daemon without sign-in answers to this name. Any website can point its own domain at this
+    /// daemon, which then looks like that website to the browsers visiting it (DNS rebinding). With sign-in,
+    /// the session cookie stays out of reach there.
+    /// </summary>
+    internal static bool IsOwnHost(string host, string[] allowedHosts)
+        => !host.Contains('.') || IPAddress.TryParse(host, out _)
+            || LocalDomains.Any(domain => host.EndsWith(domain, StringComparison.OrdinalIgnoreCase))
+            || allowedHosts.Contains(host, StringComparer.OrdinalIgnoreCase);
+
     public static void UseOperatorAuthentication(this WebApplication app)
     {
+        app.Use((context, next) =>
+        {
+            var options = context.RequestServices.GetRequiredService<IOptions<ServerOptions>>().Value.Authentication;
+            return options.Enabled || IsOwnHost(context.Request.Host.Host, options.AllowedHosts)
+                ? next(context) : Reject(context, 403, ApiErrorCodes.HostRejected);
+        });
         app.UseAuthentication();
         app.Use(async (context, next) =>
         {
@@ -187,6 +206,7 @@ internal static class AuthSetup
         return context.Response.WriteAsJsonAsync(new ApiErrorDto(code switch
         {
             ApiErrorCodes.OriginRejected => "The request's origin does not match this server. Behind a reverse proxy, add its address to trusted-proxies.",
+            ApiErrorCodes.HostRejected => "Without sign-in, Sockseek only answers to IP addresses and local names. To use this address, add its name to allowed-hosts.",
             ApiErrorCodes.AuthenticationRequired => "Authentication is required.",
             ApiErrorCodes.AntiforgeryRejected => "The browser security token is missing or invalid. Refresh and retry.",
             ApiErrorCodes.LoginRateLimited => "Too many login attempts. Try again shortly.",

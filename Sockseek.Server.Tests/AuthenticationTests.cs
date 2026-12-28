@@ -264,6 +264,33 @@ public sealed class AuthenticationTests
     }
 
     [TestMethod]
+    [DataRow(false, "website.example", HttpStatusCode.Forbidden)]
+    [DataRow(false, "localhost.website.example", HttpStatusCode.Forbidden)]
+    [DataRow(false, "Sockseek.example", HttpStatusCode.OK)]
+    [DataRow(false, "localhost", HttpStatusCode.OK)]
+    [DataRow(false, "nas.lan", HttpStatusCode.OK)]
+    [DataRow(false, "192.168.1.2", HttpStatusCode.OK)]
+    [DataRow(false, "[::1]", HttpStatusCode.OK)]
+    [DataRow(true, "website.example", HttpStatusCode.OK)]
+    public async Task WithoutSignIn_OnlyKnownHostNamesAreAnswered(bool enabled, string host, HttpStatusCode expected)
+    {
+        await using var app = CreateHost(null, authentication: new()
+        {
+            Enabled = enabled, PasswordHash = PasswordHash, AllowedHosts = ["sockseek.example"],
+        });
+        await app.StartAsync();
+        try
+        {
+            using var http = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+            // What a page sees after its own domain was pointed at the daemon: both headers name it.
+            http.DefaultRequestHeaders.Host = $"{host}:5030";
+            http.DefaultRequestHeaders.Add("Origin", $"http://{host}:5030");
+            Assert.AreEqual(expected, (await http.GetAsync("/api/auth/session")).StatusCode);
+        }
+        finally { await app.StopAsync(); }
+    }
+
+    [TestMethod]
     public async Task LoginAttempts_AreRateLimitedWithoutWaitingOrDisclosingCredentials()
     {
         await using var app = CreateHost(null);

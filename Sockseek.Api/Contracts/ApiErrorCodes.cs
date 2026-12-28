@@ -57,6 +57,8 @@ public static class ApiErrorCodes
     public const string LoginRateLimited = "login-rate-limited";
     /// <summary>The request's origin does not match this server.</summary>
     public const string OriginRejected = "origin-rejected";
+    /// <summary>Sign-in is off, and the daemon does not answer to the host name of the request.</summary>
+    public const string HostRejected = "host-rejected";
     /// <summary>A browser request lacks a valid anti-forgery token.</summary>
     public const string AntiforgeryRejected = "antiforgery-rejected";
     /// <summary>An API key name is invalid.</summary>

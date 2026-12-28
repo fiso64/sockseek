@@ -103,7 +103,7 @@ public class ConfigIsolationTests
                 + $"remote = https://sockseek.example\nremote-api-key-file = {key}\ntrusted-proxies = 192.0.2.1,192.0.2.2\n");
             var file = ConfigManager.Load(config);
             var invocation = ConfigManager.ParseInvocation(
-                ["--web-session-lifetime", "3.00:00:00", "--trusted-proxies", "127.0.0.2,::1"]);
+                ["--web-session-lifetime", "3.00:00:00", "--trusted-proxies", "127.0.0.2,::1", "--allowed-hosts", "music.example,nas.example"]);
             var bound = ConfigManager.BindAll(file, invocation);
             var host = bound.Daemon.CreateServerOptions(bound.Engine, file, invocation);
             Assert.AreEqual("operator", bound.Daemon.WebUsername);
@@ -112,6 +112,7 @@ public class ConfigIsolationTests
             Assert.AreEqual("operator", host.Authentication.Username);
             Assert.AreEqual(TimeSpan.FromDays(3), host.Authentication.SessionLifetime);
             CollectionAssert.AreEqual(new[] { "127.0.0.2", "::1" }, host.Authentication.TrustedProxies);
+            CollectionAssert.AreEqual(new[] { "music.example", "nas.example" }, host.Authentication.AllowedHosts);
             Assert.IsNotNull(host.Authentication.PreparePassword());
             bound.Daemon.TrustedProxies[0] = "192.0.2.99";
             Assert.AreEqual("127.0.0.2", host.Authentication.TrustedProxies[0]);

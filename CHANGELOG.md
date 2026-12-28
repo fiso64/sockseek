@@ -15,6 +15,7 @@ Notable changes in each Sockseek release. The format follows [Keep a Changelog](
 ### Security
 
 - Other users can no longer make an album download save files outside your download folder. All earlier versions are affected, also with default settings, so please upgrade.
+- With `no-auth`, Sockseek now only answers to IP addresses, local names and the names in the new `allowed-hosts` option, as protection against DNS rebinding. If you open it at your own domain without sign-in, add that name.
 - Video titles, file names and tags can no longer add arguments to yt-dlp (`yt-dlp-fallback`) or to `on-complete` commands. If you use variables inside a shell script there, see [File names from other users](https://fiso64.github.io/sockseek/downloading/on-complete#file-names-from-other-users).
 
 ### Added

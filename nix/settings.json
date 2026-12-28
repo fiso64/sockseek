@@ -5,6 +5,7 @@
   "album-track-count": {"type":"string","description":"Specify the exact number of tracks in the album. Add a + or - for inequalities, e.g '5+' for five or more tracks. Spotify and Bandcamp album inputs automatically set it to the album's exact track count."},
   "album-track-count-col": {"type":"string","description":"Album track count column name (sets --album-track-count)"},
   "album-track-count-max-retries": {"type":"int","description":"How many folders to try when a chosen folder turns out to have the wrong number of tracks (default: 5)"},
+  "allowed-hosts": {"type":"list","description":"Domain names to accept with --no-auth, comma-separated. IP addresses and local names, such as localhost, nas or nas.lan, always work. Prefix with '+ ' to append one name.","restartRequired":true,"defaultOnly":true},
   "allowed-users": {"type":"list","description":"Users to allow, comma-separated. Prefix with '+ ' to append one exact name."},
   "appearances": {"type":"bool","description":"For an artist, also download the releases of others that have a song of the artist's found on none of their own"},
   "artist-col": {"type":"string","description":"Artist column name"},
