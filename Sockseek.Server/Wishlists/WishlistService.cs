@@ -487,7 +487,7 @@ public sealed class WishlistService : BackgroundService
             if (wrong.ParentId == null) checks.Release(wrong.Id);
             throw;
         }
-        return await StartAsync(wishlist, item, scheduled: false, ct, skipExisting: false, reserved: true) ?? await RunningJobAsync(item.Id, ct);
+        return await StartAsync(wishlist, item, scheduled: false, ct, again: true, reserved: true) ?? await RunningJobAsync(item.Id, ct);
 
         static InvalidOperationException Gone() => new("The wishlist item is no longer there.");
     }
@@ -541,7 +541,7 @@ public sealed class WishlistService : BackgroundService
         var own = ReadRequest(member);
         var options = Over(Over(await OptionsAroundAsync(wishlist, member, ct), ReadSaid(member)), own);
         return new(own.Job with { DownloadSettings = null }, options.ProfileNames!,
-            DownloadSettingsPatchDtoMapper.Combine(options.DownloadSettings, RunSettings(skipExisting: true)));
+            DownloadSettingsPatchDtoMapper.Combine(options.DownloadSettings, RunSettings()));
     }
 
     /// <summary>A source's song or album follows a search made for it alone.</summary>
@@ -590,10 +590,10 @@ public sealed class WishlistService : BackgroundService
     }
 
     /// <param name="members">For a source, which members to search for once it is read.</param>
-    /// <param name="skipExisting">False for a wrong download: it is fetched whatever is there already.</param>
+    /// <param name="again">Its download was wrong: it is fetched whatever is there already.</param>
     /// <param name="reserved">The caller reserved the item for this check. The read of its source does that for one of a source's.</param>
     private async Task<JobSummaryDto?> StartAsync(StoredWishlist wishlist, StoredWishlistItem item, bool scheduled,
-        CancellationToken ct, bool skipExisting = true, Wanted members = default, bool reserved = false)
+        CancellationToken ct, bool again = false, Wanted members = default, bool reserved = false)
     {
         if (item.IsSource) return await ReadSourceAsync(wishlist, item, scheduled, members, ct);
         // One of a source's runs as its source's job: the source is read, and the job is its list with
@@ -601,7 +601,7 @@ public sealed class WishlistService : BackgroundService
         // says of it have it. What the read finds new is searched for as an added item is.
         if (item.ParentId is Guid sourceId)
             return await Store.ReadItemAsync(sourceId, ct) is not { } source ? null
-                : await ReadSourceAsync(wishlist, source, scheduled, new(New: wishlist.SearchOnAdd, Member: item.Id, Again: !skipExisting), ct);
+                : await ReadSourceAsync(wishlist, source, scheduled, new(New: wishlist.SearchOnAdd, Member: item.Id, Again: again), ct);
         // One check per item at a time; reserving the item also orders concurrent requests.
         if (!reserved && !checks.Reserve(item.Id)) return null;
         JobSummaryDto job;
@@ -614,7 +614,7 @@ public sealed class WishlistService : BackgroundService
                 new SubmissionOptionsDto(
                     ProfileNames: Profiles(options, request),
                     DownloadSettings: searchOnly ? options.DownloadSettings
-                        : DownloadSettingsPatchDtoMapper.Combine(options.DownloadSettings, RunSettings(skipExisting))),
+                        : DownloadSettingsPatchDtoMapper.Combine(options.DownloadSettings, RunSettings(again))),
                 ct, prepare: run =>
                 {
                     run.UseWishlistSearch = scheduled;
@@ -677,7 +677,7 @@ public sealed class WishlistService : BackgroundService
             long began = Stopwatch.GetTimestamp();
             job = await submissions.SubmitSourceAsync((ExtractJobDraftDto)request.Job, new SubmissionOptionsDto(
                 ProfileNames: profiles,
-                DownloadSettings: DownloadSettingsPatchDtoMapper.Combine(options.DownloadSettings, RunSettings(skipExisting: true))),
+                DownloadSettings: DownloadSettingsPatchDtoMapper.Combine(options.DownloadSettings, RunSettings())),
                 submissionId, async (extract, token) =>
                 {
                     // The job that could not read its source is kept, to show why.
@@ -783,7 +783,7 @@ public sealed class WishlistService : BackgroundService
             }
             submissions.AddJobOptions(job, new SubmissionOptionsDto(
                 ProfileNames: edit?.ProfileNames is { } own ? [.. profiles.Union(own, StringComparer.Ordinal)] : null,
-                DownloadSettings: again ? DownloadSettingsPatchDtoMapper.Combine(edit?.DownloadSettings, RunSettings(skipExisting: false)) : edit?.DownloadSettings));
+                DownloadSettings: again ? DownloadSettingsPatchDtoMapper.Combine(edit?.DownloadSettings, RunSettings(again: true)) : edit?.DownloadSettings));
             return true;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
@@ -942,8 +942,9 @@ public sealed class WishlistService : BackgroundService
 
     // The server's record says what a wishlist downloaded. Its runs keep no index, and do not go by
     // the one another request left in the same folder.
-    private static DownloadSettingsPatchDto RunSettings(bool skipExisting)
-        => new(Output: new OutputSettingsPatchDto(IndexFilePath: "", WriteIndex: false), Skip: new SkipSettingsPatchDto(SkipExisting: skipExisting));
+    private static DownloadSettingsPatchDto RunSettings(bool again = false)
+        => new(Output: new OutputSettingsPatchDto(IndexFilePath: "", WriteIndex: false),
+            Skip: again ? new SkipSettingsPatchDto(SkipExisting: false) : null);
 
     private static JobDraftDto AsSearch(JobDraftDto job) => job switch
     {

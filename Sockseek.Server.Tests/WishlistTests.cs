@@ -390,10 +390,20 @@ public sealed class WishlistTests
             Assert.AreEqual(1, wrong.DeletedFileCount);
             Assert.AreEqual(ServerExistingFileSource.CompletionHistory, await SkippedByAsync(await SongAsync(await PlaylistAsync(writeIndex: false))));
             var wishlist = await client.CreateWishlistAsync(new WishlistSettingsDto("Wanted", Automatic: false));
-            await client.AddWishlistItemAsync(wishlist.WishlistId, new WishlistItemRequestDto(
-                new ExtractJobDraftDto("songs.csv", ServerInputType.CSV, InputText: "artist,title\nArtist,Wanted Track\n")));
-            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-            while (!Directory.EnumerateFiles(output, "*.mp3", SearchOption.AllDirectories).Any()) await changed.WaitAsync(deadline.Token);
+            async Task<WishlistItemDto> FulfilledAsync(JobDraftDto job)
+            {
+                using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+                var item = await client.AddWishlistItemAsync(wishlist.WishlistId, new WishlistItemRequestDto(job));
+                while ((item = await client.GetWishlistItemAsync(item.ItemId)).State != WishlistItemState.Fulfilled) await changed.WaitAsync(deadline.Token);
+                return item;
+            }
+            await FulfilledAsync(new ExtractJobDraftDto("songs.csv", ServerInputType.CSV, InputText: "artist,title\nArtist,Wanted Track\n"));
+            Assert.HasCount(1, Directory.GetFiles(output, "*.mp3", SearchOption.AllDirectories));
+            // The server has it on record now, which a wishlist that skips nothing does not go by.
+            await client.UpdateWishlistAsync(wishlist.WishlistId, wishlist.Settings with { DownloadSettings = new(Skip: new(SkipExisting: false)) });
+            var again = (await FulfilledAsync(new SongJobDraftDto(new SongQueryDto("Artist", "Wanted Track")))).Job!;
+            Assert.AreEqual(JobTerminalOutcome.Succeeded, again.Lifecycle.TerminalOutcome);
+            Assert.IsNull(await SkippedByAsync(again));
         });
 
     [TestMethod]

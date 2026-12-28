@@ -74,27 +74,58 @@ Downloads
                                   wait without limit for a peer that is offline, has a full
                                   queue or can't be reached.
 
-Skipping Existing Files
-  Before downloading a song or album, Sockseek checks whether it was downloaded before. Inputs that
-  keep an index are checked against it.
-  A server also keeps a record of every song and album it has downloaded, and checks it first. A
-  song is recognized by its artist and title, an album by its artist and name. Downloading with
-  --no-skip-existing replaces what the record holds.
+  Album Downloads
 
-  --[no-]skip-existing            Skip songs and albums downloaded before (default: on)
-  --skip-check <check>            Conditions an existing file must meet to be skipped:
-                                  off|required|preferred (default: off). With off, a record
-                                  of the download is enough, even if the file was moved or
-                                  deleted.
-                                  Otherwise the file must still exist and meet the required
-                                  or the required and preferred conditions.
+    -a, --album                     Album mode for string input and string lines in list files.
+    -t, --interactive               Interactively select folders. See --help shortcuts.
+    --album-track-count <num>       Specify the exact number of tracks in the album. Add a + or
+                                    - for inequalities, e.g '5+' for five or more tracks.
+                                    Spotify and Bandcamp album inputs automatically set it to
+                                    the album's exact track count.
 
-  --skip-not-found                Skip searching for tracks that the index records as not found
-                                  in an earlier run
-  --[no-]write-index              Create/update the Sockseek index, the record of what was
-                                  downloaded for an input (default when using compatible inputs)
-  --index-path <path>             Override default path for Sockseek index. Use
-                                  {playlist-name} for the name of the playlist or other input.
+    --[no-]browse-folder            Automatically look up all files in the selected album folder
+                                    (default: on). When off, only the files found by the search
+                                    are downloaded, and album track counts and
+                                    --strict-album-quality are checked against those files alone.
+                                    A folder can then be rejected for too few tracks although it
+                                    has enough, or accepted although it has too many.
+    --incomplete-album-action <a>   What to do with completed album files when the album
+                                    does not complete. Values: 'move' to move to {configured
+                                    output dir}/failed, 'move:<path>' to move to a custom path,
+                                    'delete' to delete them, 'keep' to leave them where they
+                                    are, or 'auto' (default) to keep a folder downloaded from
+                                    search results or a peer's shares and move the rest.
+                                    --interactive picks are moved.
+    --strict-album-quality          Require every audio file in an album folder to satisfy
+                                    required quality conditions such as --format, bitrate, sample
+                                    rate, and bit depth. By default mixed-quality folders are
+                                    ranked by coverage.
+    --[no-]pref-common-track-count  Prefer album folders holding at least the track count most
+                                    matching folders share, so incomplete folders rank after
+                                    complete ones (default: off, except for automatic downloads
+                                    without --interactive)
+    --min-album-track-count <num>   Minimum number of tracks in an album folder
+    --max-album-track-count <num>   Maximum number of tracks in an album folder
+    --[no-]extract-min-tracks       For sources that report an album's track count, such as
+                                    Spotify, MusicBrainz or a chosen search suggestion: use it
+                                    as the minimum (default: on)
+    --[no-]extract-max-tracks       For sources that report an album's track count, such as
+                                    Spotify, MusicBrainz or a chosen search suggestion: use it
+                                    as the maximum (default: on)
+    --album-track-count-max-retries <num>
+                                    How many folders to try when a chosen folder turns out to
+                                    have the wrong number of tracks (default: 5)
+
+  Group Downloads
+
+    -g, --group                     Group download mode: Find and download all distinct
+                                    songs associated with the provided artist, album, or title.
+    --group-length-tol <tol>        Max length tolerance in seconds to consider two tracks or
+                                    albums equal. (Default: 3)
+    --min-group-shares <num>        Minimum number of shares of a track or album for it to be
+                                    downloaded in group mode. (Default: 2)
+    --relax-filtering               Slightly relax file filtering in group mode to include
+                                    more results
 
 Search
   These apply to the searches Sockseek sends to the Soulseek network.
@@ -192,7 +223,8 @@ Filtering & Ranking
 
 Automatic Downloads
   These apply when Sockseek searches for a song, album or list and picks the files itself, from the
-  command line or an automatic download in the interface. They don't affect the Search page.
+  command line, an automatic download in the interface, or a wishlist in Download mode. They don't
+  affect the Search page.
 
   Preparing Searches
 
@@ -228,6 +260,28 @@ Automatic Downloads
     --fast-search-delay <ms>        Delay before accepting fast-search candidates (default: 300)
     --fast-search-min-up-speed <n>  Minimum upload speed for fast-search candidates (default: 1)
 
+  Skipping Existing Files
+    Before downloading a song or album, Sockseek checks whether it was downloaded before. Inputs
+    that keep an index are checked against it.
+    A server also keeps a record of every song and album it has downloaded, and checks it first. A
+    song is recognized by its artist and title, an album by its artist and name. Downloading with
+    --no-skip-existing replaces what the record holds.
+
+    --[no-]skip-existing            Skip songs and albums downloaded before (default: on)
+    --skip-check <check>            Conditions an existing file must meet to be skipped:
+                                    off|required|preferred (default: off). With off, a record
+                                    of the download is enough, even if the file was moved or
+                                    deleted.
+                                    Otherwise the file must still exist and meet the required
+                                    or the required and preferred conditions.
+
+    --skip-not-found                Skip searching for tracks that the index records as not found
+                                    in an earlier run
+    --[no-]write-index              Create/update the Sockseek index, the record of what was
+                                    downloaded for an input (default when using compatible inputs)
+    --index-path <path>             Override default path for Sockseek index. Use
+                                    {playlist-name} for the name of the playlist or other input.
+
   yt-dlp Fallback
 
     --yt-dlp-fallback               Use yt-dlp to download songs that weren't found on
@@ -241,59 +295,6 @@ Automatic Downloads
                                     {savepath-noext}.
                                     Note that -x causes yt-dlp to download webms in case ffmpeg
                                     is unavailable.
-
-Album Downloads
-
-  -a, --album                     Album mode for string input and string lines in list files.
-  -t, --interactive               Interactively select folders. See --help shortcuts.
-  --album-track-count <num>       Specify the exact number of tracks in the album. Add a + or
-                                  - for inequalities, e.g '5+' for five or more tracks.
-                                  Spotify and Bandcamp album inputs automatically set it to
-                                  the album's exact track count.
-
-  --[no-]browse-folder            Automatically look up all files in the selected album folder
-                                  (default: on). When off, only the files found by the search
-                                  are downloaded, and album track counts and
-                                  --strict-album-quality are checked against those files alone.
-                                  A folder can then be rejected for too few tracks although it
-                                  has enough, or accepted although it has too many.
-  --incomplete-album-action <a>   What to do with completed album files when the album
-                                  does not complete. Values: 'move' to move to {configured
-                                  output dir}/failed, 'move:<path>' to move to a custom path,
-                                  'delete' to delete them, 'keep' to leave them where they
-                                  are, or 'auto' (default) to keep a folder downloaded from
-                                  search results or a peer's shares and move the rest.
-                                  --interactive picks are moved.
-  --strict-album-quality          Require every audio file in an album folder to satisfy
-                                  required quality conditions such as --format, bitrate, sample
-                                  rate, and bit depth. By default mixed-quality folders are
-                                  ranked by coverage.
-  --[no-]pref-common-track-count  Prefer album folders holding at least the track count most
-                                  matching folders share, so incomplete folders rank after
-                                  complete ones (default: off, except for automatic downloads
-                                  without --interactive)
-  --min-album-track-count <num>   Minimum number of tracks in an album folder
-  --max-album-track-count <num>   Maximum number of tracks in an album folder
-  --[no-]extract-min-tracks       For sources that report an album's track count, such as
-                                  Spotify, MusicBrainz or a chosen search suggestion: use it
-                                  as the minimum (default: on)
-  --[no-]extract-max-tracks       For sources that report an album's track count, such as
-                                  Spotify, MusicBrainz or a chosen search suggestion: use it
-                                  as the maximum (default: on)
-  --album-track-count-max-retries <num>
-                                  How many folders to try when a chosen folder turns out to
-                                  have the wrong number of tracks (default: 5)
-
-Group Downloads
-
-  -g, --group                     Group download mode: Find and download all distinct
-                                  songs associated with the provided artist, album, or title.
-  --group-length-tol <tol>        Max length tolerance in seconds to consider two tracks or
-                                  albums equal. (Default: 3)
-  --min-group-shares <num>        Minimum number of shares of a track or album for it to be
-                                  downloaded in group mode. (Default: 2)
-  --relax-filtering               Slightly relax file filtering in group mode to include
-                                  more results
 
 Extractors
   Extractors read inputs such as playlists and CSV files.

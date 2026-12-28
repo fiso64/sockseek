@@ -365,15 +365,13 @@ public static partial class StoredSettings
     private static readonly string[] GroupOrder =
     [
         "Soulseek Account and Session", "Interface", "Sharing and Uploads", "Chat", "Downloads", "Search",
-        "Filtering & Ranking", "Skipping Existing Files", "Automatic Downloads",
+        "Filtering & Ranking", "Automatic Downloads",
         "Extractors", "Integrations", "History & Logging", "Daemon",
     ];
 
-    // Reference groups shown as sections of another group.
+    // Groups on different reference pages shown as one. Within a page, use a ### section instead.
     private static readonly Dictionary<string, string> MergedGroups = new()
     {
-        ["Album Downloads"] = "Downloads",
-        ["Group Downloads"] = "Downloads",
         ["History Retention"] = "History & Logging",
         ["Logging"] = "History & Logging",
     };
