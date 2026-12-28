@@ -34,4 +34,4 @@ public sealed record ArtistReleases(string Name, IReadOnlyList<CatalogueAlbum> A
 public sealed record CatalogueAlbum(string? Artist, string Title, int? Date, int? MinTracks, int? MaxTracks);
 
 /// <param name="Date">When it first came out, as YYYYMMDD with 00 for an unknown month or day; null where even the year is unknown.</param>
-public sealed record CatalogueTrack(string Artist, string Title, string? Album, int? Date, int? LengthSeconds);
+public sealed record CatalogueTrack(string Artist, string Title, string Album, int? Date, int? LengthSeconds);

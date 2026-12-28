@@ -137,7 +137,7 @@ public sealed class SearchCompletionServiceTests
                     bootleg INT NOT NULL, min_tracks INT, max_tracks INT, listeners INT NOT NULL, mbid BLOB NOT NULL, cover_release BLOB, cover_image INT, deezer INT);
                 CREATE TABLE artist (rank INTEGER PRIMARY KEY, name TEXT NOT NULL, comment TEXT, listeners INT NOT NULL, mbid BLOB, deezer INT);
                 CREATE TABLE track (rank INTEGER PRIMARY KEY, title TEXT NOT NULL, credit INT NOT NULL, date INT, album INT, length INT, shorter INT, longer INT, listeners INT NOT NULL);
-                INSERT INTO credit VALUES (1, 'Mira'), (2, 'Various Artists'), (3, 'Someone Else');
+                INSERT INTO credit VALUES (1, 'Mira'), (2, 'Various Artists'), (3, 'Someone Else'), (5, 'Mira feat. Someone Else'), (6, 'Mira & Someone Else');
                 INSERT INTO album_type VALUES (1, 'Album'), (2, 'EP'), (3, 'Single');
                 """;
             Execute(Path.Combine(directory, "index.db"), schema + """
@@ -146,7 +146,8 @@ public sealed class SearchCompletionServiceTests
                     (1, 'Own Album', 1, 20100000, 1, NULL, 0, 10, 12, 500, x'01000000000000000000000000000000'), (2, 'Own Live', 1, 20120000, 1, 'Live', 0, 9, 9, 400, x'02000000000000000000000000000000'),
                     (3, 'Sampler', 2, 20180000, 1, 'Compilation', 0, 20, 20, 50, x'03000000000000000000000000000000'), (4, 'Reworks', 3, 20140000, 1, NULL, 0, 8, 8, 40, x'04000000000000000000000000000000');
                 INSERT INTO track (rank, title, credit, date, album, length, listeners) VALUES
-                    (1, 'Song', 1, 20100000, 1, 200, 100), (2, 'Rare', 1, 20180000, 3, NULL, 10), (3, 'Song (Someone Else remix)', 1, 20140000, 4, 300, 5);
+                    (1, 'Song', 1, 20100000, 1, 200, 100), (2, 'Rare', 1, 20180000, 3, NULL, 10), (3, 'Song (Someone Else remix)', 1, 20140000, 4, 300, 5),
+                    (4, 'Rare (feat. Someone Else)', 6, 20180000, 3, NULL, 9), (5, 'Song', 5, 20180000, 3, 200, 8), (6, 'Söng!', 1, 20140000, 4, 200, 7);
                 """);
             Execute(Path.Combine(directory, "long-tail.db"), schema + """
                 INSERT INTO album (rank, title, credit, type, secondary, bootleg, listeners, mbid) VALUES (1, 'Obscure EP', 1, 2, NULL, 0, 0, x'05000000000000000000000000000000');
@@ -158,10 +159,10 @@ public sealed class SearchCompletionServiceTests
                 CREATE TABLE artist (mbid BLOB PRIMARY KEY, ref INT NOT NULL) WITHOUT ROWID;
                 CREATE TABLE artist_album (artist INT NOT NULL, album INT NOT NULL, PRIMARY KEY (artist, album)) WITHOUT ROWID;
                 CREATE TABLE artist_track (artist INT NOT NULL, track INT NOT NULL, PRIMARY KEY (artist, track)) WITHOUT ROWID;
-                INSERT INTO base VALUES (0, 1, 4, 3), (1, 0, 1, 1);
+                INSERT INTO base VALUES (0, 1, 4, 6), (1, 0, 1, 1);
                 INSERT INTO artist VALUES (x'0a000000000000000000000000000000', 2);
                 INSERT INTO artist_album VALUES (2, 2), (2, 4), (2, 3);
-                INSERT INTO artist_track VALUES (2, 2), (2, 4), (2, 6), (2, 3);
+                INSERT INTO artist_track VALUES (2, 2), (2, 4), (2, 6), (2, 8), (2, 10), (2, 12), (2, 3);
                 """);
 
             Assert.IsNull(await artists.ReadAsync(Guid.NewGuid(), new()));
@@ -175,7 +176,7 @@ public sealed class SearchCompletionServiceTests
             Assert.IsNull((await artists.ReadAsync(mira, new(ArtistAppearances.Releases)))!.Albums[1].Artist, "A various artists release is searched by its title.");
             var appearances = await artists.ReadAsync(mira, new(ArtistAppearances.Songs));
             CollectionAssert.AreEqual(albums.Albums.ToArray(), appearances!.Albums.ToArray());
-            Assert.AreEqual(("Rare", "Sampler"), appearances.Tracks.Select(track => (track.Title, track.Album)).Single(), "Only the song, not the release it is on.");
+            Assert.AreEqual(("Rare", "Sampler"), appearances.Tracks.Select(track => (track.Title, track.Album)).Single(), "Only the song, not the release it is on, and once however it is spelled.");
 
             // What came out since the base was built names its artists itself, also one the base has never heard of.
             var nova = Guid.Parse("0b000000-0000-0000-0000-000000000000");

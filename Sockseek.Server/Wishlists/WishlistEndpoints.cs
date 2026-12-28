@@ -125,7 +125,7 @@ internal static class WishlistEndpoints
             .Produces<IReadOnlyList<WishlistItemDto>>()
             .Produces(StatusCodes.Status404NotFound);
 
-        wishlists.MapGet("items/{itemId:guid}/previews/{previewId:guid}/excluded", async (Guid itemId, Guid previewId, long revision, bool? newOnly, WishlistService service, CancellationToken ct) =>
+        wishlists.MapGet("previews/{previewId:guid}/excluded", async (Guid previewId, long revision, Guid? itemId, bool? newOnly, WishlistService service, CancellationToken ct) =>
             OkOrNotFound(await service.ListExcludedPreviewRowsAsync(itemId, previewId, revision, newOnly, ct)))
             .WithName("listWishlistItemExcludedRows")
             .WithSummary("Lists the rows of a job preview that a source item excludes.")

@@ -34,6 +34,11 @@ function lengthText({ minLength, maxLength, lengthTolerance }: TrackSearchRankin
   return boundsText(fields.minLength.conditions.short, minLength, maxLength) + (lengthTolerance ? ` ${value(lengthTolerance)}${unit}` : '');
 }
 
+/** The three length settings are one condition. */
+function lengthWording(track: TrackSearchRanking): string {
+  return lengthText(track) ?? conditionText(fields.lengthTolerance.conditions.short, track.lengthTolerance);
+}
+
 const lengthFields = ['lengthTolerance', 'minLength', 'maxLength'] as const;
 /** Any length will do; the song keeps its own. */
 function clearLength(track: TrackSearchRanking): void {
@@ -117,6 +122,8 @@ export function changedConditions(values: SearchConditions, defaults: SearchCond
   const now = held(values), was = held(defaults);
   const changed = (field: string) => JSON.stringify(now[field]) !== JSON.stringify(was[field]);
   return Object.entries<SearchConfigFieldDefinition>(fields).flatMap(([field, definition]) => {
+    if (lengthFields.some(name => name === field))
+      return field === lengthFields[0] && lengthFields.some(changed) ? [lengthWording(side === 'ranking' ? values.ranking.track : values.track)] : [];
     const short = definition[side]?.short;
     const [first, last] = short?.ends ?? [field, field];
     // A range is named once, at its lower end.
@@ -160,8 +167,7 @@ function rankingPreference(condition: RankingSlot, conditions: SearchConditions)
     case 'Length': {
       const { short } = fields.lengthTolerance.ranking;
       const set = lengthFields.filter(field => track[field] != null);
-      const wanted = lengthText(track) ?? conditionText(short, track.lengthTolerance ?? 0);
-      return { set: set.length > 0, fields: ['length', ...set], pill: `prefer ${wanted}`, missed: `other ${short.name}`, remove: () => clearLength(track) };
+      return { set: set.length > 0, fields: ['length', ...set], pill: `prefer ${lengthWording(track)}`, missed: `other ${short.name}`, remove: () => clearLength(track) };
     }
     case 'ExcludeLocked': return { set: common.excludeLocked, fields: ['excludeLocked'], pill: `prefer ${fields.excludeLocked.ranking.short.name}`, missed: 'locked', remove: () => { common.excludeLocked = false; } };
     case 'Username': return { ...users('bannedUsers'), fields: ['bannedUsers', 'allowedUsers'] };

@@ -257,7 +257,7 @@ public sealed class WishlistService : BackgroundService
             request.Job is ExtractJobDraftDto, nameof(WishlistItemState.Waiting), false, DateTimeOffset.UtcNow);
         item = WantedForNew(item, save);
         await Store.AddItemAsync(item, ct);
-        await ExcludeAsync(item, reviewed, listed: false, ct);
+        await ExcludeAsync(item, reviewed, ct);
         // A source is read at once whatever the wishlist says, to list what it holds.
         if (item.IsSource) await StartOrLeaveWaitingAsync(wishlist, item, new(Waiting: search && wishlist.SearchOnAdd), ct);
         else if (search && wishlist.SearchOnAdd) await StartOrLeaveWaitingAsync(wishlist, item, default, ct);
@@ -271,9 +271,12 @@ public sealed class WishlistService : BackgroundService
             || await Store.ReadWishlistAsync(current.WishlistId, ct) is not { } wishlist) return null;
         var reviewed = await ReadReviewAsync(save, ct);
         var request = await ValidateAsync(wishlist, current, save.Item, ct);
-        var item = await Store.UpdateItemAsync(itemId, row => WantedForNew(Changed(row, request), save), ct);
+        // Another source is wanted for what is new from today on, the same one with other settings from the day it was.
+        bool sameSource = (ReadRequest(current).Job as ExtractJobDraftDto)?.Input == (request.Job as ExtractJobDraftDto)?.Input;
+        var item = await Store.UpdateItemAsync(itemId, row => WantedForNew(Changed(row, request), save, sameSource ? row.NewSince : null), ct);
         if (item == null) return null;
-        await ExcludeAsync(item, reviewed, listed: save.Review == null && BecomesNewOnly(current, save.NewOnly), ct);
+        if (save.Review == null && BecomesNewOnly(current, save.NewOnly)) await ForgetListedAsync(wishlist, item, ct);
+        await ExcludeAsync(item, reviewed, ct);
         // Searched for as an added item is. A source is read at once all the same: what it holds may have changed.
         if (item.IsSource || wishlist.SearchOnAdd && item.State != WishlistStore.Fulfilled && !item.Excluded)
             await StartOrLeaveWaitingAsync(wishlist, item, new(Waiting: wishlist.SearchOnAdd), ct);
@@ -310,30 +313,38 @@ public sealed class WishlistService : BackgroundService
     };
 
     // Its next read then excludes what it finds new, unless a review has already said what is excluded.
-    private static StoredWishlistItem WantedForNew(StoredWishlistItem item, SaveWishlistItemRequestDto save)
+    private static StoredWishlistItem WantedForNew(StoredWishlistItem item, SaveWishlistItemRequestDto save, DateOnly? since = null)
     {
         if (save.NewOnly == true && !item.IsSource) throw new ArgumentException("Only a playlist, file or artist can be wanted for what is new.");
         return item with
         {
             NewOnly = save.Review == null && (save.NewOnly ?? item.NewOnly),
-            NewSince = save.NewOnly switch { true => DateOnly.FromDateTime(DateTime.Now), false => null, null => item.NewSince },
+            NewSince = save.NewOnly switch { true => since ?? Today, false => null, null => item.NewSince },
         };
     }
 
-    // A source then excludes what it already lists too, as one being added does. Of one that was so before, it stays as chosen.
+    private static DateOnly Today => DateOnly.FromDateTime(DateTime.Now);
+
+    // What a source already lists is then found anew, as by one being added. Of one that was so before, it stays as chosen.
     private static bool BecomesNewOnly(StoredWishlistItem source, bool? newOnly) => newOnly == true && source.NewSince == null;
+    private static bool IsFoundAnew(StoredWishlistItem member) => member.State != WishlistStore.Fulfilled && !member.Excluded;
 
-    // Whether a source's read excludes something it did not list before.
-    private static bool ExcludesFound(StoredWishlistItem source, JobSourceInfo? found)
-        => source.NewOnly || source.NewSince is { } day && CameOutBefore(found?.ReleaseDate, day);
+    // Whether a source's read excludes something it did not list before: at first all but what is still to come out.
+    private static bool ExcludesFound(StoredWishlistItem source, JobSourceInfo? found) => ExcludesFound(source.NewOnly, source.NewSince, found);
+    private static bool ExcludesFound(bool newOnly, DateOnly? newSince, JobSourceInfo? found)
+        => newOnly ? CompareRelease(found?.ReleaseDate, Today) <= 0
+            : newSince is { } day && CompareRelease(found?.ReleaseDate, day) < 0;
 
-    /// <summary>As far as is known: one of which only the year is known did not come out before a day of that year.</summary>
+    /// <summary>
+    /// Whether something came out before (negative) or after (positive) a day. Zero also where that is not known:
+    /// one of which only the year is known came out neither before nor after a day of that year.
+    /// </summary>
     /// <param name="date">As YYYYMMDD with 00 for an unknown month or day.</param>
-    internal static bool CameOutBefore(int? date, DateOnly day)
+    internal static int CompareRelease(int? date, DateOnly day)
     {
-        if (date is not { } known) return false;
+        if (date is not { } known) return 0;
         int unit = known / 100 % 100 == 0 ? 10_000 : known % 100 == 0 ? 100 : 1;
-        return known / unit < (day.Year * 10_000 + day.Month * 100 + day.Day) / unit;
+        return (known / unit).CompareTo((day.Year * 10_000 + day.Month * 100 + day.Day) / unit);
     }
 
     public async Task<WishlistItemDto?> MoveItemAsync(Guid itemId, Guid wishlistId, CancellationToken ct)
@@ -661,7 +672,6 @@ public sealed class WishlistService : BackgroundService
         try
         {
             var request = ReadRequest(source);
-            newOnly = source.NewOnly;
             var options = ReadOptions(wishlist);
             var profiles = Profiles(options, request);
             long began = Stopwatch.GetTimestamp();
@@ -677,6 +687,9 @@ public sealed class WishlistService : BackgroundService
                     int listed = 0, added = 0, removed = 0;
                     // Worked out first: changing the members holds up every other write.
                     var listing = Listed(extract.Result).ToList();
+                    // It may have been changed for what is new while it was read.
+                    var current = await Store.ReadItemAsync(source.Id, token) ?? source;
+                    newOnly = current.NewOnly;
                     await Store.ChangeMembersAsync(source.Id, members =>
                     {
                         var known = members.ToDictionary(member => member.MemberKey!, StringComparer.Ordinal);
@@ -685,7 +698,7 @@ public sealed class WishlistService : BackgroundService
                         {
                             bool isNew = !known.Remove(key, out var member);
                             member ??= new StoredWishlistItem(Guid.NewGuid(), source.WishlistId, said, false, nameof(WishlistItemState.Waiting), false, now,
-                                ParentId: source.Id, MemberKey: key, Excluded: ExcludesFound(source, leaf.SourceInfo));
+                                ParentId: source.Id, MemberKey: key, Excluded: ExcludesFound(current, leaf.SourceInfo));
                             var next = member with { Position = ++listed, RequestJson = said };
                             if (isNew) added++;
                             bool search = member.Id == wanted.Member || wanted.New && isNew
@@ -869,23 +882,38 @@ public sealed class WishlistService : BackgroundService
     /// The rows of a preview of a source item that stand for members it excludes, so a review of the item
     /// starts from what is excluded now. Null when the item or the preview is gone.
     /// </summary>
+    /// <param name="itemId">Null for an item still to be added, which lists nothing yet.</param>
     /// <param name="newOnly">As saving the item with it would have it. Null as the item's next read would.</param>
-    public async Task<IReadOnlyList<string>?> ListExcludedPreviewRowsAsync(Guid itemId, Guid previewId, long revision, bool? newOnly, CancellationToken ct)
+    public async Task<IReadOnlyList<string>?> ListExcludedPreviewRowsAsync(Guid? itemId, Guid previewId, long revision, bool? newOnly, CancellationToken ct)
     {
-        if (await Store.ReadItemAsync(itemId, ct) is not { } item
+        var item = itemId is Guid known ? await Store.ReadItemAsync(known, ct) : null;
+        if (itemId != null && item == null
             || await previews.ReadChoiceAsync(previewId, revision, null, null, ct) is not { } choice) return null;
-        bool listed = BecomesNewOnly(item, newOnly);
-        var members = (await Store.ReadMembersAsync(itemId, ct)).ToDictionary(member => member.MemberKey!,
-            member => member.Excluded || listed && member.State != WishlistStore.Fulfilled, StringComparer.Ordinal);
-        return choice.Where(node => members.GetValueOrDefault(MemberKey(node.Command), newOnly ?? ExcludesFound(item, node.Command.SourceInfo))).Select(node => node.Ref).ToArray();
+        var members = item == null ? [] : (await Store.ReadMembersAsync(item.Id, ct)).Where(member => !BecomesNewOnly(item, newOnly) || !IsFoundAnew(member))
+            .ToDictionary(member => member.MemberKey!, member => member.Excluded, StringComparer.Ordinal);
+        bool nextNewOnly = newOnly ?? item?.NewOnly ?? false;
+        DateOnly? newSince = newOnly == false ? null : item?.NewSince;
+        return choice.Where(node => members.GetValueOrDefault(MemberKey(node.Command), ExcludesFound(nextNewOnly, newSince, node.Command.SourceInfo)))
+            .Select(node => node.Ref).ToArray();
+    }
+
+    // The source's next read then finds these anew, and excludes them as it does the rest.
+    private async Task ForgetListedAsync(StoredWishlist wishlist, StoredWishlistItem source, CancellationToken ct)
+    {
+        List<StoredWishlistItem> forgotten = [];
+        await Store.ChangeMembersAsync(source.Id, members =>
+        {
+            forgotten = members.Where(IsFoundAnew).ToList();
+            return ([], forgotten.ConvertAll(member => member.Id));
+        }, ct);
+        foreach (var member in forgotten) await ReleaseAsync(wishlist, member);
     }
 
     // A review says of each member it shows whether it is wanted: the item excludes exactly those it left out.
-    // With listed, it excludes all it lists and has not downloaded.
     private async Task ExcludeAsync(StoredWishlistItem source, IReadOnlyDictionary<string, (NormalizedJobCommand Command, bool Wanted)> reviewed,
-        bool listed, CancellationToken ct)
+        CancellationToken ct)
     {
-        if (reviewed.Count == 0 && !listed) return;
+        if (reviewed.Count == 0) return;
         var now = DateTimeOffset.UtcNow;
         var cancel = new List<Guid>();
         await Store.ChangeMembersAsync(source.Id, members =>
@@ -898,8 +926,6 @@ public sealed class WishlistService : BackgroundService
                 if (!wanted && checks.JobOf(member.Id) is Guid job) cancel.Add(job);
                 save.Add(member with { Excluded = !wanted });
             }
-            if (listed)
-                foreach (var member in members.Where(member => member.State != WishlistStore.Fulfilled)) Choose(member, wanted: false);
             foreach (var (key, (command, wanted)) in reviewed)
             {
                 if (known.TryGetValue(key, out var member)) Choose(member, wanted);

@@ -537,14 +537,18 @@ namespace Sockseek.Core.Models;
             return ext.Length > 0 && Formats.Any(f => f == ext);
         }
 
-        public bool HasLengthCondition => LengthTolerance is >= 0 || MinLength != null || MaxLength != null;
+        // Zero is no limit: it undoes one a profile sets.
+        private bool HasLengthLimits => MinLength > 0 || MaxLength > 0;
+
+        public bool HasLengthCondition => LengthTolerance is >= 0 || HasLengthLimits;
 
         /// <summary>Whether the song's own length is checked: with a tolerance, where no limits are set.</summary>
-        public bool ChecksSongLength => LengthTolerance is >= 0 && MinLength == null && MaxLength == null;
+        public bool ChecksSongLength => LengthTolerance is >= 0 && !HasLengthLimits;
 
         public bool LengthSatisfies(int? length, int songLength)
         {
-            var (min, max) = ChecksSongLength && songLength >= 0 ? (songLength, songLength) : (MinLength, MaxLength);
+            var (min, max) = ChecksSongLength && songLength >= 0 ? (songLength, songLength)
+                : (MinLength > 0 ? MinLength : null, MaxLength > 0 ? MaxLength : null);
             if (min == null && max == null)
                 return true;
             if (length == null || length < 0)

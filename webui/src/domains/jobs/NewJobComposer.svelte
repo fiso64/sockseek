@@ -129,7 +129,7 @@
   let uploading = $state(false);
   let error = $state<Error | null>(null);
   let automaticStart = false;
-  const review = new ReviewSelection(() => preview, () => target?.itemId, () => newOnlyChange);
+  const review = new ReviewSelection(() => preview);
   let upload: AbortController | null = null;
   const controller = new PreviewController();
   let valid = $derived(draft.choice === 'artist' ? Boolean(draft.artistId) && Boolean(indexRelations?.ready)
@@ -346,11 +346,11 @@
     optionsTab = null;
     const next = { ...draft, choice, artifactId: null, fileInput: 'upload' as const };
     next.artistId = null;
+    next.expectedLength = undefined;
     if (choice === 'song' || choice === 'album' || choice === 'artist') {
       next.artist = '';
       next.title = '';
       next.album = '';
-      next.expectedLength = undefined;
       field = searchField(next);
     } else {
       next.source = '';
@@ -413,8 +413,8 @@
       }
       // A rebuilt source can contain different songs at the same positions.
       // Keep a shortlist unchecked until the user chooses from the new rows.
-      // An item that is edited says itself which rows start out excluded.
-      review.begin((!needsReview || review.untouched) && !(asksNewOnly && newOnly && !target?.itemId));
+      // A wishlist item says itself which rows start out excluded: a new one those that new releases only leaves out.
+      review.begin(!needsReview || review.untouched, target?.itemId || newOnlyChange ? { itemId: target?.itemId, newOnly: newOnlyChange } : null);
       reviewedDownloadOptions = sessions && { ...sessions.download.values };
       automaticStart = start && !target;
       void controller.create(request);

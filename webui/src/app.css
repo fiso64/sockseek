@@ -3340,7 +3340,7 @@ body:has(.floating-selection-actions) .app-notifications { bottom: calc(clamp(20
 .new-job-artist-note p { margin: 0; }
 .new-job-artist-note .search-index-progress { width: 100%; }
 .new-job-config.unavailable { opacity: .45; }
-.new-job-source-mode.new-job-artist-releases { margin-top: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.new-job-source-mode.new-job-artist-releases { margin-top: 8px; display: flex; }
 .new-job-release-types .app-icon { order: 1; }
 .new-job-config > .new-job-source-mode.new-job-artist-releases { margin-top: 0; }
 .new-job-config > label:not(.new-job-drop-zone) { min-width: 0; display: grid; gap: 4px; color: var(--muted); font-size: var(--font-xs); }

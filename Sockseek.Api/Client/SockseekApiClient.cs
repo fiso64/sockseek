@@ -1140,9 +1140,9 @@ public sealed class SockseekApiClient
     public Task<IReadOnlyList<WishlistItemDto>> GetWishlistItemMembersAsync(Guid itemId, CancellationToken ct = default)
         => GetRequiredAsync<IReadOnlyList<WishlistItemDto>>($"api/wishlists/items/{itemId}/members", ct);
 
-    /// <summary>The rows of a preview of a source item that it excludes, as saving it with <paramref name="newOnly"/> would have it. Null as its next read would.</summary>
-    public Task<IReadOnlyList<string>> GetWishlistItemExcludedPreviewRowsAsync(Guid itemId, Guid previewId, long revision, bool? newOnly = null, CancellationToken ct = default)
-        => GetRequiredAsync<IReadOnlyList<string>>($"api/wishlists/items/{itemId}/previews/{previewId}/excluded?revision={revision}{(newOnly is { } set ? $"&newOnly={(set ? "true" : "false")}" : "")}", ct);
+    /// <summary>The rows of a preview of a source item that it excludes, as saving it with <paramref name="newOnly"/> would have it. Null as its next read would. Without an item, of one still to be added.</summary>
+    public Task<IReadOnlyList<string>> GetWishlistItemExcludedPreviewRowsAsync(Guid? itemId, Guid previewId, long revision, bool? newOnly = null, CancellationToken ct = default)
+        => GetRequiredAsync<IReadOnlyList<string>>($"api/wishlists/previews/{previewId}/excluded?revision={revision}{(itemId is { } item ? $"&itemId={item}" : "")}{(newOnly is { } set ? $"&newOnly={(set ? "true" : "false")}" : "")}", ct);
 
     /// <summary>Excludes one of a source's songs or albums, or wants it again.</summary>
     public Task<WishlistItemDto> SetWishlistItemExcludedAsync(Guid itemId, bool excluded, CancellationToken ct = default)

@@ -19,8 +19,6 @@ public static class RemovedOptions
         Removed("4.1", "Scanning a large music folder could block a server's downloads, so Sockseek now only skips what it has a record of downloading.",
             "--skip-music-dir", "--smd", "--skip-match");
 
-        Removed("4.1", "Use '--appearances false'.", "--no-appearances");
-
         Removed("4.0", "Sockseek now only skips what it has a record of downloading.",
             "--skip-mode-music-dir", "--smmd", "--skip-mode-output-dir", "--smod");
         Removed("4.0", "Use '--concurrent-searches' to pace a large download.", "--concurrent-jobs", "--cj");

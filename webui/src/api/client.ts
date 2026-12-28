@@ -293,9 +293,9 @@ export class DaemonApiClient {
     return this.http.get(`/wishlists/items/${encodeURIComponent(itemId)}/members`, signal);
   }
 
-  /** The rows of a preview of a source item that it excludes, as saving it with `newOnly` would have it. Left out, as its next read would. */
-  getWishlistItemExcludedPreviewRows(itemId: string, previewId: string, revision: number | string, newOnly?: boolean): Promise<string[]> {
-    return this.http.get(`/wishlists/items/${encodeURIComponent(itemId)}/previews/${encodeURIComponent(previewId)}/excluded${queryString({ revision: String(revision), newOnly })}`);
+  /** The rows of a preview of a source item that it excludes, as saving it with `newOnly` would have it. Left out, as its next read would. Without an item, of one still to be added. */
+  getWishlistItemExcludedPreviewRows(itemId: string | undefined, previewId: string, revision: number | string, newOnly?: boolean): Promise<string[]> {
+    return this.http.get(`/wishlists/previews/${encodeURIComponent(previewId)}/excluded${queryString({ revision: String(revision), itemId, newOnly })}`);
   }
 
   /** Leaves one of a source's songs or albums out, or wants it again. */

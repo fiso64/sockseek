@@ -177,7 +177,7 @@
   let baseline = $state<Schema<'SearchViewDefinitionDto'> | null>(null);
   let baselineConditions = $state<SearchConditions | null>(null);
   let songLength = $derived(baseline?.projection.songQuery?.length == null ? undefined : Number(baseline.projection.songQuery.length));
-  let inheritedConditions = $derived(baseline ? viewConditions(baseline, baseline.baseSearchSettings ?? baseline.effectiveSearchSettings) : null);
+  let inheritedConditions = $derived(baseline ? readSearchConditions(baseline.baseSearchSettings ?? baseline.effectiveSearchSettings) : null);
   // The view and job the filter, conditions and order here were read for.
   let configuredView = $state<string | null>(null);
   let configuredJobId: string | null = null;
@@ -389,13 +389,9 @@
     return JSON.stringify([text, values, profiles]);
   }
 
-  function viewConditions(definition: Schema<'SearchViewDefinitionDto'>, settings = definition.effectiveSearchSettings): SearchConditions {
-    return readSearchConditions(settings);
-  }
-
   /** This view as it stands: its profiles, edited conditions, filter and order. */
   function viewRequest(definition: Schema<'SearchViewDefinitionDto'>, before: SearchConditions): SearchViewRequest {
-    const request: SearchViewRequest = {
+    return {
       kind: definition.projection.kind,
       songQuery: definition.projection.songQuery,
       albumQuery: definition.projection.albumQuery,
@@ -405,7 +401,6 @@
       refinementSettings: editedSearchSettings(viewState.draft!.resultMode, definition.projection.refinementSettings,
         before, conditions, inheritedConditions),
     };
-    return request;
   }
 
   // Another mode keeps what was set in this view.
@@ -446,7 +441,7 @@
         const definition = await onloaddefinition(viewState.summary!.viewId);
         if (version !== refinementRequest) return;
         const settled = currentFingerprint() === fingerprint;
-        const effective = viewConditions(definition);
+        const effective = readSearchConditions(definition.effectiveSearchSettings);
         conditions = rebaseEdits(submitted, conditions, effective);
         baseline = definition;
         baselineConditions = effective;
@@ -486,7 +481,7 @@
       if (request !== configurationRequest) return;
       const editedFilter = filterEdited ? filterText : null;
       const editedSort = sortEdited ? { sort, direction: sizeDirection } : null;
-      const read = viewConditions(definition);
+      const read = readSearchConditions(definition.effectiveSearchSettings);
       viewProfileNames = definition.projection.profileNames ?? [];
       baseline = definition;
       baselineConditions = structuredClone(read);

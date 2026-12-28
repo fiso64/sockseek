@@ -388,7 +388,8 @@ sockseek wishlist add <wishlist> <input>
                                     Add a playlist or artist link, or a list file. Any other
                                     text is searched for as typed and kept as a source
   --new-only                        Leave out what it lists now and get only
-                                    what it lists later
+                                    what is added later, or for an artist
+                                    what is released later
   --title <title> [--artist <name>] [--album <name>]
                                     Add a song
   --album <album> [--artist <name>] Add an album

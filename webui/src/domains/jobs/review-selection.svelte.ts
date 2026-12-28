@@ -6,6 +6,9 @@ import type { PreviewState } from './preview-controller';
 /** What a review chose, as both starting its jobs and saving it as a wishlist item take it. */
 export type ReviewChoice = { selection: Schema<'RefSelectionExpressionDto'>; subtreeOverrides: Schema<'JobPreviewSelectionOverrideDto'>[] };
 
+/** The wishlist item a review is of; without an ID one still to be added. `newOnly` is what it is saved with, undefined where that is not changed. */
+export type ReviewedItem = { itemId?: string; newOnly?: boolean };
+
 /** A row's ref is its path in the review: its parent's, a slash and its place there. */
 function parentRef(ref: string): string | null {
   const separator = ref.lastIndexOf('/');
@@ -21,8 +24,8 @@ function parentRef(ref: string): string | null {
  */
 export class ReviewSelection {
   #preview: () => PreviewState;
-  #itemId: () => string | undefined;
-  #newOnly: () => boolean | undefined;
+  #item = $state.raw<ReviewedItem | null>(null);
+  #touched = false;
   #all = $state(true);
   #chosen = $state.raw<ReadonlySet<string>>(new Set());
   #unchosen = $state.raw<ReadonlySet<string>>(new Set());
@@ -31,11 +34,8 @@ export class ReviewSelection {
   #shown = $state<string | null>(null);
   #asked: string | null = null;
 
-  /** `newOnly`: what the item is saved with. Undefined where that is not changed. */
-  constructor(preview: () => PreviewState, itemId: () => string | undefined, newOnly: () => boolean | undefined) {
+  constructor(preview: () => PreviewState) {
     this.#preview = preview;
-    this.#itemId = itemId;
-    this.#newOnly = newOnly;
   }
 
   /** Rows an item excludes count as one each, loaded or not. */
@@ -46,7 +46,7 @@ export class ReviewSelection {
   /** The item's exclusions are still to be shown. */
   readonly awaitingExcluded = $derived.by(() => {
     const summary = this.#preview().summary;
-    return Boolean(this.#itemId() && summary && this.#shown !== summary.previewId);
+    return Boolean(this.#item && summary && this.#shown !== summary.previewId);
   });
 
   /** Everything is chosen, or was but for some rows unticked since. */
@@ -55,8 +55,8 @@ export class ReviewSelection {
     return chosen === Number(this.#preview().summary?.selectableNodeCount ?? 0) || chosen > 0 && this.#all;
   }
   get selectedCount(): number { return this.#projection.total; }
-  /** Nothing was unticked: everything is chosen as the review began. */
-  get untouched(): boolean { return this.#all && !this.#chosen.size && !this.#unchosen.size; }
+  /** The choice is as the review began. */
+  get untouched(): boolean { return !this.#touched; }
   selectedUnder(ref: string): number { return this.#projection.subtreeCount(ref); }
 
   get choice(): ReviewChoice {
@@ -64,10 +64,12 @@ export class ReviewSelection {
       subtreeOverrides: [...[...this.#chosen].map(ref => ({ ref, selected: true })), ...[...this.#unchosen].map(ref => ({ ref, selected: false }))] };
   }
 
-  /** A new review, or none: rows of the last one mean nothing to it. */
-  begin(all = true): void {
+  /** A new review, or none: rows of the last one mean nothing to it. With an item, what that excludes starts unchosen. */
+  begin(all = true, item: ReviewedItem | null = null): void {
     this.#chooseAll(all);
     this.#excluded = [];
+    this.#item = item;
+    this.#touched = false;
   }
 
   #chooseAll(all: boolean): void {
@@ -84,6 +86,7 @@ export class ReviewSelection {
     return (refs, selected) => {
       if (this.awaitingExcluded) return;
       const next = selectSubtrees(refs, selected, chosen, unchosen, parentRef, this.#all);
+      this.#touched = true;
       this.#chosen = next.included;
       this.#unchosen = next.excluded;
     };
@@ -91,15 +94,16 @@ export class ReviewSelection {
 
   toggleAll(): void {
     if (this.awaitingExcluded) return;
+    this.#touched = true;
     this.#chooseAll(!this.all);
   }
 
   /** Shows what the item excludes in a preview that is ready, once per preview. Rejects when that could not be read. */
   async showExcluded(): Promise<void> {
-    const summary = this.#preview().summary, itemId = this.#itemId();
-    if (!itemId || !summary || summary.previewId === this.#asked || (summary.state !== 'Ready' && summary.state !== 'PartiallyReady')) return;
+    const summary = this.#preview().summary, item = this.#item;
+    if (!item || !summary || summary.previewId === this.#asked || (summary.state !== 'Ready' && summary.state !== 'PartiallyReady')) return;
     const reviewed = this.#asked = summary.previewId;
-    const refs = await daemonApi.getWishlistItemExcludedPreviewRows(itemId, reviewed, summary.revision, this.#newOnly());
+    const refs = await daemonApi.getWishlistItemExcludedPreviewRows(item.itemId, reviewed, summary.revision, item.newOnly);
     if (this.#preview().summary?.previewId !== reviewed) return;
     this.#excluded = refs;
     // A review that began with nothing chosen has no exclusions to show.

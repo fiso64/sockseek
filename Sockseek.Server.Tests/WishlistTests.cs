@@ -433,12 +433,25 @@ public sealed class WishlistTests
             // Turned off, whatever is listed later is wanted.
             Assert.EndsWith("-Old, +Older, +Undated", await ReadAsync(newOnly: false, added: new CatalogueAlbum("Artist", "Older", 20090000, null, null)));
             Assert.IsNull(item.NewSince);
-            // Turned on again, all it lists is left out as when it was added.
-            Assert.DoesNotContain("+", await ReadAsync(newOnly: true));
+            // Turned on again, all it lists is left out as when it was added, but for what is still to come out.
+            Assert.AreEqual("+Announced", string.Join(", ", (await ReadAsync(newOnly: true, added: new CatalogueAlbum("Artist", "Announced", 20990101, null, null)))
+                .Split(", ").Where(album => album.StartsWith('+'))));
+            // The review of one still to be added starts from the same.
+            preview = (await client.CreateJobPreviewAsync(new JobRequestDto(request.Job))).Preview;
+            preview = (await client.GetJobPreviewAsync(preview.PreviewId, waitForCompletion: true))!;
+            Assert.HasCount(artists.Albums.Count - 1, await client.GetWishlistItemExcludedPreviewRowsAsync(null, preview.PreviewId, preview.Revision, newOnly: true));
+            Assert.IsEmpty(await client.GetWishlistItemExcludedPreviewRowsAsync(null, preview.PreviewId, preview.Revision, newOnly: false));
+            // Turned on with another list, what only the last one had is not kept as left out.
+            await ReadAsync(newOnly: false, added: new CatalogueAlbum("Artist", "Unlisted", 20140000, null, null));
+            artists.Albums = [];
+            string other = await ReadAsync(newOnly: true, added: new CatalogueAlbum("Artist", "Other", 20150000, null, null));
+            Assert.StartsWith("-Other", other);
+            Assert.DoesNotContain("Unlisted", other);
 
-            Assert.IsTrue(WishlistService.CameOutBefore(20261100, new(2026, 12, 1)));
-            Assert.IsFalse(WishlistService.CameOutBefore(20261200, new(2026, 12, 31)));
-            Assert.IsTrue(WishlistService.CameOutBefore(20261230, new(2026, 12, 31)));
+            Assert.IsLessThan(0, WishlistService.CompareRelease(20261100, new(2026, 12, 1)));
+            Assert.AreEqual(0, WishlistService.CompareRelease(20261200, new(2026, 12, 31)));
+            Assert.IsLessThan(0, WishlistService.CompareRelease(20261230, new(2026, 12, 31)));
+            Assert.IsGreaterThan(0, WishlistService.CompareRelease(20270000, new(2026, 12, 31)));
         }, artists);
     }
 

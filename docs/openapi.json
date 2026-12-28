@@ -13765,7 +13765,7 @@
         "x-stability-level": "alpha"
       }
     },
-    "/api/wishlists/items/{itemId}/previews/{previewId}/excluded": {
+    "/api/wishlists/previews/{previewId}/excluded": {
       "get": {
         "tags": [
           "Wishlists"
@@ -13774,16 +13774,6 @@
         "description": "Experimental: may change in any release. A review of an item starts from these: its preview's rows for songs and albums the item excludes now. Those it does not list yet count as its next read would have them, or as saving it with newOnly would.",
         "operationId": "listWishlistItemExcludedRows",
         "parameters": [
-          {
-            "name": "itemId",
-            "in": "path",
-            "description": "The wishlist item's ID.",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
           {
             "name": "previewId",
             "in": "path",
@@ -13802,6 +13792,15 @@
             "schema": {
               "type": "integer",
               "format": "int64"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "query",
+            "description": "Left out for an item still to be added.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
             }
           },
           {

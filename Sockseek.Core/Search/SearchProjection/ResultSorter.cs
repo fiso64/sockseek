@@ -128,7 +128,7 @@ public static partial class ResultSorter
             bool fuzzyArtistMatch = ignoreStringSortConditions || !preferredCond.StrictArtist || fuzzyArtist.Length == 0 || strictArtistMatch
                 || FileConditions.StringMatchesAnyPrepared(getFuzzyFullFilename(), fuzzyArtist, boundarySkipWs: false);
 
-            bool lengthToleranceMatch = preferredCond.LengthSatisfies(input.Length, Query.Length);
+            bool lengthMatch = preferredCond.LengthSatisfies(input.Length, Query.Length);
             bool formatMatch = preferredCond.FormatSatisfies(filename);
             bool bitrateMatch = preferredCond.BitrateSatisfies(input.BitRate);
             bool sampleRateMatch = preferredCond.SampleRateSatisfies(input.SampleRate);
@@ -138,7 +138,7 @@ public static partial class ResultSorter
             bool preferredUserConditionsMet = notDownrankedUser && preferredUser;
 
             ResultRejection necessaryRejection = NecessaryRejection(input);
-            bool qualityPreferencesMet = formatMatch && lengthToleranceMatch && bitrateMatch
+            bool qualityPreferencesMet = formatMatch && lengthMatch && bitrateMatch
                 && sampleRateMatch && preferredUserConditionsMet && bitDepthMatch;
             bool stringPreferencesMet = strictTitleMatch && strictArtistMatch && strictAlbumMatch;
             bool unlockedMatch = preferredCond.VisibilitySatisfies(input.Visibility);
@@ -148,7 +148,7 @@ public static partial class ResultSorter
             var satisfiedPreferredConditions = new List<SearchPreferenceCondition>(10);
             AddSatisfied(preferredCond.ExcludeLocked, unlockedMatch, SearchPreferenceCondition.ExcludeLocked);
             AddSatisfied(preferredCond.Formats.Length > 0, formatMatch, SearchPreferenceCondition.Format);
-            AddSatisfied(preferredCond.HasLengthCondition, lengthToleranceMatch, SearchPreferenceCondition.Length);
+            AddSatisfied(preferredCond.HasLengthCondition, lengthMatch, SearchPreferenceCondition.Length);
             AddSatisfied(preferredCond.MinBitrate != null || preferredCond.MaxBitrate != null, bitrateMatch, SearchPreferenceCondition.Bitrate);
             AddSatisfied(preferredCond.MinSampleRate != null || preferredCond.MaxSampleRate != null, sampleRateMatch, SearchPreferenceCondition.SampleRate);
             AddSatisfied(preferredCond.MinBitDepth != null || preferredCond.MaxBitDepth != null, bitDepthMatch, SearchPreferenceCondition.BitDepth);
@@ -179,7 +179,7 @@ public static partial class ResultSorter
                 ignoreStringSortConditions || strictArtistMatch,
                 fuzzyArtistMatch,
                 AlbumMode || !versionTags.Present(filename),
-                lengthToleranceMatch,
+                lengthMatch,
                 formatMatch,
                 bitrateMatch,
                 sampleRateMatch,
@@ -299,7 +299,7 @@ public static partial class ResultSorter
             bool strictArtistMatch,
             bool fuzzyArtistMatch,
             bool noUnrequestedVersionTag,
-            bool lengthToleranceMatch,
+            bool lengthMatch,
             bool formatMatch,
             bool bitrateMatch,
             bool sampleRateMatch,
@@ -333,7 +333,7 @@ public static partial class ResultSorter
                 .Then(strictArtistMatch)
                 .Then(fuzzyArtistMatch)
                 .Then(noUnrequestedVersionTag)
-                .Then(lengthToleranceMatch)
+                .Then(lengthMatch)
                 // A file is never incomplete; album projection clears this for
                 // folders holding fewer tracks than most peers share.
                 .Then(true);

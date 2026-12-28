@@ -100,6 +100,7 @@ namespace Tests.ConfigParsingTests
             Assert.AreEqual(ArtistAppearances.Releases, Cfg("--appearances", "some input").Extraction.Appearances);
             Assert.AreEqual(ArtistAppearances.Songs, Cfg("--appearances", "--song-appearances", "some input").Extraction.Appearances);
             Assert.AreEqual(ArtistAppearances.None, Cfg("--song-appearances", "--appearances", "false", "some input").Extraction.Appearances);
+            Assert.AreEqual(ArtistAppearances.None, Cfg("--appearances", "--no-appearances", "some input").Extraction.Appearances);
         }
 
         [TestMethod]

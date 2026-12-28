@@ -231,6 +231,11 @@ namespace Tests.FileConditionsTests
             Assert.IsTrue(widened.LengthSatisfies(345, -1));
             Assert.IsFalse(widened.LengthSatisfies(220, 220));
             Assert.IsFalse(widened.LengthSatisfies(346, -1));
+
+            var undone = new FileConditions { LengthTolerance = 3, MinLength = 0, MaxLength = 0, AcceptNoLength = false };
+            Assert.IsTrue(undone.LengthSatisfies(203, 200), "Zero is no limit, so the song's own length counts.");
+            Assert.IsFalse(undone.LengthSatisfies(300, 200));
+            Assert.IsTrue(undone.LengthSatisfies(null, -1));
         }
     }
 

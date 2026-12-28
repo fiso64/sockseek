@@ -2636,7 +2636,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/wishlists/items/{itemId}/previews/{previewId}/excluded": {
+    "/api/wishlists/previews/{previewId}/excluded": {
         parameters: {
             query?: never;
             header?: never;
@@ -20907,13 +20907,13 @@ export interface operations {
             query: {
                 /** @description The view revision to read. Left out, the latest one is read; send it with a cursor. */
                 revision: number;
+                /** @description Left out for an item still to be added. */
+                itemId?: string;
                 /** @description As the item would exclude them when saved with this newOnly. Left out, as its next read would. */
                 newOnly?: boolean;
             };
             header?: never;
             path: {
-                /** @description The wishlist item's ID. */
-                itemId: string;
                 /** @description The job preview's ID. */
                 previewId: string;
             };

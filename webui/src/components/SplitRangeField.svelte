@@ -22,7 +22,7 @@
   const id = $props.id();
   let split = $state(false);
   let label = $derived(whole[tab]!.label);
-  const placeholder = (otherwise: string) => min == null && max == null && unset != null ? String(unset) : otherwise;
+  const placeholder = (otherwise: string) => !min && !max && unset != null ? String(unset) : otherwise;
   function setBoth(value: number | null): void {
     min = value;
     max = value;

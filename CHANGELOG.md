@@ -34,6 +34,7 @@ Notable changes in each Sockseek release. The format follows [Keep a Changelog](
 - Fix Bandcamp artist URLs failing.
 - Fix `--input-type soulseek-link` crashing.
 - Fix "New releases only" downloading an artist's old releases when they are added to the search index later.
+- Fix "New releases only" never downloading a release that was already announced when you added the artist.
 - Fix downloads getting stuck at 100% CPU while checking for albums you already have. #238
 - Fix `write-playlist` creating a second playlist named after the input file or link.
 - Fix the search results filter not finding files that were added by retrieving a full folder.

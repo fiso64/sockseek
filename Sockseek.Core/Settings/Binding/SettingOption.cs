@@ -108,7 +108,7 @@ public sealed class SettingOption
 
     /// An on/off option: every one is also accepted as no-<name>.
     public bool IsSwitch => !IsList && !IsPresenceOnly && !declaration.CredentialFile && Positive == null
-        && ValueKind == OptionValueKind.Boolean && ConfigValueType == typeof(bool);
+        && ValueKind == OptionValueKind.Boolean;
 
     /// The no-<name> spelling of this on/off option.
     public SettingOption Negation() => IsSwitch ? new(this) : throw new InvalidOperationException($"--{Name} is not an on/off option.");
@@ -244,6 +244,12 @@ public sealed class SettingOption
 
     public void Bind(SettingsPatchBuilder changes, string text, string flag, Func<string?>? configDirectory = null)
     {
+        if (Positive != null)
+        {
+            Positive.Bind(changes, Canonical(text).Value.Text!, flag, configDirectory);
+            return;
+        }
+
         if (declaration.CredentialFile)
         {
             // An unused profile does not need its credentials. Read once when applied

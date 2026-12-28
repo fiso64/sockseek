@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
 using Sockseek.Api;
+using Sockseek.Core;
 using Sockseek.Core.Extractors;
 using Sockseek.Core.Services;
 
@@ -14,7 +15,8 @@ namespace Sockseek.Server.SearchCompletions;
 /// <remarks>
 /// A reference is twice a row's rank in index.db, or twice its rank in long-tail.db plus one.
 /// A song has one album, the artist's own release of it where there is one, so a song whose
-/// album is not the artist's came out on someone else's release only.
+/// album is not the artist's came out on someone else's release only. Releases spell songs and
+/// credits in different ways though, and each spelling is a row, so <see cref="SongKey"/> tells songs apart.
 /// </remarks>
 public sealed partial class ArtistIndex(string directory) : IArtistCatalogue
 {
@@ -23,6 +25,8 @@ public sealed partial class ArtistIndex(string directory) : IArtistCatalogue
     // A remix that is in the title and on none of the artist's releases is someone else's work.
     [GeneratedRegex(@"[(\[][^)\]]*\b(remix|rmx|mix|edit|rework|bootleg|refix|flip|dub|mashup)\b[^)\]]*[)\]]", RegexOptions.IgnoreCase)]
     private static partial Regex RemixNote();
+    [GeneratedRegex(@"\s*(?:[,;&/+]|\b(?:and|with|vs|x|feat|ft|featuring)\b).*$", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
+    private static partial Regex OtherArtists();
 
     /// <summary>A row's reference by its file and rank; null in a file the relations do not cover.</summary>
     internal static long? Reference(string path, long rank)
@@ -123,8 +127,10 @@ public sealed partial class ArtistIndex(string directory) : IArtistCatalogue
         var own = new Dictionary<Guid, Album>();
         await using (SqliteDataReader reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-                if (ReadAlbum(reader, 0) is { } read)
-                    own[read.Id] = read;
+            {
+                Album read = ReadAlbum(reader, 0);
+                own[read.Id] = read;
+            }
         List<Album> albums = own.Values.Where(item => item.Wanted(request.Types)).ToList();
         if (request.Appearances == ArtistAppearances.None)
             return new(artistName, Catalogue(albums), []);
@@ -132,29 +138,46 @@ public sealed partial class ArtistIndex(string directory) : IArtistCatalogue
         command.CommandText = string.Join(" UNION ALL ", sources.Select(source => $"""
             SELECT t.title, c.name, t.length, t.listeners, t.date, {album}, {Recent(source.File)}
             FROM {string.Format(source.Relation, "track")} r JOIN {source.File}.track t ON t.rank = {string.Format(source.Rank, "track")}
-            JOIN {source.File}.credit c ON c.id = t.credit LEFT JOIN {source.File}.album al ON al.rank = t.album
-            LEFT JOIN {source.File}.credit ac ON ac.id = al.credit LEFT JOIN {source.File}.album_type y ON y.id = al.type
+            JOIN {source.File}.credit c ON c.id = t.credit JOIN {source.File}.album al ON al.rank = t.album
+            JOIN {source.File}.credit ac ON ac.id = al.credit LEFT JOIN {source.File}.album_type y ON y.id = al.type
             WHERE {string.Format(source.Where, "track")}
             """));
-        var tracks = new List<(CatalogueTrack Track, Standing Standing)>();
-        var appearances = new Dictionary<Guid, Album>();
+        var ownSongs = new HashSet<(string, string)>();
+        var others = new List<(CatalogueTrack Track, Standing Standing, Album Album)>();
         await using (SqliteDataReader reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
             {
-                string title = reader.GetString(0);
-                Album? home = ReadAlbum(reader, 5);
-                if (home is null || own.ContainsKey(home.Id) || !home.Wanted(request.Types, request.Appearances)
+                string title = reader.GetString(0), credit = reader.GetString(1);
+                Album home = ReadAlbum(reader, 5);
+                if (own.ContainsKey(home.Id))
+                {
+                    if (!home.Bootleg) ownSongs.Add(SongKey(credit, title));
+                    continue;
+                }
+                if (!home.Wanted(request.Types, request.Appearances)
                     || RemixNote().Match(title) is { Success: true } note && !note.Value.Contains(artistName, StringComparison.OrdinalIgnoreCase))
                     continue;
                 int? date = reader.IsDBNull(4) ? null : reader.GetInt32(4);
-                if (request.Appearances == ArtistAppearances.Songs)
-                    tracks.Add((new(reader.GetString(1), title, home.Title, date, reader.IsDBNull(2) ? null : reader.GetInt32(2)),
-                        new(reader.GetBoolean(15), reader.GetInt64(3), date)));
-                else
-                    appearances[home.Id] = home;
+                others.Add((new(credit, title, home.Title, date, reader.IsDBNull(2) ? null : reader.GetInt32(2)),
+                    new(reader.GetBoolean(15), reader.GetInt64(3), date), home));
             }
-        return new(artistName, Catalogue(albums.Concat(appearances.Values)),
-            tracks.OrderBy(track => track.Standing.Recent).ThenByDescending(track => track.Standing.Order).Select(track => track.Track).ToList());
+        others.RemoveAll(song => ownSongs.Contains(SongKey(song.Track.Artist, song.Track.Title)));
+        if (request.Appearances == ArtistAppearances.Releases)
+            return new(artistName, Catalogue(albums.Concat(others.Select(song => song.Album).DistinctBy(home => home.Id))), []);
+        return new(artistName, Catalogue(albums),
+            others.OrderBy(song => song.Standing.Recent).ThenByDescending(song => song.Standing.Order)
+                .Select(song => song.Track).DistinctBy(song => SongKey(song.Artist, song.Title)).ToList());
+    }
+
+    // The same however a release spells it: the first artist credited, and the title without the guests.
+    private static (string Artist, string Title) SongKey(string credit, string title)
+    {
+        string artist = OtherArtists().Replace(credit, "");
+        if (artist.StartsWith("The ", StringComparison.OrdinalIgnoreCase)) artist = artist[4..];
+        return (Letters(artist.Length > 0 ? artist : credit), Letters(title.RemoveFt()));
+
+        static string Letters(string text)
+            => string.Concat(text.RemoveDiacritics().Where(char.IsLetterOrDigit)) is { Length: > 0 } letters ? letters.ToLowerInvariant() : DownloadIdentity.Part(text);
     }
 
     // Downloads and wishlists know a release by its artist and title. Of those that share both the fullest
@@ -166,11 +189,9 @@ public sealed partial class ArtistIndex(string directory) : IArtistCatalogue
             .Select(album => new CatalogueAlbum(album.Artist == VariousArtists ? null : album.Artist, album.Title, album.Standing.Date, album.MinTracks, album.MaxTracks))
             .ToList();
 
-    // The album's columns from first on; null where a track has no album.
-    private static Album? ReadAlbum(SqliteDataReader reader, int first)
+    // The album's columns from first on.
+    private static Album ReadAlbum(SqliteDataReader reader, int first)
     {
-        if (reader.IsDBNull(first))
-            return null;
         int? Number(int ordinal) => reader.IsDBNull(first + ordinal) ? null : reader.GetInt32(first + ordinal);
         return new(new Guid(Convert.ToHexString((byte[])reader.GetValue(first))), reader.GetString(first + 1), reader.GetString(first + 2),
             reader.IsDBNull(first + 3) ? null : reader.GetString(first + 3), reader.IsDBNull(first + 4) ? null : reader.GetString(first + 4),

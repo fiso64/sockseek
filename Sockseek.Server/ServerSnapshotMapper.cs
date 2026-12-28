@@ -252,7 +252,7 @@ public static class ServerSnapshotMapper
     {
         // The conditions a job searched with are known once its search has started.
         var required = song.Definition?.ProjectionSettings.NecessaryFile;
-        bool hasLength = song.Query.Length > 0 || required?.MinLength != null || required?.MaxLength != null;
+        bool hasLength = song.Query.Length > 0 || required?.MinLength > 0 || required?.MaxLength > 0;
         return new SongJobPayloadDto(
             ToSongQueryDto(song.Query),
             song.CandidateCount,

@@ -110,7 +110,7 @@ namespace Sockseek.Core.Extractors;
                 }));
             var songs = artist.Tracks.Select(track => (track.Date, Job: (Job)new SongJob(new SongQuery
                 {
-                    Artist = track.Artist, Title = track.Title, Album = track.Album ?? "", Length = track.LengthSeconds ?? -1,
+                    Artist = track.Artist, Title = track.Title, Album = track.Album, Length = track.LengthSeconds ?? -1,
                 }) { SourceInfo = new(ReleaseDate: track.Date) }));
             // Newest first, undated last, and best known first on the same date.
             foreach (var (_, job) in albums.Concat(songs).OrderByDescending(item => item.Date))
