@@ -235,10 +235,7 @@ public class FileManager
             return;
 
         // Beside the tracks, keeping the file's folders below the album folder.
-        string? part = null;
-        string directory = Utils.NormalizedPath(Utils.GetDirectoryNameSlsk(file.Target.Filename));
-        if (remoteBaseDir != null && Utils.IsInDirectory(directory, remoteBaseDir, true))
-            part = directory[(remoteBaseDir.Length + 1)..].CleanPath(output.InvalidReplaceStr);
+        string part = GetRelativeRemoteDirectory(file.Target.Filename, remoteBaseDir).CleanPath(output.InvalidReplaceStr);
 
         string newFilePath = Utils.RequireBelow(Path.Join(parent, part, Path.GetFileName(file.DownloadPath)), parent);
 
@@ -436,28 +433,19 @@ public class FileManager
             GetRelativeRemoteDirectory(remoteFilename, remoteBaseDir));
     }
 
+    // The file's folders below the downloaded folder.
     private static string GetRelativeRemoteDirectory(string filename, string? remoteBaseDir)
     {
         if (string.IsNullOrEmpty(filename) || string.IsNullOrEmpty(remoteBaseDir))
             return "";
 
         string root = Utils.NormalizedPath(remoteBaseDir);
-        string directory = Path.GetDirectoryName(Utils.NormalizedPath(filename)) ?? "";
-        string relative = Path.GetRelativePath(root, directory);
-        return relative == "." ? "" : relative;
-    }
-
-    // The downloaded folder, plus the file's folders inside it.
-    private static string GetDownloadedFolder(string filename, string? remoteBaseDir)
-    {
-        if (string.IsNullOrEmpty(remoteBaseDir))
-            return "";
-        string root = Utils.NormalizedPath(remoteBaseDir);
-        string path = Utils.NormalizedPath(filename);
-        string relative = path.StartsWith(root + '/', StringComparison.Ordinal)
-            ? Path.GetDirectoryName(Path.GetRelativePath(root, path)) ?? ""
+        int depth = root.Count(c => c == '/') + 1;
+        string[] folders = Utils.NormalizedPath(filename).Split('/')[..^1];
+        // Normalizing removed the spaces around the downloaded folder's path, but not those inside the file's.
+        return folders.Length > depth && string.Join('/', folders[..depth]).Trim() == root
+            ? string.Join('/', folders[depth..])
             : "";
-        return Path.Join(Path.GetFileName(root), relative);
     }
 
     internal static NameFormatContext GetStructuralNameFormatContext(FileManagerContext context)
@@ -467,6 +455,7 @@ public class FileManager
         string[] relativeComponents = GetRelativeRemoteDirectory(filename, context.RemoteBaseDir).Split(
             [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
             StringSplitOptions.RemoveEmptyEntries);
+        string folderName = GetFolderName(filename, context.RemoteBaseDir);
         string outputExtension = !string.IsNullOrWhiteSpace(context.DownloadPath)
             ? Path.GetExtension(context.DownloadPath)
             : NameFormatVariableProvider.RemoteExtension(filename, target?.Extension);
@@ -475,8 +464,8 @@ public class FileManager
             target?.Username ?? "",
             filename,
             relativeComponents,
-            GetFolderName(filename, context.RemoteBaseDir),
-            GetDownloadedFolder(filename, context.RemoteBaseDir),
+            folderName,
+            string.IsNullOrEmpty(context.RemoteBaseDir) ? "" : folderName,
             context.Job.ItemNameOrSource(),
             context.ListFolder ?? context.Job.DefaultFolderName(),
             context.OutputDir,
@@ -620,7 +609,7 @@ public class FileManager
             getFile,
             includeOnCompleteVariables).TryResolve(name, out value);
 
-    /// <param name="replaceQuotes">Whether double quotes in the values become single quotes.</param>
+    /// <param name="escape">Makes each value safe for the text around it.</param>
     public static string ReplaceVariables(string x, FileManagerContext ctx, TagLib.File? tagFile,
         Func<string, string>? escape = null)
     {

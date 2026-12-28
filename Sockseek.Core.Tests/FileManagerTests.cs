@@ -308,14 +308,17 @@ namespace Tests.FileManagerTests
         }
 
         [TestMethod]
-        public void DotsOnlyAlbumFolder_KeepsAFolderOfItsOwn()
+        [DataRow(@"Artist1 - Album1\...", @"\_index.csv", "_/_index.csv")]
+        [DataRow(@"Artist1\Album1 ", @"\cover.jpg", "Album1/cover.jpg")]
+        [DataRow(@" Artist1\Album1 ", @"\Scans\Back.jpg", "Album1/Scans/Back.jpg")]
+        public void AlbumFolderWithAnUnusualName_KeepsOneFolderOfItsOwn(string folder, string name, string expected)
         {
             var job = new AlbumJob(new AlbumQuery { Artist = "Artist1", Album = "Album1" });
             var manager = PreparedManager(job, Prepare(job));
-            manager.SetremoteBaseDir(@"Artist1 - Album1\...");
-            var target = new PeerFileTarget(new PeerFileIdentity("user", @"Artist1 - Album1\...\_index.csv"), 1, "");
+            manager.SetremoteBaseDir(folder);
+            var target = new PeerFileTarget(new PeerFileIdentity("user", folder + name), 1, "");
 
-            AssertSamePath(Path.Combine(testRoot, "_", "_index.csv"), manager.PlannedPath(new RemoteFileJob(target), target));
+            AssertSamePath(Path.Combine(testRoot, expected), manager.PlannedPath(new RemoteFileJob(target), target));
         }
 
         [TestMethod]

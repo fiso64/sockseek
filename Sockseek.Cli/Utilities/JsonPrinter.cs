@@ -169,7 +169,7 @@ public static class JsonPrinter
         if (!printAll)
             trackResults = trackResults.Take(1);
 
-        Printing.WriteLine(JsonSerializer.Serialize(trackResults, _options));
+        Printing.WriteExactLine(JsonSerializer.Serialize(trackResults, _options));
     }
 
     public static void PrintGroupJson(IEnumerable<SongJob> songs)
@@ -197,7 +197,7 @@ public static class JsonPrinter
         }).ToList();
 
         var json = JsonSerializer.Serialize(trackGroups, _options);
-        Printing.WriteLine(json);
+        Printing.WriteExactLine(json);
     }
 
     public static void PrintAlbumJson(List<AlbumFolder> folders)
@@ -217,13 +217,13 @@ public static class JsonPrinter
             });
 
         var json = JsonSerializer.Serialize(albumResults, _options);
-        Printing.WriteLine(json);
+        Printing.WriteExactLine(json);
     }
 
     public static void PrintIndexJson(IEnumerable<IndexEntry> entries)
     {
         var trackJsons = entries.Select(e => new TrackJson(e));
         var json = JsonSerializer.Serialize(trackJsons, _indentedOptions);
-        Printing.WriteLine(json);
+        Printing.WriteExactLine(json);
     }
 }

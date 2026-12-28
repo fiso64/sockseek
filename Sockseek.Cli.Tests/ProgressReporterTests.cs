@@ -75,6 +75,7 @@ public class CliProgressReporterTests
     [DataRow("safe\u202Eevil\u2066text", "safeeviltext")]
     [DataRow("a\u001b[2Jb\bc\u009bd", "a[2Jbcd")]
     [DataRow("first\r\nsecond\rthird\tend", "first\nsecond\nthird\tend")]
+    [DataRow("\U0001F468\u200D\U0001F469 \u0645\u06CC\u200C\u062E", "\U0001F468\u200D\U0001F469 \u0645\u06CC\u200C\u062E")]
     public void CleanText_RemovesWhatControlsTheTerminalAndKeepsLines(string text, string expected)
         => Assert.AreEqual(expected, CliLogStyle.CleanText(text));
 

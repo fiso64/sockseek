@@ -923,7 +923,8 @@ public static partial class Utils
     /// <summary>Whether a local path lies below a folder once its ".." parts are resolved.</summary>
     internal static bool IsBelow(string path, string directory)
     {
-        string relative = Path.GetRelativePath(Path.GetFullPath(directory), Path.GetFullPath(path));
+        // The separator makes a normalized root such as "D:" the root again, not that drive's current folder.
+        string relative = Path.GetRelativePath(Path.GetFullPath(directory + Path.DirectorySeparatorChar), Path.GetFullPath(path));
         return relative is not ("." or "..")
             && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
             && !Path.IsPathFullyQualified(relative);
@@ -939,7 +940,7 @@ public static partial class Utils
     {
         path = NormalizedPath(path);
         dir = NormalizedPath(dir);
-        return strict ? path.StartsWith(dir + '/') : path.StartsWith(dir);
+        return path.StartsWith(strict ? dir + '/' : dir, StringComparison.Ordinal);
     }
 
     public static (string? Artist, string Title) SplitArtistAndTitle(string inputTitle)

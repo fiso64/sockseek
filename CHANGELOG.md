@@ -14,11 +14,11 @@ Notable changes in each Sockseek release. The format follows [Keep a Changelog](
 
 ### Security
 
-- Other users can no longer make an album download save files outside your download folder. All earlier versions are affected, also with default settings, so please upgrade.
-- With `no-auth`, Sockseek now only answers to IP addresses, local names and the names in the new `allowed-hosts` option, as protection against DNS rebinding. If you open it at your own domain without sign-in, add that name.
-- Files and file names from other users can no longer crash Sockseek or keep it busy for minutes.
-- `yt-dlp` and the programs in `on-complete` are now looked up in `PATH` only, not in the current folder. If you start your own script by name, give its full path.
-- Video titles, file names and tags can no longer add arguments to yt-dlp (`yt-dlp-fallback`) or to `on-complete` commands. If you use variables inside a shell script there, see [File names from other users](https://fiso64.github.io/sockseek/downloading/on-complete#file-names-from-other-users).
+- Album downloads can no longer save files outside your download folder. In all earlier versions, another user could cause this with crafted file names.
+- File names, tags and video titles can no longer add arguments to yt-dlp (`yt-dlp-fallback`) or `on-complete` commands. If you use variables inside a shell script, see [File names from other users](https://fiso64.github.io/sockseek/downloading/on-complete#file-names-from-other-users).
+- Crafted files and file names can no longer crash or hang Sockseek.
+- With `no-auth`, Sockseek now only answers to IP addresses, local names and names in the new `allowed-hosts` option, to prevent DNS rebinding. If you use your own domain, add it there.
+- `yt-dlp` and `on-complete` programs are now only looked up in `PATH`, not in the current folder. Use full paths for your own scripts.
 
 ### Added
 

@@ -23,6 +23,20 @@ public sealed class PrintingTests
     }
 
     [TestMethod]
+    public void JsonKeepsNamesThatTheTerminalWouldGetCleaned()
+    {
+        const string name = "Music\\\u200F\u05E9\u05D9\u05E8\u202E.mp3";
+        var candidate = new FileCandidate(new PeerFileTarget(new PeerFileIdentity("Peer", name), 1, ".mp3"),
+            new SearchPeerSnapshot("Peer", 1, null, null));
+        using var output = new StringWriter();
+        using (Printing.RedirectOutput(output))
+            JsonPrinter.PrintTrackResultJson([candidate]);
+
+        using var json = System.Text.Json.JsonDocument.Parse(output.ToString());
+        Assert.AreEqual(name, json.RootElement[0].GetProperty("File").GetProperty("Filename").GetString());
+    }
+
+    [TestMethod]
     [DataRow(int.MaxValue, int.MaxValue, 128L, "1193046:28:14")]
     [DataRow(180, 180, long.MaxValue, "06:00")]
     [DataRow(int.MinValue, 180, 128L, "03:00")]

@@ -77,7 +77,8 @@ internal static class CliLogStyle
     /// </summary>
     public static string CleanText(string text)
     {
-        if (!text.Any(IsUnsafe)) return text;
+        // Printable ASCII, as most lines are, needs no look at each character.
+        if (!text.AsSpan().ContainsAnyExceptInRange(' ', '~') || !text.Any(IsUnsafe)) return text;
         return string.Concat(text.Replace("\r\n", "\n").Replace('\r', '\n').Where(c => !IsUnsafe(c)));
 
         static bool IsUnsafe(char c) => char.IsControl(c) && c is not ('\n' or '\t')

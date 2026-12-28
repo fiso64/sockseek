@@ -379,8 +379,11 @@ public static class Printing
     }
 
     public static void WriteLine(string value = "", ConsoleColor color = ConsoleColor.Gray, bool force = false)
+        => WriteExactLine(CliLogStyle.CleanText(value), color, force);
+
+    /// <summary>For output that programs read, such as JSON: names in it must stay as they are.</summary>
+    public static void WriteExactLine(string value, ConsoleColor color = ConsoleColor.Gray, bool force = false)
     {
-        value = CliLogStyle.CleanText(value);
         if (ScopedOutput.Value is { } output)
         {
             output.WriteLine(value);

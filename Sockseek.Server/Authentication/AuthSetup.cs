@@ -132,7 +132,7 @@ internal static class AuthSetup
     }
 
     // Names nobody can register on the internet. One without a dot is local too.
-    private static readonly string[] LocalDomains = [".localhost", ".local", ".lan", ".internal", ".home.arpa"];
+    private static readonly string[] LocalDomains = [".localhost", ".local", ".localdomain", ".lan", ".home", ".home.arpa", ".internal"];
 
     /// <summary>
     /// Whether a daemon without sign-in answers to this name. Any website can point its own domain at this

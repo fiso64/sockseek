@@ -1,6 +1,5 @@
 using System.Globalization;
 using Sockseek.Api;
-using Sockseek.Core.UserProfiles;
 
 using static Sockseek.Cli.CommandArguments;
 
@@ -209,7 +208,8 @@ internal static class ChatCommands
         return null;
     }
 
-    private static string Safe(string? value) => UserProfileText.ToSingleLine(value);
+    // Keeps the invisible characters that join emoji and letters, which profile text does without.
+    private static string Safe(string? value) => CliLogStyle.CleanText(value ?? "").Replace('\n', ' ');
 
     private static void WriteMessages(IReadOnlyList<ChatMessageDto> messages, IReadOnlyList<string> args)
     {
