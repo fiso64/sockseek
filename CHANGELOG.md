@@ -12,6 +12,10 @@ Notable changes in each Sockseek release. The format follows [Keep a Changelog](
 
 ## [Unreleased]
 
+## [4.1.0] - 2026-12-29
+
+Before updating, remove `skip-music-dir` and `skip-match` from your config file if you use them, or Sockseek won't start. See Removed below.
+
 ### Security
 
 - Album downloads can no longer save files outside your download folder. In all earlier versions, another user could cause this with crafted file names.
@@ -128,6 +132,7 @@ The docs now live at https://fiso64.github.io/sockseek/.
 - Fix `--album-art-only` so it ignores audio filters regardless of option order.
 - Fix the daemon exhausting Linux file watches when started from a directory with many files. By @hunortakacs in #217.
 
-[Unreleased]: https://github.com/fiso64/sockseek/compare/v4.0.0...HEAD
+[Unreleased]: https://github.com/fiso64/sockseek/compare/v4.1.0...HEAD
+[4.1.0]: https://github.com/fiso64/sockseek/releases/tag/v4.1.0
 [4.0.0]: https://github.com/fiso64/sockseek/releases/tag/v4.0.0
 [3.1.0]: https://github.com/fiso64/sockseek/releases/tag/v3.1.0

@@ -3,7 +3,7 @@
   "info": {
     "title": "Sockseek daemon API",
     "description": "HTTP API for the Sockseek daemon. Endpoints and fields marked experimental may change in any release. For the others, breaking changes only come with a new major version.",
-    "version": "4.0.0"
+    "version": "4.1.0"
   },
   "paths": {
     "/api/users/{username}/profile": {
