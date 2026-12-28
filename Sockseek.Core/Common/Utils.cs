@@ -819,7 +819,7 @@ public static partial class Utils
         return hasLeftBoundary && (rightIndex >= str.Length || IsBoundaryChar(str[rightIndex]));
     }
 
-    [GeneratedRegex(@"\[(.*?)\]|\((.*?)\)")]
+    [GeneratedRegex(@"\[[^\]]*\]|\([^)]*\)")]
     private static partial Regex BracketsRegex();
 
     public static bool ContainsInBrackets(this string str, string searchTerm, bool ignoreCase = false)

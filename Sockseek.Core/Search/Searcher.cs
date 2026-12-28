@@ -599,7 +599,9 @@ public partial class Searcher : IDisposable
         string alname = album.Replace('—', '-').Replace('_', ' ').Replace('[', '(').Replace(']', ')').ReplaceInvalidChars("", true).RemoveFt().RemoveConsecutiveWs().Trim();
         string fname = filename.Replace('—', '-').Replace('_', ' ').Replace('[', '(').Replace(']', ')').ReplaceInvalidChars("", true).RemoveConsecutiveWs().Trim();
 
-        bool maybeRemix = aname.Length > 0 && Regex.IsMatch(fname, @$"\({Regex.Escape(aname)} .+\)", RegexOptions.IgnoreCase);
+        // "(Artist ...)". Not a regex, which would take quadratic time on a name repeating the artist.
+        int credit = aname.Length > 0 ? fname.IndexOf($"({aname} ", StringComparison.OrdinalIgnoreCase) : -1;
+        bool maybeRemix = credit >= 0 && fname.LastIndexOf(')') > credit + aname.Length + 2;
         string[] parts = fname.Split([" - "], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         string[] realParts = filename.Split([" - "], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (parts.Length != realParts.Length) realParts = parts;

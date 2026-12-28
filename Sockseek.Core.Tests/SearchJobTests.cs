@@ -28,6 +28,19 @@ namespace Tests.Unit
         }
 
         [TestMethod]
+        public void SearchSession_LeavesOutNamesTooLongForAnyFile()
+        {
+            var session = new SearchSession();
+            session.AddResponse(new SearchResponse("User1", 1, true, 100, 0,
+            [
+                TestHelpers.CreateSlFile(new string('(', 40_000) + ".mp3", length: 180),
+                TestHelpers.CreateSlFile(@"Music\Track.mp3", length: 180),
+            ]));
+
+            Assert.AreEqual(@"Music\Track.mp3", session.RawSnapshot().Single().Filename);
+        }
+
+        [TestMethod]
         public void SearchSession_DistinguishesPeerAndFilenameComponentsThatContainSeparators()
         {
             var session = new SearchSession();

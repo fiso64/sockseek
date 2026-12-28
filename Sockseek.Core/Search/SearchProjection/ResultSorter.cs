@@ -498,7 +498,7 @@ public static partial class ResultSorter
                 rest = rest[(open + 1)..];
                 int close = rest.IndexOfAny(')', ']');
                 var text = (close < 0 ? rest : rest[..close]).Trim();
-                if (text.ContainsAnyExcept(NumberChars) && !CatalogueNumberRegex().IsMatch(text))
+                if (text.ContainsAnyExcept(NumberChars) && !(text.Length <= 32 && CatalogueNumberRegex().IsMatch(text)))
                     return true;
                 if (close < 0)
                     break;

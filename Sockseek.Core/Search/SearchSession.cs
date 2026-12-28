@@ -136,7 +136,9 @@ public sealed class SearchSession
                 {
                     foreach (var file in files)
                     {
-                        if (!resultKeys.Add((new PeerPathKey(response.Username, file.Filename), visibility)))
+                        // Matching and grouping take longer than linear time on some names.
+                        if (file.Filename.Length > PeerIdentityValidator.LongestPath
+                            || !resultKeys.Add((new PeerPathKey(response.Username, file.Filename), visibility)))
                             continue;
                         revision = ++_revision;
                         var rawResult = SearchProjectionInput.FromLive(++_sequence, revision, response,

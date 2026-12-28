@@ -13,6 +13,9 @@ namespace Sockseek.Core.Models;
 /// </summary>
 public static class PeerIdentityValidator
 {
+    /// <summary>The longest path of any file system (Windows). A longer one names no real file.</summary>
+    internal const int LongestPath = 32_767;
+
     public static string ValidateUsername(string username)
         => Validate(username, "Peer username", allowControls: false);
 

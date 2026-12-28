@@ -26,6 +26,13 @@ namespace Tests.InferTrackTests
             Assert.IsTrue(result.ArtistMaybeWrong);
         }
 
+        [TestMethod]
+        [DataRow("Song (DJ Cool ).mp3")]
+        [DataRow("Song (DJ Cool Remix.mp3")]
+        [DataRow("Song (feat DJ Cool Remix).mp3")]
+        public void InferTrack_ArtistNotOpeningABracket_IsNotARemix(string name)
+            => Assert.IsFalse(Searcher.InferSongQuery($"Music\\Folder\\{name}", DefaultQuery(artist: "DJ Cool")).ArtistMaybeWrong);
+
         // --- Two-part filenames ---
 
         [TestMethod]
