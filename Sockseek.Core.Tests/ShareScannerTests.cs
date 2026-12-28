@@ -22,6 +22,11 @@ public sealed class ShareScannerTests
         await File.WriteAllBytesAsync(empty, []);
         Directory.CreateDirectory(hiddenDirectory);
         await File.WriteAllTextAsync(Path.Combine(hiddenDirectory, "secret.txt"), "secret");
+        foreach (string name in new[] { ".dot-dir", "@eaDir", "#recycle", "#snapshot" })
+        {
+            string directory = Directory.CreateDirectory(Path.Combine(fixture.RootPath, name)).FullName;
+            await File.WriteAllTextAsync(Path.Combine(directory, "secret.txt"), "secret");
+        }
 
         if (OperatingSystem.IsWindows())
         {
@@ -43,9 +48,8 @@ public sealed class ShareScannerTests
         CollectionAssert.AreEquivalent(
             new[] { @"Music\visible.txt", @"Music\empty.txt" },
             writer.Files.Select(file => file.RemotePath).ToArray());
-        Assert.IsFalse(writer.Directories.Any(
-            directory => directory.RemotePath.Contains("hidden", StringComparison.OrdinalIgnoreCase)));
-        Assert.IsTrue(result.EntriesSkipped >= 2);
+        Assert.AreEqual("Music", writer.Directories.Single().RemotePath);
+        Assert.AreEqual(6, result.EntriesSkipped);
     }
 
     [TestMethod]

@@ -324,7 +324,7 @@ public sealed class ShareScanner
                     }
 
                     bool isDirectory = (attributes & FileAttributes.Directory) != 0;
-                    if (ShouldSkipByAttributes(entry, attributes, isDirectory))
+                    if (ShouldSkip(entry, attributes, isDirectory))
                     {
                         Interlocked.Increment(ref counters.EntriesSkipped);
                         continue;
@@ -688,7 +688,10 @@ public sealed class ShareScanner
         }
     }
 
-    private static bool ShouldSkipByAttributes(
+    /// <summary>Thumbnails, deleted files and snapshots that a NAS keeps inside its shared folders.</summary>
+    private static readonly string[] NasSystemDirectories = ["@eaDir", "#recycle", "#snapshot"];
+
+    private static bool ShouldSkip(
         string path,
         FileAttributes attributes,
         bool isDirectory)
@@ -698,10 +701,12 @@ public sealed class ShareScanner
                            | FileAttributes.ReparsePoint)) != 0)
             return true;
         string name = Path.GetFileName(path);
-        if (isDirectory && name.Equals(OutputStaging.DirectoryName, StringComparison.OrdinalIgnoreCase)
-            || !isDirectory && name.EndsWith(OutputStaging.IncompleteExtension, StringComparison.OrdinalIgnoreCase))
+        if (name.StartsWith('.'))
             return true;
-        return !OperatingSystem.IsWindows() && name.StartsWith(".", StringComparison.Ordinal);
+        return isDirectory
+            ? name.Equals(OutputStaging.DirectoryName, StringComparison.OrdinalIgnoreCase)
+                || NasSystemDirectories.Contains(name, StringComparer.OrdinalIgnoreCase)
+            : name.EndsWith(OutputStaging.IncompleteExtension, StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool TryCreateRemotePathKey(

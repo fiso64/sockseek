@@ -44,7 +44,8 @@ let
           mkOption {
             type = types.nullOr valueTypes.${entry.type};
             default = null;
-            description = entry.description;
+            # Descriptions are Markdown, where a backslash is an escape.
+            description = lib.escape [ "\\" ] entry.description;
           }
       ) allowed;
     in

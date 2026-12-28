@@ -39,6 +39,7 @@ Notable changes in each Sockseek release. The format follows [Keep a Changelog](
 - Fix `write-playlist` creating a second playlist named after the input file or link.
 - Fix the search results filter not finding files that were added by retrieving a full folder.
 - Fix filtering search results showing nothing after changing the view with "View as".
+- Fix a NAS's recycle bin, snapshots and thumbnails (`#recycle`, `#snapshot`, `@eaDir`) being shared, and on Windows, files and folders starting with a dot.
 - Various small fixes to wishlists and the web interface.
 
 ### Removed

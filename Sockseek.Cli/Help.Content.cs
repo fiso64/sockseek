@@ -1358,12 +1358,19 @@ Interface
 
 Sharing and Uploads
 
-  --share <path|[alias]path>      Share a local directory, optionally under an alias.
-                                  The share root may be a symlink. Prefix with '+ ' to append.
+  --share <path|[name]path>       Share a folder and its subfolders with other Soulseek users.
+                                  They see it under its own name. To show another name, put it in
+                                  brackets before the path, as in [Music]/srv/media/music.
+                                  Hidden files and folders are not shared, nor are symlinks inside
+                                  the folder (the folder itself can be one).
+                                  Prefix with '+ ' to append.
   --share-exclude <path>          Exclude a local directory and its contents from shares.
                                   Prefix with '+ ' to append.
-  --share-filter <regex>          Exclude files and directories whose remote relative paths
-                                  match the pattern (case-insensitive). Prefix with '+ ' to append.
+  --share-filter <regex>          Don't share files and folders whose path, as other users see it,
+                                  matches this pattern (case-insensitive). For example, \.jpg$
+                                  matches all .jpg files, and \\Scans$ all folders named Scans.
+                                  Write \\ for the backslash between folders.
+                                  Prefix with '+ ' to append.
   --[no-]share-scan-on-start      Scan configured shares when the daemon starts (default: on)
   --share-rescan-interval <time>  Periodic rescan interval (for example 30m, 12h, or off;
                                   default: 1d)
