@@ -1,0 +1,12 @@
+# Plumber reads its built-in defaults and applies only the changes below.
+extends: plumber:default
+
+github:
+  controls:
+    tagMustBeProtected:
+      # By default every tag must be covered. The "release tags" ruleset covers the
+      # patterns release.yml runs on, so check those. If the ruleset ever targets all
+      # tags, delete this file.
+      namePatterns:
+        - "v*"
+        - "[0-9]*"
