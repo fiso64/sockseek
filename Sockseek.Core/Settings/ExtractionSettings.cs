@@ -51,13 +51,20 @@ public class ExtractionSettings
     [SettingOption("--uta", "--upgrade-to-album", PerInvocation = true)]
     public bool UpgradeToAlbum { get; set; }
 
-    /// For an artist: also the releases of others that hold a song of theirs found on none of their own.
-    [SettingOption("--appearances", PerInvocation = true)]
-    public bool Appearances { get; set; }
+    /// For an artist: what to get of their songs that are on none of their own releases.
+    [SettingOption("--appearances", Parser = nameof(ParseAppearances), ValueKind = OptionValueKind.Boolean, PerInvocation = true)]
+    [SettingOption("--song-appearances", Parser = nameof(ParseSongAppearances), ValueKind = OptionValueKind.Boolean, PerInvocation = true)]
+    public ArtistAppearances Appearances { get; set; }
+
+    private static ArtistAppearances ParseAppearances(string value, string flag)
+        => (bool)SettingParser.Parse(value, typeof(bool), flag)! ? ArtistAppearances.Releases : ArtistAppearances.None;
+
+    private static ArtistAppearances ParseSongAppearances(string value, string flag)
+        => (bool)SettingParser.Parse(value, typeof(bool), flag)! ? ArtistAppearances.Songs : ArtistAppearances.None;
 
     /// For an artist: which of the releases to get.
     [SettingOption("--release-types", ListSyntax = OptionListSyntax.PlainCommaSeparated, Parser = nameof(ParseReleaseType), PerInvocation = true)]
-    public List<ArtistReleaseType> ReleaseTypes { get; set; } = [ArtistReleaseType.Albums, ArtistReleaseType.Eps];
+    public List<ArtistReleaseType> ReleaseTypes { get; set; } = [ArtistReleaseType.Albums, ArtistReleaseType.Eps, ArtistReleaseType.Singles];
 
     private static ArtistReleaseType ParseReleaseType(string value, string flag)
         => Enum.GetValues<ArtistReleaseType>().Cast<ArtistReleaseType?>().FirstOrDefault(type => type.ToString()!.Equals(value.Trim(), StringComparison.OrdinalIgnoreCase))

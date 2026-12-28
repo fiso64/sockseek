@@ -325,11 +325,14 @@ Extractors
   MusicBrainz
 
     --release-types <list>          For an artist, the types of releases to download, as a
-                                    comma-separated list (default: albums,eps): albums, eps,
-                                    singles, remixes, live, compilations, demos, other or all
+                                    comma-separated list (default: albums,eps,singles):
+                                    albums, eps, singles, remixes, live, compilations, demos,
+                                    other or all
     --appearances                   For an artist, also download the releases of others that have
-                                    a song of the artist's found on none of their own. Use
-                                    -s/--song to download the artist's songs.
+                                    a song of the artist's found on none of their own
+    --song-appearances              For an artist, also download their songs found on none of
+                                    their own releases, without the rest of the release. Of
+                                    this and --appearances, the last one given applies.
 
   SoundCloud
 
@@ -509,20 +512,21 @@ Automatic downloads and inputs
       Downloading an artist needs a Sockseek server with index-relations on. The server reads the
       artist's releases from its index.
       In the interface, use Artist. On the command line, give the artist's MusicBrainz link.
-      - Releases, the default, downloads the artist's official releases, newest first.
-      - Songs (-s) downloads the artist's songs, each once, wherever they were released, newest
-        first. Remixes by others are left out.
-      With Releases, choose the types to download. The default is Albums and EPs.
+      The artist's official releases are downloaded, newest first. Choose the types to download. The
+      default is Albums, EPs and Singles.
       - Albums, EPs and Singles are the formats.
       - Remixes, Live, Compilations and Demos also include releases of that kind in the chosen
         formats. Albums with Remixes includes remix albums, but not remix singles.
       - Other also includes the rest, such as DJ mixes, interviews and broadcasts.
-      - Appearances also includes releases of other artists, such as compilations, that have a song
-        of the artist's found on none of the artist's own releases.
+      - Appearances (releases) also includes releases of other artists, such as compilations, that
+        have a song of the artist's found on none of the artist's own releases.
+      - Appearances (songs) also includes the artist's songs found only on releases of other
+        artists, without the rest of the release.
       On the command line, list the types with --release-types, or use --release-types all for every
-      type. Add --appearances for appearances.
+      type. Add --appearances for the releases the artist appears on, or --song-appearances for only
+      the songs.
 
-      sockseek ""https://musicbrainz.org/artist/a74b1b7f-71a5-4011-9441-d0b5e4122711"" --release-types albums,eps,remixes --appearances
+      sockseek ""https://musicbrainz.org/artist/a74b1b7f-71a5-4011-9441-d0b5e4122711"" --release-types albums,eps,remixes --song-appearances
 
       Set an item limit (-n) to download only the newest releases.
 

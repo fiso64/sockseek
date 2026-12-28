@@ -92,17 +92,14 @@ namespace Sockseek.Core.Extractors;
         {
             if (context.Artists is not { } catalogue)
                 throw new InvalidOperationException("A MusicBrainz artist is read from the index relations, which only a Sockseek server has.");
-            bool tracks = extraction.RequestedMode == ExtractionMode.Song;
             // Every release has a format, so kinds alone would list nothing.
-            if (!tracks && !extraction.ReleaseTypes.Any(type => type is ArtistReleaseType.Albums or ArtistReleaseType.Eps
+            if (!extraction.ReleaseTypes.Any(type => type is ArtistReleaseType.Albums or ArtistReleaseType.Eps
                     or ArtistReleaseType.Singles or ArtistReleaseType.Other or ArtistReleaseType.All))
                 throw new ArgumentException("An artist's release types need at least one of albums, eps, singles, other or all.");
-            var artist = await catalogue.ReadAsync(artistId, new ArtistReleasesRequest(tracks, extraction.Appearances) { Types = extraction.ReleaseTypes })
+            var artist = await catalogue.ReadAsync(artistId, new ArtistReleasesRequest(extraction.Appearances) { Types = extraction.ReleaseTypes })
                 ?? throw new ArgumentException($"The index relations do not know the MusicBrainz artist {artistId}.");
             var queue = new JobList(artist.Name) { EnablesIndexByDefault = true };
-            // Newest first, undated last, and best known first on the same date.
-            foreach (var album in artist.Albums.OrderByDescending(album => album.Date))
-                queue.Add(new AlbumJob(new AlbumQuery { Artist = album.Artist ?? "", Album = album.Title })
+            var albums = artist.Albums.Select(album => (album.Date, Job: (Job)new AlbumJob(new AlbumQuery { Artist = album.Artist ?? "", Album = album.Title })
                 {
                     SourceInfo = new(ReleaseDate: album.Date),
                     ExtractorFolderCond = new FolderConditionPatch
@@ -110,13 +107,15 @@ namespace Sockseek.Core.Extractors;
                         MinTrackCount = extraction.SetAlbumMinTrackCount ? album.MinTracks : null,
                         MaxTrackCount = extraction.SetAlbumMaxTrackCount ? album.MaxTracks : null,
                     },
-                });
-            foreach (var track in artist.Tracks.OrderByDescending(track => track.Date))
-                queue.Add(new SongJob(new SongQuery
+                }));
+            var songs = artist.Tracks.Select(track => (track.Date, Job: (Job)new SongJob(new SongQuery
                 {
                     Artist = track.Artist, Title = track.Title, Album = track.Album ?? "", Length = track.LengthSeconds ?? -1,
-                }) { SourceInfo = new(ReleaseDate: track.Date) });
-            context.Log.Info($"{artist.Name}: {queue.Jobs.Count} {(tracks ? "songs" : "albums")}");
+                }) { SourceInfo = new(ReleaseDate: track.Date) }));
+            // Newest first, undated last, and best known first on the same date.
+            foreach (var (_, job) in albums.Concat(songs).OrderByDescending(item => item.Date))
+                queue.Add(job);
+            context.Log.Info($"{artist.Name}: {artist.Albums.Count} albums" + (artist.Tracks.Count > 0 ? $", {artist.Tracks.Count} songs" : ""));
             return queue;
         }
     }

@@ -34,15 +34,13 @@ it('inherits profile import settings and lets the user clear or override them', 
 });
 
 it('changes what to get of an artist only when it differs from what the settings hold', () => {
-  const albums: ArtistReleases = { songs: false, types: ['Albums', 'Eps'], appearances: false }, songs = { ...albums, songs: true };
-  expect(buildArtistReleasesPatch(songs, songs)).toEqual({});
-  expect(buildArtistReleasesPatch(songs, albums)).toEqual({ requestedMode: 'Song' });
-  expect(buildArtistReleasesPatch(albums, songs)).toEqual({ clearRequestedMode: true });
-  expect(buildArtistReleasesPatch({ ...albums, appearances: true }, albums)).toEqual({ appearances: true });
+  const albums: ArtistReleases = { types: ['Albums', 'Eps'], appearances: 'None' };
+  expect(buildArtistReleasesPatch(albums, albums)).toEqual({});
+  expect(buildArtistReleasesPatch({ ...albums, appearances: 'Songs' }, albums)).toEqual({ appearances: 'Songs' });
   const withRemixes = withReleaseType(albums, 'Remixes', true);
   expect(buildArtistReleasesPatch(withRemixes, albums)).toEqual({ releaseTypes: { replace: ['Albums', 'Eps', 'Remixes'] } });
   expect(givesOtherReleases(withRemixes, albums)).toBe(true);
-  expect(givesOtherReleases({ ...withRemixes, songs: true }, songs)).toBe(false);
+  expect(givesOtherReleases({ ...albums, appearances: 'Releases' }, { ...albums, appearances: 'Songs' })).toBe(true);
   expect(isLastFormat(withRemixes, 'Albums')).toBe(false);
   expect(isLastFormat({ ...albums, types: ['Albums', 'Remixes'] }, 'Albums')).toBe(true);
   expect(isLastFormat({ ...albums, types: ['Albums', 'Other'] }, 'Albums')).toBe(false);

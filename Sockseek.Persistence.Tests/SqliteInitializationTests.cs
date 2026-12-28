@@ -136,6 +136,43 @@ public sealed class SqliteInitializationTests
     }
 
     [TestMethod]
+    public async Task WishlistArtistsKeepWhatTheyDownloadWhenUpgrading()
+    {
+        const string artist = "https://musicbrainz.org/artist/0a000000-0000-0000-0000-000000000000";
+        await using var database = new TemporaryDatabase();
+        await using var context = await database.Factory.CreateDbContextAsync();
+        await context.Database.MigrateAsync("20261227200000_WishlistNewSince");
+        await context.Database.ExecuteSqlRawAsync("INSERT INTO wishlists (id,name,on_found,automatic,options_json,created_at_utc) VALUES ('w','W','Download',1,'{{}}',0);");
+        foreach (var (id, input, extraction) in new[]
+        {
+            ("1-songs", artist, """{"RequestedMode":"Song"}"""), ("2-appearances", artist, """{"Appearances":true}"""),
+            ("3-text", "Artist - Song", """{"RequestedMode":"Song"}"""), ("4-defaults", artist, null),
+        })
+        {
+            string request = $$"""{"Job":{"kind":"Extract","Input":"{{input}}","DownloadSettings":""" + (extraction == null ? "null" : $$"""{"Extraction":{{extraction}}}""") + "}}";
+            await context.Database.ExecuteSqlAsync($"INSERT INTO wishlist_items (id,wishlist_id,is_source,state,added_at_utc,request_json) VALUES ({id},'w',1,'Waiting',0,{request});");
+        }
+        var submission = Guid.NewGuid();
+        string songs = """{"extraction":{"requestedMode":"Song","appearances":false,"offset":0}}""";
+        context.Submissions.Add(new() { Id = submission, SpecificationSchemaVersion = 5, Revision = 1, Specification = new()
+        {
+            Json = $$"""{"command":{"input":"{{artist}}"},"effectiveSettingsJson":{{songs}},"sharedSettings":[{"json":{{songs}}}]}""",
+        } });
+        await context.SaveChangesAsync();
+        await database.Initializer.InitializeAsync();
+        await context.Database.OpenConnectionAsync();
+        CollectionAssert.AreEqual(new[]
+            {
+                """{"Appearances":"Songs","ReleaseTypes":{"Replace":["Albums","Eps","Singles"]}}""",
+                """{"Appearances":"Releases","ReleaseTypes":{"Replace":["Albums","Eps"]}}""", """{"RequestedMode":"Song"}""",
+                """{"ReleaseTypes":{"Replace":["Albums","Eps"]}}""",
+            }, QueryStrings(context, "SELECT json_extract(request_json, '$.Job.DownloadSettings.Extraction') FROM wishlist_items ORDER BY id;"));
+        string migrated = """{"extraction":{"requestedMode":null,"appearances":"Songs","offset":0,"releaseTypes":["Albums","Eps","Singles"]}}""";
+        Assert.AreEqual(migrated + migrated, Scalar(context,
+            "SELECT json_extract(specification_json, '$.effectiveSettingsJson') || json_extract(specification_json, '$.sharedSettings[0].json') FROM submission_specifications;"));
+    }
+
+    [TestMethod]
     public async Task SourcesWantedForNewReleasesStaySoSinceTheyWereAdded()
     {
         await using var database = new TemporaryDatabase();

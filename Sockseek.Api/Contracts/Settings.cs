@@ -228,8 +228,8 @@ public sealed record PreprocessSettingsPatchDto(
 /// <param name="SetAlbumMinTrackCount">Use the track count a source reports as the minimum (extract-min-tracks).</param>
 /// <param name="SetAlbumMaxTrackCount">Use the track count a source reports as the maximum (extract-max-tracks).</param>
 /// <param name="ClearRequestedMode">Let the input decide again.</param>
-/// <param name="Appearances">For an artist, also download other artists' releases with a song of theirs that is on none of their own (appearances).</param>
-/// <param name="ReleaseTypes">Which releases of an artist to download (release-types). Left out, albums and EPs.</param>
+/// <param name="Appearances">For an artist, what to download of their songs that are on other artists' releases only (appearances, song-appearances).</param>
+/// <param name="ReleaseTypes">Which releases of an artist to download (release-types). Left out, albums, EPs and singles.</param>
 public sealed record ExtractionSettingsPatchDto(
     string? Input = null,
     ServerInputType? InputType = null,
@@ -242,7 +242,7 @@ public sealed record ExtractionSettingsPatchDto(
     bool? SetAlbumMinTrackCount = null,
     bool? SetAlbumMaxTrackCount = null,
     bool? ClearRequestedMode = null,
-    bool? Appearances = null,
+    ArtistAppearances? Appearances = null,
     CollectionPatchDto<ArtistReleaseType>? ReleaseTypes = null);
 
 /// <summary>How often downloads are tried.</summary>
@@ -430,6 +430,18 @@ public enum ArtistReleaseType
     Demos = 6,
     Other = 7,
     All = 8,
+}
+
+/// <summary>
+/// What to download of an artist's songs that are on other artists' releases only: nothing,
+/// the whole releases, or just the songs.
+/// </summary>
+[JsonConverter(typeof(JsonStringEnumConverter<ArtistAppearances>))]
+public enum ArtistAppearances
+{
+    None = 0,
+    Releases = 1,
+    Songs = 2,
 }
 
 /// <summary>The defaults a job starts from: Music for songs and albums, Generic for any files.</summary>

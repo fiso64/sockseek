@@ -27,7 +27,7 @@
   import { ReviewSelection } from './review-selection.svelte';
   import { keyboardList } from '../../lib/keyboard';
   import { applyProfileInput, profileInputDefaults, buildJobPreviewRequest, buildJobSettingsRequest, createNewJobDraft, type NewJobChoice, type NewJobDraft, type NewJobStart, type WishlistTarget } from './submission';
-  import { givesOtherItems, givesOtherReleases, isLastFormat, releaseFormats, releaseKinds, releaseTypesLabel, withReleaseType, type ArtistReleases, type ImportOptions } from './import-options';
+  import { artistAppearances, givesOtherItems, givesOtherReleases, isLastFormat, releaseFormats, releaseKinds, releaseTypesLabel, withReleaseType, type ArtistReleases, type ImportOptions } from './import-options';
   import { jobKindLabel, kindMark } from './kind';
   import { basename } from '../presentation/items';
 
@@ -620,16 +620,9 @@
 
 {#snippet artistReleasesChoice()}
   <div class="new-job-source-mode new-job-artist-releases">
-    <div class="segmented-control new-job-segmented" role="group" aria-label="What to download of the artist">
-      {#each [['releases', 'Releases'], ['songs', 'Songs']] as [mode, label] (mode)}
-        {@const active = Boolean(artistReleases?.songs) === (mode === 'songs')}
-        <button type="button" data-testid={`artist-${mode}`} aria-pressed={active} class:active disabled={!artistReleases}
-          onclick={() => chooseArtistReleases({ ...artistReleases!, songs: mode === 'songs' })}>{label}</button>
-      {/each}
-    </div>
-    {#if artistReleases && !artistReleases.songs}
-      <MenuButton label="Release types" text={releaseTypesLabel(artistReleases)} icon="chevron-down" align="start" class="button new-job-release-types" testId="artist-release-types">
-        {#snippet children()}
+    <MenuButton label="Release types" text={artistReleases ? releaseTypesLabel(artistReleases) : 'Release types'} disabled={!artistReleases} icon="chevron-down" align="start" class="button new-job-release-types" testId="artist-release-types">
+      {#snippet children()}
+        {#if artistReleases}
           {#each [releaseFormats, releaseKinds] as types}
             {#each types as [type, label] (type)}
               {@const chosen = artistReleases.types.includes(type)}
@@ -637,11 +630,13 @@
             {/each}
             <div class="menu-separator" role="separator"></div>
           {/each}
-          {@render releaseLine('artist-appearances', 'Appearances', artistReleases.appearances, () => chooseArtistReleases({ ...artistReleases, appearances: !artistReleases.appearances }),
-            false, 'Releases of other artists with a song of theirs found on none of their own')}
-        {/snippet}
-      </MenuButton>
-    {/if}
+          {#each artistAppearances as [choice, label, title] (choice)}
+            {@const chosen = artistReleases.appearances === choice}
+            {@render releaseLine(`artist-appearances-${choice.toLowerCase()}`, label, chosen, () => chooseArtistReleases({ ...artistReleases, appearances: chosen ? 'None' : choice }), false, title)}
+          {/each}
+        {/if}
+      {/snippet}
+    </MenuButton>
   </div>
 {/snippet}
 

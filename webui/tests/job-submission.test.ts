@@ -56,7 +56,7 @@ describe('New Job submission', () => {
     expect(albums.settings?.extraction).toBeUndefined();
     const songs = newJobStartFromSearch(search('song-groups', 'Nirvana'), true);
     expect(songs.draft).toMatchObject({ choice: 'artist', artist: 'Nirvana' });
-    expect(songs.settings?.extraction).toEqual({ requestedMode: 'Song' });
+    expect(songs.settings?.extraction).toEqual({ appearances: 'Songs' });
 
     expect(newJobStartFromSearch(search('album-groups', 'Nirvana')).draft).toMatchObject({ choice: 'album', album: 'Nirvana' });
     expect(newJobStartFromSearch(search('song-groups', 'Nirvana'), false).draft).toMatchObject({ choice: 'song', title: 'Nirvana' });

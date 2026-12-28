@@ -223,6 +223,7 @@ namespace Sockseek.Api;
 [JsonSerializable(typeof(DownloadBehavior))]
 [JsonSerializable(typeof(ExtractionMode))]
 [JsonSerializable(typeof(ArtistReleaseType))]
+[JsonSerializable(typeof(ArtistAppearances))]
 [JsonSerializable(typeof(SearchDefaultProjectionKind))]
 [JsonSerializable(typeof(SearchViewProjectionKind))]
 [JsonSerializable(typeof(SearchResultVisibility))]

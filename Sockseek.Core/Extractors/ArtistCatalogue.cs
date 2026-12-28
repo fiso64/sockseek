@@ -14,18 +14,18 @@ public interface IArtistCatalogue
     Task<ArtistReleases?> ReadAsync(Guid artistId, ArtistReleasesRequest request, CancellationToken cancellationToken = default);
 }
 
-/// <param name="Tracks">The artist's songs, each once, in place of their albums.</param>
 /// <param name="Appearances">
-/// Also the releases of others that hold a song of the artist's found on none of their own.
-/// Songs include these always: a song is the artist's wherever it came out.
+/// Also the releases of others that hold a song of the artist's found on none of their own,
+/// or only those songs.
 /// </param>
-public sealed record ArtistReleasesRequest(bool Tracks = false, bool Appearances = false)
+public sealed record ArtistReleasesRequest(ArtistAppearances Appearances = ArtistAppearances.None)
 {
     /// <summary>The types of releases to list. Someone else's compilation is always one of them: that is what most appearances are.</summary>
     public IReadOnlyCollection<ArtistReleaseType> Types { get; init; } = new ExtractionSettings().ReleaseTypes;
 }
 
-/// <summary>Best known first, then what came out since the index was built, newest first. Albums are set for an album request, tracks for a track request.</summary>
+/// <summary>Best known first, then what came out since the index was built, newest first.</summary>
+/// <param name="Tracks">The songs asked for from the releases of others.</param>
 public sealed record ArtistReleases(string Name, IReadOnlyList<CatalogueAlbum> Albums, IReadOnlyList<CatalogueTrack> Tracks);
 
 /// <param name="Artist">As credited, or null for a release of various artists, which is searched for by title.</param>

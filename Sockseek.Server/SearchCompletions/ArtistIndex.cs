@@ -125,8 +125,8 @@ public sealed partial class ArtistIndex(string directory) : IArtistCatalogue
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
                 if (ReadAlbum(reader, 0) is { } read)
                     own[read.Id] = read;
-        List<Album> albums = own.Values.Where(item => item.Wanted(request.Types, appearance: false)).ToList();
-        if (!request.Tracks && !request.Appearances)
+        List<Album> albums = own.Values.Where(item => item.Wanted(request.Types)).ToList();
+        if (request.Appearances == ArtistAppearances.None)
             return new(artistName, Catalogue(albums), []);
 
         command.CommandText = string.Join(" UNION ALL ", sources.Select(source => $"""
@@ -143,20 +143,18 @@ public sealed partial class ArtistIndex(string directory) : IArtistCatalogue
             {
                 string title = reader.GetString(0);
                 Album? home = ReadAlbum(reader, 5);
-                bool theirs = home is null || own.ContainsKey(home.Id);
-                if (home?.Bootleg == true || !theirs && RemixNote().Match(title) is { Success: true } note
-                    && !note.Value.Contains(artistName, StringComparison.OrdinalIgnoreCase))
+                if (home is null || own.ContainsKey(home.Id) || !home.Wanted(request.Types, request.Appearances)
+                    || RemixNote().Match(title) is { Success: true } note && !note.Value.Contains(artistName, StringComparison.OrdinalIgnoreCase))
                     continue;
                 int? date = reader.IsDBNull(4) ? null : reader.GetInt32(4);
-                if (request.Tracks)
-                    tracks.Add((new(reader.GetString(1), title, home?.Title, date, reader.IsDBNull(2) ? null : reader.GetInt32(2)),
+                if (request.Appearances == ArtistAppearances.Songs)
+                    tracks.Add((new(reader.GetString(1), title, home.Title, date, reader.IsDBNull(2) ? null : reader.GetInt32(2)),
                         new(reader.GetBoolean(15), reader.GetInt64(3), date)));
-                else if (!theirs && home!.Wanted(request.Types, appearance: true))
+                else
                     appearances[home.Id] = home;
             }
-        return request.Tracks
-            ? new(artistName, [], tracks.OrderBy(track => track.Standing.Recent).ThenByDescending(track => track.Standing.Order).Select(track => track.Track).ToList())
-            : new(artistName, Catalogue(albums.Concat(appearances.Values)), []);
+        return new(artistName, Catalogue(albums.Concat(appearances.Values)),
+            tracks.OrderBy(track => track.Standing.Recent).ThenByDescending(track => track.Standing.Order).Select(track => track.Track).ToList());
     }
 
     // Downloads and wishlists know a release by its artist and title. Of those that share both the fullest
@@ -216,11 +214,15 @@ public sealed partial class ArtistIndex(string directory) : IArtistCatalogue
         /// <summary>Albums before EPs before singles, then studio releases before any other kind.</summary>
         public (int Format, bool Studio) Fullness => (-(int)Format, !Kinds.Any());
 
-        /// <summary>Official, and of the types asked for. Someone else's compilation is what an appearance usually is: it needs neither that kind nor its format chosen.</summary>
-        public bool Wanted(IReadOnlyCollection<ArtistReleaseType> types, bool appearance)
+        /// <summary>
+        /// Official, and of the types asked for. Someone else's compilation is what an appearance usually is: it needs
+        /// neither that kind nor its format chosen. A song alone needs no format: it is the same song on a single or an album.
+        /// </summary>
+        public bool Wanted(IReadOnlyCollection<ArtistReleaseType> types, ArtistAppearances appearance = ArtistAppearances.None)
         {
-            bool compilation = appearance && Kinds.Contains(ArtistReleaseType.Compilations);
-            return !Bootleg && (types.Contains(ArtistReleaseType.All) || (compilation || types.Contains(Format))
+            bool compilation = appearance != ArtistAppearances.None && Kinds.Contains(ArtistReleaseType.Compilations);
+            return !Bootleg && (types.Contains(ArtistReleaseType.All)
+                || (compilation || appearance == ArtistAppearances.Songs || types.Contains(Format))
                 && Kinds.All(kind => types.Contains(kind) || compilation && kind == ArtistReleaseType.Compilations));
         }
     }

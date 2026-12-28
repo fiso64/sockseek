@@ -146,7 +146,7 @@ public sealed class SearchCompletionServiceTests
                     (1, 'Own Album', 1, 20100000, 1, NULL, 0, 10, 12, 500, x'01000000000000000000000000000000'), (2, 'Own Live', 1, 20120000, 1, 'Live', 0, 9, 9, 400, x'02000000000000000000000000000000'),
                     (3, 'Sampler', 2, 20180000, 1, 'Compilation', 0, 20, 20, 50, x'03000000000000000000000000000000'), (4, 'Reworks', 3, 20140000, 1, NULL, 0, 8, 8, 40, x'04000000000000000000000000000000');
                 INSERT INTO track (rank, title, credit, date, album, length, listeners) VALUES
-                    (1, 'Song', 1, 20100000, 1, 200, 100), (2, 'Rare', 1, NULL, 3, NULL, 10), (3, 'Song (Someone Else remix)', 1, 20140000, 4, 300, 5);
+                    (1, 'Song', 1, 20100000, 1, 200, 100), (2, 'Rare', 1, 20180000, 3, NULL, 10), (3, 'Song (Someone Else remix)', 1, 20140000, 4, 300, 5);
                 """);
             Execute(Path.Combine(directory, "long-tail.db"), schema + """
                 INSERT INTO album (rank, title, credit, type, secondary, bootleg, listeners, mbid) VALUES (1, 'Obscure EP', 1, 2, NULL, 0, 0, x'05000000000000000000000000000000');
@@ -170,11 +170,12 @@ public sealed class SearchCompletionServiceTests
             CollectionAssert.AreEqual(new[] { new Core.Extractors.CatalogueAlbum("Mira", "Own Album", 20100000, 10, 12), new Core.Extractors.CatalogueAlbum("Mira", "Obscure EP", null, null, null) },
                 albums.Albums.ToArray(), "The artist's studio albums and EPs from both files, best known first.");
             CollectionAssert.AreEqual(new[] { "Own Album", "Sampler", "Obscure EP" },
-                (await artists.ReadAsync(mira, new(Appearances: true)))!.Albums.Select(album => album.Title).ToArray(),
+                (await artists.ReadAsync(mira, new(ArtistAppearances.Releases)))!.Albums.Select(album => album.Title).ToArray(),
                 "An appearance is the release of a song found on none of the artist's own, but not of someone else's remix.");
-            Assert.IsNull((await artists.ReadAsync(mira, new(Appearances: true)))!.Albums[1].Artist, "A various artists release is searched by its title.");
-            CollectionAssert.AreEqual(new[] { "Song", "Rare", "Deep Cut" },
-                (await artists.ReadAsync(mira, new(Tracks: true)))!.Tracks.Select(track => track.Title).ToArray());
+            Assert.IsNull((await artists.ReadAsync(mira, new(ArtistAppearances.Releases)))!.Albums[1].Artist, "A various artists release is searched by its title.");
+            var appearances = await artists.ReadAsync(mira, new(ArtistAppearances.Songs));
+            CollectionAssert.AreEqual(albums.Albums.ToArray(), appearances!.Albums.ToArray());
+            Assert.AreEqual(("Rare", "Sampler"), appearances.Tracks.Select(track => (track.Title, track.Album)).Single(), "Only the song, not the release it is on.");
 
             // What came out since the base was built names its artists itself, also one the base has never heard of.
             var nova = Guid.Parse("0b000000-0000-0000-0000-000000000000");
@@ -187,25 +188,26 @@ public sealed class SearchCompletionServiceTests
                     (5, 'Single', 1, 20240000, 3, NULL, 0, 900, x'10000000000000000000000000000000'), (6, 'Single Remixed', 1, 20230000, 3, 'Remix', 0, 900, x'11000000000000000000000000000000'),
                     (7, 'Album Remixed', 1, 20220000, 1, 'Remix', 0, 900, x'12000000000000000000000000000000'), (8, 'Interview', 1, 20210000, 1, 'Interview', 0, 900, x'13000000000000000000000000000000'),
                     (9, 'Bootleg', 1, 20200000, 1, NULL, 1, 900, x'14000000000000000000000000000000'), (10, 'Own Album', 1, 20110000, 3, NULL, 0, 900, x'15000000000000000000000000000000'),
-                    (11, 'Single', 1, 20190000, 1, 'Live', 0, 900, x'16000000000000000000000000000000');
-                INSERT INTO track (rank, title, credit, date, album, listeners) VALUES (1, 'New Song', 1, 20260114, 1, 900), (2, 'Newest Song', 1, 20260302, 3, 900);
+                    (11, 'Single', 1, 20190000, 1, 'Live', 0, 900, x'16000000000000000000000000000000'),
+                    (12, 'Guest Single', 3, 20170000, 3, NULL, 0, 900, x'17000000000000000000000000000000');
+                INSERT INTO track (rank, title, credit, date, album, listeners) VALUES (1, 'New Song', 1, 20260114, 1, 900), (2, 'Newest Song', 1, 20260302, 3, 900), (3, 'Guest Verse', 1, 20170000, 12, 900);
                 CREATE TABLE artist_album (artist BLOB NOT NULL, album INT NOT NULL, PRIMARY KEY (artist, album)) WITHOUT ROWID;
                 CREATE TABLE artist_track (artist BLOB NOT NULL, track INT NOT NULL, PRIMARY KEY (artist, track)) WITHOUT ROWID;
                 INSERT INTO artist_album VALUES (x'0a000000000000000000000000000000', 1), (x'0b000000000000000000000000000000', 2), (x'0a000000000000000000000000000000', 3),
                     (x'0a000000000000000000000000000000', 4), (x'0a000000000000000000000000000000', 5), (x'0a000000000000000000000000000000', 6), (x'0a000000000000000000000000000000', 7),
                     (x'0a000000000000000000000000000000', 8), (x'0a000000000000000000000000000000', 9), (x'0a000000000000000000000000000000', 10), (x'0a000000000000000000000000000000', 11);
-                INSERT INTO artist_track VALUES (x'0a000000000000000000000000000000', 1), (x'0a000000000000000000000000000000', 2);
+                INSERT INTO artist_track VALUES (x'0a000000000000000000000000000000', 1), (x'0a000000000000000000000000000000', 2), (x'0a000000000000000000000000000000', 3);
                 """);
-            CollectionAssert.AreEqual(new[] { "Own Album", "Obscure EP", "Newest Album", "New Album", "Mixtape" },
+            CollectionAssert.AreEqual(new[] { "Own Album", "Obscure EP", "Newest Album", "New Album", "Mixtape", "Single" },
                 (await artists.ReadAsync(mira, new()))!.Albums.Select(album => album.Title).ToArray(),
                 "New releases carry the artist's listeners, not their own, so they follow the rest, newest first.");
             async Task<List<Job>> Import(Core.Settings.ExtractionSettings settings)
                 => ((JobList)await new Core.Extractors.MusicBrainzExtractor().ExtractAsync($"https://musicbrainz.org/artist/{mira}",
                     settings, Core.Extractors.ExtractorContext.Recording([], artists))).Jobs.ToList();
-            CollectionAssert.AreEqual(new[] { "Newest Album", "New Album", "Mixtape", "Own Album", "Obscure EP" },
+            CollectionAssert.AreEqual(new[] { "Newest Album", "New Album", "Mixtape", "Single", "Own Album", "Obscure EP" },
                 (await Import(new())).Cast<AlbumJob>().Select(job => job.Query.Album).ToArray(), "An artist's albums are downloaded newest first, undated last.");
-            CollectionAssert.AreEqual(new[] { "Newest Album", "New Album", "Mixtape", "Sampler", "Own Album", "Obscure EP" },
-                (await Import(new() { Appearances = true })).Cast<AlbumJob>().Select(job => job.Query.Album).ToArray(), "Appearances are sorted in among them.");
+            CollectionAssert.AreEqual(new[] { "Newest Album", "New Album", "Mixtape", "Single", "Sampler", "Guest Single", "Own Album", "Obscure EP" },
+                (await Import(new() { Appearances = ArtistAppearances.Releases })).Cast<AlbumJob>().Select(job => job.Query.Album).ToArray(), "Appearances are sorted in among them.");
             async Task<string> Of(params ArtistReleaseType[] types)
                 => string.Join(", ", (await Import(new() { ReleaseTypes = [.. types] })).Cast<AlbumJob>().Select(job => job.Query.Album));
             Assert.AreEqual("Single, Own Album", await Of(ArtistReleaseType.Singles));
@@ -215,14 +217,14 @@ public sealed class SearchCompletionServiceTests
                 "A release needs its format chosen as well as its kind.");
             Assert.AreEqual("Newest Album, New Album, Mixtape, Single Remixed, Album Remixed, Interview, Single, Own Live, Own Album, Obscure EP",
                 await Of(ArtistReleaseType.All), "Everything official, and the live album rather than the single it shares its name with.");
-            CollectionAssert.AreEqual(new[] { "Single", "Sampler", "Own Album" },
-                (await Import(new() { ReleaseTypes = [ArtistReleaseType.Singles], Appearances = true })).Cast<AlbumJob>().Select(job => job.Query.Album).ToArray(),
+            CollectionAssert.AreEqual(new[] { "Single", "Sampler", "Guest Single", "Own Album" },
+                (await Import(new() { ReleaseTypes = [ArtistReleaseType.Singles], Appearances = ArtistAppearances.Releases })).Cast<AlbumJob>().Select(job => job.Query.Album).ToArray(),
                 "Someone else's compilation appears whatever formats are chosen.");
             await Assert.ThrowsExactlyAsync<ArgumentException>(() => Of(ArtistReleaseType.Remixes));
-            CollectionAssert.AreEqual(new[] { "Newest Song", "New Song", "Song", "Rare", "Deep Cut" },
-                (await Import(new() { RequestedMode = ExtractionMode.Song })).Cast<SongJob>().Select(job => job.Query.Title).ToArray(), "So are their songs.");
-            CollectionAssert.AreEqual(new[] { "Song", "Rare", "Deep Cut", "Newest Song", "New Song" },
-                (await artists.ReadAsync(mira, new(Tracks: true)))!.Tracks.Select(track => track.Title).ToArray());
+            CollectionAssert.AreEqual(new[] { "Newest Album", "New Album", "Mixtape", "Rare", "Guest Verse", "Own Album" },
+                (await Import(new() { ReleaseTypes = [ArtistReleaseType.Albums], Appearances = ArtistAppearances.Songs })).Select(job => job is SongJob song ? song.Query.Title : ((AlbumJob)job).Query.Album).ToArray(),
+                "Songs are sorted in among the albums, whatever the format they came out in.");
+            Assert.IsTrue((await Import(new() { RequestedMode = ExtractionMode.Song })).All(job => job is AlbumJob), "Song mode is for text: an artist stays releases.");
             Assert.AreEqual("Debut", (await artists.ReadAsync(nova, new()))!.Albums.Single().Title);
 
             Execute(Path.Combine(directory, "relations.db"), "UPDATE base SET tracks = 9 WHERE file = 0");

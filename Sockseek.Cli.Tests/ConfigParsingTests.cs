@@ -95,6 +95,14 @@ namespace Tests.ConfigParsingTests
         }
 
         [TestMethod]
+        public void Appearances_TheLastOfItsFlagsDecides()
+        {
+            Assert.AreEqual(ArtistAppearances.Releases, Cfg("--appearances", "some input").Extraction.Appearances);
+            Assert.AreEqual(ArtistAppearances.Songs, Cfg("--appearances", "--song-appearances", "some input").Extraction.Appearances);
+            Assert.AreEqual(ArtistAppearances.None, Cfg("--song-appearances", "--appearances", "false", "some input").Extraction.Appearances);
+        }
+
+        [TestMethod]
         public void UpgradeToAlbum_Flag_SetsUpgradeToAlbumTrue()
         {
             var config = Cfg("--upgrade-to-album", "some input");

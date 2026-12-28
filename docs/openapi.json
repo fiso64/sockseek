@@ -15675,6 +15675,14 @@
         },
         "description": "A profile that applied to a job."
       },
+      "ArtistAppearances": {
+        "enum": [
+          "None",
+          "Releases",
+          "Songs",
+          null
+        ]
+      },
       "ArtistReleaseType": {
         "enum": [
           "Albums",
@@ -18720,11 +18728,15 @@
             "description": "Let the input decide again."
           },
           "appearances": {
-            "type": [
-              "null",
-              "boolean"
-            ],
-            "description": "For an artist, also download other artists' releases with a song of theirs that is on none of their own (appearances)."
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "For an artist, what to download of their songs that are on other artists' releases only (appearances, song-appearances).",
+                "$ref": "#/components/schemas/ArtistAppearances"
+              }
+            ]
           },
           "releaseTypes": {
             "oneOf": [
@@ -18732,7 +18744,7 @@
                 "type": "null"
               },
               {
-                "description": "Which releases of an artist to download (release-types). Left out, albums and EPs.",
+                "description": "Which releases of an artist to download (release-types). Left out, albums, EPs and singles.",
                 "$ref": "#/components/schemas/CollectionPatchDtoOfArtistReleaseType"
               }
             ]
@@ -24852,7 +24864,7 @@
       },
       "LiveProtocolContractVersion": {
         "enum": [
-          30
+          31
         ],
         "type": "integer",
         "description": "The version tied to the generated live contract graph."

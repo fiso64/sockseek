@@ -3150,6 +3150,8 @@ export interface components {
             /** @description Why a profile applies to a job. Default: The configuration's default profile. Automatic: Its condition matched the job. Inherited: Its condition matched the list or album the job came from. Startup: Named when the daemon was started. Selected: Named in the request. */
             source: components["schemas"]["ProfileSource"];
         };
+        /** @enum {unknown} */
+        ArtistAppearances: "None" | "Releases" | "Songs" | null;
         /**
          * @description Types of an artist's releases. Albums, Eps, Singles and Other are formats; Remixes, Live, Compilations, Demos and Other are kinds. A release counts when its format and every kind it is of are chosen. Other is what no other type names, such as DJ mixes, interviews and broadcasts. All is every type.
          * @enum {unknown}
@@ -4118,8 +4120,7 @@ export interface components {
             setAlbumMaxTrackCount?: null | boolean;
             /** @description Let the input decide again. */
             clearRequestedMode?: null | boolean;
-            /** @description For an artist, also download other artists' releases with a song of theirs that is on none of their own (appearances). */
-            appearances?: null | boolean;
+            appearances?: null | components["schemas"]["ArtistAppearances"];
             releaseTypes?: null | components["schemas"]["CollectionPatchDtoOfArtistReleaseType"];
         };
         ExtractionStartedActivityDto: {
@@ -6346,7 +6347,7 @@ export interface components {
          * @description The version tied to the generated live contract graph.
          * @enum {integer}
          */
-        LiveProtocolContractVersion: 30;
+        LiveProtocolContractVersion: 31;
         /** @enum {unknown} */
         LiveServerMessage: "stateUpdateBatch";
         /** @description The profile this daemon shows to Soulseek peers. PictureUrl changes with the picture, so clients can cache it; it is null when no picture is configured. */
