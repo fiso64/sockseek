@@ -317,7 +317,7 @@ public class FileManager
             if (!tried)
             {
                 tried = true;
-                try { tagFile = TagLib.File.Create(ctx.DownloadPath, Utils.AudioMetadataReadStyle); }
+                try { tagFile = AudioTags.Open(ctx.DownloadPath!); }
                 catch (Exception ex)
                 {
                     if (Interlocked.Exchange(ref metadataReadFailureLogged, 1) == 0)

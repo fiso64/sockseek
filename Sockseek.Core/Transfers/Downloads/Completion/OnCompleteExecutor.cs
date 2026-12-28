@@ -543,7 +543,7 @@ public static class OnCompleteExecutor
             try
             {
                 if (!string.IsNullOrEmpty(tagSourcePath) && System.IO.File.Exists(tagSourcePath))
-                    audio = TagLib.File.Create(tagSourcePath, Utils.AudioMetadataReadStyle);
+                    audio = AudioTags.Open(tagSourcePath);
                 else
                     reporter.Message(
                         LogLevel.Warning,

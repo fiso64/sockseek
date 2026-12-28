@@ -55,7 +55,7 @@ internal static class ConditionSatisfactionPolicy
     {
         try
         {
-            using var file = TagLib.File.Create(path, Utils.AudioMetadataReadStyle);
+            using var file = AudioTags.Open(path);
             var audio = ConditionFile.From(file);
             return conditions.All(asked => asked.FileSatisfies(audio, query, response: null, filenameChecks: false, checkUser: false));
         }

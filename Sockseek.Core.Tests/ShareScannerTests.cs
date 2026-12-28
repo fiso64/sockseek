@@ -174,6 +174,22 @@ public sealed class ShareScannerTests
             ShareAudioMetadata.Read("song.mp3", stream).ToArray());
     }
 
+    [TestMethod]
+    public void AudioMetadata_DeeplyNestedFileIsDamagedRatherThanAStackOverflow()
+    {
+        const int depth = 40_000;
+        static byte[] Box(string type, int content)
+        {
+            byte[] header = [0, 0, 0, 0, .. System.Text.Encoding.ASCII.GetBytes(type)];
+            System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(header, 8 + content);
+            return header;
+        }
+        using var stream = new MemoryStream([.. Box("ftyp", 8), .. "M4A \0\0\0\0"u8, .. Box("moov", 8 * depth),
+            .. Enumerable.Range(1, depth).SelectMany(level => Box("udta", 8 * (depth - level)))]);
+
+        Assert.ThrowsExactly<TagLib.CorruptFileException>(() => AudioTags.Open(AudioTags.From("song.m4a", stream)));
+    }
+
     private sealed class RecordingWriter(string databasePath)
         : IShareCatalogGenerationWriter
     {

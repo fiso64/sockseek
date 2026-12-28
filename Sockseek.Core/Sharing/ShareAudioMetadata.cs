@@ -15,7 +15,7 @@ internal static class ShareAudioMetadata
         if (extension.Equals(".flac", StringComparison.OrdinalIgnoreCase)
             && ReadFlac(stream) is { } flac) return Attributes(flac, stream, null);
         stream.Position = 0;
-        var source = new ReadOnlyFileAbstraction(name, stream);
+        var source = AudioTags.From(name, stream);
         if (extension.Equals(".m4a", StringComparison.OrdinalIgnoreCase)
             || extension.Equals(".m4b", StringComparison.OrdinalIgnoreCase))
         {
@@ -31,7 +31,7 @@ internal static class ShareAudioMetadata
         // (mono/taglib-sharp#268). FLAC and MPEG-4 have readers of their own here to avoid it. Ogg, Opus, WavPack
         // and WMA do not, as only new and changed files are read: a 1 MB cover takes about 12 ms and 58 MB of
         // allocations in Ogg and Opus, and far less in the others.
-        using var file = TagLib.File.Create(source, Utils.AudioMetadataReadStyle);
+        using var file = AudioTags.Open(source);
         return Attributes(file.Properties, stream, file);
     }
 
@@ -237,15 +237,5 @@ internal static class ShareAudioMetadata
         public override TagLib.Tag GetTag(TagLib.TagTypes type, bool create) => throw new NotSupportedException();
         public override void RemoveTags(TagLib.TagTypes types) => throw new NotSupportedException();
         public override void Save() => throw new NotSupportedException();
-    }
-
-    private sealed class ReadOnlyFileAbstraction(
-        string name,
-        Stream stream) : TagLib.File.IFileAbstraction
-    {
-        public string Name { get; } = name;
-        public Stream ReadStream => stream;
-        public Stream WriteStream => throw new NotSupportedException();
-        public void CloseStream(Stream _) { }
     }
 }

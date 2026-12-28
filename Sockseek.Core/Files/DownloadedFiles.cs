@@ -38,7 +38,7 @@ internal static class DownloadedFiles
             token.ThrowIfCancellationRequested();
             try
             {
-                using var file = TagLib.File.Create(audioPath, Utils.AudioMetadataReadStyle);
+                using var file = AudioTags.Open(audioPath);
                 audio.Add(ConditionFile.From(file));
             }
             catch (Exception) { return false; }
@@ -104,7 +104,7 @@ internal static class DownloadedFiles
         {
             try
             {
-                using var file = TagLib.File.Create(path, Utils.AudioMetadataReadStyle);
+                using var file = AudioTags.Open(path);
                 var tag = file.Tag;
                 string directory = Path.GetDirectoryName(path)!, albumDirectory = AlbumDirectory(directory);
                 var track = new AlbumTrack(path, combineDiscs ? albumDirectory : directory,
