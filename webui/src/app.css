@@ -664,7 +664,8 @@ a.linkified { padding-block: 2px; }
 .wishlist-settings-title .field { width: min(320px, 60vw); min-height: 34px; margin: -3px 0; padding: 4px 10px; font: inherit; }
 .wishlist-settings .setting-rows > li { padding-inline: 14px; }
 /* Outweighs the tabs' own bottom margin: the dialog's gap spaces them. */
-.wishlist-settings .setting-rows > .wishlist-export { grid-template-columns: minmax(0, 1fr); }
+/* The path belongs to the switch above it. */
+.wishlist-settings .setting-rows > .wishlist-export { grid-template-columns: minmax(0, 1fr); padding-top: 0; border-top: 0; }
 .wishlist-export .field { width: 100%; min-height: 34px; padding: 4px 10px; }
 .setting-rows .wishlist-export-error { color: var(--danger); }
 .wishlist-settings-delete { margin-right: auto; }

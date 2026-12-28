@@ -8,7 +8,8 @@
   import DownloadOptionsPanel from '../../components/DownloadOptionsPanel.svelte';
   import { daemonApi } from '../../api/client';
   import type { Schema } from '../../api/types';
-  import { clearSection, editedSettings, nextSettingsSessions, resetSection, resolveSettings, settingsRows, withoutSettings, type SettingsEdits, type SettingsSection } from '../jobs/settings-edits';
+  import { mergeSettingsPatch } from '../jobs/download-options';
+  import { clearSection, editedSettings, nextSettingsSessions, resetSection, resolveSettings, restoreSection, settingsRows, withoutSettings, type SettingsEdits, type SettingsSection } from '../jobs/settings-edits';
 
   type Wishlist = Schema<'WishlistDto'>;
   let { wishlist, deleting = false, onclose, onsaved, ondeleted }: {
@@ -28,6 +29,8 @@
   let automatic = $state(saved?.automatic ?? true);
   let searchOnAdd = $state(saved?.searchOnAdd ?? true);
   let exportPath = $state(saved?.exportPath ?? '');
+  // Off, it exports nowhere; the path stays in its field while the dialog is open.
+  let exporting = $state(Boolean(saved?.exportPath));
   const capabilities = { albumFolderEnrichment: true, playlistOutput: true, nameFormat: true, recordCheck: true };
   // What every item starts from: one row a section, as the
   // automatic download dialog has them. Download options mean nothing while a wishlist only searches.
@@ -54,6 +57,12 @@
     return () => abort.abort();
   });
 
+  function reset(which: SettingsSection): void { own = withoutSettings(own, resetSection(edits, which)); }
+  function undo(which: SettingsSection): void {
+    reset(which);
+    own = mergeSettingsPatch(own, restoreSection(edits, which));
+  }
+
   async function act(action: () => Promise<void>): Promise<void> {
     busy = true;
     error = null;
@@ -64,7 +73,7 @@
 
   const save = () => act(async () => {
     const downloadSettings = editedSettings(own, edits);
-    const settings: Schema<'WishlistSettingsDto'> = { name: name.trim(), onFound, automatic, searchOnAdd, exportPath: exportPath.trim() || null, profileNames: saved?.profileNames,
+    const settings: Schema<'WishlistSettingsDto'> = { name: name.trim(), onFound, automatic, searchOnAdd, exportPath: exporting && exportPath.trim() || null, profileNames: saved?.profileNames,
       downloadSettings: Object.keys(downloadSettings).length ? downloadSettings : null };
     onsaved(wishlist ? await daemonApi.updateWishlist(wishlist.wishlistId, settings) : await daemonApi.createWishlist(settings));
   });
@@ -93,6 +102,8 @@
     renaming = false;
   }
   const focusOnMount = (input: HTMLInputElement) => { input.focus(); input.select(); };
+  // Just turned on, its path is asked for at once.
+  const focusEmpty = (input: HTMLInputElement) => { if (!input.value) input.focus(); };
   const focusAfterRename = (button: HTMLButtonElement) => { if (renamedByKey) button.focus(); renamedByKey = false; };
 
   const remove = () => act(async () => {
@@ -123,21 +134,21 @@
           automatic, () => (automatic = !automatic))}
         {@render toggle('wishlist-search-on-add', 'Search on add', 'Runs a search as soon as an item is added or edited. When off, the item waits for the next run.',
           searchOnAdd, () => (searchOnAdd = !searchOnAdd))}
-        <li class="wishlist-export">
-          <div>
-            <div class="setting-title"><label for="wishlist-export">Export to file</label></div>
-            <p>Keeps a list file up to date with the items still wanted. Notes are included as comments.</p>
+        {@render toggle('wishlist-export', 'Export to file', 'Keeps a list file up to date with the items still wanted. Notes are included as comments.',
+          exporting, () => (exporting = !exporting))}
+        {#if exporting}
+          <li class="wishlist-export">
+            <input data-testid="wishlist-export-path" class="field" type="text" aria-label="Export file path" autocomplete="off" spellcheck="false" placeholder="Full path on the daemon's machine" bind:value={exportPath} use:focusEmpty />
             {#if wishlist?.exportError && exportPath.trim() === saved?.exportPath}<p class="wishlist-export-error" role="alert">{wishlist.exportError}</p>{/if}
-          </div>
-          <input id="wishlist-export" data-testid="wishlist-export" class="field" type="text" autocomplete="off" spellcheck="false" placeholder="Full path on the daemon's machine" bind:value={exportPath} />
-        </li>
+          </li>
+        {/if}
       </ul>
       <h3 class="wishlist-settings-heading">Settings</h3>
       {#if settingsError}<p role="alert">{settingsError.message}</p>
       {:else if !edits.conditions || !edits.download}<LoadingIndicator label="Loading effective settings" />
       {:else}
         <SettingsRows id="wishlist-settings" testId="wishlist-settings" {sections} bind:open={section} disabled={busy}
-          onreset={(which) => (own = withoutSettings(own, resetSection(edits, which)))} onclear={(which) => clearSection(edits, which)}>
+          onreset={reset} onundo={undo} onclear={(which) => clearSection(edits, which)}>
           {#snippet panel(shown)}
             {#if shown === 'download'}
               <DownloadOptionsPanel bind:value={edits.download!.values} {capabilities} />

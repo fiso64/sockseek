@@ -1,26 +1,30 @@
 <script lang="ts" generics="T extends string">
   import type { Snippet } from 'svelte';
   import Icon from './Icon.svelte';
+  import MenuButton from './MenuButton.svelte';
 
   /**
    * Sections of settings as rows that open in place, one at a time. A row names what its
    * section changes, shows a dot once it was edited here, and offers to reset or clear it without being opened.
    */
-  let { id, testId, sections, open = $bindable(null), disabled = false, onreset, onclear, panel }: {
+  let { id, testId, sections, open = $bindable(null), disabled = false, onreset, onundo, onclear, panel }: {
     /** Names the rows (`<id>-<section>`) and the open panel (`<id>-panel`). */
     id: string;
-    /** Names the buttons: `<testId>-<section>-reset` and `-clear`. */
+    /** Names the buttons: `<testId>-<section>-reset` and `-clear`, and `-undo` and `-defaults` in the menu of the first. */
     testId: string;
     sections: readonly { id: T; label: string; edited?: boolean;
       /** What the section holds of its own, each in a few words. */
       changes?: readonly string[];
       /** The section holds something of its own that can be taken back. */
       resettable?: boolean;
+      /** The section was edited here and held something else than its defaults before. Reset then asks which of the two to go back to. */
+      undoable?: boolean;
       /** The section holds something that can be emptied. */
       clearable?: boolean }[];
     open?: T | null;
     disabled?: boolean;
     onreset: (section: T) => void;
+    onundo: (section: T) => void;
     onclear?: (section: T) => void;
     panel: Snippet<[T]>;
   } = $props();
@@ -47,7 +51,14 @@
         <!-- Shown only while they would do something, open or not. -->
         <div class="settings-row-actions quiet-buttons">
           {#if section.clearable && onclear}<button class="button small" type="button" data-testid={`${testId}-${section.id}-clear`} {disabled} onclick={() => onclear(section.id)}>Clear</button>{/if}
-          {#if section.resettable}<button class="button small" type="button" data-testid={`${testId}-${section.id}-reset`} {disabled} onclick={() => onreset(section.id)}>Reset</button>{/if}
+          {#if section.undoable}
+            <MenuButton label={`Reset ${section.label.toLowerCase()}`} text="Reset" class="button small" testId={`${testId}-${section.id}-reset`} {disabled}>
+              {#snippet children(close)}
+                <button type="button" role="menuitem" class="menu-item" data-testid={`${testId}-${section.id}-undo`} onclick={() => { close(); onundo(section.id); }}>Undo changes</button>
+                <button type="button" role="menuitem" class="menu-item" data-testid={`${testId}-${section.id}-defaults`} disabled={!section.resettable} onclick={() => { close(); onreset(section.id); }}>Reset to defaults</button>
+              {/snippet}
+            </MenuButton>
+          {:else if section.resettable}<button class="button small" type="button" data-testid={`${testId}-${section.id}-reset`} {disabled} onclick={() => onreset(section.id)}>Reset</button>{/if}
         </div>
       </div>
       {#if shown}

@@ -11,7 +11,7 @@
   import SearchField from '../../components/SearchField.svelte';
   import { searchModeFamily, type SearchDraft } from '../search/model';
   import { buildDownloadOptionsPatch, mergeSettingsPatch, type DownloadOptions } from './download-options';
-  import { clearSection, editedSettings, nextSettingsSessions, resetSection, resolveSettings, settingsRows, withoutSettings, type SettingsEdits, type SettingsSection, type SettingsSessions } from './settings-edits';
+  import { clearSection, editedSettings, nextSettingsSessions, resetSection, resolveSettings, restoreSection, settingsRows, withoutSettings, type SettingsEdits, type SettingsSection, type SettingsSessions } from './settings-edits';
   import JobTypeNav, { jobChoiceMetadata } from './JobTypeNav.svelte';
   import JobInputs from './JobInputs.svelte';
   import HelpPopover from '../../components/HelpPopover.svelte';
@@ -325,6 +325,10 @@
     // What a suggestion added goes too, so the next one chosen adds its own.
     if (field.searchSettings) field = { ...field, searchSettings: withoutSettings({ search: field.searchSettings }, changes).search ?? undefined };
   }
+  function undo(section: SettingsSection): void {
+    reset(section);
+    keptSettings = mergeSettingsPatch(carriedSettings, restoreSection(edits, section));
+  }
   // Every section back to its defaults. Profiles are a choice of their own, and stay.
   let settingsResettable = $derived(sections.some(section => section.resettable));
   function resetSettings(): void {
@@ -515,7 +519,7 @@
               </div>
             </div>
             <SettingsRows id="new-job-options" testId="new-job" {sections} bind:open={optionsTab} disabled={!sessions || Boolean(settingsError)}
-              onreset={reset} onclear={(section) => clearSection(edits, section)}>
+              onreset={reset} onundo={undo} onclear={(section) => clearSection(edits, section)}>
               {#snippet panel(section)}
               {#if settingsLoading && !sessions}<LoadingIndicator label="Loading effective settings" />
               {:else if settingsError}<p role="alert">{settingsError.message}</p><button type="button" data-testid="new-job-settings-retry" onclick={() => settingsRetry++}>Retry settings</button>

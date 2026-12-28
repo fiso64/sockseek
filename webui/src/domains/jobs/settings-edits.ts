@@ -86,35 +86,41 @@ export function editedSettings(own: Patch | undefined, edits: SettingsEdits): Pa
   return dropInheritedEdits(mergeSettingsPatch(own, changes), changes, settingsChanges(edits, 'defaults'));
 }
 
-/** The rows the settings are edited in: `edited` since the dialog opened, `resettable` while anything differs from the defaults, which `changes` names. */
-export function settingsRows(edits: SettingsEdits, shown: readonly SettingsSection[]): { id: SettingsSection; label: string; changes: string[]; edited: boolean; resettable: boolean; clearable: boolean }[] {
+/** The rows the settings are edited in: `edited` since the dialog opened, `resettable` while anything differs from the defaults,
+ *  which `changes` names, and `undoable` while edited where the defaults are not what the dialog opened with. */
+export function settingsRows(edits: SettingsEdits, shown: readonly SettingsSection[]): { id: SettingsSection; label: string; changes: string[]; edited: boolean; resettable: boolean; undoable: boolean; clearable: boolean }[] {
   const { conditions, download, imports, csv, capabilities } = edits;
-  const changes = (id: SettingsSection, from: 'opened' | 'defaults'): string[] =>
-    id === 'filtering' || id === 'ranking' ? conditions ? changedConditions(conditions.values, conditions[from], id) : []
-    : id === 'download' ? download ? changedDownloadOptions(downloadValues(download), download[from], capabilities) : []
-    : [...(imports ? changedImportOptions(imports.values, imports[from]) : []), ...(csv ? changedCsvMapping(csv.values, csv[from]) : [])];
+  const changes = (id: SettingsSection, from: 'opened' | 'defaults', to: 'values' | 'opened' = 'values'): string[] =>
+    id === 'filtering' || id === 'ranking' ? conditions ? changedConditions(conditions[to], conditions[from], id) : []
+    : id === 'download' ? download ? changedDownloadOptions(to === 'values' ? downloadValues(download) : download.opened, download[from], capabilities) : []
+    : [...(imports ? changedImportOptions(imports[to], imports[from]) : []), ...(csv ? changedCsvMapping(csv[to], csv[from]) : [])];
   return shown.map(id => {
-    const own = changes(id, 'defaults');
-    return { id, label: labels[id], changes: own, edited: changes(id, 'opened').length > 0, resettable: own.length > 0,
+    const own = changes(id, 'defaults'), edited = changes(id, 'opened').length > 0;
+    return { id, label: labels[id], changes: own, edited, resettable: own.length > 0, undoable: edited && changes(id, 'defaults', 'opened').length > 0,
       clearable: Boolean((id === 'filtering' || id === 'ranking') && conditions && conditionsSectionSet(conditions.values, id)) };
   });
 }
 
 /** Puts a section back to its defaults. Returns the changes that takes, for `withoutSettings`. */
-export function resetSection(edits: SettingsEdits, section: SettingsSection): Patch {
+export const resetSection = (edits: SettingsEdits, section: SettingsSection): Patch => putBack(edits, section, 'defaults');
+
+/** Puts a section that was reset back to what the dialog opened with. Returns the changes that takes, to merge into the settings of its own. */
+export const restoreSection = (edits: SettingsEdits, section: SettingsSection): Patch => putBack(edits, section, 'opened');
+
+function putBack(edits: SettingsEdits, section: SettingsSection, to: 'defaults' | 'opened'): Patch {
   const { conditions, download, imports, csv, family, capabilities } = edits;
   if (section === 'filtering' || section === 'ranking') {
     if (!conditions) return {};
-    const { carried, defaults } = conditions;
-    conditions.carried = replaceConditionsSection(carried, section, defaults);
-    conditions.values = replaceConditionsSection(conditions.values, section, defaults);
+    const { carried } = conditions;
+    conditions.carried = replaceConditionsSection(carried, section, conditions[to]);
+    conditions.values = replaceConditionsSection(conditions.values, section, conditions[to]);
     // Of every family: conditions this one does not show are taken back too.
     return { search: searchConditionsPatchForFamily('mixed', carried, conditions.carried) };
   }
   const sessions = section === 'download' ? { download } : { imports, csv };
-  for (const session of Object.values(sessions)) if (session) session.values = { ...session.defaults };
+  for (const session of Object.values(sessions)) if (session) session.values = { ...session[to] };
   const changes = settingsChanges({ family, capabilities, ...sessions }, 'carried');
-  for (const session of Object.values(sessions)) if (session) session.carried = { ...session.defaults };
+  for (const session of Object.values(sessions)) if (session) session.carried = { ...session[to] };
   return changes;
 }
 

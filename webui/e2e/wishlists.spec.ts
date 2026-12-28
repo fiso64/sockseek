@@ -135,14 +135,18 @@ test('a wishlist and its items mark what is edited, and let go of what is reset'
   await expect(page.getByTestId('wishlist-settings-filtering-changes')).toContainText('250');
   await expect(page.getByTestId('wishlist-settings-ranking-changes')).toHaveCount(0);
 
-  // Saving without a change keeps everything.
+  // Saving without a change keeps everything, and so does undoing one.
   const before = await settings();
+  await reset('filtering').click();
+  await reset('filtering').click();
+  await page.getByTestId('wishlist-settings-filtering-undo').click();
+  await expect(edited).toHaveCount(0);
   await save();
   expect(await settings()).toEqual(before);
 
   await page.getByTestId('wishlist-settings-open').click();
   await reset('filtering').click();
-  await expect(reset('filtering')).toHaveCount(0);
+  await expect(page.getByTestId('wishlist-settings-filtering-changes')).toHaveCount(0);
   await expect(edited).toHaveCount(1);
   await reset('download').click();
   await save();
@@ -165,7 +169,7 @@ test('a wishlist and its items mark what is edited, and let go of what is reset'
   await expect(page.getByTestId('new-job-download-reset')).toHaveCount(0);
   await expect(edited).toHaveCount(0);
   await page.getByTestId('new-job-filtering-reset').click();
-  await expect(page.getByTestId('new-job-filtering-reset')).toHaveCount(0);
+  await expect(page.getByTestId('new-job-filtering-changes')).toHaveCount(0);
   await expect(edited).toHaveCount(1);
   await openJobSetting(page, 'filtering');
   await expect(page.getByLabel('Min bitrate kbps')).toHaveValue('250');
