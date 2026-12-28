@@ -644,6 +644,12 @@ public static class OnCompleteExecutor
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
+            // Shell execute also opens documents and Windows' registered apps, which are not in PATH.
+            startInfo.FileName = Utils.FindProgram(startInfo.FileName) ?? (startInfo.UseShellExecute ? startInfo.FileName
+                : throw new FileNotFoundException($"'{startInfo.FileName}' was not found in PATH."));
+            // Keeps cmd /c from trying the current folder first as well.
+            if (OperatingSystem.IsWindows() && !startInfo.UseShellExecute)
+                startInfo.Environment["NoDefaultCurrentDirectoryInExePath"] = "1";
             if (!process.Start())
             {
                 reporter.Message(LogLevel.Error, "failed to start on-complete process");

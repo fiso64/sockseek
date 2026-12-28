@@ -943,6 +943,22 @@ namespace Tests.OnCompleteExecutorTests
         }
 
         [TestMethod]
+        public void FindProgram_LooksInPathAndNotInTheCurrentFolder()
+        {
+            string planted = $"sockseek-test-{Guid.NewGuid():N}.exe", path = Path.GetFullPath(planted);
+            File.WriteAllText(path, "");
+            try
+            {
+                if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+                Assert.IsNull(Utils.FindProgram(planted));
+                Assert.AreEqual(path, Utils.FindProgram(path));
+                Assert.AreEqual(Path.Join(".", planted), Utils.FindProgram(Path.Join(".", planted)));
+                Assert.IsTrue(File.Exists(Utils.FindProgram(OperatingSystem.IsWindows() ? "cmd" : "sh")));
+            }
+            finally { File.Delete(path); }
+        }
+
+        [TestMethod]
         public async Task ExecuteAsync_ValuesCannotAddArguments()
         {
             if (OperatingSystem.IsWindows()) return; // Quotes in the values are replaced there.

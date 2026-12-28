@@ -192,6 +192,25 @@ public static partial class Utils
         return parts.Length == 0 ? prefix : Path.Join([prefix, .. parts]);
     }
 
+    /// <summary>
+    /// The program a bare name such as yt-dlp stands for: beside Sockseek or in PATH, else null. A name
+    /// with a folder stays as it is. Starting a bare name would try the current folder first, which is
+    /// often the download folder, where files of other users arrive.
+    /// </summary>
+    public static string? FindProgram(string name)
+    {
+        if (Path.GetFileName(name) != name)
+            return name;
+        string file = OperatingSystem.IsWindows() && !Path.HasExtension(name) ? name + ".exe" : name;
+        string?[] folders = [Path.GetDirectoryName(Environment.ProcessPath), Environment.SystemDirectory,
+            .. (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator)];
+        return folders.Select(folder => folder?.Trim('"') ?? "")
+            .Where(folder => Path.IsPathFullyQualified(folder))
+            .Select(folder => Path.Join(folder, file))
+            .FirstOrDefault(path => File.Exists(path) && (OperatingSystem.IsWindows() || (File.GetUnixFileMode(path)
+                & (UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute)) != 0));
+    }
+
     public static int FileCountRecursive(string directory)
     {
         if (!Directory.Exists(directory))

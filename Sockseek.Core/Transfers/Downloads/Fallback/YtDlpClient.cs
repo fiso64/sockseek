@@ -432,13 +432,16 @@ internal static class YtDlpCommand
     {
         log.Info("yt-dlp " + string.Join(' ', arguments.Select(argument => argument.AsSpan().ContainsAny(' ', '"')
             ? $"\"{argument.Replace("\"", "\\\"")}\"" : argument)));
-        return RunAsync(new ProcessStartInfo("yt-dlp", [.. arguments, .. unloggedArguments])
+        return RunAsync(new ProcessStartInfo(FindYtDlp(), [.. arguments, .. unloggedArguments])
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
         }, log, ct, output);
     }
+
+    internal static string FindYtDlp()
+        => Utils.FindProgram("yt-dlp") ?? throw new FileNotFoundException("yt-dlp was not found in PATH.");
 
     internal static async Task<ProcessResult> RunAsync(ProcessStartInfo startInfo, IJobLog log,
         CancellationToken ct = default, Action<string>? output = null)

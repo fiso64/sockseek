@@ -10,6 +10,7 @@ using System.Collections.Concurrent;
 
 using Sockseek.Core.Models;
 using Sockseek.Core.Jobs;
+using Sockseek.Core.Services;
 using Sockseek.Core.Settings;
 
 namespace Sockseek.Core.Extractors;
@@ -410,7 +411,7 @@ namespace Sockseek.Core.Extractors;
 
                 using var process = Process.Start(new ProcessStartInfo
                 {
-                    FileName = "yt-dlp",
+                    FileName = YtDlpCommand.FindYtDlp(),
                     ArgumentList = { "--ignore-no-formats-error", "--no-warn", "--match-filter", "!uploader", "--print", "webpage_url", "--", url },
                     RedirectStandardOutput = true,
                     RedirectStandardError = true,
