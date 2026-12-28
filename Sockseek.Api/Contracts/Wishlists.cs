@@ -73,8 +73,9 @@ public sealed record WishlistItemRequestDto(
 /// choice leaves out, and that stays so when the source is read again.
 /// </param>
 /// <param name="NewOnly">
-/// For a source being added, or changed to list something else: what its next read finds new is excluded,
-/// so only what later reads find new is wanted. A review says itself what is excluded.
+/// For a source: only what is new from now on is wanted. What it lists so far is excluded, and so is what later
+/// reads find that came out before today, as far as the source gives release dates. False ends that, and left out
+/// it stays as it is. A review says itself what of its rows is excluded.
 /// </param>
 public sealed record SaveWishlistItemRequestDto(
     WishlistItemRequestDto Item,
@@ -99,7 +100,7 @@ public sealed record WishlistReviewDto(
 /// <param name="WaitingMemberCount">How many of those are not downloaded yet.</param>
 /// <param name="ExcludedMemberCount">How many it lists that are excluded.</param>
 /// <param name="RunningMemberCount">How many it lists that are being checked now, those waiting for their turn among them.</param>
-/// <param name="NewOnly">For a source, its next read excludes what it finds new. Off once that was read.</param>
+/// <param name="NewSince">For a source wanted for what is new only, the day that was chosen. What it lists later but came out before is excluded.</param>
 /// <param name="Checking">A check is running now.</param>
 /// <param name="SourceSettings">For a song or album of a source, the settings the source gives it alone, such as the conditions of its line in a list file. Its request holds only what was changed over those.</param>
 /// <param name="Edited">For a song or album of a source, whether it was changed: it no longer asks for all that the source says of it.</param>
@@ -121,7 +122,7 @@ public sealed record WishlistItemDto(
     int WaitingMemberCount = 0,
     int ExcludedMemberCount = 0,
     string? Title = null,
-    bool NewOnly = false,
+    DateOnly? NewSince = null,
     int RunningMemberCount = 0,
     DownloadSettingsPatchDto? SourceSettings = null,
     bool Edited = false);

@@ -129,7 +129,7 @@
   let uploading = $state(false);
   let error = $state<Error | null>(null);
   let automaticStart = false;
-  const review = new ReviewSelection(() => preview, () => target?.itemId, () => asksNewOnly ? newOnly : undefined);
+  const review = new ReviewSelection(() => preview, () => target?.itemId, () => newOnlyChange);
   let upload: AbortController | null = null;
   const controller = new PreviewController();
   let valid = $derived(draft.choice === 'artist' ? Boolean(draft.artistId) && Boolean(indexRelations?.ready)
@@ -143,15 +143,17 @@
     oncommittingchange(Boolean(preview.committing) || saving);
     return () => oncommittingchange(false);
   });
-  // Wanting an artist's later releases only: what is listed now starts out excluded. Asked where it decides
-  // something: of an artist being added, and of an item once it is changed to list something else.
+  // Wanting an artist's later releases only: what is listed now starts out excluded, and so does what
+  // came out before today and is listed later.
   let newOnly = $state(target?.newOnly ?? false);
   // What decides the item's listing as the dialog opened. A profile chosen since changes it as an edit does.
   let listedBy = $state.raw<{ releases: ArtistReleases; imports: ImportOptions } | null>(null);
   let listsElse = $derived(draft.choice !== initialChoice || draft.artistId !== initial?.draft.artistId || draft.source !== initial?.draft.source
     || Boolean(sessions && listedBy && (givesOtherReleases(sessions.artistReleases.values, listedBy.releases)
       || givesOtherItems(sessions.imports.values, listedBy.imports))));
-  let asksNewOnly = $derived(Boolean(target && artistSource && (!target.itemId || listsElse)));
+  let asksNewOnly = $derived(Boolean(target && artistSource));
+  // An item it stays the same for is not wanted for its new releases from today on.
+  let newOnlyChange = $derived(asksNewOnly && (!target!.itemId || listsElse || newOnly !== Boolean(target!.newOnly)) ? newOnly : undefined);
   // Choosing everything in a review is not new releases only, and choosing nothing is. In between the rows
   // chosen are exceptions to it.
   function reviewChanged(): void {
@@ -404,7 +406,7 @@
       if (target) {
         const item = wishlistItem(request.job);
         // Only a source has anything to review: what it lists, as the wishlist would read it.
-        if (start || request.job.kind !== 'Extract') { await saveItem(item, asksNewOnly ? { newOnly } : {}); return; }
+        if (start || request.job.kind !== 'Extract') { await saveItem(item, { newOnly: newOnlyChange }); return; }
         reviewedJob = request.job;
         request.options = { profileNames: [...(wishlistSettings!.profileNames ?? []), ...profileNames],
           downloadSettings: mergeSettingsPatch(wishlistSettings!.downloadSettings ?? undefined, item.job.downloadSettings ?? {}) };
@@ -445,7 +447,7 @@
     error = null;
     try {
       await saveItem(wishlistItem(reviewedJob),
-        { review: { previewId: preview.summary.previewId, revision: preview.summary.revision, ...review.choice } });
+        { newOnly: newOnlyChange, review: { previewId: preview.summary.previewId, revision: preview.summary.revision, ...review.choice } });
     } catch (cause) { error = cause instanceof Error ? cause : new Error(String(cause)); }
   }
 
@@ -561,13 +563,12 @@
       <footer class="new-job-footer">
         {#if target && preview.summary}
           {@const left = Number(preview.summary.selectableNodeCount) - review.selectedCount}
-          {@const later = artistSource ? 'new releases' : 'new additions'}
           <!-- Counts of a review still planning, failed or without the item's exclusions say nothing yet. -->
           <div class="new-job-footer-status">
             {@render newOnlyChoice()}
             <span data-testid="wishlist-review-status">{!previewReady || review.awaitingExcluded ? ''
-              : review.selectedCount ? `${review.selectedCount} wanted${left > 0 ? ` · ${left} excluded` : ''}${asksNewOnly ? '' : ` · ${later} are added`}`
-              : asksNewOnly ? '' : artistSource ? 'New releases only' : 'New additions only'}</span>
+              : review.selectedCount ? `${review.selectedCount} wanted${left > 0 ? ` · ${left} excluded` : ''}${asksNewOnly ? '' : ' · new additions are added'}`
+              : asksNewOnly ? '' : 'New additions only'}</span>
           </div>
           <div class="new-job-footer-actions">
             <button type="button" class="button" disabled={!valid || busy} onclick={() => plan(false)}>Review again</button>

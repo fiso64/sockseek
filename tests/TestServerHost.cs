@@ -14,7 +14,8 @@ internal static class TestServerHost
     private const string PasswordHash = "AQAAAAIAAYagAAAAEXNvY2tzZWVrLWZpeHR1cmUhLYKb2YbUDRN/4hvcRClorEeUEsqeimyd/peWr4DCr5Q=";
     private static readonly ConditionalWeakTable<WebApplication, Lazy<Task<string>>> Keys = new();
 
-    public static WebApplication Build(string[] args, ServerOptions? options = null, string? url = null)
+    public static WebApplication Build(string[] args, ServerOptions? options = null, string? url = null,
+        Action<IServiceCollection>? configureServices = null)
     {
         options ??= new();
         if (options.Authentication.Enabled && options.Authentication.PasswordFile is null && options.Authentication.PasswordHash is null)
@@ -29,7 +30,7 @@ internal static class TestServerHost
             if (!File.Exists(path)) TestDatabase.Create(path);
         }
         // Engine and host share this app's logger factory; do not install its console output.
-        return ServerHost.Build(args, options, url, logToConsole: false);
+        return ServerHost.Build(args, options, url, logToConsole: false, configureServices);
     }
 
     public static Task<string> GetApiKeyAsync(WebApplication app)

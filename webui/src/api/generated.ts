@@ -2645,7 +2645,7 @@ export interface paths {
         };
         /**
          * Lists the rows of a job preview that a source item excludes.
-         * @description Experimental: may change in any release. A review of an item starts from these: its preview's rows for songs and albums the item excludes now. newOnly sets whether those it does not list yet count, as saving it with newOnly would.
+         * @description Experimental: may change in any release. A review of an item starts from these: its preview's rows for songs and albums the item excludes now. Those it does not list yet count as its next read would have them, or as saving it with newOnly would.
          */
         get: operations["listWishlistItemExcludedRows"];
         put?: never;
@@ -6912,7 +6912,7 @@ export interface components {
             /** @description What an item asks for: a job draft and its own profiles. The draft is a song, an album, or a source such as a playlist link, a list file or an artist. A source is read for its songs and albums, which are items of their own under it, and read again once a day. */
             item: components["schemas"]["WishlistItemRequestDto"];
             review?: null | components["schemas"]["WishlistReviewDto"];
-            /** @description For a source being added, or changed to list something else: what its next read finds new is excluded, so only what later reads find new is wanted. A review says itself what is excluded. */
+            /** @description For a source: only what is new from now on is wanted. What it lists so far is excluded, and so is what later reads find that came out before today, as far as the source gives release dates. False ends that, and left out it stays as it is. A review says itself what of its rows is excluded. */
             newOnly?: null | boolean;
         };
         /** @description An album, track or artist suggested while typing a search. An artist suggestion has no title. */
@@ -11096,10 +11096,10 @@ export interface components {
             /** @description For a source, the name its last read gave it: a playlist's or an artist's. */
             title?: null | string;
             /**
-             * @description For a source, its next read excludes what it finds new. Off once that was read.
-             * @default false
+             * Format: date
+             * @description For a source wanted for what is new only, the day that was chosen. What it lists later but came out before is excluded.
              */
-            newOnly: boolean;
+            newSince?: null | string;
             /**
              * Format: int32
              * @description How many it lists that are being checked now, those waiting for their turn among them.
@@ -20906,7 +20906,7 @@ export interface operations {
             query: {
                 /** @description The view revision to read. Left out, the latest one is read; send it with a cursor. */
                 revision: number;
-                /** @description true also lists the rows of what the item does not list yet, false leaves them out. Left out, the item's own newOnly decides. */
+                /** @description As the item would exclude them when saved with this newOnly. Left out, as its next read would. */
                 newOnly?: boolean;
             };
             header?: never;

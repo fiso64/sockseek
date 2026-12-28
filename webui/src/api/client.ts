@@ -293,7 +293,7 @@ export class DaemonApiClient {
     return this.http.get(`/wishlists/items/${encodeURIComponent(itemId)}/members`, signal);
   }
 
-  /** The rows of a preview of a source item that it excludes now, and with `newOnly` those it does not list yet. Left out, as its next read would have it. */
+  /** The rows of a preview of a source item that it excludes, as saving it with `newOnly` would have it. Left out, as its next read would. */
   getWishlistItemExcludedPreviewRows(itemId: string, previewId: string, revision: number | string, newOnly?: boolean): Promise<string[]> {
     return this.http.get(`/wishlists/items/${encodeURIComponent(itemId)}/previews/${encodeURIComponent(previewId)}/excluded${queryString({ revision: String(revision), newOnly })}`);
   }

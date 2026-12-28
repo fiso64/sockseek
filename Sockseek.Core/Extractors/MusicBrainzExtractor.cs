@@ -104,6 +104,7 @@ namespace Sockseek.Core.Extractors;
             foreach (var album in artist.Albums.OrderByDescending(album => album.Date))
                 queue.Add(new AlbumJob(new AlbumQuery { Artist = album.Artist ?? "", Album = album.Title })
                 {
+                    SourceInfo = new(ReleaseDate: album.Date),
                     ExtractorFolderCond = new FolderConditionPatch
                     {
                         MinTrackCount = extraction.SetAlbumMinTrackCount ? album.MinTracks : null,
@@ -114,7 +115,7 @@ namespace Sockseek.Core.Extractors;
                 queue.Add(new SongJob(new SongQuery
                 {
                     Artist = track.Artist, Title = track.Title, Album = track.Album ?? "", Length = track.LengthSeconds ?? -1,
-                }));
+                }) { SourceInfo = new(ReleaseDate: track.Date) });
             context.Log.Info($"{artist.Name}: {queue.Jobs.Count} {(tracks ? "songs" : "albums")}");
             return queue;
         }

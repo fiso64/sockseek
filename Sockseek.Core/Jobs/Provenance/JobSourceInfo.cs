@@ -22,7 +22,9 @@ public sealed record JobSourceInfo(
     // it never becomes part of an output path.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Title = null,
     // The source is an artist: the job and the list it reads are labelled as one.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Artist = false)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Artist = false,
+    // When a song or album of an artist first came out, as its catalogue has it.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? ReleaseDate = null)
 {
     public string? CollectionDescription(int count) => CollectionLabel is null ? null
         : CollectionItemName is null ? CollectionLabel

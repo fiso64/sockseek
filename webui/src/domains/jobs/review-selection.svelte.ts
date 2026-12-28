@@ -31,7 +31,7 @@ export class ReviewSelection {
   #shown = $state<string | null>(null);
   #asked: string | null = null;
 
-  /** `newOnly`: whether the item also excludes what it does not list yet. Undefined where that is not asked, and as it stands. */
+  /** `newOnly`: what the item is saved with. Undefined where that is not changed. */
   constructor(preview: () => PreviewState, itemId: () => string | undefined, newOnly: () => boolean | undefined) {
     this.#preview = preview;
     this.#itemId = itemId;

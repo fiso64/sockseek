@@ -21,13 +21,14 @@ public sealed record StoredWishlist(
 /// <param name="Title">What a source's last read named it: the playlist's or artist's name.</param>
 /// <param name="NewsSeen">The wishlist was opened since: the news no longer counts towards its badge.</param>
 /// <param name="NewOnly">A source added or changed for what is new: its next read excludes what it finds new.</param>
+/// <param name="NewSince">The day of that. What later reads find that came out before is excluded too.</param>
 /// <param name="JobId">The root job of the run the item shows: its download, or the search entry holding its results.</param>
 public sealed record StoredWishlistItem(
     Guid Id, Guid WishlistId, string RequestJson, bool IsSource, string State, bool HasNews,
     DateTimeOffset AddedAt, DateTimeOffset? LastCheckedAt = null, DateTimeOffset? FoundAt = null,
     Guid? JobId = null, Guid? SubmissionId = null, int ResultCount = 0, bool NewsSeen = false,
     Guid? ParentId = null, string? MemberKey = null, bool Excluded = false, int Position = 0, string? Title = null,
-    bool NewOnly = false, string? EditJson = null);
+    bool NewOnly = false, string? EditJson = null, DateOnly? NewSince = null);
 
 /// <summary>A wishlist that is kept in a file, and what the file says besides its items.</summary>
 public sealed record WishlistExport(Guid WishlistId, string Name, string Notes, string Path);
@@ -57,7 +58,7 @@ public sealed class WishlistStore(IDbContextFactory<SockseekDbContext> readers, 
         """;
     private const string ItemColumns = """
         id, wishlist_id, request_json, is_source, state, has_news, added_at_utc, last_checked_at_utc,
-        found_at_utc, job_id, submission_id, result_count, news_seen, parent_id, member_key, excluded, position, title, new_only, edit_json
+        found_at_utc, job_id, submission_id, result_count, news_seen, parent_id, member_key, excluded, position, title, new_only, edit_json, new_since
         """;
 
     // The same where items are joined with something else.
@@ -247,23 +248,24 @@ public sealed class WishlistStore(IDbContextFactory<SockseekDbContext> readers, 
         => db.Database.ExecuteSqlRawAsync("""
             INSERT INTO wishlist_items(id, wishlist_id, request_json, is_source, state, has_news, added_at_utc,
                 last_checked_at_utc, found_at_utc, job_id, submission_id, result_count, news_seen,
-                parent_id, member_key, excluded, position, title, new_only, edit_json)
+                parent_id, member_key, excluded, position, title, new_only, edit_json, new_since)
             VALUES ($id, $wishlist, $request, $source, $state, $news, $added, $checked, $found, $job, $submission, $count, $seen,
-                $parent, $key, $excluded, $position, $title, $newOnly, $edit)
+                $parent, $key, $excluded, $position, $title, $newOnly, $edit, $newSince)
             ON CONFLICT(id) DO UPDATE SET wishlist_id = excluded.wishlist_id, request_json = excluded.request_json,
                 is_source = excluded.is_source, state = excluded.state, has_news = excluded.has_news,
                 last_checked_at_utc = excluded.last_checked_at_utc, found_at_utc = excluded.found_at_utc,
                 job_id = excluded.job_id, submission_id = excluded.submission_id,
                 result_count = excluded.result_count, news_seen = excluded.news_seen,
                 parent_id = excluded.parent_id, member_key = excluded.member_key, excluded = excluded.excluded,
-                position = excluded.position, title = excluded.title, new_only = excluded.new_only, edit_json = excluded.edit_json
+                position = excluded.position, title = excluded.title, new_only = excluded.new_only, edit_json = excluded.edit_json,
+                new_since = excluded.new_since
             """, [P("$id", item.Id), P("$wishlist", item.WishlistId), P("$request", item.RequestJson),
                 P("$source", item.IsSource), P("$state", item.State), P("$news", item.HasNews),
                 P("$added", item.AddedAt.ToUnixTimeMilliseconds()), P("$checked", item.LastCheckedAt?.ToUnixTimeMilliseconds()),
                 P("$found", item.FoundAt?.ToUnixTimeMilliseconds()), P("$job", item.JobId), P("$submission", item.SubmissionId),
                 P("$count", item.ResultCount), P("$seen", item.NewsSeen),
                 P("$parent", item.ParentId), P("$key", item.MemberKey), P("$excluded", item.Excluded), P("$position", item.Position), P("$title", item.Title),
-                P("$newOnly", item.NewOnly), P("$edit", item.EditJson)], ct);
+                P("$newOnly", item.NewOnly), P("$edit", item.EditJson), P("$newSince", item.NewSince?.ToString("O"))], ct);
 
     private async Task<List<T>> ReadAsync<T>(string sql, object[] parameters, Func<DbDataReader, T> read, CancellationToken ct)
     {
@@ -294,7 +296,7 @@ public sealed class WishlistStore(IDbContextFactory<SockseekDbContext> readers, 
             row.GetString(4), row.GetInt64(5) != 0, DateTimeOffset.FromUnixTimeMilliseconds(row.GetInt64(6)),
             Time(row, 7), Time(row, 8), Id(row, 9), Id(row, 10), row.GetInt32(11), row.GetInt64(12) != 0,
             Id(row, 13), row.IsDBNull(14) ? null : row.GetString(14), row.GetInt64(15) != 0, row.GetInt32(16), row.IsDBNull(17) ? null : row.GetString(17),
-            row.GetInt64(18) != 0, row.IsDBNull(19) ? null : row.GetString(19));
+            row.GetInt64(18) != 0, row.IsDBNull(19) ? null : row.GetString(19), row.IsDBNull(20) ? null : DateOnly.ParseExact(row.GetString(20), "O"));
 
     private static DateTimeOffset? Time(DbDataReader row, int ordinal)
         => row.IsDBNull(ordinal) ? null : DateTimeOffset.FromUnixTimeMilliseconds(row.GetInt64(ordinal));

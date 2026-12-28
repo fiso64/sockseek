@@ -37,7 +37,7 @@ export interface NewJobStart {
 export interface WishlistTarget {
   wishlist: Schema<'WishlistDto'>;
   itemId?: string;
-  /** What "New releases only" starts as: the item excludes more than it wants, or its next read will exclude what it finds. */
+  /** What "New releases only" is for the item now. */
   newOnly?: boolean;
   /** A song or album of a playlist, file or artist: it stays what it is there. */
   listed?: boolean;

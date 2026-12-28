@@ -18,7 +18,7 @@ export function editWishlistItem(wishlist: Schema<'WishlistDto'>, item: Schema<'
     downloadSettings: [source.request.job.downloadSettings, item.sourceSettings]
       .reduce<Schema<'DownloadSettingsPatchDto'> | undefined>((base, patch) => mergeSettingsPatch(base, patch ?? {}), settings.downloadSettings ?? undefined) } };
   return {
-    wishlist: { wishlist: around, itemId: item.itemId, listed: Boolean(item.parentItemId), newOnly: item.newOnly || (item.excludedMemberCount ?? 0) > (item.memberCount ?? 0) },
+    wishlist: { wishlist: around, itemId: item.itemId, listed: Boolean(item.parentItemId), newOnly: Boolean(item.newSince) },
     start: newJobStartFromRerun({ job: item.request.job, profileNames: [...(item.request.profileNames ?? [])],
       downloadSettings: item.request.job.downloadSettings }, item.title ?? jobName(item.job)),
   };

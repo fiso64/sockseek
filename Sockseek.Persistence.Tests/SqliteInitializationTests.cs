@@ -136,6 +136,26 @@ public sealed class SqliteInitializationTests
     }
 
     [TestMethod]
+    public async Task SourcesWantedForNewReleasesStaySoSinceTheyWereAdded()
+    {
+        await using var database = new TemporaryDatabase();
+        await using var context = await database.Factory.CreateDbContextAsync();
+        await context.Database.MigrateAsync("20261226190000_SkipSettingsHaveNoMusicFolders");
+        await context.Database.ExecuteSqlRawAsync("""
+            INSERT INTO wishlists (id,name,on_found,automatic,options_json,created_at_utc) VALUES ('w','W','Download',1,'{{}}',0);
+            INSERT INTO wishlist_items (id,wishlist_id,is_source,state,added_at_utc,request_json,parent_id,member_key,excluded,new_only) VALUES
+                ('new','w',1,'Waiting',1766836800000,'{{}}',NULL,NULL,0,0), ('n1','w',0,'Waiting',0,'{{}}','new','1',1,0),
+                ('n2','w',0,'Waiting',0,'{{}}','new','2',1,0), ('n3','w',0,'Waiting',0,'{{}}','new','3',0,0),
+                ('all','w',1,'Waiting',1766836800000,'{{}}',NULL,NULL,0,0), ('a1','w',0,'Waiting',0,'{{}}','all','1',1,0),
+                ('a2','w',0,'Waiting',0,'{{}}','all','2',0,0), ('unread','w',1,'Waiting',1766836800000,'{{}}',NULL,NULL,0,1);
+            """);
+        await database.Initializer.InitializeAsync();
+        await context.Database.OpenConnectionAsync();
+        Assert.AreEqual("new 2025-12-27, unread 2025-12-27",
+            Scalar(context, "SELECT group_concat(id || ' ' || new_since, ', ' ORDER BY id) FROM wishlist_items WHERE new_since IS NOT NULL;"));
+    }
+
+    [TestMethod]
     public async Task RemovingChatArchiveKeepsDeletedThreadsOutOfTheSidebar()
     {
         await using var database = new TemporaryDatabase();

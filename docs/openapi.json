@@ -13771,7 +13771,7 @@
           "Wishlists"
         ],
         "summary": "Lists the rows of a job preview that a source item excludes.",
-        "description": "Experimental: may change in any release. A review of an item starts from these: its preview's rows for songs and albums the item excludes now. newOnly sets whether those it does not list yet count, as saving it with newOnly would.",
+        "description": "Experimental: may change in any release. A review of an item starts from these: its preview's rows for songs and albums the item excludes now. Those it does not list yet count as its next read would have them, or as saving it with newOnly would.",
         "operationId": "listWishlistItemExcludedRows",
         "parameters": [
           {
@@ -13807,7 +13807,7 @@
           {
             "name": "newOnly",
             "in": "query",
-            "description": "true also lists the rows of what the item does not list yet, false leaves them out. Left out, the item's own newOnly decides.",
+            "description": "As the item would exclude them when saved with this newOnly. Left out, as its next read would.",
             "schema": {
               "type": "boolean"
             }
@@ -26426,7 +26426,7 @@
               "null",
               "boolean"
             ],
-            "description": "For a source being added, or changed to list something else: what its next read finds new is excluded, so only what later reads find new is wanted. A review says itself what is excluded."
+            "description": "For a source: only what is new from now on is wanted. What it lists so far is excluded, and so is what later reads find that came out before today, as far as the source gives release dates. False ends that, and left out it stays as it is. A review says itself what of its rows is excluded."
           }
         },
         "description": "An item to add, or what an item is changed to."
@@ -37589,10 +37589,13 @@
             ],
             "description": "For a source, the name its last read gave it: a playlist's or an artist's."
           },
-          "newOnly": {
-            "type": "boolean",
-            "description": "For a source, its next read excludes what it finds new. Off once that was read.",
-            "default": false
+          "newSince": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "For a source wanted for what is new only, the day that was chosen. What it lists later but came out before is excluded.",
+            "format": "date"
           },
           "runningMemberCount": {
             "type": "integer",

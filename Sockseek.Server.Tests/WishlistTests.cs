@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Sockseek.Api;
+using Sockseek.Core.Extractors;
 using Sockseek.Core.Settings;
 using Sockseek.Server.Wishlists;
 
@@ -331,10 +332,9 @@ public sealed class WishlistTests
             var unread = await client.AddWishlistItemAsync(sourced.WishlistId, new WishlistItemRequestDto(
                 new ExtractJobDraftDto(Path.Combine(output, "missing.txt"), ServerInputType.List)), newOnly: true);
             unread = await client.GetWishlistItemAsync(unread.ItemId);
-            Assert.IsTrue(unread.NewOnly);
+            Assert.IsNotNull(unread.NewSince);
             Assert.HasCount(3, await client.GetWishlistItemExcludedPreviewRowsAsync(unread.ItemId, preview.PreviewId, preview.Revision));
             Assert.IsEmpty(await client.GetWishlistItemExcludedPreviewRowsAsync(unread.ItemId, preview.PreviewId, preview.Revision, newOnly: false));
-            Assert.IsFalse((await client.GetWishlistItemAsync(source.ItemId)).NewOnly);
             // Run again it is read, and the job that could not read it goes, also with nothing to search for.
             await File.WriteAllTextAsync(Path.Combine(output, "missing.txt"), "s:\"Nobody - Third\"\n");
             var nothing = await Assert.ThrowsExactlyAsync<SockseekApiRequestException>(() => client.RunJobAgainAsync(unread.Job!.JobId));
@@ -396,7 +396,60 @@ public sealed class WishlistTests
             while (!Directory.EnumerateFiles(output, "*.mp3", SearchOption.AllDirectories).Any()) await changed.WaitAsync(deadline.Token);
         });
 
-    private static async Task RunAsync(TimeSpan? checkInterval, Func<SockseekApiClient, SemaphoreSlim, string, Task> test)
+    [TestMethod]
+    public Task AnArtistWantedForNewReleases_LeavesOutOlderOnesThatAreListedLater()
+    {
+        var artists = new Artist([new("Artist", "Old", 20100000, null, null)]);
+        return RunAsync(null, async (client, changed, output) =>
+        {
+            var wishlist = await client.CreateWishlistAsync(new WishlistSettingsDto("New", Automatic: false, SearchOnAdd: false));
+            var request = new WishlistItemRequestDto(new ExtractJobDraftDto($"https://musicbrainz.org/artist/{Guid.NewGuid()}", ServerInputType.MusicBrainz));
+            var item = await client.AddWishlistItemAsync(wishlist.WishlistId, request, newOnly: true);
+            async Task<string> ReadAsync(bool? newOnly = null, WishlistReviewDto? review = null, params CatalogueAlbum[] added)
+            {
+                artists.Albums = [.. artists.Albums, .. added];
+                item = await client.UpdateWishlistItemAsync(item.ItemId, request, review: review, newOnly: newOnly);
+                return string.Join(", ", (await client.GetWishlistItemMembersAsync(item.ItemId))
+                    .Select(member => (member.Excluded ? "-" : "+") + ((AlbumJobDraftDto)member.Request.Job).AlbumQuery.Album));
+            }
+            Assert.AreEqual("-Old", await ReadAsync());
+            var since = item.NewSince!.Value;
+            int today = since.Year * 10_000 + since.Month * 100 + since.Day;
+            // What is not known to have come out before counts as new.
+            Assert.AreEqual("+Today, +Some day this year, -Late, -Old, +Undated", await ReadAsync(added: [new("Artist", "Late", 20110304, null, null),
+                new("Artist", "Today", today, null, null), new("Artist", "Some day this year", since.Year * 10_000, null, null), new("Artist", "Undated", null, null, null)]));
+
+            // A review starts from what the next read would exclude, and what is chosen in it is wanted however old.
+            artists.Albums = [.. artists.Albums, new("Artist", "Later still", 20120000, null, null), new("Artist", "Chosen", 20130000, null, null)];
+            var preview = (await client.CreateJobPreviewAsync(new JobRequestDto(request.Job))).Preview;
+            preview = (await client.GetJobPreviewAsync(preview.PreviewId, waitForCompletion: true))!;
+            var excluded = await client.GetWishlistItemExcludedPreviewRowsAsync(item.ItemId, preview.PreviewId, preview.Revision);
+            Assert.HasCount(4, excluded);
+            Assert.AreEqual("+Today, +Some day this year, +Chosen, -Later still, -Late, -Old, +Undated", await ReadAsync(review: new WishlistReviewDto(
+                preview.PreviewId, preview.Revision, new RefSelectionExpressionDto(RefSelectionMode.AllExcept, []),
+                [.. excluded.Skip(1).Select(row => new JobPreviewSelectionOverrideDto(row, false))])));
+            Assert.AreEqual(since, item.NewSince);
+
+            // Turned off, whatever is listed later is wanted.
+            Assert.EndsWith("-Old, +Older, +Undated", await ReadAsync(newOnly: false, added: new CatalogueAlbum("Artist", "Older", 20090000, null, null)));
+            Assert.IsNull(item.NewSince);
+            // Turned on again, all it lists is left out as when it was added.
+            Assert.DoesNotContain("+", await ReadAsync(newOnly: true));
+
+            Assert.IsTrue(WishlistService.CameOutBefore(20261100, new(2026, 12, 1)));
+            Assert.IsFalse(WishlistService.CameOutBefore(20261200, new(2026, 12, 31)));
+            Assert.IsTrue(WishlistService.CameOutBefore(20261230, new(2026, 12, 31)));
+        }, artists);
+    }
+
+    private sealed class Artist(IReadOnlyList<CatalogueAlbum> albums) : IArtistCatalogue
+    {
+        public IReadOnlyList<CatalogueAlbum> Albums { get; set; } = albums;
+        public Task<ArtistReleases?> ReadAsync(Guid artistId, ArtistReleasesRequest request, CancellationToken cancellationToken = default)
+            => Task.FromResult<ArtistReleases?>(new("Artist", Albums, []));
+    }
+
+    private static async Task RunAsync(TimeSpan? checkInterval, Func<SockseekApiClient, SemaphoreSlim, string, Task> test, IArtistCatalogue? artists = null)
     {
         string directory = Path.Combine(Path.GetTempPath(), "sockseek-wishlists", Guid.NewGuid().ToString("N"));
         string mockFiles = Path.Combine(directory, "mock-files", "Artist");
@@ -415,7 +468,8 @@ public sealed class WishlistTests
         };
         try
         {
-            await using var app = global::Tests.TestServerHost.Build([], options, "http://127.0.0.1:0");
+            await using var app = global::Tests.TestServerHost.Build([], options, "http://127.0.0.1:0",
+                services => { if (artists != null) services.AddSingleton(artists); });
             var changed = new SemaphoreSlim(0);
             app.Services.GetRequiredService<EngineStateStore>().StateBatchPublished += _ => changed.Release();
             app.Services.GetRequiredService<WishlistService>().CheckInterval = checkInterval;

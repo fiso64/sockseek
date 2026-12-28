@@ -129,7 +129,7 @@ internal static class WishlistEndpoints
             OkOrNotFound(await service.ListExcludedPreviewRowsAsync(itemId, previewId, revision, newOnly, ct)))
             .WithName("listWishlistItemExcludedRows")
             .WithSummary("Lists the rows of a job preview that a source item excludes.")
-            .WithDescription("A review of an item starts from these: its preview's rows for songs and albums the item excludes now. newOnly sets whether those it does not list yet count, as saving it with newOnly would.")
+            .WithDescription("A review of an item starts from these: its preview's rows for songs and albums the item excludes now. Those it does not list yet count as its next read would have them, or as saving it with newOnly would.")
             .Produces<IReadOnlyList<string>>()
             .Produces(StatusCodes.Status404NotFound);
 

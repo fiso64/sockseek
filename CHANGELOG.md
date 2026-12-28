@@ -3,6 +3,7 @@ Only list what users truly care about: new features, changes they will notice, a
 they may have run into. Leave out small UI tweaks, edge cases and internals. Keep entries short.
 Changes to behavior that was intentional go under Changed, not Fixed.
 Write options as `option-name`, and as `--option-name` only for what is specific to the command line.
+Don't use bold text unless it's something big.
 -->
 
 # Changelog
@@ -28,21 +29,23 @@ Notable changes in each Sockseek release. The format follows [Keep a Changelog](
 - Shared files you edited since the last rescan are now uploaded instead of refused.
 - The Settings page no longer has options that only make sense for one kind of input: `playlist-path`, `parse-title`, `extract-artist`, `artist-maybe-wrong`, `upgrade-to-album` and `deleted-only`. If you set one there, add it to your config file instead, for example in a profile.
 
+### Fixed
+
+- Fix Bandcamp artist URLs failing.
+- Fix `--input-type soulseek-link` crashing.
+- Fix "New releases only" downloading an artist's old releases when they are added to the search index later.
+- Fix downloads getting stuck at 100% CPU while checking for albums you already have. #238
+- Fix `write-playlist` creating a second playlist named after the input file or link.
+- Fix the search results filter not finding files that were added by retrieving a full folder.
+- Fix filtering search results showing nothing after changing the view with "View as".
+- Various small fixes to wishlists and the web interface.
+
 ### Removed
 
 - `skip-music-dir` and `skip-match`. They were made for one-shot downloads and had to scan your whole music folder to see what you already have. On a server that checks wishlists all day, scans of a large library piled up and blocked downloads (#239), and there is no good fix for that yet. Keeping them only for one-shot downloads would have made the command line and the server skip different things.
   - Downloads recorded by the server or in an index file are still skipped. Music you got elsewhere is no longer recognized.
   - Remove both options from your config file before updating, or Sockseek won't start. If you set them in the web interface, Sockseek starts without them, and wishlists may download music you already have in those folders.
 
-### Fixed
-
-- Fix Bandcamp artist URLs failing.
-- Fix `--input-type soulseek-link` crashing.
-- Fix downloads getting stuck at 100% CPU while checking for albums you already have. #238
-- Fix `write-playlist` creating a second playlist named after the input file or link.
-- Fix the search results filter not finding files that were added by retrieving a full folder.
-- Fix filtering search results showing nothing after changing the view with "View as".
-- Various small fixes to wishlists and the web interface.
 
 ## [4.0.0] - 2026-12-22
 
