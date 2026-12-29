@@ -1,3 +1,8 @@
+---
+title: Sockseek
+titleTemplate: Self-hosted Soulseek client
+---
+
 # Introduction
 
 Sockseek is a Soulseek client you use in your browser. You can search, download, share your music and chat with other users. It can also do the searching for you: give it a playlist, a CSV file or an artist, and it finds and downloads the files.

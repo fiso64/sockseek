@@ -9,7 +9,7 @@ const site = process.env.SOCKSEEK_DOCS_SITE_URL ? new URL(process.env.SOCKSEEK_D
 
 export default defineConfig({
   title: 'Sockseek',
-  description: 'Manual for the Sockseek Soulseek client, daemon and CLI',
+  description: 'Self-hosted Soulseek client with wishlists, playlist downloads and ranked search results',
   base: site ? site.pathname : './',
   ...(site ? { sitemap: { hostname: site.href }, cleanUrls: true } : {}),
   srcDir: 'pages',
