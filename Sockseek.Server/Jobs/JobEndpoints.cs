@@ -205,8 +205,8 @@ internal static class JobEndpoints
             bool? excludeExtractResults,
             [Microsoft.AspNetCore.Mvc.FromQuery] ServerJobKind[]? excludeKinds,
             string? cursor,
-            int? limit,
-            CancellationToken cancellationToken) =>
+            CancellationToken cancellationToken,
+            int limit = ServerProtocol.DefaultJobPageSize) =>
         {
             var page = await jobs.GetJobsAsync(
                 new JobQuery(
@@ -221,7 +221,7 @@ internal static class JobEndpoints
                     excludeExtractResults ?? false,
                     excludeKinds),
                 cursor,
-                limit ?? ServerProtocol.DefaultJobPageSize,
+                limit,
                 cancellationToken);
             return Results.Ok(new PageDto<JobSummaryDto>(page.Items, page.NextCursor));
         })
@@ -272,11 +272,11 @@ internal static class JobEndpoints
             .Produces(StatusCodes.Status404NotFound);
 
         app.MapGet("/api/jobs/{jobId:guid}/directory-files", async (
-            Guid jobId, int? attemptNumber, int? afterOrdinal, int? limit,
-            JobReadService jobs, CancellationToken cancellationToken) =>
+            Guid jobId, int? attemptNumber, int? afterOrdinal,
+            JobReadService jobs, CancellationToken cancellationToken, int limit = ServerProtocol.DefaultPageSize) =>
         {
             var page = await jobs.GetDirectoryManifestAsync(
-                jobId, attemptNumber, afterOrdinal ?? -1, limit ?? ServerProtocol.DefaultPageSize, cancellationToken);
+                jobId, attemptNumber, afterOrdinal ?? -1, limit, cancellationToken);
             return page == null ? Results.NotFound() : Results.Ok(page);
         })
             .WithName("listJobDirectoryFiles")

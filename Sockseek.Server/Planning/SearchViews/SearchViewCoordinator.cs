@@ -336,13 +336,13 @@ public sealed class SearchViewCoordinator : IHostedService, IAsyncDisposable
             paging.Encode(page.NextPosition));
     }
 
-    public SearchViewPageDto<SearchViewDirectoryDto>? GetDirectories(Guid viewId, long revision, string? cursor, int limit, SearchViewSortOrder? sortOrder = null, string? firstWithFile = null, CancellationToken cancellationToken = default)
+    public SearchViewPageDto<SearchViewDirectoryDto>? GetDirectories(Guid viewId, long revision, string? cursor, int limit, SearchViewSortOrder? sortOrder = null, string? firstWithFile = null, bool includeFiles = true, CancellationToken cancellationToken = default)
     {
         var snapshot = Cache.GetSnapshot(viewId, revision, cancellationToken);
         if (snapshot is null) return null;
         var paging = cursors.Directories(viewId, revision, sortOrder);
         var after = paging.Decode(cursor);
-        SearchViewDirectoryPage? page = snapshot.GetDirectories(after, limit, InitialDirectoryFileLimit, sortOrder, firstWithFile, cancellationToken);
+        SearchViewDirectoryPage? page = snapshot.GetDirectories(after, limit, includeFiles ? InitialDirectoryFileLimit : 0, sortOrder, firstWithFile, cancellationToken);
         if (page == null)
             return null;
         return new(

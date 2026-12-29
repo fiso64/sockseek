@@ -4411,7 +4411,7 @@ export interface components {
         JobDisplayFieldsDto: {
             /**
              * Format: int32
-             * @description A short number for people, unique within the workflow.
+             * @description A short number for people, unique within the workflow. 0 for an API key with only the scope Manual.
              */
             displayId: number;
             /**
@@ -5001,7 +5001,7 @@ export interface components {
                         display: {
                             /**
                              * Format: int32
-                             * @description A short number for people, unique within the workflow.
+                             * @description A short number for people, unique within the workflow. 0 for an API key with only the scope Manual.
                              */
                             displayId: number;
                             /**
@@ -5182,7 +5182,7 @@ export interface components {
                     display?: {
                         /**
                          * Format: int32
-                         * @description A short number for people, unique within the workflow.
+                         * @description A short number for people, unique within the workflow. 0 for an API key with only the scope Manual.
                          */
                         displayId: number;
                         /**
@@ -8245,7 +8245,7 @@ export interface components {
                     display: {
                         /**
                          * Format: int32
-                         * @description A short number for people, unique within the workflow.
+                         * @description A short number for people, unique within the workflow. 0 for an API key with only the scope Manual.
                          */
                         displayId: number;
                         /**
@@ -8426,7 +8426,7 @@ export interface components {
                 display?: {
                     /**
                      * Format: int32
-                     * @description A short number for people, unique within the workflow.
+                     * @description A short number for people, unique within the workflow. 0 for an API key with only the scope Manual.
                      */
                     displayId: number;
                     /**
@@ -9407,7 +9407,7 @@ export interface components {
                         display: {
                             /**
                              * Format: int32
-                             * @description A short number for people, unique within the workflow.
+                             * @description A short number for people, unique within the workflow. 0 for an API key with only the scope Manual.
                              */
                             displayId: number;
                             /**
@@ -9588,7 +9588,7 @@ export interface components {
                     display?: {
                         /**
                          * Format: int32
-                         * @description A short number for people, unique within the workflow.
+                         * @description A short number for people, unique within the workflow. 0 for an API key with only the scope Manual.
                          */
                         displayId: number;
                         /**
@@ -13381,10 +13381,10 @@ export interface operations {
                 revision?: number;
                 /** @description The nextCursor of the previous page, to read the next one. Keep every other parameter the same. */
                 cursor?: string;
-                /** @description The most items to return. */
-                limit?: number;
                 /** @description Experimental: may change in any release. How to order the rows. Left out, the view's own order. */
                 sortOrder?: components["schemas"]["SearchViewSortOrder"];
+                /** @description The most items to return. */
+                limit?: number;
             };
             header?: never;
             path: {
@@ -13458,12 +13458,14 @@ export interface operations {
                 revision?: number;
                 /** @description The nextCursor of the previous page, to read the next one. Keep every other parameter the same. */
                 cursor?: string;
-                /** @description The most items to return. */
-                limit?: number;
                 /** @description Experimental: may change in any release. How to order the rows. Left out, the view's own order. */
                 sortOrder?: components["schemas"]["SearchViewSortOrder"];
                 /** @description Experimental: may change in any release. The ref of a file whose folder to list before the others. */
                 firstWithFile?: string;
+                /** @description false leaves out each folder's initialFiles, for a much smaller answer. */
+                includeFiles?: boolean;
+                /** @description The most items to return. */
+                limit?: number;
             };
             header?: never;
             path: {
@@ -13761,14 +13763,14 @@ export interface operations {
                 revision?: number;
                 /** @description The nextCursor of the previous page, to read the next one. Keep every other parameter the same. */
                 cursor?: string;
-                /** @description The most items to return. */
-                limit?: number;
                 /** @description Only entries whose username or path contains this text, ignoring letter case. */
                 filterText?: string;
                 /** @description Read only the option before this one, by its ref. */
                 previousTo?: string;
                 /** @description Read only the option after this one, by its ref. */
                 nextTo?: string;
+                /** @description The most items to return. */
+                limit?: number;
             };
             header?: never;
             path: {
@@ -13919,14 +13921,14 @@ export interface operations {
                 revision?: number;
                 /** @description The nextCursor of the previous page, to read the next one. Keep every other parameter the same. */
                 cursor?: string;
-                /** @description The most items to return. */
-                limit?: number;
                 /** @description Only entries whose username or path contains this text, ignoring letter case. */
                 filterText?: string;
                 /** @description Read only the option before this one, by its ref. */
                 previousTo?: string;
                 /** @description Read only the option after this one, by its ref. */
                 nextTo?: string;
+                /** @description The most items to return. */
+                limit?: number;
             };
             header?: never;
             path: {
@@ -16050,10 +16052,10 @@ export interface operations {
                 kind?: components["schemas"]["ChatRoomKind"];
                 /** @description The nextCursor of the previous page, to read the next one. Keep every other parameter the same. */
                 cursor?: string;
-                /** @description The most items to return. */
-                limit?: number;
                 /** @description Ask the server for its rooms again instead of using the last list. */
                 refresh?: boolean;
+                /** @description The most items to return. */
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -16760,10 +16762,10 @@ export interface operations {
             query?: {
                 /** @description The nextCursor of the previous page, to read the next one. Keep every other parameter the same. */
                 cursor?: string;
-                /** @description The most items to return. */
-                limit?: number;
                 /** @description The view revision to read. Left out, the latest one is read; send it with a cursor. */
                 revision?: number;
+                /** @description The most items to return. */
+                limit?: number;
             };
             header?: never;
             path: {

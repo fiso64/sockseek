@@ -100,7 +100,7 @@ An `Extract` job ends when its source has been read. Follow the job in `summary.
 
 3. Repeat `GET /api/search-views/{viewId}/updates?afterRevision={revision}&waitForChange=true` until `summary.isComplete` is `true`.
 
-4. List the folders with `GET /api/search-views/{viewId}/directories`. The best ones come first.
+4. List the folders with `GET /api/search-views/{viewId}/directories`. The best ones come first. Set `limit` for fewer folders, and `includeFiles=false` to leave out their files.
 
 5. Download a folder with `POST /api/jobs/{jobId}/downloads`, using its `username` and `folderPath`. The answer lists the new jobs:
 
@@ -133,13 +133,13 @@ Choose them when you create the key, or name them on the command line:
 sockseek auth keys create laptop --scope downloads,chat
 ```
 
-A request that the key does not allow is answered with the status 403. The [OpenAPI document](https://github.com/fiso64/sockseek/blob/master/docs/openapi.json) names the scope that each endpoint needs.
+A request that the key does not allow is answered with the status 403. The [OpenAPI document](https://github.com/fiso64/sockseek/blob/master/docs/openapi.json) names the scope that each endpoint needs, under `security`.
 
 ### Manual search and download
 
 - It can submit `Search`, `TrackSearch` and `AlbumSearch` jobs. In `options`, it can only set `downloadSettings.search`.
 - It cannot list jobs, so keep the `jobId` of each one. `GET /api/transfers` needs a `jobId` too.
-- Answers leave out local paths, and don't tell whether a file was downloaded before.
+- Answers leave out local paths, and don't tell whether a file was downloaded before or how many jobs the daemon ran.
 
 ### All downloads and library
 

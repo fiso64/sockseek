@@ -10,8 +10,8 @@ internal static class SharingBrowseEndpoints
     public static void Map(IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/sharing/catalogs/{generationId:guid}").WithTags("Sharing");
-        group.MapGet("/directories", (Guid generationId, long? parentId, string? cursor, int? limit,
-            DaemonRuntime runtime, PeerBrowseCursorCodec cursors, CancellationToken ct) =>
+        group.MapGet("/directories", (Guid generationId, long? parentId, string? cursor,
+            DaemonRuntime runtime, PeerBrowseCursorCodec cursors, CancellationToken ct, int limit = ServerProtocol.DefaultNestedPageSize) =>
             ReadAsync(runtime, generationId, tree =>
             {
                 long? after = cursor is null ? null : cursors.DecodeRows(cursor,
@@ -20,7 +20,7 @@ internal static class SharingBrowseEndpoints
                 if (after.HasValue && (previous is null || previous.ParentId != parentId))
                     throw new ArgumentException("Invalid directory cursor.");
                 var page = tree.ReadDirectories(parentId, null, false, previous?.DisplayPath, after,
-                    PageSize(limit, ServerProtocol.DefaultNestedPageSize), ct);
+                    UserBrowseEndpoints.PageSize(limit), ct);
                 return Results.Ok(new PageDto<BrowseDirectoryEntryDto>(
                     page.Items.Select(UserBrowseDtoMapper.ToDto).ToArray(), page.NextId is { } id
                         ? cursors.EncodeRows(PeerBrowseCursorKind.Directories, generationId, parentId, false, null, id) : null));
@@ -31,7 +31,7 @@ internal static class SharingBrowseEndpoints
             .Produces<ApiErrorDto>(400).Produces<ApiErrorDto>(409).Produces<ApiErrorDto>(503);
 
         group.MapGet("/directories/{directoryId:long}/files", (Guid generationId, long directoryId,
-            string? cursor, int? limit, DaemonRuntime runtime, PeerBrowseCursorCodec cursors, CancellationToken ct) =>
+            string? cursor, DaemonRuntime runtime, PeerBrowseCursorCodec cursors, CancellationToken ct, int limit = ServerProtocol.DefaultPageSize) =>
             ReadAsync(runtime, generationId, tree =>
             {
                 if (tree.DirectoryEntry(directoryId) is null)
@@ -42,7 +42,7 @@ internal static class SharingBrowseEndpoints
                 if (after.HasValue && (previous is null || previous.DirectoryId != directoryId))
                     throw new ArgumentException("Invalid file cursor.");
                 var page = tree.ReadFiles(directoryId, null, previous?.Name, after,
-                    PageSize(limit, ServerProtocol.DefaultPageSize), ct);
+                    UserBrowseEndpoints.PageSize(limit), ct);
                 return Results.Ok(new PageDto<BrowseFileEntryDto>(page.Items.Select(UserBrowseDtoMapper.ToDto).ToArray(),
                     page.NextId is { } id
                         ? cursors.EncodeRows(PeerBrowseCursorKind.Files, generationId, directoryId, false, null, id) : null));
@@ -52,8 +52,8 @@ internal static class SharingBrowseEndpoints
             .Produces<PageDto<BrowseFileEntryDto>>()
             .Produces<ApiErrorDto>(400).Produces<ApiErrorDto>(404).Produces<ApiErrorDto>(409).Produces<ApiErrorDto>(503);
 
-        group.MapGet("/search", (Guid generationId, string query, string? cursor, int? limit,
-            DaemonRuntime runtime, PeerBrowseCursorCodec cursors, CancellationToken ct) =>
+        group.MapGet("/search", (Guid generationId, string query, string? cursor,
+            DaemonRuntime runtime, PeerBrowseCursorCodec cursors, CancellationToken ct, int limit = ServerProtocol.DefaultNestedPageSize) =>
             ReadAsync(runtime, generationId, tree =>
             {
                 string normalized = query.Trim();
@@ -62,7 +62,7 @@ internal static class SharingBrowseEndpoints
                 string? key = after is null ? null : tree.SearchSortKey(after.Kind, after.EntryId);
                 if (after is not null && key is null) throw new ArgumentException("Invalid filter cursor.");
                 var page = tree.Search(normalized, key, after?.Kind, after?.EntryId,
-                    PageSize(limit, ServerProtocol.DefaultNestedPageSize), ct);
+                    UserBrowseEndpoints.PageSize(limit), ct);
                 return Results.Ok(new BrowseSearchPageDto(generationId, 1, normalized,
                     page.Items.Select(UserBrowseDtoMapper.ToDto).ToArray(), page.PublicMatchingFileCount,
                     page.PublicMatchingBytes, page.LockedMatchingFileCount, page.LockedMatchingBytes,
@@ -72,13 +72,6 @@ internal static class SharingBrowseEndpoints
             .WithSummary("Searches the files and folders this daemon shares.")
             .Produces<BrowseSearchPageDto>()
             .Produces<ApiErrorDto>(400).Produces<ApiErrorDto>(409).Produces<ApiErrorDto>(503);
-    }
-
-    private static int PageSize(int? requested, int fallback)
-    {
-        int size = requested ?? fallback;
-        if (size <= 0) throw new ArgumentException("Page size must be positive.");
-        return size;
     }
 
     private static async Task<IResult> ReadAsync(DaemonRuntime runtime, Guid generation,

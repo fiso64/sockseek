@@ -78,6 +78,7 @@ internal static class ApiDocument
         // Search views.
         ["sortOrder"] = "How to order the rows. Left out, the view's own order.",
         ["firstWithFile"] = "The ref of a file whose folder to list before the others.",
+        ["includeFiles"] = "false leaves out each folder's initialFiles, for a much smaller answer.",
         ["previousTo"] = "Read only the option before this one, by its ref.",
         ["nextTo"] = "Read only the option after this one, by its ref.",
         ["afterRevision"] = "The revision the client has. A newer one is reported as new.",

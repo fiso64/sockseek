@@ -22,14 +22,14 @@ internal static class TransferEndpoints
             string? filterText,
             bool? includeRemoved,
             string? cursor,
-            int? limit,
             ClaimsPrincipal user,
-            CancellationToken cancellationToken) =>
+            CancellationToken cancellationToken,
+            int limit = ServerProtocol.DefaultPageSize) =>
         {
             if (jobId is null && !ApiKeyScopes.Has(user, ApiKeyScope.Downloads))
                 return ApiKeyScopes.Refuse("This API key can only list the transfers of one job, by jobId.");
             var page = await transfers.GetTransfersAsync(new(
-                Cursor: cursor, Limit: limit ?? ServerProtocol.DefaultPageSize,
+                Cursor: cursor, Limit: limit,
                 JobId: jobId, WorkflowId: workflowId, Direction: direction, Phases: phase, TerminalOutcome: terminalOutcome, Username: username,
                 IncludeRemoved: includeRemoved ?? false, GroupRef: groupRef, FilterText: filterText),
                 cancellationToken);
@@ -224,12 +224,12 @@ internal static class TransferEndpoints
         app.MapGet("/api/transfers/{transferId:guid}/attempts", async (
             Guid transferId,
             int? cursor,
-            int? limit,
             TransferReadService transfers,
-            CancellationToken cancellationToken) =>
+            CancellationToken cancellationToken,
+            int limit = ServerProtocol.DefaultPageSize) =>
         {
             var page = await transfers.GetTransferAttemptsAsync(
-                transferId, cursor ?? 0, limit ?? ServerProtocol.DefaultPageSize, cancellationToken);
+                transferId, cursor ?? 0, limit, cancellationToken);
             return page != null
                 ? Results.Ok(new PageDto<TransferAttemptHistoryDto>(page.Items,
                     page.NextAttemptNumber?.ToString(System.Globalization.CultureInfo.InvariantCulture)))

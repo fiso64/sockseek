@@ -307,12 +307,13 @@ internal static class SearchViewEndpoints
         SearchViewCoordinator coordinator,
         CancellationToken cancellationToken,
         string? cursor,
-        int? limit,
         SearchViewSortOrder? sortOrder,
-        string? firstWithFile)
+        string? firstWithFile,
+        bool includeFiles = true,
+        int limit = ServerProtocol.DefaultNestedPageSize)
     {
         if (Latest(coordinator, viewId, revision, cancellationToken) is not { } at) return NotFound();
-        SearchViewPageDto<SearchViewDirectoryDto>? page = coordinator.GetDirectories(viewId, at, cursor, limit ?? ServerProtocol.DefaultNestedPageSize, sortOrder, firstWithFile, cancellationToken);
+        SearchViewPageDto<SearchViewDirectoryDto>? page = coordinator.GetDirectories(viewId, at, cursor, limit, sortOrder, firstWithFile, includeFiles, cancellationToken);
         return page == null
             ? NotFound("The search view directory revision was not found.")
             : Results.Ok(page);
@@ -325,10 +326,10 @@ internal static class SearchViewEndpoints
         SearchViewCoordinator coordinator,
         CancellationToken cancellationToken,
         string? cursor,
-        int? limit)
+        int limit = ServerProtocol.DefaultPageSize)
     {
         if (Latest(coordinator, viewId, revision, cancellationToken) is not { } at) return NotFound();
-        SearchViewDirectoryFilePageDto? page = coordinator.GetDirectoryFiles(viewId, directoryRef, at, cursor, limit ?? ServerProtocol.DefaultPageSize, cancellationToken);
+        SearchViewDirectoryFilePageDto? page = coordinator.GetDirectoryFiles(viewId, directoryRef, at, cursor, limit, cancellationToken);
         return page == null
             ? NotFound("The search view directory revision was not found.")
             : Results.Ok(page);
@@ -355,10 +356,10 @@ internal static class SearchViewEndpoints
         SearchViewCoordinator coordinator,
         CancellationToken cancellationToken,
         string? cursor,
-        int? limit)
+        int limit = ServerProtocol.DefaultPageSize)
     {
         if (Latest(coordinator, viewId, revision, cancellationToken) is not { } at) return NotFound();
-        SearchViewPageDto<SearchViewTrackGroupDto>? page = coordinator.GetTrackGroups(viewId, at, cursor, limit ?? ServerProtocol.DefaultPageSize, cancellationToken);
+        SearchViewPageDto<SearchViewTrackGroupDto>? page = coordinator.GetTrackGroups(viewId, at, cursor, limit, cancellationToken);
         return page == null
             ? NotFound("The track-group revision was not found.")
             : Results.Ok(page);
@@ -371,28 +372,29 @@ internal static class SearchViewEndpoints
         SearchViewCoordinator coordinator,
         CancellationToken cancellationToken,
         string? cursor,
-        int? limit,
         string? filterText,
         string? previousTo,
-        string? nextTo)
+        string? nextTo,
+        int limit = ServerProtocol.DefaultPageSize)
     {
         if (Latest(coordinator, viewId, revision, cancellationToken) is not { } at) return NotFound();
-        SearchViewTrackGroupOptionPageDto? page = coordinator.GetTrackGroupOptions(viewId, groupRef, at, cursor, limit ?? ServerProtocol.DefaultPageSize, cancellationToken, new(filterText, previousTo, nextTo));
+        SearchViewTrackGroupOptionPageDto? page = coordinator.GetTrackGroupOptions(viewId, groupRef, at, cursor, limit, cancellationToken, new(filterText, previousTo, nextTo));
         return page == null
             ? NotFound("The track group revision was not found.")
             : Results.Ok(page);
     }
 
+    // The limit is not last: ASP.NET mixes up endpoints whose parameters differ only in a default, here from GetTrackGroups.
     private static async Task<IResult> GetAlbumGroups(
         Guid viewId,
         long? revision,
         SearchViewCoordinator coordinator,
-        CancellationToken cancellationToken,
         string? cursor,
-        int? limit)
+        int limit = ServerProtocol.DefaultNestedPageSize,
+        CancellationToken cancellationToken = default)
     {
         if (Latest(coordinator, viewId, revision, cancellationToken) is not { } at) return NotFound();
-        SearchViewPageDto<SearchViewAlbumGroupDto>? page = coordinator.GetAlbumGroups(viewId, at, cursor, limit ?? ServerProtocol.DefaultNestedPageSize, cancellationToken);
+        SearchViewPageDto<SearchViewAlbumGroupDto>? page = coordinator.GetAlbumGroups(viewId, at, cursor, limit, cancellationToken);
         return page == null
             ? NotFound("The album-group revision was not found.")
             : Results.Ok(page);
@@ -403,15 +405,15 @@ internal static class SearchViewEndpoints
         string groupRef,
         long? revision,
         SearchViewCoordinator coordinator,
-        CancellationToken cancellationToken,
         string? cursor,
-        int? limit,
         string? filterText,
         string? previousTo,
-        string? nextTo)
+        string? nextTo,
+        int limit = ServerProtocol.DefaultNestedPageSize,
+        CancellationToken cancellationToken = default)
     {
         if (Latest(coordinator, viewId, revision, cancellationToken) is not { } at) return NotFound();
-        SearchViewAlbumGroupOptionPageDto? page = coordinator.GetAlbumGroupOptions(viewId, groupRef, at, cursor, limit ?? ServerProtocol.DefaultNestedPageSize, cancellationToken, new(filterText, previousTo, nextTo));
+        SearchViewAlbumGroupOptionPageDto? page = coordinator.GetAlbumGroupOptions(viewId, groupRef, at, cursor, limit, cancellationToken, new(filterText, previousTo, nextTo));
         return page == null
             ? NotFound("The album group revision was not found.")
             : Results.Ok(page);
@@ -446,11 +448,11 @@ internal static class SearchViewEndpoints
         SearchViewCoordinator coordinator,
         CancellationToken cancellationToken,
         string? cursor,
-        int? limit,
-        SearchViewSortOrder? sortOrder)
+        SearchViewSortOrder? sortOrder,
+        int limit = ServerProtocol.DefaultPageSize)
     {
         if (Latest(coordinator, viewId, revision, cancellationToken) is not { } at) return NotFound();
-        SearchViewPageDto<SearchViewFileDto>? page = coordinator.GetFiles(viewId, at, cursor, limit ?? ServerProtocol.DefaultPageSize, sortOrder, cancellationToken: cancellationToken);
+        SearchViewPageDto<SearchViewFileDto>? page = coordinator.GetFiles(viewId, at, cursor, limit, sortOrder, cancellationToken: cancellationToken);
         return page == null ? NotFound("The search view revision was not found.") : Results.Ok(page);
     }
 

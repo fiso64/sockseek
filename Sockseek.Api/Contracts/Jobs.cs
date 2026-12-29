@@ -38,7 +38,7 @@ public sealed record JobListUpdateDto(
     IReadOnlyList<JobSummaryDto>? LinkedResults = null);
 
 /// <summary>Fields that identify and label a job and normally remain stable.</summary>
-/// <param name="DisplayId">A short number for people, unique within the workflow.</param>
+/// <param name="DisplayId">A short number for people, unique within the workflow. 0 for an API key with only the scope Manual.</param>
 /// <param name="WorkflowId">The client session the job belongs to; see the experimental Workflows endpoints.</param>
 /// <param name="SubmissionId">The accepted request the job belongs to, which history keeps and deletes as one;
 /// null only for a job not yet submitted.</param>

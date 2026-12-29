@@ -4,6 +4,7 @@ response-property-one-of-added info
 response-body-one-of-added info
 response-property-any-of-added info
 response-body-any-of-added info
+api-security-scope-added info
 response-optional-property-removed err
 response-property-enum-value-removed err
 response-mediatype-enum-value-removed err

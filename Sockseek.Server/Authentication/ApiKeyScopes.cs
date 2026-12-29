@@ -219,10 +219,10 @@ internal static class ApiKeyScopes
         _ => result,
     };
 
-    // Failure messages can hold local paths; the reason stays.
+    // Failure messages can hold local paths; the reason stays. The number counts the jobs of everyone.
     private static JobSummaryDto WithoutPrivate(JobSummaryDto job) => job with
     {
-        Display = job.Display with { AppliedProfiles = [] },
+        Display = job.Display with { DisplayId = 0, AppliedProfiles = [] },
         Lifecycle = job.Lifecycle with { FailureMessage = null, HasFailureDetail = false },
     };
 

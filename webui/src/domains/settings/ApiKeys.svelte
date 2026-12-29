@@ -15,7 +15,7 @@
   type Scope = Schema<'ApiKeyScope'>;
   /** `includes` are the scopes one makes pointless to turn on beside it. */
   const scopes: Record<Scope, { name: string; about: string; includes?: Scope[] }> = {
-    Manual: { name: 'Manual search and download', about: 'Search, and download files chosen from the results.' },
+    Manual: { name: 'Manual search and download', about: 'Search, and download files chosen from the results. Paths on the server are hidden.' },
     Downloads: { name: 'All downloads and library', about: 'Automatic downloads, history, wishlists, shares and users. Shows what you already have.', includes: ['Manual'] },
     Chat: { name: 'Chat', about: 'Chats, rooms and notifications.' },
     Lidarr: { name: 'Lidarr', about: 'The Lidarr integration.' },

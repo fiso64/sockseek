@@ -33,7 +33,8 @@ internal static class AuthSetup
                 [ApiKeyScheme] = new OpenApiSecurityScheme
                 {
                     Type = SecuritySchemeType.ApiKey, In = ParameterLocation.Header, Name = ApiKeyHeader,
-                    Description = "An API key. Explicit invalid keys never fall back to cookies.",
+                    Description = "An API key, which needs the scope that the endpoint names, if any. Full opens every endpoint, and Downloads also those of Manual. "
+                        + "Explicit invalid keys never fall back to cookies.",
                 },
                 [CookieScheme] = new OpenApiSecurityScheme
                 {
@@ -46,9 +47,12 @@ internal static class AuthSetup
         options.AddOperationTransformer((operation, context, _) =>
         {
             bool anonymous = context.Description.ActionDescriptor.EndpointMetadata.OfType<IAllowAnonymous>().Any();
+            var scopes = ApiKeyScopes.Needed(context.Description.ActionDescriptor.EndpointMetadata).Scopes;
+            // One of these is enough. An empty one is for any key.
+            List<string>[] keys = scopes.Count == Enum.GetValues<ApiKeyScope>().Length ? [[]] : [.. scopes.Select(scope => new List<string> { scope.ToString() })];
             operation.Security = anonymous ? [] :
             [
-                new() { [new OpenApiSecuritySchemeReference(ApiKeyScheme, context.Document)] = [] },
+                .. keys.Select(key => new OpenApiSecurityRequirement { [new OpenApiSecuritySchemeReference(ApiKeyScheme, context.Document)] = key }),
                 new() { [new OpenApiSecuritySchemeReference(CookieScheme, context.Document)] = [] },
             ];
             if (!anonymous)

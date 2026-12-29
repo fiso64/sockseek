@@ -247,6 +247,8 @@ public sealed class AuthenticationTests
                 view = (await http.GetFromJsonAsync<SearchViewUpdateDto>(
                     $"/api/search-views/{view.ViewId}/updates?afterRevision={view.Revision}&waitForChange=true", SockseekApiJson.CreateSerializerOptions()))!.Summary;
             var folder = (await limited.GetSearchViewDirectoriesAsync(view.ViewId, view.Revision))!.Items.Single();
+            Assert.IsNotNull(folder.InitialFiles);
+            Assert.DoesNotContain("initialFiles", await http.GetStringAsync($"/api/search-views/{view.ViewId}/directories?includeFiles=false"));
             var pick = new JobResultSelectionDto(Folder: new(folder.Username, folder.FolderPath));
             await Refused(() => limited.StartDownloadsAsync(searched.JobId, pick with { Options = new(DownloadSettings: command) }));
 
@@ -260,6 +262,7 @@ public sealed class AuthenticationTests
                 string answer = await EndedAsync(http, download.JobId) + await http.GetStringAsync($"/api/transfers?jobId={download.JobId}");
                 StringAssert.Contains(answer, "01 Artist - Track.mp3");
                 StringAssert.Contains(answer, "\"terminalOutcome\":\"Succeeded\"");
+                StringAssert.Contains(answer, "\"displayId\":0,", "The number would tell how many jobs others started.");
                 foreach (string hint in new[] { directory, "(2)", "Skipped", "AlreadyExists" })
                     Assert.DoesNotContain(hint, answer);
                 StringAssert.Contains(await EndedAsync(operatorHttp, download.JobId), selection == file ? "01 Artist - Track (2).mp3" : output);

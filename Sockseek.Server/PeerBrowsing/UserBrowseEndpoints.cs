@@ -207,16 +207,16 @@ internal static class UserBrowseEndpoints
         string? query,
         bool? recursive,
         string? cursor,
-        int? limit,
         DaemonRuntime runtime,
         PeerBrowseCursorCodec cursors,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        int limit = ServerProtocol.DefaultNestedPageSize)
     {
         PeerBrowseService? service = runtime.PeerBrowses;
         if (service is null)
             return Unavailable();
         ValidateQuery(query);
-        int pageSize = PageSize(limit, ServerProtocol.DefaultNestedPageSize);
+        int pageSize = PageSize(limit);
         long? afterId = cursor is null
             ? null
             : cursors.DecodeRows(
@@ -273,16 +273,16 @@ internal static class UserBrowseEndpoints
         long directoryId,
         string? query,
         string? cursor,
-        int? limit,
         DaemonRuntime runtime,
         PeerBrowseCursorCodec cursors,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        int limit = ServerProtocol.DefaultPageSize)
     {
         PeerBrowseService? service = runtime.PeerBrowses;
         if (service is null)
             return Unavailable();
         ValidateQuery(query);
-        int pageSize = PageSize(limit, ServerProtocol.DefaultPageSize);
+        int pageSize = PageSize(limit);
         long? afterId = cursor is null
             ? null
             : cursors.DecodeRows(
@@ -320,16 +320,16 @@ internal static class UserBrowseEndpoints
         Guid browseId,
         string query,
         string? cursor,
-        int? limit,
         DaemonRuntime runtime,
         PeerBrowseCursorCodec cursors,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        int limit = ServerProtocol.DefaultNestedPageSize)
     {
         PeerBrowseService? service = runtime.PeerBrowses;
         if (service is null)
             return Unavailable();
         string normalizedQuery = NormalizeSearchQuery(query);
-        int pageSize = PageSize(limit, ServerProtocol.DefaultNestedPageSize);
+        int pageSize = PageSize(limit);
         PeerBrowseResource? resource = await service.GetAccessibleAsync(
             browseId, cancellationToken).ConfigureAwait(false);
         if (resource is null)
@@ -507,13 +507,8 @@ internal static class UserBrowseEndpoints
                 statusCode: StatusCodes.Status502BadGateway),
         };
 
-    private static int PageSize(int? limit, int defaultValue)
-    {
-        int value = limit ?? defaultValue;
-        if (value < 1)
-            throw new ArgumentOutOfRangeException(nameof(limit), "Page size must be positive.");
-        return value;
-    }
+    internal static int PageSize(int limit)
+        => limit > 0 ? limit : throw new ArgumentOutOfRangeException(nameof(limit), "Page size must be positive.");
 
     private static void ValidateQuery(string? query)
     {

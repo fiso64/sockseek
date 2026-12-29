@@ -70,14 +70,14 @@ internal static class ChatEndpoints
         app.MapGet("/api/chat/conversations", async (
             bool? unread,
             string? cursor,
-            int? limit,
             DaemonRuntime runtime,
-            CancellationToken cancellationToken) =>
+            CancellationToken cancellationToken,
+            int limit = ServerProtocol.DefaultPageSize) =>
         {
             return await WithChatAsync(runtime, async chat =>
             {
                 var page = await chat.GetConversationsAsync(
-                    unread, cursor, limit ?? ServerProtocol.DefaultPageSize, cancellationToken);
+                    unread, cursor, limit, cancellationToken);
                 return Results.Ok(new PageDto<ConversationSummaryDto>(
                     page.Items.Select(chat.MapConversation).ToArray(), page.NextCursor));
             });
@@ -146,16 +146,16 @@ internal static class ChatEndpoints
         app.MapGet("/api/chat/conversations/{conversationId:guid}/messages", async (
             Guid conversationId,
             string? cursor,
-            int? limit,
             DaemonRuntime runtime,
-            CancellationToken cancellationToken) =>
+            CancellationToken cancellationToken,
+            int limit = ServerProtocol.DefaultPageSize) =>
         {
             return await WithChatAsync(runtime, async chat =>
             {
                 if (await chat.GetConversationAsync(conversationId, cancellationToken) is null)
                     return ChatNotFound("The conversation was not found.");
                 var page = await chat.GetMessagesAsync(
-                    conversationId, cursor, limit ?? ServerProtocol.DefaultPageSize, cancellationToken);
+                    conversationId, cursor, limit, cancellationToken);
                 return Results.Ok(new PageDto<ChatMessageDto>(
                     page.Items.Select(ChatDtoMapper.ToDto).ToArray(), page.NextCursor));
             });
@@ -225,15 +225,15 @@ internal static class ChatEndpoints
         app.MapGet("/api/chat/rooms/available", async (
             ChatRoomKind? kind,
             string? cursor,
-            int? limit,
             bool? refresh,
             DaemonRuntime runtime,
-            CancellationToken cancellationToken) =>
+            CancellationToken cancellationToken,
+            int limit = ServerProtocol.DefaultPageSize) =>
         {
             return await WithChatAsync(runtime, async chat =>
             {
                 return Results.Ok(await chat.Rooms.GetAvailableRoomsAsync(
-                    kind, cursor, limit ?? ServerProtocol.DefaultPageSize, refresh == true, cancellationToken));
+                    kind, cursor, limit, refresh == true, cancellationToken));
             });
         })
             .WithName("listAvailableChatRooms")
@@ -245,14 +245,14 @@ internal static class ChatEndpoints
         app.MapGet("/api/chat/rooms", async (
             ChatRoomFilter? state,
             string? cursor,
-            int? limit,
             DaemonRuntime runtime,
-            CancellationToken cancellationToken) =>
+            CancellationToken cancellationToken,
+            int limit = ServerProtocol.DefaultPageSize) =>
         {
             return await WithChatAsync(runtime, async chat =>
             {
                 return Results.Ok(await chat.Rooms.GetRoomSummariesAsync(
-                    state, cursor, limit ?? ServerProtocol.DefaultPageSize, cancellationToken));
+                    state, cursor, limit, cancellationToken));
             });
         })
             .WithName("listChatRooms")
@@ -314,16 +314,16 @@ internal static class ChatEndpoints
         app.MapGet("/api/chat/rooms/{roomId:guid}/messages", async (
             Guid roomId,
             string? cursor,
-            int? limit,
             DaemonRuntime runtime,
-            CancellationToken cancellationToken) =>
+            CancellationToken cancellationToken,
+            int limit = ServerProtocol.DefaultPageSize) =>
         {
             return await WithChatAsync(runtime, async chat =>
             {
                 if (await chat.Rooms.GetRoomSummaryAsync(roomId, cancellationToken) is null)
                     return ChatNotFound("The room was not found.");
                 var page = await chat.GetMessagesAsync(
-                    roomId, cursor, limit ?? ServerProtocol.DefaultPageSize, cancellationToken);
+                    roomId, cursor, limit, cancellationToken);
                 return Results.Ok(new PageDto<ChatMessageDto>(
                     page.Items.Select(ChatDtoMapper.ToDto).ToArray(), page.NextCursor));
             });
@@ -374,15 +374,15 @@ internal static class ChatEndpoints
         app.MapGet("/api/chat/rooms/{roomId:guid}/members", async (
             Guid roomId,
             string? cursor,
-            int? limit,
             long? revision,
             DaemonRuntime runtime,
-            CancellationToken cancellationToken) =>
+            CancellationToken cancellationToken,
+            int limit = ServerProtocol.DefaultPageSize) =>
         {
             return await WithChatAsync(runtime, async chat =>
             {
                 return Results.Ok(await chat.Rooms.GetRoomMembersAsync(
-                    roomId, cursor, limit ?? ServerProtocol.DefaultPageSize, revision, cancellationToken));
+                    roomId, cursor, limit, revision, cancellationToken));
             });
         })
             .WithName("listChatRoomMembers")
@@ -430,14 +430,14 @@ internal static class ChatEndpoints
             bool? unread,
             UserNotificationKind? kind,
             string? cursor,
-            int? limit,
             DaemonRuntime runtime,
-            CancellationToken cancellationToken) =>
+            CancellationToken cancellationToken,
+            int limit = ServerProtocol.DefaultPageSize) =>
         {
             return await WithChatAsync(runtime, async chat =>
             {
                 var page = await chat.GetNotificationsAsync(
-                    unread, kind, cursor, limit ?? ServerProtocol.DefaultPageSize, cancellationToken);
+                    unread, kind, cursor, limit, cancellationToken);
                 return Results.Ok(new PageDto<UserNotificationDto>(
                     page.Items.Select(ChatDtoMapper.ToDto).ToArray(), page.NextCursor));
             });
