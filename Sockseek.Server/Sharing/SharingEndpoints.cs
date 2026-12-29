@@ -4,7 +4,7 @@ namespace Sockseek.Server;
 
 internal static class SharingEndpoints
 {
-    public static void Map(WebApplication app)
+    public static void Map(IEndpointRouteBuilder app)
     {
         SharingBrowseEndpoints.Map(app);
         app.MapGet("/api/sharing", (DaemonRuntime runtime) =>

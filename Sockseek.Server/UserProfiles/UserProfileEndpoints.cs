@@ -7,7 +7,7 @@ namespace Sockseek.Server.UserProfiles;
 
 internal static class UserProfileEndpoints
 {
-    public static void Map(WebApplication app)
+    public static void Map(IEndpointRouteBuilder app)
     {
         app.MapGet("/api/users/{username}/profile", GetProfileAsync)
             .WithName("getUserProfile")

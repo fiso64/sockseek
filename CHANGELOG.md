@@ -12,6 +12,14 @@ Notable changes in each Sockseek release. The format follows [Keep a Changelog](
 
 ## [Unreleased]
 
+### Added
+
+- API keys can be limited by scope (manual search and download only, all downloads and library, chat, Lidarr, full access). Existing keys keep full access. See [key scopes](https://fiso64.github.io/sockseek/reference/api#key-scopes).
+
+### Fixed
+
+- A `regex` that takes very long on a name now fails that download, instead of holding up all others.
+
 ## [4.1.0] - 2026-12-29
 
 Before updating, remove `skip-music-dir` and `skip-match` from your config file if you use them, or Sockseek won't start. See Removed below.

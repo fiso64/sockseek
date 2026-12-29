@@ -1,17 +1,25 @@
 using System.Net;
+using System.Reflection;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Sockseek.Api;
+using Sockseek.Core.Chat;
 using Sockseek.Core.Settings;
 using Sockseek.Server.Authentication;
 using Sockseek.Server.Persistence;
@@ -198,6 +206,337 @@ public sealed class AuthenticationTests
             finally { await restarted.StopAsync(); }
         }
         finally { await app.StopAsync(); Directory.Delete(directory, true); }
+    }
+
+    [TestMethod]
+    public async Task ManualKey_SearchesAndDownloadsFromItsResults_AndLearnsNothingElse()
+    {
+        string directory = Directory.CreateTempSubdirectory("sockseek-manual-key-").FullName;
+        await using var app = CreateLibraryHost(directory);
+        try
+        {
+            await app.StartAsync();
+            using var operatorHttp = await TestServerHost.CreateHttpClientAsync(app);
+            var full = new SockseekApiClient(operatorHttp);
+            var created = await full.CreateApiKeyAsync("Script", [ApiKeyScope.Manual]);
+            using var http = SockseekApiClient.CreateHttpClient(app.Urls.Single(), created.Secret);
+            var limited = new SockseekApiClient(http);
+
+            foreach (string path in new[] { "/api/jobs", "/api/transfers", "/api/transfers?jobId=", "/api/server/status", "/api/settings", "/api/auth/keys", "/api/daemon/snapshot" })
+                Assert.AreEqual(HttpStatusCode.Forbidden, (await http.GetAsync(path)).StatusCode, path);
+            Assert.AreEqual(HttpStatusCode.Forbidden, (await http.PostAsync("/api/events/negotiate?negotiateVersion=1", null)).StatusCode);
+
+            async Task Refused(Func<Task> request)
+                => Assert.AreEqual(HttpStatusCode.Forbidden, (await Assert.ThrowsExactlyAsync<SockseekApiRequestException>(request)).StatusCode);
+            var query = new AlbumQueryDto("Artist", "Album");
+            var command = new DownloadSettingsPatchDto(Output: new(OnComplete: new(Append: ["true"])));
+            var search = new AlbumSearchJobDraftDto(query);
+            await Refused(() => limited.SubmitJobAsync(new AlbumJobDraftDto(query)));
+            await Refused(() => limited.SubmitJobAsync(new ExtractJobDraftDto("/etc/passwd")));
+            await Refused(() => limited.SubmitJobAsync(search with { DownloadSettings = command }));
+            await Refused(() => limited.SubmitJobAsync(search, new(DownloadSettings: command)));
+            await Refused(() => limited.SubmitJobAsync(search, new(OutputParentDir: directory)));
+            await Refused(() => limited.SubmitJobAsync(search, new(ProfileNames: ["any"])));
+            await Refused(() => limited.SubmitJobAsync(new JobListJobDraftDto(null, [search, new AlbumJobDraftDto(query)])));
+
+            var searched = await limited.SubmitJobAsync(search, new(DownloadSettings: new(Search: new(NecessaryCond: new(Formats: new(Replace: ["mp3"]))))));
+            await EndedAsync(http, searched.JobId);
+            await Refused(() => limited.CreateSearchViewAsync(searched.JobId, new(ProfileNames: ["any"])));
+            var view = await limited.CreateSearchViewAsync(searched.JobId, new(SearchViewProjectionKind.AlbumDirectories));
+            while (!view.IsComplete)
+                view = (await http.GetFromJsonAsync<SearchViewUpdateDto>(
+                    $"/api/search-views/{view.ViewId}/updates?afterRevision={view.Revision}&waitForChange=true", SockseekApiJson.CreateSerializerOptions()))!.Summary;
+            var folder = (await limited.GetSearchViewDirectoriesAsync(view.ViewId, view.Revision))!.Items.Single();
+            var pick = new JobResultSelectionDto(Folder: new(folder.Username, folder.FolderPath));
+            await Refused(() => limited.StartDownloadsAsync(searched.JobId, pick with { Options = new(DownloadSettings: command) }));
+
+            // The operator already has another file of that name, and has the album once it is picked again.
+            string output = Directory.CreateDirectory(Path.Combine(directory, "output")).FullName;
+            await File.WriteAllTextAsync(Path.Combine(output, "01 Artist - Track.mp3"), "another");
+            var file = new JobResultSelectionDto(Files: [new(folder.Username, folder.BestChild.Filename)]);
+            foreach (var selection in new[] { file, pick, pick })
+            {
+                var download = (await limited.StartDownloadsAsync(searched.JobId, selection))!.Single();
+                string answer = await EndedAsync(http, download.JobId) + await http.GetStringAsync($"/api/transfers?jobId={download.JobId}");
+                StringAssert.Contains(answer, "01 Artist - Track.mp3");
+                StringAssert.Contains(answer, "\"terminalOutcome\":\"Succeeded\"");
+                foreach (string hint in new[] { directory, "(2)", "Skipped", "AlreadyExists" })
+                    Assert.DoesNotContain(hint, answer);
+                StringAssert.Contains(await EndedAsync(operatorHttp, download.JobId), selection == file ? "01 Artist - Track (2).mp3" : output);
+            }
+        }
+        finally { await app.StopAsync(); Directory.Delete(directory, true); }
+    }
+
+    [TestMethod]
+    public async Task DownloadsKey_RunsAutomaticDownloads_ButNoCommandsOrFilesElsewhere()
+    {
+        string directory = Directory.CreateTempSubdirectory("sockseek-downloads-key-").FullName;
+        await using var app = CreateLibraryHost(directory);
+        try
+        {
+            await app.StartAsync();
+            using var operatorHttp = await TestServerHost.CreateHttpClientAsync(app);
+            var created = await new SockseekApiClient(operatorHttp).CreateApiKeyAsync("Laptop CLI", [ApiKeyScope.Downloads]);
+            using var http = SockseekApiClient.CreateHttpClient(app.Urls.Single(), created.Secret);
+            var api = new SockseekApiClient(http);
+            var album = new AlbumJobDraftDto(new AlbumQueryDto("Artist", "Album"));
+
+            var refused = new List<Func<Task>>
+            {
+                () => api.SubmitJobAsync(album, new(OutputParentDir: directory)),
+                () => api.SubmitJobAsync(album, new(OutputParentDir: "")),
+                () => api.SubmitJobAsync(new ExtractJobDraftDto("/etc/passwd")),
+                () => api.SubmitJobAsync(new ExtractJobDraftDto("music.csv")),
+                () => api.SubmitJobAsync(new ExtractJobDraftDto("music", ServerInputType.List)),
+                () => api.SubmitJobAsync(new ExtractJobDraftDto(ArtifactId: "any", Input: "list.txt")),
+                () => api.CreateWishlistAsync(new WishlistSettingsDto("Exported", ExportPath: Path.Combine(directory, "export.txt"))),
+            };
+            foreach (string list in new[] { "Artist - Album\r\na:\"/srv/music.csv\"  format=mp3", "\"unclosed\nmusic.csv", "\uFEFF~/list", "\"/srv/a\fb.csv\"" })
+                refused.Add(() => api.SubmitJobAsync(new ExtractJobDraftDto("list.txt", ServerInputType.List, InputText: list)));
+            foreach (string path in new[] { directory, "../elsewhere", "inside/../../elsewhere", "~/music", "{configdir}/music" })
+                foreach (var output in new OutputSettingsPatchDto[] { new(ParentDir: path), new(M3uFilePath: path), new(IndexFilePath: path), new(IncompleteAlbumAction: new(Path: path)) })
+                    refused.Add(() => api.SubmitJobAsync(album, new(DownloadSettings: new(Output: output))));
+            foreach (var settings in new DownloadSettingsPatchDto[]
+            {
+                new(Output: new(OnComplete: new(Append: ["true"]))), new(YtDlp: new(YtdlpArgument: "--exec true")),
+                new(Bandcamp: new(HtmlFromFile: "page.html")), new(Extraction: new(Input: "music.csv")),
+                new(Extraction: new(RemoveTracksFromSource: true)),
+            })
+            {
+                refused.Add(() => api.SubmitJobAsync(album, new(DownloadSettings: settings)));
+                refused.Add(() => api.SubmitJobAsync(new JobListJobDraftDto(null, [album with { DownloadSettings = settings }])));
+                refused.Add(() => api.CreateWishlistAsync(new WishlistSettingsDto("Commands", DownloadSettings: settings)));
+            }
+            foreach (var request in refused)
+                Assert.AreEqual(HttpStatusCode.Forbidden, (await Assert.ThrowsExactlyAsync<SockseekApiRequestException>(request)).StatusCode);
+            var run = await api.SubmitJobAsync(new ExtractJobDraftDto("list.txt", ServerInputType.List, InputText: "Artist - Album"),
+                new(DownloadSettings: new(Output: new(ParentDir: "inside"))));
+            await EndedAsync(http, run.JobId);
+            var download = (await api.GetJobDetailAsync(run.JobId))!.Summary.Relationships.ResultJobId!.Value;
+            StringAssert.Contains(await EndedAsync(http, download), "\"terminalOutcome\":\"Succeeded\"");
+            Assert.HasCount(1, Directory.GetFiles(Path.Combine(directory, "output", "inside"), "*.mp3", SearchOption.AllDirectories));
+
+            // What it may not set it is not shown either, like credentials, and a wishlist or item it saves keeps that.
+            var full = new SockseekApiClient(operatorHttp);
+            var restricted = new DownloadSettingsPatchDto(
+                Output: new(ParentDir: Path.Combine(directory, "elsewhere"), NameFormat: "{title}", OnComplete: new(Append: ["-- true"])), YtDlp: new(YtdlpArgument: "--verbose"), YouTube: new(ApiKey: "a key"));
+            string export = Path.Combine(directory, "export.txt");
+            var wishlist = await full.CreateWishlistAsync(new("Mine", Automatic: false, SearchOnAdd: false, DownloadSettings: restricted, ExportPath: export));
+            var item = await full.AddWishlistItemAsync(wishlist.WishlistId, new(album with { DownloadSettings = restricted }));
+            await api.RunWishlistItemAsync(item.ItemId);
+            Guid itemRun = (await full.GetWishlistItemAsync(item.ItemId)).Job!.JobId;
+            var ordinary = await full.SubmitJobAsync(album with { DownloadAgain = true }, new(DownloadSettings: restricted));
+            await EndedAsync(http, itemRun);
+            await EndedAsync(http, ordinary.JobId);
+            foreach (string path in new[] { "wishlists", $"wishlists/{wishlist.WishlistId}", $"wishlists/{wishlist.WishlistId}/items", $"wishlists/items/{item.ItemId}",
+                $"jobs/{itemRun}/rerun-draft", $"jobs/{ordinary.JobId}/rerun-draft" })
+            {
+                Regex hidden = new("onComplete|parentDir|ytdlpArgument|exportPath|apiKey");
+                StringAssert.Matches(await operatorHttp.GetStringAsync("/api/" + path), hidden, path);
+                StringAssert.DoesNotMatch(await http.GetStringAsync("/api/" + path), hidden, path);
+            }
+
+            static DownloadSettingsPatchDto Renaming(DownloadSettingsPatchDto? settings) => settings! with { Output = settings.Output! with { NameFormat = "{artist}" } };
+            void AssertKept(DownloadSettingsPatchDto? stored, string nameFormat) => Assert.AreEqual(
+                (nameFormat, restricted.Output!.ParentDir, "-- true", "--verbose", "a key"),
+                (stored!.Output!.NameFormat, stored.Output.ParentDir, stored.Output.OnComplete!.Append!.Single(), stored.YtDlp!.YtdlpArgument, stored.YouTube!.ApiKey));
+            var shown = (await api.GetWishlistAsync(wishlist.WishlistId)).Settings;
+            await api.UpdateWishlistAsync(wishlist.WishlistId, shown with { Name = "Renamed", DownloadSettings = Renaming(shown.DownloadSettings) });
+            var saved = (await full.GetWishlistAsync(wishlist.WishlistId)).Settings;
+            Assert.AreEqual(("Renamed", export), (saved.Name, saved.ExportPath));
+            AssertKept(saved.DownloadSettings, "{artist}");
+
+            var wanted = (await api.GetWishlistItemAsync(item.ItemId)).Request;
+            await api.UpdateWishlistItemAsync(item.ItemId, wanted with { Job = wanted.Job with { DownloadSettings = Renaming(wanted.Job.DownloadSettings) } });
+            AssertKept((await full.GetWishlistItemAsync(item.ItemId)).Request.Job.DownloadSettings, "{artist}");
+            var draft = await api.GetJobRerunDraftAsync(itemRun);
+            var again = await api.RunJobAgainAsync(itemRun, draft with { DownloadSettings = draft.DownloadSettings! with { Output = new(NameFormat: "{album}") } });
+            await EndedAsync(http, again.JobId);
+            AssertKept((await full.GetWishlistItemAsync(item.ItemId)).Request.Job.DownloadSettings, "{album}");
+
+            // With full access, what is left out is gone.
+            await full.UpdateWishlistAsync(wishlist.WishlistId, saved with { DownloadSettings = null, ExportPath = null });
+            saved = (await full.GetWishlistAsync(wishlist.WishlistId)).Settings;
+            Assert.IsNull(saved.DownloadSettings);
+            Assert.IsNull(saved.ExportPath);
+            Assert.AreEqual(HttpStatusCode.BadRequest, (await Assert.ThrowsExactlyAsync<SockseekApiRequestException>(() =>
+                full.UpdateWishlistAsync(wishlist.WishlistId, saved with { DownloadSettings = new(Csv: new(TimeUnit: "minutes")) }))).StatusCode);
+        }
+        finally { await app.StopAsync(); Directory.Delete(directory, true); }
+    }
+
+    [TestMethod]
+    public async Task KeyScopes_OpenTheirOwnEndpointsAndLiveUpdates()
+    {
+        string directory = Directory.CreateTempSubdirectory("sockseek-key-scopes-").FullName;
+        await using var app = CreateLibraryHost(directory);
+        try
+        {
+            await app.StartAsync();
+            using var operatorHttp = await TestServerHost.CreateHttpClientAsync(app);
+            var full = new SockseekApiClient(operatorHttp);
+            var secrets = new Dictionary<ApiKeyScope, string>();
+            foreach (var scope in new[] { ApiKeyScope.Downloads, ApiKeyScope.Chat, ApiKeyScope.Lidarr })
+                secrets[scope] = (await full.CreateApiKeyAsync(scope.ToString(), [scope])).Secret;
+            Assert.AreEqual(HttpStatusCode.BadRequest, (await Assert.ThrowsExactlyAsync<SockseekApiRequestException>(() => full.CreateApiKeyAsync("None", []))).StatusCode);
+            CollectionAssert.AreEqual(new[] { ApiKeyScope.Downloads, ApiKeyScope.Chat },
+                (await full.CreateApiKeyAsync("Two", [ApiKeyScope.Chat, ApiKeyScope.Downloads, ApiKeyScope.Chat])).Key.Scopes.ToArray());
+
+            using (var http = SockseekApiClient.CreateHttpClient(app.Urls.Single(), secrets[ApiKeyScope.Chat]))
+            {
+                Assert.AreEqual(HttpStatusCode.NotFound, (await http.GetAsync("/api/unknown")).StatusCode);
+                Assert.AreEqual(HttpStatusCode.MethodNotAllowed, (await http.DeleteAsync("/api/settings")).StatusCode);
+            }
+            foreach (var (path, scope) in new[] { ("/api/jobs", ApiKeyScope.Downloads), ("/api/chat", ApiKeyScope.Chat), ("/api/lidarr/api?t=caps", ApiKeyScope.Lidarr), ("/api/settings", ApiKeyScope.Full) })
+                foreach (var (held, secret) in secrets)
+                {
+                    using var http = SockseekApiClient.CreateHttpClient(app.Urls.Single(), secret);
+                    Assert.AreEqual(held != scope, (await http.GetAsync(path)).StatusCode == HttpStatusCode.Forbidden, $"{held} {path}");
+                }
+
+            HubConnection Live(string secret) => new HubConnectionBuilder().WithUrl(
+                $"{app.Urls.Single()}/api/events?liveProtocol={LiveProtocol.Version}", options => options.Headers["X-API-Key"] = secret).Build();
+            var room = StateStreamScopeDto.ChatRoom(Guid.NewGuid());
+            await using var downloads = Live(secrets[ApiKeyScope.Downloads]);
+            await using var everything = Live(await TestServerHost.GetApiKeyAsync(app));
+            // The daemon's stream tells a key without Chat about downloads, not about messages.
+            var store = app.Services.GetRequiredService<EngineSupervisor>().StateStore;
+            var message = new ChatMessageRecord(Guid.NewGuid(), 1, "local", ChatTargetKind.Direct, Guid.NewGuid(), "peer", "peer", "peer", "peer",
+                ChatMessageDirection.Incoming, "a private message", DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, ChatMessageState.Received, null, null, null);
+            var received = new List<Task<string>>();
+            foreach (var connection in new[] { downloads, everything })
+            {
+                // Everything up to the change made below; the daemon's start may still send updates of its own.
+                var updates = new StringBuilder();
+                var changed = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+                connection.On<JsonElement>(LiveProtocol.StateUpdateBatchMethod, update =>
+                {
+                    updates.AppendLine(update.GetRawText());
+                    if (update.GetProperty("state").GetProperty("daemon") is { ValueKind: JsonValueKind.Object } daemon
+                        && daemon.GetProperty("notifications").GetProperty("revision").GetInt64() == 77) changed.TrySetResult(updates.ToString());
+                });
+                await connection.StartAsync();
+                await connection.InvokeAsync(LiveProtocol.SubscribeAllMethod, DaemonStateDetail.Full);
+                received.Add(changed.Task);
+            }
+            store.PublishNotification(new(Guid.NewGuid(), 1, "local", UserNotificationKind.PrivateMessage, message.MessageId, DateTimeOffset.UtcNow, null, message));
+            store.UpdateChatRuntime(store.GetDaemonSnapshot().Daemon!.Chat with { UnreadPrivateMessageCount = 3 }, new(3, 77));
+            string[] batches = await Task.WhenAll(received).WaitAsync(TimeSpan.FromSeconds(10));
+            StringAssert.Contains(batches[1], "a private message");
+            StringAssert.Contains(batches[1], "\"unreadCount\":3");
+            Assert.DoesNotContain("\"unreadCount\":3", batches[0]);
+            Assert.DoesNotContain("a private message", batches[0]);
+            Assert.DoesNotContain("\"unreadPrivateMessageCount\":3", batches[0]);
+            using var downloadsHttp = SockseekApiClient.CreateHttpClient(app.Urls.Single(), secrets[ApiKeyScope.Downloads]);
+            Assert.AreEqual(3, (await full.GetDaemonSnapshotAsync()).Daemon!.Notifications.UnreadCount);
+            Assert.AreEqual(0, (await new SockseekApiClient(downloadsHttp).GetDaemonSnapshotAsync()).Daemon!.Notifications.UnreadCount);
+            await Assert.ThrowsExactlyAsync<HubException>(() => downloads.InvokeAsync(LiveProtocol.SubscribeChatMethod, room));
+            await using var chat = Live(secrets[ApiKeyScope.Chat]);
+            await chat.StartAsync();
+            await chat.InvokeAsync(LiveProtocol.SubscribeChatMethod, room);
+            await Assert.ThrowsExactlyAsync<HubException>(() => chat.InvokeAsync(LiveProtocol.SubscribeAllMethod, DaemonStateDetail.Full));
+            await Assert.ThrowsExactlyAsync<HubException>(async () => { await foreach (var _ in chat.StreamAsync<JsonElement>("ObserveUserPresence", "peer")) { } });
+            await using var lidarr = Live(secrets[ApiKeyScope.Lidarr]);
+            await Assert.ThrowsExactlyAsync<HttpRequestException>(() => lidarr.StartAsync());
+        }
+        finally { await app.StopAsync(); Directory.Delete(directory, true); }
+    }
+
+    [TestMethod]
+    public async Task KeyScopes_NewEndpointsFieldsAndSettingsNeedADecision()
+    {
+        await using var app = CreateHost(null, enabled: false);
+        var endpoints = ((IEndpointRouteBuilder)app).DataSources.SelectMany(source => source.Endpoints).OfType<RouteEndpoint>()
+            .Where(endpoint => endpoint.RoutePattern.RawText!.StartsWith("/api/") && endpoint.Metadata.GetMetadata<IAllowAnonymous>() is null)
+            .ToLookup(endpoint => string.Join(',', ApiKeyScopes.Needed(endpoint.Metadata).Scopes));
+        IEnumerable<string?> Names(string scopes) => endpoints[scopes].Select(endpoint => endpoint.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName ?? endpoint.RoutePattern.RawText);
+        AssertDecided(Names("Manual"), "Opening an endpoint to these keys is a decision about what they may learn.",
+            "submitJob", "getJob", "cancelJob", "downloadJobResults", "listTransfers",
+            "openSearchView", "getSearchView", "getSearchViewUpdates", "releaseSearchView", "listSearchViewFiles",
+            "listSearchViewDirectories", "listSearchViewDirectoryFiles", "retrieveSearchViewDirectory",
+            "listSearchViewTrackGroups", "listSearchViewTrackGroupOptions", "listSearchViewAlbumGroups", "listSearchViewAlbumGroupOptions");
+        AssertDecided(Names("Manual,Downloads,Chat,Lidarr,Full"), "This opens it to every key.", "getServerInfo", "/api/openapi.json");
+        AssertDecided(Names("Full"), "Should another scope open it?",
+            "logOut", "listApiKeys", "createApiKey", "deleteApiKey", "getSettings", "changeSettings", "restartServer", "getServerDiagnostics",
+            "logInToSoulseek", "logOutOfSoulseek", "checkPersistenceIntegrity", "backUpPersistence", "checkpointPersistence",
+            "runPersistenceRetention", "uploadInputArtifact");
+
+        var limited = endpoints.Where(group => group.Key != "Full").SelectMany(group => group).ToArray();
+        var parameters = limited.SelectMany(endpoint => endpoint.Metadata.GetMetadata<MethodInfo>()?.GetParameters() ?? []).ToArray();
+        AssertDecided(parameters.Where(parameter => IsText(parameter.ParameterType)).Select(parameter => "?" + parameter.Name)
+                .Concat(parameters.SelectMany(parameter => PartsOf(parameter.ParameterType)).Where(type => !type.Name.EndsWith("PatchDto"))
+                    .SelectMany(type => type.GetProperties().Where(property => IsText(property.PropertyType)).Select(property => $"{type.Name}.{property.Name}")))
+                .Where(name => !Regex.IsMatch(name, "([.?](username|artist|album|title|query|queryText|filterText|searchHint|cursor|profileNames|text|notes)|refs?)$", RegexOptions.IgnoreCase)),
+            "Can the new text name a file, folder or command? Then ApiKeyScopes has to check it.",
+            "ExtractJobDraftDto.Input", "ExtractJobDraftDto.InputText", "ExtractJobDraftDto.ArtifactId", "SubmissionOptionsDto.OutputParentDir", "WishlistSettingsDto.ExportPath",
+            // Names of what peers share and of lists. Where they are saved is kept inside the download folder.
+            "AlbumFolderRefDto.FolderPath", "DirectoryTransferEntryDto.RelativeDirectoryComponents", "DirectoryTransferPlanDto.DisplayRoot",
+            "FileCandidateRefDto.Filename", "JobListJobDraftDto.Name", "PeerDirectoryRefDto.FolderPath", "PeerFileTargetDto.Extension", "PeerFileTargetDto.Filename",
+            "RemoteDirectoryJobDraftDto.FolderPath", "SearchViewDirectoryPathRuleDto.RelativePath",
+            // These name none.
+            "?archive", "?documentName", "?firstWithFile", "?nextTo", "?offer", "?previousTo", "?q", "?range",
+            "AlbumQueryDto.Uri", "JoinRoomRequestDto.RoomName", "SongQueryDto.Uri", "WishlistSettingsDto.Name");
+        AssertDecided(Settings(typeof(DownloadSettingsPatchDto)), "Can the new setting run a command, or reach files outside the download folder? Then ApiKeyScopes has to refuse it.",
+            "Bandcamp.HtmlFromFile", "Extraction.Input", "Extraction.RemoveTracksFromSource", "Output.IncompleteAlbumAction.Path", "Output.IndexFilePath",
+            "Output.M3uFilePath", "Output.OnComplete", "Output.ParentDir", "YtDlp.YtdlpArgument",
+            // These do not.
+            "Csv.AlbumCol", "Csv.ArtistCol", "Csv.DescCol", "Csv.LengthCol", "Csv.TimeUnit", "Csv.TitleCol", "Csv.TrackCountCol", "Csv.YtIdCol", "Csv.YtParse",
+            "Extraction.Appearances", "Extraction.ClearRequestedMode", "Extraction.InputType", "Extraction.MaxTracks", "Extraction.Offset", "Extraction.ReleaseTypes",
+            "Extraction.RequestedMode", "Extraction.Reverse", "Extraction.SetAlbumMaxTrackCount", "Extraction.SetAlbumMinTrackCount", "Extraction.UpgradeToAlbum",
+            "Output.ClearWriteIndex", "Output.IncompleteAlbumAction.ClearKind", "Output.IncompleteAlbumAction.ClearPath", "Output.IncompleteAlbumAction.Kind",
+            "Output.InvalidReplaceStr", "Output.NameFormat", "Output.WriteIndex", "Output.WritePlaylist",
+            "Preprocess.ExtractArtist", "Preprocess.ParseTitleTemplate", "Preprocess.Regex", "Preprocess.RemoveBrackets", "Preprocess.RemoveFt",
+            "RunMode", "Skip.SkipCheck", "Skip.SkipExisting", "Skip.SkipNotFound", "SoundCloud.AuthToken", "Spotify.ClientId", "Spotify.ClientSecret", "Spotify.Refresh",
+            "Transfer.AlbumTrackCountMaxRetries", "Transfer.MaxDownloadRetries", "Transfer.NoIncompleteExt", "Transfer.UnknownErrorRetries",
+            "YouTube.ApiKey", "YouTube.DeletedOnly", "YouTube.GetDeleted", "YtDlp.UseYtdlp");
+        AssertDecided(Enum.GetNames<ServerInputType>(), "Does the new input read a file on the server? Then ApiKeyScopes has to refuse it.",
+            "CSV", "List", "Bandcamp", "MusicBrainz", "None", "SoulseekLink", "SoundCloud", "Spotify", "String", "YouTube");
+        AssertDecided(limited.SelectMany(endpoint => endpoint.Metadata.OfType<IProducesResponseTypeMetadata>()).Select(answer => answer.Type).OfType<Type>()
+                .Where(type => PartsOf(type).Contains(typeof(DownloadSettingsPatchDto))).Select(type => type.IsGenericType ? type.GetGenericArguments()[0].Name + "[]" : type.Name),
+            "ApiKeyScopes has to leave commands, paths and credentials out of the new answer.",
+            "WishlistDto", "WishlistDto[]", "WishlistItemDto", "WishlistItemDto[]", "JobRerunDraftDto",
+            // These never hold them.
+            "ResolveEffectiveSettingsResponseDto", "ResolveSearchViewSelectionSettingsResponseDto");
+
+        static void AssertDecided(IEnumerable<string?> found, string decision, params string[] known)
+            => CollectionAssert.AreEquivalent(known, found.Distinct().ToArray(), decision);
+        static bool IsText(Type type) => type == typeof(string) || typeof(IEnumerable<string>).IsAssignableFrom(type);
+        static IEnumerable<string> Settings(Type section, string prefix = "") => section.GetProperties().SelectMany(property =>
+            !property.PropertyType.Name.EndsWith("PatchDto") ? [prefix + property.Name]
+            : property.Name == "Search" ? [] : Settings(property.PropertyType, $"{prefix}{property.Name}."));
+    }
+
+    /// <summary>The API's own types that a request or an answer is made of.</summary>
+    private static IEnumerable<Type> PartsOf(Type type, HashSet<Type>? seen = null)
+    {
+        seen ??= [];
+        if (type.IsArray) return PartsOf(type.GetElementType()!, seen);
+        if (type.IsGenericType) return type.GetGenericArguments().SelectMany(item => PartsOf(item, seen));
+        if (type.Assembly != typeof(ApiErrorDto).Assembly || type.IsEnum || !seen.Add(type)) return [];
+        return type.GetProperties().Select(property => property.PropertyType)
+            .Concat(type.GetCustomAttributes<JsonDerivedTypeAttribute>().Select(derived => derived.DerivedType))
+            .SelectMany(item => PartsOf(item, seen)).Prepend(type);
+    }
+
+    private static WebApplication CreateLibraryHost(string directory)
+    {
+        string album = Directory.CreateDirectory(Path.Combine(directory, "mock-files", "Artist", "Album")).FullName;
+        File.WriteAllText(Path.Combine(album, "01 Artist - Track.mp3"), "audio");
+        return TestServerHost.Build([], new ServerOptions
+        {
+            ConfigDir = directory,
+            Engine = new EngineSettings { MockFilesDir = Path.Combine(directory, "mock-files"), MockFilesReadTags = false, LogLevel = LogLevel.None },
+            DefaultDownload = new DownloadSettings { Output = { ParentDir = Path.Combine(directory, "output") } },
+            Persistence = new() { Enabled = true, DataDirectory = Path.Combine(directory, "data"), RetentionEnabled = false },
+        }, "http://127.0.0.1:0");
+    }
+
+    private static async Task<string> EndedAsync(HttpClient http, Guid jobId)
+    {
+        string job = await http.GetStringAsync($"/api/jobs/{jobId}?waitForCompletion=true").WaitAsync(TimeSpan.FromSeconds(20));
+        StringAssert.Contains(job, nameof(JobLifecycleState.Terminal));
+        return job;
     }
 
     [TestMethod]

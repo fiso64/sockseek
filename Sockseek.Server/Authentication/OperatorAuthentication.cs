@@ -69,7 +69,7 @@ public sealed class OperatorAuthentication(
         lock (gate)
             return credentials.TryGetValue(KeyId(id), out var item) && item.Key is { } key
                 && ApiKeyStore.Verify(secret, key)
-                    ? Principal(key.Name, AuthSetup.ApiKeyScheme, KeyId(id)) : null;
+                    ? ApiKeyScopes.Mark(Principal(key.Name, AuthSetup.ApiKeyScheme, KeyId(id)), key.Scopes) : null;
     }
 
     public static ClaimsPrincipal Principal(string name, string scheme, string? credential = null)
@@ -88,13 +88,13 @@ public sealed class OperatorAuthentication(
                 .Select(x => ToDto(x.Key!)).OrderBy(x => x.CreatedAtUtc).ToArray();
     }
 
-    public async Task<CreatedApiKeyDto> CreateKeyAsync(string name, CancellationToken ct)
+    public async Task<CreatedApiKeyDto> CreateKeyAsync(string name, IReadOnlyList<ApiKeyScope> scopes, CancellationToken ct)
     {
         var store = RequireStore();
         await keyChanges.WaitAsync(ct);
         try
         {
-            var created = await store.CreateAsync(name, clock.GetUtcNow(), ct);
+            var created = await store.CreateAsync(name, scopes, clock.GetUtcNow(), ct);
             lock (gate) credentials.Add(KeyId(created.Record.Id), new(key: created.Record));
             ServerLogMessages.ApiKeyCreated(logger, created.Record.Id);
             return new(ToDto(created.Record), created.Secret);
@@ -192,5 +192,5 @@ public sealed class OperatorAuthentication(
     private ApiKeyStore RequireStore() => persistence.ApiKeys
         ?? throw new InvalidOperationException("API-key management requires daemon persistence.");
     private static string KeyId(Guid id) => "key:" + id.ToString("N");
-    private static ApiKeyDto ToDto(StoredApiKey key) => new(key.Id, key.Name, key.CreatedAt);
+    private static ApiKeyDto ToDto(StoredApiKey key) => new(key.Id, key.Name, key.CreatedAt, key.Scopes);
 }

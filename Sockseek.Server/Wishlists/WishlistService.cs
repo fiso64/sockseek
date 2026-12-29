@@ -1213,6 +1213,7 @@ public sealed class WishlistService : BackgroundService
         string name = settings.Name?.Trim() ?? "";
         if (name.Length is 0 or > 200) throw new ArgumentException("A wishlist name must contain between 1 and 200 characters.");
         if (!Enum.IsDefined(settings.OnFound)) throw new ArgumentException("Unknown wishlist action.");
+        DownloadSettingsPatchDtoMapper.ToCore(settings.DownloadSettings).Validate<DownloadSettings>();
         return settings with { Name = name, ExportPath = string.IsNullOrWhiteSpace(settings.ExportPath) ? null : settings.ExportPath.Trim() };
     }
 

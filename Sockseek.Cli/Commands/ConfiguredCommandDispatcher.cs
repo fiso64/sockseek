@@ -81,6 +81,11 @@ internal static class ConfiguredCommandDispatcher
 
             return null;
         }
+        catch (SockseekApiRequestException ex)
+        {
+            Console.Error.WriteLine(ex.Message);
+            return Program.CliExitCode.WorkFailed;
+        }
         catch (Exception ex) when (ex is ArgumentException
                                    || ex.Message.StartsWith("Input error:", StringComparison.Ordinal))
         {

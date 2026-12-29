@@ -5,6 +5,8 @@ internal sealed class ApiKeyEntity
     public Guid Id { get; set; }
     public string Name { get; set; } = "";
     public byte[] Hash { get; set; } = [];
+    /// <summary>The scopes, separated by commas.</summary>
+    public string Access { get; set; } = "";
     public long CreatedAtUtc { get; set; }
 }
 

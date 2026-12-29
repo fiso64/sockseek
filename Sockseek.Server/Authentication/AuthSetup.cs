@@ -33,7 +33,7 @@ internal static class AuthSetup
                 [ApiKeyScheme] = new OpenApiSecurityScheme
                 {
                     Type = SecuritySchemeType.ApiKey, In = ParameterLocation.Header, Name = ApiKeyHeader,
-                    Description = "A named operator API key. Explicit invalid keys never fall back to cookies.",
+                    Description = "An API key. Explicit invalid keys never fall back to cookies.",
                 },
                 [CookieScheme] = new OpenApiSecurityScheme
                 {
@@ -55,7 +55,8 @@ internal static class AuthSetup
             {
                 operation.Responses ??= new();
                 operation.Responses.TryAdd("401", new OpenApiResponse { Description = "Authentication required or credential expired/revoked." });
-                operation.Responses.TryAdd("403", new OpenApiResponse { Description = "Access denied." });
+                operation.Responses.TryAdd("403", new OpenApiResponse());
+                operation.Responses["403"].Description = ApiKeyScopes.DescribeRefusal(context.Description.ActionDescriptor.EndpointMetadata);
             }
             return Task.CompletedTask;
         });
@@ -91,8 +92,8 @@ internal static class AuthSetup
                 cookie.Events.OnRedirectToLogin = context => Reject(context.HttpContext, 401, ApiErrorCodes.AuthenticationRequired);
                 cookie.Events.OnRedirectToAccessDenied = context => Reject(context.HttpContext, 403, ApiErrorCodes.Forbidden);
             });
-        services.AddAuthorizationBuilder().SetFallbackPolicy(
-            new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
+        var policy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().RequireAssertion(ApiKeyScopes.Admits).Build();
+        services.AddAuthorizationBuilder().SetDefaultPolicy(policy).SetFallbackPolicy(policy);
         services.AddAntiforgery(options => options.HeaderName = AntiforgeryHeader);
         services.Configure<AntiforgeryOptions>(antiforgery =>
         {
@@ -237,12 +238,19 @@ internal sealed class ApiKeyAuthenticationHandler(
     protected override Task HandleChallengeAsync(AuthenticationProperties properties)
         => AuthSetup.Reject(Context, 401, ApiErrorCodes.AuthenticationRequired);
     protected override Task HandleForbiddenAsync(AuthenticationProperties properties)
-        => AuthSetup.Reject(Context, 403, ApiErrorCodes.Forbidden);
+        => ApiKeyScopes.Refuse(ApiKeyScopes.DescribeRefusal(Context.GetEndpoint()?.Metadata)).ExecuteAsync(Context);
 }
 
 internal sealed class AuthenticationHubFilter(OperatorAuthentication owner) : IHubFilter
 {
     private static readonly object RegistrationKey = new();
+
+    public ValueTask<object?> InvokeMethodAsync(HubInvocationContext invocation, Func<HubInvocationContext, ValueTask<object?>> next)
+    {
+        object[] metadata = invocation.HubMethod.GetCustomAttributes(inherit: false);
+        return ApiKeyScopes.Admits(invocation.Context.User!, metadata) ? next(invocation)
+            : throw new HubException(ApiKeyScopes.DescribeRefusal(metadata));
+    }
 
     public async Task OnConnectedAsync(HubLifetimeContext context, Func<HubLifetimeContext, Task> next)
     {

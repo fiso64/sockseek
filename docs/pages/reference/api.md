@@ -21,11 +21,11 @@ that endpoint or field, which the OpenAPI document shows.
 Create an [API key](../using-sockseek/daemon.md#remote-cli) and send it in the `X-API-Key` header:
 
 ```sh
-curl http://localhost:5030/api/server/status -H "X-API-Key: $SOCKSEEK_KEY"
+curl http://localhost:5030/api/server/info -H "X-API-Key: $SOCKSEEK_KEY"
 ```
 
 ::: warning
-Every API key has full control of the daemon, including its settings and the commands it runs after downloads. Give keys only to programs you trust.
+A key with full access controls the whole daemon, including its settings and [`on-complete`](../downloading/on-complete.md), which can run any command on the server. Give other programs only the [scopes](#key-scopes) they need.
 :::
 
 The OpenAPI document lists every endpoint, field and error code. A running daemon serves it at `/api/openapi.json`. The [repository](https://github.com/fiso64/sockseek/blob/master/docs/openapi.json) has the latest development version.
@@ -115,6 +115,38 @@ For single songs, use a `TrackSearch` job with a `songQuery`, a view of kind `Fi
 ```
 
 Both downloads take the same `options` as a submitted job.
+
+## Key scopes
+
+A key has full access, or one or more of these scopes:
+
+| Scope | Allows |
+| --- | --- |
+| **Manual search and download** (`manual`) | [Search and choose](#search-and-choose), and follow and cancel jobs started with the same key |
+| **All downloads and library** (`downloads`) | The same, automatic downloads, the history, wishlists, shares and users |
+| **Chat** (`chat`) | Chats, rooms and notifications |
+| **Lidarr** (`lidarr`) | The [Lidarr integration](../integrations/lidarr.md) |
+
+Choose them when you create the key, or name them on the command line:
+
+```sh
+sockseek auth keys create laptop --scope downloads,chat
+```
+
+A request that the key does not allow is answered with the status 403. The [OpenAPI document](https://github.com/fiso64/sockseek/blob/master/docs/openapi.json) names the scope that each endpoint needs.
+
+### Manual search and download
+
+- It can submit `Search`, `TrackSearch` and `AlbumSearch` jobs. In `options`, it can only set `downloadSettings.search`.
+- It cannot list jobs, so keep the `jobId` of each one. `GET /api/transfers` needs a `jobId` too.
+- Answers leave out local paths, and don't tell whether a file was downloaded before.
+
+### All downloads and library
+
+- It cannot set `on-complete`, `yt-dlp-argument` or `remove-from-source`. It can use a [profile](../using-sockseek/configuration.md#configuration-profiles) of the daemon that sets them.
+- It can only choose output folders inside the download folder, by relative paths.
+- Answers leave out settings that it cannot set, such as the `on-complete` or the export file of a wishlist, and credentials. They stay when it saves the wishlist.
+- It cannot read files on the daemon's machine, such as a CSV file. Send the contents as `inputText`.
 
 ## Errors
 

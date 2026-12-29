@@ -358,8 +358,13 @@ public sealed class SockseekLiveClient : IAsyncDisposable
     private async Task EnsureConnectedAsync(CancellationToken ct)
     {
         // The HTTP client checked the daemon's protocol; the hub refuses another version too.
-        if (connection.State == HubConnectionState.Disconnected)
-            await connection.StartAsync(ct);
+        if (connection.State != HubConnectionState.Disconnected) return;
+        try { await connection.StartAsync(ct); }
+        catch (HttpRequestException error) when (error.StatusCode == System.Net.HttpStatusCode.Forbidden)
+        {
+            throw new SockseekApiRequestException(System.Net.HttpStatusCode.Forbidden, ApiErrorCodes.Forbidden,
+                "Access denied. Following jobs, transfers or chats needs an API key with the scope Downloads or Chat.");
+        }
     }
 
     private void HandleBatch(StateUpdateBatchDto batch)

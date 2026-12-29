@@ -67,10 +67,17 @@ public class ConfigIsolationTests
             Assert.AreEqual(70, secret.Length);
             string listing = await Run("keys", "list", "--data-dir", directory);
             Assert.DoesNotContain(secret, listing);
+            StringAssert.EndsWith(listing, "\tfull");
             string id = listing.Split('\t')[0];
             Assert.IsTrue(Guid.TryParse(id, out _));
             await Run("keys", "revoke", id, "--data-dir", directory);
             Assert.AreEqual("", await Run("keys", "list", "--data-dir", directory));
+            await Run("keys", "create", "Script", "--scope", "chat,downloads", "--data-dir", directory);
+            StringAssert.EndsWith(await Run("keys", "list", "--data-dir", directory), "\tScript\tdownloads,chat");
+
+            foreach (string[] scopes in new string[][] { ["--scope", ""], ["--scope="], ["--scope"], ["--scope", "chat", "--scope", "manual"], ["--scope", "everything"] })
+                Assert.AreNotEqual(Sockseek.Cli.Program.CliExitCode.Success, await ConfiguredCommandDispatcher.TryRunAsync(
+                    ["auth", "keys", "create", "None", .. scopes, "--data-dir", directory, "--no-config"]), string.Join(' ', scopes));
 
             string file = Path.Combine(directory, "password");
             File.WriteAllText(file, " fixture password \n");

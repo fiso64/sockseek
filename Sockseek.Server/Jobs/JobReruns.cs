@@ -18,8 +18,11 @@ public sealed class JobReruns(JobSubmissions submissions, JobReadService jobs, P
     /// <summary>What a job asked for, to change and give to <see cref="RunAsync"/>. A wishlist item says what it asks for itself.</summary>
     /// <returns>Null when the job or its saved request does not exist.</returns>
     public async Task<JobRerunDraftDto?> ReadDraftAsync(Guid jobId, CancellationToken ct)
-        => (await wishlists.FindByRunAsync(jobId, ct) is { } item ? WishlistService.DraftOf(item) : null)
-            ?? await submissions.GetRerunDraftAsync(jobId, ct);
+        => await ReadItemDraftAsync(jobId, ct) ?? await submissions.GetRerunDraftAsync(jobId, ct);
+
+    /// <returns>Null when the job is not the run of a wishlist item.</returns>
+    public async Task<JobRerunDraftDto?> ReadItemDraftAsync(Guid jobId, CancellationToken ct)
+        => await wishlists.FindByRunAsync(jobId, ct) is { } item ? WishlistService.DraftOf(item) : null;
 
     /// <param name="edited">The job's rerun draft, changed. A wishlist item is changed to it.</param>
     /// <returns>Null when the job or its saved request does not exist.</returns>

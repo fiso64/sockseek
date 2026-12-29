@@ -29,6 +29,11 @@ partial class SockseekDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("TEXT")
                     .HasColumnName("id");
 
+                b.Property<string>("Access")
+                    .IsRequired()
+                    .HasColumnType("TEXT")
+                    .HasColumnName("access");
+
                 b.Property<long>("CreatedAtUtc")
                     .HasColumnType("INTEGER")
                     .HasColumnName("created_at_utc");

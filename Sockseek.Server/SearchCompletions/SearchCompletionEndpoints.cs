@@ -5,7 +5,7 @@ namespace Sockseek.Server.SearchCompletions;
 
 internal static class SearchCompletionEndpoints
 {
-    public static void Map(WebApplication app)
+    public static void Map(IEndpointRouteBuilder app)
     {
         app.MapGet("/api/search-completions", CompleteAsync)
             .WithName("listSearchCompletions")

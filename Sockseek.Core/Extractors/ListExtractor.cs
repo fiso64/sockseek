@@ -66,19 +66,7 @@ namespace Sockseek.Core.Extractors;
                 if (count++ < offset) continue;
                 if (added >= maxTracks) break;
 
-                ExtractionMode? requestedModeOverride = null;
-
-                if (line.StartsWith("a:"))
-                {
-                    line = line[2..].TrimStart();
-                    requestedModeOverride = ExtractionMode.Album;
-                }
-                else if (line.StartsWith("s:"))
-                {
-                    line = line[2..].TrimStart();
-                    requestedModeOverride = ExtractionMode.Song;
-                }
-
+                ExtractionMode? requestedModeOverride;
                 List<string> fields;
                 FileConditionPatch?      extractorCond           = null;
                 FileConditionPatch?      extractorPrefCond       = null;
@@ -87,7 +75,7 @@ namespace Sockseek.Core.Extractors;
 
                 try
                 {
-                    fields = ParseLine(line);
+                    (requestedModeOverride, fields) = ParseLine(line);
 
                     if (fields.Count >= 2)
                     {
@@ -125,8 +113,26 @@ namespace Sockseek.Core.Extractors;
             return result;
         }
 
-        static List<string> ParseLine(string input)
+        /// <summary>What each line of a list asks for, without its conditions.</summary>
+        internal static IEnumerable<string> InputsOf(string text)
         {
+            // Split as a file is, which also loses its byte order mark.
+            using var reader = new StringReader(text.TrimStart('\uFEFF'));
+            while (reader.ReadLine()?.Trim() is { } line)
+            {
+                if (line.Length == 0 || line.StartsWith('#')) continue;
+                List<string> fields;
+                try { (_, fields) = ParseLine(line); }
+                catch (FormatException) { continue; } // The list itself is refused for it.
+                yield return fields[0];
+            }
+        }
+
+        static (ExtractionMode? Mode, List<string> Fields) ParseLine(string input)
+        {
+            ExtractionMode? mode = input.StartsWith("a:") ? ExtractionMode.Album : input.StartsWith("s:") ? ExtractionMode.Song : null;
+            if (mode is not null) input = input[2..].TrimStart();
+
             var fields = new List<string>();
             bool inQuotes    = false;
             var currentField = new StringBuilder();
@@ -170,7 +176,7 @@ namespace Sockseek.Core.Extractors;
             if (string.IsNullOrWhiteSpace(fields[0]))
                 throw new FormatException("Missing input field.");
 
-            return fields;
+            return (mode, fields);
         }
 
     }

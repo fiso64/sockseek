@@ -37,9 +37,9 @@ internal static class AuthenticationCommands
         return await ApiKeyStore.OfflineAsync(path, async (store, token) =>
             await ManageAsync(args[1..],
                 async t => (await store.ReadAllAsync(t)).Select(ToDto).ToArray(),
-                async (name, t) =>
+                async (name, scopes, t) =>
                 {
-                    var created = await store.CreateAsync(name, DateTimeOffset.UtcNow, t);
+                    var created = await store.CreateAsync(name, scopes, DateTimeOffset.UtcNow, t);
                     return new CreatedApiKeyDto(ToDto(created.Record), created.Secret);
                 },
                 async (id, t) =>
@@ -50,16 +50,17 @@ internal static class AuthenticationCommands
 
     private static async Task<Program.CliExitCode> ManageAsync(string[] args,
         Func<CancellationToken, Task<IReadOnlyList<ApiKeyDto>>> list,
-        Func<string, CancellationToken, Task<CreatedApiKeyDto>> create,
+        Func<string, IReadOnlyList<ApiKeyScope>, CancellationToken, Task<CreatedApiKeyDto>> create,
         Func<Guid, CancellationToken, Task> revoke, CancellationToken ct)
     {
         switch (args)
         {
             case ["list"]:
-                foreach (var key in await list(ct)) Console.WriteLine($"{key.Id}\t{key.CreatedAtUtc:O}\t{key.Name}");
+                foreach (var key in await list(ct)) Console.WriteLine($"{key.Id}\t{key.CreatedAtUtc:O}\t{key.Name}\t{string.Join(',', key.Scopes).ToLowerInvariant()}");
                 break;
-            case ["create", var name]:
-                var created = await create(name, ct);
+            case ["create", var name, .. var options] when !name.StartsWith("--", StringComparison.Ordinal)
+                    && (options is [] or ["--scope", _] || options is [var option] && option.StartsWith("--scope=", StringComparison.Ordinal)):
+                var created = await create(name, ReadScopes(CommandArguments.Option(options, "--scope")), ct);
                 Console.Error.WriteLine($"Created key {created.Key.Id}. Save the secret now; it cannot be retrieved later.");
                 Console.WriteLine(created.Secret);
                 break;
@@ -67,12 +68,21 @@ internal static class AuthenticationCommands
                 await revoke(parsed, ct);
                 Console.WriteLine($"Revoked key {parsed}.");
                 break;
-            default: throw new ArgumentException("Expected 'auth keys list', 'auth keys create <name>' or 'auth keys revoke <id>'.");
+            default: throw new ArgumentException("Expected 'auth keys list', 'auth keys create <name> [--scope <scopes>]' or 'auth keys revoke <id>'.");
         }
         return Program.CliExitCode.Success;
     }
 
-    private static ApiKeyDto ToDto(StoredApiKey key) => new(key.Id, key.Name, key.CreatedAt);
+    private static ApiKeyScope[] ReadScopes(string? value)
+    {
+        if (value is null) return [ApiKeyScope.Full];
+        var known = Enum.GetNames<ApiKeyScope>().Select(name => name.ToLowerInvariant()).ToArray();
+        return [.. value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Select(scope => known.Contains(scope.ToLowerInvariant()) ? Enum.Parse<ApiKeyScope>(scope, ignoreCase: true)
+                : throw new ArgumentException($"Unknown scope '{scope}'. Use {string.Join(", ", known)}."))];
+    }
+
+    private static ApiKeyDto ToDto(StoredApiKey key) => new(key.Id, key.Name, key.CreatedAt, key.Scopes);
 
     private static string ReadPassword()
     {

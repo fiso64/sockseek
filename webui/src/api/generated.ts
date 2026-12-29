@@ -2274,6 +2274,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sharing/catalogs/{generationId}/directories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Pages the folders this daemon shares.
+         * @description Experimental: may change in any release.
+         */
+        get: operations["listShareDirectories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sharing/catalogs/{generationId}/directories/{directoryId}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Pages the files in one shared folder.
+         * @description Experimental: may change in any release.
+         */
+        get: operations["listShareDirectoryFiles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sharing/catalogs/{generationId}/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Searches the files and folders this daemon shares.
+         * @description Experimental: may change in any release.
+         */
+        get: operations["searchShares"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sharing": {
         parameters: {
             query?: never;
@@ -2402,7 +2462,7 @@ export interface paths {
         get: operations["listApiKeys"];
         put?: never;
         /**
-         * Creates an API key. Only this answer holds the key. Every key has full control of the daemon.
+         * Creates an API key. Only this answer holds the key.
          * @description Experimental: may change in any release.
          */
         post: operations["createApiKey"];
@@ -2730,66 +2790,6 @@ export interface paths {
          * @description Experimental: may change in any release. Nothing starts for an item that is excluded or already being checked.
          */
         post: operations["runWishlistItem"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/sharing/catalogs/{generationId}/directories": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Pages the folders this daemon shares.
-         * @description Experimental: may change in any release.
-         */
-        get: operations["listShareDirectories"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/sharing/catalogs/{generationId}/directories/{directoryId}/files": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Pages the files in one shared folder.
-         * @description Experimental: may change in any release.
-         */
-        get: operations["listShareDirectoryFiles"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/sharing/catalogs/{generationId}/search": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Searches the files and folders this daemon shares.
-         * @description Experimental: may change in any release.
-         */
-        get: operations["searchShares"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3143,7 +3143,13 @@ export interface components {
             name: string;
             /** Format: date-time */
             createdAtUtc: string;
+            scopes: components["schemas"]["ApiKeyScope"][];
         };
+        /**
+         * @description What an API key may do. Manual: Search, download what is picked from the results, and follow those downloads. Does not show what was downloaded before. Downloads: Everything Manual allows, automatic downloads, the history, wishlists, shares and users. Not commands, or paths outside the download folder. Chat: Chats, rooms and notifications. Lidarr: The Lidarr integration. Full: Everything, including settings, API keys and the commands the daemon runs.
+         * @enum {unknown}
+         */
+        ApiKeyScope: "Manual" | "Downloads" | "Chat" | "Lidarr" | "Full";
         /** @description A profile that applied to a job. */
         AppliedProfileDto: {
             name: string;
@@ -3695,6 +3701,8 @@ export interface components {
         };
         CreateApiKeyRequestDto: {
             name: string;
+            /** @description What the key may do. Left out, everything. */
+            scopes?: null | components["schemas"]["ApiKeyScope"][];
         };
         CreatedApiKeyDto: {
             key: components["schemas"]["ApiKeyDto"];
@@ -11300,7 +11308,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11359,7 +11367,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11406,7 +11414,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11454,7 +11462,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11493,7 +11501,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11550,7 +11558,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11619,7 +11627,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11693,7 +11701,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11752,7 +11760,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11813,7 +11821,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11860,7 +11868,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11914,7 +11922,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11965,7 +11973,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12028,7 +12036,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12087,7 +12095,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12155,7 +12163,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12223,7 +12231,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12311,7 +12319,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12399,7 +12407,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12503,7 +12511,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12605,7 +12613,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12704,7 +12712,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12796,7 +12804,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs full access. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12856,7 +12864,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12909,7 +12917,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12984,7 +12992,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13047,7 +13055,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13128,7 +13136,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Manual. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13187,7 +13195,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Manual. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13244,7 +13252,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Manual. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13287,7 +13295,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13337,7 +13345,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13414,7 +13422,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Manual. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13493,7 +13501,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Manual. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13570,7 +13578,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Manual. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13642,7 +13650,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Manual. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13717,7 +13725,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Manual. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13800,7 +13808,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Manual. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13875,7 +13883,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Manual. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13958,7 +13966,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Manual. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14030,7 +14038,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14103,7 +14111,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Manual. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14175,7 +14183,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14247,7 +14255,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14328,7 +14336,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14400,7 +14408,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14494,7 +14502,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14532,7 +14540,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs full access. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14570,7 +14578,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Access denied. An API key needs full access. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14630,7 +14638,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Access denied. An API key needs full access. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14693,7 +14701,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Access denied. An API key needs full access. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14749,7 +14757,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs full access. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14805,7 +14813,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs full access. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14864,7 +14872,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14911,7 +14919,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs full access. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14962,7 +14970,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs full access. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15018,7 +15026,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs full access. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15065,7 +15073,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs full access. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15115,7 +15123,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Access denied. An API key needs the scope Chat. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15201,7 +15209,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Access denied. An API key needs the scope Chat. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15284,7 +15292,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Access denied. An API key needs the scope Chat. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15374,7 +15382,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Access denied. An API key needs the scope Chat. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15461,7 +15469,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Access denied. An API key needs the scope Chat. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15547,7 +15555,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Access denied. An API key needs the scope Chat. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15633,7 +15641,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Access denied. An API key needs the scope Chat. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15717,7 +15725,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Access denied. An API key needs the scope Chat. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15808,7 +15816,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Access denied. An API key needs the scope Chat. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15898,7 +15906,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Access denied. An API key needs the scope Chat. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15988,7 +15996,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Access denied. An API key needs the scope Chat. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16080,7 +16088,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Access denied. An API key needs the scope Chat. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16170,7 +16178,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Access denied. An API key needs the scope Chat. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16257,7 +16265,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Access denied. An API key needs the scope Chat. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16343,7 +16351,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Access denied. An API key needs the scope Chat. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16429,7 +16437,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Access denied. An API key needs the scope Chat. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16520,7 +16528,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Access denied. An API key needs the scope Chat. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16610,7 +16618,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Access denied. An API key needs the scope Chat. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16700,7 +16708,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Access denied. An API key needs the scope Chat. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16793,7 +16801,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Access denied. An API key needs the scope Chat. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16883,7 +16891,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Access denied. An API key needs the scope Chat. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16967,7 +16975,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Access denied. An API key needs the scope Chat. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17059,7 +17067,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Access denied. An API key needs the scope Chat. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17145,7 +17153,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Access denied. An API key needs the scope Chat. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17231,7 +17239,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Access denied. An API key needs the scope Chat. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17318,7 +17326,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Access denied. An API key needs the scope Chat. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17395,7 +17403,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17436,7 +17444,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17483,7 +17491,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17524,7 +17532,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17581,7 +17589,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17659,7 +17667,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17712,7 +17720,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17796,7 +17804,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17877,7 +17885,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17945,7 +17953,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18013,7 +18021,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18075,7 +18083,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18165,7 +18173,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18225,7 +18233,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Manual. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18285,7 +18293,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18336,7 +18344,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18380,7 +18388,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Manual. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18437,7 +18445,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18489,7 +18497,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18552,7 +18560,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Manual. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18615,7 +18623,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18672,7 +18680,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18729,7 +18737,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18786,7 +18794,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Manual. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18842,7 +18850,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18881,7 +18889,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18950,7 +18958,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -19000,7 +19008,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -19050,7 +19058,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -19129,7 +19137,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Manual. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -19179,7 +19187,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -19230,7 +19238,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -19280,7 +19288,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -19328,7 +19336,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -19396,7 +19404,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -19464,7 +19472,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -19533,7 +19541,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -19575,7 +19583,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -19639,7 +19647,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -19650,6 +19658,240 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    listShareDirectories: {
+        parameters: {
+            query?: {
+                /** @description List the folders in this folder. Left out, the top folders are listed. */
+                parentId?: number;
+                /** @description The nextCursor of the previous page, to read the next one. Keep every other parameter the same. */
+                cursor?: string;
+                /** @description The most items to return. */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description The share catalog's generation, from the sharing status. A finished scan publishes a new one. */
+                generationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageDtoOfBrowseDirectoryEntryDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Authentication required or credential expired/revoked. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Access denied. An API key needs the scope Downloads. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    listShareDirectoryFiles: {
+        parameters: {
+            query?: {
+                /** @description The nextCursor of the previous page, to read the next one. Keep every other parameter the same. */
+                cursor?: string;
+                /** @description The most items to return. */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description The share catalog's generation, from the sharing status. A finished scan publishes a new one. */
+                generationId: string;
+                /** @description The folder's ID within this browse or catalog. */
+                directoryId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageDtoOfBrowseFileEntryDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Authentication required or credential expired/revoked. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Access denied. An API key needs the scope Downloads. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    searchShares: {
+        parameters: {
+            query: {
+                /** @description Only entries whose path contains this text, ignoring letter case. */
+                query: string;
+                /** @description The nextCursor of the previous page, to read the next one. Keep every other parameter the same. */
+                cursor?: string;
+                /** @description The most items to return. */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description The share catalog's generation, from the sharing status. A finished scan publishes a new one. */
+                generationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowseSearchPageDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Authentication required or credential expired/revoked. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Access denied. An API key needs the scope Downloads. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -19686,7 +19928,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -19742,7 +19984,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -19792,7 +20034,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -19924,7 +20166,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs full access. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -19962,7 +20204,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs full access. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -20022,7 +20264,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs full access. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -20070,7 +20312,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs full access. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -20126,7 +20368,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -20177,7 +20419,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -20218,7 +20460,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -20281,7 +20523,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -20329,7 +20571,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -20392,7 +20634,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -20442,7 +20684,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -20490,7 +20732,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -20540,7 +20782,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -20608,7 +20850,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -20658,7 +20900,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -20721,7 +20963,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -20769,7 +21011,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -20832,7 +21074,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -20882,7 +21124,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -20939,7 +21181,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -20998,7 +21240,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21057,7 +21299,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21105,7 +21347,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21155,7 +21397,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description Access denied. */
+            /** @description Access denied. An API key needs the scope Downloads. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21166,240 +21408,6 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorDto"];
-                };
-            };
-        };
-    };
-    listShareDirectories: {
-        parameters: {
-            query?: {
-                /** @description List the folders in this folder. Left out, the top folders are listed. */
-                parentId?: number;
-                /** @description The nextCursor of the previous page, to read the next one. Keep every other parameter the same. */
-                cursor?: string;
-                /** @description The most items to return. */
-                limit?: number;
-            };
-            header?: never;
-            path: {
-                /** @description The share catalog's generation, from the sharing status. A finished scan publishes a new one. */
-                generationId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PageDtoOfBrowseDirectoryEntryDto"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorDto"];
-                };
-            };
-            /** @description Authentication required or credential expired/revoked. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorDto"];
-                };
-            };
-            /** @description Access denied. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorDto"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorDto"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorDto"];
-                };
-            };
-        };
-    };
-    listShareDirectoryFiles: {
-        parameters: {
-            query?: {
-                /** @description The nextCursor of the previous page, to read the next one. Keep every other parameter the same. */
-                cursor?: string;
-                /** @description The most items to return. */
-                limit?: number;
-            };
-            header?: never;
-            path: {
-                /** @description The share catalog's generation, from the sharing status. A finished scan publishes a new one. */
-                generationId: string;
-                /** @description The folder's ID within this browse or catalog. */
-                directoryId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PageDtoOfBrowseFileEntryDto"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorDto"];
-                };
-            };
-            /** @description Authentication required or credential expired/revoked. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorDto"];
-                };
-            };
-            /** @description Access denied. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorDto"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorDto"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorDto"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorDto"];
-                };
-            };
-        };
-    };
-    searchShares: {
-        parameters: {
-            query: {
-                /** @description Only entries whose path contains this text, ignoring letter case. */
-                query: string;
-                /** @description The nextCursor of the previous page, to read the next one. Keep every other parameter the same. */
-                cursor?: string;
-                /** @description The most items to return. */
-                limit?: number;
-            };
-            header?: never;
-            path: {
-                /** @description The share catalog's generation, from the sharing status. A finished scan publishes a new one. */
-                generationId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BrowseSearchPageDto"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorDto"];
-                };
-            };
-            /** @description Authentication required or credential expired/revoked. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorDto"];
-                };
-            };
-            /** @description Access denied. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorDto"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorDto"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
                 headers: {
                     [name: string]: unknown;
                 };

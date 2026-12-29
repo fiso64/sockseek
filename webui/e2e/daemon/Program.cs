@@ -3,6 +3,7 @@ using System.Threading.Channels;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Data.Sqlite;
+using Sockseek.Api;
 using Sockseek.Core.Settings;
 using Sockseek.Persistence;
 using Sockseek.Persistence.Chat;
@@ -525,7 +526,7 @@ static async Task RunScenarioAsync(string distribution, ScenarioOptions scenario
         string address = app.Services.GetRequiredService<IServer>()
             .Features.Get<IServerAddressesFeature>()!.Addresses.Single();
         var probeKey = await app.Services.GetRequiredService<OperatorAuthentication>()
-            .CreateKeyAsync("Fixture diagnostics", CancellationToken.None);
+            .CreateKeyAsync("Fixture diagnostics", [ApiKeyScope.Full], CancellationToken.None);
         Console.WriteLine("E2E_READY " + JsonSerializer.Serialize(new { url = address, apiKey = probeKey.Secret }));
         // Out-of-band fixture controls never become production HTTP endpoints.
         int incomingChatId = 500;

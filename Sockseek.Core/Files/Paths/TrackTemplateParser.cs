@@ -1,6 +1,7 @@
 using Sockseek.Core.Models;
 using System.Text;
 using System.Text.RegularExpressions;
+using Sockseek.Core.Services;
 
 namespace Sockseek.Core;
 
@@ -119,7 +120,7 @@ public static partial class TrackTemplateParser
 
         RegexOptions options = RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase;
         return new CachedTemplate(
-            new Regex(patternBuilder.ToString(), options),
+            new Regex(patternBuilder.ToString(), options, Preprocessor.RegexTimeout),
             fieldNames);
     }
 

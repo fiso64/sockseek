@@ -7,13 +7,25 @@
   import LoadingIndicator from '../../components/LoadingIndicator.svelte';
   import EmptyState from '../../components/EmptyState.svelte';
   import Modal from '../../components/Modal.svelte';
+  import SwitchRow from '../../components/SwitchRow.svelte';
 
   let keys = $state<Schema<'ApiKeyDto'>[]>([]);
   let loading = $state(true);
   let pending = $state(false);
+  type Scope = Schema<'ApiKeyScope'>;
+  /** `includes` are the scopes one makes pointless to turn on beside it. */
+  const scopes: Record<Scope, { name: string; about: string; includes?: Scope[] }> = {
+    Manual: { name: 'Manual search and download', about: 'Search, and download files chosen from the results.' },
+    Downloads: { name: 'All downloads and library', about: 'Automatic downloads, history, wishlists, shares and users. Shows what you already have.', includes: ['Manual'] },
+    Chat: { name: 'Chat', about: 'Chats, rooms and notifications.' },
+    Lidarr: { name: 'Lidarr', about: 'The Lidarr integration.' },
+    Full: { name: 'Full access', about: 'Everything, including settings and on-complete, which can run any command on the server.', includes: ['Manual', 'Downloads', 'Chat', 'Lidarr'] },
+  };
   let error = $state<string | null>(null);
   let creating = $state(false);
   let name = $state('');
+  let chosen = $state<Scope[]>([]);
+  const included = $derived(new Set(chosen.flatMap(scope => scopes[scope].includes ?? [])));
   let created = $state<Schema<'CreatedApiKeyDto'> | null>(null);
   let revoking = $state<Schema<'ApiKeyDto'> | null>(null);
   let copyNotice = $state('');
@@ -34,7 +46,7 @@
     pending = true;
     error = null;
     try {
-      created = await daemonHttp.post<Schema<'CreatedApiKeyDto'>>('/auth/keys', { name });
+      created = await daemonHttp.post<Schema<'CreatedApiKeyDto'>>('/auth/keys', { name, scopes: chosen.filter(scope => !included.has(scope)) });
       keys = [...keys, created.key];
       copyNotice = '';
     } catch (cause) { error = message(cause); }
@@ -61,15 +73,15 @@
 
   <section class="panel dim settings-section" aria-labelledby="keys-heading">
     <div class="section-heading key-heading">
-      <div><h2 id="keys-heading">API keys</h2><p>Connect the remote CLI or other integrations. Each key grants full access. <ManualLink topic="remoteCli">Remote CLI</ManualLink></p></div>
-      <button class="button primary" disabled={loading || pending} onclick={() => { name = ''; created = null; error = null; creating = true; }}>Create API key</button>
+      <div><h2 id="keys-heading">API keys</h2><p>Connect the remote CLI or other integrations. <ManualLink topic="remoteCli">Remote CLI</ManualLink></p></div>
+      <button class="button primary" disabled={loading || pending} onclick={() => { name = ''; chosen = []; created = null; error = null; creating = true; }}>Create API key</button>
     </div>
     {#if error && !creating && !revoking}<p class="error" role="alert">{error}</p>{/if}
     {#if loading}<LoadingIndicator />
     {:else if keys.length}
-      <ul aria-label="API keys">
+      <ul class="setting-rows" aria-label="API keys">
         {#each keys as key (key.id)}
-          <li><div><strong>{key.name}</strong><small>{new Date(key.createdAtUtc).toLocaleString()}</small></div>
+          <li><div><div class="setting-title"><strong>{key.name}</strong></div><p>{key.scopes.map(scope => scopes[scope].name).join(', ')} · {new Date(key.createdAtUtc).toLocaleString()}</p></div>
             <button class="button" disabled={pending} aria-label={`Revoke ${key.name}`} onclick={() => { error = null; revoking = key; }}>Revoke</button></li>
         {/each}
       </ul>
@@ -84,6 +96,15 @@
     {:else}
       <form id="create-api-key" onsubmit={create}>
         <label>Name<input class="field auth-input" required maxlength="200" placeholder="Laptop CLI" bind:value={name} /></label>
+        <div class="access">
+          <span id="api-key-access">Access</span>
+          <ul class="panel inset setting-rows" aria-labelledby="api-key-access">
+            {#each Object.keys(scopes) as Scope[] as scope (scope)}
+              <SwitchRow title={scopes[scope].name} detail={scopes[scope].about} testId={`api-key-scope-${scope.toLowerCase()}`} on={included.has(scope) || chosen.includes(scope)} disabled={included.has(scope)}
+                onflip={() => (chosen = chosen.includes(scope) ? chosen.filter(other => other !== scope) : [...chosen, scope])} />
+            {/each}
+          </ul>
+        </div>
       </form>
     {/if}
     {#snippet actions()}
@@ -91,7 +112,7 @@
         <span class="copy-notice" role="status">{copyNotice}</span>
         <button class="button" onclick={() => void copy()}>Copy key</button>
       {:else}
-        <button class="button primary" type="submit" form="create-api-key" disabled={pending || !name.trim()} aria-keyshortcuts="Control+Enter">Create key</button>
+        <button class="button primary" type="submit" form="create-api-key" disabled={pending || !name.trim() || !chosen.length} aria-keyshortcuts="Control+Enter">Create key</button>
       {/if}
     {/snippet}
   </Modal>
@@ -107,26 +128,23 @@
 
 <style>
   .settings-section { border-radius: var(--radius-lg); padding: 16px; margin-bottom: 12px; }
-  .section-heading, li { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-  .section-heading > div, li > div { min-width: 0; overflow-wrap: anywhere; }
+  .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .section-heading > div { min-width: 0; overflow-wrap: anywhere; }
   .key-heading { flex-wrap: wrap; }
   .key-heading > div { flex: 1 1 280px; }
   h2 { margin: 0; font-size: var(--font-base); font-weight: 600; }
   p { margin: 4px 0 0; color: var(--muted); font-size: var(--font-md); line-height: 1.5; }
   button { flex-shrink: 0; }
-  ul { list-style: none; padding: 0; margin: 12px 0 0; }
-  li { padding: 12px 0; border-top: 1px solid var(--border); font-size: var(--font-md); }
-  li:last-child { padding-bottom: 0; }
-  strong { font-weight: 500; }
-  small { display: block; margin-top: 4px; color: var(--muted); font-size: var(--font-sm); }
+  .settings-section > .setting-rows { margin: 8px 0 -8px; }
   .copy-notice { color: var(--muted); font-size: var(--font-md); }
   /* Stays for screen readers to announce into, without the gap beside it. */
   .copy-notice:empty { margin-right: -8px; }
-  label { display: grid; gap: 6px; font-size: var(--font-md); }
-  input { width: 100%; min-height: 36px; padding: 8px 12px; font-size: var(--font-base); }
+  label, .access { display: grid; gap: 6px; color: var(--muted); font-size: var(--font-sm); }
+  .access { margin-top: 16px; }
+  .auth-input { width: 100%; min-height: 36px; padding: 8px 12px; font-size: var(--font-base); }
   .error { margin: 0; color: var(--danger); }
   .settings-section > .error { margin-top: 12px; }
   @media (max-width: 640px) {
-    input { font-size: var(--font-lg); }
+    .auth-input { font-size: var(--font-lg); }
   }
 </style>

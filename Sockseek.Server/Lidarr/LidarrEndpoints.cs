@@ -21,7 +21,7 @@ internal static class LidarrEndpoints
     public static string DownloadUrl(string baseUrl, LidarrOffer offer, string? apiKey)
         => $"{baseUrl.TrimEnd('/')}/nzb/{offer.Encode()}{(string.IsNullOrEmpty(apiKey) ? "" : $"?apikey={Uri.EscapeDataString(apiKey)}")}";
 
-    public static void Map(WebApplication app)
+    public static void Map(IEndpointRouteBuilder app)
     {
         var routes = app.MapGroup(ProtocolPath).ExcludeFromDescription()
             // Both protocols put the key there.

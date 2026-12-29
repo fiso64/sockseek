@@ -22,7 +22,7 @@ To have Sockseek choose by its own [ranking](../downloading/ranking-and-filterin
 
 1. In Sockseek, set `lidarr-url` to Lidarr's address and `lidarr-api-key` to the key from **Settings → General** in Lidarr.
 
-2. Create an API key for Lidarr in Sockseek, under **Settings → API keys** or with `sockseek auth keys create lidarr`.
+2. Create an API key for Lidarr in Sockseek, under **Settings → API keys** or with `sockseek auth keys create lidarr --scope lidarr`. It only needs the scope **Lidarr**.
 
 3. In Lidarr, under **Settings → Indexers**, add a **Newznab** indexer:
 

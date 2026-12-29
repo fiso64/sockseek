@@ -15,6 +15,9 @@ internal static class OutputStaging
         return Path.Join(parentDir, DirectoryName);
     }
 
+    public static string PathOf(OutputSettings output, params ReadOnlySpan<string?> parts)
+        => Utils.RequireBelow(Path.Join([Root(output), .. parts]), Root(output));
+
     public static bool Contains(string? path, OutputSettings output)
     {
         if (string.IsNullOrWhiteSpace(path))

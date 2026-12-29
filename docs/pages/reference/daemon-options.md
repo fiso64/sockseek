@@ -204,7 +204,14 @@ sockseek auth hash-password       Generate a web interface password hash locally
   --web-password-file <path>      Read the password from a file (default: prompt or stdin)
 
 sockseek auth keys list           List API keys locally or on a running daemon
-sockseek auth keys create <name>  Create a key with full control and print its secret once
+sockseek auth keys create <name>  Create a key and print its secret once
+  --scope <scopes>                What the key may do, comma-separated (default: full)
+                                    manual      search, and download picked results
+                                    downloads   all downloads, history, wishlists, shares and users
+                                    chat        chats, rooms and notifications
+                                    lidarr      the Lidarr integration
+                                    full        everything, including settings and on-complete,
+                                                which can run any command on the server
 sockseek auth keys revoke <id>    Revoke an API key
   --data-dir <path>               Key database directory for offline use (stop the daemon first)
 ```

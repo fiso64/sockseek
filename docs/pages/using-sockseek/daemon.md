@@ -40,13 +40,13 @@ The daemon uses two ports:
 
 ## Remote CLI
 
-Create a named API key in **Settings → API keys**. Copy the secret when it is shown and save it in a file on the client machine. You can now submit downloads from the CLI:
+Create an API key in **Settings → API keys**, with **All downloads and library** (and **Chat**, if you want), or with **Full access**. Copy the secret when it is shown and save it in a file on the client machine. You can now submit downloads from the CLI:
 
 ```sh
 sockseek "Artist - Album Title" --remote https://your-daemon --remote-api-key-file /path/to/key
 ```
 
-Use `--detach` to print the workflow ID and exit, or `--monitor` to watch active workflows. Files are downloaded to the daemon's output directory. If you choose another folder with `-o`, the path is on the daemon's machine, and a relative path is inside its output directory. The same connection options work with commands such as `sockseek chat conversations` and `sockseek transfers`. Put `remote` and `remote-api-key-file` in a [configuration profile](./configuration.md#configuration-profiles) if you also use the CLI for local downloads.
+Use `--detach` to print the workflow ID and exit, or `--monitor` to watch active workflows. Files are downloaded to the daemon's output directory. If you choose another folder with `-o`, the path is on the daemon's machine, and a relative path is inside its output directory. Without full access, the key can only use relative paths, and cannot set `on-complete` ([key scopes](../reference/api.md#key-scopes)). The same connection options work with commands such as `sockseek chat conversations` and `sockseek transfers`. Put `remote` and `remote-api-key-file` in a [configuration profile](./configuration.md#configuration-profiles) if you also use the CLI for local downloads.
 
 For key management, offline maintenance, and sharing options, see the [daemon reference](../reference/daemon-options.md).
 <!-- sockseek-help:end -->

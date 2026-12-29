@@ -1,13 +1,16 @@
 using Sockseek.Api;
+using Sockseek.Server.Authentication;
 
 namespace Sockseek.Server.Planning;
 
 internal static class InputArtifactEndpoints
 {
-    public static void Map(WebApplication app)
+    public static void Map(IEndpointRouteBuilder app)
     {
         app.MapPost("/api/input-artifacts", UploadAsync)
             .WithName("uploadInputArtifact")
+            // Lists are checked for paths in the request that holds them; an uploaded one would not be.
+            .ForKeys(ApiKeyScope.Full)
             .MapErrors(Failure)
             .WithTags("Input Artifacts")
             .WithSummary("Streams an immutable browser input into daemon-owned expiring storage.")

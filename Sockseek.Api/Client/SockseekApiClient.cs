@@ -175,8 +175,8 @@ public sealed class SockseekApiClient
     public Task<IReadOnlyList<ApiKeyDto>> GetApiKeysAsync(CancellationToken ct = default)
         => GetRequiredAsync<IReadOnlyList<ApiKeyDto>>("api/auth/keys", ct);
 
-    public Task<CreatedApiKeyDto> CreateApiKeyAsync(string name, CancellationToken ct = default)
-        => PostRequiredAsync<CreatedApiKeyDto, CreateApiKeyRequestDto>("api/auth/keys", new(name), ct);
+    public Task<CreatedApiKeyDto> CreateApiKeyAsync(string name, IReadOnlyList<ApiKeyScope>? scopes = null, CancellationToken ct = default)
+        => PostRequiredAsync<CreatedApiKeyDto, CreateApiKeyRequestDto>("api/auth/keys", new(name, scopes), ct);
 
     public Task RevokeApiKeyAsync(Guid id, CancellationToken ct = default)
         => DeleteRequiredAsync($"api/auth/keys/{id}", ct);

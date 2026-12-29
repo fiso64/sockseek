@@ -240,6 +240,25 @@ namespace Tests.Index
         }
 
         [TestMethod]
+        [DataRow("{playlist-name}/index.csv", "Mix", "Mix/index.csv")]
+        [DataRow("{playlist-name}/index.csv", "...", ".../index.csv")]
+        [DataRow("{playlist-name}.csv", "...", "....csv")]
+        [DataRow("{playlist-name}/index.csv", "..", "_/index.csv")]
+        [DataRow(".{playlist-name}/index.csv", ".", "._/index.csv")]
+        [DataRow(".{playlist-name}./index.csv", " ", "._./index.csv")]
+        public void IndexPath_NamedAfterAList_StaysInItsFolder(string path, string name, string expected)
+        {
+            if (OperatingSystem.IsWindows() && name == "...") return; // Windows drops the dots.
+            string directory = Path.ChangeExtension(testM3uPath, null);
+            var song = new SongJob(new SongQuery { Artist = "Artist", Title = "Track" });
+            var settings = new DownloadSettings();
+            settings.Output.ParentDir = directory;
+            settings.Output.IndexFilePath = Path.Combine(directory, path);
+            var contexts = JobPreparer.PrepareJobs(new JobList(name, [song]) { EnablesIndexByDefault = true }, settings);
+            Assert.AreEqual(Path.GetFullPath(Path.Combine(directory, expected)), Path.GetFullPath(contexts[song.Id].IndexEditor!.Path));
+        }
+
+        [TestMethod]
         [DataRow(false)]
         [DataRow(true)]
         public void PreparationSharesSiblingIndexDefaultsAndReevaluatesEachTraversal(bool subtree)

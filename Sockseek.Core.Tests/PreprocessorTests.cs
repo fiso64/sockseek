@@ -27,4 +27,14 @@ public class PreprocessorTests
         Assert.AreEqual("Song", song.Query.Title);
         Assert.AreEqual("Album", song.Query.Album);
     }
+
+    [TestMethod]
+    public void PreprocessJob_GivesUpOnAPatternThatTakesForever()
+    {
+        var song = new SongJob(new SongQuery { Artist = "Artist", Title = new string('a', 60) + "!" });
+        Assert.ThrowsExactly<System.Text.RegularExpressions.RegexMatchTimeoutException>(() => Preprocessor.PreprocessJob(song, new PreprocessSettings
+        {
+            Regex = [(new RegexFields { Title = "^(a+)+$" }, new RegexFields())],
+        }));
+    }
 }

@@ -1276,14 +1276,16 @@ Daemon and remote access
       as closed.
 
   Remote CLI
-    Create a named API key in Settings → API keys. Copy the secret when it is shown and save it in a
-    file on the client machine. You can now submit downloads from the CLI:
+    Create an API key in Settings → API keys, with All downloads and library (and Chat, if you
+    want), or with Full access. Copy the secret when it is shown and save it in a file on the client
+    machine. You can now submit downloads from the CLI:
 
     sockseek ""Artist - Album Title"" --remote https://your-daemon --remote-api-key-file /path/to/key
 
     Use --detach to print the workflow ID and exit, or --monitor to watch active workflows. Files
     are downloaded to the daemon's output directory. If you choose another folder with -o, the path
-    is on the daemon's machine, and a relative path is inside its output directory. The same
+    is on the daemon's machine, and a relative path is inside its output directory. Without full
+    access, the key can only use relative paths, and cannot set on-complete (key scopes). The same
     connection options work with commands such as sockseek chat conversations and sockseek
     transfers. Put remote and remote-api-key-file in a configuration profile if you also use the CLI
     for local downloads.
@@ -1448,7 +1450,14 @@ Authentication
     --web-password-file <path>      Read the password from a file (default: prompt or stdin)
 
   sockseek auth keys list           List API keys locally or on a running daemon
-  sockseek auth keys create <name>  Create a key with full control and print its secret once
+  sockseek auth keys create <name>  Create a key and print its secret once
+    --scope <scopes>                What the key may do, comma-separated (default: full)
+                                      manual      search, and download picked results
+                                      downloads   all downloads, history, wishlists, shares and users
+                                      chat        chats, rooms and notifications
+                                      lidarr      the Lidarr integration
+                                      full        everything, including settings and on-complete,
+                                                  which can run any command on the server
   sockseek auth keys revoke <id>    Revoke an API key
     --data-dir <path>               Key database directory for offline use (stop the daemon first)",
         ["user"] = @"

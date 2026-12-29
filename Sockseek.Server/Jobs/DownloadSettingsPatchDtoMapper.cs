@@ -40,61 +40,71 @@ public static class DownloadSettingsPatchDtoMapper
             : FromCore(new SettingsPatch([.. a.Operations, .. b.Operations]));
     }
 
+    /// <summary>The changes of a patch that match. Stored ones are not checked again, so that they can always be read.</summary>
+    public static DownloadSettingsPatchDto? Where(DownloadSettingsPatchDto? patch, Func<SettingChange, bool> matches)
+    {
+        var changes = ToCore(patch).Operations;
+        SettingChange[] matching = [.. changes.Where(matches)];
+        return matching.Length == changes.Count ? patch : ToDto(new SettingsPatch(matching));
+    }
+
     private static SettingsPatch Read(object? patch, Type root)
     {
         if (patch == null) return SettingsPatch.Empty;
         var operations = new List<SettingChange>();
         var leaves = SettingsSchema.For(root).Leaves;
-        void Visit(JsonObject value, string prefix)
+        void Visit(JsonElement group, string prefix)
         {
-            foreach (var (name, node) in value)
+            foreach (var property in group.EnumerateObject()) // An omitted DTO field inherits.
             {
-                if (node == null) continue; // An omitted/nullable DTO field inherits.
-                string member = char.ToUpperInvariant(name[0]) + name[1..];
+                var value = property.Value;
+                string member = char.ToUpperInvariant(property.Name[0]) + property.Name[1..];
                 if (member.StartsWith("Clear", StringComparison.Ordinal))
                 {
-                    if (!node.GetValue<bool>()) continue;
+                    if (!value.GetBoolean()) continue;
                     string cleared = member[5..];
-                    string key = char.ToLowerInvariant(cleared[0]) + cleared[1..];
-                    if (value[key] != null)
+                    if (group.TryGetProperty(char.ToLowerInvariant(cleared[0]) + cleared[1..], out _))
                         throw new ArgumentException($"Cannot set and clear {prefix}{cleared} in one settings patch.");
                     operations.Add(new(prefix + cleared, null));
                     continue;
                 }
                 string path = prefix + member;
-                if (leaves.TryGetValue(path, out var leaf))
+                if (root == typeof(DownloadSettings) && path == "RunMode")
+                    operations.Add(new("PrintOption", Element(value.Deserialize<JobRunMode>(Json).ToCore())));
+                else if (root == typeof(DownloadSettings) && path == "Extraction.InputType")
+                    operations.Add(new(path, Element(value.Deserialize<ServerInputType>(Json).ToCore())));
+                else if (leaves.TryGetValue(path, out var leaf))
                 {
-                    if (node is JsonObject collection && typeof(IEnumerable).IsAssignableFrom(leaf.ValueType)
+                    if (value.ValueKind == JsonValueKind.Object && typeof(IEnumerable).IsAssignableFrom(leaf.ValueType)
                         && leaf.ValueType != typeof(string))
                     {
-                        if (collection["replace"] is { } replace)
-                            operations.Add(new(path, Element(replace)));
-                        if (collection["append"] is { } append)
-                            operations.Add(new(path, Element(append), path.EndsWith(".RequiredTrackTitles", StringComparison.Ordinal)
+                        if (value.TryGetProperty("replace", out var replace))
+                            operations.Add(new(path, replace));
+                        if (value.TryGetProperty("append", out var append))
+                            operations.Add(new(path, append, path.EndsWith(".RequiredTrackTitles", StringComparison.Ordinal)
                                 ? SettingOperation.AppendDistinct : SettingOperation.Append));
                     }
-                    else operations.Add(new(path, Element(node)));
+                    else operations.Add(new(path, value));
                 }
-                else if (node is JsonObject group) Visit(group, path + ".");
+                else if (value.ValueKind == JsonValueKind.Object) Visit(value, path + ".");
                 else throw new ArgumentException($"Unknown setting '{path}'.");
             }
         }
-        var document = (JsonObject)JsonSerializer.SerializeToNode(patch, patch.GetType(), Json)!;
-        if (root == typeof(DownloadSettings))
-        {
-            Translate(document, "runMode", "printOption", node => node.Deserialize<JobRunMode>(Json).ToCore());
-            Translate(document["extraction"], "inputType", "inputType", node => node.Deserialize<ServerInputType>(Json).ToCore());
-        }
-        Visit(document, "");
+        Visit(JsonSerializer.SerializeToElement(patch, patch.GetType(), Json), "");
         return new(operations);
     }
 
-    private static JsonElement Element(JsonNode node) => JsonSerializer.SerializeToElement(node, Json);
+    private static JsonElement Element<T>(T value) => JsonSerializer.SerializeToElement(value, Json);
 
     public static DownloadSettingsPatchDto? FromCore(SettingsPatch? patch)
     {
+        patch?.Validate<DownloadSettings>();
+        return ToDto(patch);
+    }
+
+    private static DownloadSettingsPatchDto? ToDto(SettingsPatch? patch)
+    {
         if (patch?.HasOperations != true) return null;
-        patch.Validate<DownloadSettings>();
         var document = new JsonObject();
         var leaves = SettingsSchema.For(typeof(DownloadSettings)).Leaves;
         IEnumerable<SettingChange> ExpandGroups()

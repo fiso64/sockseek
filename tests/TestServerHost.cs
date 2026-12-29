@@ -36,7 +36,7 @@ internal static class TestServerHost
     public static Task<string> GetApiKeyAsync(WebApplication app)
         => Keys.GetValue(app, host => new(async () =>
             (await host.Services.GetRequiredService<OperatorAuthentication>()
-                .CreateKeyAsync("Integration fixture", CancellationToken.None)).Secret)).Value;
+                .CreateKeyAsync("Integration fixture", [Sockseek.Api.ApiKeyScope.Full], CancellationToken.None)).Secret)).Value;
 
     public static async Task<HttpClient> CreateHttpClientAsync(WebApplication app)
     {

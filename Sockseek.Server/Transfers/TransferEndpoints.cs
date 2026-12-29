@@ -1,12 +1,14 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Mvc;
 using Sockseek.Api;
+using Sockseek.Server.Authentication;
 using Sockseek.Server.Persistence;
 
 namespace Sockseek.Server;
 
 internal static class TransferEndpoints
 {
-    public static void Map(WebApplication app)
+    public static void Map(IEndpointRouteBuilder app)
     {
         app.MapGet("/api/transfers", async (
             TransferReadService transfers,
@@ -21,8 +23,11 @@ internal static class TransferEndpoints
             bool? includeRemoved,
             string? cursor,
             int? limit,
+            ClaimsPrincipal user,
             CancellationToken cancellationToken) =>
         {
+            if (jobId is null && !ApiKeyScopes.Has(user, ApiKeyScope.Downloads))
+                return ApiKeyScopes.Refuse("This API key can only list the transfers of one job, by jobId.");
             var page = await transfers.GetTransfersAsync(new(
                 Cursor: cursor, Limit: limit ?? ServerProtocol.DefaultPageSize,
                 JobId: jobId, WorkflowId: workflowId, Direction: direction, Phases: phase, TerminalOutcome: terminalOutcome, Username: username,
@@ -31,6 +36,7 @@ internal static class TransferEndpoints
             return Results.Ok(page);
         })
             .WithName("listTransfers")
+            .ForKeys(ApiKeyScope.Manual)
             .WithTags("Transfers")
             .WithSummary("Pages the combined newest-first live and retained transfer timeline.")
             .WithDescription("The cursor is a moving keyset over stable creation time and transfer ID. New transfers may appear above an existing traversal; status changes do not reorder rows.")

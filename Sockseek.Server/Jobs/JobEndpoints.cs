@@ -1,4 +1,6 @@
+using System.Security.Claims;
 using Sockseek.Api;
+using Sockseek.Server.Authentication;
 using Sockseek.Server.Persistence;
 using Sockseek.Server.Planning;
 
@@ -6,7 +8,7 @@ namespace Sockseek.Server;
 
 internal static class JobEndpoints
 {
-    public static void Map(WebApplication app)
+    public static void Map(IEndpointRouteBuilder app)
     {
         app.MapGet("/api/workflows/{workflowId:guid}/snapshot", (
             Guid workflowId,
@@ -106,8 +108,10 @@ internal static class JobEndpoints
             bool? extractAgain,
             JobRerunDraftDto? edited,
             JobReruns reruns,
+            ClaimsPrincipal user,
             CancellationToken cancellationToken) =>
         {
+            edited = await KeepHiddenAsync(user, jobId, edited, reruns, cancellationToken);
             var submitted = await reruns.RunAsync(jobId, edited, extractAgain == true, cancellationToken);
             return submitted == null
                 ? Results.NotFound()
@@ -125,11 +129,12 @@ internal static class JobEndpoints
             .Produces(StatusCodes.Status503ServiceUnavailable);
 
         app.MapPost("/api/jobs/{jobId:guid}/wrong-download", async (
-            Guid jobId, WrongDownloadRequestDto? request, JobReruns reruns, CancellationToken cancellationToken) =>
+            Guid jobId, WrongDownloadRequestDto? request, JobReruns reruns, ClaimsPrincipal user, CancellationToken cancellationToken) =>
         {
             try
             {
-                return await reruns.ReplaceWrongAsync(jobId, request ?? new(), cancellationToken) is { } response
+                request = (request ?? new()) with { Edited = await KeepHiddenAsync(user, jobId, request?.Edited, reruns, cancellationToken) };
+                return await reruns.ReplaceWrongAsync(jobId, request, cancellationToken) is { } response
                     ? Results.Accepted(response.Job is { } rerun ? $"/api/jobs/{rerun.JobId}" : null, response) : Results.NotFound();
             }
             catch (InvalidOperationException exception)
@@ -259,6 +264,7 @@ internal static class JobEndpoints
             return detail != null ? Results.Ok(detail) : Results.NotFound();
         })
             .WithName("getJob")
+            .ForKeys(ApiKeyScope.Manual)
             .WithTags("Jobs")
             .WithSummary("Gets a job snapshot by id.")
             .WithDescription("With waitForCompletion=true, answers once the job has ended or awaits a selection, or after 30 seconds with the state it is in; ask again to keep waiting. An Extract job ends when its source has been read: wait for its resultJobId to follow the downloads.")
@@ -298,6 +304,7 @@ internal static class JobEndpoints
             return summaries != null ? Results.Accepted($"/api/jobs/{jobId}", summaries) : Results.NotFound();
         })
             .WithName("downloadJobResults")
+            .ForKeys(ApiKeyScope.Manual)
             .WithTags("Jobs")
             .WithSummary("Starts new downloads from files or a folder among a job's results.")
             .WithDescription("The new jobs join the source job's workflow and take their settings from the request options. A search keeps its results; an automatic download drops them when it ends. To answer a job that is awaiting a selection, post to its selection instead.")
@@ -368,6 +375,7 @@ internal static class JobEndpoints
                 : await RefuseAsync(jobId, jobs, new("The job is not cancellable.", ApiErrorCodes.JobNotCancellable), ct);
         })
             .WithName("cancelJob")
+            .ForKeys(ApiKeyScope.Manual)
             .WithTags("Jobs")
             .WithSummary("Cancels a job.")
             .WithDescription("A job that exists but has finished, or cannot be cancelled yet, answers 409; its canCancel field says so beforehand.")
@@ -433,6 +441,7 @@ internal static class JobEndpoints
             }
         })
             .WithName("submitJob")
+            .ForKeys(ApiKeyScope.Manual)
             .WithTags("Jobs")
             .WithSummary("Submits a job.")
             .WithDescription("The draft's kind selects what runs: an import, a search, a download, a list of further drafts, or an exact peer file or directory. Download kinds accept DownloadBehavior.Manual to pause at AwaitingSelection. To review an import before it runs, create a job preview from the same request.")
@@ -494,6 +503,12 @@ internal static class JobEndpoints
             .Produces<CancelJobsResponseDto>(StatusCodes.Status202Accepted)
             .Produces(StatusCodes.Status404NotFound);
     }
+
+    // An edited run of a wishlist item is saved over what the item asks for.
+    private static async Task<JobRerunDraftDto?> KeepHiddenAsync(ClaimsPrincipal user, Guid jobId, JobRerunDraftDto? edited,
+        JobReruns reruns, CancellationToken ct)
+        => edited is null || await reruns.ReadItemDraftAsync(jobId, ct) is not { } stored ? edited
+            : edited with { DownloadSettings = ApiKeyScopes.KeepHidden(user, edited.DownloadSettings, stored.DownloadSettings) };
 
     // The daemon's state refuses it, not the request: a wishlist runs its items itself.
     private static IResult? NotRerun(Exception exception)

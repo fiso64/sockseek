@@ -1,4 +1,5 @@
 using Sockseek.Api;
+using Sockseek.Server.Authentication;
 using Sockseek.Core.Services;
 using Sockseek.Server.Persistence;
 using Sockseek.Persistence.Sqlite;
@@ -7,16 +8,18 @@ namespace Sockseek.Server;
 
 internal static class ServerEndpoints
 {
-    public static void Map(WebApplication app)
+    public static void Map(IEndpointRouteBuilder app)
     {
         app.MapGet("/api/server/info", (EngineSupervisor supervisor) => Results.Ok(supervisor.GetInfo()))
             .WithName("getServerInfo")
+            .ForAnyKey()
             .WithTags("Server")
             .WithSummary("Gets server identity and protocol information.")
             .Produces<ServerInfoDto>();
 
         app.MapGet("/api/server/status", (EngineSupervisor supervisor) => Results.Ok(supervisor.GetStatus()))
             .WithName("getServerStatus")
+            .ForKeys(ApiKeyScope.Downloads)
             .WithTags("Server")
             .WithSummary("Gets current daemon and Soulseek client status.")
             .Produces<ServerStatusDto>();
@@ -120,6 +123,7 @@ internal static class ServerEndpoints
         app.MapGet("/api/daemon/snapshot", (EngineStateStore stateStore, DaemonStateDetail? detail) =>
                 Results.Ok(stateStore.GetDaemonSnapshot(detail ?? DaemonStateDetail.Full)))
             .WithName("getDaemonSnapshot")
+            .ForKeys(ApiKeyScope.Downloads)
             .WithTags("Live State")
             .WithSummary("Gets the bounded daemon replication snapshot and stream position.")
             .WithDescription("Contains active workflows and the jobs and transfers needed to render them. Retained terminal history remains paginated.")
@@ -175,13 +179,5 @@ internal static class ServerEndpoints
             .WithSummary("Runs one bounded retention batch.")
             .Produces<PersistenceRetentionResultDto>()
             .Produces<ApiErrorDto>(StatusCodes.Status400BadRequest);
-
-        app.MapHub<ServerEventHub>("/api/events", options =>
-        {
-            options.CloseOnAuthenticationExpiration = true;
-            // Sessions have fixed expiry; API keys are revoked rather than refreshed.
-            options.EnableAuthenticationRefresh = false;
-        })
-            .RequireAuthorization();
     }
 }

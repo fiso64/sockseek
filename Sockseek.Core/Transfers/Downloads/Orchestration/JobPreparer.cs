@@ -272,8 +272,7 @@ public static class JobPreparer
         string m3uPath;
         if (config.Output.M3uFilePath != null)
         {
-            string playlistName = (ownerList.ItemName ?? job.ItemNameOrSource()).ReplaceInvalidChars(" ").Trim();
-            m3uPath = config.Output.M3uFilePath.Replace("{playlist-name}", playlistName);
+            m3uPath = WithPlaylistName(config.Output.M3uFilePath, ownerList.ItemName ?? job.ItemNameOrSource());
         }
         else
         {
@@ -296,9 +295,19 @@ public static class JobPreparer
 
     private static string IndexPath(Job job, JobList owner, OutputScope scope, OutputSettings output)
         => output.IndexFilePath is { } path
-            ? path.Replace("{playlist-name}", (owner.ItemName ?? job.InheritedFolders?.LastOrDefault() ?? job.ItemNameOrSource())
-                .ReplaceInvalidChars(" ").Trim())
+            ? WithPlaylistName(path, owner.ItemName ?? job.InheritedFolders?.LastOrDefault() ?? job.ItemNameOrSource())
             : scope.ScopedPath(output, "_index.csv");
+
+    // The name can come from anywhere. One like ".." must not lead out of the folder that holds it.
+    private static string WithPlaylistName(string path, string name)
+    {
+        const string variable = "{playlist-name}";
+        int start = path.IndexOf(variable, StringComparison.Ordinal);
+        if (start < 0) return path;
+        string named = path.Replace(variable, name.ReplaceInvalidChars(" ").Trim());
+        string folder = Path.GetDirectoryName(path[..(start + variable.Length)]) ?? "";
+        return Utils.IsBelow(named, folder) ? named : path.Replace(variable, "_");
+    }
 
     // This is an owner-list property. Compute it at each traversal boundary,
     // rather than scanning every sibling for each leaf (quadratic on large lists).

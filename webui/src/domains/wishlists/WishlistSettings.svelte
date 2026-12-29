@@ -3,6 +3,7 @@
   import { onMount, untrack } from 'svelte';
   import Modal from '../../components/Modal.svelte';
   import SettingsRows from '../../components/SettingsRows.svelte';
+  import SwitchRow from '../../components/SwitchRow.svelte';
   import LoadingIndicator from '../../components/LoadingIndicator.svelte';
   import SearchConfigPanel from '../../components/SearchConfigPanel.svelte';
   import DownloadOptionsPanel from '../../components/DownloadOptionsPanel.svelte';
@@ -130,12 +131,12 @@
             <button type="button" data-testid="wishlist-on-found-search-only" class:active={onFound === 'SearchOnly'} aria-pressed={onFound === 'SearchOnly'} onclick={() => { onFound = 'SearchOnly'; if (section === 'download') section = null; }}>Search only</button>
           </div>
         </li>
-        {@render toggle('wishlist-automatic', 'Run automatically', 'Searches for one item each time the Soulseek server allows a wishlist search. When off, the wishlist runs only when you press Run now.',
-          automatic, () => (automatic = !automatic))}
-        {@render toggle('wishlist-search-on-add', 'Search on add', 'Runs a search as soon as an item is added or edited. When off, the item waits for the next run.',
-          searchOnAdd, () => (searchOnAdd = !searchOnAdd))}
-        {@render toggle('wishlist-export', 'Export to file', 'Keeps a list file up to date with the items still wanted. Notes are included as comments.',
-          exporting, () => (exporting = !exporting))}
+        <SwitchRow testId="wishlist-automatic" title="Run automatically" detail="Searches for one item each time the Soulseek server allows a wishlist search. When off, the wishlist runs only when you press Run now."
+          on={automatic} onflip={() => (automatic = !automatic)} />
+        <SwitchRow testId="wishlist-search-on-add" title="Search on add" detail="Runs a search as soon as an item is added or edited. When off, the item waits for the next run."
+          on={searchOnAdd} onflip={() => (searchOnAdd = !searchOnAdd)} />
+        <SwitchRow testId="wishlist-export" title="Export to file" detail="Keeps a list file up to date with the items still wanted. Notes are included as comments."
+          on={exporting} onflip={() => (exporting = !exporting)} />
         {#if exporting}
           <li class="wishlist-export">
             <input data-testid="wishlist-export-path" class="field" type="text" aria-label="Export file path" autocomplete="off" spellcheck="false" placeholder="Full path on the daemon's machine" bind:value={exportPath} use:focusEmpty />
@@ -172,17 +173,6 @@
     {/if}
   {/snippet}
 </Modal>
-
-<!-- The switch is the keyboard control; the row is a larger target for the pointer. -->
-{#snippet toggle(testId: string, title: string, detail: string, on: boolean, flip: () => void)}
-  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-  <li class="toggles" onclick={(event) => { if (!(event.target as Element).closest('button')) flip(); }}>
-    <div><div class="setting-title"><strong>{title}</strong></div><p>{detail}</p></div>
-    <button type="button" class="choice setting-switch" role="switch" data-testid={testId} aria-label={title} aria-checked={on} onclick={flip}>
-      <span class="switch large" class:on aria-hidden="true"></span>
-    </button>
-  </li>
-{/snippet}
 
 {#snippet title()}
   <span class="wishlist-settings-title">

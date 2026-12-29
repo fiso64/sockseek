@@ -6,6 +6,31 @@ using Sockseek.Core;
 
 namespace Sockseek.Server;
 
+/// <summary>What a subscriber of the daemon stream gets of it.</summary>
+/// <param name="Chat">Off for an API key without that scope.</param>
+internal readonly record struct DaemonReader(DaemonStateDetail Detail, bool Chat)
+{
+    // Every batch keeps its cursor, also when nothing is left in it: a subscriber
+    // must not take what was left out for a gap.
+    public StateUpdate Read(StateUpdate batch)
+    {
+        var state = batch.State;
+        if (Detail == DaemonStateDetail.Overview)
+            state = state with
+            {
+                Jobs = state.Jobs.Where(job => job.Current.ParentJobId is null).ToArray(),
+                Transfers = [], RemovedTransferIds = [],
+            };
+        if (!Chat)
+            state = state with
+            {
+                Daemon = state.Daemon is { } daemon ? Authentication.ApiKeyScopes.WithoutChat(daemon) : null,
+                Notifications = null, ChatTargets = null,
+            };
+        return batch with { State = state };
+    }
+}
+
 /// <summary>Publishes coalesced state and activity batches to scoped SignalR groups.</summary>
 public sealed class ServerEventBroadcaster : IDisposable, IAsyncDisposable, IHostedService
 {
@@ -15,12 +40,12 @@ public sealed class ServerEventBroadcaster : IDisposable, IAsyncDisposable, IHos
     private readonly IAsyncDisposable publication;
     private readonly BoundedStateBatchDispatcher dispatcher;
     private readonly ILogger<ServerEventBroadcaster> logger;
-    private readonly ConcurrentDictionary<string, DaemonStateDetail> daemonReaders = [];
+    private readonly ConcurrentDictionary<string, DaemonReader> daemonReaders = [];
     private int disposeState;
 
-    internal void SetDaemonReader(string connectionId, DaemonStateDetail? detail)
+    internal void SetDaemonReader(string connectionId, DaemonReader? reader)
     {
-        if (detail is { } value) daemonReaders[connectionId] = value;
+        if (reader is { } value) daemonReaders[connectionId] = value;
         else daemonReaders.TryRemove(connectionId, out _);
     }
 
@@ -98,28 +123,19 @@ public sealed class ServerEventBroadcaster : IDisposable, IAsyncDisposable, IHos
         StateUpdate batch,
         CancellationToken cancellationToken)
     {
-        if (batch.Scope.Kind == StateStreamScopeKind.Daemon
-            && daemonReaders.Values.Contains(DaemonStateDetail.Overview))
+        if (batch.Scope.Kind == StateStreamScopeKind.Daemon)
         {
-            // Keep the same cursor, including empty filtered frames: a summary
-            // subscriber must not interpret omitted transfer detail as a gap.
-            var summary = batch with { State = batch.State with
-            {
-                Jobs = batch.State.Jobs.Where(job => job.Current.ParentJobId is null).ToArray(),
-                Transfers = [], RemovedTransferIds = [],
-            } };
-            await hubContext.Clients.Group(ServerEventHub.SummaryEventsGroup).SendAsync(
-                LiveProtocol.StateUpdateBatchMethod, summary.ToDto(), cancellationToken).ConfigureAwait(false);
+            // Unwatched child rows must not allocate full wire graphs merely to send
+            // to nobody. Overview and narrow observations map their own facts.
+            foreach (var readers in daemonReaders.ToLookup(entry => entry.Value, entry => entry.Key))
+                await hubContext.Clients.Clients([.. readers]).SendAsync(
+                    LiveProtocol.StateUpdateBatchMethod, readers.Key.Read(batch).ToDto(), cancellationToken).ConfigureAwait(false);
+            return;
         }
-        // Unwatched child rows must not allocate full wire graphs merely to send
-        // to an empty group. Overview and narrow observations map their own facts.
-        if (batch.Scope.Kind == StateStreamScopeKind.Daemon
-            && !daemonReaders.Values.Contains(DaemonStateDetail.Full)) return;
         if (batch.Scope is { Kind: StateStreamScopeKind.Workflow, WorkflowId: { } workflowId }
             && !stateStore.HasWorkflowStreamReaders(workflowId)) return;
         var clients = batch.Scope.Kind switch
         {
-            StateStreamScopeKind.Daemon => hubContext.Clients.Group(ServerEventHub.AllEventsGroup),
             StateStreamScopeKind.Workflow => hubContext.Clients.Group(
                 ServerEventHub.WorkflowGroupName(batch.Scope.WorkflowId!.Value)),
             StateStreamScopeKind.ChatConversation or StateStreamScopeKind.ChatRoom

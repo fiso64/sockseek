@@ -5,7 +5,7 @@ namespace Sockseek.Server;
 
 internal static class ChatEndpoints
 {
-    public static void Map(WebApplication app)
+    public static void Map(IEndpointRouteBuilder app)
     {
         app.MapGet("/api/chat/conversations/{conversationId:guid}/snapshot", async (
             Guid conversationId,

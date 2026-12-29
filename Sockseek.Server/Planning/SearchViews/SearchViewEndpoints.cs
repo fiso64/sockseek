@@ -1,4 +1,5 @@
 using Sockseek.Api;
+using Sockseek.Server.Authentication;
 using Sockseek.Server.Persistence;
 
 namespace Sockseek.Server.Planning;
@@ -7,10 +8,11 @@ internal static class SearchViewEndpoints
 {
     // Nullable query parameters keep generated request delegates on standard
     // Func signatures; each handler applies its collection's default below.
-    public static void Map(WebApplication app)
+    public static void Map(IEndpointRouteBuilder app)
     {
         app.MapPost("/api/jobs/{jobId:guid}/search-views", CreateViewAsync)
             .WithName("openSearchView")
+            .ForKeys(ApiKeyScope.Manual)
             .MapErrors(Failure)
             .WithTags("Search Views")
             .WithSummary("Opens a view of a search's results.")
@@ -22,6 +24,7 @@ internal static class SearchViewEndpoints
 
         app.MapGet("/api/search-views/{viewId:guid}", Get)
             .WithName("getSearchView")
+            .ForKeys(ApiKeyScope.Manual)
             .MapErrors(Failure)
             .WithTags("Search Views")
             .WithSummary("Gets fixed-size counters and the latest immutable revision.")
@@ -35,6 +38,7 @@ internal static class SearchViewEndpoints
                 return Results.NoContent();
             })
             .WithName("releaseSearchView")
+            .ForKeys(ApiKeyScope.Manual)
             .WithTags("Search Views")
             .WithSummary("Releases a view its client no longer reads, such as one a refinement replaced.")
             .WithDescription("Views otherwise stay available until they expire. Releasing an unknown or expired view succeeds.")
@@ -66,6 +70,7 @@ internal static class SearchViewEndpoints
 
         app.MapGet("/api/search-views/{viewId:guid}/files", GetFiles)
             .WithName("listSearchViewFiles")
+            .ForKeys(ApiKeyScope.Manual)
             .MapErrors(Failure)
             .WithTags("Search Views")
             .WithSummary("Pages file rows from one immutable search-view revision.")
@@ -77,6 +82,7 @@ internal static class SearchViewEndpoints
 
         app.MapGet("/api/search-views/{viewId:guid}/directories", GetDirectories)
             .WithName("listSearchViewDirectories")
+            .ForKeys(ApiKeyScope.Manual)
             .MapErrors(Failure)
             .WithTags("Search Views")
             .WithSummary("Pages exact peer-directory summaries from one immutable revision.")
@@ -90,6 +96,7 @@ internal static class SearchViewEndpoints
                 "/api/search-views/{viewId:guid}/directories/{directoryRef}/files",
                 GetDirectoryFiles)
             .WithName("listSearchViewDirectoryFiles")
+            .ForKeys(ApiKeyScope.Manual)
             .MapErrors(Failure)
             .WithTags("Search Views")
             .WithSummary("Pages exact relative child paths under a directory in one immutable revision.")
@@ -102,6 +109,7 @@ internal static class SearchViewEndpoints
                 "/api/search-views/{viewId:guid}/directories/retrieve",
                 RetrieveDirectoryAsync)
             .WithName("retrieveSearchViewDirectory")
+            .ForKeys(ApiKeyScope.Manual)
             .MapErrors(Failure)
             .WithTags("Search Views")
             .WithSummary("Retrieves an exact peer directory issued by a Search View revision.")
@@ -113,6 +121,7 @@ internal static class SearchViewEndpoints
 
         app.MapGet("/api/search-views/{viewId:guid}/track-groups", GetTrackGroups)
             .WithName("listSearchViewTrackGroups")
+            .ForKeys(ApiKeyScope.Manual)
             .MapErrors(Failure)
             .WithTags("Search Views")
             .WithSummary("Pages track group summaries from one immutable revision.")
@@ -125,6 +134,7 @@ internal static class SearchViewEndpoints
                 "/api/search-views/{viewId:guid}/track-groups/{groupRef}/options",
                 GetTrackGroupOptions)
             .WithName("listSearchViewTrackGroupOptions")
+            .ForKeys(ApiKeyScope.Manual)
             .MapErrors(Failure)
             .WithTags("Search Views")
             .WithSummary("Pages one track group's ordered options.")
@@ -136,6 +146,7 @@ internal static class SearchViewEndpoints
 
         app.MapGet("/api/search-views/{viewId:guid}/album-groups", GetAlbumGroups)
             .WithName("listSearchViewAlbumGroups")
+            .ForKeys(ApiKeyScope.Manual)
             .MapErrors(Failure)
             .WithTags("Search Views")
             .WithSummary("Pages album group summaries from one immutable revision.")
@@ -148,6 +159,7 @@ internal static class SearchViewEndpoints
                 "/api/search-views/{viewId:guid}/album-groups/{groupRef}/options",
                 GetAlbumGroupOptions)
             .WithName("listSearchViewAlbumGroupOptions")
+            .ForKeys(ApiKeyScope.Manual)
             .MapErrors(Failure)
             .WithTags("Search Views")
             .WithSummary("Pages one album group's directory options.")
@@ -170,6 +182,7 @@ internal static class SearchViewEndpoints
 
         app.MapGet("/api/search-views/{viewId:guid}/updates", GetUpdatesAsync)
             .WithName("getSearchViewUpdates")
+            .ForKeys(ApiKeyScope.Manual)
             .MapErrors(Failure)
             .WithTags("Search Views")
             .WithSummary("Gets the latest fixed-size summary for inexpensive live refresh.")

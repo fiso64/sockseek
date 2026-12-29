@@ -1,10 +1,12 @@
+using System.Security.Claims;
 using Sockseek.Api;
+using Sockseek.Server.Authentication;
 
 namespace Sockseek.Server.Wishlists;
 
 internal static class WishlistEndpoints
 {
-    public static void Map(WebApplication app)
+    public static void Map(IEndpointRouteBuilder app)
     {
         var wishlists = app.MapGroup("/api/wishlists").WithTags("Wishlists");
 
@@ -31,7 +33,10 @@ internal static class WishlistEndpoints
             .Produces(StatusCodes.Status404NotFound);
 
         wishlists.MapPut("{wishlistId:guid}", async (Guid wishlistId, WishlistSettingsDto settings, WishlistService service,
-            CancellationToken ct) => OkOrNotFound(await service.UpdateAsync(wishlistId, settings, ct)))
+            ClaimsPrincipal user, CancellationToken ct) =>
+            await service.GetAsync(wishlistId, ct) is { } stored
+                ? OkOrNotFound(await service.UpdateAsync(wishlistId, ApiKeyScopes.KeepHidden(user, settings, stored.Settings), ct))
+                : Results.NotFound())
             .WithName("updateWishlist")
             .WithSummary("Replaces a wishlist's settings.")
             .WithDescription("Items keep their own settings, which apply over the wishlist's.")
@@ -94,7 +99,13 @@ internal static class WishlistEndpoints
             .Produces(StatusCodes.Status404NotFound);
 
         wishlists.MapPut("items/{itemId:guid}", async (Guid itemId, SaveWishlistItemRequestDto request,
-            WishlistService service, CancellationToken ct) => OkOrNotFound(await service.UpdateItemAsync(itemId, request, ct)))
+            WishlistService service, ClaimsPrincipal user, CancellationToken ct) =>
+        {
+            if (await service.GetItemAsync(itemId, ct) is not { } stored) return Results.NotFound();
+            var job = request.Item.Job;
+            job = job with { DownloadSettings = ApiKeyScopes.KeepHidden(user, job.DownloadSettings, stored.Request.Job.DownloadSettings) };
+            return OkOrNotFound(await service.UpdateItemAsync(itemId, request with { Item = request.Item with { Job = job } }, ct));
+        })
             .WithName("updateWishlistItem")
             .WithSummary("Replaces an item's query and settings.")
             .WithDescription("An item not yet fulfilled is checked again at once if the wishlist searches on add. With a review of a source, the item excludes exactly what was not chosen there. A source's song or album keeps what was changed when the source is read again.")

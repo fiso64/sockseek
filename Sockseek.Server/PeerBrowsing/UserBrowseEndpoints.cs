@@ -9,7 +9,7 @@ internal static class UserBrowseEndpoints
 {
     private const int MaximumQueryLength = 256;
 
-    public static void Map(WebApplication app)
+    public static void Map(IEndpointRouteBuilder app)
     {
         app.MapPost("/api/user-browses/download-settings", (SubmissionOptionsDto options, JobSubmissions submissions) =>
             Results.Ok(submissions.ResolveUserShareDownloadSettings(options)))

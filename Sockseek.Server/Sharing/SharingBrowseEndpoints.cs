@@ -7,7 +7,7 @@ namespace Sockseek.Server;
 /// <summary>Reads the published local catalog using the same tree and filter as peer shares.</summary>
 internal static class SharingBrowseEndpoints
 {
-    public static void Map(WebApplication app)
+    public static void Map(IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/sharing/catalogs/{generationId:guid}").WithTags("Sharing");
         group.MapGet("/directories", (Guid generationId, long? parentId, string? cursor, int? limit,

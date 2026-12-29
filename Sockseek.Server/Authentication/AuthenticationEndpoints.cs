@@ -7,7 +7,7 @@ namespace Sockseek.Server.Authentication;
 
 internal static class AuthenticationEndpoints
 {
-    public static void Map(WebApplication app)
+    public static void Map(IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/auth").WithTags("Authentication");
         group.MapGet("/session", Session).WithName("getSession").AllowAnonymous()
@@ -34,10 +34,10 @@ internal static class AuthenticationEndpoints
         {
             context.Response.Headers.CacheControl = "no-store";
             if (!owner.KeyStoreAvailable) return KeyStoreUnavailable();
-            try { return Results.Created((string?)null, await owner.CreateKeyAsync(request.Name ?? "", ct)); }
-            catch (ArgumentException ex) { return Results.BadRequest(new ApiErrorDto(ApiErrors.Text(ex), ApiErrorCodes.InvalidKeyName)); }
+            try { return Results.Created((string?)null, await owner.CreateKeyAsync(request.Name ?? "", request.Scopes ?? [ApiKeyScope.Full], ct)); }
+            catch (ArgumentException ex) { return Results.BadRequest(new ApiErrorDto(ApiErrors.Text(ex), ex.ParamName == "scopes" ? ApiErrorCodes.InvalidRequest : ApiErrorCodes.InvalidKeyName)); }
         }).WithName("createApiKey")
-            .WithSummary("Creates an API key. Only this answer holds the key. Every key has full control of the daemon.")
+            .WithSummary("Creates an API key. Only this answer holds the key.")
             .Produces<CreatedApiKeyDto>(StatusCodes.Status201Created).Produces<ApiErrorDto>(400).Produces<ApiErrorDto>(503);
         group.MapDelete("/keys/{id:guid}", async (Guid id, OperatorAuthentication owner, CancellationToken ct) =>
         {

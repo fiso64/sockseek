@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.SignalR;
 using Sockseek.Api;
+using Sockseek.Server.Authentication;
 
 namespace Sockseek.Server;
 
@@ -16,6 +17,7 @@ public sealed class ServerEventHub(
     Persistence.TransferReadService transfers,
     ServerEventBroadcaster events) : Hub
 {
+    [NeedsScope(ApiKeyScope.Downloads)]
     public async IAsyncEnumerable<JobListUpdateDto> ObserveJobList(
         JobListScopeDto scope,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
@@ -24,6 +26,7 @@ public sealed class ServerEventHub(
             yield return update;
     }
 
+    [NeedsScope(ApiKeyScope.Downloads)]
     public async IAsyncEnumerable<JobObservationUpdateDto> ObserveJobs(
         Guid jobId, IReadOnlyList<Guid> jobIds,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
@@ -32,6 +35,7 @@ public sealed class ServerEventHub(
             yield return update;
     }
 
+    [NeedsScope(ApiKeyScope.Downloads)]
     public async IAsyncEnumerable<TransferTimelineUpdateDto> ObserveTransferTimeline(
         TransferTimelineScopeDto scope,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
@@ -41,15 +45,15 @@ public sealed class ServerEventHub(
     }
 
     /// <summary>Observe a projection until complete or the client cancels the stream.</summary>
+    [NeedsScope(ApiKeyScope.Manual)]
     public IAsyncEnumerable<SearchViewSummaryDto> ObserveSearchView(Guid viewId, CancellationToken cancellationToken)
         => searchViews.ObserveAsync(viewId, cancellationToken);
 
+    [NeedsScope(ApiKeyScope.Downloads)]
     public IAsyncEnumerable<UserPresenceDto> ObserveUserPresence(string username, CancellationToken cancellationToken)
         => (runtime.UserPresence ?? throw new HubException("Soulseek presence is unavailable."))
             .ObserveAsync(username, cancellationToken);
 
-    private const string AllEventsGroupName = "events:all";
-    private const string SummaryEventsGroupName = "events:overview";
     private const string ModeKey = "sockseek:stream-mode";
     private const string DaemonMode = "daemon";
     private const string WorkflowMode = "workflow";
@@ -76,28 +80,25 @@ public sealed class ServerEventHub(
     /// workflow change and daemon-global activity edge. Overview includes root jobs
     /// and global totals; displayed children/files use a narrow observation.
     /// </summary>
-    public async Task SubscribeAll(DaemonStateDetail detail)
+    [NeedsScope(ApiKeyScope.Downloads)]
+    public Task SubscribeAll(DaemonStateDetail detail)
     {
         if (!Enum.IsDefined(detail)) throw new HubException("Invalid daemon detail mode.");
         if (Context.Items.TryGetValue(ModeKey, out var mode) && Equals(mode, WorkflowMode))
             throw new HubException("Cannot mix daemon and workflow subscriptions on one connection.");
 
         Context.Items[ModeKey] = Equals(mode, ChatMode) ? DaemonChatMode : DaemonMode;
-        await Groups.RemoveFromGroupAsync(Context.ConnectionId,
-            detail == DaemonStateDetail.Full ? SummaryEventsGroupName : AllEventsGroupName);
-        await Groups.AddToGroupAsync(Context.ConnectionId,
-            detail == DaemonStateDetail.Full ? AllEventsGroupName : SummaryEventsGroupName);
-        events.SetDaemonReader(Context.ConnectionId, detail);
+        events.SetDaemonReader(Context.ConnectionId, new(detail, Chat: ApiKeyScopes.Has(Context.User!, ApiKeyScope.Chat)));
+        return Task.CompletedTask;
     }
 
     /// <summary>
     /// Removes this connection from the all-events subscription.
     /// </summary>
-    public async Task UnsubscribeAll()
+    [NeedsScope(ApiKeyScope.Downloads)]
+    public Task UnsubscribeAll()
     {
         events.SetDaemonReader(Context.ConnectionId, null);
-        await Groups.RemoveFromGroupAsync(Context.ConnectionId, AllEventsGroupName);
-        await Groups.RemoveFromGroupAsync(Context.ConnectionId, SummaryEventsGroupName);
         var scopes = ChatScopes();
         bool hasChat;
         lock (scopes)
@@ -106,12 +107,14 @@ public sealed class ServerEventHub(
             Context.Items[ModeKey] = ChatMode;
         else
             Context.Items.Remove(ModeKey);
+        return Task.CompletedTask;
     }
 
     /// <summary>
     /// Subscribes this connection to events for one workflow.
     /// This is mainly useful for narrow clients such as a remote CLI tracking one submitted workflow.
     /// </summary>
+    [NeedsScope(ApiKeyScope.Downloads)]
     public async Task SubscribeWorkflow(Guid workflowId)
     {
         if (workflowId == Guid.Empty)
@@ -147,6 +150,7 @@ public sealed class ServerEventHub(
     /// <summary>
     /// Removes this connection from the workflow-specific event subscription.
     /// </summary>
+    [NeedsScope(ApiKeyScope.Downloads)]
     public async Task UnsubscribeWorkflow(Guid workflowId)
     {
         await Groups.RemoveFromGroupAsync(Context.ConnectionId, WorkflowGroupName(workflowId));
@@ -184,6 +188,7 @@ public sealed class ServerEventHub(
     }
 
     /// <summary>Subscribes to one stable-id conversation or room stream.</summary>
+    [NeedsScope(ApiKeyScope.Chat)]
     public async Task SubscribeChat(StateStreamScopeDto scope)
     {
         scope.Validate();
@@ -200,6 +205,7 @@ public sealed class ServerEventHub(
             scopes.Add(scope);
     }
 
+    [NeedsScope(ApiKeyScope.Chat)]
     public async Task UnsubscribeChat(StateStreamScopeDto scope)
     {
         scope.Validate();
@@ -225,6 +231,7 @@ public sealed class ServerEventHub(
         }
     }
 
+    [NeedsScope(ApiKeyScope.Downloads)]
     public async Task SubscribeUserBrowse(Guid browseId)
     {
         var scope = StateStreamScopeDto.UserBrowse(browseId);
@@ -240,6 +247,7 @@ public sealed class ServerEventHub(
             scopes.Add(scope);
     }
 
+    [NeedsScope(ApiKeyScope.Downloads)]
     public async Task UnsubscribeUserBrowse(Guid browseId)
     {
         var scope = StateStreamScopeDto.UserBrowse(browseId);
@@ -298,7 +306,4 @@ public sealed class ServerEventHub(
 
     internal static string UserBrowseGroupName(Guid browseId)
         => $"user-browse:{browseId:N}";
-
-    internal static string AllEventsGroup => AllEventsGroupName;
-    internal static string SummaryEventsGroup => SummaryEventsGroupName;
 }

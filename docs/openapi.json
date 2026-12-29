@@ -85,7 +85,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -167,7 +167,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -221,7 +221,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -286,7 +286,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -349,7 +349,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -432,7 +432,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -546,7 +546,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -655,7 +655,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -764,7 +764,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -856,7 +856,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -927,7 +927,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -981,7 +981,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1042,7 +1042,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1154,7 +1154,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1247,7 +1247,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1340,7 +1340,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1433,7 +1433,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1598,7 +1598,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1721,7 +1721,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1879,7 +1879,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2028,7 +2028,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2161,7 +2161,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2255,7 +2255,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs full access.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2336,7 +2336,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2428,7 +2428,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2547,7 +2547,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2650,7 +2650,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2753,7 +2753,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Manual.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2834,7 +2834,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Manual.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2887,7 +2887,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Manual.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2969,7 +2969,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3052,7 +3052,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3180,7 +3180,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Manual.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3316,7 +3316,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Manual.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3442,7 +3442,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Manual.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3544,7 +3544,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Manual.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3662,7 +3662,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Manual.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3814,7 +3814,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Manual.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3933,7 +3933,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Manual.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4085,7 +4085,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Manual.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4188,7 +4188,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4299,7 +4299,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Manual.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4401,7 +4401,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4517,7 +4517,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4620,7 +4620,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4723,7 +4723,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4822,7 +4822,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4872,7 +4872,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs full access.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4913,7 +4913,7 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Access denied. An API key needs full access.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4992,7 +4992,7 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Access denied. An API key needs full access.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5066,7 +5066,7 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Access denied. An API key needs full access.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5167,7 +5167,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs full access.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5238,7 +5238,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs full access.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5299,7 +5299,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5360,7 +5360,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs full access.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5441,7 +5441,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs full access.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5502,7 +5502,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs full access.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5563,7 +5563,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs full access.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5626,7 +5626,7 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Access denied. An API key needs the scope Chat.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5739,7 +5739,7 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Access denied. An API key needs the scope Chat.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5840,7 +5840,7 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Access denied. An API key needs the scope Chat.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5968,7 +5968,7 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Access denied. An API key needs the scope Chat.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6079,7 +6079,7 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Access denied. An API key needs the scope Chat.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6191,7 +6191,7 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Access denied. An API key needs the scope Chat.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6304,7 +6304,7 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Access denied. An API key needs the scope Chat.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6408,7 +6408,7 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Access denied. An API key needs the scope Chat.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6538,7 +6538,7 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Access denied. An API key needs the scope Chat.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6659,7 +6659,7 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Access denied. An API key needs the scope Chat.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6782,7 +6782,7 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Access denied. An API key needs the scope Chat.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6918,7 +6918,7 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Access denied. An API key needs the scope Chat.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7046,7 +7046,7 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Access denied. An API key needs the scope Chat.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7155,7 +7155,7 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Access denied. An API key needs the scope Chat.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7268,7 +7268,7 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Access denied. An API key needs the scope Chat.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7379,7 +7379,7 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Access denied. An API key needs the scope Chat.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7509,7 +7509,7 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Access denied. An API key needs the scope Chat.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7630,7 +7630,7 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Access denied. An API key needs the scope Chat.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7753,7 +7753,7 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Access denied. An API key needs the scope Chat.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7892,7 +7892,7 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Access denied. An API key needs the scope Chat.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8013,7 +8013,7 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Access denied. An API key needs the scope Chat.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8119,7 +8119,7 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Access denied. An API key needs the scope Chat.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8255,7 +8255,7 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Access denied. An API key needs the scope Chat.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8368,7 +8368,7 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Access denied. An API key needs the scope Chat.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8481,7 +8481,7 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Access denied. An API key needs the scope Chat.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8592,7 +8592,7 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Access denied. An API key needs the scope Chat.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8705,7 +8705,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8778,7 +8778,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8831,7 +8831,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8913,7 +8913,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8997,7 +8997,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -9077,7 +9077,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -9178,7 +9178,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -9305,7 +9305,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -9424,7 +9424,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -9507,7 +9507,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -9600,7 +9600,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -9692,7 +9692,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -9870,7 +9870,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -9958,7 +9958,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Manual.",
             "content": {
               "application/json": {
                 "schema": {
@@ -10018,7 +10018,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -10092,7 +10092,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -10173,7 +10173,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Manual.",
             "content": {
               "application/json": {
                 "schema": {
@@ -10272,7 +10272,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -10355,7 +10355,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -10451,7 +10451,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Manual.",
             "content": {
               "application/json": {
                 "schema": {
@@ -10556,7 +10556,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -10632,7 +10632,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -10708,7 +10708,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -10784,7 +10784,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Manual.",
             "content": {
               "application/json": {
                 "schema": {
@@ -10834,7 +10834,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -10909,7 +10909,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -10990,7 +10990,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -11063,7 +11063,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -11136,7 +11136,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -11294,7 +11294,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Manual.",
             "content": {
               "application/json": {
                 "schema": {
@@ -11364,7 +11364,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -11435,7 +11435,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -11517,7 +11517,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -11600,7 +11600,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -11692,7 +11692,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -11784,7 +11784,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -11844,7 +11844,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -11915,7 +11915,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -12015,2144 +12015,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "ApiKey": [ ]
-          },
-          {
-            "Browser": [ ]
-          }
-        ],
-        "x-stability-level": "alpha"
-      }
-    },
-    "/api/sharing": {
-      "get": {
-        "tags": [
-          "Sharing"
-        ],
-        "summary": "Gets bounded sharing and catalog status.",
-        "operationId": "getSharingStatus",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SharingStateDto"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Service Unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required or credential expired/revoked.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Access denied.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "ApiKey": [ ]
-          },
-          {
-            "Browser": [ ]
-          }
-        ]
-      }
-    },
-    "/api/sharing/scans": {
-      "post": {
-        "tags": [
-          "Sharing"
-        ],
-        "summary": "Starts a share scan or returns the currently active scan.",
-        "operationId": "startShareScan",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StartShareScanResponseDto"
-                }
-              }
-            }
-          },
-          "202": {
-            "description": "Accepted",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StartShareScanResponseDto"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Service Unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required or credential expired/revoked.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Access denied.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "ApiKey": [ ]
-          },
-          {
-            "Browser": [ ]
-          }
-        ]
-      }
-    },
-    "/api/sharing/scans/{scanId}/cancel": {
-      "post": {
-        "tags": [
-          "Sharing"
-        ],
-        "summary": "Cancels an active share scan.",
-        "description": "Experimental: may change in any release.",
-        "operationId": "cancelShareScan",
-        "parameters": [
-          {
-            "name": "scanId",
-            "in": "path",
-            "description": "The share scan's ID.",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ShareScanStateDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Service Unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required or credential expired/revoked.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Access denied.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "ApiKey": [ ]
-          },
-          {
-            "Browser": [ ]
-          }
-        ],
-        "x-stability-level": "alpha"
-      }
-    },
-    "/api/auth/session": {
-      "get": {
-        "tags": [
-          "Authentication"
-        ],
-        "summary": "Tells whether signing in is required and who is signed in, with the token a browser session sends.",
-        "description": "Experimental: may change in any release.",
-        "operationId": "getSession",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SessionDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [ ],
-        "x-stability-level": "alpha"
-      }
-    },
-    "/api/auth/login": {
-      "post": {
-        "tags": [
-          "Authentication"
-        ],
-        "summary": "Signs a browser in with a session cookie. Programs use an API key instead.",
-        "description": "Experimental: may change in any release. First GET /api/auth/session for the antiforgery cookie and token; send that token in X-CSRF-Token. After login, GET the session again to refresh the token.",
-        "operationId": "logIn",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LoginRequestDto"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too Many Requests",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [ ],
-        "x-stability-level": "alpha"
-      }
-    },
-    "/api/auth/logout": {
-      "post": {
-        "tags": [
-          "Authentication"
-        ],
-        "summary": "Ends the browser's session.",
-        "description": "Experimental: may change in any release.",
-        "operationId": "logOut",
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "401": {
-            "description": "Authentication required or credential expired/revoked.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Access denied.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "ApiKey": [ ]
-          },
-          {
-            "Browser": [ ]
-          }
-        ],
-        "x-stability-level": "alpha"
-      }
-    },
-    "/api/auth/keys": {
-      "get": {
-        "tags": [
-          "Authentication"
-        ],
-        "summary": "Lists the API keys, without the keys themselves.",
-        "description": "Experimental: may change in any release.",
-        "operationId": "listApiKeys",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/ApiKeyDto"
-                  }
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Service Unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required or credential expired/revoked.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Access denied.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "ApiKey": [ ]
-          },
-          {
-            "Browser": [ ]
-          }
-        ],
-        "x-stability-level": "alpha"
-      },
-      "post": {
-        "tags": [
-          "Authentication"
-        ],
-        "summary": "Creates an API key. Only this answer holds the key. Every key has full control of the daemon.",
-        "description": "Experimental: may change in any release.",
-        "operationId": "createApiKey",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateApiKeyRequestDto"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "description": "Created",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CreatedApiKeyDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Service Unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required or credential expired/revoked.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Access denied.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "ApiKey": [ ]
-          },
-          {
-            "Browser": [ ]
-          }
-        ],
-        "x-stability-level": "alpha"
-      }
-    },
-    "/api/auth/keys/{id}": {
-      "delete": {
-        "tags": [
-          "Authentication"
-        ],
-        "summary": "Revokes an API key.",
-        "description": "Experimental: may change in any release.",
-        "operationId": "deleteApiKey",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "The API key's ID.",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Service Unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required or credential expired/revoked.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Access denied.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "ApiKey": [ ]
-          },
-          {
-            "Browser": [ ]
-          }
-        ],
-        "x-stability-level": "alpha"
-      }
-    },
-    "/api/wishlists": {
-      "get": {
-        "tags": [
-          "Wishlists"
-        ],
-        "summary": "Lists wishlists with their item counts.",
-        "description": "Experimental: may change in any release.",
-        "operationId": "listWishlists",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/WishlistDto"
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required or credential expired/revoked.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Access denied.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "ApiKey": [ ]
-          },
-          {
-            "Browser": [ ]
-          }
-        ],
-        "x-stability-level": "alpha"
-      },
-      "post": {
-        "tags": [
-          "Wishlists"
-        ],
-        "summary": "Creates a wishlist.",
-        "description": "Experimental: may change in any release.",
-        "operationId": "createWishlist",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/WishlistSettingsDto"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "description": "Created",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WishlistDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required or credential expired/revoked.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Access denied.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "ApiKey": [ ]
-          },
-          {
-            "Browser": [ ]
-          }
-        ],
-        "x-stability-level": "alpha"
-      }
-    },
-    "/api/wishlists/{wishlistId}": {
-      "get": {
-        "tags": [
-          "Wishlists"
-        ],
-        "summary": "Reads one wishlist with its item counts.",
-        "description": "Experimental: may change in any release.",
-        "operationId": "getWishlist",
-        "parameters": [
-          {
-            "name": "wishlistId",
-            "in": "path",
-            "description": "The wishlist's ID.",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WishlistDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required or credential expired/revoked.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Access denied.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "ApiKey": [ ]
-          },
-          {
-            "Browser": [ ]
-          }
-        ],
-        "x-stability-level": "alpha"
-      },
-      "put": {
-        "tags": [
-          "Wishlists"
-        ],
-        "summary": "Replaces a wishlist's settings.",
-        "description": "Experimental: may change in any release. Items keep their own settings, which apply over the wishlist's.",
-        "operationId": "updateWishlist",
-        "parameters": [
-          {
-            "name": "wishlistId",
-            "in": "path",
-            "description": "The wishlist's ID.",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/WishlistSettingsDto"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WishlistDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required or credential expired/revoked.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Access denied.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "ApiKey": [ ]
-          },
-          {
-            "Browser": [ ]
-          }
-        ],
-        "x-stability-level": "alpha"
-      },
-      "delete": {
-        "tags": [
-          "Wishlists"
-        ],
-        "summary": "Deletes a wishlist and its items.",
-        "description": "Experimental: may change in any release. Downloaded files and the jobs its items ran are kept.",
-        "operationId": "deleteWishlist",
-        "parameters": [
-          {
-            "name": "wishlistId",
-            "in": "path",
-            "description": "The wishlist's ID.",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required or credential expired/revoked.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Access denied.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "ApiKey": [ ]
-          },
-          {
-            "Browser": [ ]
-          }
-        ],
-        "x-stability-level": "alpha"
-      }
-    },
-    "/api/wishlists/{wishlistId}/notes": {
-      "put": {
-        "tags": [
-          "Wishlists"
-        ],
-        "summary": "Replaces a wishlist's notes.",
-        "description": "Experimental: may change in any release.",
-        "operationId": "updateWishlistNotes",
-        "parameters": [
-          {
-            "name": "wishlistId",
-            "in": "path",
-            "description": "The wishlist's ID.",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/WishlistNotesRequestDto"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WishlistDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required or credential expired/revoked.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Access denied.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "ApiKey": [ ]
-          },
-          {
-            "Browser": [ ]
-          }
-        ],
-        "x-stability-level": "alpha"
-      }
-    },
-    "/api/wishlists/{wishlistId}/run": {
-      "post": {
-        "tags": [
-          "Wishlists"
-        ],
-        "summary": "Checks every item of a wishlist that is still wanted now, and reads its sources again.",
-        "description": "Experimental: may change in any release.",
-        "operationId": "runWishlist",
-        "parameters": [
-          {
-            "name": "wishlistId",
-            "in": "path",
-            "description": "The wishlist's ID.",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RunWishlistResponseDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required or credential expired/revoked.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Access denied.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "ApiKey": [ ]
-          },
-          {
-            "Browser": [ ]
-          }
-        ],
-        "x-stability-level": "alpha"
-      }
-    },
-    "/api/wishlists/{wishlistId}/seen": {
-      "post": {
-        "tags": [
-          "Wishlists"
-        ],
-        "summary": "Clears a wishlist's count of news. Its items stay marked until each is opened.",
-        "description": "Experimental: may change in any release.",
-        "operationId": "markWishlistSeen",
-        "parameters": [
-          {
-            "name": "wishlistId",
-            "in": "path",
-            "description": "The wishlist's ID.",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required or credential expired/revoked.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Access denied.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "ApiKey": [ ]
-          },
-          {
-            "Browser": [ ]
-          }
-        ],
-        "x-stability-level": "alpha"
-      }
-    },
-    "/api/wishlists/{wishlistId}/items": {
-      "get": {
-        "tags": [
-          "Wishlists"
-        ],
-        "summary": "Lists a wishlist's items, newest first, each with the run it shows. A source's songs and albums are listed through it.",
-        "description": "Experimental: may change in any release.",
-        "operationId": "listWishlistItems",
-        "parameters": [
-          {
-            "name": "wishlistId",
-            "in": "path",
-            "description": "The wishlist's ID.",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/WishlistItemDto"
-                  }
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required or credential expired/revoked.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Access denied.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "ApiKey": [ ]
-          },
-          {
-            "Browser": [ ]
-          }
-        ],
-        "x-stability-level": "alpha"
-      },
-      "post": {
-        "tags": [
-          "Wishlists"
-        ],
-        "summary": "Adds an item to a wishlist and searches for it at once, unless the wishlist leaves that for later.",
-        "description": "Experimental: may change in any release. A client may choose the item's ID with itemId, to show the item before this answers. search=false leaves the item for the next check even when the wishlist searches on add, for an item that was just searched for. The item is a song, an album, or a source: a playlist or artist link, or a list or CSV file. A source is read at once for its songs and albums; with a review, what was not chosen there is excluded. A search-only wishlist takes songs and albums only.",
-        "operationId": "addWishlistItem",
-        "parameters": [
-          {
-            "name": "wishlistId",
-            "in": "path",
-            "description": "The wishlist's ID.",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "itemId",
-            "in": "query",
-            "description": "The ID the new item gets. Left out, the daemon chooses one.",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "search",
-            "in": "query",
-            "description": "false leaves the item for the next check instead of searching for it at once.",
-            "schema": {
-              "type": "boolean"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SaveWishlistItemRequestDto"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WishlistItemDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required or credential expired/revoked.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Access denied.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "ApiKey": [ ]
-          },
-          {
-            "Browser": [ ]
-          }
-        ],
-        "x-stability-level": "alpha"
-      }
-    },
-    "/api/wishlists/items/{itemId}": {
-      "get": {
-        "tags": [
-          "Wishlists"
-        ],
-        "summary": "Reads one item, or one of a source's songs or albums, with the run it shows.",
-        "description": "Experimental: may change in any release.",
-        "operationId": "getWishlistItem",
-        "parameters": [
-          {
-            "name": "itemId",
-            "in": "path",
-            "description": "The wishlist item's ID.",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WishlistItemDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required or credential expired/revoked.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Access denied.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "ApiKey": [ ]
-          },
-          {
-            "Browser": [ ]
-          }
-        ],
-        "x-stability-level": "alpha"
-      },
-      "put": {
-        "tags": [
-          "Wishlists"
-        ],
-        "summary": "Replaces an item's query and settings.",
-        "description": "Experimental: may change in any release. An item not yet fulfilled is checked again at once if the wishlist searches on add. With a review of a source, the item excludes exactly what was not chosen there. A source's song or album keeps what was changed when the source is read again.",
-        "operationId": "updateWishlistItem",
-        "parameters": [
-          {
-            "name": "itemId",
-            "in": "path",
-            "description": "The wishlist item's ID.",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SaveWishlistItemRequestDto"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WishlistItemDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required or credential expired/revoked.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Access denied.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "ApiKey": [ ]
-          },
-          {
-            "Browser": [ ]
-          }
-        ],
-        "x-stability-level": "alpha"
-      },
-      "delete": {
-        "tags": [
-          "Wishlists"
-        ],
-        "summary": "Removes an item from its wishlist.",
-        "description": "Experimental: may change in any release.",
-        "operationId": "deleteWishlistItem",
-        "parameters": [
-          {
-            "name": "itemId",
-            "in": "path",
-            "description": "The wishlist item's ID.",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required or credential expired/revoked.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Access denied.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "ApiKey": [ ]
-          },
-          {
-            "Browser": [ ]
-          }
-        ],
-        "x-stability-level": "alpha"
-      }
-    },
-    "/api/wishlists/items/{itemId}/move": {
-      "post": {
-        "tags": [
-          "Wishlists"
-        ],
-        "summary": "Moves an item to another wishlist.",
-        "description": "Experimental: may change in any release.",
-        "operationId": "moveWishlistItem",
-        "parameters": [
-          {
-            "name": "itemId",
-            "in": "path",
-            "description": "The wishlist item's ID.",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/MoveWishlistItemRequestDto"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WishlistItemDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required or credential expired/revoked.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Access denied.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "ApiKey": [ ]
-          },
-          {
-            "Browser": [ ]
-          }
-        ],
-        "x-stability-level": "alpha"
-      }
-    },
-    "/api/wishlists/items/{itemId}/members": {
-      "get": {
-        "tags": [
-          "Wishlists"
-        ],
-        "summary": "Lists the songs and albums of a source, in its order, each with the run it shows.",
-        "description": "Experimental: may change in any release. They are items like any other: each is checked on the schedule, can be checked now, and opened. They cannot be changed, moved or removed, only excluded.",
-        "operationId": "listWishlistItemMembers",
-        "parameters": [
-          {
-            "name": "itemId",
-            "in": "path",
-            "description": "The wishlist item's ID.",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/WishlistItemDto"
-                  }
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required or credential expired/revoked.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Access denied.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "ApiKey": [ ]
-          },
-          {
-            "Browser": [ ]
-          }
-        ],
-        "x-stability-level": "alpha"
-      }
-    },
-    "/api/wishlists/previews/{previewId}/excluded": {
-      "get": {
-        "tags": [
-          "Wishlists"
-        ],
-        "summary": "Lists the rows of a job preview that a source item excludes.",
-        "description": "Experimental: may change in any release. A review of an item starts from these: its preview's rows for songs and albums the item excludes now. Those it does not list yet count as its next read would have them, or as saving it with newOnly would.",
-        "operationId": "listWishlistItemExcludedRows",
-        "parameters": [
-          {
-            "name": "previewId",
-            "in": "path",
-            "description": "The job preview's ID.",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "revision",
-            "in": "query",
-            "description": "The view revision to read. Left out, the latest one is read; send it with a cursor.",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          },
-          {
-            "name": "itemId",
-            "in": "query",
-            "description": "Left out for an item still to be added.",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "newOnly",
-            "in": "query",
-            "description": "As the item would exclude them when saved with this newOnly. Left out, as its next read would.",
-            "schema": {
-              "type": "boolean"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required or credential expired/revoked.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Access denied.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "ApiKey": [ ]
-          },
-          {
-            "Browser": [ ]
-          }
-        ],
-        "x-stability-level": "alpha"
-      }
-    },
-    "/api/wishlists/items/{itemId}/exclude": {
-      "post": {
-        "tags": [
-          "Wishlists"
-        ],
-        "summary": "Excludes one of a source's songs or albums.",
-        "description": "Experimental: may change in any release. It is not searched for and stays excluded when the source is read again.",
-        "operationId": "excludeWishlistItem",
-        "parameters": [
-          {
-            "name": "itemId",
-            "in": "path",
-            "description": "The wishlist item's ID.",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WishlistItemDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required or credential expired/revoked.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Access denied.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "ApiKey": [ ]
-          },
-          {
-            "Browser": [ ]
-          }
-        ],
-        "x-stability-level": "alpha"
-      }
-    },
-    "/api/wishlists/items/{itemId}/include": {
-      "post": {
-        "tags": [
-          "Wishlists"
-        ],
-        "summary": "Wants an excluded song or album of a source again.",
-        "description": "Experimental: may change in any release.",
-        "operationId": "includeWishlistItem",
-        "parameters": [
-          {
-            "name": "itemId",
-            "in": "path",
-            "description": "The wishlist item's ID.",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WishlistItemDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required or credential expired/revoked.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Access denied.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "ApiKey": [ ]
-          },
-          {
-            "Browser": [ ]
-          }
-        ],
-        "x-stability-level": "alpha"
-      }
-    },
-    "/api/wishlists/items/{itemId}/seen": {
-      "post": {
-        "tags": [
-          "Wishlists"
-        ],
-        "summary": "Marks an item's news as seen, as opening it does.",
-        "description": "Experimental: may change in any release.",
-        "operationId": "markWishlistItemSeen",
-        "parameters": [
-          {
-            "name": "itemId",
-            "in": "path",
-            "description": "The wishlist item's ID.",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required or credential expired/revoked.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Access denied.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "ApiKey": [ ]
-          },
-          {
-            "Browser": [ ]
-          }
-        ],
-        "x-stability-level": "alpha"
-      }
-    },
-    "/api/wishlists/items/{itemId}/run": {
-      "post": {
-        "tags": [
-          "Wishlists"
-        ],
-        "summary": "Checks one item now, with an ordinary search.",
-        "description": "Experimental: may change in any release. Nothing starts for an item that is excluded or already being checked.",
-        "operationId": "runWishlistItem",
-        "parameters": [
-          {
-            "name": "itemId",
-            "in": "path",
-            "description": "The wishlist item's ID.",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RunWishlistResponseDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required or credential expired/revoked.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -14271,7 +12134,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -14401,7 +12264,7 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -14520,7 +12383,2144 @@
             }
           },
           "403": {
-            "description": "Access denied.",
+            "description": "Access denied. An API key needs the scope Downloads.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ],
+        "x-stability-level": "alpha"
+      }
+    },
+    "/api/sharing": {
+      "get": {
+        "tags": [
+          "Sharing"
+        ],
+        "summary": "Gets bounded sharing and catalog status.",
+        "operationId": "getSharingStatus",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharingStateDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied. An API key needs the scope Downloads.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ]
+      }
+    },
+    "/api/sharing/scans": {
+      "post": {
+        "tags": [
+          "Sharing"
+        ],
+        "summary": "Starts a share scan or returns the currently active scan.",
+        "operationId": "startShareScan",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartShareScanResponseDto"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartShareScanResponseDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied. An API key needs the scope Downloads.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ]
+      }
+    },
+    "/api/sharing/scans/{scanId}/cancel": {
+      "post": {
+        "tags": [
+          "Sharing"
+        ],
+        "summary": "Cancels an active share scan.",
+        "description": "Experimental: may change in any release.",
+        "operationId": "cancelShareScan",
+        "parameters": [
+          {
+            "name": "scanId",
+            "in": "path",
+            "description": "The share scan's ID.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareScanStateDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied. An API key needs the scope Downloads.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ],
+        "x-stability-level": "alpha"
+      }
+    },
+    "/api/auth/session": {
+      "get": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Tells whether signing in is required and who is signed in, with the token a browser session sends.",
+        "description": "Experimental: may change in any release.",
+        "operationId": "getSession",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [ ],
+        "x-stability-level": "alpha"
+      }
+    },
+    "/api/auth/login": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Signs a browser in with a session cookie. Programs use an API key instead.",
+        "description": "Experimental: may change in any release. First GET /api/auth/session for the antiforgery cookie and token; send that token in X-CSRF-Token. After login, GET the session again to refresh the token.",
+        "operationId": "logIn",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [ ],
+        "x-stability-level": "alpha"
+      }
+    },
+    "/api/auth/logout": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Ends the browser's session.",
+        "description": "Experimental: may change in any release.",
+        "operationId": "logOut",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied. An API key needs full access.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ],
+        "x-stability-level": "alpha"
+      }
+    },
+    "/api/auth/keys": {
+      "get": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Lists the API keys, without the keys themselves.",
+        "description": "Experimental: may change in any release.",
+        "operationId": "listApiKeys",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ApiKeyDto"
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied. An API key needs full access.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ],
+        "x-stability-level": "alpha"
+      },
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Creates an API key. Only this answer holds the key.",
+        "description": "Experimental: may change in any release.",
+        "operationId": "createApiKey",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateApiKeyRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedApiKeyDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied. An API key needs full access.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ],
+        "x-stability-level": "alpha"
+      }
+    },
+    "/api/auth/keys/{id}": {
+      "delete": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Revokes an API key.",
+        "description": "Experimental: may change in any release.",
+        "operationId": "deleteApiKey",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The API key's ID.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied. An API key needs full access.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ],
+        "x-stability-level": "alpha"
+      }
+    },
+    "/api/wishlists": {
+      "get": {
+        "tags": [
+          "Wishlists"
+        ],
+        "summary": "Lists wishlists with their item counts.",
+        "description": "Experimental: may change in any release.",
+        "operationId": "listWishlists",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WishlistDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied. An API key needs the scope Downloads.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ],
+        "x-stability-level": "alpha"
+      },
+      "post": {
+        "tags": [
+          "Wishlists"
+        ],
+        "summary": "Creates a wishlist.",
+        "description": "Experimental: may change in any release.",
+        "operationId": "createWishlist",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WishlistSettingsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WishlistDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied. An API key needs the scope Downloads.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ],
+        "x-stability-level": "alpha"
+      }
+    },
+    "/api/wishlists/{wishlistId}": {
+      "get": {
+        "tags": [
+          "Wishlists"
+        ],
+        "summary": "Reads one wishlist with its item counts.",
+        "description": "Experimental: may change in any release.",
+        "operationId": "getWishlist",
+        "parameters": [
+          {
+            "name": "wishlistId",
+            "in": "path",
+            "description": "The wishlist's ID.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WishlistDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied. An API key needs the scope Downloads.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ],
+        "x-stability-level": "alpha"
+      },
+      "put": {
+        "tags": [
+          "Wishlists"
+        ],
+        "summary": "Replaces a wishlist's settings.",
+        "description": "Experimental: may change in any release. Items keep their own settings, which apply over the wishlist's.",
+        "operationId": "updateWishlist",
+        "parameters": [
+          {
+            "name": "wishlistId",
+            "in": "path",
+            "description": "The wishlist's ID.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WishlistSettingsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WishlistDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied. An API key needs the scope Downloads.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ],
+        "x-stability-level": "alpha"
+      },
+      "delete": {
+        "tags": [
+          "Wishlists"
+        ],
+        "summary": "Deletes a wishlist and its items.",
+        "description": "Experimental: may change in any release. Downloaded files and the jobs its items ran are kept.",
+        "operationId": "deleteWishlist",
+        "parameters": [
+          {
+            "name": "wishlistId",
+            "in": "path",
+            "description": "The wishlist's ID.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied. An API key needs the scope Downloads.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ],
+        "x-stability-level": "alpha"
+      }
+    },
+    "/api/wishlists/{wishlistId}/notes": {
+      "put": {
+        "tags": [
+          "Wishlists"
+        ],
+        "summary": "Replaces a wishlist's notes.",
+        "description": "Experimental: may change in any release.",
+        "operationId": "updateWishlistNotes",
+        "parameters": [
+          {
+            "name": "wishlistId",
+            "in": "path",
+            "description": "The wishlist's ID.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WishlistNotesRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WishlistDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied. An API key needs the scope Downloads.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ],
+        "x-stability-level": "alpha"
+      }
+    },
+    "/api/wishlists/{wishlistId}/run": {
+      "post": {
+        "tags": [
+          "Wishlists"
+        ],
+        "summary": "Checks every item of a wishlist that is still wanted now, and reads its sources again.",
+        "description": "Experimental: may change in any release.",
+        "operationId": "runWishlist",
+        "parameters": [
+          {
+            "name": "wishlistId",
+            "in": "path",
+            "description": "The wishlist's ID.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunWishlistResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied. An API key needs the scope Downloads.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ],
+        "x-stability-level": "alpha"
+      }
+    },
+    "/api/wishlists/{wishlistId}/seen": {
+      "post": {
+        "tags": [
+          "Wishlists"
+        ],
+        "summary": "Clears a wishlist's count of news. Its items stay marked until each is opened.",
+        "description": "Experimental: may change in any release.",
+        "operationId": "markWishlistSeen",
+        "parameters": [
+          {
+            "name": "wishlistId",
+            "in": "path",
+            "description": "The wishlist's ID.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied. An API key needs the scope Downloads.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ],
+        "x-stability-level": "alpha"
+      }
+    },
+    "/api/wishlists/{wishlistId}/items": {
+      "get": {
+        "tags": [
+          "Wishlists"
+        ],
+        "summary": "Lists a wishlist's items, newest first, each with the run it shows. A source's songs and albums are listed through it.",
+        "description": "Experimental: may change in any release.",
+        "operationId": "listWishlistItems",
+        "parameters": [
+          {
+            "name": "wishlistId",
+            "in": "path",
+            "description": "The wishlist's ID.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WishlistItemDto"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied. An API key needs the scope Downloads.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ],
+        "x-stability-level": "alpha"
+      },
+      "post": {
+        "tags": [
+          "Wishlists"
+        ],
+        "summary": "Adds an item to a wishlist and searches for it at once, unless the wishlist leaves that for later.",
+        "description": "Experimental: may change in any release. A client may choose the item's ID with itemId, to show the item before this answers. search=false leaves the item for the next check even when the wishlist searches on add, for an item that was just searched for. The item is a song, an album, or a source: a playlist or artist link, or a list or CSV file. A source is read at once for its songs and albums; with a review, what was not chosen there is excluded. A search-only wishlist takes songs and albums only.",
+        "operationId": "addWishlistItem",
+        "parameters": [
+          {
+            "name": "wishlistId",
+            "in": "path",
+            "description": "The wishlist's ID.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "query",
+            "description": "The ID the new item gets. Left out, the daemon chooses one.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "false leaves the item for the next check instead of searching for it at once.",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveWishlistItemRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WishlistItemDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied. An API key needs the scope Downloads.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ],
+        "x-stability-level": "alpha"
+      }
+    },
+    "/api/wishlists/items/{itemId}": {
+      "get": {
+        "tags": [
+          "Wishlists"
+        ],
+        "summary": "Reads one item, or one of a source's songs or albums, with the run it shows.",
+        "description": "Experimental: may change in any release.",
+        "operationId": "getWishlistItem",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "description": "The wishlist item's ID.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WishlistItemDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied. An API key needs the scope Downloads.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ],
+        "x-stability-level": "alpha"
+      },
+      "put": {
+        "tags": [
+          "Wishlists"
+        ],
+        "summary": "Replaces an item's query and settings.",
+        "description": "Experimental: may change in any release. An item not yet fulfilled is checked again at once if the wishlist searches on add. With a review of a source, the item excludes exactly what was not chosen there. A source's song or album keeps what was changed when the source is read again.",
+        "operationId": "updateWishlistItem",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "description": "The wishlist item's ID.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveWishlistItemRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WishlistItemDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied. An API key needs the scope Downloads.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ],
+        "x-stability-level": "alpha"
+      },
+      "delete": {
+        "tags": [
+          "Wishlists"
+        ],
+        "summary": "Removes an item from its wishlist.",
+        "description": "Experimental: may change in any release.",
+        "operationId": "deleteWishlistItem",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "description": "The wishlist item's ID.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied. An API key needs the scope Downloads.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ],
+        "x-stability-level": "alpha"
+      }
+    },
+    "/api/wishlists/items/{itemId}/move": {
+      "post": {
+        "tags": [
+          "Wishlists"
+        ],
+        "summary": "Moves an item to another wishlist.",
+        "description": "Experimental: may change in any release.",
+        "operationId": "moveWishlistItem",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "description": "The wishlist item's ID.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveWishlistItemRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WishlistItemDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied. An API key needs the scope Downloads.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ],
+        "x-stability-level": "alpha"
+      }
+    },
+    "/api/wishlists/items/{itemId}/members": {
+      "get": {
+        "tags": [
+          "Wishlists"
+        ],
+        "summary": "Lists the songs and albums of a source, in its order, each with the run it shows.",
+        "description": "Experimental: may change in any release. They are items like any other: each is checked on the schedule, can be checked now, and opened. They cannot be changed, moved or removed, only excluded.",
+        "operationId": "listWishlistItemMembers",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "description": "The wishlist item's ID.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WishlistItemDto"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied. An API key needs the scope Downloads.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ],
+        "x-stability-level": "alpha"
+      }
+    },
+    "/api/wishlists/previews/{previewId}/excluded": {
+      "get": {
+        "tags": [
+          "Wishlists"
+        ],
+        "summary": "Lists the rows of a job preview that a source item excludes.",
+        "description": "Experimental: may change in any release. A review of an item starts from these: its preview's rows for songs and albums the item excludes now. Those it does not list yet count as its next read would have them, or as saving it with newOnly would.",
+        "operationId": "listWishlistItemExcludedRows",
+        "parameters": [
+          {
+            "name": "previewId",
+            "in": "path",
+            "description": "The job preview's ID.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "description": "The view revision to read. Left out, the latest one is read; send it with a cursor.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "query",
+            "description": "Left out for an item still to be added.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "newOnly",
+            "in": "query",
+            "description": "As the item would exclude them when saved with this newOnly. Left out, as its next read would.",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied. An API key needs the scope Downloads.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ],
+        "x-stability-level": "alpha"
+      }
+    },
+    "/api/wishlists/items/{itemId}/exclude": {
+      "post": {
+        "tags": [
+          "Wishlists"
+        ],
+        "summary": "Excludes one of a source's songs or albums.",
+        "description": "Experimental: may change in any release. It is not searched for and stays excluded when the source is read again.",
+        "operationId": "excludeWishlistItem",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "description": "The wishlist item's ID.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WishlistItemDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied. An API key needs the scope Downloads.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ],
+        "x-stability-level": "alpha"
+      }
+    },
+    "/api/wishlists/items/{itemId}/include": {
+      "post": {
+        "tags": [
+          "Wishlists"
+        ],
+        "summary": "Wants an excluded song or album of a source again.",
+        "description": "Experimental: may change in any release.",
+        "operationId": "includeWishlistItem",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "description": "The wishlist item's ID.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WishlistItemDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied. An API key needs the scope Downloads.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ],
+        "x-stability-level": "alpha"
+      }
+    },
+    "/api/wishlists/items/{itemId}/seen": {
+      "post": {
+        "tags": [
+          "Wishlists"
+        ],
+        "summary": "Marks an item's news as seen, as opening it does.",
+        "description": "Experimental: may change in any release.",
+        "operationId": "markWishlistItemSeen",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "description": "The wishlist item's ID.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied. An API key needs the scope Downloads.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKey": [ ]
+          },
+          {
+            "Browser": [ ]
+          }
+        ],
+        "x-stability-level": "alpha"
+      }
+    },
+    "/api/wishlists/items/{itemId}/run": {
+      "post": {
+        "tags": [
+          "Wishlists"
+        ],
+        "summary": "Checks one item now, with an ordinary search.",
+        "description": "Experimental: may change in any release. Nothing starts for an item that is excluded or already being checked.",
+        "operationId": "runWishlistItem",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "description": "The wishlist item's ID.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunWishlistResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or credential expired/revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied. An API key needs the scope Downloads.",
             "content": {
               "application/json": {
                 "schema": {
@@ -15640,7 +15640,8 @@
         "required": [
           "id",
           "name",
-          "createdAtUtc"
+          "createdAtUtc",
+          "scopes"
         ],
         "type": "object",
         "properties": {
@@ -15654,8 +15655,24 @@
           "createdAtUtc": {
             "type": "string",
             "format": "date-time"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiKeyScope"
+            }
           }
         }
+      },
+      "ApiKeyScope": {
+        "enum": [
+          "Manual",
+          "Downloads",
+          "Chat",
+          "Lidarr",
+          "Full"
+        ],
+        "description": "What an API key may do. Manual: Search, download what is picked from the results, and follow those downloads. Does not show what was downloaded before. Downloads: Everything Manual allows, automatic downloads, the history, wishlists, shares and users. Not commands, or paths outside the download folder. Chat: Chats, rooms and notifications. Lidarr: The Lidarr integration. Full: Everything, including settings, API keys and the commands the daemon runs."
       },
       "AppliedProfileDto": {
         "required": [
@@ -17423,6 +17440,16 @@
         "properties": {
           "name": {
             "type": "string"
+          },
+          "scopes": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ApiKeyScope"
+            },
+            "description": "What the key may do. Left out, everything."
           }
         }
       },
@@ -37997,7 +38024,7 @@
     "securitySchemes": {
       "ApiKey": {
         "type": "apiKey",
-        "description": "A named operator API key. Explicit invalid keys never fall back to cookies.",
+        "description": "An API key. Explicit invalid keys never fall back to cookies.",
         "name": "X-API-Key",
         "in": "header"
       },

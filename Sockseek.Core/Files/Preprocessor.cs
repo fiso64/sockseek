@@ -6,6 +6,12 @@ using Sockseek.Core.Settings;
 namespace Sockseek.Core.Services;
     public static class Preprocessor
     {
+        /// <summary>A pattern that takes longer than this for one name fails its job, so that it cannot hold up the others.</summary>
+        internal static readonly TimeSpan RegexTimeout = TimeSpan.FromSeconds(1);
+
+        private static string Replace(string name, string pattern, string replacement)
+            => Regex.Replace(name, pattern, replacement, RegexOptions.IgnoreCase, RegexTimeout);
+
         /// <summary>
         /// Applies all configured preprocessing transformations to song.Query.
         /// Sets song.Query = new SongQuery(song.Query) { ... } (copy-and-replace — no mutation of original).
@@ -34,9 +40,9 @@ namespace Sockseek.Core.Services;
             {
                 foreach (var (toReplace, replaceBy) in preprocess.Regex)
                 {
-                    title  = Regex.Replace(title,  toReplace.Title,  replaceBy.Title,  RegexOptions.IgnoreCase);
-                    artist = Regex.Replace(artist, toReplace.Artist, replaceBy.Artist, RegexOptions.IgnoreCase);
-                    album  = Regex.Replace(album,  toReplace.Album,  replaceBy.Album,  RegexOptions.IgnoreCase);
+                    title  = Replace(title,  toReplace.Title,  replaceBy.Title);
+                    artist = Replace(artist, toReplace.Artist, replaceBy.Artist);
+                    album  = Replace(album,  toReplace.Album,  replaceBy.Album);
                 }
             }
 
@@ -85,8 +91,8 @@ namespace Sockseek.Core.Services;
             {
                 foreach (var (toReplace, replaceBy) in preprocess.Regex)
                 {
-                    artist = Regex.Replace(artist, toReplace.Artist, replaceBy.Artist, RegexOptions.IgnoreCase);
-                    album  = Regex.Replace(album,  toReplace.Album,  replaceBy.Album,  RegexOptions.IgnoreCase);
+                    artist = Replace(artist, toReplace.Artist, replaceBy.Artist);
+                    album  = Replace(album,  toReplace.Album,  replaceBy.Album);
                 }
             }
 

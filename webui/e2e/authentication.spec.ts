@@ -47,6 +47,8 @@ test('signs in, manages a CLI key in Settings, and revokes the browser session o
   await page.getByRole('button', { name: 'Create API key', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Name').fill('Laptop CLI');
+  await expect(dialog.getByRole('button', { name: 'Create key', exact: true })).toBeDisabled();
+  await dialog.getByTestId('api-key-scope-full').click();
   await dialog.getByRole('button', { name: 'Create key', exact: true }).click();
   const secret = await dialog.getByLabel('API key', { exact: true }).inputValue();
   expect(secret).toMatch(/^ssk_[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}$/);
@@ -71,6 +73,16 @@ test('signs in, manages a CLI key in Settings, and revokes the browser session o
   await dialog.getByRole('button', { name: 'Revoke key' }).click();
   await expect(dialog).toHaveCount(0);
   expect((await page.request.get(`${daemon.url}/api/server/info`, { headers: { 'X-API-Key': secret } })).status()).toBe(401);
+  await page.getByRole('button', { name: 'Create API key', exact: true }).click();
+  await dialog.getByLabel('Name').fill('Script');
+  await dialog.getByTestId('api-key-scope-downloads').click();
+  await expect(dialog.getByTestId('api-key-scope-manual')).toBeChecked();
+  await dialog.getByRole('button', { name: 'Create key', exact: true }).click();
+  const limited = { 'X-API-Key': await dialog.getByLabel('API key', { exact: true }).inputValue() };
+  expect((await page.request.get(`${daemon.url}/api/server/info`, { headers: limited })).status()).toBe(200);
+  expect((await page.request.get(`${daemon.url}/api/jobs`, { headers: limited })).status()).toBe(200);
+  expect((await page.request.get(`${daemon.url}/api/settings`, { headers: limited })).status()).toBe(403);
+  await page.keyboard.press('Escape');
   await page.reload();
   await expect(page).toHaveURL(/\/settings\/api-keys$/);
   await page.goto('/system');

@@ -53,7 +53,7 @@ internal sealed class OutputFinalizer
             return new(retained ?? organizer.PlannedPath(file, target), PublishToDuplicateCache: true);
         }
         string sourceName = Utils.FitPathComponent(Utils.GetFileNameSlsk(target.Filename).CleanPath(config.Output.InvalidReplaceStr));
-        return new(Path.Join(OutputStaging.Root(config.Output), file.Id.ToString("N"), sourceName), PublishToDuplicateCache: false);
+        return new(OutputStaging.PathOf(config.Output, file.Id.ToString("N"), sourceName), PublishToDuplicateCache: false);
     }
 
     /// <summary>Where a fallback source writes the song, without the extension it chooses.</summary>
@@ -63,7 +63,7 @@ internal sealed class OutputFinalizer
         if (!config.Output.PlacesAfterDownload)
             return organizer.PlannedPath(song, target: null, fallbackFilename: sourceName + ".mp3", withExtension: false);
         // yt-dlp stages its partial files beside this path, so it shares the staging root.
-        return Path.Join(OutputStaging.Root(config.Output),
+        return OutputStaging.PathOf(config.Output,
             Utils.FitPathComponent(sourceName.ReplaceInvalidChars(config.Output.InvalidReplaceStr)));
     }
 

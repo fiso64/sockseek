@@ -4,7 +4,7 @@ namespace Sockseek.Server.Planning;
 
 internal static class JobPreviewEndpoints
 {
-    public static void Map(WebApplication app)
+    public static void Map(IEndpointRouteBuilder app)
     {
         app.MapPost("/api/job-previews", CreateAsync)
             .WithName("createJobPreview")

@@ -261,8 +261,7 @@ public static class ServerHost
             using var stopping = app.Lifetime.ApplicationStopping.Register(context.Abort);
             await next(context);
         });
-        app.MapOpenApi("/api/openapi.json");
-        AuthenticationEndpoints.Map(app);
+        app.MapOpenApi("/api/openapi.json").ForAnyKey();
         MapEndpoints(app);
         if (webUiShell is null)
             app.MapGet("/", () => Results.Redirect("api/server/info"))
@@ -299,18 +298,30 @@ public static class ServerHost
 
     private static void MapEndpoints(WebApplication app)
     {
-        UserProfileEndpoints.Map(app);
-        SearchCompletions.SearchCompletionEndpoints.Map(app);
-        UserBrowseEndpoints.Map(app);
-        InputArtifactEndpoints.Map(app);
-        JobPreviewEndpoints.Map(app);
-        SearchViewEndpoints.Map(app);
-        ServerEndpoints.Map(app);
-        ChatEndpoints.Map(app);
-        JobEndpoints.Map(app);
-        Wishlists.WishlistEndpoints.Map(app);
-        Lidarr.LidarrEndpoints.Map(app);
-        TransferEndpoints.Map(app);
-        SharingEndpoints.Map(app);
+        app.MapHub<ServerEventHub>("/" + LiveProtocol.HubPath, options =>
+        {
+            options.CloseOnAuthenticationExpiration = true;
+            // Sessions have fixed expiry; API keys are revoked rather than refreshed.
+            options.EnableAuthenticationRefresh = false;
+        })
+            .ForKeys(ApiKeyScope.Downloads, ApiKeyScope.Chat);
+
+        // Closed to API keys without full access, except where an endpoint or its group says otherwise.
+        var api = app.MapGroup("").AddEndpointFilter(ApiKeyScopes.FilterAsync);
+        IEndpointRouteBuilder For(ApiKeyScope scope) => api.MapGroup("").ForKeys(scope);
+        UserProfileEndpoints.Map(For(ApiKeyScope.Downloads));
+        SearchCompletions.SearchCompletionEndpoints.Map(For(ApiKeyScope.Downloads));
+        UserBrowseEndpoints.Map(For(ApiKeyScope.Downloads));
+        InputArtifactEndpoints.Map(For(ApiKeyScope.Downloads));
+        JobPreviewEndpoints.Map(For(ApiKeyScope.Downloads));
+        SearchViewEndpoints.Map(For(ApiKeyScope.Downloads));
+        ServerEndpoints.Map(api);
+        ChatEndpoints.Map(For(ApiKeyScope.Chat));
+        JobEndpoints.Map(For(ApiKeyScope.Downloads));
+        Lidarr.LidarrEndpoints.Map(For(ApiKeyScope.Lidarr));
+        TransferEndpoints.Map(For(ApiKeyScope.Downloads));
+        SharingEndpoints.Map(For(ApiKeyScope.Downloads));
+        AuthenticationEndpoints.Map(api);
+        Wishlists.WishlistEndpoints.Map(For(ApiKeyScope.Downloads));
     }
 }

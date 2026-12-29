@@ -1345,6 +1345,22 @@ namespace Tests.Core
         }
 
         [TestMethod]
+        public void StagedPath_StaysInStaging_WhateverReplacesInvalidCharacters()
+        {
+            var dl = new DownloadSettings();
+            dl.Output.ParentDir = Path.Combine(Path.GetTempPath(), "Sockseek-staged-path");
+            dl.Output.NameFormat = "{title}/{filename}";
+            var song = new SongJob(new SongQuery { Artist = "Artist", Title = "Payload" }) { Config = dl };
+            var organizer = new FileManager(song, dl.Output, dl.Extraction,
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<FileManager>.Instance, OutputScope.Empty);
+
+            dl.Output.InvalidReplaceStr = "_";
+            StringAssert.EndsWith(OutputFinalizer.GetFallbackDownloadPathNoExt(dl, song, organizer, "AC/DC"), "AC_DC");
+            dl.Output.InvalidReplaceStr = "/../../../elsewhere/";
+            Assert.ThrowsExactly<InvalidOperationException>(() => OutputFinalizer.GetFallbackDownloadPathNoExt(dl, song, organizer, "AC/DC"));
+        }
+
+        [TestMethod]
         public async Task OutputFinalizer_FailsIfOrganizerLeavesOwnedFileInsideStaging()
         {
             var outputDir = Path.Combine(Path.GetTempPath(), "Sockseek-name-format-staging-invariant-" + Guid.NewGuid());

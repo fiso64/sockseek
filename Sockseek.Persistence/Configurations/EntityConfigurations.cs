@@ -13,6 +13,7 @@ internal sealed class ApiKeyConfiguration : IEntityTypeConfiguration<ApiKeyEntit
         builder.Property(x => x.Id).HasColumnName("id");
         builder.Property(x => x.Name).HasColumnName("name").HasMaxLength(200);
         builder.Property(x => x.Hash).HasColumnName("hash");
+        builder.Property(x => x.Access).HasColumnName("access");
         builder.Property(x => x.CreatedAtUtc).HasColumnName("created_at_utc");
     }
 }
