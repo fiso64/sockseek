@@ -1,5 +1,5 @@
-/* The scale every feature draws from: nine type sizes, three radii. Weights are
-   400, 500 and 600, with 700 kept for page titles and the brand. */
+/* The scale every feature draws from: nine type sizes, three radii, three control heights.
+   Weights are 400, 500 and 600, with 700 kept for page titles and the brand. */
 :root {
   --font-2xs: .625rem;
   --font-xs: .6875rem;
@@ -13,6 +13,12 @@
   --radius-sm: 3px;
   --radius-md: 8px;
   --radius-lg: 12px;
+  /* Small sits in rows, toolbars, panel headers and inside other controls; large is for the search
+     bar, the message box and the floating selection bar. Controls side by side share a height. */
+  --control-height-small: 28px;
+  --control-height: 36px;
+  --control-height-large: 44px;
+  --field-font: var(--font-md);
 }
 
 button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -20,15 +26,15 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .loading-indicator.compact .resource-state-dot { border-color: var(--muted); border-right-color: transparent; }
 
 /* Shared visual primitives. These rules own size, paint and interaction states for
-   every theme. Feature styles supply placement, and a size only where their layout
-   fixes one, as for icon buttons. */
+   every theme. Feature styles supply placement and width, never a height, padding or
+   text size of their own: they pick `small`, the default or `large`. */
 .button {
   --app-icon-size: 16px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 36px;
+  height: var(--control-height);
   padding: 0 12px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
@@ -42,8 +48,13 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
   cursor: pointer;
 }
 /* For rows, toolbars and panel headers. A notice's buttons are always small. */
-.button:where(.small, .resource-state-notice *) { height: 28px; padding: 0 8px; font-size: var(--font-sm); }
+.button:where(.small, .resource-state-notice *) { height: var(--control-height-small); padding: 0 8px; font-size: var(--font-sm); }
 .button:where(.primary) { min-width: 76px; padding: 0 16px; font-weight: 600; }
+.button:where(.large) { height: var(--control-height-large); padding: 0 16px; border-radius: var(--radius-lg); font-weight: 600; }
+/* A button that is only its icon is as wide as it is tall. */
+.button:where(.icon-button) { --app-icon-size: 18px; flex: none; width: var(--control-height); min-width: 0; padding: 0; }
+.button:where(.icon-button.small) { --app-icon-size: 15px; width: var(--control-height-small); }
+.button:where(.icon-button.large) { width: var(--control-height-large); }
 /* A keyboard shortcut shown inside the button it triggers. Phones have no keyboard. */
 .button-shortcut { font: inherit; font-weight: inherit; opacity: 0.7; }
 @media (max-width: 640px) { .button-shortcut { display: none; } }
@@ -97,6 +108,14 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
   box-shadow: var(--field-shadow);
   color: var(--text);
 }
+.field { min-height: var(--control-height); padding: 6px 12px; font-size: var(--field-font); }
+.field:where(.small) { min-height: var(--control-height-small); padding: 0 8px; font-size: var(--font-sm); }
+/* iPhones zoom into a field whose text is smaller than this; only they support this property. */
+@supports (-webkit-touch-callout: none) { :root { --field-font: var(--font-lg); } .field { padding-block: 4px; } }
+/* Fields that share one frame: the group draws it, and is as tall as a single field. */
+.field-group { min-height: var(--control-height); }
+.field-group .field { min-height: calc(var(--control-height) - 2px); border: 0; background-color: transparent; box-shadow: none; }
+.field-group .field:focus { outline: none; }
 .field:focus, .field-group:focus-within {
   outline: 3px solid var(--accent-soft);
   outline-offset: 0;
@@ -134,7 +153,21 @@ select.field:hover:not(:disabled) { border-color: var(--border-strong); }
 }
 .popover-panel.form { border-color: var(--form-popover-border); background: var(--panel-background); box-shadow: var(--form-popover-shadow); }
 .popover-panel.modal { background: var(--panel-background); box-shadow: var(--modal-shadow); }
-.panel-header { border-bottom: 1px solid var(--panel-border); background: var(--header-background); box-shadow: var(--control-shadow); }
+/* The top of a dialog (large), popover or side panel, by PanelHeader.svelte. It stays in reach while a popover scrolls. */
+.panel-header { position: sticky; top: 0; z-index: 2; flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 4px; padding: 8px 8px 8px 16px;
+  border-bottom: 1px solid var(--panel-border); background: var(--header-background); box-shadow: var(--control-shadow); }
+.panel-header.large { padding-block: 12px; gap: 8px; }
+.panel-header h2 { flex: 1 1 0; min-width: 0; margin: 0; font-size: var(--font-base); font-weight: 600; }
+.panel-header.large h2 { font-size: var(--font-xl); }
+.panel-header h2:focus { outline: none; }
+.panel-header h2 small { color: var(--muted); font-size: var(--font-xs); font-weight: 400; }
+/* Its tabs or filter end where the content below does. */
+.panel-header-row { flex: 1 0 100%; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 0 8px 4px 0; }
+.panel-header-row > :first-child { flex: 1; min-width: 0; }
+/* The two titles below a page's or a dialog's own: over a group of rows, cards or settings, and inside a card. */
+.section-title, .card-title { display: flex; align-items: center; gap: 4px; margin: 0 0 8px; font-weight: 600; }
+.section-title { font-size: var(--font-base); }
+.card-title { font-size: var(--font-md); }
 .surface-card {
   border: 1px solid var(--border);
   background-color: var(--surface);
@@ -203,7 +236,7 @@ button.menu-item.submenu-trigger { display: flex; align-items: center; justify-c
 .surface-card.selectable:focus-visible { border-color: var(--accent); }
 .surface-card.selectable[aria-pressed="true"] { background-color: var(--selectable-card-selected-background); }
 /* One switch between views or modes: a well holding its choices, as tall as a button. */
-.segmented-control { display: inline-flex; gap: 2px; min-height: 36px; padding: 2px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--well); box-shadow: var(--field-shadow); }
+.segmented-control { display: inline-flex; gap: 2px; min-height: var(--control-height); padding: 2px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--well); box-shadow: var(--field-shadow); }
 .segmented-control > button {
   display: inline-flex;
   align-items: center;
@@ -227,7 +260,27 @@ button.menu-item.submenu-trigger { display: flex; align-items: center; justify-c
   box-shadow: 0 0 0 1px var(--border-strong), var(--control-shadow);
 }
 
-.badge { border: 1px solid color-mix(in srgb, currentColor 25%, var(--border)); background-image: var(--badge-image); box-shadow: var(--badge-shadow); }
+/* A word about the item it follows: a role, a state, a kind. As a pill it stands on its own, in a heading. */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border: 1px solid color-mix(in srgb, currentColor 25%, var(--border));
+  border-radius: var(--radius-sm);
+  background-image: var(--badge-image);
+  box-shadow: var(--badge-shadow);
+  color: var(--muted);
+  font-size: var(--font-xs);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.badge:where(.pill) { padding: 2px 8px; border-radius: 999px; }
+/* How many things are new or unread. */
+.count-badge {
+  min-width: 18px; height: 18px; display: grid; place-items: center; padding: 0 4px; border-radius: 999px;
+  background: var(--accent-fill); color: white; font-size: var(--font-2xs); font-weight: 600; font-variant-numeric: tabular-nums;
+}
 .progress-track {
   overflow: hidden;
   border-radius: 999px;
@@ -372,7 +425,6 @@ mark.filter-match {
   min-width: 0;
   display: grid;
   place-items: center;
-  height: 36px;
   margin-left: -1px;
   padding: 0;
   border-top-left-radius: 0;
@@ -434,11 +486,11 @@ mark.filter-match {
 .setting-rows { list-style: none; margin: 0; padding: 0; }
 .setting-rows > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 24px; align-items: center; padding: 12px 0; font-size: var(--font-md); }
 .setting-rows > li + li { border-top: 1px solid var(--border); }
-.setting-rows.panel > li { padding-inline: 14px; }
+.setting-rows.panel > li { padding-inline: 12px; }
 .setting-rows > li.toggles, .setting-rows > li.toggles :is(p, label) { cursor: pointer; }
 .setting-title :is(label, strong) { font-weight: 600; color: var(--text); }
 .setting-rows p { margin: 2px 0 0; color: var(--muted); line-height: 1.5; overflow-wrap: anywhere; }
-.setting-switch { display: grid; place-items: center; min-height: 34px; padding: 0 4px; border-radius: var(--radius-md); cursor: pointer; }
+.setting-switch { display: grid; place-items: center; min-height: var(--control-height); padding: 0 4px; border-radius: var(--radius-md); cursor: pointer; }
 .setting-switch:disabled { cursor: default; opacity: 0.5; }
 
 /* For the heavy items of a long list: one outside the viewport is not laid out or painted, so a change

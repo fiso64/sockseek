@@ -96,12 +96,11 @@
   form { gap: 16px; }
   h1, p { margin: 0; }
   h1 { font-size: var(--font-xl); font-weight: 600; }
-  .config-stack input { min-height: 36px; padding: 8px 12px; }
   p { color: var(--muted); font-size: var(--font-md); line-height: 1.5; overflow-wrap: anywhere; }
   .login-notice { padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-subtle); }
   .login-error { padding: 12px; border: 1px solid color-mix(in srgb, var(--danger) 35%, var(--border)); border-radius: var(--radius-md); background: color-mix(in srgb, var(--danger) 7%, var(--surface)); color: var(--danger); }
   @media (max-width: 640px) {
-    .config-stack input { min-height: 44px; font-size: var(--font-lg); }
-    button { min-height: 44px; }
+    .config-stack input, button { min-height: var(--control-height-large); }
+    .config-stack input { font-size: var(--font-lg); }
   }
 </style>

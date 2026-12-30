@@ -31,6 +31,7 @@
   const sharesSession: ShareBrowserSession = {};
   let statusLoading = $state(true);
   const scanning = $derived(scanningShares(daemon));
+  const rescanLabel = $derived(scanning ? 'Scanning…' : 'Rescan shares');
   const completedScan = $derived(sharing?.lastScan?.scanId === shareScan.requestedId ? sharing.lastScan : null);
   // An outcome is reported once, not on every later visit.
   onDestroy(() => { shareScan.requestedId = null; shareScan.error = null; });
@@ -54,7 +55,7 @@
 </script>
 
 <section class="page system-page">
-  <header class="page-heading settings-heading">
+  <header class="page-heading">
     <div class="page-heading-title">
       <h1>System</h1>
       <div class="page-heading-tabs">
@@ -62,14 +63,14 @@
           items={[{ id: 'status', label: 'Status' }, { id: 'shares', label: 'Shares' }, { id: 'cleanup', label: 'Cleanup' }]} />
       </div>
     </div>
-    <div class="page-heading-actions">
+    <div class="page-heading-actions quiet-buttons">
       <span class="page-loading">{#if tab === 'status' && statusLoading}<LoadingIndicator compact label="Loading system status" />{/if}</span>
-      <button class="button" onclick={() => void rescan()} disabled={!canRescanShares(daemon, liveStatus)}
-        title={sharing?.state === 'Disabled' ? 'Add shared folders under Settings first.' : undefined}>
-        <Icon name="refresh" spin={scanning} />{scanning ? 'Scanning…' : 'Rescan shares'}
+      <button class="button collapse-narrow" onclick={() => void rescan()} disabled={!canRescanShares(daemon, liveStatus)} aria-label={rescanLabel}
+        title={sharing?.state === 'Disabled' ? 'Add shared folders under Settings first.' : rescanLabel}>
+        <Icon name="refresh" spin={scanning} /><span>{rescanLabel}</span>
       </button>
       {#if browserSession.data?.authenticationEnabled}
-        <button class="button" type="button" onclick={() => void signOut()} disabled={signOutPending}><Icon name="log-out" />Sign out</button>
+        <button class="button collapse-narrow" type="button" title="Sign out" onclick={() => void signOut()} disabled={signOutPending}><Icon name="log-out" /><span>Sign out</span></button>
       {/if}
     </div>
   </header>

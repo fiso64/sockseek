@@ -15,6 +15,7 @@
   import type { SearchModeFamily, SearchResultMode } from '../domains/search/model';
   import { isGroupSearchMode, searchModeFamily } from '../domains/search/model';
   import { onDestroy, type ComponentProps, type Snippet } from 'svelte';
+  import PanelHeader from './PanelHeader.svelte';
   import ProfilePicker from './ProfilePicker.svelte';
   import HelpPopover from './HelpPopover.svelte';
   import Notice from './Notice.svelte';
@@ -207,7 +208,7 @@
 {#snippet matching(tab: 'conditions' | 'ranking')}
   {@const set = tab === 'conditions' ? conditions : conditions.ranking}
   <section class="search-config-section">
-    <h3>Matching</h3>
+    <h3 class="card-title">Matching</h3>
     <div class="search-config-fields checks">
       <div class="config-check-with-help">
         <label class="config-check" data-config-field="strictArtist"><input type="checkbox" bind:checked={set.common.strictArtist} /> {fields.strictArtist[tab].label}</label>
@@ -236,7 +237,7 @@
   {@const set = tab === 'conditions' ? conditions : conditions.ranking}
   {#if family === 'track' || family === 'mixed'}
     <section class="search-config-section">
-      <h3>Song length</h3>
+      <h3 class="card-title">Song length</h3>
       <div class="search-config-fields">
         <SplitRangeField whole={fields.length} ends={[fields.minLength, fields.maxLength]} {tab} unit="sec"
           unset={set.track.lengthTolerance == null ? null : ownLength}
@@ -260,7 +261,7 @@
 {#snippet peers(tab: 'conditions' | 'ranking')}
   {@const values = tab === 'conditions' ? conditions.common : conditions.ranking.common}
   <section class="search-config-section">
-    <h3>Peers</h3>
+    <h3 class="card-title">Peers</h3>
     <div class="search-config-fields">
       {#each ['allowedUsers', 'bannedUsers'] as const as field}
         <label class="search-config-field" data-config-field={field}><span>{fields[field][tab].label}</span><input class="field" type="text" bind:value={values[field]} placeholder="e.g. user1, user2" /></label>
@@ -274,27 +275,21 @@
 
 <div class="search-config" class:embedded>
 {#if !embedded}
-  <header class="search-config-header">
-    <strong>{title}</strong>
-    {#if showActions || profiles}
-      <div class="search-config-header-tools">
-        {#if profiles}<ProfilePicker {...profiles} quiet />{/if}
-        {#if showActions}
-          <div class="search-config-actions quiet-buttons">
-            <button class="button small secondary" type="button" data-testid="search-config-clear" disabled={resetting} onclick={clearActiveTab}>Clear</button>
-            <button class="button small secondary" type="button" data-testid="search-config-reset" disabled={resetting} onclick={resetActiveTab}>Reset</button>
-          </div>
-        {/if}
-      </div>
-    {/if}
-    {#if pin}
-      <button type="button" class="button quiet search-config-close" data-testid="search-config-pin" aria-pressed={pin.pinned}
-        aria-label={pin.pinned ? 'Unpin from the side' : 'Pin to the side'} title={pin.pinned ? 'Unpin from the side' : 'Pin to the side'}
-        onclick={() => pin.onchange(!pin.pinned)}><Icon name="pin" /></button>
-    {/if}
-    {#if onclose}
-      <button type="button" class="button quiet search-config-close" aria-label="Close search configuration" onclick={onclose}><Icon name="x" /></button>
-    {/if}
+  <PanelHeader {title} closeLabel="Close search configuration" {onclose}>
+    {#snippet tools()}
+      {#if profiles}<ProfilePicker {...profiles} quiet />{/if}
+      {#if showActions}
+        <div class="search-config-actions quiet-buttons">
+          <button class="button small secondary" type="button" data-testid="search-config-clear" disabled={resetting} onclick={clearActiveTab}>Clear</button>
+          <button class="button small secondary" type="button" data-testid="search-config-reset" disabled={resetting} onclick={resetActiveTab}>Reset</button>
+        </div>
+      {/if}
+      {#if pin}
+        <button type="button" class="button quiet icon-button small" data-testid="search-config-pin" aria-pressed={pin.pinned}
+          aria-label={pin.pinned ? 'Unpin from the side' : 'Pin to the side'} title={pin.pinned ? 'Unpin from the side' : 'Pin to the side'}
+          onclick={() => pin.onchange(!pin.pinned)}><Icon name="pin" /></button>
+      {/if}
+    {/snippet}
     <nav class="segmented-control search-config-tabs" aria-label="Search configuration sections">
       <button type="button" class:active={activeTab === 'conditions'} aria-current={activeTab === 'conditions' ? 'page' : undefined} onclick={() => (activeTab = 'conditions')}>Filtering</button>
       {#if rankingAvailable}<button type="button" class:active={activeTab === 'ranking'} aria-current={activeTab === 'ranking' ? 'page' : undefined} onclick={() => (activeTab = 'ranking')}>Ranking</button>{/if}
@@ -305,7 +300,7 @@
         <span><SettingLink section="format" onfollow={onclose}>Edit defaults</SettingLink> · <ManualLink topic="rankingAndFiltering">Docs</ManualLink></span>
       {/snippet}
     </HelpPopover>
-  </header>
+  </PanelHeader>
 {/if}
 {#if notice}<p class="search-config-notice">{@render notice()}</p>{/if}
 {#if rankingNotice && activeTab === 'ranking'}<p class="search-config-notice" data-testid="ranking-sort-notice">{rankingNotice}</p>{/if}
@@ -316,7 +311,7 @@
 <div class="search-config-flow" data-tab={activeTab} bind:this={flow}>
 {#if activeTab === 'conditions'}
   <section class="search-config-section">
-    <h3>{genericMode ? 'File conditions' : 'Audio quality'}</h3>
+    <h3 class="card-title">{genericMode ? 'File conditions' : 'Audio quality'}</h3>
     <div class="search-config-fields">
       <div data-config-field="formats" role="group" aria-label={formatsLabel('conditions')}><SearchFormatControl
         bind:values={conditions.common.formats}
@@ -354,7 +349,7 @@
 
   {#if family === 'album' || family === 'mixed'}
     <section class="search-config-section">
-      <h3>Album structure</h3>
+      <h3 class="card-title">Album structure</h3>
       <div class="search-config-fields">
         <SplitRangeField whole={fields.trackCount} ends={[fields.minTrackCount, fields.maxTrackCount]} tab="conditions"
           bind:min={conditions.album.minTrackCount} bind:max={conditions.album.maxTrackCount} />
@@ -391,7 +386,7 @@
 
   {#if groupMode}
     <section class="search-config-section">
-      <h3>Grouping</h3>
+      <h3 class="card-title">Grouping</h3>
       <div class="search-config-fields">
         <label class="search-config-field" data-config-field="minShares"><span>{fields.minShares.conditions.label}</span><IntegerInput bind:value={conditions.group.minShares} /></label>
         <label class="search-config-field" data-config-field="groupLengthTolerance"><span>{fields.groupLengthTolerance.conditions.label}<small>, sec</small></span><IntegerInput bind:value={conditions.group.lengthTolerance} /></label>
@@ -400,7 +395,7 @@
   {/if}
 {:else}
   <section class="search-config-section">
-    <h3>{genericMode ? 'File ranking' : 'Audio ranking'}</h3>
+    <h3 class="card-title">{genericMode ? 'File ranking' : 'Audio ranking'}</h3>
     <div class="search-config-fields">
       <div data-config-field="formats" role="group" aria-label={formatsLabel('ranking')}><SearchFormatControl
         bind:values={conditions.ranking.common.formats}

@@ -621,7 +621,7 @@
     </div>
   {/if}
   {#if route.page === 'job' && jobError?.jobId === route.jobId}
-    <section class="page page-search redesigned-search-page">
+    <section class="page search-page">
       <div class="resource-state-notice unavailable blocking" role="alert" data-testid="job-unavailable"><span class="resource-state-dot"></span><span class="resource-state-copy"><strong>Job unavailable</strong><small>{jobError.error.message}</small></span><button class="button" type="button" onclick={loadPage}>Retry</button><button class="button" type="button" onclick={goBack}>{origin ? `Back to ${origin.label}` : 'Back to jobs'}</button></div>
     </section>
   {:else if route.page === 'job' && openedDownload?.jobId === route.jobId}
@@ -701,7 +701,7 @@
       {/snippet}
     </LazyView>
   {:else if route.page === 'job'}
-    <section class="page page-search redesigned-search-page">
+    <section class="page search-page">
       <LoadingIndicator label="Opening job" blocking delayMs={deferredRender ? RENDER_SPINNER_DELAY_MS : 0} />
     </section>
   {:else if transferDirection}

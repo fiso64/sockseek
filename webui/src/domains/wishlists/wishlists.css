@@ -1,0 +1,71 @@
+/* Wishlists share the chat page's two columns: the lists, then the open one's items. */
+/* Room above the heading inside the scroller, for the add bar's field labels, which sit on its top edge. */
+/* The scrollbar sits in the page's margin, beside the entries rather than over them. */
+.wishlist-items { min-width: 0; min-height: 0; overflow-y: auto; margin: -8px -16px 0 0; padding: 8px 16px 24px 0; }
+.wishlist-item-section { display: grid; gap: 8px; }
+.wishlist-item-section + .wishlist-item-section { margin-top: 20px; }
+/* What a source lists, under it. */
+/* Spaced as the list they sit in is, and each row closed off as the list's own rows are. */
+.wishlist-members { display: grid; gap: 6px; margin-left: 20px; }
+.wishlist-members > .wishlist-member > .search-history-row { border-bottom: 1px solid var(--panel-border); }
+/* An excluded song or album fades, but the button that includes it again stays as usable as it is. */
+.wishlist-member.excluded :is(.search-history-open, .job-row-actions > :not([aria-pressed="true"])) { opacity: .5; }
+.wishlist-heading { flex-wrap: nowrap; gap: 8px; }
+.wishlist-heading .page-heading-title { flex: 1 1 auto; }
+.wishlist-heading h2 { flex: none; max-width: 60%; margin: 0; overflow: hidden; font-size: var(--font-xl); font-weight: 700; letter-spacing: -0.01em; text-overflow: ellipsis; white-space: nowrap; }
+.wishlist-heading .page-heading-actions { flex: none; flex-wrap: nowrap; }
+.wishlist-invitation { display: grid; justify-items: center; gap: 16px; margin: clamp(34px, 12vh, 120px) auto; padding-inline: 20px; }
+/* Its heading starts where the other list pages' headings do. */
+.wishlists-layout { padding-top: 30px; }
+.wishlists-layout.empty { grid-template-columns: minmax(0, 1fr); }
+.wishlists-layout.empty .list-detail-sidebar { display: none; }
+.wishlist-new-button { justify-content: flex-start; gap: 8px; width: 100%; margin-top: 6px; padding: 0 8px; }
+/* The bar opens where its button was, beside the actions; its suggestions open over the items, as wide as it is. */
+.wishlist-add-bar { position: relative; z-index: 22; flex: 0 1 600px; min-width: 0; }
+.wishlist-add-button { flex: none; display: flex; }
+.wishlist-new-button > span { font-size: var(--font-lg); line-height: 1; }
+.wishlist-back-button, .wishlists-phone-heading, .searches-view-tabs { display: none; }
+/* Two row actions where the searches list has one. */
+.wishlist-items .search-history-row { grid-template-columns: minmax(0, 1fr) auto; }
+/* Every labelled row keeps room for the dot that marks it as new. */
+.wishlist-items .job-row-status { padding-left: 14px; }
+/* Names of other wishlists can be long. */
+.wishlist-item-menu .submenu-panel .menu-item { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The settings scroll; the footer stays under them. */
+.wishlist-settings { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.wishlist-settings-name { flex: none; display: grid; gap: 6px; padding: 16px 16px 0; color: var(--muted); font-size: var(--font-sm); }
+.wishlist-settings-name .field { width: 100%; }
+.wishlist-settings-panel { min-height: 0; overflow-y: auto; overscroll-behavior: contain; flex: 1; display: grid; grid-auto-rows: max-content; align-content: start; gap: 12px; padding: 16px; }
+.wishlist-settings-heading { margin: 4px 0 -4px; }
+/* The dialog's heading: the wishlist's name with its rename button, or the field that renames it. */
+.wishlist-settings-title { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.wishlist-settings-title > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wishlist-settings-title .field { width: min(320px, 60vw); }
+/* Outweighs the tabs' own bottom margin: the dialog's gap spaces them. */
+/* The path belongs to the switch above it. */
+.wishlist-settings .setting-rows > .wishlist-export { grid-template-columns: minmax(0, 1fr); padding-top: 0; border-top: 0; }
+.wishlist-export .field { width: 100%; }
+.setting-rows .wishlist-export-error { color: var(--danger); }
+.wishlist-settings-delete { margin-right: auto; }
+.wishlist-settings-confirm { flex: 1 1 0; min-width: 0; color: var(--muted); font-size: var(--font-sm); }
+@media (max-width: 640px) {
+  .wishlists-layout:not(.detail-open, .empty) .wishlist-items { display: none; }
+  .wishlists-layout { padding-top: 0; }
+  .wishlists-layout.empty { grid-template-rows: auto minmax(0, 1fr); }
+  .wishlists-layout.empty .list-detail-sidebar { display: block; }
+  .wishlists-page .wishlist-items { margin: 0; padding: 12px 16px 24px; }
+  .wishlists-phone-heading { display: flex; margin: 4px 8px 16px; }
+  .searches-view-tabs { display: flex; }
+  .wishlist-back-button { display: inline-flex; margin-left: -8px; }
+  .wishlist-heading { flex-wrap: wrap; }
+  .wishlist-heading .page-heading-actions { display: contents; }
+  /* The name fills the first row beside its three icon buttons. */
+  .wishlist-heading h2 { flex: 1 1 calc(100% - 128px); max-width: none; }
+  .wishlist-heading .wishlist-settings-button { order: 1; }
+  .wishlist-heading .page-summary { display: block; order: 3; flex: 1 1 80px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* A row's wider control goes under its text. */
+  .wishlist-settings .setting-rows > li:not(.toggles) { grid-template-columns: minmax(0, 1fr); justify-items: start; }
+  .wishlist-heading .wishlist-add-button { order: 4; }
+  .wishlist-heading .wishlist-run-button { order: 5; margin-left: auto; }
+  .wishlist-heading .wishlist-add-bar { order: 6; flex: 1 1 100%; }
+}

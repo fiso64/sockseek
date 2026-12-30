@@ -297,7 +297,7 @@
       </div>
       {@render lookup?.()}
     </div>
-    <div class="user-browser-actions quiet-buttons">
+    <div class="page-heading-actions quiet-buttons">
       {#if cancellable}
         <button type="button" class="button danger collapse-narrow" data-testid="cancel-peer-request" title="Cancel"
           onclick={() => void cancelPeerRequest()}><Icon name="x"/><span>Cancel</span></button>

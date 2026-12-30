@@ -1,0 +1,345 @@
+/* A grid with or without the panel: changing the display type rebuilds every result card. */
+.search-results-body { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; }
+.search-results-body.docked { grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; }
+
+/* Job history */
+.search-page { --peer-group-gap: 12px; padding-bottom: 56px; }
+/* A text control like the back link above it: no box, so it lines up with the title. */
+.view-as-button { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; --app-icon-size: 14px; }
+.view-as-button:is(:hover, [aria-expanded="true"]):not(:disabled) { color: var(--text); }
+.view-as-button .app-icon { order: 1; }
+
+.result-refine-wrap { position: relative; z-index: 6; margin-bottom: 20px; }
+.result-refine-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 0;
+}
+.result-sort-control { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.result-sort-control label { color: var(--muted); font-size: var(--font-sm); }
+.result-sort-control select { min-width: 150px; }
+.size-direction-button svg { transition: transform 120ms ease; }
+.size-direction-button svg:not(.ascending) { transform: rotate(180deg); }
+/* The search's conditions sit in the toolbar between the filter and sort. */
+/* Chips that don't fit beside the filter move to the next line together, where
+   they have the full width: the space kept for sort floats on the first line only. */
+.result-sort-space { display: none; }
+@media (min-width: 981px) {
+  .result-refine-row { display: flow-root; position: relative; }
+  .result-sort-space { display: block; float: right; width: 15rem; height: 36px; }
+  .result-refine-row > .result-sort-control { position: absolute; top: 0; right: 0; height: 36px; }
+  .result-refine-row > .result-filter-control { display: inline-flex; vertical-align: top; margin: 0 4px 6px 0; }
+  .result-refine-row > .result-condition-pills { display: inline-flex; vertical-align: top; min-height: 36px; max-width: 100%; }
+}
+.edit-conditions-button .app-icon { --app-icon-size: 18px; width: 18px; height: 18px; }
+/* The compact sort control only appears on narrow layouts, inside the filter bar. */
+.result-sort-inline, .size-direction-button.inline { display: none; }
+@media (max-width: 640px) {
+  .result-sort-control { display: none; }
+  .result-sort-inline, .size-direction-button.inline { display: grid; }
+  .result-sort-inline select { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+}
+
+.result-tier-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 20px 0 12px;
+  color: var(--muted);
+  font-size: var(--font-sm);
+  font-weight: 600;
+}
+.result-tier-misses { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; color: var(--text); }
+.result-tier-misses li { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.result-tier-misses button { flex: none; height: auto; padding: 2px; color: var(--faint); --app-icon-size: 15px; }
+.result-tier-misses button:hover { color: var(--text); }
+
+.result-tier { display: grid; gap: 8px; }
+/* Track results: one card per file, its peer named in a header line. */
+.search-page .track-result-list { gap: 12px; }
+/* Peer groups share one column grid, sized by their content: names (capped)
+   and each stat line up across peers, and every header spans the same width. */
+.peer-group-list { grid-template-columns: 18px fit-content(28ch) repeat(3, max-content) minmax(0, 1fr); column-gap: 16px; }
+.peer-group-list > .peer-item-group { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-content: start; }
+/* Invisible headers of peers not rendered yet, so the shared columns are final from the start. */
+.peer-group-list > .peer-sizers { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; height: 0; overflow: hidden; visibility: hidden; }
+/* A sizer has no toggle or chevron before its name. */
+.peer-sizers .peer-identity { grid-column: 2; }
+.peer-group-list .result-peer-header { grid-column: 1 / 6; grid-template-columns: subgrid; width: auto; }
+.peer-group-list .result-peer-items { grid-column: 1 / -1; }
+.peer-group-list .peer-identity { min-width: 16ch; }
+.peer-group-list .peer-metadata, .peer-group-list .peer-stats { display: contents; }
+.peer-group-list .peer-stats > * { position: relative; z-index: 1; }
+.peer-group-list .peer-stats > * + *::before { content: none; }
+.peer-group-list .peer-slot { grid-column: 3; }
+.peer-group-list .peer-upload-stat { grid-column: 4; justify-self: end; }
+.peer-group-list .peer-queue-stat { grid-column: 5; }
+.search-page .result-tier { gap: var(--peer-group-gap); }
+.search-page .result-tier + .result-tier { margin-top: var(--peer-group-gap); }
+.group-result-group { --offscreen-size: auto calc(81px + var(--files, 1) * 40px); }
+.search-page .file-item-card:not(.transfer-card) .file-result-row { min-height: 52px; padding-block: 8px; }
+.search-page .file-item-card:not(.transfer-card) .result-name-line > strong { font-size: var(--font-base); line-height: 1.5; }
+.search-page .file-item-card:not(.transfer-card) strong.result-detail { color: var(--muted); font-size: var(--font-xs); font-weight: 500; }
+/* Complements the two-line rows below 820px, so the two layouts never mix. */
+@container item-card (min-width: 821px) {
+  .search-page .file-item-card:not(.transfer-card) .file-result-row { display: flex; }
+  .search-page .file-item-card:not(.transfer-card) .file-result-row > :is(input, .locked-icon) { flex: 0 0 15px; margin-right: 8px; }
+  /* Only the path gives way; audio, length and size always stay whole. */
+  .search-page .file-item-card:not(.transfer-card) .file-result-row > * { flex-shrink: 0; }
+  .search-page .file-item-card:not(.transfer-card) .result-path-block { flex: 1 1 0; }
+  .search-page .file-item-card:not(.transfer-card) .audio-detail { order: 1; }
+  .search-page .file-item-card:not(.transfer-card) .item-length-detail { order: 2; }
+  .search-page .file-item-card:not(.transfer-card) .item-size-detail { order: 3; }
+  .search-page .file-item-card:not(.transfer-card) .item-card-action { order: 4; }
+}
+:is(.result-tier, .group-result-group, .group-options-list) .item-card :is(.file-result-row, .folder-file-row, .folder-subfolder-row) {
+  padding-inline-end: clamp(16px, 2vw, 28px);
+}
+.search-results-empty { padding: 38px 20px; }
+.search-empty-hint { display: block; margin-top: 4px; }
+.search-empty-hint .text-link { min-height: 0; padding: 0; color: inherit; }
+
+@media (max-width: 980px) {
+  .result-refine-row { align-items: stretch; flex-wrap: wrap; }
+  .result-refine-row > .result-condition-pills { flex-basis: 100%; order: 1; }
+}
+
+@media (max-width: 640px) {
+  .search-results-summary > span:nth-last-child(-n+2) { display: none; }
+  .result-refine-row { align-items: stretch; }
+  .edit-conditions-button { margin-left: 0; }
+  .result-sort-control { margin-left: auto; }
+  /* Narrow: stats wrap under the name instead of sharing columns. */
+  .peer-group-list { grid-template-columns: 18px minmax(0, 1fr); column-gap: 8px; }
+  .peer-group-list > .peer-sizers { display: none; }
+  .peer-group-list .result-peer-header { grid-column: 1 / -1; }
+  .peer-group-list .peer-identity { min-width: 0; }
+  .peer-group-list .peer-metadata { display: block; grid-column: 2; }
+  .peer-group-list .peer-stats { display: inline-flex; }
+  .peer-group-list .peer-stats > * + *::before { content: "·"; }
+}
+/* Compact offscreen rows use the same minimum height as visible rows. A
+   remembered size can include the previous transfer state or last-row border. */
+.search-page :where(.folder-files-table:not(.transfer-files)) > .folder-file-row:where(:not(.has-transfer):not(.locked)) {
+  content-visibility: auto;
+  contain-intrinsic-block-size: 0px;
+}
+
+@media (max-width: 980px) {
+  /* Audio gains another grid row here and needs its natural height. */
+  .search-page .folder-file-row.has-audio {
+    content-visibility: visible;
+    contain-intrinsic-block-size: none;
+  }
+}
+
+/* Grouped search results: each inferred item and its chosen source are one card. */
+.group-results-list {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+.group-result-group {
+  min-width: 0;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  transition: border-color 120ms ease, background 120ms ease;
+}
+.group-result-group.selected {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent-soft) 14%, var(--surface));
+}
+.group-result-group.partial { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
+.group-result-group > .result-card,
+.group-result-group > .result-card:hover,
+.group-result-group > .result-card.selected,
+.group-result-group > .result-card.partial {
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  background: transparent;
+}
+.group-result-group.selected > .result-card { background: color-mix(in srgb, var(--accent-soft) 18%, transparent); }
+.group-result-group > .group-choice-notice {
+  min-height: 36px;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  padding: 4px 16px;
+}
+.group-result-header {
+  position: relative;
+  min-height: 66px;
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) auto auto;
+  gap: 16px;
+  align-items: center;
+  padding: 12px 12px 12px 16px;
+}
+.group-header-select-button { cursor: pointer; }
+.group-header-select-button[aria-disabled="true"] { cursor: default; }
+/* The whole header is the toggle; its text sits above the overlay so it can be selected. */
+.group-header-select-button::after { content: ''; position: absolute; inset: 0; }
+.group-header-select-button > * { position: relative; z-index: 1; }
+.group-header-select-button:focus-visible { outline: none; }
+.group-header-select-button:focus-visible::after { outline: 2px solid var(--accent); outline-offset: -2px; }
+.group-result-header > :not(.group-header-select-button) {
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+}
+.group-peer-username .username-link-control,
+.group-options-button, .group-option-step { pointer-events: auto; }
+.group-result-identity {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.group-result-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.group-result-identity strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+  font-size: var(--font-lg);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.group-result-identity small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: var(--font-sm);
+  font-weight: 500;
+}
+.group-result-source { min-width: 0; }
+.group-peer-summary {
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.group-peer-username {
+  min-width: 0;
+  max-width: 190px;
+  color: var(--text);
+  font-size: var(--font-md);
+  font-weight: 600;
+}
+.group-peer-username .username-link-control { display: block; width: 100%; }
+.group-peer-username .username-link {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: inherit;
+}
+.group-result-stats {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  color: var(--muted);
+  font-size: var(--font-xs);
+  white-space: nowrap;
+}
+.group-result-stats strong { color: var(--text); font-weight: 600; }
+/* The title over its counts, each on one line; the filter beside them. */
+.group-options-heading { display: grid; gap: 2px; line-height: 1.3; }
+.group-options-heading > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.panel-header > .result-filter-control { flex: none; width: 19rem; }
+.group-options-list {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  padding: 16px;
+}
+.group-option {
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+.group-option.current .result-card { border-color: color-mix(in srgb, var(--accent) 38%, var(--border)); }
+.group-option-toolbar {
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.group-option-toolbar .group-peer-summary { justify-content: flex-start; }
+.group-option-toolbar .group-peer-username { max-width: 260px; }
+.group-use-option { margin-left: auto; }
+.group-option-card-wrap {
+  position: relative;
+  min-width: 0;
+}
+.group-option-card-picker {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: transparent;
+  cursor: pointer;
+}
+.group-option-card-picker:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* The picker sits directly before its card. A sibling selector keeps the hover
+   local; `:has()` here restyled every result card on each change to the list. */
+.group-option-card-picker:hover + .result-card {
+  border-color: var(--border-strong);
+  background: color-mix(in srgb, var(--surface-subtle) 45%, var(--surface));
+}
+/* The card picker must not cover an alternative's paged child-file control. */
+/* Non-selectable group options still use the full content width; no phantom checkbox column. */
+.group-option .file-result-row { grid-template-columns: minmax(280px, 1fr) minmax(190px, auto) 68px 92px; grid-template-areas: "path audio length size"; }
+.group-option .file-item-card.locked .file-result-row { grid-template-columns: 24px minmax(280px, 1fr) minmax(190px, auto) 68px 92px; grid-template-areas: "lock path audio length size"; }
+.group-option .file-result-row > .locked-icon { grid-area: lock; }
+.group-option .file-result-row .result-path-block { grid-area: path; }
+.group-option .file-result-row .audio-detail { grid-area: audio; }
+.group-option .file-result-row .item-length-detail { grid-area: length; }
+.group-option .file-result-row .item-size-detail { grid-area: size; }
+@media (max-width: 900px) {
+  .group-result-header { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; }
+  .group-result-source { grid-column: 1; grid-row: 2; }
+  .group-result-source .group-peer-summary { justify-content: flex-start; }
+  .group-result-stats { grid-column: 2; grid-row: 1 / 3; }
+}
+@media (max-width: 640px) {
+  .group-result-header { grid-template-columns: minmax(0, 1fr); padding: 12px; }
+  .group-result-source,
+  .group-result-stats { grid-column: 1; grid-row: auto; }
+  .group-result-stats { justify-content: space-between; }
+  /* Stacked, the option switcher follows the title; the uploader comes last. */
+  .group-result-stats { order: 1; }
+  .group-result-source { order: 2; }
+  .group-peer-summary { width: 100%; justify-content: flex-start; flex-wrap: wrap; gap: 6px 12px; white-space: normal; }
+  .group-peer-username { max-width: min(100%, 220px); }
+  .group-option-toolbar { align-items: flex-start; }
+  .group-option-toolbar .group-peer-summary { width: auto; flex: 1; }
+  .group-option .file-result-row { grid-template-columns: minmax(0, 1fr) 72px; grid-template-areas: "path size" "audio size"; }
+  .group-option .file-item-card.locked .file-result-row { grid-template-columns: 22px minmax(0, 1fr) 72px; grid-template-areas: "lock path size" ". audio size"; }
+  .group-option .file-result-row .audio-detail { text-align: left; }
+  .group-option .file-result-row .item-length-detail { display: none; }
+}
+
+@media (max-width: 640px) {
+  /* On its own row, ending where the content does. */
+  .panel-header > .result-filter-control { order: 1; flex: 1 0 calc(100% - 8px); width: auto; margin-right: 8px; }
+}
+
+/* While results refine, the list stays as it is but pauses for input. */
+.search-page.refining :is(.result-tier, .group-results-list) { opacity: .6; pointer-events: none; transition: opacity 120ms ease; }

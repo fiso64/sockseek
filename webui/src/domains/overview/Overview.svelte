@@ -192,7 +192,7 @@
   {@const title = direction === 'download' ? 'Downloaded from' : 'Uploaded to'}
   {@const largest = Math.max(0, ...rows.map((row) => Number(row.transferredBytes)))}
   <section class={`panel dim summary-card ${direction}`} aria-label={title} data-testid={`overview-${direction}-peers`}>
-    <h2 class="summary-card-heading">{title}</h2>
+    <h2 class="card-title">{title}</h2>
     {#each rows as peer}
       <div class="overview-list-row peer-row">
         <span class="overview-peer-name"><UsernameLink username={peer.username} actions={userActions}/></span>
@@ -207,11 +207,13 @@
 {/snippet}
 
 <section class="page overview-page">
-  <header class="page-heading overview-heading">
-    <h1>Overview</h1>
-    <span class="page-summary">{rangeContext[range]}</span>
-    <div class="overview-range-control" aria-label="Overview history range">
-      <span class="page-loading">{#if loading}<LoadingIndicator compact label="Loading analytics" />{/if}</span>
+  <header class="page-heading">
+    <div class="page-heading-title">
+      <h1>Overview</h1>
+      <span class="page-summary">{rangeContext[range]}</span>
+    </div>
+    <span class="page-loading">{#if loading}<LoadingIndicator compact label="Loading analytics" />{/if}</span>
+    <div class="page-heading-tabs" aria-label="Overview history range">
       <div class="segmented-control range-buttons">
         {#each rangeIds as id}
           <button type="button" class:active={range === id} onclick={() => (range = id)}>{rangeLabels[id]}</button>
@@ -307,7 +309,7 @@
     <section class="panel dim summary-card" aria-label="Most uploaded folders" data-testid="overview-content">
       <!-- The columns are named once, beside the heading. -->
       <div class="content-heading">
-        <h2 class="summary-card-heading">Most uploaded folders</h2>
+        <h2 class="card-title">Most uploaded folders</h2>
         {#if data?.content?.length}<small>uploads</small><small>peers</small>{/if}
       </div>
       {#each data?.content ?? [] as item}
@@ -323,9 +325,9 @@
     </section>
     <section class="panel dim summary-card overview-now" aria-label="Now">
       <div class="overview-panel-heading">
-        <h2 class="summary-card-heading">Now</h2>
+        <h2 class="card-title">Now</h2>
         {#if !daemonReachable}
-          <span class:offline={!connectionPending} class="badge health-badge">{connectionPending ? humanizeStateValue(liveStatus) : 'Offline'}</span>
+          <span class:offline={!connectionPending} class="badge pill health-badge">{connectionPending ? humanizeStateValue(liveStatus) : 'Offline'}</span>
         {/if}
       </div>
       <div class="overview-now-rates">

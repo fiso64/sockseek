@@ -16,7 +16,7 @@
 
 <div class="config-sections">
   <section class="panel subtle config-section">
-    <h3>Output</h3>
+    <h3 class="card-title">Output</h3>
     <div class="config-grid text-fields">
       <label>
         <span>Output directory</span>
@@ -33,7 +33,7 @@
   </section>
 
   <section class="panel subtle config-section">
-    <h3>Behavior</h3>
+    <h3 class="card-title">Behavior</h3>
     <div class="config-check-with-help">
       <label class="config-check"><input type="checkbox" bind:checked={value.skipExisting} indeterminate={mixedFields.has('skipExisting')} onchange={() => onfieldchange?.('skipExisting')} /> Skip existing downloads{#if mixedFields.has('skipExisting')} <small>(mixed defaults)</small>{/if}</label>
       <HelpPopover title="Skip existing downloads" testId="skip-existing-help">

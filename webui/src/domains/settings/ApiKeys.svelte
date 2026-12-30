@@ -73,7 +73,7 @@
 
   <section class="panel dim settings-section" aria-labelledby="keys-heading">
     <div class="section-heading key-heading">
-      <div><h2 id="keys-heading">API keys</h2><p>Connect the remote CLI or other integrations. <ManualLink topic="remoteCli">Remote CLI</ManualLink></p></div>
+      <div><h2 class="card-title" id="keys-heading">API keys</h2><p>Connect the remote CLI or other integrations. <ManualLink topic="remoteCli">Remote CLI</ManualLink></p></div>
       <button class="button primary" disabled={loading || pending} onclick={() => { name = ''; chosen = []; created = null; error = null; creating = true; }}>Create API key</button>
     </div>
     {#if error && !creating && !revoking}<p class="error" role="alert">{error}</p>{/if}
@@ -92,10 +92,10 @@
   <Modal title={created ? 'Save your API key' : 'Create API key'} compact locked={pending} {error} onclose={() => { creating = false; created = null; error = null; }}>
     {#if created}
       <p>This key is shown only once. Save it before closing this dialog.</p>
-      <label>API key<input class="field auth-input" readonly value={created.secret} onfocus={event => event.currentTarget.select()} /></label>
+      <label>API key<input class="field" readonly value={created.secret} onfocus={event => event.currentTarget.select()} /></label>
     {:else}
       <form id="create-api-key" onsubmit={create}>
-        <label>Name<input class="field auth-input" required maxlength="200" placeholder="Laptop CLI" bind:value={name} /></label>
+        <label>Name<input class="field" required maxlength="200" placeholder="Laptop CLI" bind:value={name} /></label>
         <div class="access">
           <span id="api-key-access">Access</span>
           <ul class="panel inset setting-rows" aria-labelledby="api-key-access">
@@ -132,7 +132,7 @@
   .section-heading > div { min-width: 0; overflow-wrap: anywhere; }
   .key-heading { flex-wrap: wrap; }
   .key-heading > div { flex: 1 1 280px; }
-  h2 { margin: 0; font-size: var(--font-base); font-weight: 600; }
+  h2 { margin: 0; }
   p { margin: 4px 0 0; color: var(--muted); font-size: var(--font-md); line-height: 1.5; }
   button { flex-shrink: 0; }
   .settings-section > .setting-rows { margin: 8px 0 -8px; }
@@ -141,10 +141,7 @@
   .copy-notice:empty { margin-right: -8px; }
   label, .access { display: grid; gap: 6px; color: var(--muted); font-size: var(--font-sm); }
   .access { margin-top: 16px; }
-  .auth-input { width: 100%; min-height: 36px; padding: 8px 12px; font-size: var(--font-base); }
+  .field { width: 100%; }
   .error { margin: 0; color: var(--danger); }
   .settings-section > .error { margin-top: 12px; }
-  @media (max-width: 640px) {
-    .auth-input { font-size: var(--font-lg); }
-  }
 </style>

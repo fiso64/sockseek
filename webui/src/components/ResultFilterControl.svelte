@@ -17,7 +17,7 @@
 <div class="result-filter-control field-group">
   <input bind:this={input} {id} data-filter-shortcut bind:value {placeholder} aria-label={ariaLabel} autocomplete="off" spellcheck="false" onkeydown={keydown} />
   {#if value || onclose}
-    <button type="button" class="result-filter-clear" aria-label={value ? clearLabel : 'Close filter'} onclick={() => { if (value) { value = ''; input?.focus(); } else onclose?.(); }}><Icon name="x" /></button>
+    <button type="button" class="button quiet icon-button small result-filter-clear" aria-label={value ? clearLabel : 'Close filter'} onclick={() => { if (value) { value = ''; input?.focus(); } else onclose?.(); }}><Icon name="x" /></button>
   {/if}
   {@render children?.()}
 </div>

@@ -62,7 +62,7 @@ test('retries analytics and never labels previous-range data as the selected ran
   await expect(page.locator('.activity-panel')).toHaveAttribute('data-bucket-seconds', /\d+/);
   // This fresh daemon cannot have a full month of retained accounting.
   await expect(page.locator('.resource-state-notice.degraded')).toHaveCount(0);
-  await expect(page.locator('.overview-heading .page-summary')).toHaveText('Last 30 days');
+  await expect(page.locator('.overview-page .page-summary')).toHaveText('Last 30 days');
   await expect(page.getByRole('button', { name: '30d', exact: true })).toHaveClass(/active/);
   await page.getByRole('button', { name: '24h', exact: true }).click();
   await expect(page.locator('.chart-x-labels span').first()).toHaveText(/^\d{2}:\d{2}$/);
@@ -83,7 +83,7 @@ test('retries analytics and never labels previous-range data as the selected ran
   expect((await page.locator('.activity-panel').boundingBox())!.height).toBe(graphHeight);
   expect((await page.locator('.overview-lower-area').boundingBox())!.y).toBe(rankingsTop);
   await expect(downloaded).toHaveText('—');
-  await expect(page.locator('.overview-heading .page-summary')).toHaveText('Last 7 days');
+  await expect(page.locator('.overview-page .page-summary')).toHaveText('Last 7 days');
   release();
   await expect(page.getByRole('alert')).toContainText('Overview analytics unavailable');
   await expect(downloaded).toHaveText('—');

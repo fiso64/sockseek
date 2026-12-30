@@ -1,0 +1,506 @@
+/* The peer's facts sit in fixed columns, so they line up from card to card. */
+.item-card-header {
+  min-height: 38px; display: grid; grid-template-columns: minmax(0, 1fr) 6.2em 5.2em 5.6em var(--control-height-small); align-items: center; column-gap: 12px;
+  padding: 4px clamp(16px, 2vw, 28px) 4px 12px;
+  border-bottom: 1px solid var(--result-rule, var(--border));
+  font-size: var(--font-md);
+}
+.item-card-header > .username-link-control { grid-column: 1; min-width: 0; }
+.item-card-header > .peer-stats { display: contents; }
+.item-card-header .peer-stats > * + *::before { content: none; }
+.item-card-header .peer-slot { grid-column: 2; }
+.item-card-header .peer-upload-stat { grid-column: 3; justify-self: end; }
+.item-card-header .peer-queue-stat { grid-column: 4; justify-self: end; }
+/* Its icon, not its unseen frame, ends where the file's details do. */
+.item-card-header .folder-load-contents-button { grid-column: 5; justify-self: end; margin-inline-end: -6px; }
+@media (max-width: 640px) {
+  /* As in a peer group's header, the facts go under the name. */
+  .item-card-header { grid-template-columns: minmax(0, 1fr) var(--control-height-small); gap: 2px 8px; padding-block: 6px; }
+  .item-card-header > .peer-stats { grid-area: 2 / 1; display: inline-flex; }
+  .item-card-header .peer-stats > * + *::before { content: "·"; }
+  .item-card-header .folder-load-contents-button { grid-area: 1 / 2 / span 2; }
+}
+.item-card-header .username-link { font-weight: 600; }
+.file-item-card.selectable .item-card-header { cursor: pointer; }
+.item-card-header ~ .file-result-row { background: var(--surface-dim); }
+.result-peer-group { min-width: 0; }
+.result-peer-header {
+  width: 100%;
+  min-height: 44px;
+  display: grid;
+  grid-template-columns: 18px minmax(180px, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 4px 12px 4px 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text);
+  font-size: var(--font-base);
+  text-align: left;
+}
+.result-peer-header.compact { grid-template-columns: 18px minmax(180px, 1fr) auto; }
+.result-peer-header:hover { background: var(--surface-subtle); }
+.peer-chevron { width: 15px; height: 15px; color: var(--muted); transition: transform 120ms ease; transform: rotate(90deg); }
+.peer-chevron.collapsed { transform: rotate(0deg); }
+.peer-identity { min-width: 0; display: flex; align-items: center; gap: 8px; }
+.peer-identity > strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-base); font-weight: 600; }
+.peer-stats { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 0; }
+.peer-stats > * + *::before { content: "·"; margin-inline: 8px; color: var(--faint); }
+.peer-stat { min-width: 0; display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: var(--font-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.peer-stat b { color: var(--text); font-size: var(--font-sm); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.peer-slot { display: inline-flex; align-items: center; gap: 4px; font-size: var(--font-sm); white-space: nowrap; }
+.peer-slot.available { color: var(--success); }
+.peer-slot.unavailable { color: var(--danger); }
+.peer-result-count { min-width: 0; text-align: right; color: var(--muted); font-size: var(--font-xs); white-space: nowrap; }
+.result-peer-items {
+  margin-top: 8px;
+  padding-left: 24px;
+}
+.result-peer-items > * + * { margin-top: 20px; }
+/* Result cards draw their frame and row rules fainter than other surfaces:
+   a long list of them should read as content, not as boxes. */
+.result-card {
+  --result-rule: color-mix(in srgb, var(--border) 55%, transparent);
+  --result-frame: color-mix(in srgb, var(--border) 65%, transparent);
+  border-color: var(--result-frame);
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+/* Near enough for cards not shown yet: a heading and a row for each file. */
+.result-card { --offscreen-size: auto calc(51px + var(--files, 1) * 40px); }
+/* A peer's cards together, with the gaps between them. The margin keeps their shadows. */
+.result-peer-items.skip-offscreen { --offscreen-size: auto calc(var(--cards) * 71px - 20px + var(--files) * 40px); overflow-clip-margin: 8px; }
+.result-card.preferred { border-color: var(--border-strong); }
+.result-card.selected { border-color: var(--accent); background-color: color-mix(in srgb, var(--accent-soft) 34%, var(--surface)); }
+.result-card.partial { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
+.result-card.locked { background-color: color-mix(in srgb, var(--warning) 4%, var(--surface)); }
+/* A hovered card only hints at itself: in a long list the pointer is always over one. */
+.result-card:not(.preferred, .selected, .partial):hover { border-color: color-mix(in srgb, var(--border-strong) 45%, var(--result-frame)); }
+.result-card.selectable:not(.selected, .locked):hover { background-color: color-mix(in srgb, var(--surface-raised) 35%, var(--selectable-card-background)); }
+/* Hovering a file row, or a heading that opens details, highlights that part, not the whole card. */
+.result-card:not(.selected, .locked):has(.folder-files-table:hover, .folder-item-summary.opens-details:hover) { background-color: var(--surface); }
+.result-card.selectable:not(.selected, .locked):has(.folder-files-table:hover) { background-color: var(--selectable-card-background); }
+.result-card:not(.preferred, .selected, .partial):is(:has(.folder-files-table:hover, .folder-item-summary.opens-details:hover), .opens-details:hover) { border-color: var(--result-frame); }
+.file-result-row {
+  display: grid;
+  grid-template-columns: 24px minmax(280px, 1fr) 92px minmax(190px, auto) 68px;
+  gap: 12px;
+  align-items: center;
+  min-height: 64px;
+  padding: 12px 12px;
+  cursor: pointer;
+}
+.result-path-block { min-width: 0; display: grid; gap: 4px; }
+.result-name-line { min-width: 0; display: flex; align-items: center; gap: 6px; }
+.result-name-line > strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-base); font-weight: 500; }
+.result-path-block > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--font-sm); }
+.locked-icon { flex: 0 0 auto; display: inline-flex; align-items: center; color: var(--warning); }
+.locked-icon .app-icon { --app-icon-size: 14px; }
+.result-detail { min-width: 0; text-align: right; }
+strong.result-detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-sm); font-weight: 500; }
+strong.audio-detail { color: var(--muted); font-weight: 500; }
+.file-item-card.locked .file-result-row { cursor: default; }
+.file-result-row.nonselectable {
+  grid-template-columns: minmax(280px, 1fr) 92px minmax(190px, auto) 68px;
+}
+
+.folder-result-summary { position: relative; display: grid; gap: 4px; padding: 8px 12px; }
+.folder-heading-primary { min-width: 0; min-height: 32px; display: flex; align-items: center; gap: 12px; }
+.folder-summary-select-target { flex: 1; min-width: 0; display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 12px; align-items: center; }
+.folder-summary-select-target.nonselectable { grid-template-columns: minmax(0, 1fr); }
+.folder-summary-select-target.clickable { cursor: pointer; }
+/* Extend the native checkbox label over the header's padding and empty space. */
+.folder-summary-select-target.clickable::before { content: ''; position: absolute; inset: 0; cursor: pointer; }
+.folder-summary-select-target.clickable > * { position: relative; }
+.folder-heading-copy { min-width: 0; display: flex; align-items: center; gap: 12px; }
+.folder-heading-identity { flex: 1 0 4rem; min-width: 0; display: flex; align-items: center; gap: 6px; }
+/* Truncate ancestors first; the isolated inner text preserves path spelling/order. */
+/* The ellipsis takes the ancestors' colour: long paths lose those first. */
+.folder-heading-path { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; font-size: var(--font-base); font-weight: 600; line-height: 1.5; color: var(--muted); }
+.folder-path-ancestors { color: var(--muted); font-weight: 400; }
+.folder-heading-path b { color: var(--text); font-weight: 600; }
+.folder-heading-actions { position: relative; flex: 0 0 auto; display: flex; align-items: center; gap: 8px; }
+.folder-heading-actions:empty { display: none; }
+/* In line with the one-line file rows' state labels, which keep a gap before their actions column. */
+@container item-card (width > 820px) {
+  .folder-heading-actions > .status-label:not(:has(~ .item-card-action)) { margin-inline-end: 8px; }
+}
+.folder-heading-meta { flex: 0 1 auto; min-width: 0; display: flex; justify-content: flex-end; align-items: baseline; gap: 12px; overflow: hidden; white-space: nowrap; margin-left: auto; color: var(--faint); font-size: var(--font-sm); }
+.folder-heading-meta > * { flex: none; }
+/* Speed and time left give way first when the details do not fit. */
+.folder-heading-meta > .folder-heading-rate { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.folder-heading-percent { min-width: 4ch; text-align: right; color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.folder-heading-progress {
+  position: absolute; inset: auto 0 -1px; z-index: 1; height: 2px;
+  border-radius: 0; background: none; box-shadow: none;
+}
+.folder-heading-progress > i { border-radius: 0; }
+.folder-file-count, .folder-heading-size { white-space: nowrap; }
+.folder-file-count strong, .folder-heading-size, .file-transfer-length, .file-transfer-size { color: var(--muted); font-weight: 500; }
+.folder-transfer-age { white-space: nowrap; }
+.folder-contents-control-slot {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+}
+/* What becomes of the button once it was pressed, in its place. */
+.folder-contents-state {
+  width: var(--control-height-small);
+  height: var(--control-height-small);
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--faint);
+}
+.folder-load-contents-button { position: relative; z-index: 4; }
+.folder-load-contents-button.failed { border-color: color-mix(in srgb, var(--danger) 36%, var(--border)); color: var(--danger); }
+.folder-contents-state .app-icon { --app-icon-size: 13px; }
+.folder-contents-state.complete { color: var(--success); }
+.folder-contents-state.retrieving i {
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid var(--accent);
+  border-right-color: transparent;
+  border-radius: 50%;
+}
+@keyframes folder-contents-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: no-preference) {
+  .folder-contents-state.retrieving i { animation: folder-contents-spin 700ms linear infinite; }
+}
+.folder-files-table {
+  overflow: hidden;
+  border-top: 1px solid var(--result-rule, var(--border));
+  background: var(--surface-dim);
+}
+.folder-file-row, .folder-subfolder-row {
+  display: grid;
+  grid-template-columns: var(--folder-lead-width, 24px) minmax(210px, 1fr) minmax(160px, auto) 52px 76px;
+}
+/* Without file type labels, a table with no checkboxes or locks has nothing in
+   its leading column, so the column and the subfolder icons beside it go. */
+:root[data-file-type-labels="off"] .folder-files-table:not(:has(> * > :is(input, .locked-icon))) { --folder-lead-width: 0px; }
+:root[data-file-type-labels="off"] .folder-files-table:not(:has(> * > :is(input, .locked-icon))) > :is(.folder-file-row, .folder-subfolder-row) { padding-inline-start: 4px; }
+:root[data-file-type-labels="off"] .folder-files-table:not(:has(> * > :is(input, .locked-icon))) > .folder-subfolder-row > .folder-row-icon { display: none; }
+/* Beside checkboxes a row's 8px gap is 4px under the header's, which the inline label used to cover. */
+@media (min-width: 641px) {
+  :root[data-file-type-labels="off"] .folder-files-table:has(> * > :is(input, .locked-icon)) > * > :is(.folder-file-path, .folder-subfolder-path) { margin-inline-start: 4px; }
+}
+.folder-file-row {
+  min-height: 40px;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--result-rule, var(--border));
+  color: var(--muted);
+  font-size: var(--font-sm);
+}
+.folder-file-row:last-child { border-bottom: 0; }
+.folder-file-row:hover { background: var(--surface-subtle); }
+.folder-file-row.locked { color: var(--warning); }
+/* A folder's name runs through the audio column, and its file count sets its own width. */
+.folder-subfolder-row {
+  grid-template-columns: var(--folder-lead-width, 24px) minmax(0, 1fr) 0 max-content 76px;
+  min-height: 40px;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--result-rule, var(--border));
+  background: var(--surface);
+  color: var(--muted);
+  font-size: var(--font-xs);
+}
+.folder-subfolder-row.clickable { cursor: pointer; }
+.folder-subfolder-row:hover { background: var(--surface-subtle); }
+.folder-subfolder-row > .folder-row-icon { --app-icon-size: 15px; justify-self: center; }
+.folder-subfolder-path {
+  grid-column: 2 / 4;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: min(calc(var(--folder-tree-depth, 0) * 18px), 35%);
+  min-width: 0;
+  color: var(--text);
+  font-size: var(--font-sm);
+  font-weight: 600;
+}
+.folder-subfolder-path > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.folder-subfolder-path > .folder-row-icon { flex: 0 0 auto; }
+.folder-subfolder-count, .folder-subfolder-size { white-space: nowrap; }
+/* Above the picker that covers a group option's card. */
+.folder-load-more-row {
+  position: relative;
+  z-index: 4;
+  display: block;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 0;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: var(--font-sm);
+  font-weight: 500;
+  text-align: center;
+  cursor: pointer;
+}
+.folder-load-more-row:hover:not(:disabled) { background: var(--surface-subtle); color: var(--text); }
+.folder-load-more-row:focus-visible { outline-offset: -2px; }
+.folder-load-more-row:disabled { color: var(--faint); cursor: default; }
+/* Generic directory trees keep folder rows as compact as their file rows. */
+.folder-item-card.tree-layout > .folder-result-summary { padding: 8px 12px; }
+.folder-item-card.tree-layout .folder-subfolder-row {
+  min-height: 40px;
+  padding: 8px 12px;
+  font-size: var(--font-sm);
+}
+.folder-item-card.tree-layout .folder-subfolder-path {
+  font-size: var(--font-sm);
+  font-weight: 500;
+}
+.folder-file-row > .file-type-mark { justify-self: center; }
+.folder-file-path {
+  grid-column: 2; min-width: 0; display: flex; align-items: center; gap: 6px;
+  padding-inline-start: min(calc(var(--folder-tree-depth, 0) * 18px), 35%);
+}
+/* A long file name loses its beginning, not its end: the track title and
+   extension come last. The isolated inner text keeps its spelling and order. */
+.folder-file-path strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; color: var(--text); font-size: var(--font-md); font-weight: 400; }
+.folder-file-audio { grid-column: 3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
+.folder-file-length, .folder-subfolder-count { grid-column: 4; text-align: right; }
+.folder-file-size, .folder-subfolder-size { grid-column: 5; text-align: right; }
+
+@media (max-width: 980px) {
+  .result-peer-header { grid-template-columns: 18px minmax(150px, 1fr) auto; }
+  .result-peer-items { padding-left: 20px; }
+}
+
+@media (max-width: 640px) {
+  .result-peer-header,
+  .result-peer-header.compact { grid-template-columns: 18px minmax(0, 1fr) auto; gap: 8px; }
+  .peer-metadata { display: block; }
+  .peer-result-count { display: block; }
+  .result-peer-items { padding-left: 0; }
+  .folder-summary-select-target { grid-template-columns: 22px minmax(0, 1fr); gap: 8px; }
+  .folder-summary-select-target.nonselectable { grid-template-columns: minmax(0, 1fr); }
+  .folder-files-table { margin-left: 0; }
+}
+
+/* Shared file / folder item cards and transfer context */
+.item-card { min-width: 0; container: item-card / inline-size; }
+.file-item-main.clickable,
+.folder-item-summary.clickable { cursor: pointer; }
+.item-size-detail { text-align: right; }
+.item-card-action,
+.folder-file-action {
+  /* The buttons' own space around their icons does the rest. */
+  gap: 1px;
+  min-width: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+.transfer-card:hover { border-color: var(--border-strong); background-color: var(--surface); }
+.transfer-card .folder-item-summary:not(.opens-details) { cursor: default; }
+.transfer-card .item-name-line { flex-wrap: wrap; }
+.file-transfer-footer { border-top: 1px solid var(--result-rule, var(--border)); }
+.transfer-card-footer { padding: 8px 12px 12px; }
+.transfer-progress-track {
+  width: 100%;
+  height: 7px;
+}
+.transfer-progress-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: var(--font-sm);
+}
+.transfer-progress-meta span:last-child { text-align: right; }
+/* A one-line-high wrapping row: whatever does not fit wraps out of sight. */
+.transfer-rate { display: inline-flex; flex-wrap: wrap; max-width: 100%; max-height: 1lh; overflow: hidden; vertical-align: top; }
+.transfer-rate-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.transfer-rate-unit { white-space: nowrap; }
+.folder-row-icon {
+  --app-icon-size: 17px;
+  color: var(--muted);
+}
+:is(.folder-file-progress, .folder-heading-progress).failed > i { background-color: var(--status-failed); }
+:is(.folder-file-progress, .folder-heading-progress):is(.cancelled, .queued) > i { background-color: var(--muted); }
+/* Every transfer row is a grid of its own, so that rows off screen can be skipped.
+   The table gives its rows the same columns: FolderItemCard counts the longest
+   text of each, and a cell's inset is the wider column gap of a wide window. */
+.transfer-files {
+  --transfer-column-gap: clamp(22px, 10px + 2vw, 38px);
+  --transfer-cell-inset: 0px;
+  --transfer-audio-width: 0px;
+  --transfer-length-width: 0px;
+  --transfer-action-width: 0px;
+  /* A second action (Retry, Try next source) widens the action column by one button; the status
+     column, whose words sit at its right edge, gives that width back so nothing moves. */
+  --transfer-second-action-width: 0px;
+}
+.transfer-files.has-audio {
+  --transfer-audio-width: min(164px, calc(var(--transfer-audio-ch) * 1ch));
+  --transfer-length-width: calc(var(--transfer-length-ch) * 1ch + var(--transfer-cell-inset));
+}
+.transfer-files.has-file-actions { --transfer-action-width: 28px; }
+/* The button, its gap, and 4px that line the status up with the folder heading's. */
+.transfer-files.has-two-actions { --transfer-second-action-width: 33px; }
+.transfer-files > :is(.folder-file-row, .folder-subfolder-row) {
+  grid-template-columns:
+    var(--folder-lead-width, 24px) minmax(0, 1fr) var(--transfer-audio-width) var(--transfer-length-width)
+    calc(var(--transfer-size-ch) * 1ch + var(--transfer-cell-inset))
+    calc(11rem + 4px - var(--transfer-second-action-width))
+    calc(var(--transfer-action-width) + var(--transfer-second-action-width));
+}
+/* A subfolder's name runs through the audio column, and its file count sets its own width. */
+.transfer-files > .folder-subfolder-row { --transfer-audio-width: 0px; --transfer-length-width: max-content; }
+@media (min-width: 981px) {
+  .transfer-files { --transfer-cell-inset: calc(var(--transfer-column-gap) - 10px); }
+  .folder-file-row.has-transfer :is(.folder-file-length, .folder-file-size, .folder-file-transfer-strip) {
+    margin-inline-start: calc(var(--transfer-column-gap) - 10px);
+  }
+  /* Room below the centre line for the status cell's bar, so a row keeps
+     its height as its transfer changes state. */
+  .folder-file-row.has-transfer, .transfer-peer-list .folder-file-row.has-transfer { min-height: 48px; }
+}
+.folder-file-row .folder-file-transfer-strip { grid-column: 6; }
+.folder-file-row .folder-file-action { grid-column: 7; }
+/* The status cell: its words sit on the row's centre line, and every state
+   (or a moving transfer's percentage) ends at the column's right edge, with
+   its speed or attempt before it. The bar hangs below without moving them. */
+.folder-file-transfer-strip {
+  position: relative;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.folder-file-transfer-strip > .folder-file-transfer-detail { margin-inline-end: auto; }
+.folder-file-progress { position: absolute; inset: calc(100% + 4px) 0 auto; height: 4px; }
+.folder-file-transfer-detail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--faint);
+  font-size: var(--font-xs);
+}
+.transfer-item-action-button {
+  pointer-events: none;
+  transition: opacity 120ms ease, color 120ms ease, background 120ms ease, border-color 120ms ease;
+  opacity: 0;
+}
+/* In the transfer details dialog the row's action is a labelled button. */
+.transfer-details-actions .transfer-item-action-button {
+  width: auto; height: var(--control-height); padding: 0 12px;
+  border-color: var(--border); opacity: 1; pointer-events: auto; font-size: var(--font-md);
+}
+.transfer-details-actions .transfer-item-action-button::after { content: attr(data-text); font-size: var(--font-md); }
+.transfer-details-actions .transfer-item-action-button.danger { color: var(--danger); }
+/* A click anywhere on a transfer's row, job heading or file card opens its state's details,
+   so hovering it highlights it and underlines the state; its own buttons do something else. */
+.opens-details { cursor: pointer; }
+.opens-details:hover { background-color: var(--surface-subtle); }
+.opens-details:hover:not(:has(:is(button:not(.status-label), a):hover)) .status-label { text-decoration: underline; text-underline-offset: 3px; }
+.transfer-item-action-button.retry,
+.transfer-item-action-button:focus-visible { pointer-events: auto; opacity: 1; }
+.folder-item-summary .item-card-action .transfer-item-action-button.remove,
+.file-item-main .item-card-action .transfer-item-action-button.remove,
+.file-item-main:hover .item-card-action .transfer-item-action-button,
+.folder-item-summary:hover .item-card-action .transfer-item-action-button,
+.folder-file-row:hover .folder-file-action .transfer-item-action-button {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (hover: none) {
+  .transfer-item-action-button { opacity: 1; pointer-events: auto; }
+}
+
+@media (max-width: 640px) {
+  .file-transfer-audio, .file-transfer-length { display: none; }
+  .transfer-progress-meta { flex-direction: column; gap: 2px; }
+  .transfer-progress-meta span:last-child { text-align: left; }
+  /* The attempt stays in the details dialog; the details line has no room for it. */
+}
+/* When a card is too narrow for the desktop columns (phones, tablets, half-width
+   windows), every file and folder row is a full-width name line followed by a
+   details line, whatever columns that list uses. */
+@container item-card (max-width: 820px) {
+  /* The folder heading wraps its full name, with the ancestors on a line above. */
+  .folder-heading-copy { flex-direction: column; align-items: stretch; gap: 4px; }
+  .folder-heading-identity { flex: auto; }
+  .folder-heading-path { direction: ltr; white-space: normal; overflow-wrap: anywhere; }
+  /* A long ancestor line loses its start, keeping the folders nearest the name. */
+  .folder-heading-path .folder-path-ancestors { display: block; overflow: hidden; direction: rtl; text-align: left; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-xs); }
+  .folder-heading-meta { margin-left: 0; justify-content: flex-start; }
+  /* The line starts at the left here, so the changing speed and time left end it. */
+  .folder-heading-meta > .folder-heading-rate { order: 1; }
+  .result-name-line > strong { white-space: normal; overflow-wrap: anywhere; }
+  :is(.folder-files-table > .folder-file-row, .folder-files-table > .folder-subfolder-row, .item-card .file-result-row) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1px 8px;
+    min-height: 0;
+    padding: 8px 12px;
+  }
+  :is(.folder-file-row, .folder-subfolder-row, .file-result-row) > * { order: 1; flex: none; }
+  :is(.folder-file-path, .folder-subfolder-path, .file-result-row .result-path-block) {
+    flex: 1 1 0;
+    min-width: 0;
+    padding-inline-start: calc(var(--folder-tree-depth, 0) * 12px);
+  }
+  :is(.folder-file-path strong, .folder-subfolder-path) { direction: ltr; white-space: normal; overflow-wrap: anywhere; }
+  :is(.folder-file-row, .folder-subfolder-row, .file-result-row)::after { content: ""; order: 2; flex-basis: 100%; }
+  /* Details start under the name, past the leading checkbox or icon. */
+  :is(.folder-file-row, .folder-subfolder-row, .file-result-row):has(> :is(input, .locked-icon, .folder-row-icon))::before { content: ""; order: 3; width: 16px; }
+  :is(.folder-file-row, .folder-subfolder-row):has(> :is(input, .locked-icon)):has(> :is(.folder-file-path, .folder-subfolder-path) > .folder-row-icon)::before { width: 40px; }
+  :root[data-file-type-labels="off"] :is(.folder-file-row, .folder-subfolder-row, .file-result-row)::before { width: 16px; }
+  :root[data-file-type-labels="off"] :is(.folder-file-row, .folder-subfolder-row):not(:has(> :is(input, .locked-icon)))::before { content: none; }
+  :is(.folder-file-audio, .folder-file-length, .folder-file-size, .folder-subfolder-count, .folder-subfolder-size, .folder-file-transfer-strip, .file-result-row .item-detail) {
+    order: 3;
+    font-size: var(--font-xs);
+    text-align: left;
+  }
+  /* A fixed width keeps the bars equally long. */
+  .folder-file-transfer-strip { flex: 0 0 9.5rem; margin-left: auto; }
+  .folder-file-progress { top: calc(100% + 3px); height: 3px; }
+  /* Row actions live in the details dialog that a tap on the row opens;
+     Retry stays on the row, after its state. */
+  .folder-file-action { display: none; }
+  .folder-file-action:has(> .retry) { display: flex; order: 3; }
+  .folder-file-action > :not(.retry) { display: none; }
+}
+.transfer-card-footer.complete .transfer-progress-track > span { background-color: var(--status-complete); }
+.transfer-card-footer.failed .transfer-progress-track > span { background-color: var(--status-failed); }
+.transfer-card-footer.partial .transfer-progress-track > span { background-color: var(--status-partial); }
+.transfer-card-footer.cancelled .transfer-progress-track > span { background-color: var(--muted); }
+
+/* The peer row stays a large collapse target while the username is its own link. */
+.result-peer-header { position: relative; }
+.peer-header-toggle {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  cursor: pointer;
+}
+.peer-header-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.result-peer-header > :not(.peer-header-toggle) { position: relative; z-index: 1; pointer-events: none; }
+.peer-identity > .username-link-control { min-width: 0; pointer-events: auto; }
+.peer-identity .username-link { display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-base); font-weight: 600; }
+
+.item-data-state { margin-top: 4px; color: var(--warning); font-size: var(--font-xs); }
+/* Absolute positioning starts inside the card's 1px border. Match its outer curve. */

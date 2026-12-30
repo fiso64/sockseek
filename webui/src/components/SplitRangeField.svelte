@@ -34,7 +34,7 @@
 </script>
 
 {#snippet mode(action: 'split' | 'merge', title: string, onclick: () => void)}
-  <button type="button" class="button quiet range-mode" data-action={`${action}-range`} aria-label={title} {title} {onclick}><Icon name={`search-${action}`} /></button>
+  <button type="button" class="button quiet icon-button small range-mode" data-action={`${action}-range`} aria-label={title} {title} {onclick}><Icon name={`search-${action}`} /></button>
 {/snippet}
 
 {#if split || min !== max}

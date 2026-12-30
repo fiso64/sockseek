@@ -73,13 +73,13 @@
   <div class="selection-space" style:height={`${toolbarHeight}px`} aria-hidden="true"></div>
   <div class="popover-panel floating-selection-actions quiet-buttons" aria-label="Selection actions" bind:clientHeight={toolbarHeight}>
     {#if detail}<span class="floating-selection-detail"><span>{detail}</span></span>{/if}
-    {#if display.selectAll}<button type="button" class="button floating-select-action" onclick={onselectall}>Select all</button>{/if}
-    <button type="button" class="button floating-deselect-action" onclick={onclear}>Deselect all</button>
+    {#if display.selectAll}<button type="button" class="button large floating-select-action" onclick={onselectall}>Select all</button>{/if}
+    <button type="button" class="button large floating-deselect-action" onclick={onclear}>Deselect all</button>
     {#if onoptions}
       <button
         type="button"
         class:customized={optionsCustomized}
-        class="button floating-options-action"
+        class="button icon-button large floating-options-action"
         aria-label={optionsLabel}
         title={optionsLabel}
         aria-expanded={optionsOpen}
@@ -89,7 +89,7 @@
         {#if optionsCustomized}<i aria-hidden="true"></i>{/if}
       </button>
     {/if}
-    <button type="button" class="button primary floating-download-action" class:recounting={countPending && !display.counting && !actionDisabled}
+    <button type="button" class="button primary large floating-download-action" class:recounting={countPending && !display.counting && !actionDisabled}
       aria-keyshortcuts="Control+Enter" aria-busy={countPending || undefined} disabled={downloadDisabled} onclick={onaction}>
       <span>{display.label}</span><kbd class="button-shortcut" aria-hidden="true">Ctrl+Enter</kbd>
     </button>

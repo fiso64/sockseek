@@ -121,11 +121,11 @@
 
 {#snippet ending()}
   {#if job && !resultState && oncancel && job.lifecycle.canCancel}
-    <button type="button" data-testid={`${testId}-cancel`} class="button quiet danger search-history-remove" aria-label={`Cancel ${title}`} title="Cancel" onclick={() => oncancel?.(job)}><Icon name="x" /></button>
+    <button type="button" data-testid={`${testId}-cancel`} class="button quiet danger icon-button small search-history-remove" aria-label={`Cancel ${title}`} title="Cancel" onclick={() => oncancel?.(job)}><Icon name="x" /></button>
   {:else if remove}
     {@render remove()}
   {:else if identity && !resultState && ondelete && canDeleteSubmission(identity)}
-    <button type="button" data-testid={`${testId}-remove`} class="button quiet danger search-history-remove" disabled={deleting} aria-label={`Delete ${title} submission from history`} title="Delete submission from history" onclick={() => ondelete?.(identity)}><Icon name="trash" /></button>
+    <button type="button" data-testid={`${testId}-remove`} class="button quiet danger icon-button small search-history-remove" disabled={deleting} aria-label={`Delete ${title} submission from history`} title="Delete submission from history" onclick={() => ondelete?.(identity)}><Icon name="trash" /></button>
   {:else}
     <span class="automatic-history-action-space" aria-hidden="true"></span>
   {/if}

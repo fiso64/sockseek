@@ -132,7 +132,7 @@
     else toggle(!checked);
   }
 
-  // Transfer rows are separate grids; these counts give them the same columns (app.css).
+  // Transfer rows are separate grids; these counts give them the same columns (items.css).
   let transferColumns = $derived.by(() => {
     if (!transfer) return undefined;
     let audio = 0, length = 0, size = 2, twoActions = false;
@@ -268,7 +268,7 @@
         <button
           type="button"
           class:failed={contentsState === 'failed'}
-          class="button folder-load-contents-button"
+          class="button icon-button small folder-load-contents-button"
           aria-label={contentsState === 'failed' ? 'Retry loading all files in this folder' : 'Load all files in this folder'}
           title={contentsState === 'failed'
             ? 'Folder retrieval failed. Try again.'

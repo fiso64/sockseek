@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from './Icon.svelte';
   import { dismiss, notifications } from '../lib/notifications.svelte';
 </script>
 
@@ -16,7 +17,7 @@
         </span>
         {#if action}<span class="app-notification-action">{action.label}</span>{/if}
       </button>
-      <button type="button" class="app-notification-close" aria-label="Dismiss notification" onclick={() => dismiss(notification.id)}>×</button>
+      <button type="button" class="button quiet icon-button small" aria-label="Dismiss notification" onclick={() => dismiss(notification.id)}><Icon name="x" /></button>
     </div>
   {/each}
 </div>

@@ -510,7 +510,7 @@
     disabled={retryBusy} onclick={() => repeat(() => daemonApi.retryDirectory(jobId))} />
 {/snippet}
 
-<section class="page page-search redesigned-search-page automatic-job-detail">
+<section class="page search-page automatic-job-detail">
   <header class="detail-heading job-detail-heading">
     <button type="button" class="back-link" data-testid="detail-back" onclick={back}><Icon name="arrow-left" />{backLabel}</button>
     <div class="detail-heading-title job-detail-title">
@@ -648,7 +648,7 @@
   {#if sourceJobId}
     <!-- Where this job came from is not one of its jobs: the same kind of job is the attempt it repeats. -->
     <section class="job-related-section job-source-section">
-      <header class="job-section-heading"><h2>{sourceJob?.display.kind === job?.display.kind ? 'Earlier attempt' : 'Started from'}</h2></header>
+      <header class="job-section-heading"><h2 class="section-title">{sourceJob?.display.kind === job?.display.kind ? 'Earlier attempt' : 'Started from'}</h2></header>
       <div class="job-child-list">
         {#if sourceJob}
           <JobRow job={sourceJob} onopen={open} />
@@ -662,7 +662,7 @@
   {/if}
   {#if showChildJobs}
     <section class="job-related-section">
-      <header class="job-section-heading"><h2>{payload?.kind === 'Extract' ? 'Result' : payload?.kind === 'SongGroups' ? 'Generated songs' : payload?.kind === 'AlbumGroups' ? 'Generated albums' : payload?.kind === 'Album' ? 'Related jobs' : 'Jobs'}</h2>
+      <header class="job-section-heading"><h2 class="section-title">{payload?.kind === 'Extract' ? 'Result' : payload?.kind === 'SongGroups' ? 'Generated songs' : payload?.kind === 'AlbumGroups' ? 'Generated albums' : payload?.kind === 'Album' ? 'Related jobs' : 'Jobs'}</h2>
         {#if !info?.counts.length}<span>{formatCount(displayedRelatedTotal)} {relatedTotal == null ? 'loaded ' : ''}{displayedRelatedTotal === 1 ? 'job' : 'jobs'}</span>{/if}
       </header>
       <div class="job-child-list">

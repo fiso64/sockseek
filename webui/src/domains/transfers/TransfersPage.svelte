@@ -375,7 +375,7 @@
 </script>
 
 <section class={`page ${direction}s-page`}>
-  <header class="page-heading transfers-heading quiet-buttons">
+  <header class="page-heading transfers-heading">
     <div class="page-heading-title">
       <h1>{direction === 'download' ? 'Downloads' : 'Uploads'}</h1>
       {#if direction === 'download' && ondownloadsview}
@@ -385,13 +385,13 @@
       {/if}
       {#if summary}<span class="page-summary" data-testid="page-summary">{summary}</span>{/if}
     </div>
-    <div class="transfers-heading-actions">
+    <div class="page-heading-actions quiet-buttons">
     {#if filterOpen}
       <span class="transfers-filter" onfocusout={closeEmptyFilter}>
         <ResultFilterControl bind:this={filterControl} bind:value={filterText} id={`${direction}s-filter`} placeholder={`Filter ${direction}s…`} ariaLabel={`Filter ${direction}s`} onkeydown={filterKey} onclose={() => (filterOpen = false)} />
       </span>
     {:else}
-      <button type="button" class="button" data-testid="transfers-filter-open" data-filter-shortcut aria-label={`Filter ${direction}s`} onclick={() => void openFilter()}>
+      <button type="button" class="button collapse-narrow" data-testid="transfers-filter-open" data-filter-shortcut aria-label={`Filter ${direction}s`} onclick={() => void openFilter()}>
         <Icon name="search" />
         <span>Filter</span>
       </button>

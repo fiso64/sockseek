@@ -126,7 +126,7 @@
   <!-- Keep the card's place while status loads, like the other cards' placeholders. -->
   {#if !status || profile}
     <section class="panel dim summary-card status-card profile-card" aria-label="Your profile">
-      {#if profile}<SettingLink section="user-description" class="button quiet icon-button profile-edit" label="Edit profile"><Icon name="pencil" /></SettingLink>{/if}
+      {#if profile}<SettingLink section="user-description" class="button quiet icon-button small profile-edit" label="Edit profile"><Icon name="pencil" /></SettingLink>{/if}
       <div class="profile-body" class:expanded={descriptionExpanded} bind:this={bodyElement}
         style:--profile-picture-size={expandedPictureSize ? `${expandedPictureSize}px` : undefined}>
         <ProfilePicture src={profile?.pictureUrl ? appPath(profile.pictureUrl) : null} username={client?.username}
@@ -146,7 +146,7 @@
     </section>
   {/if}
   <section class="panel dim summary-card status-card" aria-labelledby="soulseek-heading">
-    <h2 id="soulseek-heading" class="summary-card-heading">Soulseek</h2>
+    <h2 id="soulseek-heading" class="card-title">Soulseek</h2>
     <dl>
       <div><dt>Connection</dt><dd class:healthy={liveStatus === 'connected' && client?.isReady}>{soulseekStatusLabel(client, liveStatus)}{#if sessionAction}{' · '}<button class="text-link" type="button" id="soulseek-session"
         disabled={sessionPending} onclick={() => void changeSession(sessionAction)}>{sessionAction === 'login' ? 'Log in' : 'Log out'}</button>{/if}</dd></div>
@@ -156,7 +156,7 @@
     </dl>
   </section>
   <section class="panel dim summary-card status-card" aria-labelledby="sharing-heading">
-    <h2 id="sharing-heading" class="summary-card-heading">Sharing</h2>
+    <h2 id="sharing-heading" class="card-title">Sharing</h2>
     <dl>
       <div><dt>Status</dt><dd class:warning={sharing?.state === 'Degraded'}>{sharingStatus}</dd></div>
       <div><dt>Shared files</dt><dd>{sharing ? formatCount(sharing.catalog.fileCount) : '—'}</dd></div>
@@ -168,7 +168,7 @@
     </dl>
   </section>
   <section class="panel dim summary-card status-card" aria-labelledby="uploads-heading">
-    <h2 id="uploads-heading" class="summary-card-heading">Uploads</h2>
+    <h2 id="uploads-heading" class="card-title">Uploads</h2>
     <dl>
       <div><dt>Accepting uploads</dt><dd>{uploads ? uploads.acceptingUploads ? 'Yes' : 'No' : '—'}</dd></div>
       {#if uploads?.reason}<div><dt>Status</dt><dd>{humanizeStateValue(uploads.reason)}</dd></div>{/if}
@@ -180,7 +180,7 @@
     </dl>
   </section>
   <section class="panel dim summary-card status-card" aria-labelledby="daemon-heading">
-    <h2 id="daemon-heading" class="summary-card-heading">Daemon</h2>
+    <h2 id="daemon-heading" class="card-title">Daemon</h2>
     <dl>
       <div><dt>Version</dt><dd>{info?.version ?? '—'}{#if daemon?.update}{' · '}<a class="text-link" href={daemon.update.url} target="_blank" rel="noopener" data-testid="update-available">{daemon.update.version} available</a>{/if}</dd></div>
       <div><dt>Started</dt><dd>{date(info?.startedAtUtc)}</dd></div>
@@ -198,7 +198,7 @@
     </dl>
   </section>
   <section class="panel dim summary-card status-card" aria-labelledby="storage-heading">
-    <h2 id="storage-heading" class="summary-card-heading">History &amp; storage</h2>
+    <h2 id="storage-heading" class="card-title">History &amp; storage</h2>
     <dl>
       <div><dt>Status</dt><dd>{persistence ? humanizeStateValue(persistence.state) : '—'}</dd></div>
       <div><dt>Database size</dt><dd>{persistence?.databaseSizeBytes == null ? '—' : formatBytes(persistence.databaseSizeBytes)}</dd></div>
@@ -219,7 +219,7 @@
   </section>
   {#if daemon?.integrations?.length}
     <section class="panel dim summary-card status-card" aria-labelledby="integrations-heading">
-      <h2 id="integrations-heading" class="summary-card-heading">Integrations</h2>
+      <h2 id="integrations-heading" class="card-title">Integrations</h2>
       <dl>
         {#each daemon.integrations as { name, problem } (name)}
           <div data-testid={`integration-${name.toLowerCase()}`}><dt>{name}</dt><dd class:healthy={!problem} class:warning={Boolean(problem)}>{problem ?? 'Connected'}</dd></div>
@@ -241,7 +241,7 @@
   .memory-legend { display: flex; flex-wrap: wrap; gap: 0 12px; margin-top: 2px; color: var(--faint); font-size: var(--font-sm); }
   /* The card takes its row's height; a picture fills that height as a square beside the text. */
   .profile-card { position: relative; display: flex; flex-direction: column; }
-  .profile-card > :global(.profile-edit) { position: absolute; top: 12px; right: 12px; width: 32px; height: 32px; padding: 0; }
+  .profile-card > :global(.profile-edit) { position: absolute; top: 12px; right: 12px; }
   /* A size container takes its height from the row without adding to it, so the picture can match it. */
   .profile-body { --profile-picture-size: 100cqh; flex: 1; min-height: 112px; container-type: size; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 20px; align-items: start; }
   .profile-body.expanded { container-type: normal; }

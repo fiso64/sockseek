@@ -117,17 +117,16 @@
 <style>
   .room-browser { display: flex; flex-direction: column; min-height: 0; flex: 1; }
   .room-browser-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 12px 16px; }
-  .room-browser-toolbar input { width: 100%; min-width: 0; height: 36px; padding: 0 10px; border-radius: var(--radius-md); }
+  .room-browser-toolbar input { width: 100%; min-width: 0; }
   .room-browser-rows { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 8px 12px;
     max-height: min(60dvh, 640px); }
-  .room-browser-row { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto 4.5rem; gap: 10px; align-items: center;
-    padding: 7px 10px; border-radius: var(--radius-md); text-align: left; }
+  .room-browser-row { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto 4.5rem; gap: 8px; align-items: center;
+    padding: 8px; border-radius: var(--radius-md); text-align: left; }
   .room-browser-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
   .room-browser-tags { display: flex; gap: 6px; align-items: center; color: var(--faint); font-size: var(--font-xs); }
-  .room-browser-tags .badge { padding: 0 6px; border-radius: var(--radius-sm); }
   .room-browser-users { color: var(--muted); font-size: var(--font-sm); font-variant-numeric: tabular-nums; text-align: right; }
   .room-browser-rows.typed { flex: none; }
-  .room-browser-error { margin: 0 16px 10px; }
+  .room-browser-error { margin: 0 16px 12px; }
   .room-browser-note { margin: 0; padding: 4px 16px 12px; color: var(--faint); font-size: var(--font-sm); }
   @media (max-width: 640px) { .room-browser-rows { max-height: none; flex: 1; } }
 </style>

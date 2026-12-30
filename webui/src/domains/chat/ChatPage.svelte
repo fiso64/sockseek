@@ -891,8 +891,8 @@
       <section class="list-detail-section">
         <header class="list-detail-heading">
           <span>Rooms</span>
-          <button type="button" class="button quiet chat-add-button" data-action="browse-rooms" aria-label="Join room" title="Join room"
-            onclick={() => { adding = null; browsingRooms = true; }}>+</button>
+          <button type="button" class="button quiet icon-button small" data-action="browse-rooms" aria-label="Join room" title="Join room"
+            onclick={() => { adding = null; browsingRooms = true; }}><Icon name="plus"/></button>
         </header>
         {#if !shownRooms.length}<p class="chat-sidebar-empty">{rooms.length ? 'No rooms match' : 'No rooms joined'}</p>{/if}
         <div class="list-detail-rows">
@@ -919,8 +919,8 @@
       <section class="list-detail-section users-section">
         <header class="list-detail-heading">
           <span>Users</span>
-          <button type="button" class="button quiet chat-add-button" aria-label="Message user" title="Message user"
-            onclick={() => { adding = adding === 'user' ? null : 'user'; addDraft = ''; }}>+</button>
+          <button type="button" class="button quiet icon-button small" aria-label="Message user" title="Message user"
+            onclick={() => { adding = adding === 'user' ? null : 'user'; addDraft = ''; }}><Icon name="plus"/></button>
         </header>
         {#if adding === 'user'}
           <div class="chat-add-row">
@@ -933,7 +933,7 @@
                 if (event.key === 'Enter') submitAdd();
                 else if (event.key === 'Escape') adding = null;
               }}/>
-            <button class="button small" type="button" disabled={!addDraft.trim()} onclick={submitAdd}>Open</button>
+            <button class="button" type="button" disabled={!addDraft.trim()} onclick={submitAdd}>Open</button>
           </div>
         {/if}
         {#if !shownConversations.length && !shownNewChats.length && adding !== 'user'}
@@ -950,7 +950,7 @@
                 <strong>{@render matchedText(username, destinationHighlight)}</strong>
                 <small>{active && targetError ? 'History unavailable' : 'New chat'}</small>
               </span>
-              <button type="button" class="button quiet chat-destination-remove" data-action="remove-new-chat"
+              <button type="button" class="button quiet icon-button small chat-destination-remove" data-action="remove-new-chat"
                 aria-label={`Remove new chat with ${username}`} title="Remove"
                 onclick={() => removeNewChat(username)}><Icon name="x"/></button>
             </div>
@@ -1010,12 +1010,12 @@
         {/if}
         <div class="chat-thread-options">
           {#if activeRoom}
-            <button type="button" class="button quiet chat-options-button" data-action="toggle-members"
+            <button type="button" class="button quiet icon-button chat-options-button" data-action="toggle-members"
               aria-label="Members" title="Members" aria-pressed={membersShown}
               onclick={() => showMembers(!membersShown)}><Icon name="user"/></button>
           {/if}
           {#if activeConversation || activeRoom}
-            <MenuButton label="Chat options" icon="more" class="button quiet chat-options-button">
+            <MenuButton label="Chat options" icon="more" class="button quiet icon-button chat-options-button">
               {#snippet children(close)}
                 {#if activeConversation}
                   <button type="button" role="menuitem" class="menu-item danger"

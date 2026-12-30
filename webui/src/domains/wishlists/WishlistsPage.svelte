@@ -412,8 +412,8 @@
         <!-- Adding lives in the heading: the button gives way to the bar.
              Phones lay the heading out as rows: the name with its actions, the summary with Add and Run now, then the bar. -->
         <header class="page-heading wishlist-heading">
-          <div class="wishlist-heading-title">
-            <button type="button" class="button quiet wishlist-back-button" aria-label="All wishlists" onclick={() => onselect(null)}><Icon name="arrow-left" /></button>
+          <div class="page-heading-title">
+            <button type="button" class="button quiet icon-button wishlist-back-button" aria-label="All wishlists" onclick={() => onselect(null)}><Icon name="arrow-left" /></button>
             <h2>{selected.settings.name}</h2>
             <span class="page-summary" data-testid="page-summary">{summary(selected)}</span>
           </div>
@@ -424,13 +424,13 @@
           {:else if rows?.length}
             <span class="wishlist-add-button">{@render add()}</span>
           {/if}
-          <div class="wishlist-heading-actions quiet-buttons">
+          <div class="page-heading-actions quiet-buttons">
             <button type="button" class="button wishlist-run-button" data-testid="wishlist-run" disabled={!connected || running === selectedId || !selected.itemCount} onclick={() => void runNow()}>Run now</button>
             <!-- Pressing it leaves the focus in the field, which would otherwise close before the click and be opened again. -->
-            <button type="button" class="button wishlist-settings-button" data-testid="wishlist-notes-edit" aria-label={selected.notes ? 'Edit notes' : 'Add notes'}
+            <button type="button" class="button icon-button wishlist-settings-button" data-testid="wishlist-notes-edit" aria-label={selected.notes ? 'Edit notes' : 'Add notes'}
               title={selected.notes ? 'Edit notes' : 'Add notes'} aria-pressed={editingNotes} disabled={!connected && !editingNotes}
               onmousedown={(event) => event.preventDefault()} onclick={() => notesEditor?.toggle()}><Icon name="pencil" /></button>
-            <button type="button" class="button wishlist-settings-button" data-testid="wishlist-settings-open" aria-label="Wishlist settings" title="Wishlist settings"
+            <button type="button" class="button icon-button wishlist-settings-button" data-testid="wishlist-settings-open" aria-label="Wishlist settings" title="Wishlist settings"
               disabled={!connected} onclick={() => (settings = { wishlist: selected })}><Icon name="settings" /></button>
           </div>
         </header>
@@ -452,7 +452,7 @@
           {/if}
           {#each itemSections as section (section.id)}
           <section class="wishlist-item-section" data-testid={`wishlist-section-${section.id}`}>
-          {#if section.headed}<header class="job-section-heading"><h3>{section.title}</h3><span class="section-count">{formatCount(section.count)}</span></header>{/if}
+          {#if section.headed}<header class="job-section-heading"><h3 class="section-title">{section.title}</h3><span class="section-count">{formatCount(section.count)}</span></header>{/if}
           <div class="search-history-list separate">
             {#each section.rows as item (item.itemId)}
               {@render row(item)}
@@ -531,21 +531,21 @@
     {/snippet}
     {#snippet actions()}
       {#if source && hasMembers(item)}
-        <button type="button" class="button quiet search-history-remove" data-testid="wishlist-source-toggle" aria-expanded={opened.has(item.itemId)}
+        <button type="button" class="button quiet icon-button small search-history-remove" data-testid="wishlist-source-toggle" aria-expanded={opened.has(item.itemId)}
           aria-label={`${opened.has(item.itemId) ? 'Hide' : 'Show'} the items of ${title}`} title={opened.has(item.itemId) ? 'Hide items' : 'Show items'}
           onclick={() => toggleSource(item)}><Icon name={opened.has(item.itemId) ? 'chevron-down' : 'chevron-right'} /></button>
       {/if}
-      <MenuButton label={`More for ${title}`} icon="more" class="button quiet search-history-remove" menuClass="wishlist-item-menu" testId="wishlist-item-menu">
+      <MenuButton label={`More for ${title}`} icon="more" class="button quiet icon-button small search-history-remove" menuClass="wishlist-item-menu" testId="wishlist-item-menu">
         {#snippet children(close)}<MenuItems entries={itemMenu(item)} {close} />{/snippet}
       </MenuButton>
     {/snippet}
     {#snippet remove()}
       {#if member}
-        <button type="button" data-testid="wishlist-member-exclude" class="button quiet search-history-remove" aria-pressed={Boolean(item.excluded)}
+        <button type="button" data-testid="wishlist-member-exclude" class="button quiet icon-button small search-history-remove" aria-pressed={Boolean(item.excluded)}
           aria-label={`${item.excluded ? 'Include' : 'Exclude'} ${title}`} title={item.excluded ? 'Include again' : 'Exclude: never download this'}
           disabled={!connected} onclick={() => void setExcluded(item, !item.excluded)}><Icon name={item.excluded ? 'plus' : 'ban'} /></button>
       {:else}
-        <button type="button" data-testid="wishlist-item-remove" class="button quiet danger search-history-remove" aria-label={`Remove ${title}`} title="Remove from wishlist"
+        <button type="button" data-testid="wishlist-item-remove" class="button quiet danger icon-button small search-history-remove" aria-label={`Remove ${title}`} title="Remove from wishlist"
           disabled={!connected} onclick={() => removeItem(item)}><Icon name="trash" /></button>
       {/if}
     {/snippet}

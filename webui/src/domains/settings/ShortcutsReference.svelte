@@ -4,7 +4,7 @@
 
 {#each shortcutGroups as group (group.title)}
   <section class="panel dim shortcuts-group" aria-label={group.title}>
-    <h2>{group.title}</h2>
+    <h2 class="section-title">{group.title}</h2>
     <dl>
       {#each group.ids as id (id)}
         {@const shortcut = shortcuts[id]}
@@ -19,10 +19,10 @@
 
 <style>
   section { border-radius: var(--radius-lg); padding: 4px 16px 8px; }
-  h2 { margin: 12px 0 8px; font-size: var(--font-base); font-weight: 600; }
+  h2 { margin-top: 12px; }
   dl { margin: 0; }
   dl > div { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 4px 24px; align-items: baseline;
-    padding: 10px 0; border-top: 1px solid var(--border); font-size: var(--font-md); }
+    padding: 12px 0; border-top: 1px solid var(--border); font-size: var(--font-md); }
   dt { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
   dd { margin: 0; color: var(--muted); line-height: 1.5; }
   kbd { padding: 1px 6px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface-subtle);

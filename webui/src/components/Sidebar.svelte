@@ -48,10 +48,10 @@
       <span class="nav-icon" aria-hidden="true"><Icon name={item.icon} /></span>
       <span class="nav-label">{item.label}</span>
       {#if count !== null && count > 0}
-        <span class:unread={item.id === 'chat' || item.id === 'wishlists'} class="nav-count" title={countTitle(item.id)}>{count}</span>
+        <span class={item.id === 'chat' || item.id === 'wishlists' ? 'count-badge' : 'nav-count'} title={countTitle(item.id)}>{count}</span>
       {/if}
       {#if item.id === 'system' && updateAvailable}
-        <span class="nav-count unread" title="A newer version is available" data-testid="nav-update">↑</span>
+        <span class="count-badge" title="A newer version is available" data-testid="nav-update">↑</span>
       {/if}
     </button>
   {/each}

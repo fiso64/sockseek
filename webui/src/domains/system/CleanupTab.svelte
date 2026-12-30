@@ -49,7 +49,7 @@
   <div class="cleanup-groups">
     {#each groups as group}
       <section aria-labelledby={`cleanup-group-${group.id}`}>
-        <h2 id={`cleanup-group-${group.id}`}>{group.title}</h2>
+        <h2 class="card-title" id={`cleanup-group-${group.id}`}>{group.title}</h2>
         <div class="cleanup-action-buttons">
           {#each group.actions as action}
             <button class="button danger cleanup-action" data-testid={`cleanup-${action.id}`} onclick={() => { confirming = action; error = null; }}>
@@ -74,11 +74,10 @@
 
 <style>
   .cleanup-actions { display: grid; gap: 20px; width: 100%; max-width: 42rem; padding: 20px; }
-  h2 { margin: 0 0 12px; font-size: var(--font-md); font-weight: 600; }
   .cleanup-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
   .cleanup-groups > section { min-width: 0; }
   .cleanup-action-buttons { display: grid; gap: 8px; }
-  .cleanup-action { justify-content: flex-start; gap: 8px; height: auto; min-height: 40px; padding: 8px 16px; text-align: left; white-space: normal; }
+  .cleanup-action { justify-content: flex-start; gap: 8px; height: auto; min-height: var(--control-height); padding: 8px 12px; text-align: left; white-space: normal; }
   .cleanup-action span { min-width: 0; }
   .cleanup-action :global(.app-icon) { flex-shrink: 0; }
   @media (max-width: 640px) { .cleanup-groups { grid-template-columns: minmax(0, 1fr); } }

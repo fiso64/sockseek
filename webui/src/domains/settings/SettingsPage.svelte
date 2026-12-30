@@ -343,7 +343,7 @@
     {:else if !shown.length}<p class="settings-empty">No settings match.</p>{/if}
     {#each extra || loadError ? [] : shown as [section, entries] (`${entries[0]?.group}/${section}`)}
       <section class="panel dim" aria-label={section}>
-        <h2>{section}{#if sectionManual[section]}<ManualLink topic={sectionManual[section]} class="help-button" label={`${section} in the manual`}><Icon name="help" /></ManualLink>{/if}</h2>
+        <h2 class="section-title">{section}{#if sectionManual[section]}<ManualLink topic={sectionManual[section]} class="help-button" label={`${section} in the manual`}><Icon name="help" /></ManualLink>{/if}</h2>
         <ul class="setting-rows">
           {#each entries as setting (setting.name)}
             {@const id = `setting-${setting.name}`}
@@ -392,7 +392,7 @@
                     {#each items(setting) as item, index (index)}
                       <div class="setting-item">
                         <span class="setting-path" title={item}><bdi dir="ltr">{item}</bdi></span>
-                        <button class="button quiet" type="button" aria-label={`Remove ${item}`} disabled={busy}
+                        <button class="button quiet icon-button small" type="button" aria-label={`Remove ${item}`} disabled={busy}
                           onclick={() => storeItems(setting, items(setting).filter((_, other) => other !== index))}><Icon name="x" /></button>
                       </div>
                     {/each}
@@ -441,21 +441,21 @@
   .settings-side :global(.result-filter-control input) { width: 0; }
   .settings-empty { margin: 8px 0 0; color: var(--muted); font-size: var(--font-md); }
   nav { display: grid; gap: 2px; }
-  nav :is(button, a) { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; padding: 4px 10px;
+  nav :is(button, a) { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; padding: 4px 12px;
     border-radius: var(--radius-md); font: inherit; font-size: var(--font-md); text-align: left; text-decoration: none; cursor: pointer; --app-icon-size: 16px; }
   small { color: var(--faint); font-size: var(--font-sm); font-variant-numeric: tabular-nums; }
-  .settings-separator { height: 1px; margin: 10px 0; background: var(--border); }
+  .settings-separator { height: 1px; margin: 8px 0; background: var(--border); }
   .settings-policy { margin: 0; color: var(--muted); font-size: var(--font-sm); line-height: 1.5; }
 
   .settings-list { display: grid; gap: 24px; min-width: 0; max-width: 860px; }
   .settings-list > section { border-radius: var(--radius-lg); padding: 4px 16px; scroll-margin-top: 12px; }
-  h2 { display: flex; align-items: center; gap: 6px; margin: 12px 0 8px; font-size: var(--font-base); font-weight: 600; }
+  h2 { margin-top: 12px; }
   /* Short controls sit beside the text; text and list editors get the full width below it. */
   /* The gutter marks a changed setting. */
   .setting-rows > li { padding-left: 12px; margin-left: -12px; border-top: 1px solid var(--border); border-left: 2px solid transparent; }
   li.long { grid-template-columns: minmax(0, 1fr); }
   li.modified { border-left-color: var(--accent); }
-  .setting-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
+  .setting-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; }
   .setting-title :global(.help-button) { align-self: center; margin-left: -4px; }
   code { color: var(--faint); font-size: var(--font-sm); }
   p :global(.text-link code) { color: inherit; white-space: nowrap; }
@@ -463,12 +463,11 @@
   .setting-configured { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .setting-note { color: var(--faint); font-size: var(--font-sm); }
   .setting-error { color: var(--danger); }
-  .setting-confirm { grid-column: 1 / -1; display: flex; align-items: baseline; justify-content: flex-end; flex-wrap: wrap; gap: 2px 14px; margin: 0; color: var(--text); cursor: default; }
+  .setting-confirm { grid-column: 1 / -1; display: flex; align-items: baseline; justify-content: flex-end; flex-wrap: wrap; gap: 2px 12px; margin: 0; color: var(--text); cursor: default; }
   .setting-confirm [data-action="confirm"] { color: var(--danger); }
 
   .setting-control { display: flex; justify-content: flex-end; min-width: 0; }
   li.long .setting-control { justify-content: stretch; }
-  .setting-control .field { min-height: 34px; padding: 6px 10px; font: inherit; font-size: var(--font-md); }
   .setting-control input.field { width: 120px; }
   .setting-control select.field { min-width: 160px; }
   li.long .setting-control :is(input.field, textarea.field, .setting-items) { width: 100%; max-width: 560px; }
@@ -481,8 +480,7 @@
   .setting-items { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; padding: 2px; }
   .setting-item { display: flex; align-items: center; gap: 8px; padding: 2px 2px 2px 8px; border-bottom: 1px solid var(--border); }
   .setting-item .setting-path { flex: 1; }
-  .setting-item .button { display: grid; place-items: center; flex: none; width: 26px; height: 26px; padding: 0; --app-icon-size: 14px; }
-  .setting-items input { min-width: 0; min-height: 30px; padding: 4px 8px; border: 0; background: transparent; color: var(--text); font: inherit; outline: none; }
+  .setting-items input { min-width: 0; min-height: calc(var(--control-height) - 6px); padding: 4px 8px; border: 0; background: transparent; color: var(--text); font: inherit; font-size: var(--field-font); outline: none; }
   .setting-items input::placeholder { color: var(--faint); }
 
   /* Only phones show the title; without it the page starts with its content. */
@@ -494,7 +492,6 @@
     nav { display: flex; overflow-x: auto; gap: 4px; padding-bottom: 2px; }
     nav :is(button, a) { flex: none; white-space: nowrap; }
     .settings-separator { display: none; }
-    .setting-control .field, .setting-items input { font-size: var(--font-lg); }
     .setting-readonly { max-width: 45vw; }
   }
 </style>

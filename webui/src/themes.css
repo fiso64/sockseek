@@ -12,7 +12,6 @@
   --border: light-dark(#dfdfdc, #2b2c2d);
   --border-strong: light-dark(#c8c8c3, #3b3c3d);
   --accent: light-dark(#3566c5, #5f8ff7);
-  --accent-strong: light-dark(#2d59b3, #78a3ff);
   --accent-fill: light-dark(#2b529e, #355bb7);
   --accent-soft: light-dark(#e4ebfb, #21293b);
   --accent-text: light-dark(#435d92, #a2bbf1);
@@ -27,6 +26,7 @@
   --job-files: light-dark(oklch(.52 .012 260), oklch(.68 .012 260));
   --job-list: light-dark(oklch(.52 .11 45), oklch(.68 .1 45));
   --job-import: light-dark(oklch(.52 .11 240), oklch(.68 .1 240));
+  /* What is well, needs attention or is wrong: health, availability, messages, destructive actions. */
   --success: light-dark(#307451, #69b58c);
   --warning: light-dark(#8a601e, #d0a15c);
   --danger: light-dark(#a54750, #df7e86);
@@ -36,6 +36,7 @@
   --format-mp3: light-dark(oklch(.55 .15 40), oklch(.74 .14 35));
   --format-aac: light-dark(oklch(.5 .16 310), oklch(.74 .14 310));
   --format-vorbis: light-dark(oklch(.5 .12 150), oklch(.76 .13 150));
+  /* How a job or transfer stands or ended, in its label, bar and counts; brighter, to be found in a long list. */
   --status-active: light-dark(#1d4ed8, #6ea0ff);
   --status-complete: light-dark(#137638, #4cdb85);
   --status-failed: light-dark(#c52424, #ff7272);
@@ -84,8 +85,6 @@
   --checkbox-background: var(--surface-subtle);
   --checkbox-shadow: none;
   --checkbox-checked-shadow: none;
-  --divider-shadow: none;
-  --indicator-shadow: none;
   --stripe: transparent;
   --chart-fill-top: 0.35;
   --chart-fill-bottom: 0.02;
@@ -123,7 +122,6 @@
   --border: light-dark(#dcd8d2, #262a30);
   --border-strong: light-dark(#c9c4bd, #2f333a);
   --accent: light-dark(#294db5, #7294f0);
-  --accent-strong: light-dark(#203e91, #a9bff9);
   --accent-fill: light-dark(#294db5, #355bb7);
   --accent-soft: light-dark(#e0e8fa, #283857);
   --accent-text: light-dark(#29468f, #c3d2fa);
@@ -164,8 +162,6 @@
   --checkbox-background: light-dark(var(--surface-subtle), var(--well));
   --checkbox-shadow: inset 0 1px 3px #0005, 0 1px var(--edge-light);
   --checkbox-checked-shadow: inset 0 1px #ffffff55, 0 1px 2px var(--edge-dark);
-  --divider-shadow: inset -1px 0 var(--edge-light);
-  --indicator-shadow: 0 0 4px color-mix(in srgb, currentColor 40%, transparent);
   --stripe: transparent;
   --chart-fill-top: 0.34;
   --chart-fill-bottom: 0;

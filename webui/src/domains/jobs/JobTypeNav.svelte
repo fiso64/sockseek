@@ -45,7 +45,7 @@
   {#each searchesOnly ? [{ ...groups[0]!, choices: groups[0]!.choices.filter(choice => choice.value !== 'artist') }] : groups as group (group.title)}
     {@const leading = group.title === 'Search'}
     <section>
-      {#if !leading}<h3>{group.title}</h3>{/if}
+      {#if !leading}<h3 class="section-title">{group.title}</h3>{/if}
       {#if group.title === 'From source'}<p>UI support for these sources is experimental.</p>{/if}
       <div class="new-job-type-choices" class:leading>
         {#each group.choices as choice (choice.value)}

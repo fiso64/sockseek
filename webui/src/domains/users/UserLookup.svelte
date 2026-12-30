@@ -99,7 +99,7 @@
         <li role="option" aria-selected={position === index}>
           <button type="button" tabindex="-1" class="menu-item" class:active={position === index}
             onpointerdown={(event) => event.preventDefault()} onclick={() => choose(entry.username)}>{entry.username}</button>
-          <button type="button" tabindex="-1" class="user-lookup-remove" data-action="user-history-remove"
+          <button type="button" tabindex="-1" class="button quiet icon-button small user-lookup-remove" data-action="user-history-remove"
             aria-label={`Remove ${entry.username} from the history`} title="Remove from history"
             onpointerdown={(event) => event.preventDefault()} onclick={() => remove(entry.username)}><Icon name="x" /></button>
         </li>

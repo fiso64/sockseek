@@ -85,6 +85,8 @@
     <path d="M12 7.5V12l3 2" />
   {:else if name === 'chevron-down'}
     <path d="m6 9.5 6 6 6-6" />
+  {:else if name === 'chevron-left'}
+    <path d="m14.5 6-6 6 6 6" />
   {:else if name === 'chevron-right'}
     <path d="m9.5 6 6 6-6 6" />
   {:else if name === 'arrow-left'}

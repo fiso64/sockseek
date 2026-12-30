@@ -691,7 +691,7 @@
         {#if value.mode === 'simple'}
           <input id={`${id}-simple`} value={value.query} disabled={busy} {placeholder} autocomplete="off" spellcheck="false" aria-label={placeholder.replace('…', '')} oninput={handleInput} onkeydown={keydown} />
           {#if value.query || oncancel}
-            <button type="button" class="search-clear-button" aria-label={oncancel ? 'Cancel' : 'Clear search'} title={oncancel ? 'Cancel' : 'Clear search'} onmousedown={keepFocus} onclick={oncancel ?? clear}><Icon name="x" /></button>
+            <button type="button" class="button quiet icon-button small search-clear-button" aria-label={oncancel ? 'Cancel' : 'Clear search'} title={oncancel ? 'Cancel' : 'Clear search'} onmousedown={keepFocus} onclick={oncancel ?? clear}><Icon name="x" /></button>
           {:else if shortcut}
             <span class="search-shortcut" aria-hidden="true">/</span>
           {/if}
@@ -701,7 +701,7 @@
           <span class="search-divider" aria-hidden="true"></span>
           <label class="search-field"><span>{family(value.resultMode) === 'album' ? 'album' : 'track'}</span><input id={`${id}-title`} value={value.title} placeholder={family(value.resultMode) === 'album' ? 'album…' : 'track…'} autocomplete="off" spellcheck="false" oninput={(event) => { const text = (event.currentTarget as HTMLInputElement).value; if (!onintercept?.(text, value.title, title => setSplit(value.artist, title))) setSplit(value.artist, text); }} onkeydown={(event) => splitKeydown(event, 'title')} /></label>
           <!-- Always laid out, so the fields keep their width when it appears. -->
-          <button type="button" class="search-clear-button" aria-label={oncancel ? 'Cancel' : 'Clear search'} title={oncancel ? 'Cancel' : 'Clear search'} disabled={!oncancel && !value.artist && !value.title} onmousedown={keepFocus} onclick={oncancel ?? clear}><Icon name="x" /></button>
+          <button type="button" class="button quiet icon-button small search-clear-button" aria-label={oncancel ? 'Cancel' : 'Clear search'} title={oncancel ? 'Cancel' : 'Clear search'} disabled={!oncancel && !value.artist && !value.title} onmousedown={keepFocus} onclick={oncancel ?? clear}><Icon name="x" /></button>
           <button type="button" class="search-mode-button" aria-label="merge"
             disabled={!canMerge}
             title={canMerge ? 'Merge search fields (Alt+S)' : 'Enter an artist to merge these fields'} onclick={merge}><Icon name="search-merge" /></button>

@@ -2,6 +2,8 @@
   import { randomUUID } from '../../app/uuid';
   import AddToWishlist from '../wishlists/AddToWishlist.svelte';
   import { wishlistItemFromSearch } from '../jobs/submission';
+  import PanelHeader from '../../components/PanelHeader.svelte';
+  import Modal from '../../components/Modal.svelte';
   import HelpPopover from '../../components/HelpPopover.svelte';
   import { onMount, tick, untrack } from 'svelte';
   import { searchPanels, pinResultsSettings } from '../../lib/search-panels.svelte';
@@ -566,9 +568,8 @@
   }
 
   function windowKeydown(event: KeyboardEvent): void {
-    if (event.key !== 'Escape') return;
-    if (viewState.groupOptions) oncloseoptions();
-    else if (downloadOptionsOpen) downloadOptionsOpen = false;
+    if (event.key !== 'Escape' || event.defaultPrevented) return;
+    if (downloadOptionsOpen) downloadOptionsOpen = false;
     else if (conditionsOpen) conditionsOpen = false;
     else return;
     // Closing a panel is all this press does; the selection stays.
@@ -974,9 +975,9 @@
   {@const choice = currentChoice(ref)}
   {@const position = choice ? choice.position : 1}
   <div class="group-result-stats">
-    <button type="button" class="button quiet group-option-step" aria-label="Previous option" title="Previous option" disabled={selectionReadOnly || position === 1 || step?.loading} onclick={() => onstepoption(ref, -1)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12 5-5 5 5 5" /></svg></button>
+    <button type="button" class="button quiet icon-button small group-option-step" aria-label="Previous option" title="Previous option" disabled={selectionReadOnly || position === 1 || step?.loading} onclick={() => onstepoption(ref, -1)}><Icon name="chevron-left" /></button>
     <button type="button" class="button small group-options-button" disabled={step?.loading} onclick={() => onopenoptions(ref)}>{position ? formatCount(position) : '—'} / {formatCount(count)} {Number(count) === 1 ? 'option' : 'options'}</button>
-    <button type="button" class="button quiet group-option-step" aria-label="Next option" title="Next option" disabled={selectionReadOnly || position === Number(count) || step?.loading} onclick={() => onstepoption(ref, 1)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5" /></svg></button>
+    <button type="button" class="button quiet icon-button small group-option-step" aria-label="Next option" title="Next option" disabled={selectionReadOnly || position === Number(count) || step?.loading} onclick={() => onstepoption(ref, 1)}><Icon name="chevron-right" /></button>
   </div>
 {/snippet}
 
@@ -1079,7 +1080,7 @@
   {/if}
 {/snippet}
 
-<section bind:this={resultsPage} class="page page-search redesigned-search-page" class:refining={viewState.refining} use:keyboardList={{
+<section bind:this={resultsPage} class="page search-page" class:refining={viewState.refining} use:keyboardList={{
   scope: `${viewState.job?.jobId}:${viewState.summary?.viewId}:${viewState.sortOrder}`,
   revision: [viewState.rows, viewState.loadingMore, rendered.count],
   enabled: viewState.phase === 'ready' && !refinementPending,
@@ -1224,7 +1225,7 @@
       {/snippet}
       {#snippet sortDirection(placement: string)}
         {#if sort === 'size' || (genericMode && (sort === 'count' || sort === 'name'))}
-          <button type="button" class={`button size-direction-button ${placement}`} aria-label={`Reverse ${genericMode ? 'directory' : 'item'} sort`} onclick={reverseSort}>
+          <button type="button" class={`button icon-button size-direction-button ${placement}`} aria-label={`Reverse ${genericMode ? 'directory' : 'item'} sort`} onclick={reverseSort}>
             <svg class:ascending={sizeDirection === 'asc'} viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M6 8l4-4 4 4" /></svg>
           </button>
         {/if}
@@ -1256,15 +1257,19 @@
   {#if selectedCount && downloadOptionsOpen}
     <button type="button" class="floating-options-backdrop" aria-label="Close download options" onclick={() => (downloadOptionsOpen = false)}></button>
     <section inert={viewState.committing} data-shortcuts-blocked="true" class="popover-panel form floating-download-options-popover" aria-label="Download options">
-      <header><strong>Download options</strong><div class="download-options-actions"><ProfilePicker disabled={viewState.committing} value={profileNames} applied={appliedProfiles} onchange={(names) => { profileNames = names; void loadDownloadOptions(); }} quiet /><button type="button" aria-label="Close download options" onclick={() => (downloadOptionsOpen = false)}>×</button></div></header>
-      {#if downloadOptionsLoading}
-        <LoadingIndicator label="Loading effective defaults" />
-      {:else if downloadOptionsError}
-        <p class="download-option-note" role="alert">{downloadOptionsError.message}</p>
-        <button type="button" onclick={() => void loadDownloadOptions()}>Retry</button>
-      {:else if downloadDefaults && downloadValues}
-        <DownloadOptionsPanel bind:value={downloadValues} capabilities={downloadDefaults.capabilities} mixedFields={visibleMixedFields} onfieldchange={markDownloadField} />
-      {/if}
+      <PanelHeader title="Download options" closeLabel="Close download options" onclose={() => (downloadOptionsOpen = false)}>
+        {#snippet tools()}<ProfilePicker disabled={viewState.committing} value={profileNames} applied={appliedProfiles} onchange={(names) => { profileNames = names; void loadDownloadOptions(); }} quiet />{/snippet}
+      </PanelHeader>
+      <div class="floating-download-options-body">
+        {#if downloadOptionsLoading}
+          <LoadingIndicator label="Loading effective defaults" />
+        {:else if downloadOptionsError}
+          <p class="download-option-note" role="alert">{downloadOptionsError.message}</p>
+          <button type="button" class="button small" onclick={() => void loadDownloadOptions()}>Retry</button>
+        {:else if downloadDefaults && downloadValues}
+          <DownloadOptionsPanel bind:value={downloadValues} capabilities={downloadDefaults.capabilities} mixedFields={visibleMixedFields} onfieldchange={markDownloadField} />
+        {/if}
+      </div>
     </section>
   {/if}
 
@@ -1354,7 +1359,7 @@
                       <UsernameLink {highlight} username={row.value.username} actions={userActions} />
                       <PeerStats peer={row.value.peer} />
                       {#if parentPath(row.value.filename)}
-                        <button type="button" class="button quiet folder-load-contents-button" data-action="open-folder"
+                        <button type="button" class="button quiet icon-button small folder-load-contents-button" data-action="open-folder"
                           aria-label="Show this track’s full folder" title="Show this track’s full folder" disabled={viewState.committing}
                           onclick={() => viewAs('album', row.value)}><Icon name="search" /></button>
                       {/if}
@@ -1493,58 +1498,56 @@
 
 {#if viewState.groupOptions}
   {@const panel = viewState.groupOptions}
-  <div class="group-options-modal">
-    <button type="button" class="group-options-backdrop" aria-label="Close options" onclick={oncloseoptions}></button>
-    <div class="popover-panel group-options-dialog" role="dialog" aria-modal="true" aria-label={`${panel.title} options`}>
-      <header class="group-options-header">
-        <div class="group-options-heading">
-          <strong>{panel.title}</strong>
-          <small>{panel.artist ? `${panel.artist} · ` : ''}{formatCountWithNoun(panel.shareCount, 'user')} · {formatCountWithNoun(panel.optionCount, panel.kind === 'album' ? 'folder' : 'file')}</small>
-        </div>
-        <ResultFilterControl bind:value={optionFilter} placeholder="Filter by peer or path…" ariaLabel="Filter group options" />
-        <button type="button" class="button quiet group-options-close" aria-label="Close options" onclick={oncloseoptions}>×</button>
-      </header>
-      <div class="group-options-list">
-        {#if panel.filterText && !panel.items.length && !panel.loading && !panel.error}
-          <EmptyState class="search-results-empty" title="No matching options" />
-        {/if}
-        {#each panel.items as option (option.ref)}
-          <div class:current={(currentChoice(panel.groupRef)?.ref ?? panel.representativeRef) === option.ref} class="group-option">
-            <div class="group-option-toolbar">
-              {@render groupPeerSummary(option.value.username, option.value.peer, optionHighlight)}
-              <button type="button" class="button small group-use-option" disabled={selectionReadOnly || option.value.visibility === 'Locked'} onclick={() => onchooseoption(panel.groupRef, option)}>Use this option</button>
-            </div>
-            <div class="group-option-card-wrap">
-              {#if option.kind === 'track'}
-                <button type="button" class="group-option-card-picker" disabled={selectionReadOnly || option.value.visibility === 'Locked'} aria-label={`Use ${option.value.filename}`} onclick={() => onchooseoption(panel.groupRef, option)}></button>
-                <FileItemCard highlight={optionHighlight} path={option.value.filename} sizeBytes={Number(option.value.file.size)} audio={audio(option.value.file)} locked={option.value.visibility === 'Locked'} />
-              {:else}
-                {@const children = viewState.directoryFiles.get(option.ref)}
-                {@const directory = children?.directorySummary ?? option.value}
-                {@const totals = directoryTotals(directory)}
-                {@const retrieval = viewState.retrievals.get(directory.ref)}
-                <button type="button" class="group-option-card-picker" disabled={selectionReadOnly || option.value.visibility === 'Locked'} aria-label={`Use ${directory.folderPath || 'Files without a folder'}`} onclick={() => onchooseoption(panel.groupRef, option)}></button>
-                <FolderItemCard highlight={optionHighlight}
-                  contentsState={!directory.folderPath ? undefined : retrieval?.loading ? 'retrieving' : retrieval?.error ? 'failed' : directory.retrievalState === 'Complete' ? 'complete' : 'partial'}
-                  onloadfullcontents={() => onretrievedirectory(directory.ref)}
-                  path={directory.folderPath || 'Files without a folder'}
-                  sizeBytes={totals.bytes}
-                  files={children ? children.items.map((child) => folderFile(child.file, child.relativePath)) : [folderFile(directory.bestChild)]}
-                  totalFileCount={totals.fileCount}
-                  {...fileLoading(directory.ref, children)}
-                  dataStateLabel={retrieval?.error?.message ?? children?.error?.message ?? (children?.loading && !children.refreshing ? 'Loading matching files…' : undefined)}
-                  locked={directory.visibility === 'Locked'}
-                />
-              {/if}
-            </div>
+  <Modal title={panel.title} heading={groupOptionsHeading} label={`${panel.title} options`} closeLabel="Close options" wide tools={groupOptionsFilter} onclose={oncloseoptions}>
+    <div class="group-options-list">
+      {#if panel.filterText && !panel.items.length && !panel.loading && !panel.error}
+        <EmptyState class="search-results-empty" title="No matching options" />
+      {/if}
+      {#each panel.items as option (option.ref)}
+        <div class:current={(currentChoice(panel.groupRef)?.ref ?? panel.representativeRef) === option.ref} class="group-option">
+          <div class="group-option-toolbar">
+            {@render groupPeerSummary(option.value.username, option.value.peer, optionHighlight)}
+            <button type="button" class="button small group-use-option" disabled={selectionReadOnly || option.value.visibility === 'Locked'} onclick={() => onchooseoption(panel.groupRef, option)}>Use this option</button>
           </div>
-        {/each}
-        {#if panel.error}
-          <div class="resource-state-notice unavailable" role="alert"><span class="resource-state-copy"><strong>Options unavailable</strong><small>{panel.error.message}</small></span><button class="button" type="button" onclick={onloadoptions}>Retry</button></div>
-        {/if}
-        {#if panel.loading && panel.items.length === 0}<LoadingIndicator label="Loading options" />{/if}
-        {#if panel.nextCursor}<LoadMoreButton loading={panel.loading} onclick={onloadoptions}/>{/if}
-      </div>
+          <div class="group-option-card-wrap">
+            {#if option.kind === 'track'}
+              <button type="button" class="group-option-card-picker" disabled={selectionReadOnly || option.value.visibility === 'Locked'} aria-label={`Use ${option.value.filename}`} onclick={() => onchooseoption(panel.groupRef, option)}></button>
+              <FileItemCard highlight={optionHighlight} path={option.value.filename} sizeBytes={Number(option.value.file.size)} audio={audio(option.value.file)} locked={option.value.visibility === 'Locked'} />
+            {:else}
+              {@const children = viewState.directoryFiles.get(option.ref)}
+              {@const directory = children?.directorySummary ?? option.value}
+              {@const totals = directoryTotals(directory)}
+              {@const retrieval = viewState.retrievals.get(directory.ref)}
+              <button type="button" class="group-option-card-picker" disabled={selectionReadOnly || option.value.visibility === 'Locked'} aria-label={`Use ${directory.folderPath || 'Files without a folder'}`} onclick={() => onchooseoption(panel.groupRef, option)}></button>
+              <FolderItemCard highlight={optionHighlight}
+                contentsState={!directory.folderPath ? undefined : retrieval?.loading ? 'retrieving' : retrieval?.error ? 'failed' : directory.retrievalState === 'Complete' ? 'complete' : 'partial'}
+                onloadfullcontents={() => onretrievedirectory(directory.ref)}
+                path={directory.folderPath || 'Files without a folder'}
+                sizeBytes={totals.bytes}
+                files={children ? children.items.map((child) => folderFile(child.file, child.relativePath)) : [folderFile(directory.bestChild)]}
+                totalFileCount={totals.fileCount}
+                {...fileLoading(directory.ref, children)}
+                dataStateLabel={retrieval?.error?.message ?? children?.error?.message ?? (children?.loading && !children.refreshing ? 'Loading matching files…' : undefined)}
+                locked={directory.visibility === 'Locked'}
+              />
+            {/if}
+          </div>
+        </div>
+      {/each}
+      {#if panel.error}
+        <div class="resource-state-notice unavailable" role="alert"><span class="resource-state-copy"><strong>Options unavailable</strong><small>{panel.error.message}</small></span><button class="button" type="button" onclick={onloadoptions}>Retry</button></div>
+      {/if}
+      {#if panel.loading && panel.items.length === 0}<LoadingIndicator label="Loading options" />{/if}
+      {#if panel.nextCursor}<LoadMoreButton loading={panel.loading} onclick={onloadoptions}/>{/if}
     </div>
-  </div>
+  </Modal>
+  {#snippet groupOptionsHeading()}
+    <span class="group-options-heading">
+      <span>{panel.title}</span>
+      <small>{panel.artist ? `${panel.artist} · ` : ''}{formatCountWithNoun(panel.shareCount, 'user')} · {formatCountWithNoun(panel.optionCount, panel.kind === 'album' ? 'folder' : 'file')}</small>
+    </span>
+  {/snippet}
+  {#snippet groupOptionsFilter()}
+    <ResultFilterControl bind:value={optionFilter} placeholder="Filter by peer or path…" ariaLabel="Filter group options" />
+  {/snippet}
 {/if}

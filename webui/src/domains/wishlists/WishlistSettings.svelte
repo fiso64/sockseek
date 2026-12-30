@@ -144,7 +144,7 @@
           </li>
         {/if}
       </ul>
-      <h3 class="wishlist-settings-heading">Settings</h3>
+      <h3 class="section-title wishlist-settings-heading">Settings</h3>
       {#if settingsError}<p role="alert">{settingsError.message}</p>
       {:else if !edits.conditions || !edits.download}<LoadingIndicator label="Loading effective settings" />
       {:else}

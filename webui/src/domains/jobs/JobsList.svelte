@@ -83,7 +83,7 @@
 
 </script>
 
-<section bind:this={section} class="page page-search redesigned-search-page" use:keyboardList={{
+<section bind:this={section} class="page search-page" use:keyboardList={{
   scope: tab, revision: [ordered, loading],
   horizontal: direction => {
     if (tab !== 'downloads') return;
@@ -95,7 +95,7 @@
   {#snippet summaryLine()}{#if summary}<span class="page-summary" data-testid="page-summary">{summary}</span>{/if}{/snippet}
   {#snippet newJob()}<button type="button" data-testid="new-job" class="button tinted new-job-button" onclick={onnew}><span>+</span> Automatic download</button>{/snippet}
   {#if tab === 'downloads'}
-    <header class="page-heading jobs-list-heading">
+    <header class="page-heading">
       <div class="page-heading-title">
         <h1>Downloads</h1>
         <div class="page-heading-tabs">

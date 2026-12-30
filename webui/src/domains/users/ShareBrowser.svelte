@@ -1,7 +1,9 @@
 <script lang="ts">
+  import PanelHeader from '../../components/PanelHeader.svelte';
   import ProfilePicker from '../../components/ProfilePicker.svelte';
   import DownloadOptionsPanel from '../../components/DownloadOptionsPanel.svelte';
   import { DaemonApiError } from '../../api/http';
+  import Icon from '../../components/Icon.svelte';
   import Notice from '../../components/Notice.svelte';
   import { daemonApi } from '../../api/client';
   import { downloadOptionsFromResolved, buildDownloadOptionsPatch, rebaseOptions, type DownloadOptions } from '../jobs/download-options';
@@ -782,10 +784,14 @@
         {#if source.download && selectedCount && optionsOpen}
           <button type="button" class="floating-options-backdrop" aria-label="Close download options" onclick={() => optionsOpen = false}></button>
           <section class="popover-panel form floating-download-options-popover" data-shortcuts-blocked="true" inert={requesting} aria-label="Download options">
-            <header><strong>Download options</strong><div class="download-options-actions"><ProfilePicker value={profileNames} applied={appliedProfiles} onchange={(names) => { profileNames = names; void loadOptions(); }} quiet /><button type="button" aria-label="Close download options" onclick={() => optionsOpen = false}>×</button></div></header>
-            {#if optionsLoading}<LoadingIndicator label="Loading download settings" />
-            {:else if optionsError}<p role="alert">{optionsError}</p><button type="button" onclick={() => void loadOptions()}>Retry</button>
-            {:else if downloadValues}<DownloadOptionsPanel bind:value={downloadValues} {capabilities} />{/if}
+            <PanelHeader title="Download options" closeLabel="Close download options" onclose={() => (optionsOpen = false)}>
+              {#snippet tools()}<ProfilePicker value={profileNames} applied={appliedProfiles} onchange={(names) => { profileNames = names; void loadOptions(); }} quiet />{/snippet}
+            </PanelHeader>
+            <div class="floating-download-options-body">
+              {#if optionsLoading}<LoadingIndicator label="Loading download settings" />
+              {:else if optionsError}<p role="alert">{optionsError}</p><button type="button" class="button small" onclick={() => void loadOptions()}>Retry</button>
+              {:else if downloadValues}<DownloadOptionsPanel bind:value={downloadValues} {capabilities} />{/if}
+            </div>
           </section>
         {/if}
 
@@ -831,7 +837,7 @@
                     <div class="share-tree-folder-body" data-keyboard-disclosure-area onclick={() => toggleFilteredDirectory(String(item.entryId))}>
                       <button type="button" class="share-tree-toggle" class:expanded={!collapsedFiltered.has(String(item.entryId))} data-keyboard-disclosure aria-label={`${collapsedFiltered.has(String(item.entryId)) ? 'Expand' : 'Collapse'} ${item.name}`} aria-expanded={!collapsedFiltered.has(String(item.entryId))}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg></button>
                       <strong class="share-tree-name" title={item.displayPath}>{item.name}</strong>
-                      {#if item.visibility === 'Mixed'}<span class="share-visibility mixed">Mixed</span>{/if}
+                      {#if item.visibility === 'Mixed'}<span class="badge share-visibility mixed">Mixed</span>{/if}
                       <span class="share-tree-folder-meta">{formatCount(count)} {item.totalSubtreeFileCount == null ? 'public ' : ''}{count === 1 ? 'file' : 'files'}</span>
                       <span class="share-tree-size">{formatBytes(item.totalSubtreeBytes ?? item.publicSubtreeBytes)}</span>
                     </div>
@@ -843,7 +849,7 @@
                     <span class="share-tree-toggle-spacer"></span>
                     <span class="share-tree-icon">{@render fileTypeMark(typeMark({ extension: item.extension, filename: item.name }))}</span>
                     <strong class="share-tree-name" title={item.displayPath}>{@render matchedFileName(item.name)}</strong>
-                    {#if item.visibility === 'Mixed'}<span class="share-visibility mixed">Mixed</span>{/if}
+                    {#if item.visibility === 'Mixed'}<span class="badge share-visibility mixed">Mixed</span>{/if}
                     <span class="share-tree-size">{formatBytes(item.size)}</span>
                     <button type="button" class="share-row-more" tabindex="-1" aria-label="More actions" aria-haspopup="menu" data-action="share-row-menu" onclick={openRowMenu}></button>
                   </label>
@@ -878,7 +884,7 @@
                     </button>
                     <strong class="share-tree-name" title={row.entry.displayPath}>{row.entry.name}</strong>
                     {#if row.entry.visibility === 'Mixed'}
-                      <span class="share-visibility mixed">Mixed</span>
+                      <span class="badge share-visibility mixed">Mixed</span>
                     {/if}
                     <span class="share-tree-folder-meta">{formatCount(count)} {row.entry.totalRecursiveFileCount == null ? 'public ' : ''}{count === 1 ? 'file' : 'files'}</span>
                     <span class="share-tree-size">{formatBytes(row.entry.totalRecursiveFileBytes ?? row.entry.recursiveFileBytes)}</span>

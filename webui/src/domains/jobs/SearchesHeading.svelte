@@ -13,7 +13,7 @@
   } = $props();
 </script>
 
-<header class={['page-heading jobs-list-heading', className]}>
+<header class={['page-heading', className]}>
   <div class="page-heading-title">
     <h1>Searches</h1>
     <!-- Phones have no Wishlists tab; this switch is how they get there. -->

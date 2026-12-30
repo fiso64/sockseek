@@ -1,8 +1,8 @@
 <script lang="ts">
   import { onMount, tick, type Snippet } from 'svelte';
-  import Icon from './Icon.svelte';
+  import PanelHeader from './PanelHeader.svelte';
 
-  let { title, heading: headingContent, label = title, closeLabel = 'Close dialog', wide = false, compact = false, flush = false, top = false, locked = false, focusField = true, error, actions, onclose, children }: {
+  let { title, heading: headingContent, label = title, closeLabel = 'Close dialog', wide = false, compact = false, flush = false, top = false, locked = false, focusField = true, error, tools, actions, onclose, children }: {
     title: string;
     /** Shown in place of the title, when the heading holds more than text. */
     heading?: Snippet;
@@ -19,6 +19,8 @@
     focusField?: boolean;
     /** Why the dialog's action failed. */
     error?: string | null;
+    /** Controls beside the title, such as a filter. */
+    tools?: Snippet;
     /** The dialog's buttons, the one that accepts it last. They stay in reach while the content scrolls. */
     actions?: Snippet;
     onclose: () => void;
@@ -26,8 +28,8 @@
   } = $props();
   let layer: HTMLDivElement;
   let dialog: HTMLDivElement;
-  let heading: HTMLHeadingElement;
-  let closeButton: HTMLButtonElement;
+  let heading = $state<HTMLHeadingElement>()!;
+  let closeButton = $state<HTMLButtonElement>()!;
   let pressedOutside = false;
   let restoreFocus: HTMLElement | null = null;
 
@@ -55,8 +57,8 @@
   function keydown(event: KeyboardEvent): void {
     if (event.defaultPrevented || openModals.at(-1) !== dialog) return;
     if (event.key === 'Escape') {
-      // A menu or popover open in the dialog takes it first.
-      if (dialog.querySelector(':popover-open')) return;
+      // A menu or popover open in the dialog takes it first. The app's one context menu is drawn outside it.
+      if (dialog.querySelector(':popover-open') || document.querySelector('[role="menu"]:popover-open')) return;
       event.preventDefault();
       dismiss();
     } else if (event.key === 'Tab') {
@@ -116,10 +118,7 @@
   onpointerdown={(event) => { pressedOutside = event.target === layer; }}
   onclick={(event) => { if (pressedOutside && event.target === layer) dismiss(); }}>
   <div role="dialog" aria-modal="true" tabindex="-1" class="popover-panel modal" bind:this={dialog} class:wide class:compact class:flush class:top aria-label={label}>
-    <header class="panel-header">
-      <h2 bind:this={heading} tabindex="-1">{#if headingContent}{@render headingContent()}{:else}{title}{/if}</h2>
-      <button bind:this={closeButton} type="button" class="button quiet modal-close" aria-label={closeLabel} disabled={locked} onclick={dismiss}><Icon name="x" /></button>
-    </header>
+    <PanelHeader large {title} heading={headingContent} {tools} {closeLabel} {locked} onclose={dismiss} bind:titleElement={heading} bind:closeButton />
     <div class="modal-body">{@render children()}</div>
     {#if error}<p class="modal-error" role="alert">{error}</p>{/if}
     {#if actions}<footer class="modal-actions">{@render actions()}</footer>{/if}
@@ -135,23 +134,15 @@
   .modal { display: flex; flex-direction: column; width: min(40rem, calc(100vw - 48px)); max-height: calc(100dvh - 48px); padding: 0; border-radius: var(--radius-lg); font-size: var(--font-base); font-weight: 400; line-height: 1.5; overflow: hidden; }
   .modal.wide { width: min(1000px, calc(100vw - 48px)); height: min(920px, calc(100dvh - 48px)); }
   .modal.compact { width: min(28rem, calc(100vw - 32px)); }
-  header { display: flex; flex-shrink: 0; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 20px; }
-  h2 { min-width: 0; margin: 0; font-size: var(--font-xl); font-weight: 600; }
-  h2:focus { outline: none; }
-  /* The cross itself, not the space around it, ends where the content does. */
-  .modal-close { width: 32px; height: 32px; margin-right: -8px; display: grid; place-items: center; padding: 0; border-radius: var(--radius-md); }
-  .modal-close :global(.app-icon) { --app-icon-size: 16px; }
   .modal-body { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 16px; }
   .modal-error { flex: none; margin: 0; padding: 0 16px 16px; color: var(--danger); font-size: var(--font-md); overflow-wrap: anywhere; }
   .modal-actions { flex: none; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; padding: 0 16px 16px; }
-  /* A short dialog is a few lines of text, perhaps with a field. They line up with the title. */
-  .compact .modal-body { display: grid; gap: 12px; padding: 16px 20px 20px; }
-  .compact .modal-error { padding: 0 20px 16px; }
-  .compact .modal-actions { padding: 0 20px 20px; }
+  /* A short dialog is a few lines of text, perhaps with a field. */
+  .compact .modal-body { display: grid; gap: 12px; }
   .compact .modal-body > :global(p) { margin: 0; color: var(--muted); font-size: var(--font-md); overflow-wrap: anywhere; }
   .compact .modal-body > :global(.config-check) { margin-top: 0; font-size: var(--font-md); }
   .compact .modal-body > :global(p > strong) { color: var(--text); font-weight: 600; }
-  .wide .modal-body { flex: 1; padding: 0; overflow: hidden; }
+  .wide .modal-body { flex: 1; padding: 0; }
   .modal.flush { height: auto; }
   .modal.top { align-self: start; margin-top: min(18dvh, 160px); max-height: calc(100dvh - min(18dvh, 160px) - 24px); }
   /* Room for the automatic download's longest setting on one line. */

@@ -84,7 +84,7 @@
   .settings-row-toggle:hover { background: var(--surface-subtle); }
   .settings-row-label { min-width: 0; display: flex; align-items: center; gap: 8px; padding: 8px 12px; }
   .settings-row-changes { min-width: 0; display: flex; flex-wrap: wrap; gap: 4px; }
-  .settings-row-changes > .badge { max-width: 100%; overflow: hidden; padding: 1px 6px; border-radius: var(--radius-sm); color: var(--muted); font-size: var(--font-xs); font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+  .settings-row-changes > .badge { max-width: 100%; overflow: hidden; display: block; text-overflow: ellipsis; }
   .settings-row-toggle :global(.app-icon) { --app-icon-size: 14px; grid-column: 3; justify-self: center; color: var(--muted); }
   @media (max-width: 640px) {
     /* The changes get the row's whole width, below its label and actions. */

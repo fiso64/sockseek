@@ -1,0 +1,392 @@
+.global-search { width: 100%; max-width: var(--search-controls-max-width); flex: 1 1 var(--search-controls-max-width); }
+.search-bar {
+  height: var(--control-height-large); display: flex; align-items: stretch; overflow: hidden; border-radius: var(--radius-lg);
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+.search-bar input {
+  min-width: 0; flex: 1; border: 0; outline: 0; padding: 0 12px;
+  background: transparent; color: var(--text); font-size: var(--font-base);
+}
+.search-bar input::placeholder { color: var(--faint); }
+/* Among ordinary fields the bar takes their scale. */
+.search-bar.compact { height: var(--control-height); border-radius: var(--radius-md); }
+.search-bar.compact input { font-size: var(--font-md); }
+.search-bar:focus-within .search-shortcut { display: none; }
+.search-shortcut {
+  align-self: center; margin-right: 8px; padding: 2px 8px; border: 1px solid var(--border);
+  border-radius: var(--radius-md); color: var(--muted); font: var(--font-xs) ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.search-clear-button { align-self: center; margin-right: 6px; }
+.search-clear-button:disabled { visibility: hidden; }
+.search-mode-button {
+  flex: 0 0 auto; display: grid; place-items: center; padding: 0 12px; border: 0;
+  background: transparent; color: var(--muted);
+  --app-icon-size: 18px;
+}
+.search-mode-button:hover { background: var(--surface-subtle); color: var(--text); }
+/* Split fields name themselves in a notch of the field's top border, so the
+   values sit exactly where the single query did. The label's upper half lets
+   the top bar show through; its lower half hides the border line. */
+.search-bar.split { overflow: visible; }
+.search-field { position: relative; min-width: 0; flex: 1 1 0; display: flex; }
+.search-field > span {
+  position: absolute; top: -6px; left: 8px; padding: 0 4px; pointer-events: none;
+  background: linear-gradient(transparent 4px, var(--well) 4px);
+  color: var(--faint); text-transform: uppercase;
+  letter-spacing: .08em; font-size: var(--font-2xs); font-weight: 600; line-height: 1;
+}
+.search-field:focus-within > span { color: var(--accent); }
+.search-divider { display: grid; place-items: center; flex: 0 0 auto; padding: 0 4px; color: var(--faint); user-select: none; }
+
+@media (max-width: 640px) {
+  .search-shortcut { display: none; }
+  .search-divider { padding-inline: 1px; }
+}
+.global-search {
+  width: 100%;
+  max-width: var(--search-controls-max-width);
+  flex: 1 1 var(--search-controls-max-width);
+  min-width: 0;
+  position: relative;
+  z-index: 22;
+  isolation: isolate;
+}
+.global-search.mode-menu-open { z-index: 90; }
+.global-search.mode-menu-open .search-entry { z-index: 90; }
+.search-controls-row {
+  /* One field: the mode, split and settings controls are icons inside it, as tall as it is. */
+  height: var(--control-height-large);
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--well);
+  box-shadow: var(--field-shadow);
+}
+/* The settings popover sits inside the row; focus in it is not focus in the search. */
+.search-controls-row:focus-within:not(:has(.search-config-popover:focus-within)) { border-color: var(--accent); outline: 3px solid var(--accent-soft); }
+.search-entry { flex: 1; min-width: 0; display: flex; }
+.search-controls-row:has(.search-bar.compact) { height: var(--control-height); border-radius: var(--radius-md); }
+.search-controls-row .search-bar { height: auto; min-height: 0; border: 0; background: transparent; box-shadow: none; }
+/* Only the field's last control has rounded corners; settings may follow the input. */
+.search-entry:not(:last-child) .search-bar { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.search-controls-row .search-bar:focus-within { outline: 0; }
+.search-settings-button {
+  position: relative;
+  width: 40px;
+  height: auto;
+  flex: 0 0 40px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  /* Inside the frame's own corner. */
+  border-radius: 0 calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px) 0;
+  background-color: transparent;
+  background-image: none;
+  box-shadow: none;
+  color: var(--muted);
+}
+.search-settings-button:hover { background-color: var(--surface-subtle); color: var(--text); }
+.search-settings-button .app-icon { --app-icon-size: 18px; }
+/* Subdued separators between the field's controls: shorter than the field. */
+:is(.mode-icon-button, .search-mode-button, .search-settings-button) { position: relative; }
+:is(.search-mode-button, .search-settings-button)::before,
+.mode-icon-button::after {
+  content: '';
+  position: absolute;
+  inset-block: 25%;
+  width: 1px;
+  background: var(--border);
+  pointer-events: none;
+}
+:is(.search-mode-button, .search-settings-button)::before { left: 0; }
+.mode-icon-button::after { right: 0; }
+.search-settings-button .settings-disclosure-customized { position: absolute; top: 20%; right: 8px; }
+.search-divider {
+  width: 1px;
+  flex: 0 0 1px;
+  align-self: stretch;
+  padding: 0;
+  margin-block: 8px;
+  background: var(--border);
+}
+/* Artist, album and track suggestions, under the field. */
+.search-completions {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  max-height: min(520px, 65vh);
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  list-style: none;
+}
+.search-completion {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 50px;
+  padding: 6px 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.search-completion-picture {
+  --app-icon-size: 18px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: var(--well);
+  color: var(--muted);
+}
+.search-completion-picture > * { grid-area: 1 / 1; }
+/* Brighter than the other options' muted icons. */
+.search-completion-picture.download { color: var(--text); }
+/* Artists are people: their pictures are round, as covers are square. */
+.search-completion-picture.artist { border-radius: 50%; }
+.search-completion-picture img { width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 180ms ease; }
+.search-completion-picture img.loaded { opacity: 1; }
+.search-completion > span:not(.search-completion-picture, .search-completion-shortcut) { flex: 1; min-width: 0; }
+/* Fixed line heights: a title whose script falls back to a taller font, or an artist without
+   a second line, keeps every row the same height. */
+.search-completion :is(strong, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-completion strong { height: 20px; font-size: .88rem; font-weight: 550; line-height: 20px; }
+.search-completion small { height: 17px; margin-top: 1px; color: var(--muted); font-size: .78rem; line-height: 17px; }
+/* The artist and the details share the line; long details, such as a track's album, give way first. */
+.search-completion small:has(> span) { display: flex; }
+.search-completion small > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.search-completion small > span:first-child { flex: 0 1 auto; }
+.search-completion small > span + span { flex: 0 2 auto; }
+.search-completion small > span + span::before { content: '·'; margin-inline: .4em; }
+/* A title suggestion's other ways to insert it: a chevron at the row's end opens them in place of the list. */
+.search-completions > li { position: relative; }
+.search-completions > li:has(> .search-completion-options-button) > .search-completion { padding-right: 44px; }
+.search-completion-options-button {
+  position: absolute;
+  top: 9px;
+  right: 6px;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  opacity: 0;
+  /* Above the selected row, which is raised. */
+  z-index: 2;
+}
+.search-completion-options-button .app-icon { --app-icon-size: 16px; }
+.search-completions > li:hover > .search-completion-options-button,
+.search-completion.active + .search-completion-options-button { opacity: 1; }
+.search-completion-options-button:hover { background-color: var(--surface-subtle); color: var(--text); }
+.search-completion-shortcut { flex: none; color: var(--muted); font-size: var(--font-xs); white-space: nowrap; }
+.search-completion-shortcut kbd { font: inherit; font-weight: 600; }
+/* Touch shows the chevron always, and has no keys for the shortcuts. */
+@media (hover: none) {
+  .search-completion-options-button { opacity: 1; }
+  .search-completion-shortcut { display: none; }
+}
+.search-completion-back { margin-bottom: 4px; padding-bottom: 4px; border-bottom: 1px solid var(--border); }
+.search-completion-back .menu-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  color: var(--muted);
+  font-size: .78rem;
+  text-align: left;
+  cursor: pointer;
+}
+.search-completion-back .menu-item:hover { color: var(--text); }
+.search-completion-back .app-icon { --app-icon-size: 14px; }
+.search-completion-back span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-completions-footer { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--border); }
+.search-completion-more {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 8px;
+  color: var(--muted);
+  font-size: .74rem;
+  font-weight: 550;
+  cursor: pointer;
+}
+.search-completion-more:is(:hover, .active) { color: var(--text); }
+.search-completion-more svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.search-completions.refreshing > li:not(.search-completion-placeholder) { opacity: .55; transition: opacity 120ms ease 150ms; }
+/* While more suggestions load: rows of the same size, so the list does not jump. */
+.search-completion-placeholder { cursor: default; }
+.search-completion-placeholder :is(.search-completion-picture, i) { animation: search-completion-pulse 1.1s ease-in-out infinite alternate; }
+.search-completion-placeholder i { display: block; height: 10px; margin: 5px 0; border-radius: 4px; background: var(--well); }
+.search-completion-placeholder i:first-child { width: 46%; }
+.search-completion-placeholder i:last-child { width: 28%; }
+@keyframes search-completion-pulse { from { opacity: .45; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .search-completion-placeholder :is(.search-completion-picture, i) { animation: none; }
+  .search-completion-picture img { transition: none; }
+}
+/* Below the field, where suggestions appear once the index is there. */
+.search-index {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  font-size: var(--font-sm);
+}
+.search-index p { margin: 0; color: var(--muted); line-height: 1.5; }
+.search-index header { display: grid; gap: 4px; }
+.search-index header strong { font-size: var(--font-base); font-weight: 600; }
+.search-index-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.search-index-choice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  padding: 12px;
+  border-radius: var(--radius-md);
+  text-align: left;
+  cursor: pointer;
+}
+.search-index-choice .app-icon { --app-icon-size: 20px; margin-top: 1px; color: var(--accent); }
+.search-index-choice > span { display: grid; gap: 4px; min-width: 0; }
+.search-index-choice strong { font-size: var(--font-base); font-weight: 600; }
+.search-index-choice small { color: var(--muted); font-size: var(--font-sm); }
+.search-index-title { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; }
+.search-index-title small { font-variant-numeric: tabular-nums; }
+.search-index .config-check { margin-top: 0; }
+.search-index .config-check + p { margin: 2px 0 0 21px; }
+.search-index .button { justify-self: start; }
+.search-index-progress { height: 6px; }
+@media (max-width: 640px) {
+  .search-index-choices { grid-template-columns: minmax(0, 1fr); }
+}
+.search-focus-backdrop {
+  position: fixed;
+  z-index: 21;
+  top: var(--topbar-height);
+  right: 0;
+  bottom: 0;
+  left: var(--sidebar-width);
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  background: color-mix(in srgb, var(--bg) 58%, transparent);
+  backdrop-filter: blur(1px);
+  cursor: default;
+}
+/* Ctrl+A selected both split fields: the unfocused one shows its text selected too, in the paint of ::selection. */
+.search-bar.both-fields-selected .search-field input:not(:focus) {
+  background: linear-gradient(var(--accent-fill), var(--accent-fill)) left center / min(var(--selected-text-width, 0px), 100%) 1.3em no-repeat content-box;
+  color: white;
+}
+
+/* Shared global-search mode picker */
+.mode-icon-toggle { position: relative; z-index: 4; flex: none; }
+/* The mode reads as a word at the start of the field. */
+.mode-icon-button {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  border: 0;
+  font-size: var(--font-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  border-radius: var(--radius-lg) 0 0 var(--radius-lg);
+  background-color: transparent;
+  background-image: none;
+  box-shadow: none;
+}
+.search-bar.has-mode-picker { flex: 1; min-width: 0; }
+.mode-icon-button .app-icon { --app-icon-size: 12px; color: var(--muted); }
+.mode-icon-menu {
+  position: fixed;
+  z-index: 90;
+  width: max-content;
+  min-width: 150px;
+  display: grid;
+  gap: 2px;
+  padding: 4px;
+  border-radius: var(--radius-lg);
+}
+.mode-menu-choices { display: grid; gap: 2px; }
+.mode-menu-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 2px 0 8px;
+}
+.mode-menu-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: var(--font-2xs);
+}
+.mode-menu-shortcuts kbd { font: inherit; }
+.mode-menu-choices button {
+  min-height: 32px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  border-radius: var(--radius-md);
+  text-align: left;
+  font-size: var(--font-sm);
+}
+.mode-menu-divider { height: 1px; margin: 2px; background: var(--border); }
+/* Only the chosen mode is highlighted; the option's state is its switch. */
+.mode-menu-choices .mode-menu-toggle[aria-checked="true"] { background: none; box-shadow: none; }
+.mode-menu-choices .mode-menu-toggle[aria-checked="true"]:hover { background: var(--surface-subtle); }
+.mode-menu-help { margin-left: auto; }
+.search-mode-help-list { display: grid; gap: 16px; margin: 0; padding: 4px 0; list-style: none; }
+.search-mode-help-copy { display: grid; gap: 4px; }
+.search-mode-help-copy strong { color: var(--text); font-size: var(--font-base); font-weight: 600; }
+.search-mode-help-copy > span { font-size: var(--font-md); line-height: 1.5; color: var(--muted); }
+.search-mode-help-notes { margin-top: 20px; padding: 16px 0 8px; border-top: 1px solid var(--border); color: var(--muted); font-size: var(--font-md); line-height: 1.5; }
+.search-mode-help-notes h3 { color: var(--text); }
+.search-mode-help-notes p { margin: 0; }
+.search-mode-help-notes p + p { margin-top: 6px; }
+.search-mode-help-links { display: flex; flex-wrap: wrap; gap: 6px 20px; }
+.mode-menu-check {
+  color: var(--accent);
+  font-size: var(--font-sm);
+  font-weight: 600;
+  text-align: center;
+}
+
+@media (max-width: 640px) {
+  .mode-menu-shortcuts { display: none; }
+}
+
+/* The mode chooser must sit above focused-condition pills/backdrop. */
+.mode-icon-toggle { z-index: 60; }
+.settings-disclosure-customized { width: 7px; height: 7px; flex: 0 0 7px; border-radius: 50%; background: var(--accent); }
+@media (max-width: 640px) {
+  /* Splitting into artist and title fields is a desktop affordance; a split search still shows both. */
+  .search-bar.simple .search-mode-button { display: none; }
+}

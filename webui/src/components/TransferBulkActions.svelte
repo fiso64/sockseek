@@ -27,12 +27,12 @@
 </script>
 
 <div class="transfer-bulk-actions">
-  <button type="button" class="button" aria-label="Remove all completed" disabled={!canRemoveCompleted || busy} title="Remove succeeded, failed and cancelled transfers from history" onclick={onremovecompleted}>
+  <button type="button" class="button collapse-narrow" aria-label="Remove all completed" disabled={!canRemoveCompleted || busy} title="Remove succeeded, failed and cancelled transfers from history" onclick={onremovecompleted}>
     <Icon name="trash" />
     <span>Remove all completed</span>
   </button>
 
-  <SplitButton label={buttonLabel} icon="x" disabled={!canCancel || busy} menuDisabled={busy} onclick={oncancel}
+  <SplitButton label={buttonLabel} icon="x" class="collapse-narrow" disabled={!canCancel || busy} menuDisabled={busy} onclick={oncancel}
     menuLabel={`Choose cancel scope. Current: ${currentLabel}`}
     items={options.map(option => ({ id: option.value, label: option.label, checked: mode === option.value, onselect: () => onmodechange(option.value) }))} />
 </div>

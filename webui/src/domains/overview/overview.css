@@ -1,0 +1,114 @@
+/* Overview */
+.overview-page { padding-bottom: 48px; }
+.range-buttons button { min-width: 44px; }
+
+/* Downloaded and uploaded face each other across the ratio, over a bar split between them. */
+.overview-balance { display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; gap: 12px 24px; }
+.overview-total { min-width: 0; display: grid; gap: 4px; }
+.overview-total > span { color: var(--muted); font-size: var(--font-sm); }
+.overview-total > strong { font-size: 2.25rem; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.overview-total > small { color: var(--faint); font-size: var(--font-xs); }
+.overview-total.download > strong { color: var(--accent); }
+.overview-total.upload > strong { color: var(--success); }
+.overview-total.ratio { text-align: center; }
+.overview-total.upload { text-align: right; }
+.overview-split { grid-column: 1 / -1; display: flex; gap: 2px; height: 6px; border-radius: 999px; overflow: hidden; background: var(--surface-subtle); }
+.overview-split > i { flex-basis: 0; min-width: 3px; }
+.overview-split > .download { background: var(--accent); }
+.overview-split > .upload { background: var(--success); }
+
+.summary-card { min-width: 0; padding: 16px 20px; border-radius: var(--radius-lg); }
+.activity-panel { margin-top: 24px; padding-bottom: 12px; }
+.overview-panel-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.activity-chart { container-type: inline-size; position: relative; margin-top: 12px; }
+.chart-canvas { min-width: 0; position: relative; }
+.chart-canvas svg { width: 100%; height: 200px; display: block; overflow: visible; border-radius: var(--radius-sm); background: var(--chart-background); box-shadow: var(--chart-shadow); }
+.chart-axis { stroke: var(--border); vector-effect: non-scaling-stroke; }
+.chart-grid { stroke: var(--chart-grid); vector-effect: non-scaling-stroke; shape-rendering: crispEdges; }
+.chart-value-label {
+  position: absolute; left: 4px; transform: translateY(-100%); visibility: var(--chart-grid-visibility);
+  color: var(--faint); font-size: var(--font-2xs); line-height: 1.4; pointer-events: none;
+}
+/* Download amounts read downward from the middle, so their labels sit under the line. */
+.chart-value-label.download { transform: none; }
+.chart-line { fill: none; stroke: currentColor; stroke-width: var(--chart-line-width); vector-effect: non-scaling-stroke; filter: var(--chart-line-filter); }
+.chart-line.download, .chart-gradient.download stop { color: var(--accent); stop-color: var(--accent); }
+.chart-line.upload, .chart-gradient.upload stop { color: var(--success); stop-color: var(--success); }
+.chart-gradient stop:first-child { stop-opacity: var(--chart-fill-top); }
+.chart-gradient stop:last-child { stop-opacity: var(--chart-fill-bottom); }
+.chart-hover-line { stroke: var(--muted); stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+.chart-tooltip { position: absolute; bottom: calc(100% + 10px); z-index: 1; width: min(20rem, 100cqw); display: grid; gap: 6px; padding: 12px; pointer-events: none; border-radius: var(--radius-md); font-size: var(--font-sm); }
+.chart-tooltip strong { color: var(--text); font-weight: 600; white-space: nowrap; }
+.chart-tooltip-interval { display: grid; gap: 4px; font-variant-numeric: tabular-nums; }
+.chart-tooltip span { display: flex; justify-content: space-between; gap: 12px; }
+.chart-tooltip .download { color: var(--accent); }
+.chart-tooltip .upload { color: var(--success); }
+.chart-hover-dot { position: absolute; width: 9px; height: 9px; border: 2px solid; border-radius: 50%; background: var(--surface); transform: translate(-50%, -50%); pointer-events: none; }
+.chart-hover-dot.download { border-color: var(--accent); }
+.chart-hover-dot.upload { border-color: var(--success); }
+
+.chart-x-labels { position: relative; min-height: 1lh; margin-top: 6px; color: var(--faint); font-size: var(--font-xs); }
+/* Each label centres on its bucket; the ends stay inside the chart. */
+.chart-x-labels span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.chart-x-labels span:last-child { transform: translateX(-100%); }
+.chart-x-labels span:first-child { transform: none; }
+.chart-legend { display: inline-flex; align-items: center; gap: 16px; color: var(--muted); font-size: var(--font-xs); }
+.chart-legend > span { display: inline-flex; align-items: center; gap: 6px; }
+.chart-legend i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+.chart-legend i.download { background: var(--accent); }
+.chart-legend i.upload { background: var(--success); }
+
+.overview-lower-area { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 12px; margin-top: 12px; }
+/* The two peer lists share their row's height; no other card is stretched. */
+.overview-lower-area > :is(.download, .upload) { align-self: stretch; }
+.overview-list-row { display: grid; gap: 16px; align-items: center; min-height: 30px; font-size: var(--font-sm); font-variant-numeric: tabular-nums; }
+.overview-list-row > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.overview-list-row > :not(:first-child) { text-align: right; }
+.overview-list-row small { color: var(--faint); font-size: var(--font-xs); }
+.peer-row { grid-template-columns: minmax(6rem, 1fr) minmax(4rem, 1.4fr) 5.5rem 4.5rem; }
+.content-row, .content-heading { grid-template-columns: minmax(0, 1fr) 3.5rem 2.75rem; }
+.content-heading { display: grid; gap: 16px; align-items: baseline; margin-bottom: 8px; }
+.content-heading > .card-title { margin: 0; }
+.content-heading > small { color: var(--muted); font-size: var(--font-xs); text-align: right; }
+.overview-bar { height: 4px; border-radius: 999px; background: var(--surface-subtle); }
+.overview-bar > i { display: block; height: 100%; border-radius: inherit; }
+.download .overview-bar > i { background: var(--accent); }
+.upload .overview-bar > i { background: var(--success); }
+/* Long paths lose their ancestors first. */
+.overview-list-row > .overview-folder-path { direction: rtl; text-align: left; color: var(--muted); }
+.overview-folder-name { color: var(--text); }
+.overview-list-empty { margin: 4px 0; color: var(--faint); font-size: var(--font-sm); }
+.overview-now-rates { display: flex; flex-wrap: wrap; gap: 8px 32px; }
+.overview-now-rates > div { display: grid; gap: 2px; }
+.overview-now-rates .rate-value.download { color: var(--accent); }
+.overview-now-rates .rate-value.upload { color: var(--success); }
+.overview-now-rates .rate-value { font-size: var(--font-2xl); font-weight: 600; font-variant-numeric: tabular-nums; }
+.overview-now-rates small { color: var(--faint); font-size: var(--font-xs); }
+.overview-pending-jobs { color: var(--faint); font-weight: 400; }
+/* Counts line up with the rate after its arrow. */
+.overview-now-rates :is(.download, .upload) + small { padding-left: 20px; }
+.rate-value { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+/* Room for the widest rate ("99.99 MB/s"), so a changing rate never moves its neighbour. */
+.overview-now-rates .rate-value:is(.download, .upload) { min-width: calc(21px + 10.5ch); }
+.rate-value > i { width: 14px; flex: 0 0 14px; color: var(--accent); font-size: var(--font-lg); font-style: normal; font-weight: 500; line-height: 1; }
+.rate-value.upload > i { color: var(--success); }
+/* The badge only appears while the connection is down; keep the heading height fixed. */
+.overview-now .overview-panel-heading { min-height: 28px; }
+.health-badge { background-color: var(--surface-subtle); }
+.health-badge.offline { color: var(--danger); background-color: color-mix(in srgb, var(--danger) 12%, var(--surface)); }
+
+@media (max-width: 980px) {
+  .overview-lower-area { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .summary-card { padding: 12px; }
+  .range-buttons button { min-width: 0; padding-inline: 8px; }
+  .overview-balance { column-gap: 12px; }
+  .overview-total > strong { font-size: var(--font-2xl); }
+  .peer-row { grid-template-columns: minmax(0, 1fr) 3rem 4.5rem; }
+  .peer-row > small { display: none; }
+  .chart-x-labels span:nth-child(even) { display: none; }
+}
+
+.overview-peer-name .username-link-control { display: block; width: 100%; }
+.overview-peer-name .username-link { display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

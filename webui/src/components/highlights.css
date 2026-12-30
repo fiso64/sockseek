@@ -1,0 +1,27 @@
+/* Drawn over whatever they mark, so these come after every feature's own styles. */
+
+/* The keyboard cursor is drawn in the text colour, apart from the accent of the selection. */
+[data-keyboard-item].keyboard-current {
+  position: relative;
+  border-color: var(--text);
+  outline: none;
+}
+[data-keyboard-item].keyboard-current::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border: 2px solid var(--text);
+  border-inline-start-width: 4px;
+  border-radius: inherit;
+  pointer-events: none;
+}
+:is(.result-card, .group-result-group).keyboard-current::after { inset: -1px; }
+
+/* A setting someone was sent to (from a pill, or a link to Settings): a border zooms in around it, stays a moment, then fades. */
+.config-highlight { border-radius: var(--radius-md); outline: 2px solid transparent; animation: config-highlight 2.4s ease-out; }
+@keyframes config-highlight {
+  0% { outline-color: transparent; outline-offset: 16px; }
+  14%, 70% { outline-color: var(--accent); outline-offset: 3px; }
+  100% { outline-color: transparent; outline-offset: 3px; }
+}

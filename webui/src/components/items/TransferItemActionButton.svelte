@@ -18,7 +18,7 @@
 </script>
 
 <button type="button" class:retry class:remove={props.kind === 'remove'} class:danger
-  class="button quiet transfer-item-action-button" aria-label={label} title={label}
+  class="button quiet icon-button small transfer-item-action-button" aria-label={label} title={label}
   data-testid={props.kind === 'retry-folder' ? 'retry-directory' : props.kind === 'next' ? 'try-next' : undefined}
   data-text={retry ? 'Retry' : props.kind === 'next' ? 'Try next source' : props.kind === 'remove' ? 'Remove from history' : 'Cancel'}
   disabled={props.disabled} onclick={props.onclick}>

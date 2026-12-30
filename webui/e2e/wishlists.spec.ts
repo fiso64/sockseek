@@ -26,7 +26,7 @@ test('adds an item to a wishlist, downloads it and deals with a wrong download t
 
   const row = page.getByTestId('wishlist-item-row');
   await expect(row).toHaveAttribute('data-state', 'Fulfilled');
-  await expect(page.getByRole('navigation', { name: 'Primary navigation' }).locator('[data-page="wishlists"] .nav-count')).toHaveCount(0);
+  await expect(page.getByRole('navigation', { name: 'Primary navigation' }).locator('[data-page="wishlists"] .count-badge')).toHaveCount(0);
 
   // The download's page leads back to the wishlist, also once it is reloaded.
   await row.getByTestId('wishlist-item-open').click();

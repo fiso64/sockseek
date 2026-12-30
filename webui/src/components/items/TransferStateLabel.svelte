@@ -134,7 +134,7 @@
   <Modal title="Transfer details" closeLabel="Close transfer details" onclose={() => { open = false; expanded = false; }}>
     {#if message || transfer.job?.lifecycle.hasFailureDetail || transfer.tone === 'failed'}
       <section class="transfer-details-message">
-        <h3>{transfer.tone === 'failed' ? 'Failure' : 'Details'}</h3>
+        <h3 class="section-title">{transfer.tone === 'failed' ? 'Failure' : 'Details'}</h3>
         {#if message}<p>{message}</p>{:else if !transfer.job?.lifecycle.hasFailureDetail}<p>No further failure details were recorded.</p>{/if}
         {#if rejections}{#await rejections then lines}{#if lines.length}<ul class="rejection-list" data-testid="transfer-rejections">{#each lines as line}<li>{line}</li>{/each}</ul>{/if}{/await}{/if}
         {#if transfer.job?.lifecycle.hasFailureDetail}
@@ -151,17 +151,16 @@
     {/if}
     {#each sections() as section (section.title)}
       <section>
-        <h3>{section.title}</h3>
+        <h3 class="section-title">{section.title}</h3>
         <dl>{#each section.fields as [label, value] (label)}<dt>{label}</dt><dd>{value}</dd>{/each}</dl>
       </section>
     {/each}
-    {#if transfer.job?.display.appliedProfiles?.length}<section><h3>Profiles</h3><AppliedProfiles profiles={transfer.job.display.appliedProfiles} /></section>{/if}
+    {#if transfer.job?.display.appliedProfiles?.length}<section><h3 class="section-title">Profiles</h3><AppliedProfiles profiles={transfer.job.display.appliedProfiles} /></section>{/if}
     {#if actions}<div class="transfer-details-actions">{@render actions()}</div>{/if}
   </Modal>
 {/if}
 
 <style>
-  h3 { margin: 0 0 0.5rem; font-size: var(--font-base); }
   details { margin-top: 1rem; }
   summary { cursor: pointer; color: var(--muted); }
   section + section { margin-top: 1.25rem; }

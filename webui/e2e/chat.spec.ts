@@ -32,7 +32,7 @@ test('keeps private-chat presence live without loading the full profile', async 
 
   }
   const composer = page.getByRole('textbox', { name: 'Message', exact: true });
-  expect(await composer.evaluate((node) => node.getBoundingClientRect().height)).toBe(38);
+  const oneLine = await composer.evaluate((node) => node.getBoundingClientRect().height);
   const longText = 'Long text should wrap visually without adding newline characters. '.repeat(12);
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
@@ -41,10 +41,10 @@ test('keeps private-chat presence live without loading the full profile', async 
     const dimensions = await composer.evaluate(node => ({
       height: node.getBoundingClientRect().height, width: node.clientWidth, contentWidth: node.scrollWidth,
     }));
-    expect(dimensions.height).toBeGreaterThan(38);
+    expect(dimensions.height).toBeGreaterThan(oneLine);
     expect(dimensions.contentWidth).toBeLessThanOrEqual(dimensions.width);
     await composer.clear();
-    expect(await composer.evaluate(node => node.getBoundingClientRect().height)).toBe(38);
+    expect(await composer.evaluate(node => node.getBoundingClientRect().height)).toBe(oneLine);
   }
   // Phones: navigation is a bottom tab bar, and chat shows the list or one conversation.
   await page.setViewportSize({ width: 390, height: 844 });
@@ -89,7 +89,7 @@ test('shows an unread room message while another chat is open and clears it on s
   await expect(roomRow.locator('.count-badge')).toHaveText('1');
   // A room message that does not mention you counts only in its room.
   await expect(page.getByRole('navigation', { name: 'Primary navigation' })
-    .getByRole('button', { name: /Chat/ }).locator('.nav-count')).toHaveCount(0);
+    .getByRole('button', { name: /Chat/ }).locator('.count-badge')).toHaveCount(0);
   await expect(page.locator('.chat-thread-identity')).toContainText('Other Peer');
   expect(roomListReads).toBeLessThanOrEqual(2); // Initial page plus one coalesced unread refresh.
   await roomRow.click();

@@ -260,7 +260,7 @@
       {/each}
     </ul>
     <section class="search-mode-help-notes" aria-labelledby="search-mode-option-title">
-      <h3 id="search-mode-option-title">Option for Track Search and Album Search</h3>
+      <h3 class="section-title" id="search-mode-option-title">Option for Track Search and Album Search</h3>
       <ul class="search-mode-help-list">
         <li>
           <span class="search-mode-help-copy"><strong>{groupCopiesLabel}</strong><span>Combines matching copies from different peers into one result per song or album. Choose a copy within each result. Supports artist-only searches to show all distinct songs or albums by an artist from Soulseek.</span></span>
@@ -268,7 +268,7 @@
       </ul>
     </section>
     <section class="search-mode-help-notes" aria-labelledby="search-mode-notes-title">
-      <h3 id="search-mode-notes-title">Notes</h3>
+      <h3 class="section-title" id="search-mode-notes-title">Notes</h3>
       <p>Write <code>Artist - Title</code> for better ranking and grouping. Without the hyphen, the query counts as a title (or as an artist when grouping copies).</p>
       <p class="search-mode-help-links">
         <SettingLink setting="web-default-search-mode" onfollow={() => modeHelpOpen = false}>Edit default mode</SettingLink>

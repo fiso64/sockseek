@@ -512,7 +512,7 @@
           {/if}
           <section class="new-job-job-settings" aria-labelledby="new-job-settings-title">
             <div class="new-job-settings-heading">
-              <h3 id="new-job-settings-title" class="new-job-settings-title">Settings</h3>
+              <h3 id="new-job-settings-title" class="section-title new-job-settings-title">Settings</h3>
               <div class="new-job-settings-actions quiet-buttons">
                 {#if settingsResettable}<button class="button small" type="button" data-testid="new-job-settings-reset" disabled={!sessions || Boolean(settingsError)} onclick={resetSettings}>Reset</button>{/if}
                 <ProfilePicker value={profileNames} applied={appliedProfiles} disabled={Boolean(preview.committing)} onchange={selectProfiles} quiet />
@@ -549,7 +549,7 @@
         <!-- What the job would start, beside what it was made from. -->
         <aside class="new-job-review" aria-label="Review">
           <header class="new-job-settings-heading">
-            <h3 class="new-job-settings-title">Review</h3>
+            <h3 class="section-title new-job-settings-title">Review</h3>
             <div class="new-job-settings-actions quiet-buttons">
               <button class="button small" type="button" data-testid="new-job-selection-toggle" disabled={review.awaitingExcluded} onclick={() => { review.toggleAll(); reviewChanged(); }}>{review.all ? 'Deselect all' : 'Select all'}</button>
             </div>
@@ -605,9 +605,9 @@
 
 {#snippet composerHeading()}
   <span class="new-job-heading">
-    {#if !picking && !replaces && !target?.listed}<button type="button" class="button quiet new-job-back" data-testid="new-job-back" aria-label="Choose another type" disabled={preparing || Boolean(preview.committing) || saving} onclick={() => (picking = true)}><Icon name="arrow-left" /></button>{/if}
+    {#if !picking && !replaces && !target?.listed}<button type="button" class="button quiet icon-button new-job-back" data-testid="new-job-back" aria-label="Choose another type" disabled={preparing || Boolean(preview.committing) || saving} onclick={() => (picking = true)}><Icon name="arrow-left" /></button>{/if}
     <span>{heading}</span>
-    {#if !picking}<span class="badge new-job-type-badge" data-testid="new-job-type">{choiceMetadata.label}</span>
+    {#if !picking}<span class="badge pill new-job-type-badge" data-testid="new-job-type">{choiceMetadata.label}</span>
           <!-- What the input needs, with the manual's section for it. -->
           {#if draft.choice === 'csv'}
             <HelpPopover title="CSV file" testId="csv-input-help">A row with a track title is a song; a row without one is an album. Only a title or album column is needed, and columns with common names are found automatically. <ManualLink topic="csvInput">CSV files</ManualLink></HelpPopover>

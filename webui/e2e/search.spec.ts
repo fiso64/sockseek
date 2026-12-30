@@ -375,7 +375,7 @@ test('keeps previous results usable while a refinement loads and explicitly reco
     const unavailable = page.getByRole('alert').filter({ hasText: 'Search results could not be updated' });
     await expect(unavailable).toContainText('Previous results are still shown');
     await expect(page.locator('.folder-file-row')).toHaveCount(2);
-    await expect(page.locator('.page-search > .search-results-empty')).toHaveCount(0);
+    await expect(page.locator('.search-results-empty')).toHaveCount(0);
     await expect(filter).toHaveValue('Unselected');
     await expect(page.getByRole('button', { name: 'Download 2', exact: true })).toBeDisabled();
     await page.unroute(pageRoute);
