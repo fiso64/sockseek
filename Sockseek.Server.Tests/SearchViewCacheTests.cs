@@ -1859,7 +1859,6 @@ public sealed class SearchViewCacheTests
         var other = group with
         {
             StableIdentity = new(removed.Username, removed.FolderPath),
-            Index = group.Index + 1,
             ShareCount = 1,
             SelectableOptionCount = 1,
             Representative = group.Options.Single(option => option.Username == "Peer-B"),
@@ -1893,7 +1892,7 @@ public sealed class SearchViewCacheTests
         Assert.AreEqual("Peer-A", (store.GetSnapshot(view.Id, view.Revision, default)?.GetAlbumGroupOptions(otherRef, null, 10))!.Items.Single().Username);
         Assert.AreEqual("Peer-B", (store.GetSnapshot(view.Id, bothRevision, default)?.GetAlbumGroupOptions(otherRef, null, 10))!.Items.Single().Username);
         Assert.AreEqual(0, (store.GetSnapshot(view.Id, groupRemovedRevision, default)?.GetAlbumGroupOptions(current.Ref, null, 10))!.Items.Count);
-        PublishGroups(7, [other with { StableIdentity = group.StableIdentity, Index = group.Index }], [], 2);
+        PublishGroups(7, [other with { StableIdentity = group.StableIdentity }], [], 2);
         Assert.AreEqual("Peer-B", (store.GetSnapshot(view.Id, view.Revision, default)?.GetAlbumGroupOptions(current.Ref, null, 10))!.Items.Single().Username);
         Assert.AreEqual(0, (store.GetSnapshot(view.Id, groupRemovedRevision, default)?.GetAlbumGroupOptions(current.Ref, null, 10))!.Items.Count);
     }

@@ -124,6 +124,7 @@
 .search-page :where(.folder-files-table:not(.transfer-files)) > .folder-file-row:where(:not(.has-transfer):not(.locked)) {
   content-visibility: auto;
   contain-intrinsic-block-size: 0px;
+  overflow-clip-margin: var(--render-ahead);
 }
 
 @media (max-width: 980px) {
@@ -142,7 +143,6 @@
 }
 .group-result-group {
   min-width: 0;
-  overflow: hidden;
   border-radius: var(--radius-lg);
   transition: border-color 120ms ease, background 120ms ease;
 }
@@ -159,7 +159,9 @@
   border-top: 1px solid var(--border);
   border-radius: 0;
   background: transparent;
+  box-shadow: none;
 }
+.group-result-group > .result-card:last-child { border-end-start-radius: inherit; border-end-end-radius: inherit; }
 .group-result-group.selected > .result-card { background: color-mix(in srgb, var(--accent-soft) 18%, transparent); }
 .group-result-group > .group-choice-notice {
   min-height: 36px;

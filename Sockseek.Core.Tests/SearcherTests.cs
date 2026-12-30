@@ -644,12 +644,12 @@ namespace Tests.Unit
             foreach (var chunk in rawResults.Chunk(5))
             {
                 observedPrefix.AddRange(chunk);
-                AlbumFolderProjectionChanges changes = incremental.AddRangeAndGetChanges(chunk);
+                incremental.AddRange(chunk);
                 List<AlbumFolder> expectedPrefix = SearchResultProjector.AlbumFolders(
                     observedPrefix, query, search);
                 CollectionAssert.AreEqual(
                     expectedPrefix.Select(x => x.Username + "\\" + x.FolderPath).ToList(),
-                    changes.Folders.Select(x => x.Username + "\\" + x.FolderPath).ToList());
+                    incremental.Snapshot().Select(x => x.Username + "\\" + x.FolderPath).ToList());
             }
 
             var actual = incremental.Snapshot();
@@ -728,11 +728,10 @@ namespace Tests.Unit
                     $@"{path}\01. Track.flac", length: 180);
                 var response = new SearchResponse(username, 1, true, 1000, 0, [file]);
                 expected.Add(username + "\\" + path);
-                AlbumFolderProjectionChanges changes = incremental.AddRangeAndGetChanges(
-                    [(response, file)]);
+                incremental.AddRange([(response, file)]);
                 CollectionAssert.AreEqual(
                     expected.Order(StringComparer.Ordinal).ToArray(),
-                    changes.Folders.Select(folder => folder.Username + "\\" + folder.FolderPath)
+                    incremental.Snapshot().Select(folder => folder.Username + "\\" + folder.FolderPath)
                         .ToArray());
             }
         }
@@ -755,16 +754,15 @@ namespace Tests.Unit
             var complete = AlbumPeer("complete1", 12, 1000).Concat(AlbumPeer("complete2", 12, 1000)).ToArray();
             var incremental = new IncrementalAlbumFolderProjector(query, search, new ConcurrentDictionary<string, int>());
 
-            AlbumFolderProjectionChanges first = incremental.AddRangeAndGetChanges(fragment);
+            incremental.AddRange(fragment);
+            Assert.AreEqual("fragment", incremental.Snapshot()[0].Username);
             AlbumFolderProjectionChanges second = incremental.AddRangeAndGetChanges(complete);
-
-            Assert.AreEqual("fragment", first.Folders[0].Username);
-            Assert.AreEqual("fragment", second.Folders[^1].Username);
+            Assert.AreEqual("fragment", incremental.Snapshot()[^1].Username);
             Assert.IsTrue(second.Updated.Any(folder => folder.Username == "fragment"),
                 "A moved reference republishes the folder it re-ranks.");
             CollectionAssert.AreEqual(
                 SearchResultProjector.AlbumFolders(fragment.Concat(complete), query, search).Select(folder => folder.Username).ToList(),
-                second.Folders.Select(folder => folder.Username).ToList());
+                incremental.Snapshot().Select(folder => folder.Username).ToList());
 
             search.PreferCommonTrackCount = false;
             Assert.AreEqual("fragment",
@@ -846,9 +844,9 @@ namespace Tests.Unit
             var snapshots = new List<(IReadOnlyList<AlbumFolder> Folders, string[] Expected)>();
             for (int count = 1; count <= inputs.Length; count++)
             {
-                AlbumFolderProjectionChanges changes = projector.AddRangeAndGetChanges([inputs[count - 1]]);
+                projector.AddRange([inputs[count - 1]]);
                 var expected = SearchResultProjector.AlbumFolders(inputs.Take(count), query, search);
-                snapshots.Add((changes.Folders, Rows(expected)));
+                snapshots.Add((projector.Snapshot(), Rows(expected)));
                 // A retained target may hydrate just its connected branch, but
                 // ancestors (including disc siblings) still decide its identity.
                 foreach (string target in paths.Select(path => path[..Math.Max(path.LastIndexOf('\\'), path.LastIndexOf('/'))])
@@ -864,8 +862,8 @@ namespace Tests.Unit
             foreach (var snapshot in snapshots)
                 CollectionAssert.AreEqual(snapshot.Expected, Rows(snapshot.Folders),
                     "Arrivals and Clear must not change an earlier folder, even when files were read lazily.");
-            CollectionAssert.AreEqual(Rows(SearchResultProjector.AlbumFolders(inputs, query, search)),
-                Rows(projector.AddRangeAndGetChanges(inputs).Folders));
+            projector.AddRange(inputs);
+            CollectionAssert.AreEqual(Rows(SearchResultProjector.AlbumFolders(inputs, query, search)), Rows(projector.Snapshot()));
 
             static string[] Rows(IEnumerable<AlbumFolder> folders) => folders.Select(folder =>
                 System.Text.Json.JsonSerializer.Serialize(new
@@ -945,7 +943,7 @@ namespace Tests.Unit
             AlbumFolderProjectionChanges changes = incremental.AddRangeAndGetChanges(
                 [(first, firstFile), (second, secondFile)]);
 
-            Assert.AreEqual(2, changes.Folders.Count);
+            Assert.AreEqual(2, incremental.Snapshot().Count);
             Assert.AreEqual(2, changes.Added.Count);
         }
 
@@ -968,7 +966,7 @@ namespace Tests.Unit
             Assert.AreEqual(0, second.Updated.Count);
             Assert.AreEqual(1, second.Removed.Count);
             Assert.AreEqual(@"ELO\Time", second.Removed[0].FolderPath);
-            Assert.AreEqual(0, second.Folders.Count);
+            Assert.AreEqual(0, incremental.Snapshot().Count);
         }
 
         [TestMethod]
@@ -1071,7 +1069,7 @@ namespace Tests.Unit
             var changes = incremental.AddRangeAndGetChanges([(response, track)]);
 
             Assert.AreEqual(0, changes.Added.Count);
-            Assert.AreEqual(0, changes.Folders.Count);
+            Assert.AreEqual(0, incremental.Snapshot().Count);
         }
 
         [TestMethod]
@@ -1596,7 +1594,6 @@ namespace Tests.Unit
 
             projector.AddRange(folders);
 
-            Assert.AreEqual(2, projector.Count);
             Assert.AreEqual(2, projector.Snapshot().Single().Results.Count);
         }
 
@@ -1989,7 +1986,7 @@ namespace Tests.Unit
                 @"ELO\Time B\01. Prologue.flac", length: 300);
             var firstResponse = new SearchResponse("a-peer", 1, true, 1000, 0, [first]);
             var secondResponse = new SearchResponse("b-peer", 1, true, 1000, 0, [second]);
-            group.ApplyChangesForSearchView(folders.AddRangeAndGetChanges(
+            group.ApplyChanges(folders.AddRangeAndGetChanges(
                 [(firstResponse, first), (secondResponse, second)]));
             Assert.AreEqual(2, group.SnapshotForSearchView().Count);
 
@@ -1998,9 +1995,9 @@ namespace Tests.Unit
             AlbumFolderProjectionChanges change = folders.AddRangeAndGetChanges(
                 [(artworkResponse, artwork)]);
             Assert.AreEqual(1, change.Updated.Count);
-            AlbumGroupsSearchViewChanges affected = group.ApplyChangesForSearchView(change);
+            AlbumGroupChanges affected = group.ApplyChanges(change);
 
-            CollectionAssert.AreEqual(new[] { 0 }, affected.AffectedGroupIndexes.ToArray());
+            CollectionAssert.AreEqual(new[] { "a-peer" }, affected.Groups.Select(founder => founder.Username).ToArray());
             IReadOnlyList<SearchViewProjectedAlbumGroup> groups =
                 group.SnapshotForSearchView();
             Assert.AreEqual(2, groups.Count);
@@ -2008,13 +2005,13 @@ namespace Tests.Unit
             Assert.AreEqual(1, groups[1].Representative.Files.Count);
 
             var rebuilt = new IncrementalAlbumGroupProjector(query, search);
-            rebuilt.Reset(change.Folders);
+            rebuilt.AddRange(folders.Snapshot());
             CollectionAssert.AreEqual(
                 rebuilt.SnapshotForSearchView().Select(group =>
-                    (group.Index, group.StableIdentity, group.ShareCount,
+                    (group.StableIdentity, group.ShareCount,
                         group.Representative.Files.Count)).ToArray(),
                 groups.Select(group =>
-                    (group.Index, group.StableIdentity, group.ShareCount,
+                    (group.StableIdentity, group.ShareCount,
                         group.Representative.Files.Count)).ToArray());
         }
 
@@ -2092,10 +2089,9 @@ namespace Tests.Unit
             var groupProjector = new IncrementalAlbumGroupProjector(query, search);
 
             groupProjector.ApplyChanges(folderProjector.AddRangeAndGetChanges([(response, track1)]));
-            var changes = folderProjector.AddRangeAndGetChanges([(response, track2)]);
-            groupProjector.ApplyChanges(changes);
+            groupProjector.ApplyChanges(folderProjector.AddRangeAndGetChanges([(response, track2)]));
 
-            var expected = SearchResultProjector.GroupAlbums(changes.Folders, query, search);
+            var expected = SearchResultProjector.GroupAlbums(folderProjector.Snapshot(), query, search);
             var actual = groupProjector.Snapshot();
 
             Assert.AreEqual(expected.Count, actual.Count);

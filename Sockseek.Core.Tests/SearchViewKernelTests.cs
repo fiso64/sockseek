@@ -1057,13 +1057,50 @@ public sealed class SearchViewKernelTests
             Input(7, "Peer-1", @"Special\ELO\Time\01. Track.flac", 900, SearchResultVisibility.Public)
                 with { Length = 240 },
         ];
+        AssertAlbumGroupsMatchRebuild(projection, settings, inputs, batchSize: 1);
+    }
+
+    [TestMethod]
+    [DataRow(1)]
+    [DataRow(2)]
+    [DataRow(3)]
+    public void AlbumGroupsDoNotDependOnArrivalOrder(int seed)
+    {
+        // Lengths near each other's tolerance chain folders into groups that split and
+        // merge as founders arrive; a file in a shared parent absorbs earlier folders.
+        var random = new Random(seed);
+        var files = new List<(string Peer, string Filename, int Length)>();
+        for (int folder = 0; folder < 70; folder++)
+        {
+            string peer = $"peer-{random.Next(40):D2}";
+            string path = $@"Music\{random.Next(4)}\Album {random.Next(6)}" + (random.Next(3) == 0 ? $@"\Part {random.Next(3)}" : "");
+            int length = 180 + random.Next(12), tracks = 1 + random.Next(3);
+            for (int track = 0; track < tracks; track++)
+                files.Add((peer, $@"{path}\{track + 1:D2}. Artist - Song {random.Next(2)}.flac", length + track * random.Next(2) * 20));
+        }
+        SearchProjectionInput[] inputs = files.OrderBy(_ => random.Next())
+            .Select((file, index) => Input(index + 1, file.Peer, file.Filename, 900,
+                random.Next(8) == 0 ? SearchResultVisibility.Locked : SearchResultVisibility.Public) with { Length = file.Length })
+            .ToArray();
+        AssertAlbumGroupsMatchRebuild(
+            new SearchViewProjectionDefinition(SearchViewProjectionKind.AlbumGroups, AlbumQuery: new AlbumQuery { Artist = "Artist" }),
+            new SearchSettings { NecessaryCond = new(), PreferredCond = new(), NecessaryFolderCond = new(), MinGroupShares = 2 },
+            inputs, batchSize: 5);
+    }
+
+    private static void AssertAlbumGroupsMatchRebuild(
+        SearchViewProjectionDefinition projection, SearchSettings settings,
+        IReadOnlyList<SearchProjectionInput> inputs, int batchSize)
+    {
         var incremental = new SearchViewKernel(projection, settings);
         var observedDirectories = new Dictionary<PeerDirectoryIdentity, SearchViewProjectedDirectory>();
         var observedGroups = new Dictionary<PeerDirectoryIdentity,
             SearchViewProjectedAlbumGroup>();
-        for (int count = 1; count <= inputs.Length; count++)
+        for (int count = 0; count < inputs.Count;)
         {
-            SearchViewKernelUpdate update = incremental.Apply([inputs[count - 1]], count, false);
+            SearchProjectionInput[] batch = inputs.Skip(count).Take(batchSize).ToArray();
+            count += batch.Length;
+            SearchViewKernelUpdate update = incremental.Apply(batch, count, false);
             foreach (PeerDirectoryIdentity removed in update.RemovedAlbumGroups!)
                 observedGroups.Remove(removed);
             foreach (SearchViewProjectedAlbumGroup changed in update.ChangedAlbumGroups!)
@@ -1091,7 +1128,7 @@ public sealed class SearchViewKernelTests
                 .Any(visibleIdentities.Contains));
         }
 
-        SearchViewKernelUpdate unchanged = incremental.Apply([], inputs.Length, true);
+        SearchViewKernelUpdate unchanged = incremental.Apply([], inputs.Count, true);
         Assert.AreEqual(0, unchanged.ChangedAlbumGroups!.Count);
         Assert.AreEqual(0, unchanged.RemovedAlbumGroups!.Count);
     }
@@ -1187,14 +1224,16 @@ public sealed class SearchViewKernelTests
         IReadOnlyList<SearchViewProjectedAlbumGroup> actual)
     {
         string[] expectedRows = expected
-            .OrderBy(group => group.Index)
+            .OrderBy(group => group.StableIdentity.Username, StringComparer.Ordinal)
+            .ThenBy(group => group.StableIdentity.FolderPath, StringComparer.Ordinal)
             .Select(group => $"{group.StableIdentity.Username}\0{group.StableIdentity.FolderPath}\0" +
                 $"{group.ShareCount}\0{group.SelectableOptionCount}\0" +
                 string.Join(',', group.Options.Select(folder =>
                     folder.Username + "|" + folder.FolderPath)))
             .ToArray();
         string[] actualRows = actual
-            .OrderBy(group => group.Index)
+            .OrderBy(group => group.StableIdentity.Username, StringComparer.Ordinal)
+            .ThenBy(group => group.StableIdentity.FolderPath, StringComparer.Ordinal)
             .Select(group => $"{group.StableIdentity.Username}\0{group.StableIdentity.FolderPath}\0" +
                 $"{group.ShareCount}\0{group.SelectableOptionCount}\0" +
                 string.Join(',', group.Options.Select(folder =>

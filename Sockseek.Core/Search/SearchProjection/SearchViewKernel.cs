@@ -183,8 +183,7 @@ public sealed class SearchViewKernel
     // file retain that sequence, even when its folder disappears or is absorbed.
     // Restoring directory links must not republish its immutable file facts.
     private readonly HashSet<long> publishedAlbumSequences = [];
-    private readonly Dictionary<int, SearchViewProjectedAlbumGroup> visibleAlbumGroups = [];
-    private readonly Dictionary<PeerDirectoryIdentity, int> visibleAlbumGroupIdentities = [];
+    private readonly Dictionary<PeerPathKey, SearchViewProjectedAlbumGroup> visibleAlbumGroups = [];
     private readonly HashSet<int> visibleTrackGroupIndexes = [];
     // A text filter also looks in retrieved folders. An album view shows those holding a match; a file
     // view lists the matching files, which the first Apply projects ahead of the results.
@@ -353,14 +352,13 @@ public sealed class SearchViewKernel
             {
                 AlbumFolderProjectionChanges albumChanges = albumFolderProjector!
                     .AddRangeAndGetChanges(fresh);
+                AlbumGroupChanges groupChanges = albumGroupProjector!.ApplyChanges(albumChanges);
                 // Touched roots retain their admission order. Group changes can
-                // also reveal/retire untouched folders when greedy buckets regroup.
-                var affectedFolders = albumChanges.Added.Concat(albumChanges.Updated)
-                    .Select(folder => new PeerPathKey(folder.Username, folder.FolderPath)).ToHashSet();
-                AlbumGroupsSearchViewChanges groupChanges = albumGroupProjector!
-                    .ApplyChangesForSearchView(albumChanges);
-                (changedAlbumGroups, removedAlbumGroups) = ApplyAlbumGroups(
-                    groupChanges.AffectedGroupIndexes, affectedFolders);
+                // also reveal/retire untouched folders when folders regroup.
+                var affectedFolders = albumChanges.Added.Concat(albumChanges.Updated).Concat(albumChanges.Removed)
+                    .Select(folder => new PeerPathKey(folder.Username, folder.FolderPath))
+                    .Concat(groupChanges.MovedFolders).ToHashSet();
+                (changedAlbumGroups, removedAlbumGroups) = ApplyAlbumGroups(groupChanges.Groups, affectedFolders);
                 (changedDirectories, removedDirectories) = ApplyVisibleAlbumGroupDirectories(affectedFolders);
                 changed = NewAlbumFiles(changedDirectories);
             }
@@ -702,7 +700,7 @@ public sealed class SearchViewKernel
         foreach (PeerPathKey key in affectedFolders)
         {
             if (albumGroupProjector!.FindFolderForSearchView(key) is { } current
-                && visibleAlbumGroups.ContainsKey(current.GroupIndex))
+                && visibleAlbumGroups.ContainsKey(current.Group))
             {
                 // A surviving root only appends immutable facts. Unchanged
                 // options need no directory rewrite when other peers arrive.
@@ -731,59 +729,34 @@ public sealed class SearchViewKernel
     private (
         IReadOnlyList<SearchViewProjectedAlbumGroup> Changed,
         IReadOnlyList<PeerDirectoryIdentity> Removed) ApplyAlbumGroups(
-        IReadOnlyList<int> affectedIndexes,
+        IReadOnlyCollection<PeerPathKey> affectedGroups,
         HashSet<PeerPathKey> affectedFolders)
     {
         var changed = new List<SearchViewProjectedAlbumGroup>();
         var removed = new List<PeerDirectoryIdentity>();
-        foreach (int index in affectedIndexes)
+        foreach (PeerPathKey key in affectedGroups)
         {
-            visibleAlbumGroups.TryGetValue(index, out var previous);
-            SearchViewProjectedAlbumGroup? group = albumGroupProjector!
-                .SnapshotGroupForSearchView(index);
+            visibleAlbumGroups.TryGetValue(key, out var previous);
+            SearchViewProjectedAlbumGroup? group = albumGroupProjector!.SnapshotGroupForSearchView(key);
             if (group != null && !MatchesAlbumGroup(group))
                 group = null;
-            if (previous != null)
-            {
-                foreach (AlbumFolder folder in previous.Options)
+            // A group that appears or disappears takes all its folders with it. In one
+            // that stays, only the folders that joined or left it are affected.
+            if ((previous == null) != (group == null))
+                foreach (AlbumFolder folder in (group ?? previous)!.Options)
                     affectedFolders.Add(new(folder.Username, folder.FolderPath));
-                visibleAlbumGroups.Remove(index);
-                int priorIdentityCount = visibleAlbumGroupIdentities[previous.StableIdentity];
-                if (priorIdentityCount == 1)
-                    visibleAlbumGroupIdentities.Remove(previous.StableIdentity);
-                else
-                    visibleAlbumGroupIdentities[previous.StableIdentity] = priorIdentityCount - 1;
-            }
             if (group == null)
             {
-                if (previous != null)
-                    removed.Add(previous.StableIdentity);
+                if (visibleAlbumGroups.Remove(key)) removed.Add(previous!.StableIdentity);
                 continue;
             }
-
-            foreach (AlbumFolder folder in group.Options)
-                affectedFolders.Add(new(folder.Username, folder.FolderPath));
             // Retain the immutable publication itself: its old membership is
-            // needed when a later change hides or regroups untouched options.
-            visibleAlbumGroups[index] = group;
-            visibleAlbumGroupIdentities[group.StableIdentity] =
-                visibleAlbumGroupIdentities.GetValueOrDefault(group.StableIdentity) + 1;
-            if (previous == null
-                || previous.StableIdentity != group.StableIdentity
-                || !SameAlbumGroupMembership(previous, group))
-            {
-                if (previous != null && previous.StableIdentity != group.StableIdentity)
-                    removed.Add(previous.StableIdentity);
+            // needed when a later change hides the group.
+            visibleAlbumGroups[key] = group;
+            if (previous == null || !SameAlbumGroupMembership(previous, group))
                 changed.Add(group);
-            }
         }
-        return (changed
-            .OrderByDescending(group => group.ShareCount)
-            .ThenBy(group => group.Index)
-            .ToArray(), removed
-            .Where(identity => !visibleAlbumGroupIdentities.ContainsKey(identity))
-            .Distinct()
-            .ToArray());
+        return (changed, removed);
     }
 
     private static bool SameAlbumGroupMembership(

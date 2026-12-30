@@ -108,7 +108,7 @@ public sealed class IncrementalAlbumFolderProjector
     public List<AlbumFolder> Snapshot()
     {
         RefreshDirtyRoots(null, null, null);
-        return OrderedFolders();
+        return orderedFolders.Select(entry => entry.Folder).ToList();
     }
 
     public AlbumFolderProjectionChanges GetChanges()
@@ -117,11 +117,7 @@ public sealed class IncrementalAlbumFolderProjector
         var updated = new List<AlbumFolder>();
         var removed = new List<AlbumFolder>();
         RefreshDirtyRoots(added, updated, removed);
-        return new AlbumFolderProjectionChanges(
-            OrderedFolders(),
-            added,
-            updated,
-            removed);
+        return new AlbumFolderProjectionChanges(added, updated, removed);
     }
 
     private void AddToBranch(PeerPathKey directory, EvaluatedAlbumProjectionInput input)
@@ -239,9 +235,6 @@ public sealed class IncrementalAlbumFolderProjector
         updated?.AddRange(updatedKeys.Select(key => orderEntries[key].Folder));
     }
 
-    private List<AlbumFolder> OrderedFolders()
-        => orderedFolders.Select(entry => entry.Folder).ToList();
-
     private int CompareOrdered(OrderedFolderEntry? x, OrderedFolderEntry? y)
     {
         if (ReferenceEquals(x, y))
@@ -251,12 +244,7 @@ public sealed class IncrementalAlbumFolderProjector
         if (y == null)
             return -1;
         if (sortMode == FolderSortMode.DeterministicUnranked)
-        {
-            int user = string.Compare(x.Key.Username, y.Key.Username, StringComparison.Ordinal);
-            return user != 0
-                ? user
-                : string.Compare(x.Key.RemotePath, y.Key.RemotePath, StringComparison.Ordinal);
-        }
+            return PeerPathKey.Order.Compare(x.Key, y.Key);
         return SearchRelevanceOrder.CompareFolders(x.Folder, y.Folder);
     }
 
@@ -276,10 +264,6 @@ public sealed class IncrementalAlbumFolderProjector
 }
 
 public sealed record AlbumFolderProjectionChanges(
-    IReadOnlyList<AlbumFolder> Folders,
     IReadOnlyList<AlbumFolder> Added,
     IReadOnlyList<AlbumFolder> Updated,
-    IReadOnlyList<AlbumFolder> Removed)
-{
-    public bool HasChanges => Added.Count > 0 || Updated.Count > 0 || Removed.Count > 0;
-}
+    IReadOnlyList<AlbumFolder> Removed);

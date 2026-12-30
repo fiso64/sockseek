@@ -180,16 +180,19 @@ public sealed partial class SearchViewSnapshot
             return result != 0 ? result : StringComparer.Ordinal.Compare(a.Ref, b.Ref);
         });
     internal static readonly IComparer<SearchViewTrackGroupPosition> TrackComparer =
-        Comparer<SearchViewTrackGroupPosition>.Create((a, b) => CompareGroup(a.ShareCount, a.Index, a.Ref, b.ShareCount, b.Index, b.Ref));
+        Comparer<SearchViewTrackGroupPosition>.Create((a, b) =>
+        {
+            int result = b.ShareCount.CompareTo(a.ShareCount);
+            if (result == 0) result = a.Index.CompareTo(b.Index);
+            return result != 0 ? result : StringComparer.Ordinal.Compare(a.Ref, b.Ref);
+        });
     internal static readonly IComparer<SearchViewAlbumGroupPosition> AlbumComparer =
-        Comparer<SearchViewAlbumGroupPosition>.Create((a, b) => CompareGroup(a.ShareCount, a.Index, a.Ref, b.ShareCount, b.Index, b.Ref));
-
-    internal static int CompareGroup(int aCount, int aIndex, string aRef, int bCount, int bIndex, string bRef)
-    {
-        int result = bCount.CompareTo(aCount);
-        if (result == 0) result = aIndex.CompareTo(bIndex);
-        return result != 0 ? result : StringComparer.Ordinal.Compare(aRef, bRef);
-    }
+        Comparer<SearchViewAlbumGroupPosition>.Create((a, b) =>
+        {
+            int result = b.ShareCount.CompareTo(a.ShareCount);
+            return result != 0 ? result
+                : PeerPathKey.Order.Compare(new(a.Username, a.FolderPath), new(b.Username, b.FolderPath));
+        });
 
     internal static ImmutableSortedSet<SearchViewDirectoryFilePosition> ChildSet() => ImmutableSortedSet.Create(ChildComparer);
     internal static ImmutableSortedSet<SearchViewFilePosition> FileSet(SearchViewSortOrder order)
@@ -400,7 +403,7 @@ public sealed partial class SearchViewSnapshot
     }
 
     internal static SearchViewAlbumGroup Album(SearchViewSnapshot snapshot, AlbumRow row)
-        => new(row.Ref, row.Index, row.Query, row.ShareCount, row.SelectableOptionCount, row.Options.Count, snapshot.Directories[row.Representative].Value);
+        => new(row.Ref, row.Query, row.ShareCount, row.SelectableOptionCount, row.Options.Count, snapshot.Directories[row.Representative].Value);
     public SearchViewAlbumGroupPage GetAlbumGroups(SearchViewAlbumGroupPosition? after, int limit, int initialFileLimit = 0, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();

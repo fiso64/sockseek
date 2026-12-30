@@ -821,9 +821,9 @@ describe('Search View request isolation', () => {
         return { revision: summary(id), items: id === 'old-view' ? [directory] : [], nextCursor: null };
       }
       override async retrieveSearchViewDirectory() { return jobSummary({ jobId: 'retrieval-job' }); }
-      override async getJob() {
+      override async getJobSummaries() {
         jobReads += 1;
-        return { summary: jobSummary({ jobId: 'retrieval-job', lifecycle: { lifecycleState: terminal ? 'Terminal' : 'Running', terminalOutcome: terminal ? 'Succeeded' : 'None' } }), payload: null, childCount: 0, sourceJobAvailable: false } as Schema<'JobDetailDto'>;
+        return [jobSummary({ jobId: 'retrieval-job', lifecycle: { lifecycleState: terminal ? 'Terminal' : 'Running', terminalOutcome: terminal ? 'Succeeded' : 'None' } })];
       }
       override async getSearchViewUpdate(id: string) { return { summary: { ...summary(id), filterText: 'other' }, hasNewRevision: false }; }
       override async createSearchView(_jobId: string, request: Parameters<DaemonApiClient['createSearchView']>[1]) {
@@ -905,10 +905,9 @@ describe('Search View request isolation', () => {
         return { revision: summary(id), items: id === 'old-view' ? [directorySummary('old-folder')] : [], nextCursor: null };
       }
       override async retrieveSearchViewDirectory() { return accepted.promise; }
-      override async getJob() {
+      override async getJobSummaries() {
         jobReads += 1;
-        return { summary: jobSummary({ jobId: 'retrieval-job', lifecycle: { lifecycleState: 'Terminal', terminalOutcome: 'Succeeded' } }),
-          payload: null, childCount: 0, sourceJobAvailable: false } as Schema<'JobDetailDto'>;
+        return [jobSummary({ jobId: 'retrieval-job', lifecycle: { lifecycleState: 'Terminal', terminalOutcome: 'Succeeded' } })];
       }
       override async getSearchViewUpdate(id: string) { return { summary: summary(id), hasNewRevision: false }; }
       override async createSearchView() { return summary('new-view'); }
@@ -941,9 +940,8 @@ describe('Search View request isolation', () => {
         starts += 1;
         return jobSummary({ jobId: 'retrieval-job' });
       }
-      override async getJob() {
-        return { summary: jobSummary({ jobId: 'retrieval-job', lifecycle: { lifecycleState: 'Running' } }),
-          payload: null, childCount: 0, sourceJobAvailable: false } as Schema<'JobDetailDto'>;
+      override async getJobSummaries() {
+        return [jobSummary({ jobId: 'retrieval-job', lifecycle: { lifecycleState: 'Running' } })];
       }
       override async getSearchViewUpdate(id: string) {
         return { summary: summary(id), hasNewRevision: false };
@@ -973,9 +971,8 @@ describe('Search View request isolation', () => {
         starts += 1;
         return accepted.promise;
       }
-      override async getJob() {
-        return { summary: jobSummary({ jobId: 'retrieval-job', lifecycle: { lifecycleState: 'Running' } }),
-          payload: null, childCount: 0, sourceJobAvailable: false } as Schema<'JobDetailDto'>;
+      override async getJobSummaries() {
+        return [jobSummary({ jobId: 'retrieval-job', lifecycle: { lifecycleState: 'Running' } })];
       }
       override async getSearchViewUpdate(id: string) {
         return { summary: summary(id), hasNewRevision: false };
@@ -1007,9 +1004,8 @@ describe('Search View request isolation', () => {
         requests.push(args);
         return requests.length === 1 ? accepted.promise : jobSummary({ jobId: 'retrieval-job' });
       }
-      override async getJob() {
-        return { summary: jobSummary({ jobId: 'retrieval-job', lifecycle: { lifecycleState: 'Running' } }),
-          payload: null, childCount: 0, sourceJobAvailable: false } as Schema<'JobDetailDto'>;
+      override async getJobSummaries() {
+        return [jobSummary({ jobId: 'retrieval-job', lifecycle: { lifecycleState: 'Running' } })];
       }
       override async getSearchViewUpdate(id: string) {
         return { summary: summary(id), hasNewRevision: false };
@@ -1044,10 +1040,9 @@ describe('Search View request isolation', () => {
         starts += 1;
         return starts === 1 ? previous.promise : jobSummary({ jobId: 'new-retrieval' });
       }
-      override async getJob() {
+      override async getJobSummaries() {
         jobReads += 1;
-        return { summary: jobSummary({ jobId: 'new-retrieval', lifecycle: { lifecycleState: 'Running' } }),
-          payload: null, childCount: 0, sourceJobAvailable: false } as Schema<'JobDetailDto'>;
+        return [jobSummary({ jobId: 'new-retrieval', lifecycle: { lifecycleState: 'Running' } })];
       }
       override async getSearchViewUpdate(id: string) {
         return { summary: summary(id), hasNewRevision: false };
@@ -1761,12 +1756,14 @@ describe('Search View request isolation', () => {
     }));
     directories[1]!.initialFiles = { items: [], nextCursor: 'more' };
     let failFirst = true;
+    const reads: string[][] = [];
     class Api extends DaemonApiClient {
       override async getSearchViewDirectories(id: string) { return { revision: summary(id), items: directories, nextCursor: null }; }
       override async retrieveSearchViewDirectory(_id: string, _revision: number, directory: Schema<'PeerDirectoryRefDto'>) { return jobSummary({ jobId: directory.ref }); }
-      override async getJob(id: string): Promise<Schema<'JobDetailDto'>> {
-        if (id === 'first' && failFirst) throw new Error('First status unavailable');
-        return { summary: jobSummary({ jobId: id, lifecycle: { lifecycleState: 'Terminal', terminalOutcome: 'Succeeded' } }), payload: null, childCount: 0, sourceJobAvailable: false };
+      override async getJobSummaries(ids: readonly string[]) {
+        reads.push([...ids]);
+        return ids.filter(id => id !== 'first' || !failFirst)
+          .map(id => jobSummary({ jobId: id, lifecycle: { lifecycleState: 'Terminal', terminalOutcome: 'Succeeded' } }));
       }
       override async getSearchViewUpdate(id: string) { return { summary: summary(id), hasNewRevision: false }; }
       override async getSearchViewDirectoryFiles(id: string, ref: string, _revision: number, _cursor?: string | null, limit = 0) {
@@ -1779,7 +1776,9 @@ describe('Search View request isolation', () => {
       await controller.open({ job: jobSummary({ jobId: 'search' }), view: summary('search'), draft: { ...emptySearchDraft, resultMode: 'generic' } });
       await controller.retrieveDirectory('first');
       await controller.retrieveDirectory('second');
-      expect(controller.current().retrievals.get('first')?.error?.message).toBe('First status unavailable');
+      // One request reads both, and the one it cannot answer for keeps its own error.
+      expect(reads).toEqual([['first'], ['first', 'second']]);
+      expect(controller.current().retrievals.get('first')).toMatchObject({ loading: true, error: expect.any(Error) });
       expect(controller.current().retrievals.get('second')).toEqual({ loading: false, error: null });
       expect(controller.current().directoryFiles.get('second')?.nextCursor).toBeNull();
       expect(controller.current().error).toBeNull();
@@ -1801,8 +1800,8 @@ describe('Search View request isolation', () => {
         if (requests.length === 1) throw new Error('Response lost');
         return jobSummary({ jobId: 'original-retrieval' });
       }
-      override async getJob() {
-        return { summary: jobSummary({ jobId: 'original-retrieval', lifecycle: { lifecycleState: 'Running' } }), payload: null, childCount: 0, sourceJobAvailable: false } as Schema<'JobDetailDto'>;
+      override async getJobSummaries() {
+        return [jobSummary({ jobId: 'original-retrieval', lifecycle: { lifecycleState: 'Running' } })];
       }
       override async getSearchViewUpdate(id: string) { return { summary: summary(id), hasNewRevision: false }; }
     }
@@ -1838,9 +1837,8 @@ describe('Search View request isolation', () => {
         revision = 2;
         return jobSummary({ jobId: 'second-job' });
       }
-      override async getJob(id: string) {
-        return { summary: jobSummary({ jobId: id, lifecycle: { lifecycleState: id === 'second-job' ? 'Terminal' : 'Running', terminalOutcome: id === 'second-job' ? 'Succeeded' : 'None' } }),
-          payload: null, childCount: 0, sourceJobAvailable: false } as Schema<'JobDetailDto'>;
+      override async getJobSummaries(ids: readonly string[]) {
+        return ids.map(id => jobSummary({ jobId: id, lifecycle: { lifecycleState: id === 'second-job' ? 'Terminal' : 'Running', terminalOutcome: id === 'second-job' ? 'Succeeded' : 'None' } }));
       }
       override async getSearchViewUpdate(id: string, requestedRevision: number) {
         return { summary: summary(id, revision), hasNewRevision: Number(requestedRevision) !== revision };

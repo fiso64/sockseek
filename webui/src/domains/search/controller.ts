@@ -13,6 +13,7 @@ import type {
 import { sameWireInteger, wireInteger } from '../../api/types';
 import { searchModeFamily, type SearchDraft } from './model';
 import { DaemonApiError } from '../../api/http';
+import { readJobSummaries } from '../jobs/detail-reads';
 import { SearchSelection, selectionCountKey,
   type GroupOption, type SearchSelectionState } from './selection';
 
@@ -471,30 +472,30 @@ export class SearchViewController {
     let refilter = false;
     this.refreshing = (async () => {
       const completed: string[] = [];
-      for (const [ref, jobId] of this.retrievalJobs) {
-        let job: Schema<'JobSummaryDto'>;
-        try {
-          job = (await this.api.getJob(jobId, updateRequest.signal)).summary;
-        } catch (error) {
-          if (this.stopped || generation !== this.generation || updateRequest.signal.aborted) return;
-          if (this.hasVisibleDirectory(ref)) {
-            this.state = { ...this.state, retrievals: new Map(this.state.retrievals).set(ref, { loading: true, error: asError(error) }) };
-            this.emit();
-          }
-          continue;
-        }
+      if (this.retrievalJobs.size) {
+        // Many folders can be retrieved at once: one read answers for all of them.
+        const reads = await readJobSummaries([...this.retrievalJobs.values()],
+          (ids, signal) => this.api.getJobSummaries(ids, signal), updateRequest.signal);
         if (this.stopped || generation !== this.generation || updateRequest.signal.aborted) return;
-        if (this.hasVisibleDirectory(ref))
-          this.state = { ...this.state, retrievals: new Map(this.state.retrievals).set(ref, { loading: true, error: null }) };
-        if (job.lifecycle.lifecycleState !== 'Terminal') continue;
-        const error = job.lifecycle.terminalOutcome === 'Succeeded' ? null : new Error(job.lifecycle.failureMessage ?? 'Folder retrieval failed.');
-        if (error) {
-          this.retrievalJobs.delete(ref);
-          if (this.hasVisibleDirectory(ref)) {
-            this.state = { ...this.state, retrievals: new Map(this.state.retrievals).set(ref, { loading: false, error }) };
-            this.emit();
-          }
-        } else completed.push(ref);
+        const retrievals = new Map(this.state.retrievals);
+        let hasError = false;
+        for (const [ref, jobId] of this.retrievalJobs) {
+          const read = reads.get(jobId);
+          // Accepted while the others were being read.
+          if (!read) continue;
+          const lifecycle = read.summary?.lifecycle;
+          const ended = lifecycle?.lifecycleState === 'Terminal';
+          const failed = ended && lifecycle.terminalOutcome !== 'Succeeded';
+          const error = failed ? new Error(lifecycle.failureMessage ?? 'Folder retrieval failed.')
+            : lifecycle ? null : read.error ?? new Error('The folder retrieval was not found.');
+          if (failed) this.retrievalJobs.delete(ref);
+          else if (ended) completed.push(ref);
+          if (!this.hasVisibleDirectory(ref)) continue;
+          retrievals.set(ref, { loading: !failed, error });
+          hasError ||= error !== null;
+        }
+        this.state = { ...this.state, retrievals };
+        if (hasError) this.emit();
       }
       const update = observed
         ? { summary: observed, hasNewRevision: !sameWireInteger(observed.revision, summary.revision) }
@@ -537,8 +538,9 @@ export class SearchViewController {
         if (!files || files.error || files.loading) continue;
         this.retrievalJobs.delete(ref);
         this.state = { ...this.state, retrievals: new Map(this.state.retrievals).set(ref, { loading: false, error: null }) };
-        this.emit();
       }
+      // Once for all of them: each redraws the results.
+      if (completed.length) this.emit();
     })().catch((error: unknown) => {
       if (!this.stopped && generation === this.generation && !updateRequest.signal.aborted) {
         const previousSummaryError = this.summaryError;

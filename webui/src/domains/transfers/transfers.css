@@ -53,6 +53,7 @@
   .transfer-peer-list .transfer-files > .folder-file-row {
     content-visibility: auto;
     contain-intrinsic-block-size: 0px;
+    overflow-clip-margin: var(--render-ahead);
   }
 }
 

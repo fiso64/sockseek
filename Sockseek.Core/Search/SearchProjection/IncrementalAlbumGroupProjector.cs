@@ -1,13 +1,12 @@
 using Sockseek.Api;
-using System.Collections.Concurrent;
 using Sockseek.Core.Jobs;
 using Sockseek.Core.Models;
 using Sockseek.Core.Settings;
 
 namespace Sockseek.Core.Services;
 
+/// <param name="StableIdentity">The folder that founded the group, which no other group shares.</param>
 public sealed record SearchViewProjectedAlbumGroup(
-    int Index,
     PeerDirectoryIdentity StableIdentity,
     AlbumQuery Query,
     int ShareCount,
@@ -15,21 +14,25 @@ public sealed record SearchViewProjectedAlbumGroup(
     AlbumFolder Representative,
     IReadOnlyList<AlbumFolder> Options);
 
-public sealed record AlbumGroupsSearchViewChanges(
-    IReadOnlyList<int> AffectedGroupIndexes);
+/// <param name="Groups">Founders of the groups whose folders changed, including groups that are gone.</param>
+/// <param name="MovedFolders">Folders that were taken out of a group, wherever they are now.</param>
+internal sealed record AlbumGroupChanges(HashSet<PeerPathKey> Groups, HashSet<PeerPathKey> MovedFolders);
 
+/// <summary>
+/// Groups folders that hold the same album. Folders are taken by username and
+/// path: each joins the first group whose founder it matches, or else founds one.
+/// The groups depend only on the folders, not on the order they arrive in, and
+/// an arrival reconsiders only the folders it can move.
+/// </summary>
 public sealed class IncrementalAlbumGroupProjector
 {
     private readonly AlbumQuery query;
     private readonly SearchSettings search;
     private readonly int maxDiff;
-    private readonly Dictionary<int, Dictionary<int, List<AlbumGroupsBucket>>> byTrackCountAndFirstLength = [];
-    private readonly Dictionary<AlbumFolder, SongQuery?> representativeQueries = [];
-    private readonly Dictionary<PeerPathKey, int> folderOrder = [];
-    private readonly Dictionary<PeerPathKey, AlbumGroupsBucket> bucketByFolder = [];
-    private readonly List<AlbumGroupsBucket> buckets = [];
-    private readonly HashSet<PeerPathKey> seenFolders = [];
-    private List<AlbumFolder> orderedFolders = [];
+    private readonly Dictionary<PeerPathKey, Member> members = [];
+    private readonly Dictionary<PeerPathKey, Group> groups = [];
+    private readonly Dictionary<(int TrackCount, int LengthBand), List<Group>> groupsByLength = [];
+    private readonly SortedSet<PeerPathKey> unplaced = new(PeerPathKey.Order);
 
     public IncrementalAlbumGroupProjector(AlbumQuery query, SearchSettings search)
     {
@@ -38,416 +41,238 @@ public sealed class IncrementalAlbumGroupProjector
         maxDiff = search.GroupLengthTol;
     }
 
-    public int Count => seenFolders.Count;
-
-    public void Clear()
+    public void AddRange(IEnumerable<AlbumFolder> albums)
     {
-        byTrackCountAndFirstLength.Clear();
-        representativeQueries.Clear();
-        folderOrder.Clear();
-        bucketByFolder.Clear();
-        buckets.Clear();
-        seenFolders.Clear();
-        orderedFolders.Clear();
+        foreach (AlbumFolder folder in albums)
+        {
+            var member = new Member(folder);
+            if (members.TryAdd(member.Key, member)) unplaced.Add(member.Key);
+        }
+        PlaceFolders(new([], []));
     }
 
-    public int AddRange(IEnumerable<AlbumFolder> albums)
+    internal AlbumGroupChanges ApplyChanges(AlbumFolderProjectionChanges folders)
     {
-        int added = 0;
-        foreach (var folder in albums)
+        var changes = new AlbumGroupChanges([], []);
+        foreach (AlbumFolder folder in folders.Removed)
+            if (members.Remove(new(folder.Username, folder.FolderPath), out Member? removed))
+            {
+                Detach(removed, changes);
+                unplaced.Remove(removed.Key);
+            }
+        foreach (AlbumFolder folder in folders.Added.Concat(folders.Updated))
         {
-            var key = new PeerPathKey(folder.Username, folder.FolderPath);
-            if (!seenFolders.Add(key))
-                continue;
-
-            folderOrder[key] = orderedFolders.Count;
-            orderedFolders.Add(folder);
-            Add(folder);
-            added++;
+            var member = new Member(folder);
+            if (members.TryGetValue(member.Key, out Member? previous))
+            {
+                if (previous.Group is { } group && previous.IsGroupedLike(member))
+                {
+                    group.Remove(previous);
+                    previous.Folder = folder;
+                    group.Add(previous);
+                    changes.Groups.Add(group.Key);
+                    continue;
+                }
+                Detach(previous, changes);
+            }
+            members[member.Key] = member;
+            unplaced.Add(member.Key);
         }
-
-        return added;
+        PlaceFolders(changes);
+        return changes;
     }
-
-    public int ApplyChanges(AlbumFolderProjectionChanges changes)
-        => ApplyChanges(changes, null);
-
-    public AlbumGroupsSearchViewChanges ApplyChangesForSearchView(
-        AlbumFolderProjectionChanges changes)
-    {
-        var affected = new HashSet<int>();
-        ApplyChanges(changes, affected);
-        return new(affected.Order().ToArray());
-    }
-
-    private int ApplyChanges(
-        AlbumFolderProjectionChanges changes,
-        HashSet<int>? affected)
-    {
-        if (!changes.HasChanges)
-            return 0;
-
-        if (TryApplyStableUpdates(changes, affected, out int updated))
-            return updated;
-
-        int boundary = FindStablePrefixBoundary(changes);
-        for (int index = orderedFolders.Count - 1; index >= boundary; index--)
-        {
-            int? removedIndex = Remove(orderedFolders[index]);
-            if (removedIndex.HasValue)
-                affected?.Add(removedIndex.Value);
-        }
-        RemoveEmptySuffixBuckets();
-
-        orderedFolders = changes.Folders.Take(boundary).ToList();
-        UpdateFolderOrder(changes.Folders);
-        int processed = 0;
-        for (int index = boundary; index < changes.Folders.Count; index++)
-        {
-            AlbumFolder folder = changes.Folders[index];
-            PeerPathKey key = FolderKey(folder);
-            if (!seenFolders.Add(key))
-                continue;
-            orderedFolders.Add(folder);
-            int? addedIndex = Add(folder);
-            if (addedIndex.HasValue)
-                affected?.Add(addedIndex.Value);
-            processed++;
-        }
-        return processed;
-    }
-
-    private bool TryApplyStableUpdates(
-        AlbumFolderProjectionChanges changes,
-        HashSet<int>? affected,
-        out int processed)
-    {
-        processed = 0;
-        if (changes.Added.Count != 0 || changes.Removed.Count != 0
-            || changes.Updated.Count == 0
-            || changes.Folders.Count != orderedFolders.Count)
-            return false;
-
-        // A changed folder can define a bucket for every later folder. Only
-        // replace options in place when the complete input order and all
-        // matching identities are unchanged; otherwise replay the suffix.
-        for (int index = 0; index < orderedFolders.Count; index++)
-            if (FolderKey(orderedFolders[index]) != FolderKey(changes.Folders[index]))
-                return false;
-        foreach (AlbumFolder folder in changes.Updated)
-        {
-            PeerPathKey key = FolderKey(folder);
-            if (!folderOrder.TryGetValue(key, out int index)
-                || !bucketByFolder.ContainsKey(key)
-                || !GetSearchSortedAudioLengths(orderedFolders[index]).Span
-                    .SequenceEqual(GetSearchSortedAudioLengths(folder).Span)
-                || !StringComparer.Ordinal.Equals(
-                    RepresentativeAudioFilename(orderedFolders[index]),
-                    RepresentativeAudioFilename(folder)))
-                return false;
-        }
-
-        foreach (AlbumFolder folder in changes.Updated)
-        {
-            PeerPathKey key = FolderKey(folder);
-            int index = folderOrder[key];
-            AlbumFolder oldFolder = orderedFolders[index];
-            AlbumGroupsBucket bucket = bucketByFolder[key];
-            if (bucket.RemoveVersion(key) == null)
-                throw new InvalidDataException("An updated album folder is missing from its group bucket.");
-            representativeQueries.Remove(oldFolder);
-            bucket.AddVersion(folder);
-            orderedFolders[index] = folder;
-            affected?.Add(bucket.Index);
-            processed++;
-        }
-        return true;
-    }
-
-    public void Reset(IEnumerable<AlbumFolder> albums)
-    {
-        var albumList = albums as IReadOnlyList<AlbumFolder> ?? albums.ToList();
-        Clear();
-        UpdateFolderOrder(albumList);
-        foreach (AlbumFolder folder in albumList)
-        {
-            PeerPathKey key = FolderKey(folder);
-            if (!seenFolders.Add(key))
-                continue;
-            orderedFolders.Add(folder);
-            Add(folder);
-        }
-    }
-
-    internal void ResetBatch(IEnumerable<AlbumFolder> albums)
-        => Reset(albums);
 
     public List<AlbumJob> Snapshot()
-        => buckets
-            .Where(x => x.UserCount >= search.EffectiveMinGroupShares)
-            .OrderByDescending(x => x.UserCount)
-            .ThenBy(x => x.Index)
-            .Select(x => SearchResultProjector.CreateAlbumGroupJob(query, x.Versions.ToList()))
+        => SharedGroups()
+            .Select(group => SearchResultProjector.CreateAlbumGroupJob(query, group.Versions.ToList()))
             .ToList();
 
     public List<SearchViewProjectedAlbumGroup> SnapshotForSearchView()
-        => buckets
-            .Where(bucket => bucket.UserCount >= search.EffectiveMinGroupShares)
-            .OrderByDescending(bucket => bucket.UserCount)
-            .ThenBy(bucket => bucket.Index)
-            .Select(ProjectGroup)
-            .ToList();
+        => SharedGroups().Select(ProjectGroup).ToList();
 
-    internal SearchViewProjectedAlbumGroup? SnapshotGroupForSearchView(int index)
-        => index < buckets.Count && buckets[index].UserCount >= search.EffectiveMinGroupShares
-            ? ProjectGroup(buckets[index])
+    internal SearchViewProjectedAlbumGroup? SnapshotGroupForSearchView(PeerPathKey founder)
+        => groups.TryGetValue(founder, out Group? group) && group.UserCount >= search.EffectiveMinGroupShares
+            ? ProjectGroup(group)
             : null;
 
-    internal (AlbumFolder Folder, int GroupIndex)? FindFolderForSearchView(PeerPathKey key)
-        => bucketByFolder.TryGetValue(key, out var bucket)
-            ? (orderedFolders[folderOrder[key]], bucket.Index)
+    internal (AlbumFolder Folder, PeerPathKey Group)? FindFolderForSearchView(PeerPathKey key)
+        => members.TryGetValue(key, out Member? member) && member.Group is { } group
+            ? (member.Folder, group.Key)
             : null;
 
-    private SearchViewProjectedAlbumGroup ProjectGroup(AlbumGroupsBucket bucket)
+    private IEnumerable<Group> SharedGroups()
+        => groups.Values
+            .Where(group => group.UserCount >= search.EffectiveMinGroupShares)
+            .OrderByDescending(group => group.UserCount)
+            .ThenBy(group => group.Key, PeerPathKey.Order);
+
+    private SearchViewProjectedAlbumGroup ProjectGroup(Group group)
     {
-        IReadOnlyList<AlbumFolder> options = bucket.Versions.ToArray();
+        IReadOnlyList<AlbumFolder> options = group.Versions.ToArray();
         AlbumFolder representative = options[0];
-        string? itemName = string.IsNullOrWhiteSpace(representative.FolderPath)
-            ? null
-            : Utils.GetBaseNameSlsk(representative.FolderPath);
-        AlbumQuery groupQuery = itemName == null
+        AlbumQuery groupQuery = string.IsNullOrWhiteSpace(representative.FolderPath)
             ? new AlbumQuery(query)
-            : new AlbumQuery(query) { Album = itemName };
+            : new AlbumQuery(query) { Album = Utils.GetBaseNameSlsk(representative.FolderPath) };
         return new SearchViewProjectedAlbumGroup(
-            bucket.Index,
-            bucket.RepresentativeFolder.DirectoryIdentity,
+            group.Founder.Folder.DirectoryIdentity,
             groupQuery,
-            bucket.UserCount,
-            bucket.SelectableOptionCount,
+            group.UserCount,
+            group.SelectableOptionCount,
             representative,
             options);
     }
 
-    private int? Add(AlbumFolder folder)
+    // Placing a folder can only move folders that come after it, so taking the
+    // unplaced ones in order places each of them once.
+    private void PlaceFolders(AlbumGroupChanges changes)
     {
-        var lengths = GetSearchSortedAudioLengths(folder);
-        var sortedLengths = lengths.Span;
-        if (sortedLengths.Length == 0)
-            return null;
-
-        if (!byTrackCountAndFirstLength.TryGetValue(sortedLengths.Length, out var byFirstLength))
+        while (unplaced.Count > 0)
         {
-            byFirstLength = [];
-            byTrackCountAndFirstLength.Add(sortedLengths.Length, byFirstLength);
-        }
+            PeerPathKey key = unplaced.Min;
+            unplaced.Remove(key);
+            Member member = members[key];
+            // Without audio there is nothing to compare.
+            if (member.Lengths.IsEmpty) continue;
 
-        AlbumGroupsBucket? matchingBucket = null;
-        int firstLengthBand = LengthBand(sortedLengths[0]);
-        for (int bandOffset = -1; bandOffset <= 1; bandOffset++)
-        {
-            if (!byFirstLength.TryGetValue(firstLengthBand + bandOffset, out var candidates))
-                continue;
-
-            for (int i = 0; i < candidates.Count; i++)
+            Group? match = null;
+            foreach (Group group in GroupsNear(member, bands: 1))
+                if (PeerPathKey.Order.Compare(group.Key, match?.Key ?? key) < 0 && Matches(group.Founder, member))
+                    match = group;
+            if (match == null)
             {
-                var bucket = candidates[i];
-                var candidateLengths = bucket.Lengths.Span;
-                if (!Searcher.AlbumLengthsAreSimilar(sortedLengths, candidateLengths, maxDiff))
-                    continue;
-
-                // Single tracks and uniform-length previews have no distinctive
-                // running order. Require corroborating artist/title information.
-                if ((sortedLengths[0] == sortedLengths[^1] || candidateLengths[0] == candidateLengths[^1])
-                    && !RepresentativeTracksMatch(bucket.RepresentativeFolder, folder))
-                    continue;
-
-                if (matchingBucket == null || bucket.Index < matchingBucket.Index)
-                    matchingBucket = bucket;
+                // Later folders that match the new founder leave the later group they were in.
+                // Those are within the tolerance of their own founder, so up to two bands away.
+                foreach (Group later in GroupsNear(member, bands: 2).Where(group => PeerPathKey.Order.Compare(group.Key, key) > 0).ToArray())
+                    foreach (Member other in later.Members.Where(other => Matches(member, other)).ToArray())
+                        Detach(other, changes);
+                match = new Group(member);
+                groups.Add(key, match);
+                if (!groupsByLength.TryGetValue(LengthKey(member), out var sameLength))
+                    groupsByLength.Add(LengthKey(member), sameLength = []);
+                sameLength.Add(match);
             }
+            match.Add(member);
+            changes.Groups.Add(match.Key);
         }
+    }
 
-        if (matchingBucket != null)
+    // A group ends with its founder: the folders left in it are placed again.
+    private void Detach(Member member, AlbumGroupChanges changes)
+    {
+        if (member.Group is not { } group) return;
+        changes.Groups.Add(group.Key);
+        Member[] leaving = [member];
+        if (ReferenceEquals(group.Founder, member))
         {
-            matchingBucket.AddVersion(folder);
-            bucketByFolder[FolderKey(folder)] = matchingBucket;
-            return matchingBucket.Index;
+            leaving = group.Members.ToArray();
+            groups.Remove(group.Key);
+            List<Group> sameLength = groupsByLength[LengthKey(member)];
+            sameLength.Remove(group);
+            if (sameLength.Count == 0) groupsByLength.Remove(LengthKey(member));
         }
-
-        var newBucket = new AlbumGroupsBucket(buckets.Count, lengths, folder);
-        buckets.Add(newBucket);
-        if (!byFirstLength.TryGetValue(firstLengthBand, out var byLength))
+        foreach (Member other in leaving)
         {
-            byLength = [];
-            byFirstLength.Add(firstLengthBand, byLength);
-        }
-
-        byLength.Add(newBucket);
-        bucketByFolder[FolderKey(folder)] = newBucket;
-        return newBucket.Index;
-    }
-
-    private int FindStablePrefixBoundary(AlbumFolderProjectionChanges changes)
-    {
-        var changed = changes.Added
-            .Concat(changes.Updated)
-            .Concat(changes.Removed)
-            .Select(FolderKey)
-            .ToHashSet();
-        int common = Math.Min(orderedFolders.Count, changes.Folders.Count);
-        for (int index = 0; index < common; index++)
-        {
-            PeerPathKey oldKey = FolderKey(orderedFolders[index]);
-            PeerPathKey newKey = FolderKey(changes.Folders[index]);
-            if (oldKey != newKey || changed.Contains(oldKey))
-                return index;
-        }
-        return common;
-    }
-
-    private int? Remove(AlbumFolder folder)
-    {
-        PeerPathKey key = FolderKey(folder);
-        seenFolders.Remove(key);
-        representativeQueries.Remove(folder);
-        if (!bucketByFolder.Remove(key, out AlbumGroupsBucket? bucket))
-            return null;
-        AlbumFolder? removed = bucket.RemoveVersion(key);
-        if (removed != null && !ReferenceEquals(removed, folder))
-            representativeQueries.Remove(removed);
-        return bucket.Index;
-    }
-
-    private void RemoveEmptySuffixBuckets()
-    {
-        while (buckets.Count > 0 && buckets[^1].Versions.Count == 0)
-        {
-            AlbumGroupsBucket bucket = buckets[^1];
-            buckets.RemoveAt(buckets.Count - 1);
-            int firstLengthBand = LengthBand(bucket.Lengths.Span[0]);
-            Dictionary<int, List<AlbumGroupsBucket>> byFirstLength =
-                byTrackCountAndFirstLength[bucket.Lengths.Length];
-            List<AlbumGroupsBucket> band = byFirstLength[firstLengthBand];
-            band.Remove(bucket);
-            if (band.Count == 0)
-                byFirstLength.Remove(firstLengthBand);
-            if (byFirstLength.Count == 0)
-                byTrackCountAndFirstLength.Remove(bucket.Lengths.Length);
+            group.Remove(other);
+            changes.MovedFolders.Add(other.Key);
+            // Unless the folder itself is gone or replaced.
+            if (members.TryGetValue(other.Key, out Member? current) && ReferenceEquals(current, other))
+                unplaced.Add(other.Key);
         }
     }
 
-    private void UpdateFolderOrder(IEnumerable<AlbumFolder> folders)
+    // Folders within the tolerance of each other start in the same or a neighbouring band.
+    private IEnumerable<Group> GroupsNear(Member member, int bands)
     {
-        folderOrder.Clear();
-        int index = 0;
-        foreach (var folder in folders)
-            folderOrder[FolderKey(folder)] = index++;
+        var (trackCount, band) = LengthKey(member);
+        for (int offset = -bands; offset <= bands; offset++)
+            if (groupsByLength.TryGetValue((trackCount, band + offset), out var near))
+                foreach (Group group in near)
+                    yield return group;
     }
 
-    private static PeerPathKey FolderKey(AlbumFolder folder)
-        => new(folder.Username, folder.FolderPath);
+    private (int TrackCount, int LengthBand) LengthKey(Member member)
+        => (member.Lengths.Length, (int)Math.Floor(member.Lengths.Span[0] / (double)Math.Max(1L, (long)maxDiff + 1)));
 
-    private int LengthBand(int length)
+    private bool Matches(Member founder, Member member)
     {
-        long bandSize = Math.Max(1L, (long)maxDiff + 1);
-        return (int)Math.Floor(length / (double)bandSize);
+        ReadOnlySpan<int> a = founder.Lengths.Span, b = member.Lengths.Span;
+        // Single tracks and uniform-length previews have no distinctive
+        // running order. Require corroborating artist/title information.
+        return Searcher.AlbumLengthsAreSimilar(a, b, maxDiff)
+            && (a[0] != a[^1] && b[0] != b[^1] || RepresentativeTracksMatch(founder.TrackQuery, member.TrackQuery));
     }
 
-    private static ReadOnlyMemory<int> GetSearchSortedAudioLengths(AlbumFolder folder)
-        => folder.HasSearchMetadata
+    private static bool RepresentativeTracksMatch(SongQuery? a, SongQuery? b)
+        => a == null || b == null
+            || (b.Artist.ContainsIgnoreCase(a.Artist) || a.Artist.ContainsIgnoreCase(b.Artist))
+                && (b.Title.ContainsIgnoreCase(a.Title) || a.Title.ContainsIgnoreCase(b.Title));
+
+    /// <summary>A folder, with the facts its group is decided by.</summary>
+    private sealed class Member(AlbumFolder folder)
+    {
+        private readonly string? representativeFilename = folder.HasSearchMetadata
+            ? folder.SearchRepresentativeAudioFilename
+            : folder.Files.FirstOrDefault(file => !file.IsNotAudio)?.Filename;
+        private SongQuery? trackQuery;
+
+        public PeerPathKey Key { get; } = new(folder.Username, folder.FolderPath);
+        public AlbumFolder Folder { get; set; } = folder;
+        public Group? Group { get; set; }
+        public ReadOnlyMemory<int> Lengths { get; } = folder.HasSearchMetadata
             ? folder.SortedAudioLengths
             : folder.Files
-                .Where(f => !f.IsNotAudio)
-                .Select(f => f.Candidate.Length ?? -1)
-                .OrderBy(x => x)
+                .Where(file => !file.IsNotAudio)
+                .Select(file => file.Candidate.Length ?? -1)
+                .Order()
                 .ToArray();
+        public SongQuery? TrackQuery => representativeFilename == null ? null
+            : trackQuery ??= Searcher.InferSongQuery(representativeFilename, new SongQuery());
 
-    private bool RepresentativeTracksMatch(AlbumFolder a, AlbumFolder b)
-    {
-        SongQuery? q1 = RepresentativeAudioQuery(a);
-        SongQuery? q2 = RepresentativeAudioQuery(b);
-        if (q1 == null || q2 == null)
-            return true;
-
-        return (q2.Artist.ContainsIgnoreCase(q1.Artist) || q1.Artist.ContainsIgnoreCase(q2.Artist))
-            && (q2.Title.ContainsIgnoreCase(q1.Title) || q1.Title.ContainsIgnoreCase(q2.Title));
+        public bool IsGroupedLike(Member other)
+            => representativeFilename == other.representativeFilename && Lengths.Span.SequenceEqual(other.Lengths.Span);
     }
 
-    private SongQuery? RepresentativeAudioQuery(AlbumFolder folder)
+    private sealed class Group(Member founder)
     {
-        if (representativeQueries.TryGetValue(folder, out var query))
-            return query;
+        private static readonly Comparer<Member> RelevanceOrder =
+            Comparer<Member>.Create((x, y) => SearchRelevanceOrder.CompareFolders(x.Folder, y.Folder));
 
-        string? filename = RepresentativeAudioFilename(folder);
-        query = filename == null
-            ? null
-            : Searcher.InferSongQuery(filename, new SongQuery());
-        representativeQueries.Add(folder, query);
-        return query;
-    }
-
-    private static string? RepresentativeAudioFilename(AlbumFolder folder)
-        => folder.HasSearchMetadata
-            ? folder.SearchRepresentativeAudioFilename
-            : folder.Files.FirstOrDefault(f => !f.IsNotAudio)?.Filename;
-
-    private sealed class AlbumGroupsBucket
-    {
-        public int Index { get; }
-        public ReadOnlyMemory<int> Lengths { get; }
-        public List<AlbumFolder> Versions { get; }
-        public AlbumFolder RepresentativeFolder { get; }
+        private readonly List<Member> members = [];
         private readonly Dictionary<string, int> userCounts = new(StringComparer.Ordinal);
-        public int UserCount => userCounts.Count;
         private long? selectableOptionCount;
+
+        public Member Founder => founder;
+        public PeerPathKey Key => founder.Key;
+        public IReadOnlyList<Member> Members => members;
+        public IEnumerable<AlbumFolder> Versions => members.Select(member => member.Folder);
+        public int UserCount => userCounts.Count;
         // Automatic execution can keep candidate files lazy. Count only when a
         // result view asks, then maintain the count alongside membership.
         public long SelectableOptionCount => selectableOptionCount ??= Versions.LongCount(HasPublicFile);
+
+        public void Add(Member member)
+        {
+            int index = members.BinarySearch(member, RelevanceOrder);
+            members.Insert(index < 0 ? ~index : index, member);
+            member.Group = this;
+            if (selectableOptionCount != null && HasPublicFile(member.Folder)) selectableOptionCount++;
+            userCounts[member.Key.Username] = userCounts.GetValueOrDefault(member.Key.Username) + 1;
+        }
+
+        public void Remove(Member member)
+        {
+            int index = members.BinarySearch(member, RelevanceOrder);
+            if (index < 0) throw new InvalidDataException("An album folder is missing from its group.");
+            members.RemoveAt(index);
+            member.Group = null;
+            if (selectableOptionCount != null && HasPublicFile(member.Folder)) selectableOptionCount--;
+            if (--userCounts[member.Key.Username] == 0) userCounts.Remove(member.Key.Username);
+        }
 
         private static bool HasPublicFile(AlbumFolder folder)
             => folder.ProjectionFiles is { } projected
                 ? projected.Any(file => file.Input.Visibility != SearchResultVisibility.Locked)
                 // Explicitly constructed/browsed folders already own candidate files.
                 : folder.Files.Any(file => file.Candidate.Visibility != SearchResultVisibility.Locked);
-
-        private static readonly Comparer<AlbumFolder> FolderOrder = Comparer<AlbumFolder>.Create(SearchRelevanceOrder.CompareFolders);
-
-        public AlbumGroupsBucket(int index, ReadOnlyMemory<int> lengths, AlbumFolder folder)
-        {
-            Index = index;
-            Lengths = lengths;
-            Versions = [folder];
-            RepresentativeFolder = folder;
-            userCounts.Add(folder.Username, 1);
-        }
-
-        public void AddVersion(AlbumFolder folder)
-        {
-            int index = Versions.BinarySearch(folder, FolderOrder);
-            if (index < 0)
-                index = ~index;
-            Versions.Insert(index, folder);
-            if (selectableOptionCount != null && HasPublicFile(folder)) selectableOptionCount++;
-            userCounts[folder.Username] = userCounts.TryGetValue(
-                folder.Username,
-                out int count)
-                ? checked(count + 1)
-                : 1;
-        }
-
-        public AlbumFolder? RemoveVersion(PeerPathKey key)
-        {
-            int index = Versions.FindIndex(folder => FolderKey(folder) == key);
-            if (index < 0)
-                return null;
-            AlbumFolder removed = Versions[index];
-            Versions.RemoveAt(index);
-            if (selectableOptionCount != null && HasPublicFile(removed)) selectableOptionCount--;
-            int count = userCounts[removed.Username] - 1;
-            if (count == 0)
-                userCounts.Remove(removed.Username);
-            else
-                userCounts[removed.Username] = count;
-            return removed;
-        }
     }
 }

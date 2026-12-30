@@ -255,16 +255,17 @@ public sealed record SearchViewTrackGroupOptionPage(
 
 public sealed record SearchViewAlbumGroup(
     string Ref,
-    int Index,
     AlbumQuery Query,
     int ShareCount,
     long SelectableOptionCount,
     long OptionCount,
     SearchViewDirectory Representative);
 
+// Equally shared groups are ordered by the folder that founded them.
 public sealed record SearchViewAlbumGroupPosition(
     int ShareCount,
-    int Index,
+    string Username,
+    string FolderPath,
     string Ref);
 
 public sealed record SearchViewAlbumGroupPage(
@@ -342,6 +343,8 @@ public sealed partial class SearchViewCache(TimeProvider? timeProvider = null)
         internal readonly Lock Gate = new();
         internal readonly TimeSpan Retention = retention;
         internal SearchViewInfo Summary = summary;
+        // A changed group names all its folders again, though few of them are new.
+        internal readonly Dictionary<(string Username, string FolderPath), string> GroupedFolderRefs = [];
         internal int Observers;
         internal DateTimeOffset ExpiresAt(DateTimeOffset now) =>
             Observers > 0 ? now + Retention : Summary.ExpiresAtUtc;
@@ -364,7 +367,7 @@ public sealed partial class SearchViewCache(TimeProvider? timeProvider = null)
         public ImmutableSortedSet<SearchViewFilePosition> Options { get; } = options;
         public FileTally OptionFiles { get; } = optionFiles;
     }
-    internal sealed record AlbumRow(string Ref, int Index, AlbumQuery Query, int ShareCount,
+    internal sealed record AlbumRow(string Ref, PeerDirectoryIdentity Founder, AlbumQuery Query, int ShareCount,
         long SelectableOptionCount, string Representative, AlbumOptions Options);
 
     /// <summary>
@@ -642,11 +645,16 @@ public sealed partial class SearchViewCache(TimeProvider? timeProvider = null)
                 string key = AlbumRef(summary.SourceJobId, group.StableIdentity);
                 var old = next.Albums.GetValueOrDefault(key) ?? next.HiddenAlbums.GetValueOrDefault(key);
                 next.HiddenAlbums = next.HiddenAlbums.Remove(key);
-                var options = new AlbumOptions(group.Options.Select(folder => DirectoryRef(summary.SourceJobId, folder.DirectoryIdentity)).ToArray());
-                foreach (string option in options) AddParent(next, option, key);
-                next.Albums = next.Albums.SetItem(key, new(key, group.Index,
-                    old?.Query ?? group.Query, group.ShareCount, group.SelectableOptionCount,
-                    DirectoryRef(summary.SourceJobId, group.Representative.DirectoryIdentity), options));
+                var options = new AlbumOptions(group.Options.Select(folder =>
+                {
+                    ref string? option = ref CollectionsMarshal.GetValueRefOrAddDefault(
+                        view.GroupedFolderRefs, (folder.Username, folder.FolderPath), out _);
+                    return option ??= DirectoryRef(summary.SourceJobId, folder.DirectoryIdentity);
+                }).ToArray());
+                foreach (string option in options)
+                    if (old?.Options.Contains(option) != true) AddParent(next, option, key);
+                next.Albums = next.Albums.SetItem(key, new(key, group.StableIdentity,
+                    old?.Query ?? group.Query, group.ShareCount, group.SelectableOptionCount, options[0], options));
                 changedAlbums.Add(key);
             }
             foreach (var identity in update.RemovedAlbumGroups ?? [])
@@ -765,8 +773,8 @@ public sealed partial class SearchViewCache(TimeProvider? timeProvider = null)
             albums.UnionWith(next.Parents.GetValueOrDefault(key) ?? []);
         foreach (string key in albums)
         {
-            if (before.Albums.TryGetValue(key, out var old)) next.AlbumIndex = next.AlbumIndex.Remove(new(old.ShareCount, old.Index, key));
-            if (next.Albums.TryGetValue(key, out var row)) next.AlbumIndex = next.AlbumIndex.Add(new(row.ShareCount, row.Index, key));
+            if (before.Albums.TryGetValue(key, out var old)) next.AlbumIndex = next.AlbumIndex.Remove(Position(old));
+            if (next.Albums.TryGetValue(key, out var row)) next.AlbumIndex = next.AlbumIndex.Add(Position(row));
         }
         IEnumerable<string> changedTop = summary.ProjectionKind switch
         {
@@ -879,6 +887,9 @@ public sealed partial class SearchViewCache(TimeProvider? timeProvider = null)
     internal static SearchViewFilePosition Position(SearchViewFile row, SearchProjectionSortKey key)
         => new(key, row.Input.Sequence, row.Ref, Math.Max(0, row.Input.Size),
             row.Input.UploadSpeed ?? -1, row.Input.QueueLength ?? int.MaxValue);
+
+    private static SearchViewAlbumGroupPosition Position(AlbumRow row)
+        => new(row.ShareCount, row.Founder.Username, row.Founder.FolderPath, row.Ref);
 
     internal static SearchViewDirectoryPosition DirectoryPosition(
         SearchViewDirectory row,

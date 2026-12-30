@@ -64,14 +64,16 @@
   --result-rule: color-mix(in srgb, var(--border) 55%, transparent);
   --result-frame: color-mix(in srgb, var(--border) 65%, transparent);
   border-color: var(--result-frame);
-  overflow: hidden;
   border-radius: var(--radius-lg);
   transition: border-color 120ms ease, background-color 120ms ease;
 }
+/* Cards do not clip (see skip-offscreen), so what fills their corners is rounded like them. */
+.result-card > :first-child { border-start-start-radius: inherit; border-start-end-radius: inherit; }
+:is(.result-card, .folder-files-table) > :last-child { border-end-start-radius: inherit; border-end-end-radius: inherit; }
 /* Near enough for cards not shown yet: a heading and a row for each file. */
 .result-card { --offscreen-size: auto calc(51px + var(--files, 1) * 40px); }
-/* A peer's cards together, with the gaps between them. The margin keeps their shadows. */
-.result-peer-items.skip-offscreen { --offscreen-size: auto calc(var(--cards) * 71px - 20px + var(--files) * 40px); overflow-clip-margin: 8px; }
+/* A peer's cards together, with the gaps between them. */
+.result-peer-items.skip-offscreen { --offscreen-size: auto calc(var(--cards) * 71px - 20px + var(--files) * 40px); }
 .result-card.preferred { border-color: var(--border-strong); }
 .result-card.selected { border-color: var(--accent); background-color: color-mix(in srgb, var(--accent-soft) 34%, var(--surface)); }
 .result-card.partial { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
@@ -173,7 +175,6 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
   .folder-contents-state.retrieving i { animation: folder-contents-spin 700ms linear infinite; }
 }
 .folder-files-table {
-  overflow: hidden;
   border-top: 1px solid var(--result-rule, var(--border));
   background: var(--surface-dim);
 }

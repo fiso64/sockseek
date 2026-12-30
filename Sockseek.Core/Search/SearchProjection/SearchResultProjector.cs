@@ -222,7 +222,7 @@ public static partial class SearchResultProjector
         SearchSettings search)
     {
         var projector = new IncrementalAlbumGroupProjector(query, search);
-        projector.ResetBatch(albums);
+        projector.AddRange(albums);
         return projector.Snapshot();
     }
 
