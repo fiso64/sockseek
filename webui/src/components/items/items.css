@@ -198,6 +198,7 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
   border-bottom: 1px solid var(--result-rule, var(--border));
   color: var(--muted);
   font-size: var(--font-sm);
+  font-weight: 500;
 }
 .folder-file-row:last-child { border-bottom: 0; }
 .folder-file-row:hover { background: var(--surface-subtle); }
@@ -257,10 +258,6 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
   padding: 8px 12px;
   font-size: var(--font-sm);
 }
-.folder-item-card.tree-layout .folder-subfolder-path {
-  font-size: var(--font-sm);
-  font-weight: 500;
-}
 .folder-file-row > .file-type-mark { justify-self: center; }
 .folder-file-path {
   grid-column: 2; min-width: 0; display: flex; align-items: center; gap: 6px;
@@ -268,7 +265,7 @@ strong.audio-detail { color: var(--muted); font-weight: 500; }
 }
 /* A long file name loses its beginning, not its end: the track title and
    extension come last. The isolated inner text keeps its spelling and order. */
-.folder-file-path strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; color: var(--text); font-size: var(--font-md); font-weight: 400; }
+.folder-file-path strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; color: var(--text); font-size: var(--font-md); font-weight: 500; }
 .folder-file-audio { grid-column: 3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
 .folder-file-length, .folder-subfolder-count { grid-column: 4; text-align: right; }
 .folder-file-size, .folder-subfolder-size { grid-column: 5; text-align: right; }

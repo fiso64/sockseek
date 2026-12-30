@@ -62,6 +62,10 @@ test('keeps private-chat presence live without loading the full profile', async 
   await expect(page.locator('.list-detail-sidebar')).toBeVisible();
   await expect(page.locator('.chat-thread')).toBeHidden();
   await expect(page).toHaveURL(/\/chat/);
+  // Loaded on the list, the message box is hidden until a conversation opens.
+  await page.goto('/chat');
+  await page.getByRole('button', { name: 'Open conversation with Presence Peer', exact: true }).click();
+  await expect.poll(() => composer.evaluate(node => node.getBoundingClientRect().height)).toBe(oneLine);
   // The Search tab opens straight into typing.
   await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button', { name: 'Searches' }).click();
   await expect(page.locator('#global-search-simple')).toBeFocused();

@@ -2,18 +2,18 @@
    colors so they can also be used in color-mix(), borders, and SVGs. */
 :root {
   color-scheme: dark;
-  --bg: light-dark(#f4f4f3, #0e0f10);
-  --surface: light-dark(#fdfdfc, #151617);
-  --surface-subtle: light-dark(#f8f8f6, #1a1b1d);
+  --bg: light-dark(#ebebe9, #0e0f10);
+  --surface: light-dark(#ffffff, #151617);
+  --surface-subtle: light-dark(#f3f3f1, #1a1b1d);
   --surface-raised: light-dark(#ffffff, #202123);
-  --text: light-dark(#252624, #ebebea);
-  --muted: light-dark(#62645f, #9d9d99);
-  --faint: light-dark(#6c6e68, #74746f);
-  --border: light-dark(#dfdfdc, #2b2c2d);
-  --border-strong: light-dark(#c8c8c3, #3b3c3d);
+  --text: light-dark(#1c1d1b, #ebebea);
+  --muted: light-dark(#50524d, #a2a29e);
+  --faint: light-dark(#656761, #888883);
+  --border: light-dark(#d0d0cc, #2b2c2d);
+  --border-strong: light-dark(#aeaea8, #3b3c3d);
   --accent: light-dark(#3566c5, #5f8ff7);
   --accent-fill: light-dark(#2b529e, #355bb7);
-  --accent-soft: light-dark(#e4ebfb, #21293b);
+  --accent-soft: light-dark(#d9e4fb, #21293b);
   --accent-text: light-dark(#435d92, #a2bbf1);
   --match-background: light-dark(#ffe36a, #edc955);
   --match-text: #30250c;
@@ -27,25 +27,25 @@
   --job-list: light-dark(oklch(.52 .11 45), oklch(.68 .1 45));
   --job-import: light-dark(oklch(.52 .11 240), oklch(.68 .1 240));
   /* What is well, needs attention or is wrong: health, availability, messages, destructive actions. */
-  --success: light-dark(#307451, #69b58c);
-  --warning: light-dark(#8a601e, #d0a15c);
-  --danger: light-dark(#a54750, #df7e86);
+  --success: light-dark(#2b6a49, #69b58c);
+  --warning: light-dark(#80581a, #d0a15c);
+  --danger: light-dark(#9f434c, #e2868e);
   --danger-fill: light-dark(#a54750, #a83e4b);
   --format-flac: light-dark(oklch(.5 .17 265), oklch(.72 .15 265));
   --format-lossless: light-dark(oklch(.3 .012 250), oklch(.9 .012 250));
-  --format-mp3: light-dark(oklch(.55 .15 40), oklch(.74 .14 35));
+  --format-mp3: light-dark(oklch(.52 .15 40), oklch(.74 .14 35));
   --format-aac: light-dark(oklch(.5 .16 310), oklch(.74 .14 310));
   --format-vorbis: light-dark(oklch(.5 .12 150), oklch(.76 .13 150));
   /* How a job or transfer stands or ended, in its label, bar and counts; brighter, to be found in a long list. */
   --status-active: light-dark(#1d4ed8, #6ea0ff);
-  --status-complete: light-dark(#137638, #4cdb85);
-  --status-failed: light-dark(#c52424, #ff7272);
-  --status-partial: light-dark(#945807, #f6b93b);
+  --status-complete: light-dark(#116f34, #4cdb85);
+  --status-failed: light-dark(#be2121, #ff7272);
+  --status-partial: light-dark(#8d5306, #f6b93b);
 
   --panel-background: var(--surface);
   --panel-subtle-background: color-mix(in srgb, var(--surface-subtle) 52%, var(--surface));
   /* A step between the page and a card, for content set into a card or quieter cards. */
-  --surface-dim: color-mix(in srgb, var(--bg) 55%, var(--surface));
+  --surface-dim: light-dark(color-mix(in srgb, var(--bg) 30%, var(--surface)), color-mix(in srgb, var(--bg) 55%, var(--surface)));
   --panel-dim-background: var(--surface-dim);
   /* Space between the wide sidebar and the page, taken from the sidebar's width. */
   --sidebar-gap: 0px;
@@ -66,6 +66,7 @@
   --well: var(--bg);
   --field-shadow: none;
   --control-image: none;
+  --primary-control-image: var(--control-image);
   --option-control-background: var(--bg);
   --secondary-control-background: transparent;
   --control-shadow: none;
@@ -98,6 +99,9 @@
   --header-background: var(--surface);
   --header-shadow: none;
   --sidebar-background: var(--bg);
+  /* The open page in the sidebar, and the open chat or wishlist in the list beside it. */
+  --current-item-background: light-dark(var(--surface), color-mix(in srgb, var(--surface-subtle) 50%, transparent));
+  --current-page-background: var(--current-item-background);
   /* The app's frame: the top bar and the sidebar's brand band, and the lines between them and the page. */
   --topbar-background: var(--bg);
   --chrome-divider: transparent;
@@ -117,8 +121,8 @@
   --surface-subtle: light-dark(#f1eeea, #1c1f24);
   --surface-raised: light-dark(#fffdfa, #23272d);
   --text: light-dark(#292b30, #eeece8);
-  --muted: light-dark(#676b70, #adb2b8);
-  --faint: light-dark(#777b7f, #868e97);
+  --muted: light-dark(#515458, #adb2b8);
+  --faint: light-dark(#606367, #868e97);
   --border: light-dark(#dcd8d2, #262a30);
   --border-strong: light-dark(#c9c4bd, #2f333a);
   --accent: light-dark(#294db5, #7294f0);
@@ -171,6 +175,7 @@
   --header-shadow: inset 0 -1px var(--edge-light), 0 4px 14px light-dark(#0003, transparent);
   --sidebar-background: linear-gradient(145deg, light-dark(#fffdfa, #131519), light-dark(var(--surface), #131519));
   --sidebar-shadow: 4px 0 18px light-dark(#3a322a1a, transparent);
+  --current-page-background: light-dark(var(--surface-subtle), var(--current-item-background));
   /* A painted sidebar needs its own margin before the page. */
   --sidebar-gap: 24px;
   --heading-button-border: var(--border-strong);
@@ -188,6 +193,9 @@
   --surface: light-dark(#faf8f5, #20242a);
   --surface-subtle: light-dark(#f1eeea, #292e35);
   --surface-raised: light-dark(#fffdfa, #30363e);
+  --muted: light-dark(#515458, #b9bec4);
+  --faint: light-dark(#606367, #9fa7b0);
+  --accent: light-dark(#294db5, #7f9df2);
   --border: light-dark(#cbc7c0, #353b43);
   --border-strong: light-dark(#aca79f, #505761);
   --well: light-dark(#e9e7e3, #191d23);
@@ -197,6 +205,8 @@
   --panel-shadow: inset 0 1px var(--edge-light), 0 1px 3px light-dark(#00000030, #00000099), 0 9px 18px light-dark(#3a302514, #00000030);
   --field-shadow: inset 0 2px 4px light-dark(#00000033, #0007), 0 1px var(--edge-light);
   --control-image: linear-gradient(180deg, light-dark(#ffffffcc, #ffffff20), light-dark(#ffffff59, #ffffff03) 49%, light-dark(#00000008, transparent) 51%, light-dark(#0000001c, #00000016));
+  /* The gloss fades out above the white label, which it would wash out. */
+  --primary-control-image: linear-gradient(180deg, light-dark(#ffffff99, #ffffff20), light-dark(#ffffff1f, #ffffff0e) 30%, light-dark(#ffffff1f, #ffffff03) 49%, transparent 51%, light-dark(#0000001c, #00000016));
   --control-shadow: inset 0 1px var(--edge-light), 0 1px 2px light-dark(#00000047, #00000099);
   --selected-image: linear-gradient(180deg, light-dark(#ffffffa6, #ffffff1c), light-dark(#ffffff33, #ffffff0e) 49%, light-dark(#00000005, transparent) 51%, light-dark(#00000014, transparent));
   --surface-image: linear-gradient(145deg, light-dark(#ffffffcc, #ffffff0c), transparent);
@@ -214,6 +224,7 @@
   --header-shadow: inset 0 1px light-dark(#ffffff, transparent), inset 0 -1px light-dark(#0000002e, #ffffff24), 0 3px 10px light-dark(#00000024, #0003);
   --sidebar-background: linear-gradient(180deg, light-dark(#eeece8, #282d35), light-dark(#dcd8d2, #191d23));
   --sidebar-shadow: 4px 0 18px light-dark(#3a322a1a, #0006);
+  --current-page-background: var(--current-item-background);
   --workspace-image: radial-gradient(ellipse at 55% 0%, light-dark(transparent, #4852602e), transparent 65%);
   --brand-filter: drop-shadow(0 2px 2px #0007);
 }

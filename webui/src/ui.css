@@ -56,7 +56,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .button:where(.icon-button.small) { --app-icon-size: 15px; width: var(--control-height-small); }
 .button:where(.icon-button.large) { width: var(--control-height-large); }
 /* A keyboard shortcut shown inside the button it triggers. Phones have no keyboard. */
-.button-shortcut { font: inherit; font-weight: inherit; opacity: 0.7; }
+.button-shortcut { font: inherit; font-weight: 400; }
 @media (max-width: 640px) { .button-shortcut { display: none; } }
 .button.secondary { border-color: var(--border); background-color: var(--secondary-control-background); color: var(--muted); }
 .button.option { border-color: var(--border); background-color: var(--option-control-background); color: var(--muted); }
@@ -69,7 +69,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
   box-shadow: var(--selected-shadow);
 }
 .button:is(.active, [aria-pressed="true"]):hover:not(:disabled) { border-color: var(--accent); background-color: color-mix(in srgb, var(--accent-soft) 85%, var(--surface-raised)); }
-.button.primary { background-color: var(--accent-fill); border-color: transparent; color: white; }
+.button.primary { background-color: var(--accent-fill); background-image: var(--primary-control-image); border-color: transparent; color: white; }
 .button.primary:is(:hover, [aria-expanded="true"]):not(:disabled) { background-color: color-mix(in srgb, var(--accent-fill) 85%, #000); }
 /* A page's own action, inviting but quieter than a primary button. */
 .button.tinted { border-color: color-mix(in srgb, var(--accent) 30%, var(--border)); background-color: var(--accent-soft); color: var(--accent-text); }
@@ -469,7 +469,7 @@ mark.filter-match {
 .file-type-mark {
   flex: none; width: 22px; height: 16px; margin-inline-end: 4px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center;
   overflow: hidden; color: var(--muted);
-  opacity: .8; font-family: "Barlow Condensed", sans-serif; font-size: 11px; font-weight: 600; letter-spacing: .02em; line-height: 1; white-space: nowrap;
+  font-family: "Barlow Condensed", sans-serif; font-size: 11px; font-weight: 600; letter-spacing: .02em; line-height: 1; white-space: nowrap;
 }
 .file-type-mark:empty { visibility: hidden; }
 /* The daemon may turn the labels off; rows then give up the space they took. */

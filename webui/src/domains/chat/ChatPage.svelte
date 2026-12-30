@@ -791,6 +791,8 @@
   }
   $effect(() => {
     draft;
+    // On phones the box is hidden, and has no height to measure, until a chat is opened.
+    threadOpen;
     resizeComposer();
   });
   function resizeComposer(): void {

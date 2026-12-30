@@ -7,6 +7,11 @@ The general rules are in `../AGENTS.md`. Paths here are relative to `webui/`.
   feature styles about layout and domain states. Keep markup, behavior and responsive layout
   common to all themes. New features using existing primitives should avoid theme-specific
   selectors or code.
+* Text must stay readable in every theme, light and dark. `e2e/themes.spec.ts` checks the
+  colors in `src/themes.css`: text on every surface, and the difference between page, cards,
+  borders and the two greys. Fix a color that fails, not the limit. Do not dim text with
+  `opacity`, which the test cannot see; use `--muted` or `--faint`. Disabled or refreshing
+  content may be dimmed.
 * A feature's CSS sits beside its components (`src/domains/chat/chat.css`) and is imported
   in `src/main.ts`, where later files win. Do not rely on that order between two features.
 * Primitives own their size as well as their paint: a feature places a button, field or

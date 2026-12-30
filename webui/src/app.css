@@ -84,9 +84,7 @@ input[type="number"]::-webkit-inner-spin-button { appearance: none; -webkit-appe
   /* Page icons are a daemon option here. */
   :root:not([data-sidebar-icons="on"]) .sidebar-nav .nav-icon { display: none; }
   .sidebar .brand { padding-inline: 28px; }
-  /* The current page is marked more faintly than the hover highlight. */
-  .sidebar-nav button.active { background-color: color-mix(in srgb, var(--surface-subtle) 50%, transparent); color: var(--text); font-weight: 700; }
-  .sidebar-nav button.active:hover { background-color: var(--surface-subtle); }
+  .sidebar-nav button.active { background-color: var(--current-page-background); color: var(--text); font-weight: 700; }
   /* The wide sidebar's own width is the page's left margin, plus the theme's gap. */
   :root { --sidebar-width: calc(240px - var(--sidebar-gap)); }
   .page-content .page, .topbar .topbar-inner { padding-left: var(--sidebar-gap); }
@@ -222,8 +220,7 @@ input[type="number"]::-webkit-inner-spin-button { appearance: none; -webkit-appe
   text-align: left;
 }
 /* The open conversation is marked like the current page in the main nav. */
-.list-detail-row.active { background-color: color-mix(in srgb, var(--surface-subtle) 50%, transparent); }
-.list-detail-row.active:hover { background-color: var(--surface-subtle); }
+.list-detail-row.active { background-color: var(--current-item-background); }
 .list-detail-row.active .list-detail-row-copy strong { font-weight: 600; }
 .list-detail-row-copy { min-width: 0; display: block; }
 .list-detail-row-copy strong,

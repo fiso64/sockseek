@@ -220,11 +220,11 @@
 .share-tree-toggle svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; transition: transform 120ms ease; }
 .share-tree-toggle.expanded svg { transform: rotate(90deg); }
 .share-tree-icon { --app-icon-size: 17px; display: grid; place-items: center; color: var(--muted); }
-.share-tree-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
-.share-tree-folder-body > .share-tree-name { font-weight: 500; }
+.share-tree-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.share-tree-folder-body > .share-tree-name { font-weight: 600; }
 .share-tree-row.invalid-name > .share-tree-name { color: var(--danger); }
 .share-tree-folder-meta { color: var(--muted); font-size: var(--font-sm); white-space: nowrap; }
-.share-tree-size { color: var(--muted); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.share-tree-size { color: var(--muted); font-weight: 500; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 @media (max-width: 980px) {
   .user-profile-primary { --profile-picture-size: 140px; grid-template-columns: 140px minmax(0, 1fr); }
